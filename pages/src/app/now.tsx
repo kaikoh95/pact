@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { useFile } from "../wire.ts"
 import { Act, Card, Chip, Loading } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
@@ -57,11 +58,16 @@ function Notices() {
   )
 }
 
+function Still({ picture }: { picture: string }) {
+  const src = useFile(picture)
+  return src ? <img src={src} alt="" loading="lazy" /> : <Icon name="app-window" size={28} />
+}
+
 export function JobRow({ job }: { job: JobLine }) {
   const title = job.title || "Untitled"
   return (
     <Card as="li" className="job-row">
-      <span className="still">{job.picture ? <img src={job.picture} alt="" loading="lazy" /> : <Icon name="app-window" size={28} />}</span>
+      <span className="still">{job.picture ? <Still picture={job.picture} /> : <Icon name="app-window" size={28} />}</span>
       <div className="row-words">
         <h3>{title}</h3>
         <p>{job.line}</p>

@@ -1677,7 +1677,7 @@ describe("a recipe before it is kept", () => {
 })
 
 const showing = () => page.locator(".screen video:visible")
-const film = () => showing().evaluate((v: HTMLVideoElement) => ({ src: new URL(v.src).pathname, at: v.currentTime, paused: v.paused, ready: v.readyState }))
+const film = () => showing().evaluate((v: HTMLVideoElement) => ({ src: v.dataset.file, at: v.currentTime, paused: v.paused, ready: v.readyState }))
 const slider = () => page.getByRole("slider", { name: "Position" })
 const playable = () => until(() => showing().evaluate((v: HTMLVideoElement) => v.readyState > 0 && v.seekable.length > 0), "the film")
 
