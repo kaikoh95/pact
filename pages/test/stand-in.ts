@@ -93,6 +93,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     print: "7F3A 91C2 04BE",
     currency: "USD",
     mac: { id: "mac", name: "Ana’s Mac", awake: true, hands: true },
+    you: "mine",
   }
   const app = { name: "Browser", icon: "/file/icon" }
   const pay: Question = { id: "q-pay", job: "lamp", jobTitle: "Desk lamp", kind: "yes", title: "Pay $24.00?", lines: ["Lamp A, arrives Friday", "Within your $30.00 limit"], yes: "Pay", no: "Not now", at: now - 60_000 }
