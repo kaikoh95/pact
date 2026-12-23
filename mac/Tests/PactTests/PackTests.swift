@@ -81,4 +81,17 @@ struct PackTests {
     try write(repo, "engine/src/b.ts", #"import x from "not-installed""#)
     #expect(try pack(repo, repo.appending(path: "out2")) != 0)
   }
+
+  // As @scure/bip39 and @noble/curves each pin a version of @noble/hashes of their own.
+  @Test func holdsBothWhereTwoVersionsOfAPackageAreNeeded() throws {
+    let repo = try repository(), out = repo.appending(path: "out")
+    let old = "node_modules/.pnpm/words/node_modules"
+    try write(repo, "\(old)/words/package.json", #"{"name":"words","dependencies":{"plain":"1"}}"#)
+    try write(repo, "\(old)/plain/package.json", #"{"name":"plain","version":"1"}"#)
+    try files.createSymbolicLink(at: repo.appending(path: "node_modules/words"), withDestinationURL: repo.appending(path: "\(old)/words"))
+    try write(repo, "engine/src/b.ts", #"import "words""#)
+    #expect(try pack(repo, out) == 0)
+    #expect(try String(contentsOf: out.appending(path: "node_modules/words/node_modules/plain/package.json"), encoding: .utf8).contains(#""version":"1""#))
+    #expect(try !String(contentsOf: out.appending(path: "node_modules/plain/package.json"), encoding: .utf8).contains("version"))
+  }
 }
