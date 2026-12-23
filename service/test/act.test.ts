@@ -8,6 +8,7 @@ import { openAis } from "../src/ais.ts"
 import { answers, refused } from "../src/brief.ts"
 import { openFiles } from "../src/files.ts"
 import { openHands } from "../src/hands.ts"
+import type { Control } from "../src/hand.ts"
 import { openJobs } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
@@ -311,6 +312,97 @@ test("8: something unknown can be allowed here from then on, and sending shows t
   assert.equal((await s.window.view("limits")).free[0]!.what, "send")
   await s.press(await s.ai.call("look"), 'button "Send"', "Sending another")
   assert.equal(s.hands.count("press"), 4, "allowed ahead")
+})
+
+test("8: with nobody named in a To field, sending says what the message was typed in, when those words say something", async t => {
+  const reply = (field: string, more: Control[] = []) => (): Page => ({
+    title: "Reply",
+    controls: [...more, control("field", field, { value: "See you at six", many: true, at: [10, 90, 300, 80] }), control("button", "Send", { at: [10, 200, 80, 30] })],
+    words: [],
+  })
+  const typedIn = async (page: () => Page) => {
+    const s = await shopping(t, { pages: { [SHOP]: page } })
+    const sending = s.press(s.got, 'button "Send"', "Sending it")
+    const question = await s.asked()
+    await s.window.ask("answer", { question: question.id, yes: false })
+    await sending
+    assert.ok(question.lines.includes("See you at six"))
+    return question.lines.filter(line => line.startsWith("Typed in"))
+  }
+  assert.deepEqual(await typedIn(reply("Reply to Mo Abara")), ["Typed in “Reply to Mo Abara”"])
+  assert.deepEqual(await typedIn(reply("Message")), [], "one word says nothing")
+  assert.deepEqual(await typedIn(reply("Reply to Mo Abara", [control("field", "To", { value: "Sam", at: [10, 50, 200, 30] })])), [], "a To field already says who")
+  const [long] = await typedIn(reply(`Reply to 4242 4242 4242 4242 ${"and everybody ".repeat(20)}`))
+  assert.ok(long!.length <= 72 && !long!.includes("4242 4242"), long)
+})
+
+test("8: a name that mixes alphabets is never one to stop asking about", async t => {
+  const page = (): Page => ({ title: "Lamps", controls: [control("button", "C\u043empare", { at: [10, 10, 80, 30] })], words: [] })
+  const s = await shopping(t, { pages: { [SHOP]: page } })
+  const pressing = s.press(s.got, 'button "C\u043empare"', "Comparing")
+  const question = await s.asked()
+  assert.equal(question.ahead, undefined)
+  await s.window.ask("answer", { question: question.id, yes: true, ahead: true })
+  await pressing
+  const again = s.press(await s.ai.call("look"), 'button "C\u043empare"', "Comparing again")
+  const second = await s.asked(question.id)
+  await s.window.ask("answer", { question: second.id, yes: false })
+  await again
+})
+
+test("8: a press that turns out to have bought something, though nothing was said to be paid, is told to them", async t => {
+  const bought = async (name: string, role: Control["role"], before: string[] = []) => {
+    let pressed = false
+    const page = (): Page => ({ title: "Lamps", controls: [control(role, name, { at: [10, 10, 80, 30] })], words: pressed ? ["Order placed"] : before })
+    const s = await shopping(t, { pages: { [SHOP]: page } })
+    s.hands.on("press", ({ window }, usual) => {
+      pressed = true
+      s.hands.load(s.hands.windows.get(window)!, SHOP)
+      return usual()
+    })
+    const pressing = s.press(s.got, `${role} "${name}"`, "Pressing it")
+    if (role === "button") await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+    await pressing
+    return (await s.view()).chat.filter(message => message.from === "pact").map(message => message.words)
+  }
+  assert.deepEqual(await bought("Save for later", "button"), ["“Save for later” led to a page that says “Order placed”. You weren't asked to pay, so check shop.example."])
+  assert.deepEqual(await bought("Pay now", "button"), [], "they were asked to pay")
+  assert.deepEqual(await bought("Save for later", "button", ["Order placed"]), [], "it said so before")
+  assert.deepEqual(await bought("Your last order", "link"), [], "a link only goes to a page")
+})
+
+test("8: a page about what was bought before, or bought here with a yes, is no surprise to tell of", async t => {
+  const told = async (name: string, after: string[], first?: string) => {
+    let words: string[] = []
+    const page = (): Page => ({ title: "Lamps", controls: [control("button", name, { at: [10, 10, 80, 30] }), control("button", "Pay now", { at: [200, 300, 120, 40] })], words: words.length ? words : ["Total", "$24.00"] })
+    const s = await shopping(t, { pages: { [SHOP]: page } })
+    let got = s.got
+    let next: string[] = []
+    s.hands.on("press", ({ window }, usual) => {
+      words = next
+      s.hands.load(s.hands.windows.get(window)!, SHOP)
+      return usual()
+    })
+    const press = async (what: string, then: string[]) => {
+      words = []
+      s.hands.load([...s.hands.windows.values()].at(-1)!, SHOP)
+      const before = (await s.view()).questions.map(q => q.id)
+      next = then
+      const pressing = s.press(got, `button "${what}"`, "Pressing it")
+      // some of these names need no yes
+      const question = await Promise.race([pressing.then(() => undefined), s.asked(before[0])])
+      if (question) await s.window.ask("answer", { question: question.id, yes: true })
+      got = await pressing
+    }
+    if (first) await press("Pay now", [first])
+    await press(name, after)
+    return (await s.view()).chat.filter(message => message.from === "pact").map(message => message.words)
+  }
+  assert.deepEqual(await told("Track order", ["Order placed", "Shipped", "Delivered"]), [], "a delivery timeline")
+  assert.deepEqual(await told("Earlier", ["Order placed", "Lamp A", "Order placed", "Lamp B"]), [], "an order history")
+  assert.deepEqual(await told("Your orders", ["Thank you for your order"]), [])
+  assert.deepEqual(await told("Save for later", ["Order placed"], "Lamp A"), [], "they said yes to buying here")
+  assert.equal((await told("Save for later", ["Order placed"])).length, 1)
 })
 
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {
