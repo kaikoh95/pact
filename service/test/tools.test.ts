@@ -3,10 +3,12 @@ import { test } from "node:test"
 import type { Control, Sight } from "../src/hand.ts"
 import { fits, shown } from "../src/tools.ts"
 
-const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: `${role}:${name}`, role, name, at: [0, 0, 10, 10], after: 0, ...more })
+const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: "", role, name, at: [0, 0, 10, 10], after: 0, ...more })
 const sight = (more: Partial<Sight> = {}): Sight => ({
   window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Desk lamp A – Little Lamps", url: "https://lamps.example/lamp/a?ref=1#x", frame: [0, 0, 800, 600], front: true },
-  scale: 1, controls: [], words: [], more: { up: false, down: false }, ...more,
+  scale: 1, words: [], more: { up: false, down: false }, ...more,
+  // each has the number the hands gave it: here its place, unless it says another
+  controls: (more.controls ?? []).map((one, i) => ({ ...one, mark: one.mark || `${i + 1}` })),
 })
 
 test("a window as text is numbered controls and lines that start with |", () => {
@@ -41,7 +43,8 @@ test("a short list shows every option, and the whole page shows them all", () =>
   assert.match(shown(sight({ controls: [few] })), /one of "S", "M", "L"$/)
   const many = control("menu", "Country", { options: Array.from({ length: 26 }, (_, i) => `Land ${i}`) })
   assert.match(shown(sight({ controls: [many] }), true), /"Land 25"$/)
-  assert.match(shown(sight({ controls: [many] }), false, many.mark), /"Land 25"$/)
+  assert.match(shown(sight({ controls: [many] }), false, "1"), /"Land 25"$/)
+  assert.match(shown(sight({ controls: [{ ...many, mark: "41" }] })), /\n41 menu "Country"/)
 })
 
 test("nothing a page says can leave its part of the answer", () => {

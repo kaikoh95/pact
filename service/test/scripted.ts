@@ -115,6 +115,9 @@ export function pretendHands(pages: Record<string, () => Page>) {
   const answering: { [K in keyof Do]?: Answering<K> } = {}
   const heard = new Set<() => void>()
   let socket: WebSocket, ids = 0
+  // a test names its controls with marks of its own. On the line each has a plain number, as the real hands give them
+  let numbers = new Map<string, string>()
+  const number = (mark: string) => numbers.get(mark) ?? numbers.set(mark, `${numbers.size + 1}`).get(mark)!
 
   function add(bundle: string, app: string, page: Page): Pretend {
     const id = ++ids
@@ -169,13 +172,18 @@ export function pretendHands(pages: Record<string, () => Page>) {
   }
 
   async function answer(request: Request) {
+    const given = request.with as { mark?: string; windows?: number[] }
+    if (given.mark !== undefined) given.mark = [...numbers].find(([, one]) => one === given.mark)?.[0] ?? given.mark
+    if (request.do === "watch" && !given.windows!.length) numbers = new Map()
     asked.push({ do: request.do, with: request.with } as Asked)
     for (const one of heard) one()
     const own = answering[request.do] as Answering<typeof request.do> | undefined
     const plain = () => (usual[request.do] as (details: unknown) => never)(request.with)
     try {
       const got = own ? await own(request.with as never, plain) : plain()
-      socket.send(JSON.stringify({ id: request.id, ok: true, got: got ?? null }))
+      const sight = request.do === "see" ? got as Do["see"][1] : undefined
+      const sent = sight ? { ...sight, controls: sight.controls.map(one => ({ ...one, mark: number(one.mark) })) } : got
+      socket.send(JSON.stringify({ id: request.id, ok: true, got: sent ?? null }))
     } catch (error) {
       socket.send(JSON.stringify({ id: request.id, ok: false, why: (error as Error).message }))
     }

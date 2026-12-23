@@ -48,7 +48,7 @@ function header({ title, app, url }: Sight["window"]): string {
   return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
 }
 
-type One = { control: Control; number: number } | { words: string }
+type One = { control: Control } | { words: string }
 
 const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 const NAMED = new Set<Control["role"]>(["field", "box", "choice", "menu", "slider"])
@@ -64,10 +64,10 @@ function inTurn(controls: Control[], words: string[]): One[] {
   const all: One[] = []
   let read = 0
   const readTo = (end: number) => { while (read < end && read < words.length) all.push({ words: words[read++]! }) }
-  controls.forEach((control, i) => {
+  for (const control of controls) {
     readTo(control.after)
-    all.push({ control, number: i + 1 })
-  })
+    all.push({ control })
+  }
   readTo(words.length)
   return all.filter((one, i) => "control" in one || ![all[i - 1], all[i + 1]].some(next => next && "control" in next && repeats(one.words, next.control)))
 }
@@ -78,7 +78,7 @@ export function shown(sight: Sight, all = false, whole?: string): string {
   const most = all ? 60_000 : 12_000
   const lines = [header(window), ...(more.up ? ["More above."] : [])]
   for (const one of inTurn(controls, words)) {
-    if ("control" in one) lines.push(`${one.number} ${describe(one.control, all || one.control.mark === whole)}`)
+    if ("control" in one) lines.push(`${one.control.mark} ${describe(one.control, all || one.control.mark === whole)}`)
     else if (flat(one.words, 1000)) lines.push(`| ${flat(one.words, 1000)}`)
   }
   let length = 0, kept = 0
@@ -159,8 +159,8 @@ export function openTools(floor: Floor, actor: Actor) {
     ...(d.step !== undefined && { step: d.step as number }),
   })
 
-  function wanted(tool: string, d: Call, seen: number): Wanted {
-    const read = { ...telling(d), seen }
+  function wanted(tool: string, d: Call, knew: number): Wanted {
+    const read = { ...telling(d), knew }
     switch (tool) {
       case "open": return { ...read, act: "open", ...(d.address !== undefined && { address: d.address }), ...(d.app !== undefined && { app: d.app }) }
       case "press": return { ...read, act: "press", on: d.number }
@@ -173,13 +173,13 @@ export function openTools(floor: Floor, actor: Actor) {
   }
 
   /** Typing and Return are two actions, and each goes through the gate. */
-  async function action(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
+  async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
-    const first = await actor.act(job.id, wanted(tool, d, seen), signal)
+    const first = await actor.act(job.id, wanted(tool, d, knew), signal)
     const got = answer(job, first)
     if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return got
-    const mark = d.number === undefined ? undefined : first.sight.controls.findIndex(one => one.mark === job.typed) + 1
-    const then = await actor.act(job.id, { act: "keys", keys: "Return", seen: job.given, ...telling(d), ...(mark && { on: mark }) }, signal)
+    const typed = d.number === undefined ? undefined : first.sight.controls.find(one => one.mark === job.typed)
+    const then = await actor.act(job.id, { act: "keys", keys: "Return", knew, ...telling(d), ...(typed && { on: Number(typed.mark) }) }, signal)
     return answer(job, then)
   }
 
@@ -238,8 +238,8 @@ export function openTools(floor: Floor, actor: Actor) {
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
 
-  async function run(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
-    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, seen, signal)
+  async function run(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
+    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, knew, signal)
     const held = await actor.ready(job, signal)
     if (held) return answer(job, held)
     floor.reached(job, d.step)
@@ -275,10 +275,10 @@ export function openTools(floor: Floor, actor: Actor) {
     const job = floor.job(id)
     if (!job || job.end) return Promise.resolve({ words: answers.ended, ended: true })
     if (!fits(tool, details)) return Promise.resolve({ words: answers.unreadable })
-    const seen = job.given // the window its numbers come from, as it was when it called
     const either = AbortSignal.any([signal, job.cut.signal])
+    const knew = job.seenTaken // what it had heard of when it called
     // calls for one job go one after the other
-    const work = job.queue.then(() => run(job, tool, details as Call, seen, either)).catch((error: unknown): Got => {
+    const work = job.queue.then(() => run(job, tool, details as Call, knew, either)).catch((error: unknown): Got => {
       if (job.end || either.aborted) return { words: answers.ended, ended: true }
       console.error(`Pact: a tool failed: ${error instanceof Error ? error.name : "unknown"}`)
       return { words: error instanceof Sorry ? answers.notAllowed : refused.unproven }

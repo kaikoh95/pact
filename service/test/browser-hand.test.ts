@@ -618,3 +618,18 @@ test("cards side by side are read one after the other, also when nothing names t
   assert.deepEqual(words, ["About One", "$3", "About Two", "$2"])
   assert.deepEqual(controls.map(one => [one.name, one.after]), [["One", 0], ["Two", 2]])
 })
+
+test("numbers are plain ones, kept while the thing is there, and start again when no window is watched", async t => {
+  const { ask, open, see, hands } = await bench(t, { "/": `<div><button>Pay</button></div><div style="height:2000px"></div><button>Far</button>` })
+  const window = await open()
+  await ask("watch", { windows: [window] })
+  const all = await see(window, { all: true })
+  assert.deepEqual(all.controls.map(one => one.mark), ["1", "2"])
+  for (let i = 0; i < 5; i++) await see(window)
+  assert.equal(named(await see(window, { all: true }), "Far").mark, "2")
+  await hands.page(window).evaluate(() => document.body.prepend(Object.assign(document.createElement("button"), { textContent: "New" })))
+  assert.deepEqual((await see(window)).controls.map(one => [one.name, one.mark]), [["New", "3"], ["Pay", "1"]])
+  await ask("watch", { windows: [] })
+  await ask("watch", { windows: [window] })
+  assert.deepEqual((await see(window)).controls.map(one => one.mark), ["1", "2"])
+})

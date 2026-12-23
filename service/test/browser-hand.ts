@@ -129,7 +129,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     }
   }
 
-  const picture = (taken: { data: string; black: Box[] }, longest: number, tags: (Box | null)[]) => {
+  const picture = (taken: { data: string; black: Box[] }, longest: number, tags: ({ box: Box; number: string } | null)[]) => {
     const scale = Math.min(DENSITY, longest / Math.max(WIDTH, HEIGHT))
     return { scale, drawn: darkroom.draw({ data: taken.data, width: WIDTH, height: HEIGHT, scale, black: taken.black, tags }) }
   }
@@ -146,7 +146,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     const rest = look.controls.filter(named => !view.controls.some(one => one.item === named.item))
     const names = marks.keep(window, [...view.controls, ...rest], look.items, all)
     const list = view.controls.map((named, i) => ({ named, mark: names[i]!, item: look.items[named.item]! }))
-    const made = taken && wanted && picture(taken, wanted.longest, list.map(({ item }) => wanted.tags && shows(item) ? item.box : null))
+    const made = taken && wanted && picture(taken, wanted.longest, list.map(({ item, mark }) => wanted.tags && shows(item) ? { box: item.box, number: mark } : null))
     const scrolled = await steady(() => one.page.evaluate(() => ({ up: scrollY > 1, down: scrollY + innerHeight < document.documentElement.scrollHeight - 1 })))
     const off = look.items.filter(item => item.reach && !shows(item))
     return {
@@ -228,6 +228,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     watch: ({ windows: list }) => {
       watched.clear()
       for (const id of list) watched.add(id)
+      if (!list.length) marks.reset()
       cameForward(front)
     },
     stage: () => {},

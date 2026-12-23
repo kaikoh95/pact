@@ -131,10 +131,12 @@ test("2: what the person said since the last call comes first, and nothing is do
   assert.equal(s.hands.acts().length, 1)
 })
 
-test("3: after every act the numbers are new, so an old one is refused, also when two calls come at once", async t => {
+test("3: a number whose thing has gone is refused with the window, also when two calls come at once", async t => {
   const s = await shopping(t)
   s.hands.on("press", ({ window }, usual) => {
-    s.hands.windows.get(window)!.words.push("Added")
+    const page = s.hands.windows.get(window)!
+    page.controls = page.controls.filter(one => one.name !== "Add to basket")
+    page.words.push("Added")
     return usual()
   })
   const add = { number: number(s.got, 'button "Add to basket"'), say: "Adding it" }
@@ -637,4 +639,24 @@ test("6: a button that can't be brought into view can't be read, so its name nev
   await s.window.ask("answer", { question: question.id, yes: false })
   await call
   assert.equal(s.hands.count("press"), 0)
+})
+
+test("a thing keeps its number, so several things can be asked for at once", async t => {
+  const form = (): Page => ({ title: "Delivery", words: [], controls: [
+    control("field", "Name", { at: [10, 10, 200, 30] }), control("field", "Town", { at: [10, 50, 200, 30] }),
+  ] })
+  const s = await shopping(t, { pages: { [SHOP]: form } })
+  const [name, town] = [number(s.got, 'field "Name"'), number(s.got, 'field "Town"')]
+  // something new comes above them while the first is typed
+  s.hands.on("type", (_details, usual) => {
+    const window = [...s.hands.windows.values()][0]!
+    if (!window.controls.some(one => one.mark === "Saved addresses")) window.controls.unshift(control("button", "Saved addresses", { at: [10, 0, 200, 8] }))
+    return usual()
+  })
+  const [first, second] = await Promise.all([
+    s.ai.call("type", { number: name, words: "Ana", say: "Your name" }), s.ai.call("type", { number: town, words: "Singapore", say: "Your town" }),
+  ])
+  assert.deepEqual(s.hands.acts().map(act => [act.with.mark, act.with.words]), [["Name", "Ana"], ["Town", "Singapore"]])
+  assert.match(second.window!, new RegExp(`^${town} field "Town" = "Singapore"$`, "m"))
+  assert.match(first.window!, new RegExp(`^${name} field "Name" = "Ana"$`, "m"))
 })

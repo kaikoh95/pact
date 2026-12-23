@@ -22,18 +22,24 @@ func same(_ was: Was, kept: Was?, now: [Was], then: Int) -> Found {
   return like.count == 1 && then == 1 ? .other(like[0]) : .gone
 }
 
+/// A mark is a plain number: the one the AI reads, types and sees in the picture.
 actor Marks {
-  struct Kept: Sendable { let element: Element, was: Was, then: Int, all: Bool }
-  private struct Look { let marks: [String: Kept] }
-  private var looks: [Int: [Look]] = [:] // the last three of each window
-  private var last = 0
+  struct Kept: Sendable { let element: Element, was: Was, then: Int, all: Bool; var seen = 0 }
+  private var known: [Int: [String: Kept]] = [:] // of each window, as the newest look that had each says
+  private var last = 0, looks = 0
+  private let most: Int // of one window; the ones seen longest ago are forgotten first
 
-  /// The same control keeps its mark from one look to the next: the service looks again right before anything that
+  init(most: Int = 2000) { self.most = most }
+
+  /// Numbers start at 1 again, so that they stay short. Only when no window is watched: nobody is using one then.
+  func reset() { (known, last, looks) = ([:], 0, 0) }
+
+  /// The same control keeps its mark for as long as it is there: the service looks again right before anything that
   /// counts, and finds the control by its mark there. It keeps it by the rule by which `find` works, and anything else
   /// gets a mark never used before.
   func keep(_ named: [Named], nodes: [Node], window: Int, all: Bool = false, alive: @Sendable (Element) -> Bool = { $0.isAlive }) -> [String] {
-    var earlier: [String: Kept] = [:] // each mark as the newest look that had it says
-    for look in looks[window, default: []] { earlier.merge(look.marks) { $1 } }
+    let earlier = known[window, default: [:]]
+    looks += 1
     let was = named.map { Was(nodes[$0.node], $0) }
     let elements = named.map { nodes[$0.node].element }
     let like = Dictionary(was.map { ($0, 1) }, uniquingKeysWith: +)
@@ -54,21 +60,25 @@ actor Marks {
       if let mark = dead?.max(by: Self.older) { names[index] = mark; taken.insert(mark) }
     }
 
-    var marks: [String: Kept] = [:]
+    var marks = earlier
     let result = named.indices.map { index in
       let mark: String
-      if let known = names[index] { mark = known } else { last += 1; mark = "m\(last)" }
-      marks[mark] = Kept(element: elements[index], was: was[index], then: like[was[index]]!, all: all)
+      if let kept = names[index] { mark = kept } else { last += 1; mark = "\(last)" }
+      marks[mark] = Kept(element: elements[index], was: was[index], then: like[was[index]]!, all: all, seen: looks)
       return mark
     }
-    looks[window] = Array((looks[window, default: []] + [Look(marks: marks)]).suffix(3))
+    if marks.count > most {
+      let old = marks.sorted { ($0.value.seen, Int($0.key) ?? 0) < ($1.value.seen, Int($1.key) ?? 0) }.prefix(marks.count - most)
+      for one in old { marks[one.key] = nil }
+    }
+    known[window] = marks
     return result
   }
 
-  private static func older(_ a: String, _ b: String) -> Bool { (Int(a.dropFirst()) ?? 0) < (Int(b.dropFirst()) ?? 0) }
+  private static func older(_ a: String, _ b: String) -> Bool { (Int(a) ?? 0) < (Int(b) ?? 0) }
 
   func kept(_ mark: String, window: Int) -> Kept? {
-    looks[window]?.reversed().lazy.compactMap { $0.marks[mark] }.first
+    known[window]?[mark]
   }
 
   /// The node that is this mark's control now, or nil. Never a second best.

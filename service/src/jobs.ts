@@ -52,7 +52,6 @@ export type Going = {
   browser?: number
   sight?: Sight // as the AI was last given it
   text?: string
-  given: number // grows with each window given: numbers belong to one of them
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
   spot?: Box
@@ -555,7 +554,7 @@ function openFloor(o: Deps) {
   function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
     const job: Going = {
       id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
-      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, moved: ++ticks, skip: [], nudged: false,
+      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
