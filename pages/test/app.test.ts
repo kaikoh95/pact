@@ -60,6 +60,21 @@ describe("the line", () => {
     assert.ok("key" in stand.hellos[1]!)
   })
 
+  test("has taken the code out of its address before anything else can read it there", async () => {
+    // The Mac app clears the address as soon as the page is loaded, so by then the code has to be taken.
+    for (const path of ["/", "/stage"]) {
+      await open({
+        path,
+        before: (_, page) => page.addInitScript(() => {
+          document.addEventListener("DOMContentLoaded", () => { (window as any).left = location.hash; history.replaceState(null, "", location.pathname) })
+        }),
+      })
+      assert.equal(await page.evaluate(() => (window as any).left), "", path)
+      await until(() => stand.hellos.length === 1 && "code" in stand.hellos[0]!, `${path} comes in with its code`)
+      if (path === "/") { await context.close(); await stand.close() }
+    }
+  })
+
   test("is one line, asking for the views on screen", async () => {
     await open()
     await sees("Flights to Tokyo")
