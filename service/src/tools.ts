@@ -141,7 +141,7 @@ export function difference(before: string, now: string): string | undefined {
   if (words > 10) return
   return [
     is[0]!, ...(is.includes("More above.") ? ["More above."] : []), "The same as before, except:",
-    ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer there: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),
+    ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer ${is.some(line => MORE.has(line)) ? "in view" : "there"}: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),
   ].join("\n")
 }
 

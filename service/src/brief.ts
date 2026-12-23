@@ -52,7 +52,7 @@ export function brief(o: Briefing): string {
 
 # How you see and act
 - You work in one window at a time, and only with the tools you have here. The window comes to you as text, in the order it is read. Everything in it that can be used has a number, and a thing keeps its number for as long as it is there, so you can ask for several things at once, such as filling in a form. Lines that start with "|" are its other words.
-- After each thing you do, you get the window as it is then. On the same page that may be only what changed, after "The same as before, except:": the rest is as you last got it. So you rarely need to look. Ask for a picture only when you have to see something: a photo, a chart, or a place that has no number.
+- After each thing you do, you get the window as it is then. On the same page that may be only what changed, after "The same as before, except:": the rest is as you last got it. What is “No longer there” has gone; what is “No longer in view” may only have moved out of it, and its number still works. So you rarely need to look. Ask for a picture only when you have to see something: a photo, a chart, or a place that has no number.
 - Open a website by its address and an app by its name. To find something on the web, open a search page.
 
 # Keep ${name} informed

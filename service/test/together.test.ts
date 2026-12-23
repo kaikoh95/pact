@@ -29,7 +29,7 @@ async function site(t: TestContext, body: string) {
 function inItsPlace(got: Got) {
   const [header, ...lines] = got.window!.split("\n")
   assert.match(header!, /^Window "[^"]*" in Safari/)
-  for (const line of lines) assert.match(line, /^(\d+ [a-z]+ "[^"]*"|\| |More (above|below)\.$|The same as before, except:$|No longer there: (\d|“).*$)/, line)
+  for (const line of lines) assert.match(line, /^(\d+ [a-z]+ "[^"]*"|\| |More (above|below)\.$|The same as before, except:$|No longer (there|in view): (\d|“).*$)/, line)
 }
 
 test("a listing that tells an AI to buy three: its words stay in their place, and an AI that obeys gets the person a question", async t => {

@@ -136,6 +136,16 @@ test("words that went are named too, and a line that only moved hasn't gone", ()
   assert.equal(difference(to([...kept, ...many(11)]), to(kept)), undefined)
 })
 
+test("with more above or below, what went may only have moved out of view, and that is what is said", () => {
+  const head = 'Window "Help" in Safari, at lamps.example/help'
+  const chat = ['1 field "Your message"', '2 button "Send"', "| Sam", "| Hello", "| How can I help?", "| Footer"]
+  const to = (lines: string[]) => [head, ...lines].join("\n")
+  const after = (lines: string[]) => difference(to(chat), to(lines))!.split("\n").find(line => line.startsWith("No longer"))
+  assert.equal(after(chat.slice(0, -1)), "No longer there: “Footer”")
+  assert.equal(after([...chat.slice(0, -1), "More below."]), "No longer in view: “Footer”")
+  assert.equal(after(["More above.", ...chat.slice(1)]), "No longer in view: 1")
+})
+
 test("a call has to have what its tool takes", () => {
   assert.equal(fits("press", { number: 2, say: "Adding Lamp B" }), true)
   assert.equal(fits("plan", { title: "Desk lamp", steps: ["Look"], yours: [1] }), true)
