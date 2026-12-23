@@ -30,11 +30,12 @@ struct ContractTests {
     #"{"id":24,"do":"live","with":{"window":null,"longest":1280,"rate":1000000,"blank":[]}}"#,
     #"{"id":25,"do":"liveNext","with":{}}"#,
     #"{"id":26,"do":"liveChange","with":{"fresh":true}}"#,
+    #"{"id":27,"do":"drag","with":{"window":3,"from":[1,2],"to":[3,4],"seen":5}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...26))
+    #expect(read.map(\.id) == Array(1...27))
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
     #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil)
     guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }
