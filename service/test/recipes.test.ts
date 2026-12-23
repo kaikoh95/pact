@@ -226,7 +226,8 @@ test("a control that never comes is waited for ten seconds, and without an AI th
   const job = await use(s, first.recipe)
   assert.ok(await s.time.pass(5000) <= 10_000)
   const waiting = await s.view(job, j => j.state === "waiting")
-  assert.match(waiting.line, /No AI is ready/)
+  assert.equal(waiting.line, "The recipe stopped at “Adding it”: the page has changed. It needs an AI to go on.")
+  assert.equal(waiting.carry, true)
 })
 
 test("a recipe can't do more than its person allows: a changed price, a lower limit, a site switched off", async t => {

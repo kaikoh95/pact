@@ -334,6 +334,7 @@ function effects(store: Store, command: string, details: any): unknown {
       return { job: id }
     }
     case "say":
+      if (["done", "stopped", "failed"].includes(store.get<Job>(`job/${details.job}`).state)) return effects(store, "ask", { words: details.words, after: details.job })
       store.change<Job>(`job/${details.job}`, (job) => void job.chat.push({ id: `m${job.chat.length + 1}`, from: "you", words: details.words, at: Date.now(), about: "steer" }))
       return
     case "answer": {
@@ -352,6 +353,8 @@ function effects(store: Store, command: string, details: any): unknown {
     }
     case "stop":
       return finish(details.job, "stopped", "Stopped")
+    case "look":
+      return
     case "carryOn":
       return line(details.job, (job) => Object.assign(job, { state: "working", line: "Carrying on", carry: false }))
     case "pause":

@@ -24,6 +24,7 @@ export type Briefing = {
   before?: { wish: string; result: string } // the ended job that this one goes on from
   soFar?: string[] // after a restart, or when another AI takes over: what was done, in the words the person read
   said?: string[] // and what the person said after the wish, in order
+  asked?: string // what the AI before had said when it stopped talking
 }
 
 export const flat = (text: string) => text.replace(/\s+/g, " ").trim()
@@ -45,6 +46,7 @@ export function brief(o: Briefing): string {
     o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
     o.before && `This goes on from an earlier job.\nThey asked: ${flat(o.before.wish)}\nIt ended with: ${flat(o.before.result)}`,
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,
+    o.asked && `The AI before you stopped and told them: ${flat(o.asked)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,
   ].filter(Boolean)
 

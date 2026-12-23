@@ -164,7 +164,9 @@ export function Layer() {
     happen({ steered: true })
   }
 
-  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question ? [question] : [])]
+  // a job waits for them with a question, or with "Carry on"
+  const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
+  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question ? [question] : []), ...carried]
   const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? null) : { words: "", needs: false }
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()

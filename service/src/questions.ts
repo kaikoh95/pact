@@ -26,7 +26,7 @@ export function openQuestions(o: { private: Private; now: () => number; title: (
 
   function close({ question }: Open, answered: { yes?: boolean; words?: string } = {}) {
     open.delete(question.id)
-    o.private.put("question", question.id, { ...question, answered: { at: o.now(), ...answered } }, question.job)
+    o.private.anyway("question", question.id, { ...question, answered: { at: o.now(), ...answered } }, question.job)
   }
 
   return {
@@ -51,7 +51,10 @@ export function openQuestions(o: { private: Private; now: () => number; title: (
       for (const one of [...open.values()]) {
         if (one.question.job !== job || (which && !which(one.question))) continue
         open.delete(one.question.id)
-        one.gone?.(why)
+        // what it has to write may not be writable. The question goes all the same
+        try { one.gone?.(why) } catch (error) {
+          console.error(`Pact couldn't write down that a question was taken away: ${error instanceof Error ? error.name : "unknown"}`)
+        }
         close(one)
         one.done({ gone: why })
       }

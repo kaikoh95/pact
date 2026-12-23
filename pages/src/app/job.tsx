@@ -34,6 +34,9 @@ function Controls({ job }: { job: Job }) {
           Carry on
         </Act>
       )}
+      {job.look && (
+        <Act onPress={() => send("look", {})}>Look again</Act>
+      )}
       {job.app && (
         <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
           Show window
@@ -80,13 +83,19 @@ function Said({ job }: { job: Job }) {
   function say(event: FormEvent) {
     event.preventDefault()
     const said = words.trim()
-    if (said) void run(async () => (await send("say", { job: job.id, words: said }), setWords("")))
+    if (said)
+      void run(async () => {
+        // told to a job that has ended, it starts a new one
+        const started = await send("say", { job: job.id, words: said })
+        setWords("")
+        if (started) go(`/job/${started.job}`)
+      })
   }
-  if (!open && job.chat.length === 0) return null
+  const box = open ? "Tell Pact something" : "Tell Pact more"
   return (
-    <section aria-labelledby="said">
-      <h2 id="said">What was said</h2>
-      {job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
+    <section aria-labelledby={open || job.chat.length > 0 ? "said" : undefined}>
+      {(open || job.chat.length > 0) && <h2 id="said">What was said</h2>}
+      {open && job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
       <ol className="chat">
         {job.chat.map((message: Message) => (
           <li key={message.id} data-from={message.from}>
@@ -96,14 +105,12 @@ function Said({ job }: { job: Job }) {
           </li>
         ))}
       </ol>
-      {open && (
-        <form className="say gel" onSubmit={say}>
-          <input aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" className="round" busy={busy} aria-label="Send">
-            <Icon name="arrow-up" />
-          </Button>
-        </form>
-      )}
+      <form className="say gel" onSubmit={say}>
+        <input aria-label={box} placeholder={box} value={words} onChange={(event) => setWords(event.target.value)} />
+        <Button submit look="go" className="round" busy={busy} aria-label="Send">
+          <Icon name="arrow-up" />
+        </Button>
+      </form>
       <Problem why={why} />
     </section>
   )
@@ -307,6 +314,13 @@ function Body({ job }: { job: Job }) {
                 <Markdown text={job.result} />
               </Card>
             </section>
+          )}
+          {job.again && (
+            <div className="buttons">
+              <Act look="go" onPress={async () => go(`/job/${(await send("ask", { words: job.wish, after: job.id })).job}`)}>
+                {job.again}
+              </Act>
+            </div>
           )}
           {over && (
             <section aria-labelledby="why">

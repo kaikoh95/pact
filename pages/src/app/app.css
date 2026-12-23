@@ -355,6 +355,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .setup h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.125rem) }
 .setup-body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; margin-top: 8px }
 .setup-body > .face { align-self: center; margin-top: 8px }
+.setup-body > .act { align-self: center; align-items: center }
 .setup > .btn { width: 100%; min-height: 52px; margin-top: auto; font-size: 1.0625rem }
 .setup .problem { justify-content: center }
 .choices { display: flex; flex-direction: column; gap: 12px; border: 0; min-width: 0 }

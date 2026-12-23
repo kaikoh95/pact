@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import type { Me } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Loading, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Loading, Problem, Switch } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
@@ -126,6 +126,11 @@ function Ai() {
             )}
           </div>
         ))}
+      {ais && (!chosen || here.some((ai) => ai.state === "signed out")) && (
+        <Act look="quiet" onPress={() => send("look", {})}>
+          Look again
+        </Act>
+      )}
     </Step>
   )
 }
