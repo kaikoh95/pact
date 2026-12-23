@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { curve, soft } from "../public/journey/path.js";
-import { ASK, BOX, END, HOLD, STEPS, asking, camera, fresh, jump, outcome, progress, stepAt, tick, still } from "../public/journey/story.js";
+import { curve, smooth, soft } from "../public/journey/path.js";
+import { ASK, BOX, END, HOLD, RETURN, STEPS, asking, camera, fresh, jump, outcome, progress, stepAt, tick, still } from "../public/journey/story.js";
 
 const run = (state, seconds) => { for (let i = 0; i < seconds * 60; i++) state = tick(state, 1 / 60); return state; };
 
@@ -70,6 +70,20 @@ test("the view never jumps while the story plays", () => {
   for (let t = 0; t <= END; t += 1 / 60) {
     const c = camera(t, size, safe), moved = Math.hypot(c.x - last.x, c.y - last.y) * c.zoom;
     assert.ok(moved < 60, `the view jumps ${Math.round(moved)} pixels at ${t.toFixed(2)} s`); last = c;
+  }
+});
+
+// Screens, and how much of the bottom the words really take up on each.
+const rooms = [[320, 620, 337], [390, 844, 310], [430, 932, 310], [820, 1180, 289], [844, 620, 290], [1024, 768, 224], [1280, 720, 229], [1440, 900, 231], [1920, 1080, 231], [2560, 1080, 231]];
+const LAG = 1 / 8;   // the view follows the camera this far behind
+test("the light that comes back stays in view and never runs through the words", () => {
+  for (const [w, h, bottom] of rooms) for (let t = RETURN.t + .1; t <= END; t += 1 / 30) {
+    const { path, T } = RETURN, c = camera(t - LAG, { w, h }, { top: 72, right: 0, bottom, left: 0 }), head = path.length * smooth((t - RETURN.t) / T), across = (x) => (x - c.x) * c.zoom + w / 2;
+    for (let u = 0; u <= head; u += 40) {
+      const [x, y] = path.at(u), over = (y + 16 - c.y) * c.zoom + h / 2 - (h - bottom);
+      assert.ok(across(x) < 0 || across(x) > w || over <= 0, `it dips ${Math.round(over)} pixels into the words at ${w} by ${h}, ${(t - HOLD).toFixed(1)} s after the yes`);
+    }
+    const front = across(path.at(head)[0]); assert.ok(front >= 0 && front <= w, `its front is out of view at ${w} by ${h}, ${(t - HOLD).toFixed(1)} s after the yes`);
   }
 });
 

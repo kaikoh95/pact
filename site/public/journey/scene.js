@@ -1,7 +1,7 @@
 // What is drawn at any moment of the story. "t" is story time and stops at the question. "now" keeps the light moving.
 import { HUE, KIND } from "./light.js";
 import { clamp, curve, mix, pop, random, smooth, soft, strand, swell } from "./path.js";
-import { HOLD } from "./story.js";
+import { HOLD, RETURN } from "./story.js";
 
 // Where things stand, in the story's world. Pictures are placed by their middle.
 const HOME = [700, 1000], PALM = [313, 748], ORBS = [[1030, 600], [1080, 765], [1030, 930]];
@@ -32,7 +32,6 @@ const BRAID = [
   joining(2716, 1.3, 4.4, [2470, 880], [2464, 780], [2476, 696], [2518, 634], [2586, 606], [2652, 612]),
 ];
 const REST = 2724, THROUGH = curve([REST, 634], [2790, 650], [2880, 652], [2968, 680]), RIDE = curve(page(800, 456), [1730, 640], [1880, 604], ...ROAD.slice(1, 6), [REST, 634]);
-const RETURN = curve([3194, 900], [3180, 1000], [3080, 1130], [2780, 1204], [2100, 1222], [1300, 1222], [720, 1192], [486, 1120], [400, 990], [348, 850], [316, 752]);
 const PEBBLES = [["fire", 182.5], ["water", 281], ["grass", 378]].map(([kind, y]) => [kind, CARD[0] - 50 * CARD[2] / 512, CARD[1] + (y - 256) * CARD[2] / 512]);
 
 const RISE = { fire: .40, water: .29, grass: .42 }, WHITE = [1, 1, 1];
@@ -202,12 +201,12 @@ export function createScene(L, own, slots) {
   }
 
   function homecoming(t, now) {
-    const s = t - Y; if (s < 7.4) return; const p = (s - 7.4) / 4.1, head = RETURN.length * smooth(p);
-    const home = soft(p, .97, 1.25), drop = pop((p - .97) * 2.2); L.ribbon(RETURN, 0, head, "clear", 14, { even: home, tip: home }); if (drop > 0) { L.pool(PALM[0], PALM[1] - 14, 70, 60, .55 * home, HUE.clear); L.bead(PALM[0] + 2, PALM[1] - 13 + 2 * Math.sin(now * 2), 15 * drop, [.84, .87, 1]); } L.motes(pieces({ t: Y + 7.4, T: 4.1, path: RETURN, motes: 90 }, "clear", t, 13));
+    const s = t - Y, p = (t - RETURN.t) / RETURN.T, { path } = RETURN, head = path.length * smooth(p); if (p < 0) return;
+    const home = soft(p, .97, 1.25), drop = pop((p - .97) * 2.2); L.ribbon(path, 0, head, "clear", 14, { even: home, tip: home }); if (drop > 0) { L.pool(PALM[0], PALM[1] - 14, 70, 60, .55 * home, HUE.clear); L.bead(PALM[0] + 2, PALM[1] - 13 + 2 * Math.sin(now * 2), 15 * drop, [.84, .87, 1]); } L.motes(pieces({ ...RETURN, motes: 90 }, "clear", t, 13));
     const card = pop((s - 10.9) * .9); if (card > 0) { L.pool(CARD[0], CARD[1], 130, 130, .5 * swell(s, 10.9, 11.3, 12.4, 13.4), HUE.gold); L.picture("recipe", CARD[0], CARD[1] + 4 * Math.sin(now * 1.6), CARD[2] * card, CARD[2] * card, { lean: .03 * Math.sin(now * 1.1) }); }
     PEBBLES.forEach(([kind, x, y], i) => {
       const u = head - 60 - i * 74, fly = soft(s, 11.55 + i * .16, 12.05 + i * .16), flash = s - 12.05 - i * .16; if (u < 0) return;
-      const [bx, by] = RETURN.at(Math.min(u, RETURN.length)), bob = 4 * Math.sin(now * 1.6);
+      const [bx, by] = path.at(Math.min(u, path.length)), bob = 4 * Math.sin(now * 1.6);
       if (fly < 1) L.bead(mix(bx, x, fly), mix(by, y + bob, fly) - 50 * Math.sin(Math.PI * fly), mix(14, 8, fly), HUE[kind], soft(p, .02, .06));
       if (flash > 0 && flash < .6) L.ripple(x, y + bob, 8 + 60 * (1 - Math.exp(-5 * flash)), .8 * (1 - flash / .6), 4, HUE[kind]);
     });
