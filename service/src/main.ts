@@ -1,0 +1,217 @@
+// The service on the person's Mac: it listens on 127.0.0.1 only, and puts the rest together.
+import { execFileSync } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import type { AddressInfo } from "node:net"
+import { homedir, userInfo } from "node:os"
+import { extname, join } from "node:path"
+import { createInterface } from "node:readline"
+import { DatabaseSync } from "node:sqlite"
+import { fileURLToPath } from "node:url"
+import type { Machine } from "./contract.ts"
+import { openFiles } from "./files.ts"
+import { openHands } from "./hands.ts"
+import { openDoor, openKeys, ours } from "./keys.ts"
+import { openLine } from "./line.ts"
+import { openMachine } from "./machine.ts"
+import { openPrivate } from "./private.ts"
+import { openRecord } from "./record.ts"
+import { currencyOf, openSettings } from "./settings.ts"
+import { followStore, openViews, storeViews } from "./views.ts"
+
+const PORT = 4180
+const usual = join(homedir(), "Library", "Application Support", "Pact")
+
+const ask = (command: string, args: string[]) => {
+  try { return execFileSync(command, args, { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim() } catch { return "" }
+}
+const firstName = () => {
+  const name = ask("/usr/bin/id", ["-F"]).split(/\s+/)[0] || userInfo().username
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+const computerName = () => ask("/usr/sbin/scutil", ["--get", "ComputerName"]) || "This Mac"
+
+/** One service to a folder: two would write over each other. The lock goes with the process, however it ends. */
+function lock(home: string): DatabaseSync {
+  closeSync(openSync(join(home, "running.lock"), "a", 0o600))
+  const db = new DatabaseSync(join(home, "running.lock"), { timeout: 0 })
+  try {
+    db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT")
+    return db
+  } catch {
+    db.close()
+    throw new Error("Pact is already running on this Mac.")
+  }
+}
+
+const types: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
+  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp4": "video/mp4",
+}
+
+/** The built pages: index.html at every address of the app's window, stage.html for the layer, and their assets. */
+function page(pages: string, request: IncomingMessage, response: ServerResponse) {
+  if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405, { allow: "GET, HEAD" }).end()
+  const path = (request.url ?? "/").split("?")[0]!
+  const asset = path.startsWith("/assets/") ? path.slice("/assets/".length) : undefined
+  // Only a plain name of a file in assets: no folders, nothing hidden, nothing encoded.
+  if (asset !== undefined && !/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(asset)) return void response.writeHead(404).end()
+  const file = asset !== undefined ? join(pages, "assets", asset) : join(pages, path === "/stage" ? "stage.html" : "index.html")
+  let contents: Buffer
+  try {
+    contents = readFileSync(file)
+  } catch {
+    if (asset !== undefined) return void response.writeHead(404).end()
+    return void response.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end("Pact's pages haven't been built yet. In Pact's folder, run: npx vite build pages")
+  }
+  // An asset's name changes with its contents. A page's doesn't.
+  response.writeHead(200, {
+    "content-type": types[extname(file)] ?? "application/octet-stream", "content-length": contents.length,
+    "cache-control": asset === undefined ? "no-store" : "max-age=31536000, immutable",
+  }).end(request.method === "HEAD" ? undefined : contents)
+}
+
+export async function start(o: { home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number }): Promise<{ address: string; code: string; close(): Promise<void> }> {
+  const now = o.now ?? Date.now
+  const home = o.home
+  const recordings = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
+  const pages = o.pages ?? fileURLToPath(new URL("../../pages/dist/", import.meta.url))
+  for (const folder of [home, recordings, join(home, "files")]) {
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    chmodSync(folder, 0o700)
+  }
+
+  const closing: (() => void)[] = []
+  const shut = () => { for (const close of closing.splice(0).reverse()) close() }
+  try {
+    const locked = lock(home)
+    closing.push(() => locked.close())
+    let name: string | undefined
+    const macName = () => name ??= computerName()
+    const keys = openKeys(home, macName())
+    const record = openRecord(home, keys, now)
+    closing.push(() => record.close())
+    const store = openPrivate(home)
+    closing.push(() => store.close())
+    const files = openFiles()
+    const views = openViews()
+    closing.push(() => views.close())
+    followStore(views, store, record)
+    storeViews(views, { record, private: store, files })
+
+    let port = 0
+    const server = createServer((request, response) => {
+      response.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; " +
+        `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
+      response.setHeader("x-content-type-options", "nosniff")
+      response.setHeader("referrer-policy", "no-referrer")
+      response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()")
+      try {
+        if (!ours(request)) return void response.writeHead(403).end()
+        if (!files.serve(request, response)) page(pages, request, response)
+      } catch (error) {
+        console.error(`Pact couldn't answer a window: ${error instanceof Error ? error.name : "unknown"}`)
+        if (response.headersSent) response.destroy()
+        else response.writeHead(500).end("Pact couldn't open that. Try again.")
+      }
+    })
+    const hands = openHands(server, o.secret ?? randomBytes(32).toString("base64url"))
+    closing.push(() => hands.close())
+    const door = openDoor(home, { secret: o.secret, now })
+    const settings = openSettings({
+      record, private: store, hands, views, keys, now, macName, firstName,
+      currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
+    })
+
+    const machine = openMachine({ home, recordings, private: store, hands, name: macName, pids: () => o.app ? [o.app] : [] })
+    let measured: Machine | undefined
+    views.provide("machine", () => measured, changed => {
+      let stopped = false, timer: NodeJS.Timeout | undefined
+      const measure = async () => {
+        try { measured = await machine.measure() } catch (error) { console.error(`Pact couldn't measure this Mac: ${error instanceof Error ? error.name : "unknown"}`) }
+        if (stopped) return
+        changed()
+        timer = setTimeout(measure, 2000)
+      }
+      void measure()
+      return () => { stopped = true; clearTimeout(timer) }
+    })
+
+    let address = ""
+    const line = openLine({
+      server, door, views,
+      commands: {
+        ...settings.handlers,
+        tidy: ({ what, ids }) => machine.tidy(what, ids),
+        door: async () => ({ address: `${address}/#code=${door.code()}` }),
+      },
+    })
+    // After the line's and the hands' own: anything else that asks to stay open is let go.
+    server.on("upgrade", (request, socket) => { if (request.url !== "/line" && request.url !== "/hand") socket.destroy() })
+
+    const listen = (at: number) => new Promise<void>((done, fail) => {
+      server.once("error", fail)
+      server.listen(at, "127.0.0.1", () => { server.off("error", fail); done() })
+    })
+    try {
+      await listen(o.port ?? PORT)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error
+      await listen(0)
+    }
+    port = (server.address() as AddressInfo).port
+    address = `http://127.0.0.1:${port}`
+
+    let closed: Promise<void> | undefined
+    return {
+      address,
+      code: door.code(),
+      close: () => closed ??= (async () => {
+        line.close()
+        hands.close() // whatever waits for them now fails, so what asked can finish
+        // Every write under way is finished before the databases close. Nothing is waited for longer than this.
+        let late: NodeJS.Timeout | undefined
+        await Promise.race([line.idle(), new Promise<void>(done => { late = setTimeout(done, 3000) })])
+        clearTimeout(late)
+        server.closeAllConnections()
+        await new Promise<void>(done => server.close(() => done()))
+        shut()
+      })(),
+    }
+  } catch (error) {
+    shut()
+    throw error
+  }
+}
+
+if (import.meta.main) {
+  // A fault's message could hold something the person wrote: only its kind and where it was are printed.
+  process.on("uncaughtException", error => {
+    console.error(`Pact stopped: ${error.name}\n${(error.stack ?? "").split("\n").filter(line => line.startsWith("    at ")).join("\n")}`)
+    process.exit(1)
+  })
+  try {
+    const withApp = process.argv.includes("--app")
+    let secret: string | undefined
+    let input: ReturnType<typeof createInterface> | undefined
+    let ended = false
+    if (withApp) {
+      input = createInterface({ input: process.stdin })
+      const first = new Promise<string>(done => { input!.once("line", done); input!.once("close", () => done("")) })
+      input.once("close", () => { ended = true })
+      try { secret = (JSON.parse(await first) as { secret?: string }).secret } catch { /* said below */ }
+      if (typeof secret !== "string" || secret.length < 16) throw new Error("The app didn't send its secret, so Pact can't start.")
+    }
+    const service = await start({ home: process.env.PACT_HOME || usual, secret, app: withApp ? process.ppid : undefined })
+    const stop = () => void service.close().then(() => process.exit(0), () => process.exit(1))
+    process.on("SIGTERM", stop)
+    process.on("SIGINT", stop)
+    console.log(JSON.stringify({ ready: { address: service.address, code: service.code } }))
+    if (ended) stop()
+    else input?.once("close", stop)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Pact couldn't start.")
+    process.exit(1)
+  }
+}

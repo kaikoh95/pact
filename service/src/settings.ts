@@ -1,0 +1,168 @@
+// The person's own things: their name, Pact, passport, limits, likes and settings. Kept, signed where the
+// record has a place for it, and shown in every window at once.
+import { createHash } from "node:crypto"
+import type { Limits } from "../../engine/src/types.ts"
+import type { Like, Me, Settings, Stopped, Switches } from "./contract.ts"
+import type { Hands } from "./hands.ts"
+import { newId, type Keyring } from "./keys.ts"
+import { Sorry, type Handlers } from "./line.ts"
+import type { MeKept, Private } from "./private.ts"
+import { Refused, type Ledger } from "./record.ts"
+import type { Views } from "./views.ts"
+
+const euro = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ")
+const byRegion: Record<string, string> = Object.fromEntries([
+  ..."US:USD NZ:NZD AU:AUD GB:GBP SG:SGD JP:JPY CN:CNY HK:HKD TW:TWD KR:KRW IN:INR ID:IDR MY:MYR TH:THB VN:VND PH:PHP CA:CAD CH:CHF SE:SEK NO:NOK DK:DKK PL:PLN CZ:CZK HU:HUF RO:RON TR:TRY BR:BRL MX:MXN AR:ARS CL:CLP CO:COP ZA:ZAR AE:AED SA:SAR IL:ILS RU:RUB UA:UAH NG:NGN KE:KES EG:EGP PK:PKR BD:BDT LK:LKR".split(" ").map(pair => pair.split(":")),
+  ...euro.map(region => [region, "EUR"]),
+])
+
+/** From what macOS calls the person's locale, such as "en_NZ" or "en_US@currency=CHF". */
+export function currencyOf(locale: string): string {
+  const chosen = /currency=([A-Za-z]{3})/.exec(locale)?.[1]
+  if (chosen) return chosen.toUpperCase()
+  const region = /rg=([a-z]{2})zzzz/.exec(locale)?.[1]?.toUpperCase() ?? /[_-]([A-Z]{2})(?![a-z])/.exec(locale)?.[1]
+  return byRegion[region ?? ""] ?? "USD"
+}
+
+type Check = (value: unknown) => boolean
+const bool: Check = value => typeof value === "boolean"
+const whole: Check = value => Number.isSafeInteger(value) && (value as number) >= 0
+const text = (most: number): Check => value => typeof value === "string" && value.trim().length > 0 && value.length <= most
+const oneOf = (...values: string[]): Check => value => values.includes(value as string)
+const list = (item: Check): Check => value => Array.isArray(value) && value.length <= 200 && value.every(item)
+const only = (value: unknown, shape: Record<string, Check>): boolean =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, part]) => Object.hasOwn(shape, key) && shape[key]!(part))
+
+const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "done") }
+const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool }
+const freeShape = { what: oneOf("book", "send", "delete", "share", "sign_in"), where: text(200), until: whole }
+const limitsShape = {
+  currency: (value: unknown) => typeof value === "string" && /^[A-Z]{3}$/.test(value),
+  freeCents: whole, oneCents: whole, monthCents: whole, messages: oneOf("draft", "ask", "people", "never"),
+  people: list(text(200)), off: list(text(200)),
+  free: list(value => only(value, freeShape) && "what" in (value as object) && "until" in (value as object)),
+}
+function checked<T>(value: T, shape: Record<string, Check>): T {
+  if (!only(value, shape)) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+  return value
+}
+
+const firstSettings: Settings = { theme: "system", stillness: false, largerText: false, readAloud: false, record: true, offerRecipes: true }
+
+export function openSettings(o: {
+  record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
+  firstName: () => string; macName: () => string; currency: () => string
+}): { handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void } {
+  const { record, private: store, hands, views, keys } = o
+  const paused = new Set<(on: boolean) => void>()
+  let switches: Switches = { see: false, click: false, mic: false }
+  let awake = true
+
+  // What is here on the first start stays as it is from then on.
+  if (!store.get("me", "me")) store.put("me", "me", { name: o.firstName().slice(0, 100), avatar: "fire", pact: "Pact", setUp: "avatar", paused: false })
+  if (!store.get("settings", "settings")) store.put("settings", "settings", firstSettings)
+  if (!store.get("limits", "limits")) setLimits({ currency: o.currency(), freeCents: 0, oneCents: 10000, monthCents: 50000, messages: "ask", people: [], off: [], free: [] })
+
+  const me = () => store.get("me", "me")!
+  const printed = createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
+
+  function setLimits(limits: Limits) {
+    record.write(record.own, "person", { kind: "limits.set", limits })
+    store.put("limits", "limits", limits)
+  }
+
+  /** The passport goes into the person's own log once, when they have chosen what is on it. */
+  function passport() {
+    if (record.state(record.own).passports[keys.pact.id]) return
+    const ai = store.list("ai").find(one => one.state === "in use")?.name ?? ""
+    record.write(record.own, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: me().avatar, ai } })
+  }
+
+  views.provide("me", (): Me => {
+    const { paused: stopped, ...rest } = me()
+    return { ...rest, paused: stopped, switches, print: printed, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
+  })
+  views.provide("settings", () => store.get("settings", "settings"))
+  views.provide("likes", (): Like[] => store.list("like").reverse())
+  views.provide("limits", () => {
+    const limits = store.get("limits", "limits")!
+    const month = new Date(o.now())
+    month.setDate(1)
+    month.setHours(0, 0, 0, 0)
+    const stopped: Stopped[] = store.list("job").flatMap(job => store.list("step", job.id).flatMap(step =>
+      step.state === "refused" ? [{ at: step.at, job: job.id, jobTitle: job.title, words: step.reason ?? step.words }] : []))
+    return { ...limits, usedCents: record.spent(limits.currency, month.getTime()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+  })
+
+  const show = () => views.changed("me")
+  hands.onHere(here => {
+    awake = true
+    show()
+    if (here) hands.ask("switches", {}).then(now => { switches = { see: now.see, click: now.click, mic: now.mic }; show() }, () => {})
+  })
+  hands.onTold(told => {
+    if (told.told === "switches") switches = { see: told.see, click: told.click, mic: told.mic }
+    else if (told.told === "awake") awake = told.awake
+    else return
+    show()
+  })
+
+  const handlers: Partial<Handlers> = {
+    async me(details) {
+      const change = checked(details, meShape) as Partial<MeKept>
+      const next = { ...me(), ...change }
+      next.name = next.name.trim()
+      next.pact = next.pact.trim()
+      store.put("me", "me", next)
+      if (next.setUp === "done") passport()
+    },
+    async settings(details) {
+      store.put("settings", "settings", { ...store.get("settings", "settings")!, ...checked(details, settingsShape) })
+    },
+    async limits(details) {
+      setLimits({ ...store.get("limits", "limits")!, ...checked(details, limitsShape) })
+    },
+    async like(details) {
+      const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })
+      const old = id === undefined ? undefined : store.get("like", id)
+      if (words === undefined || (id !== undefined && !old)) throw new Sorry("Pact no longer remembers that.")
+      if (words === null) return store.remove("like", old!.id)
+      const like = old ? { ...old, words: words.trim() } : { id: newId(), words: words.trim(), at: o.now() }
+      store.put("like", like.id, like)
+    },
+    async switch(details) {
+      const { which } = checked(details, { which: oneOf("see", "click", "mic") })
+      await hands.ask("openSwitch", { which })
+    },
+    async pause(details) {
+      const { on } = checked(details, { on: bool })
+      if (typeof on !== "boolean") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+      // Stopping reaches whoever runs the jobs first, even if nothing can be written. Going on again is written first.
+      const news = me().paused !== on
+      const tell = () => { for (const listen of paused) listen(on) }
+      if (news && on) tell()
+      passport()
+      const body = { kind: on ? "passport.paused" : "passport.resumed" } as const
+      const differs = (log: string) => {
+        const passport = record.state(log).passports[keys.pact.id]
+        return !!passport && passport.paused !== on
+      }
+      // Only what doesn't say it yet, so asking again finishes what a failure left. No wait between these.
+      if (differs(record.own)) record.write(record.own, "person", body)
+      for (const job of store.list("job")) {
+        if (job.state === "done" || job.state === "stopped" || job.state === "failed" || !differs(job.id)) continue
+        try { record.write(job.id, "person", body) } catch (error) { if (!(error instanceof Refused)) throw error } // closed
+      }
+      store.put("me", "me", { ...me(), paused: on })
+      if (news && !on) tell()
+    },
+  }
+
+  return {
+    handlers,
+    onPause(listen) {
+      paused.add(listen)
+      return () => { paused.delete(listen) }
+    },
+  }
+}
