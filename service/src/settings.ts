@@ -91,7 +91,7 @@ export function openSettings(o: {
 
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
-    return { ...rest, paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
+    return { ...rest, you: "mine", paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse())

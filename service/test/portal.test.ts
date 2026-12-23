@@ -212,7 +212,7 @@ test("the Mac holds a code to its time itself, whatever the meeting point lets t
   const { meeting, portal, time } = await world(t)
   const { code } = await codeFor(portal)
   time.jump(120_001)
-  await assert.rejects(pair(meeting.at, code, { name: "Late", sign: "" }, { socket: socketFor(meeting.at), words() {} }), /used or is too old/)
+  await assert.rejects(pair(meeting.at, code, { name: "Late", sign: "" }, { socket: socketFor(meeting.at), words() {} }), /used or too old/)
   assert.deepEqual(portal.asks(), [])
 })
 

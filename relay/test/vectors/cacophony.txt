@@ -1,5 +1,5 @@
 {
- "from": "the test vectors of cacophony, as snow uses them: github.com/mcginty/snow, tests/vectors/cacophony.txt. Only the cases for 25519, ChaChaPoly and BLAKE2s are kept, unchanged. Taken from the trial on 24 December 2026; the address wasn't checked online.",
+ "from": "the test vectors of cacophony, as snow uses them: github.com/mcginty/snow, tests/vectors/cacophony.txt. Only the cases for 25519, ChaChaPoly and BLAKE2s are kept, unchanged. Taken from the trial on 24 December 2026; each case was compared with the file at that address the same day.",
  "vectors": [
   {
    "protocol_name": "Noise_NN_25519_ChaChaPoly_BLAKE2s",

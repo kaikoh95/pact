@@ -1,7 +1,8 @@
 // A finished job played back, with the avatar drawn over the recording from each step's spot and second.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { useFile } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
@@ -114,6 +115,12 @@ function useFilms(films: Recording[], passing: (now: number) => number | undefin
   return { film, at, playing, total, shape, broken: broken.includes(films[film]?.url ?? ""), now, goTo, play, player, videoFor }
 }
 
+function Film({ url, still, ...rest }: { url: string; still?: string | undefined } & VideoHTMLAttributes<HTMLVideoElement> & { ref?: Ref<HTMLVideoElement> }) {
+  const src = useFile(url)
+  const poster = useFile(still)
+  return <video {...rest} data-file={url} src={src} poster={poster} />
+}
+
 function Player({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
@@ -194,7 +201,7 @@ function Player({ job }: { job: Job }) {
       {recorded ? (
         <div className="screen card" style={{ aspectRatio: shape, maxWidth: `calc(62dvh * ${shape})` }}>
           {films.slice(film, film + 2).map((one, ahead) => (
-            <video key={one.url} {...videoFor(film + ahead)} hidden={ahead > 0} src={one.url} poster={film + ahead === 0 ? job.picture : undefined} preload="auto" playsInline onClick={toggle} />
+            <Film key={one.url} {...videoFor(film + ahead)} hidden={ahead > 0} url={one.url} still={film + ahead === 0 ? job.picture : undefined} preload="auto" playsInline onClick={toggle} />
           ))}
           {step && <Drawn step={step} />}
         </div>

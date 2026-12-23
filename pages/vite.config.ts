@@ -1,13 +1,28 @@
+import { renameSync } from "node:fs"
 import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { defineConfig, type Plugin } from "vite"
 
 const here = new URL(".", import.meta.url).pathname
 
-export default defineConfig({
-  root: here,
-  plugins: [react()],
-  // The avatars, the font and the logo come from the landing page. There is no dev server: the service only
-  // answers its own address, so the built pages are looked at through it, or through test/stand-in.ts.
-  // Nothing goes inside the code as data: addresses, because the service's security rules don't allow them.
-  build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0, rollupOptions: { input: [`${here}index.html`, `${here}stage.html`] } },
+/** A portal answers every address with index.html, whatever the page it was built from is called. */
+function asIndex(): Plugin {
+  let out = ""
+  return { name: "as-index", configResolved: (config) => void (out = config.build.outDir), closeBundle: () => renameSync(`${out}/portal.html`, `${out}/index.html`) }
+}
+
+export default defineConfig(({ mode }) => {
+  // The Mac's pages, or with --mode portal the portal's, which the meeting point serves. Neither has the other's code.
+  const portal = mode === "portal"
+  return {
+    root: here,
+    plugins: [react(), ...(portal ? [asIndex()] : [])],
+    publicDir: portal ? "public" : false, // the portal's security headers
+    // The avatars, the font and the logo come from the landing page. There is no dev server: the service only
+    // answers its own address, so the built pages are looked at through it, or through test/stand-in.ts.
+    // Nothing goes inside the code as data: addresses, because the service's security rules don't allow them.
+    build: {
+      outDir: portal ? `${here}dist-portal` : "dist", emptyOutDir: true, assetsInlineLimit: 0,
+      rollupOptions: { input: portal ? [`${here}portal.html`] : [`${here}index.html`, `${here}stage.html`] },
+    },
+  }
 })

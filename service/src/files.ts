@@ -1,13 +1,19 @@
 // Pictures, icons and recordings, each at an address nobody can guess, for as long as the service runs.
 import { randomBytes } from "node:crypto"
-import { createReadStream, statSync } from "node:fs"
+import { closeSync, createReadStream, openSync, readSync, statSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { extname, resolve } from "node:path"
 import { pipeline } from "node:stream"
+import { FILE_PIECE, type Found } from "../../sealed/src/files.ts"
 
 const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".json": "application/json" }
+const typeOf = (path: string) => types[extname(path).toLowerCase()] ?? "application/octet-stream"
 
-export function openFiles(): { address(path: string): string; serve(request: IncomingMessage, response: ServerResponse): boolean } {
+export function openFiles(): {
+  address(path: string): string
+  serve(request: IncomingMessage, response: ServerResponse): boolean
+  piece(address: string, n: number): Found | undefined // for a window that can't ask by address
+} {
   const addresses = new Map<string, string>() // path → address
   const paths = new Map<string, string>() // address → path
   return {
@@ -21,6 +27,16 @@ export function openFiles(): { address(path: string): string; serve(request: Inc
       }
       return address
     },
+    piece(address, n) {
+      const path = paths.get(address)
+      const stat = path ? statSync(path, { throwIfNoEntry: false }) : undefined
+      const from = n * FILE_PIECE
+      if (!path || !stat?.isFile() || from > 0 && from >= stat.size) return
+      const bytes = Buffer.alloc(Math.min(FILE_PIECE, stat.size - from))
+      const file = openSync(path, "r")
+      try { return { total: stat.size, type: typeOf(path), bytes: bytes.subarray(0, readSync(file, bytes, 0, bytes.length, from)) } }
+      finally { closeSync(file) }
+    },
     serve(request, response) {
       const address = (request.url ?? "").split("?")[0]!
       if (!address.startsWith("/file/")) return false
@@ -29,7 +45,7 @@ export function openFiles(): { address(path: string): string; serve(request: Inc
       const stat = path ? statSync(path, { throwIfNoEntry: false }) : undefined
       if (!path || !stat?.isFile()) { response.writeHead(404).end(); return true }
       const size = stat.size
-      const headers: Record<string, string | number> = { "content-type": types[extname(path).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": "private, no-cache" }
+      const headers: Record<string, string | number> = { "content-type": typeOf(path), "accept-ranges": "bytes", "cache-control": "private, no-cache" }
       let from = 0, to = size - 1, status = 200
       const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "")
       if (range && (range[1] || range[2])) {

@@ -133,7 +133,7 @@ function byHand() {
 }
 const MORE = 128
 
-for (const size of [0, 1, 32_767, 32_769]) test(`a piece that says more is to come and holds ${size} bytes, not a full one, ends the line`, () => {
+for (const size of [0, 1, 4095, 32_769]) test(`a piece that says more is to come and holds ${size} bytes, too few or too many, ends the line`, () => {
   const end = byHand()
   end.piece(MORE | 1, size)
   assert.equal(end.ended(), 1)
@@ -147,6 +147,21 @@ test("full pieces and a last one of any size make one message", () => {
   end.piece(MORE | 1, 32_768)
   end.piece(1, 0)
   assert.deepEqual([end.got, end.ended()], [[[1, 65_536]], 0])
+})
+
+test("pieces of any size a sender may choose make one message, mixed too", () => {
+  const end = byHand()
+  for (const size of [4096, 8192, 32_767, 32_768, 4096]) end.piece(MORE | 1, size)
+  end.piece(1, 1)
+  assert.deepEqual([end.got, end.ended()], [[[1, 4096 + 8192 + 32_767 + 32_768 + 4096 + 1]], 0])
+})
+
+test("the longest message is counted in bytes, however small its pieces", () => {
+  const end = byHand()
+  for (let n = 0; n < 256; n++) end.piece(MORE | 1, 4096) // 1 MiB, the most this end takes
+  assert.equal(end.ended(), 0)
+  end.piece(1, 1)
+  assert.deepEqual([end.got, end.ended()], [[], 1])
 })
 
 test("another kind in the middle of a long message ends the line, so only one is ever held", () => {

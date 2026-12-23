@@ -2,7 +2,7 @@
 // asks the gate, and only then do the hands do it, once.
 import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
-import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
+import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
@@ -85,12 +85,15 @@ type Reading = {
   least?: Money // the page shows this price and no total
   to?: string
   message?: string
+  field?: string // what the page calls where the message was typed, when nothing else says who it goes to
   where: Where
   place: string // the site or app, as a person reads it
   control?: Control
   at?: Frame
   window?: number // the one it was read in, and the only one it may be done in
   hidden?: boolean // a private field lies over it, so what is drawn there couldn't be read
+  act: Wanted["act"]
+  receipted?: boolean // the window already said something had been bought or booked
   identity: string
 }
 
@@ -114,10 +117,19 @@ function recipient(sight: Sight): string | undefined {
   if (name && !/[,;、，\n]|\s(and|und|et|y|e|en|dan|&)\s|@.*@/iu.test(name)) return name
 }
 
-function message(sight: Sight): string | undefined {
+/** The fields whose words are the message: the long ones, where there are any. */
+function messageFields(sight: Sight): Control[] {
   const fields = sight.controls.filter(control => control.role === "field" && control.value?.trim() && !TO.has(label(control)) && !privateField(control))
   const long = fields.filter(control => control.many)
-  return (long.length ? long : fields).map(control => control.value!.trim()).join("\n").slice(0, 4000) || undefined
+  return long.length ? long : fields
+}
+
+const message = (fields: Control[]) => fields.map(control => control.value!.trim()).join("\n").slice(0, 4000) || undefined
+
+/** The page's own name for the one field a message was typed in, such as "Reply to Mo". A single word says nothing. */
+function typedIn(fields: Control[]) {
+  const words = fields.length === 1 ? (fields[0]!.name || fields[0]!.near || "").trim().replace(/\s+/g, " ") : ""
+  return words.includes(" ") ? hideText(words).slice(0, 60) : undefined
 }
 
 const hostOf = (url: string | undefined) => url === undefined || !URL.canParse(url) ? undefined : new URL(url).hostname || undefined
@@ -192,10 +204,30 @@ export function openAct(floor: Floor) {
     } catch { /* the receipt is written without it */ }
   }
 
+  /**
+   * A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. Said only
+   * when it is nearly sure: one such line, after a button that isn't about what was bought before, at a place where
+   * they haven't said yes to buying anything.
+   */
+  function notice(job: Going, { reading }: Deed, sight: Sight) {
+    const { act, meaning, control, receipted, place, where } = reading
+    if (receipted || meaning === "pay" || meaning === "book" || control?.role === "link" || !["press", "choose", "point", "keys"].includes(act)) return
+    if (aboutPast(control?.name ?? "") || boughtAt(job, where)) return
+    const inPage = receiptsOn(sight.words)
+    const lines = inPage.length ? inPage : receiptsOn([sight.window.title])
+    if (lines.length !== 1) return
+    const what = hideText(control?.name ?? "").replace(/\s+/g, " ").slice(0, 60)
+    floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(lines[0]!.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
+  }
+
+  const boughtAt = (job: Going, at: Where) => Object.values(floor.record.state(job.id).deeds).some(({ action, result }) =>
+    (action.meaning === "pay" || action.meaning === "book") && (result === "done" || result === "unknown") && (action.where.site ?? action.where.app) === (at.site ?? at.app))
+
   /** What shows afterwards, with the receipt written first, whatever happens to the look that goes back. */
   async function after(job: Going, deed: Deed, result: Result, signal: AbortSignal, see: boolean): Promise<Sight | undefined> {
     const first = see ? await glimpse(job) : undefined
     receipt(job, deed, result, first ? shown(first) : "")
+    if (result === "done" && first) notice(job, deed, first)
     await still(job)
     if (job.end || !see) return
     return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
@@ -353,7 +385,7 @@ export function openAct(floor: Floor) {
     // what can't be looked at is never taken for harmless on its name alone, which a page chooses
     if (hidden && (meaning === "harmless" || meaning === "look")) meaning = "unsure"
 
-    let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined
+    let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined, field: string | undefined
     const button = [control?.name, drawn].filter(Boolean).join(" ")
     const currency = floor.limits().currency
     if (meaning === "pay" || meaning === "book" && (showsTotal(words) || amounts([button], currency).length > 0)) {
@@ -365,7 +397,9 @@ export function openAct(floor: Floor) {
     }
     if (meaning === "send") {
       to = recipient(sight)
-      text = message(sight)
+      const fields = messageFields(sight)
+      text = message(fields)
+      if (!to) field = typedIn(fields)
     }
     // which one it is, where several read the same: a recipe's nth
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -374,7 +408,7 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -469,10 +503,10 @@ export function openAct(floor: Floor) {
         : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
-    const lines = [wanted.say, wanted.why, place, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
+    const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
       .filter((line): line is string => !!line)
     const ahead = money || meaning === "pay" || reading.hidden ? undefined
-      : meaning === "unsure" ? (control?.name && wanted.act === "press" ? "Don't ask again about this button here" : undefined)
+      : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
         : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
     return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot }) }
   }
@@ -480,7 +514,7 @@ export function openAct(floor: Floor) {
   /** What they ticked: not to be asked about this again. */
   function allowAhead(reading: Reading) {
     const { meaning, control, place, where } = reading
-    if (meaning === "unsure" && control?.name) return floor.store.put("known", knownId(place, control.name), { name: control.name })
+    if (meaning === "unsure" && control?.name && !disguised(control.name)) return floor.store.put("known", knownId(place, control.name), { name: control.name })
     if (!weighty.has(meaning) || meaning === "pay" || reading.money) return
     const tonight = new Date(floor.now())
     tonight.setHours(23, 59, 59, 999)
@@ -791,7 +825,7 @@ export function openAct(floor: Floor) {
     const site = hostOf(address)
     const where: Where = { app: app.bundle, ...(site && { site }) }
     const meaning = meaningOf({ act: "open", app: app.bundle, page: [], ...(address !== undefined && { url: address }) }).meaning
-    const reading: Reading = { meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
+    const reading: Reading = { act: "open", meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {

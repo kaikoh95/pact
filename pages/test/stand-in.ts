@@ -5,7 +5,10 @@ import { randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { extname, join, normalize } from "node:path"
-import { WebSocketServer, type WebSocket } from "ws"
+import { WebSocketServer } from "ws"
+import { FILE_PIECE, filePiece, readFileAsk } from "../../sealed/src/files.ts"
+import { say, type Sealed } from "../../sealed/src/seal.ts"
+import { openPortal } from "../../service/src/portal.ts"
 import type { Draft, Ai, Ask, Box, Hello, Job, JobLine, Like, Machine, Me, Patch, Question, RecipeLine, Settings, Step, Tell, Views, Why } from "../../service/src/contract.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 
@@ -93,6 +96,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     print: "7F3A 91C2 04BE",
     currency: "USD",
     mac: { id: "mac", name: "Ana’s Mac", awake: true, hands: true },
+    you: "mine",
   }
   const app = { name: "Browser", icon: "/file/icon" }
   const pay: Question = { id: "q-pay", job: "lamp", jobTitle: "Desk lamp", kind: "yes", title: "Pay $24.00?", lines: ["Lamp A, arrives Friday", "Within your $30.00 limit"], yes: "Pay", no: "Not now", at: now - 60_000 }
@@ -248,6 +252,13 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
       { id: "l2", words: "Afternoon appointments", at: now - 5 * DAY },
     ] satisfies Like[],
     settings: { theme: "system", stillness: false, largerText: false, readAloud: false, record: true, offerRecipes: true } satisfies Settings,
+    browsers: {
+      list: [
+        { id: "phone", name: which === "long" ? LONG : "Safari on iPhone", what: "mine", here: true, seen: now },
+        { id: "work", name: "Chrome on Windows", what: "mine", here: false, seen: now - 3 * DAY },
+      ],
+      asks: [],
+    } satisfies Views["browsers"],
     stage: null,
   }
   // What a recipe would hold. Clicks can't be done again for a job where the person typed their card.
@@ -265,7 +276,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
   for (const [id, detail] of Object.entries(details)) views[`job/${id}`] = detail
 
   if (which === "empty" || which === "setup") {
-    Object.assign(views, { now: { jobs: [], asks: [] }, history: [], recipes: [], likes: [] })
+    Object.assign(views, { now: { jobs: [], asks: [] }, history: [], recipes: [], likes: [], browsers: { list: [], asks: [] } })
     for (const name of Object.keys(views)) if (name.includes("/")) delete views[name]
     const limits = views.limits as Views["limits"]
     Object.assign(limits, { off: [], free: [], stopped: [], usedCents: 0 })
@@ -406,6 +417,16 @@ function effects(store: Store, command: string, details: any): unknown {
       return { file: "Downloads/Pact copy" }
     case "door":
       return { address: "http://127.0.0.1:4180/#code=once" }
+    case "code":
+      return { code: `https://pact.example/#pair=${"A".repeat(86)}`, until: Date.now() + 120_000 }
+    case "pair":
+    case "browser":
+      return void store.change<NonNullable<Views["browsers"]>>("browsers", (browsers) => {
+        const ask = browsers.asks?.find((ask) => ask.id === details.id)
+        browsers.asks = (browsers.asks ?? []).filter((ask) => ask.id !== details.id)
+        if (command === "browser") browsers.list = browsers.list.filter((browser) => browser.id !== details.id)
+        else if (ask && details.yes) browsers.list.push({ id: ask.id, name: ask.name, what: "mine", here: true, seen: Date.now() })
+      })
   }
 }
 
@@ -430,7 +451,11 @@ export function diff(from: unknown, to: unknown, path: (string | number)[] = [])
   return [[path, to]]
 }
 
-export async function standIn(options: { scene?: Scene; port?: number; dist?: string } = {}) {
+/** One window's line, however it arrives: a WebSocket from a window on the Mac, a sealed line from a paired browser. */
+type Peer = { send(text: string): void; close(code: number): void; terminate(): void; on(event: "message" | "close", listen: (data?: Uint8Array | string) => void): unknown }
+
+/** portal: where paired browsers come from instead, through this meeting point. home: where its keys and theirs are kept. */
+export async function standIn(options: { scene?: Scene; port?: number; dist?: string; portal?: { at: string; home: string } } = {}) {
   const dist = options.dist ?? process.env.PACT_DIST ?? join(root, "pages/dist")
   const headers: Record<string, string> = {}
   for (const line of (await readFile(join(root, "site/public/_headers"), "utf8")).split("\n")) {
@@ -441,12 +466,15 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
   const views = new Map<string, { value: unknown; v: number; log: { v: number; set: Patch }[] }>()
   const codes = new Set<string>()
   const keys = new Set<string>()
-  const watching = new Map<WebSocket, Set<string>>()
+  const watching = new Map<Peer, Set<string>>()
+  const peers = new Set<Peer>()
+  let portal: ReturnType<typeof openPortal> | undefined
+  let withheld = (_name: string) => false
   const failing = new Map<string, string>()
   const held = new Map<string, (() => void)[]>()
   let silent = false
 
-  const tell = (socket: WebSocket, message: Tell) => socket.send(JSON.stringify(message))
+  const tell = (socket: Peer, message: Tell) => socket.send(JSON.stringify(message))
   const store: Store = {
     get: <T>(name: string) => views.get(name)?.value as T,
     set(name: string, value: unknown) {
@@ -499,9 +527,10 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
   let port = options.port ?? 0
   const sockets = new WebSocketServer({ noServer: true })
 
-  function meet(socket: WebSocket) {
+  function meet(socket: Peer) {
     let welcome = false
-    socket.on("close", () => watching.delete(socket))
+    peers.add(socket)
+    socket.on("close", () => (watching.delete(socket), peers.delete(socket)))
     socket.on("message", (data) => {
       const message = JSON.parse(String(data)) as Ask | Hello
       if (!welcome) {
@@ -510,8 +539,9 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
         let key: string | undefined
         if (hello && "code" in hello && codes.delete(hello.code)) keys.add((key = randomBytes(16).toString("base64url")))
         else if (hello && "key" in hello && keys.has(hello.key)) key = hello.key
+        else if (hello && "paired" in hello && options.portal) key = "" // the seal has said who it is
         stand.hellos.push(hello!)
-        if (!key) return socket.close(4401)
+        if (key === undefined) return socket.close(4401)
         welcome = true
         watching.set(socket, new Set())
         socket.send(JSON.stringify({ welcome: { key } }))
@@ -521,6 +551,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
         stand.watches.push(message.watch)
         watching.set(socket, new Set(Object.keys(message.watch)))
         for (const [name, had] of Object.entries(message.watch)) {
+          if (withheld(name)) continue
           const view = views.get(name)
           if (!view) {
             if (/^(job|recipe|draft)\//.test(name)) tell(socket, { view: name, v: 1, all: null })
@@ -549,17 +580,54 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     })
   }
 
+  /** A paired browser's sealed line as a window's, with files in the pieces it asks for. */
+  function sealedPeer(sealed: Sealed): Peer {
+    const heard = new Map<string, ((data?: Uint8Array | string) => void)[]>()
+    const emit = (event: string, data?: string) => heard.get(event)?.forEach((listen) => listen(data))
+    sealed.onmessage = (kind, data) => {
+      if (kind === 0) return emit("message", say(data))
+      const wanted = kind === 1 ? readFileAsk(data) : null
+      if (!wanted) return
+      const name = wanted.get.slice("/file/".length)
+      stand.fetched.push(name)
+      if (stand.lost.has(name)) return sealed.send(1, filePiece(wanted.id, undefined))
+      const found = file(name)
+      const from = wanted.piece * FILE_PIECE
+      sealed.send(1, filePiece(wanted.id, { total: found.body.length, type: found.type, bytes: found.body.subarray(from, from + FILE_PIECE) }))
+    }
+    sealed.onclose = () => emit("close")
+    return {
+      send: (text) => sealed.send(0, text),
+      close: () => sealed.close(),
+      terminate: () => sealed.close(),
+      on: (event, listen) => heard.set(event, [...(heard.get(event) ?? []), listen]),
+    }
+  }
+
   async function up() {
+    if (options.portal) {
+      portal = openPortal({ home: options.portal.home, at: options.portal.at, now: Date.now })
+      portal.onLine((_, sealed) => meet(sealedPeer(sealed)))
+      await new Promise<void>((done) => {
+        const off = portal!.onChange(() => portal!.reached() && (off(), done()))
+      })
+      return
+    }
     server = createServer((request, response) => void answer(request, response))
     server.on("upgrade", (request, socket, head) => {
       if (request.url !== "/line") return socket.destroy()
-      sockets.handleUpgrade(request, socket, head, meet)
+      sockets.handleUpgrade(request, socket, head, (ws) => meet(ws as unknown as Peer))
     })
     await new Promise<void>((done) => server.listen(port, "127.0.0.1", done))
     port = (server.address() as { port: number }).port
   }
 
   async function down() {
+    if (options.portal) {
+      watching.clear()
+      peers.clear()
+      return portal!.close()
+    }
     for (const socket of sockets.clients) socket.terminate()
     watching.clear()
     server.closeAllConnections()
@@ -570,12 +638,15 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     commands: [] as { do: string; with: Record<string, unknown> }[],
     hellos: [] as Hello["hello"][],
     watches: [] as Record<string, number>[],
+    lost: new Set<string>(), // files that aren't there, for a paired browser
+    fetched: [] as string[], // the file of every piece one has asked for
     ...store,
     get address() {
-      return `http://127.0.0.1:${port}`
+      return options.portal?.at ?? `http://127.0.0.1:${port}`
     },
     /** An address with a fresh code, which works once. */
     url(path = "/") {
+      if (options.portal) return `${options.portal.at}${path}`
       const code = randomBytes(16).toString("base64url")
       codes.add(code)
       return `http://127.0.0.1:${port}${path}#code=${code}`
@@ -599,8 +670,12 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       silent = on
     },
     drop() {
-      for (const socket of sockets.clients) socket.terminate()
+      for (const socket of [...peers]) socket.terminate()
       watching.clear()
+    },
+    /** Never answers a watch for these, as if the view were long on its way. */
+    withhold(names: (name: string) => boolean) {
+      withheld = names
     },
     down,
     up,
@@ -613,7 +688,8 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     shutOut() {
       keys.clear()
       codes.clear()
-      for (const socket of sockets.clients) socket.close(4401)
+      for (const browser of portal?.list() ?? []) portal!.end(browser.id)
+      for (const socket of [...peers]) socket.close(4401)
     },
     close: down,
   }

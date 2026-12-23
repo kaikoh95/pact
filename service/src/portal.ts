@@ -9,11 +9,12 @@ import { ed25519 } from "@noble/curves/ed25519.js"
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { WebSocket } from "ws"
 import { b64, meetOf, newKeys, passOf, printOf, say, seal, threeOf, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
+import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
 
 export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+export type { Browser }
 export type Asking = { id: string; name: string; words: string[] } // a browser that waits for the person's yes
 
 type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
@@ -159,7 +160,7 @@ export function openPortal(o: {
     const line: Line = { print, browser: browser?.id, feed: () => {} }
     lines.set(n, line)
     const shared = {
-      me, meet, role: "responder" as const, most: MOST_SAID,
+      me, meet, role: "responder" as const, most: MOST_SAID, later: o.later,
       put: (packet: Uint8Array) => put(n, packet),
       broken: () => { if (lines.get(n) === line) shut(n) },
     }
@@ -171,7 +172,8 @@ export function openPortal(o: {
   /** A line to a paired browser, given to whoever serves it. */
   function hand(line: Line, browser: Kept, sealed: Sealed) {
     line.sealed = sealed
-    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {} }
+    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {}, ondrain: () => {}, get behind() { return sealed.behind }, get piece() { return sealed.piece }, set piece(bytes) { sealed.piece = bytes } }
+    sealed.ondrain = () => theirs.ondrain()
     sealed.onmessage = (kind, data) => {
       // The first packet of a line can be an old one played again. One that opens after the Mac's answer can't be.
       if (!line.here) {
@@ -267,16 +269,14 @@ export function openPortal(o: {
     })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws) return
+      patience?.() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
+      patience = undefined
       if (binary) {
         if (data.length >= 4) lines.get(data.readUInt32BE(0))?.feed(new Uint8Array(data.subarray(4)))
         return
       }
       const text = String(data)
-      if (text === "!") {
-        patience?.()
-        patience = undefined
-        return changed()
-      }
+      if (text === "!") return changed()
       try {
         heard(JSON.parse(text))
       } catch {
@@ -345,6 +345,10 @@ export function openPortal(o: {
     async code(visit: Visit): Promise<{ code: string; until: number }> {
       expire()
       if (saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
+      // Just started, or between two tries: the person asked, so it is tried now and waited for.
+      if (!ws && !closed) connect()
+      const trying = ws
+      if (trying?.readyState === WebSocket.CONNECTING) await new Promise<void>(done => { trying.once("open", () => done()); trying.once("close", () => done()) })
       if (!reached()) throw new Sorry(UNREACHED)
       const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + CODE_LASTS
       codes.set(print, { secret, until, visit })

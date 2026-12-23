@@ -110,29 +110,69 @@ async function target(window: Window, marks: Marks, mark: string, typing = false
 
 const isList = (found: Named) => found.control.role === "menu" && !!found.control.value
 
+/** As the Mac's own press does it: the element is told it was pressed, and no pointer comes anywhere near it. */
+async function tap(window: Window, object: string) {
+  await window.session.send("Runtime.callFunctionOn", {
+    objectId: object, userGesture: true, returnByValue: true,
+    functionDeclaration: "function () { const it = this.nodeType === 1 ? this : this.parentElement; it.click ? it.click() : it.dispatchEvent(new MouseEvent('click', { bubbles: true })) }",
+  })
+}
+
+/** The pointer arrives, what is there is compared once more with what was read, and only then is it pressed. */
+async function click(window: Window, [x, y]: [number, number], unchanged: () => Promise<boolean>, o: { clickCount?: number; button?: "left" | "right" } = {}): Promise<Did> {
+  await window.page.mouse.move(x, y)
+  if (!await unchanged()) return { did: false, why: "gone" }
+  await window.page.mouse.click(x, y, o)
+  return done("pointer")
+}
+
+/** Whether a press that should have opened a menu did. */
+async function opened(window: Window, object: string, before: number) {
+  for (let i = 0; i < 6; i++) {
+    await pause(50)
+    if (await ask(window.session, object, expanded) || (await read(window)).named.length > before) return true
+  }
+  return false
+}
+function expanded(this: Element) { return this.getAttribute?.("aria-expanded") === "true" }
+
 export async function press(window: Window, marks: Marks, mark: string): Promise<Did> {
   const found = await target(window, marks, mark)
   if (isList(found)) return { did: false, why: "off" }
-  await window.page.mouse.click(...found.middle)
-  return done("press")
+  if (found.control.role === "field") return await ask(window.session, found.object, focus, false) ? done("press") : { did: false, why: "covered" }
+  const opens = found.control.opens && !await ask(window.session, found.object, expanded)
+  const before = opens ? (await read(window)).named.length : 0
+  await tap(window, found.object)
+  // a menu that opens on the pointer going down gets no such thing from a press
+  if (!opens || found.control.role === "link" || await opened(window, found.object, before)) return done("press")
+  return click(window, found.middle, () => target(window, marks, mark).then(now => now.middle.join() === found.middle.join(), () => false))
 }
 
-export async function point(window: Window, [x, y]: [number, number], times = 1, right = false): Promise<Did> {
-  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return { did: false, why: "covered" }
+/** The control that is on top at a place, if any. */
+async function under(window: Window, [x, y]: [number, number]) {
   const { items, named } = await read(window)
   const there = named.filter(one => {
     const view = items[one.item]!.view
     return view && x >= view[0] && x <= view[0] + view[2] && y >= view[1] && y <= view[1] + view[3]
   }).sort((a, b) => a.control.at[2] * a.control.at[3] - b.control.at[2] * b.control.at[3])
-  let found: Named | undefined
   for (const one of there) {
     const it = items[one.item]!
-    if (it.object && await onTop(window, it, it.object, [x, y])) { found = one; break }
+    if (it.object && await onTop(window, it, it.object, [x, y])) return { ...one, object: it.object }
   }
+}
+
+export async function point(window: Window, [x, y]: [number, number], times = 1, right = false): Promise<Did> {
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return { did: false, why: "covered" }
+  const found = await under(window, [x, y])
   if (found?.control.off || (found && isList(found))) return { did: false, why: "off" }
   if (found?.control.role === "link" && (times > 1 || right)) return { did: false, why: "off" }
-  await window.page.mouse.click(x, y, { clickCount: times, button: right ? "right" : "left" })
-  return done(found && times === 1 && !right ? "press" : "pointer")
+  // the nearest control is pressed like any other. Only a drawing, or more than one press, needs the pointer
+  if (found && times === 1 && !right) {
+    if (found.control.role === "field") return await ask(window.session, found.object, focus, false) ? done("press") : { did: false, why: "covered" }
+    await tap(window, found.object)
+    return done("press")
+  }
+  return click(window, [x, y], async () => (await under(window, [x, y]))?.was === found?.was, { clickCount: times, button: right ? "right" : "left" })
 }
 
 // ---------- Choosing and typing ----------
