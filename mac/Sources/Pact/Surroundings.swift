@@ -3,11 +3,18 @@
 import Foundation
 
 enum Surroundings {
+  /// The person's home folder as the Mac has it, not as whoever started the app says: the service keeps Pact's
+  /// keys and record under it.
+  static var accountHome: URL {
+    getpwuid(getuid()).map { URL(fileURLWithPath: String(cString: $0.pointee.pw_dir)) } ?? FileManager.default.homeDirectoryForCurrentUser
+  }
+
   /// Only what is needed: whatever else the app was started with stays here.
   static func of(_ mine: [String: String], home: URL, pactHome: URL?) -> [String: String] {
-    var env = mine.filter { ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"].contains($0.key) }
+    var env = mine.filter { ["USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"].contains($0.key) }
     let path = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] + nodeFolders(home: home)
       + ["/opt/homebrew/bin", "/usr/local/bin", home.appending(path: ".local/bin").path]
+    env["HOME"] = home.path
     env["PATH"] = path.joined(separator: ":")
     env["PACT_HOME"] = pactHome?.path
     return env
