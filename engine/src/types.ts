@@ -68,7 +68,7 @@ export type JobBody =
   | { kind: "grant.ended"; grant: Id }
   | { kind: "action.asked"; action: Action }
   | { kind: "action.answered"; action: Id; yes: boolean; over?: boolean } // over: yes, although it is over their limit
-  | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason }
+  | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason; also?: "month_unknown" } // also: what else the question says
   | { kind: "action.done"; action: Id; result: Result; evidence: Print }
   | { kind: "question.asked"; question: Id; words: Print }
   | { kind: "question.answered"; question: Id; words: Print }

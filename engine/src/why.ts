@@ -46,8 +46,7 @@ export function why(entries: Entry[], words: Words): Why[] {
   // whose finger each friend's action was
   const toucher = new Map(entries.flatMap(({ event: { by, body } }) => (body.kind === "touch.made" ? [[body.touch, { id: by.id, pact: by.as === "guest" && by.pact }] as const] : [])))
   const fingers = new Map(bodies.flatMap(b => (b.kind === "action.asked" && b.action.touch !== undefined ? [[b.action.id, toucher.get(b.action.touch) ?? { id: "", pact: false }] as const] : [])))
-  // the actions that the room said no to
-  const roomNo = new Set(bodies.flatMap(b => (b.kind === "step.heard" && !b.yes ? [b.action] : [])))
+  const roomNo = new Set<string>() // the actions the room has said no to, so far
   // a friend has a grant; the one asked for a second yes has none, and didn't visit
   const friends = new Set(bodies.flatMap(b => (b.kind === "grant.given" ? [b.grant.to] : [])))
   const name = (id: string) => words.guest?.(id) ?? "A friend"
@@ -94,7 +93,9 @@ export function why(entries: Entry[], words: Words): Why[] {
           const reason = answered.get(body.action) ? "you said yes" : (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
         } else {
-          const reason = body.reason === "declined" && roomNo.has(body.action) ? "the room said no" : (reasons[body.reason] ?? "it may not")
+          // their own no is told as theirs, whatever the room said
+          const room = body.reason === "declined" && answered.get(body.action) !== false && roomNo.has(body.action)
+          const reason = room ? "the room said no" : (reasons[body.reason] ?? "it may not")
           line("gate", `Not allowed, because ${reason}`)
         }
         break
@@ -106,6 +107,7 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       }
       case "step.heard": {
+        if (!body.yes) roomNo.add(body.action)
         const count = body.yes ? words.room?.(body.step) : undefined
         line("other", `The room said ${body.yes ? "yes" : "no"}${count ? `, ${count.yes} of ${count.of}` : ""}`)
         break

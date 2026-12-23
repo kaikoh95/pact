@@ -2,7 +2,7 @@
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Limits, Outcome, Reason, Where } from "./types.ts"
 
-export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null }, now: number): { outcome: Outcome; reason: Reason } {
+export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null }, now: number): { outcome: Outcome; reason: Reason; also?: "month_unknown" } {
   const allow = (reason: Reason) => ({ outcome: "allow" as const, reason })
   const ask = (reason: Reason) => ({ outcome: "ask" as const, reason })
   const refuse = (reason: Reason) => ({ outcome: "refuse" as const, reason })
@@ -29,14 +29,15 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
     if (limits.messages === "draft") return refuse("drafts_only")
   }
 
-  // The room is asked first, before any limit. Their own yes may already be there, and counts only once the room's is.
-  if (deed.action.step !== undefined) {
-    if (deed.heard === undefined) return ask("needs_group")
-    if (!deed.heard) return refuse("declined")
-  }
-
   // Anything with a price is paying, whatever else it also is.
   const pays = meaning === "pay" || deed.action.money !== undefined
+
+  // The room is asked first, before any limit. Their own yes may already be there, and counts only once the room's is.
+  if (deed.action.step !== undefined) {
+    // the question they press on has to say what that press will have covered
+    if (deed.heard === undefined) return { ...ask("needs_group"), ...(pays && mine.spentCents === null && { also: "month_unknown" as const }) }
+    if (!deed.heard) return refuse("declined")
+  }
   const trouble = pays ? money(state, deed, mine) : undefined
   const price = deed.action.money?.cents
   // Above what they chose, or where nobody can tell, someone they trust says yes as well. Once asked for, it stays.
@@ -45,6 +46,7 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   if (deed.answer) {
     if (deed.answer !== "over") {
       // where the question said that the amount or the month's total isn't known, a plain yes is to that
+      if (trouble === "month_unknown" && !deed.knewUnknown) return ask(trouble)
       if (trouble && trouble !== "amount_unclear" && trouble !== "month_unknown") return ask(trouble)
       // a plain yes to "over your limit" isn't a yes to going over it, even if the limit has been raised since
       if (deed.reason === "over_limit" || deed.reason === "over_month") return ask(deed.reason)

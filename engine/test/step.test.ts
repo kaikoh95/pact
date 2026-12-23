@@ -31,10 +31,11 @@ type Mine = { limits?: Partial<Limits>; spentCents?: number | null }
 const judged = (log: Log, mine: Mine = {}, id = "a1") =>
   decide(read(log.entries), id, { limits: { ...limits, ...mine.limits }, spentCents: mine.spentCents === undefined ? 0 : mine.spentCents }, 10)
 /** As the service does it: seal, ask the gate, write down what it said. The rules have to agree with the gate. */
-function settle(log: Log, outcome: Outcome, reason: Reason, mine: Mine = {}, id = "a1") {
+function settle(log: Log, outcome: Outcome, reason: Reason, mine: Mine = {}, id = "a1", also?: "month_unknown") {
   log.checkpoint()
-  assert.deepEqual(judged(log, mine, id), { outcome, reason })
-  put(log, gatekeeper, { kind: "action.decided", action: id, outcome, reason })
+  const said = { outcome, reason, ...(also && { also }) }
+  assert.deepEqual(judged(log, mine, id), said)
+  put(log, gatekeeper, { kind: "action.decided", action: id, ...said })
 }
 const allow = (reason: "ok" | "allowed_ahead"): Body => ({ kind: "action.decided", action: "a1", outcome: "allow", reason })
 
@@ -45,7 +46,7 @@ test("needs_group comes before any limit", () => {
     ["within every limit", price, {}],
     ["over the limit for one thing", { cents: 90_000, currency: "USD" }, {}],
     ["over the month", price, { spentCents: 50_000 }],
-    ["total not known", price, { spentCents: null }],
+
     ["another currency", { cents: 500, currency: "EUR" }, {}],
     ["allowed ahead", price, { limits: { freeCents: 1000 } }],
   ] as const) {
@@ -317,4 +318,79 @@ test("why: Pact couldn't reach your main Mac", () => {
   const log = asked(action("a1", "pay", { money: price }))
   settle(log, "ask", "month_unknown", { spentCents: null })
   assert.equal(why(log.entries, words).find(l => l.words === "Pact asked you first")?.note, "Pact couldn't reach your main Mac")
+})
+
+// ---------- What the question said about the month's total ----------
+
+const price9000 = { cents: 9000, currency: "USD" }
+
+test("M: a yes asked while the total was known doesn't pay once it isn't, and they are asked that", () => {
+  const log = asked(action("a1", "pay", { money: price9000 }))
+  settle(log, "ask", "needs_yes")
+  put(log, person, answered(true))
+  settle(log, "ask", "month_unknown", { spentCents: null })
+  // deciding again doesn't turn the old yes into one to this
+  settle(log, "ask", "month_unknown", { spentCents: null })
+  refused(log, person, answered(true, true), /already answered/)
+  put(log, person, answered(true))
+  settle(log, "allow", "ok", { spentCents: null })
+  assert.equal(check(log.entries).ok, true)
+
+  const no = asked(action("a1", "pay", { money: price9000 }))
+  settle(no, "ask", "needs_yes")
+  put(no, person, answered(true))
+  settle(no, "ask", "month_unknown", { spentCents: null })
+  put(no, person, answered(false))
+  refused(no, person, answered(true), /already answered/)
+  settle(no, "refuse", "declined", { spentCents: null })
+})
+test("M: needs_group says when the total isn't known, and then the yes given with it counts later", () => {
+  const log = asked()
+  log.checkpoint()
+  assert.deepEqual(judged(log, { spentCents: null }), { outcome: "ask", reason: "needs_group", also: "month_unknown" })
+  settle(log, "ask", "needs_group", { spentCents: null }, "a1", "month_unknown")
+  put(log, person, answered(true))
+  put(log, gatekeeper, heard(true))
+  settle(log, "allow", "ok", { spentCents: null })
+  assert.equal(check(log.entries).ok, true)
+
+  // the question they answered didn't say it
+  const known = asked()
+  settle(known, "ask", "needs_group")
+  put(known, person, answered(true))
+  // said only afterwards, it was not what they said yes to
+  settle(known, "ask", "needs_group", { spentCents: null }, "a1", "month_unknown")
+  put(known, gatekeeper, heard(true))
+  settle(known, "ask", "month_unknown", { spentCents: null })
+  put(known, person, answered(true))
+  settle(known, "allow", "ok", { spentCents: null })
+})
+test("M: the last question counts: the total known again, the yes to that isn't one to not knowing", () => {
+  const log = asked()
+  settle(log, "ask", "needs_group", { spentCents: null }, "a1", "month_unknown")
+  settle(log, "ask", "needs_group")
+  put(log, person, answered(true))
+  put(log, gatekeeper, heard(true))
+  settle(log, "ask", "month_unknown", { spentCents: null })
+})
+test("M: only what pays says it", () => {
+  const log = asked(action("a1", "delete", { step: "s1" }))
+  assert.deepEqual(judged(log, { spentCents: null }), { outcome: "ask", reason: "needs_group" })
+})
+
+test("N: the owner's no is told as theirs, and only the room's as the room's", () => {
+  const said = (log: Log) => why(log.entries, words).map(l => l.words)
+  const theirs = asked()
+  settle(theirs, "ask", "needs_group")
+  put(theirs, person, answered(false))
+  settle(theirs, "refuse", "declined")
+  put(theirs, gatekeeper, heard(false))
+  assert.ok(said(theirs).includes("Not allowed, because you said no"), said(theirs).join(" | "))
+
+  const both = asked()
+  settle(both, "ask", "needs_group")
+  put(both, gatekeeper, heard(false))
+  put(both, person, answered(false))
+  settle(both, "refuse", "declined")
+  assert.ok(said(both).includes("Not allowed, because you said no"), said(both).join(" | "))
 })

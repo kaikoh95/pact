@@ -407,13 +407,13 @@ export function openAct(floor: Floor) {
 
   function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason } {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
-    let { outcome, reason } = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
+    let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
     // What may already have happened is never done again by itself, whatever was allowed ahead.
     if (outcome === "allow" && reason === "allowed_ahead" && job.did.get(print(reading.identity, ""))?.result === "unknown") {
       outcome = "ask"
       reason = "needs_yes"
     }
-    floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason })
+    floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason, ...(also && { also }) })
     return { outcome, reason }
   }
 

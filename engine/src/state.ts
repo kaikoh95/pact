@@ -11,6 +11,8 @@ export type Deed = {
   reason?: Reason
   result?: Result
   heard?: boolean // what the room said to its step
+  also?: "month_unknown" // what else the newest question says
+  knewUnknown?: true // their answer was to a question that said the month's total isn't known
   hash: Hex // of the whole entry that asked for it, which a second yes names
   second?: true // the gate has asked for a second yes, and from then on it needs one
   seconds?: Record<Id, boolean> // what each guest said who was asked to say yes as well
@@ -67,7 +69,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "grant.ended": { grant: id },
   "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id), step: maybe(id) }) },
   "action.answered": { action: id, yes: bool, over: maybe(bool) },
-  "action.decided": { action: id, outcome: one("allow", "ask", "refuse"), reason: str },
+  "action.decided": { action: id, outcome: one("allow", "ask", "refuse"), reason: str, also: maybe(one("month_unknown")) },
   "action.done": { action: id, result: one("done", "failed", "unknown"), evidence: str },
   "question.asked": { question: id, words: str },
   "question.answered": { question: id, words: str },
@@ -331,10 +333,13 @@ export function accepts(state: State, event: Event, now: number, vouched = false
   }
 }
 
-/** A yes given while the room was asked can be taken back. And where the gate then finds a limit in the way,
- *  they can still say yes to going over it. An action without a step is answered once. */
+/** An answer is given once, with these exceptions. Where the gate then asks what their yes didn't cover, that the
+ *  month's total isn't known, they answer that. A yes given while the room was asked can also be taken back, and be
+ *  made one to going over a limit that is now in the way. */
 function again(deed: Deed, yes: boolean, over?: boolean): boolean {
-  if (deed.action.step === undefined || deed.answer === "no") return false
+  if (deed.answer === "no") return false
+  if (deed.reason === "month_unknown" && !deed.knewUnknown) return !over
+  if (deed.action.step === undefined) return false
   return !yes || (over === true && deed.answer === "yes" && (deed.reason === "over_limit" || deed.reason === "over_month"))
 }
 
@@ -429,12 +434,15 @@ export function apply(state: State, entry: Entry): void {
       break
     case "action.answered": {
       const deed = own(state.deeds, body.action)
-      if (deed) deed.answer = !body.yes ? "no" : body.over ? "over" : "yes"
+      if (deed) {
+        deed.answer = !body.yes ? "no" : body.over ? "over" : "yes"
+        if (deed.reason === "month_unknown" || deed.also) deed.knewUnknown = true
+      }
       break
     }
     case "action.decided": {
       const deed = own(state.deeds, body.action)
-      if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason }, body.reason === "needs_second" && { second: true })
+      if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason, also: body.also }, body.reason === "needs_second" && { second: true })
       break
     }
     case "step.heard": {
