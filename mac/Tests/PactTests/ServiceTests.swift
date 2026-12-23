@@ -9,6 +9,13 @@ actor Flag {
   func raise() { up = true }
 }
 
+final class Told: @unchecked Sendable {
+  private let lock = NSLock()
+  private var up = false
+  var value: Bool { lock.withLock { up } }
+  func set() { lock.withLock { up = true } }
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct ServiceTests {
   let stays = "lines.on('close', () => process.exit(0)); ready(); setInterval(() => {}, 1000)"
@@ -68,9 +75,29 @@ struct ServiceTests {
     await #expect(throws: Sorry("Pact couldn't start.")) { try await service.start() }
   }
 
-  @Test func saysWhenPactAlreadyRuns() async throws {
-    let service = service(try StandIn.folder("console.error('Pact is already running on this Mac.'); process.exit(1)"))
-    await #expect(throws: Sorry("Pact is already running on this Mac.")) { try await service.start() }
+  /// The service marks the sentences that are meant for the person. Whatever else it says stays here.
+  @Test func aSentenceMarkedForThePersonIsShownToThem() async throws {
+    let full = "This Mac's disk is full. Make some room, then try again."
+    let marked = service(try StandIn.folder("console.log(JSON.stringify({ sorry: \"\(full)\" })); process.exit(1)"))
+    await #expect(throws: Sorry(full)) { try await marked.start() }
+    let unmarked = service(try StandIn.folder("console.error('TypeError: x is undefined'); console.log('some words'); process.exit(1)"))
+    await #expect(throws: Sorry("Pact couldn't start.")) { try await unmarked.start() }
+  }
+
+  /// A window that asks something holds the main thread. The line to the hands mustn't wait for it: another program
+  /// could take the port the service left, and be told the secret.
+  @MainActor @Test func itsEndIsKnownAtOnceAlsoWhileTheMainThreadIsHeld() async throws {
+    let service = service(try StandIn.folder("ready(); setTimeout(() => process.exit(1), 300)"))
+    _ = try await service.start()
+    let life = try #require(await service.life)
+    let told = Told()
+    life.whenOver { told.set() }
+    #expect(!life.isOver && !told.value)
+    usleep(1_500_000)
+    #expect(life.isOver && told.value)
+    let late = Told()
+    life.whenOver { late.set() } // somebody who comes too late hears it at once
+    #expect(late.value)
   }
 
   @Test func theSecretGoesToThisMacOnly() async throws {

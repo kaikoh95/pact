@@ -14,6 +14,7 @@ import Hand
   private let service: Service
   private let fresh: Restarts
   private var restarts: Restarts
+  private(set) var life: Life? // of the service that is up
   private var upSince = ContinuousClock.now
   private var run = 0 // whatever an older run finds out no longer counts
 
@@ -39,11 +40,13 @@ import Hand
         let at = try await service.start()
         guard run == mine else { return }
         upSince = .now
+        life = await service.life
+        guard run == mine else { return }
         state = .up(at.address, at.secret)
       } catch {
         guard run == mine else { return }
         let words = (error as? Sorry)?.words ?? "Pact couldn't start."
-        if wait == nil { state = .sorry(words, button: "Try again") } else { again(ranFor: .zero) }
+        if wait == nil { state = .sorry(words, button: "Try again") } else { again(ranFor: .zero, why: error as? Sorry) }
       }
     }
   }
@@ -52,13 +55,16 @@ import Hand
     if which == run, case .up = state { again(ranFor: .now - upSince) }
   }
 
-  private func again(ranFor: Duration) {
-    if let wait = restarts.next(ranFor: ranFor) { start(after: wait) } else { state = .sorry("Pact keeps stopping.", button: "Try again") }
+  /// `why` is what the last start said. A sentence for the person says more than that it keeps stopping.
+  private func again(ranFor: Duration, why: Sorry? = nil) {
+    if let wait = restarts.next(ranFor: ranFor) { return start(after: wait) }
+    let words = why.map(\.words).flatMap { $0 == "Pact couldn't start." ? nil : $0 }
+    state = .sorry(words ?? "Pact keeps stopping.", button: "Try again")
   }
 
   /// Pauses Pact. A service that doesn't say within a second that it has is ended, and not started again by itself.
   func stopEverything() async {
-    if case .up(let address, let secret) = state, await OwnLine(address: address, secret: secret).stopEverything() { return }
+    if case .up(let address, let secret) = state, await OwnLine(address: address, secret: secret, life: life).stopEverything() { return }
     if case .sorry = state { return }
     run += 1
     state = .sorry("Pact stopped everything.", button: "Start Pact again")

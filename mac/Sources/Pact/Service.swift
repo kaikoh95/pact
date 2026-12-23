@@ -5,9 +5,36 @@ import os
 
 struct Waits: Sendable { var ready = Duration.seconds(15), grace = Duration.seconds(2) }
 
+/// Whether one start of the service is still running. Its end is told on whatever thread hears of it, so nothing
+/// that has to stop then waits for the main thread.
+final class Life: @unchecked Sendable {
+  private let lock = NSLock()
+  private var over = false
+  private var then: [@Sendable () -> Void] = []
+
+  var isOver: Bool { lock.withLock { over } }
+
+  /// `act` runs when it ends, or now if it has.
+  func whenOver(_ act: @escaping @Sendable () -> Void) {
+    let now = lock.withLock {
+      if !over { then.append(act) }
+      return over
+    }
+    if now { act() }
+  }
+
+  func end() {
+    let all = lock.withLock {
+      over = true
+      defer { then = [] }
+      return then
+    }
+    for act in all { act() }
+  }
+}
+
 actor Service {
   private static let log = Logger(subsystem: "io.kaikoh.pact", category: "service")
-  private static let running = "Pact is already running on this Mac." // the one sentence of the service's that the person is shown
   private static let failed = Sorry("Pact couldn't start.")
   private static let late = Sorry("Pact took too long to start.")
 
@@ -16,6 +43,7 @@ actor Service {
   private let waits: Waits
   private var onEnd: (@Sendable () -> Void)?
 
+  private(set) var life: Life? // of the last start
   private var process: Process?
   private var input: FileHandle?
   private var ready = false
@@ -44,20 +72,24 @@ actor Service {
     process.standardError = errors
     // A service that has gone must not end the app when it is written to.
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-    process.terminationHandler = { [weak self] gone in Task { await self?.exited(gone) } }
+    let life = Life()
+    process.terminationHandler = { [weak self] gone in
+      life.end()
+      Task { await self?.exited(gone) }
+    }
 
     let (events, event) = AsyncStream<Event>.makeStream()
-    let alreadyRunning = OSAllocatedUnfairLock(initialState: false)
     do { try process.run() } catch { throw Self.failed }
     self.process = process
+    self.life = life
     self.input = input.fileHandleForWriting
 
     Self.lines(of: output.fileHandleForReading) { line in
       if let address = Self.address(in: line) { event.yield(.ready(address)) }
+      if let words = Self.sorry(in: line) { event.yield(.sorry(words)) }
     } end: { event.yield(.over) }
     // What it says when something is wrong could hold what the person wrote, so the log keeps it to this Mac's owner.
     Self.lines(of: errors.fileHandleForReading) { line in
-      if line == Self.running { alreadyRunning.withLock { $0 = true } }
       Self.log.error("\(line, privacy: .private)")
     } end: { event.yield(.saidAll) }
 
@@ -73,6 +105,7 @@ actor Service {
     defer { timer.cancel() }
     var over = false, saidAll = false
     var failure = Self.failed
+    var sorry: Sorry?
     reading: for await one in events {
       switch one {
       case .ready(let address):
@@ -80,6 +113,7 @@ actor Service {
         ready = true
         return (address, secret)
       // Both streams end with the process: wait for both, so that its last words are here.
+      case .sorry(let words): sorry = Sorry(words)
       case .over: over = true
       case .saidAll: saidAll = true
       case .late:
@@ -88,15 +122,15 @@ actor Service {
       }
       if over && saidAll { break }
     }
-    if alreadyRunning.withLock({ $0 }) { failure = Sorry(Self.running) }
     await end()
-    throw failure
+    throw sorry ?? failure
   }
 
   /// Closes its input, which it takes as the end. One that stays is terminated, and then killed.
   func end() async {
     if let ending { return await ending.value }
     guard let process else { return }
+    life?.end() // nothing more is said to one that is being ended
     ready = false
     let ending = Task {
       try? input?.close()
@@ -132,7 +166,14 @@ actor Service {
     onEnd?()
   }
 
-  private enum Event: Sendable { case ready(URL?), over, saidAll, late }
+  private enum Event: Sendable { case ready(URL?), sorry(String), over, saidAll, late }
+
+  /// The sentence in a `{"sorry":…}` line.
+  private static func sorry(in line: String) -> String? {
+    struct Said: Decodable { let sorry: String }
+    let words = try? JSONDecoder().decode(Said.self, from: Data(line.utf8)).sorry
+    return words.flatMap { $0.isEmpty || $0.count > 300 ? nil : $0 }
+  }
 
   /// The address in a `{"ready":…}` line. Nil inside: it named somewhere that isn't this Mac, so the secret mustn't go there.
   private static func address(in line: String) -> URL?? {

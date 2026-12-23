@@ -99,10 +99,14 @@ import Hand
       main.up(Page(.window, address: address, secret: secret, open: open))
       layer(Page(.stage, address: address, secret: secret, open: open))
       hidePages(unseen.now)
-      let line = Line(to: address, secret: secret, hands: hands)
-      link = (line, Task { await line.run() })
+      let life = keeper.life ?? Life()
+      let line = Line(to: address, secret: secret, hands: hands) { !life.isOver }
+      let task = Task.detached { await line.run() }
+      // Not by way of the main thread, which a window that asks could be holding.
+      life.whenOver { task.cancel() }
+      link = (line, task)
       steps = Task { [switching] in
-        for await step in OwnLine(address: address, secret: secret).steps() { switching?.step = step }
+        for await step in OwnLine(address: address, secret: secret, life: life).steps() { switching?.step = step }
       }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
@@ -143,7 +147,7 @@ import Hand
     if quitting { return .terminateLater }
     quitting = true
     Task {
-      if case .up(let address, let secret) = keeper.state, await OwnLine(address: address, secret: secret).jobRuns() != false, !quiet, !reallyQuit() {
+      if case .up(let address, let secret) = keeper.state, await OwnLine(address: address, secret: secret, life: keeper.life).jobRuns() != false, !quiet, !reallyQuit() {
         quitting = false
         return NSApp.reply(toApplicationShouldTerminate: false)
       }
