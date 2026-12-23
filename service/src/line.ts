@@ -86,6 +86,8 @@ export function openLine(o: {
       // Join before leaving, so a live view isn't stopped and started in between.
       watching.set(name, o.views.watch(name, have, (message, value) => show(message, value)))
       old?.()
+      // One that missed nothing is sent nothing, but it still has the addresses it was told of before.
+      if (wire.file) addresses(reach.show(name, o.views.value(name)), shown)
     }
 
     function watch(wanted: unknown) {
@@ -150,7 +152,13 @@ export function openLine(o: {
       try {
         const wanted = welcome ? readFileAsk(data) : null
         if (!wanted) return wire.close(1008)
-        wire.file?.(filePiece(wanted.id, shown.has(wanted.get) ? o.files?.piece(wanted.get, wanted.piece) : undefined))
+        const { id, get, piece, size, part, stamp } = wanted
+        const may = shown.has(get)
+        if (size === undefined) return wire.file?.(filePiece(id, may ? o.files?.piece(get, piece) : undefined))
+        under((async () => {
+          const found = may ? await o.files?.film(get, piece, { size, part, stamp }) : undefined
+          if (!gone) wire.file?.(filePiece(id, found))
+        })())
       } catch (error) { failed(error) }
     }
     wire.ondrain = () => {
