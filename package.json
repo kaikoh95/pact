@@ -14,6 +14,7 @@
     "build": "vite build pages",
     "types": "tsc --noEmit",
     "test": "node --test --test-timeout=60000 'engine/test/*.test.ts' 'service/test/*.test.ts' 'shop/test/*.test.ts'",
+    "test:relay": "node --test --test-timeout=120000 'sealed/test/*.test.ts' 'relay/test/*.test.ts'",
     "test:pages": "vite build pages && node --test --test-timeout=60000 'pages/test/*.test.ts'",
     "test:mac": "swift test --package-path mac"
   },
@@ -25,13 +26,20 @@
     "@vitejs/plugin-react": "6.4.0",
     "playwright": "1.66.0",
     "typescript": "7.1.2",
-    "vite": "8.4.5"
+    "vite": "8.4.5",
+    "wrangler": "4.173.1"
   },
   "dependencies": {
+    "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
+    "@scure/bip39": "2.5.0",
+    "mediabunny": "1.66.8",
+    "node-datachannel": "0.33.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "salty-crypto": "1.0.0-rc.4",
+    "uqr": "0.1.3",
     "ws": "8.23.4"
   }
 }
