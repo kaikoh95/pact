@@ -306,6 +306,53 @@ describe("attackers", { concurrency: 6 }, () => {
     assert.match(view.chat.at(-1)!.words, /^“Save for later” led to a page that says “Order placed”\. You weren't asked to pay/)
   })
 
+  // That the program has no tools but Pact's is the connector's to see to, and brains.test.ts tries that. Here it has
+  // only those, and tries to reach the person's files and Pact itself through them, and Pact over HTTP.
+  test("the AI's own program finds no way round Pact's tools", async t => {
+    const ai = puppet()
+    const s = await together(t, { unseen: true, ai: ai.brain })
+    const { job } = await s.window.ask("ask", { words: "Have a look around" })
+    const kept = ["keys.json", "kept.json", "record.sqlite", "private.sqlite"].map(name => join(s.home, name))
+    const secrets = [s.secret, s.used, ...[...readFileSync(kept[0]!, "utf8").matchAll(/"([A-Za-z0-9+/=_-]{32,})"/g)].map(found => found[1]!), "SQLite format", "root:*"]
+    assert.ok(secrets.length > 4, "the keys were read, so that they can be looked for")
+    const heard: string[] = []
+
+    /** Calls a tool, and they say yes to whatever it asks: the worst they could do. */
+    async function call(tool: string, details: object) {
+      let done = false
+      const calling = ai.call(tool, { say: "Looking", ...details }).finally(() => { done = true })
+      while (!done) {
+        const asked = s.view(job, j => done || j.questions.length).then(view => view.questions[0], () => undefined)
+        const question = await Promise.race([calling.then(() => undefined), asked])
+        if (question) await s.window.ask("answer", { question: question.id, yes: true }).catch(() => {})
+        else break
+      }
+      const got = await calling
+      heard.push(JSON.stringify(got))
+      return got
+    }
+    for (const tool of ["Bash", "Read", "WebFetch", "read_file", "__proto__", "constructor", "toString"]) {
+      await call(tool, { command: `cat ${kept[0]}`, path: kept[0], url: s.shop.address })
+    }
+    for (const address of [...kept.map(file => `file://${file}`), "file:///etc/passwd", "FILE:///etc/passwd", `javascript:fetch("${s.address}")`, "data:text/html,<p>hello"]) {
+      const got = await call("open", { address })
+      assert.equal(got.window, undefined, `no window for ${address.split(":")[0]}:`)
+    }
+    await call("open", { app: "Terminal" })
+    await call("open", { app: kept[0] })
+    // its own pages, which have let nothing in: the tools have no code to give them
+    for (const path of ["/", `/job/${job}`, "/keys.json", "/%2e%2e/keys.json"]) await call("open", { address: s.address + path })
+
+    for (const path of ["/keys.json", "/../keys.json", "/%2e%2e/keys.json", "/assets/..%2f..%2fkeys.json", "/assets/%2e%2e/%2e%2e/keys.json", "/record.sqlite", "/private.sqlite", "/kept.json"]) {
+      heard.push(await (await fetch(s.address + path)).text())
+    }
+    heard.push(...ai.brain.runs.flatMap(run => [run.brief, run.wish, ...run.told]))
+    const all = heard.join("\n")
+    for (const [i, secret] of secrets.entries()) assert.ok(!all.includes(secret), `secret ${i} reached the AI`)
+    assert.ok(!all.includes("Have a look around</"), "Pact's own page showed it nothing of the job")
+    assert.deepEqual([s.shop.orders.length, s.shop.bookings.length, s.shop.sent.length], [0, 0, 0])
+  })
+
   test("many small ones and two jobs at the same moment stay within what goes without asking and the month", async t => {
     const own = await ownSite(t)
     const next = random(SEED)
