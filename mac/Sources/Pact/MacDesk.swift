@@ -67,10 +67,8 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
         MainActor.assumeIsolated { self?.settle() }
       })
     }
-    // A click raises a window above the layer. A drag moves one, also where accessibility may not say so.
-    let clicks = Desk.watching([.leftMouseDown, .leftMouseUp]) { [weak self] in self?.settle() }
-    let drags = Desk.watching([.leftMouseDragged]) { [weak self] in self?.chase() }
-    unlisten = { clicks(); drags() }
+    // A click raises a window above the layer.
+    unlisten = Desk.watching([.leftMouseDown, .leftMouseUp]) { [weak self] in self?.settle() }
   }
 
   private func listenToWindow() {

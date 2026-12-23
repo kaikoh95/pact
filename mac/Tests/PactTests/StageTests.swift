@@ -61,7 +61,7 @@ struct StageRequestTests {
   var following: CGWindowID?
   var listening = false
   var now = Duration.zero
-  private var send: ((Seeing) -> Void)?
+  private var send, heard: ((Seeing) -> Void)?
 
   var desk: Desk {
     Desk(
@@ -73,12 +73,14 @@ struct StageRequestTests {
         self.send = send
         return { self.following = nil }
       },
-      listen: { _ in
+      listen: { heard in
+        self.heard = heard
         self.listening = true
         return { self.listening = false }
       })
   }
   func happens(_ one: Seeing) { send?(one) }
+  func moves() { heard?(.pointer) }
 }
 
 @MainActor struct StageTests {
@@ -108,6 +110,18 @@ struct StageRequestTests {
     #expect(mac.did == ["above 7"]) // a move needs no new place in the order
     mac.happens(.changed)
     #expect(mac.did == ["above 7", "above 7"])
+  }
+
+  /// Dragging its title bar moves a window, also where accessibility says nothing of it.
+  @Test func aDragTakesTheLayerAlong() {
+    let stage = stage()
+    stage.over(window(7))
+    mac.places[7] = CGRect(x: 150, y: 200, width: 400, height: 300)
+    mac.moves()
+    #expect(panel.frame.minX == 100) // moving the pointer alone moves no window
+    mac.buttonDown = true
+    mac.moves()
+    #expect(panel.frame.minX == 150)
   }
 
   @Test func theSameWindowAgainIsFollowedOnceAndAnotherTakesItsPlace() {

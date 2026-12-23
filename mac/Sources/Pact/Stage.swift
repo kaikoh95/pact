@@ -86,7 +86,9 @@ import Hand
     switch what {
     case .moved: look(order: false)
     case .changed: look(order: true)
-    case .pointer: pointer(desk.pointer())
+    case .pointer:
+      if desk.buttonDown() { look(order: false) } // a window may be being dragged
+      pointer(desk.pointer())
     case .clicked(let at): clicked(at)
     }
   }
