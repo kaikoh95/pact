@@ -81,8 +81,10 @@ export function learn(keys: Keys, body: Body): void {
 type Problem = "hash" | "link" | "gate" | "author" | "repeated" | "kept" | "missing" | "rule"
 type Checked = { ok: true; upTo: number } | { ok: false; n: number; problem: Problem; why?: string } // why: which rule
 
+/** What an entry holds, all of it under its hash and signature but those two. Anything more was put there by someone. */
+const parts = "at,event,hash,n,prev,sig"
 const whole = (entry: Entry): boolean =>
-  typeof entry?.event?.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
+  Object.keys(entry ?? {}).sort().join() === parts && typeof entry?.event?.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
 
 /** The gate's key is in the first entry. A kept copy of one's own has the last word on it, on devices and on checkpoints. */
 export function check(entries: Entry[], kept?: Kept): Checked {

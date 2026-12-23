@@ -61,8 +61,8 @@ export const languages: Record<string, Block> = {
     dates: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun",
       "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
       "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "today", "tomorrow", "noon", "morning", "afternoon", "evening"],
-    total: ["order total", "total to pay", "amount due", "total due", "grand total", "total amount", "balance due"],
-    bareTotal: ["total", "you pay", "to pay"],
+    total: ["order total", "total payment", "total to pay", "amount due", "total due", "grand total", "total amount", "balance due"],
+    bareTotal: ["total", "totalt", "you pay", "to pay"], // "totalt": Swedish and Norwegian shops
     card: ["card number", "expiry date", "expiration date", "cvc", "cvv", "security code", "name on card", "card details"],
   }),
   es: block({

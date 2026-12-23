@@ -29,6 +29,7 @@ import Hand
   private var switching: Switching!
   private var steps: Task<Void, Never>?
   private var awake: (any NSObjectProtocol)?
+  private var unseen: Unseen!
 
   init(_ trial: Trial?) {
     self.trial = trial
@@ -58,6 +59,7 @@ import Hand
     main.cameForward = { [weak self] in self?.switching.cameForward() }
     main.showsChanged = { [weak self] in self?.switching.windowShows = $0 }
     main.show()
+    unseen = Unseen { [weak self] in self?.hidePages($0) }
 
     keeper.changed = { [weak self] in self?.show($0) }
     Task {
@@ -88,6 +90,7 @@ import Hand
       let open: (URL) -> Void = { [quiet] in if !quiet { NSWorkspace.shared.open($0) } }
       main.up(Page(.window, address: address, secret: secret, open: open))
       layer(Page(.stage, address: address, secret: secret, open: open))
+      hidePages(unseen.now)
       let line = Line(to: address, secret: secret, hands: hands)
       link = (line, Task { await line.run() })
       steps = Task { [switching] in
@@ -108,6 +111,12 @@ import Hand
   }
 
   private func keep(over window: Seen?) { stage?.over(window) }
+
+  /// A hidden web view's page stops asking for frames.
+  func hidePages(_ hidden: Bool) {
+    main.page?.view.isHidden = hidden
+    stage?.page?.view.isHidden = hidden
+  }
 
   @objc func openPact() { main.bringForward() }
 

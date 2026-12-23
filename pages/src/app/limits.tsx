@@ -61,11 +61,12 @@ function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknow
   )
 }
 
-const MESSAGES: [Set_["messages"], string][] = [
+const MESSAGES: [Set_["messages"], string, note?: string][] = [
   ["draft", "Write drafts only"],
   ["ask", "Ask before sending"],
   ["people", "Send to people I pick"],
-  ["never", "Never open messages"],
+  // the names are the ones in engine/src/messaging.ts
+  ["never", "Stay out of my messages", "Mail, Gmail, Messages, WhatsApp, Telegram, Signal, Slack, Discord, Teams, Outlook, Spark and Messenger"],
 ]
 
 function Messages({ limits }: { limits: Mine }) {
@@ -77,11 +78,14 @@ function Messages({ limits }: { limits: Mine }) {
     <section className="panel gel" aria-labelledby="messages">
       <h2 id="messages">Messages</h2>
       <ul className="lines">
-        {MESSAGES.map(([value, words]) => (
+        {MESSAGES.map(([value, words, note]) => (
           <li key={value}>
             <label className="tick">
               <input type="radio" name="messages" checked={chosen === value} onChange={() => (setPicked(value), void run(() => send("limits", { messages: value })).then(() => setPicked(undefined)))} />
-              <span>{words}</span>
+              <span>
+                {words}
+                {note && <span className="note names">{note}</span>}
+              </span>
             </label>
           </li>
         ))}
@@ -99,6 +103,7 @@ function Messages({ limits }: { limits: Mine }) {
               </li>
             ))}
           </ul>
+          <p className="note">The first time in each app or on each site, I still ask.</p>
           <Add label="Add a person" onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
         </>
       )}

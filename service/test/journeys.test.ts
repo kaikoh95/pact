@@ -447,7 +447,11 @@ describe("journeys", { concurrency: 4 }, () => {
     await s.ended(job.id)
     for (const one of [page, other]) await one.getByRole("heading", { name: "Result" }).waitFor()
     await page.locator("main .ask").first().waitFor({ state: "detached" })
-    assert.equal(await page.locator("main").innerText(), await other.locator("main").innerText())
+    // the last entries can reach one window a moment before the other
+    const both = () => Promise.all([page, other].map(one => one.locator("main").innerText()))
+    let [here, there] = await both()
+    for (const end = Date.now() + 10_000; here !== there && Date.now() < end;) [here, there] = await both()
+    assert.equal(here, there)
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
   })
 })

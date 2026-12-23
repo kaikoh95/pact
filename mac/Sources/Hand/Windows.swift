@@ -34,12 +34,35 @@ public enum Windows {
 
   /// A window on the screen, of any app but Pact.
   public static func find(_ id: Int) throws -> Seen {
-    guard id > 0, let number = CGWindowID(exactly: id), let entry = entry(number), entry.pid != getpid() else { throw gone }
+    guard id > 0, let number = CGWindowID(exactly: id) else { throw gone }
+    guard let entry = entry(number) else { throw isAway(number) ? away : gone }
+    guard entry.pid != getpid() else { throw gone }
     let bundle = app(entry.pid)?.bundle ?? ""
     guard bundle != pact else { throw gone }
     return Seen(id: number, pid: entry.pid, bundle: bundle, frame: entry.frame)
   }
-  static let gone = Sorry("That window isn't on the screen. It may be closed, minimised or on another Space.")
+  static let gone = Sorry("That window isn't there any more.")
+  /// Exactly this word: the service waits for the window to come back.
+  static let away = Sorry("away")
+
+  /// A window that still exists but isn't on the screen. `exists`: the window server still lists it. A closed one may
+  /// stay listed, on the Space it was on; a minimised one stays in its app's list; one on another Space is in neither.
+  static func away(exists: Bool, inAppsList: Bool, spaces: [Int], shown: Set<Int>) -> Bool {
+    exists && (inAppsList || !spaces.isEmpty && shown.isDisjoint(with: spaces))
+  }
+
+  private static func isAway(_ id: CGWindowID) -> Bool {
+    guard let seen = Screen.away(id) else { return false }
+    return away(exists: true, inAppsList: element(seen) != nil, spaces: Spaces.of(id), shown: Spaces.shown())
+  }
+
+  /// On the screen or away: nil only once it has closed.
+  static func there(_ id: CGWindowID) -> Seen? {
+    if let entry = entry(id) { return Seen(id: id, pid: entry.pid, bundle: Running.app(entry.pid)?.bundleIdentifier ?? "", frame: entry.frame) }
+    return isAway(id) ? Screen.away(id) : nil
+  }
+
+  static func isOnScreen(_ id: CGWindowID) -> Bool { entry(id) != nil }
 
   /// The window as the service knows it.
   public static func describe(_ id: Int) throws -> Window {

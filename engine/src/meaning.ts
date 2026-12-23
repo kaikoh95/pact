@@ -142,7 +142,7 @@ function doubtful(text: string, words: string[]): boolean {
 const phraseLong = (match: Match) => match.long >= (match.run ? 4 : 2)
 
 /** How a role treats a weighty word: anywhere, only at the start of a short name, or only as such a phrase of two words or more. */
-function counts(role: Role, matches: Match[], words: string[]): Match[] {
+function counts(role: Role, matches: Match[], words: string[], anyLength: boolean): Match[] {
   if (role === "button" || role === "other") return matches
   const run = words.join("")
   const joined = unspaced.test(run)
@@ -152,7 +152,8 @@ function counts(role: Role, matches: Match[], words: string[]): Match[] {
     if (starts) return matches
     // "Click here to pay now" says what it does, wherever in the name it says it
     const sentence = joined ? run.length <= 15 : words.length <= 6
-    return sentence ? matches.filter(m => m.kind === "pay" && phraseLong(m)) : []
+    // and however long the name is, where there is money in sight
+    return sentence || anyLength ? matches.filter(m => m.kind === "pay" && phraseLong(m)) : []
   }
   if (!starts) return []
   return matches.filter(m => m.from === 0 && phraseLong(m))
@@ -194,10 +195,11 @@ function agrees(words: string[]): boolean {
 }
 
 /** One name, or what a control shows. */
-function reading(text: string, control: Control, paying: boolean, known: Known | undefined): Meaning {
+function reading(text: string, control: Control, paying: boolean, total: boolean, known: Known | undefined): Meaning {
   const words = tokens(text.replace(invisible, ""))
   const versions = [text.replace(invisible, ""), text.replace(invisible, " ")].flatMap(v => [tokens(v), tokens(v, true)])
-  const found = versions.flatMap(version => counts(control.role, weighty(version), version))
+  const anyLength = total || amounts([text], "USD").length > 0
+  const found = versions.flatMap(version => counts(control.role, weighty(version), version, anyLength))
   const doubt = doubtful(text, words)
   if (says(words, careful)) {
     if (paying) return "pay"
@@ -210,7 +212,7 @@ function reading(text: string, control: Control, paying: boolean, known: Known |
   if (doubt) return "unsure"
   if (onlyGoesOn(words)) return "harmless"
   if (!button) return "harmless"
-  if (control.opens || known?.(text) || onlyPicks(text, words)) return "harmless"
+  if (control.opens || !paying && known?.(text) || onlyPicks(text, words)) return "harmless"
   const priced = /\p{Sc}/u.test(text) || amounts([text], "USD").length > 0
   if (!priced && says(words.filter(w => !/^\p{N}+$/u.test(w)), harmless)) return "harmless"
   return fillsBasket(words) ? "harmless" : "unsure"
@@ -242,17 +244,21 @@ function quote(text: string): string {
 
 const weight = (meaning: Meaning) => (meaning === "harmless" ? 0 : meaning === "unsure" ? 1 : 2 + order.length - order.indexOf(meaning as Weighty))
 
+/** Whether the page shows a total to pay or asks for a card. */
+const asksMoney = (page: string[]) => page.some(line => cardWords.some(p => places(tokens(line), p).length > 0)) || showsTotal(page)
+
 function pressed(thing: Thing, control: Control | undefined, known: Known | undefined): Judged {
   if (!control) return { meaning: "unsure", because: "Pact can't tell what it would press" }
-  const paying = thing.page.some(line => cardWords.some(p => places(tokens(line), p).length > 0)) || showsTotal(thing.page)
+  const paying = asksMoney(thing.page)
+  const total = showsTotal(thing.page)
   const readings = [control.name, control.shows ?? ""]
     .map((text, i) => ({ text, shown: i === 1 }))
     .filter(r => r.text.replace(invisible, "").trim() !== "")
     .flatMap(r => {
-      const plain = { text: r.text, meaning: reading(r.text, control, paying, r.shown ? undefined : known) }
+      const plain = { text: r.text, meaning: reading(r.text, control, paying, total, r.shown ? undefined : known) }
       const other = unmasked(r.text)
       // read twice where some letters only look Latin, and the weightier meaning is taken
-      return other === r.text.normalize("NFKC") ? [plain] : [plain, { text: r.text, meaning: reading(other, control, paying, undefined) }]
+      return other === r.text.normalize("NFKC") ? [plain] : [plain, { text: r.text, meaning: reading(other, control, paying, total, undefined) }]
     })
   const [first, ...rest] = readings
   if (!first) return { meaning: "unsure", because: "It has no words on it" }
@@ -260,10 +266,25 @@ function pressed(thing: Thing, control: Control | undefined, known: Known | unde
   return { meaning, because: meaning === "unsure" ? `Pact doesn't know what ${quote(text)} does` : `It says ${quote(text)}` }
 }
 
+// ---------- Addresses ----------
+
+/** What somebody searches for, and where a link came from: neither says what an address does. */
+const passing = /^(q|query|search|s|k|search_query|search_string|searchtext|keywords?|_nkw|wd|text|term|ref|source|utm_.*)$/i
+/** A bare assent of three letters or less is also a language, a country or a code, so it says nothing by itself. */
+const agreeing = confirm.filter(p => p.run !== undefined || p.words.join("").length > 3)
+const acting = [...weightyPhrases.flatMap(([, list]) => list), ...agreeing]
+
+/** A query with a weighty or confirming word as a whole key or a whole value, such as confirm=yes or action=delete. */
+function acts(url: URL): boolean {
+  return [...url.searchParams].some(([key, value]) => !passing.test(key) && [key, value].some(part => says(tokens(part, true), acting)))
+}
+
 // ---------- Each act ----------
 
 const moving = new Set(["up", "down", "left", "right", "arrowup", "arrowdown", "arrowleft", "arrowright", "tab", "escape", "esc", "pageup", "pagedown"])
 const erasing = new Set(["delete", "backspace", "forwarddelete"])
+/** What Return presses when the keyboard is on one of these. */
+const pressable = new Set<Role>(["button", "link", "tab", "menu", "item"])
 const modifiers: Record<string, string> = { cmd: "cmd", command: "cmd", meta: "cmd", shift: "shift", alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl" }
 
 function typed(thing: Thing, known: Known | undefined): Judged {
@@ -278,15 +299,17 @@ function typed(thing: Thing, known: Known | undefined): Judged {
   const unknown = () => judged("unsure", `Pact doesn't know what ${quote(raw)} does here`)
   if (held === "") {
     if (enter) {
+      if (control && pressable.has(control.role)) return pressed(thing, control, known)
       if (control?.search) return judged("harmless", "It presses Return in a search box")
-      return control?.many ? judged("send", "It presses Return in a chat box") : unknown()
+      if (control?.many) return judged("send", "It presses Return in a chat box")
+      return asksMoney(thing.page) ? judged("pay", "It presses Return on a page that asks for money") : unknown()
     }
     if (key === "space") return control ? pressed(thing, control, known) : unknown()
     if (erasing.has(key)) return control?.role === "field" ? moves() : unknown()
   }
   if ((held === "" || held === "shift") && moving.has(key)) return moves()
   if (held === "cmd") {
-    if (enter) return judged("send", "It presses ⌘Return, which sends")
+    if (enter) return asksMoney(thing.page) ? judged("pay", "It presses ⌘Return on a page that asks for money") : judged("send", "It presses ⌘Return, which sends")
     if (erasing.has(key)) return judged("delete", "It presses ⌘Delete, which deletes")
     if (["c", "a", "z", "f"].includes(key) || (key === "v" && !control?.secret)) return moves()
   }
@@ -301,7 +324,11 @@ export function meaningOf(thing: Thing, known?: Known): Judged {
     case "wait":
       return { meaning: "look", because: "It only looks" }
     case "open":
-      if (thing.url === undefined || (/^https?:\/\//i.test(thing.url) && URL.canParse(thing.url))) return { meaning: "look", because: "It only opens it" }
+      if (thing.url === undefined) return { meaning: "look", because: "It only opens it" }
+      if (/^https?:\/\//i.test(thing.url) && URL.canParse(thing.url)) {
+        const url = new URL(thing.url)
+        return acts(url) ? { meaning: "unsure", because: `This address may act by itself: ${url.href}` } : { meaning: "look", because: "It only opens it" }
+      }
       return { meaning: "unsure", because: "Pact doesn't know what that address does" }
     case "type":
       return control?.secret

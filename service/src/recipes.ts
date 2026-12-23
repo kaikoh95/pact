@@ -99,7 +99,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       return cannot("Pact can't tell whether one step happened, so it can't repeat this exactly.")
     }
     const { recipe: { about, needs, blanks, steps }, stood } = recipeWith({
-      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish,
+      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish, theirs: [store.get("me", "me")!.name],
     })
     const note = kind === "exact" && didSomeThemselves(record, job) && { note: "You did part of this yourself. Pact can't repeat that part, so its AI may have to help there." }
     return { draft: { about, needs, blanks, steps, ...note }, stood }
