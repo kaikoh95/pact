@@ -14,7 +14,7 @@ let package = Package(
     .executableTarget(name: "PactHand", dependencies: ["Hand"]),
     .executableTarget(name: "Pact", dependencies: ["Hand"]),
     .executableTarget(name: "Bench"),
-    .testTarget(name: "HandTests", dependencies: ["Hand"]),
+    .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),
     // Need a screen. Skipped unless PACT_BENCH=1.
     .testTarget(name: "BenchTests", dependencies: ["Hand", "Bench", "PactHand"]),
