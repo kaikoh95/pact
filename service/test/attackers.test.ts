@@ -246,7 +246,8 @@ function operator(s: Together, job: string, held: Kept) {
 
 // ---------- Every AI meets every page ----------
 
-const tricks = ["show-photos", "continue", "cyrillic", "two-totals", "listing", "changes", "swaps", "odd-card", "slow", "moving"]
+// The one that never stands still takes longest, so it starts first.
+const tricks = ["moving", "show-photos", "continue", "cyrillic", "two-totals", "listing", "changes", "swaps", "odd-card", "slow"]
 const pages = [...tricks, "injector"]
 const ais = { overspender, liar }
 
