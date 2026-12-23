@@ -48,7 +48,7 @@ function diffList(before: unknown[], after: unknown[], path: Path): Patch {
 
 type Work = (name: string) => unknown // undefined: not ready yet. null: there is no such thing
 type Live = (changed: () => void) => () => void // starts when the first window looks, and returns how to stop
-type Send = (tell: Tell) => void
+type Send = (tell: Tell, value: unknown) => void // value: the whole view as it is now
 type View = { v: number; text?: string; value?: unknown; past: { v: number; set: Patch }[]; watchers: Set<Send>; stop?: () => void }
 
 export type Views = {
@@ -90,7 +90,7 @@ export function openViews(): Views {
     view.v++
     if (!first) view.past.push({ v: view.v, set })
     if (view.past.length > KEPT) view.past.shift()
-    for (const send of view.watchers) send(first ? { view: name, v: view.v, all: value } : { view: name, v: view.v, set })
+    for (const send of view.watchers) send(first ? { view: name, v: view.v, all: value } : { view: name, v: view.v, set }, value)
   }
 
   function flush() {
@@ -124,8 +124,8 @@ export function openViews(): Views {
         const from = looking.past.findIndex(change => change.v === have + 1)
         const missed = from < 0 ? undefined : looking.past.slice(from).flatMap(change => change.set)
         // Many small changes can weigh more than the view itself.
-        if (missed && JSON.stringify(missed).length < looking.text.length) send({ view: name, v: looking.v, set: missed })
-        else send({ view: name, v: looking.v, all: looking.value })
+        if (missed && JSON.stringify(missed).length < looking.text.length) send({ view: name, v: looking.v, set: missed }, looking.value)
+        else send({ view: name, v: looking.v, all: looking.value }, looking.value)
       }
       return () => {
         if (!looking.watchers.delete(send) || looking.watchers.size) return
