@@ -60,8 +60,10 @@ const anAddress = "\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|io|app|shop|store|example
 
 // What says who somebody is, whether or not they typed it. Dates, sizes and prices are none of these.
 const mail = "[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+"
+/** A number with its country, which is one wherever it stands. */
+const abroad = alone("\\+\\d[\\d ().-]{6,}\\d")
+/** The shapes of a number without one. Product numbers in addresses look the same, so these are only read in words. */
 const telephone = alone([
-  "\\+\\d[\\d ().-]{6,}\\d", // with its country
   "\\(\\d{2,4}\\)[ .-]?\\d{3,4}[ .-]?\\d{3,4}",
   "\\d{3}[ .-]\\d{3}[ .-]\\d{4}",
   "0\\d{1,4}[ -]\\d{3,4}[ -]?\\d{3,4}",
@@ -69,9 +71,13 @@ const telephone = alone([
   "0\\d(?:[ .]\\d\\d){4}",
   "[3689]\\d{3} \\d{4}",
   "\\d{3}-\\d{4}",
+  "(?<![$€£¥₹₩₫₱฿] ?)[3689]\\d{7}(?! ?(?:[$€£₫元円원]|VND|kr\\b))", // Singapore's, unless it is a price
 ].join("|"))
 /** The last four digits of a card, after the dots or words that stand for the rest. */
 const ending = "(?<=(?:[•*·●∙⋅]{2}|\\.\\.|xxxx|\\bend(?:s|ing)(?: in| with)?|\\b(?:visa|mastercard|amex))[ .-]{0,3})\\d{4}(?![\\p{L}\\p{N}])"
+
+/** An address at these writes to somebody, and says who. */
+const messaging = new Set(["wa.me", "api.whatsapp.com", "t.me", "m.me", "signal.me"])
 
 /** A host, and the name it goes by. */
 function siteNames(site: string): string[] {
@@ -178,18 +184,20 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   ].sort((a, b) => b.long - a.long)
   // their own name, and each part of it
   const theirs = (o.theirs ?? []).flatMap(words => [words, ...chunks(words)]).filter(word => word.trim().length > 1)
-  const personal = [mail, telephone, ending, ...[...new Set(theirs)].sort((a, b) => b.length - a.length).map(written)]
-  const holdsPersonal = (text: string) => new RegExp(personal.join("|"), "iu").test(text.normalize("NFKC"))
+  const whoever = [abroad, ...[...new Set(theirs)].sort((a, b) => b.length - a.length).map(written)]
+  const holds = (patterns: string[], text: string) => new RegExp(patterns.join("|"), "iu").test(text.normalize("NFKC"))
+  const holdsPersonal = (text: string) => holds([mail, telephone, ending, ...whoever], text)
   /** A mail address or a number that they typed is still their blank. */
   const typedToo = (found: string) => {
     const same = typed.find(v => key(v.value) === key(found))
     return same && !secret.has(key(found)) ? { blank: typedBlank(same.value), all: true } : undefined
   }
-  const terms: Term[] = [
+  const terms: (Term & { words?: true })[] = [ // words: not looked for in an address
     // before any name, which may be a part of it
     { pattern: mail, gives: typedToo },
     ...whole,
-    ...personal.slice(1).map(pattern => ({ pattern })),
+    ...whoever.map(pattern => ({ pattern })),
+    ...[telephone, ending].map(pattern => ({ pattern, words: true as const })),
     ...parts.map(p => ({ pattern: alone(escape(p.word)), ...(!secret.has(key(p.of)) && { gives: () => ({ blank: typedBlank(p.of), all: false }) }) })),
     ...nameParts.map(p => ({ pattern: alone(escape(p.word)), gives: () => ({ blank: nameBlank(p.of), all: false }) })),
   ]
@@ -201,6 +209,7 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   }
 
   const take = without(terms)
+  const takeFromAddress = without(terms.filter(term => !term.words))
   const scrub = (text: string) => take(text, given => (given ? place(given.blank) : "…"))
   /** Of a name on a page only what is known as a whole comes back. A part is left out, and the rest is enough to find it. */
   const toFind = (text: string) => take(text, given => (given?.all ? place(given.blank) : LEFT_OUT))
@@ -264,12 +273,12 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
       // left as written
     }
     // what says who they are takes the whole path with it, and the step is found again another way
-    if (holdsPersonal(path)) return `${protocol}//${host}`
+    if (messaging.has(host.replace(/^www\./, "")) || holds([mail, ...whoever], path)) return `${protocol}//${host}`
     const kept: string[] = []
     for (const segment of path.split("/")) {
       let same = !looksLikeCode(segment)
       const blanks: Blank[] = []
-      const words = take(segment, (given, found) => {
+      const words = takeFromAddress(segment, (given, found) => {
         if (given?.all && values[given.blank.id] === found) return blanks.push(given.blank), `{${given.blank.id}}`
         same = false
         return ""

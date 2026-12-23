@@ -215,22 +215,24 @@ for (const [what, personal] of [
   ["telephone number", "+64 21 123 4567"], ["telephone number", "+6591234567"], ["telephone number", "(555) 123-4567"], ["telephone number", "555-123-4567"],
   ["telephone number", "021 123 4567"], ["telephone number", "09-123 4567"], ["telephone number", "0412345678"], ["telephone number", "07700 900123"],
   ["telephone number", "9123 4567"], ["telephone number", "01 23 45 67 89"], ["telephone number", "555-0199"],
+  ["telephone number", "91234567"], ["telephone number", "61234567"],
   ["mail address", "ana.tan+news@mail.example.co.nz"], ["own name", "Ana Tan"], ["own name", "ANA"],
 ] as const) {
   test(`a ${what} is left out wherever it stands: ${personal}`, () => {
     const step = one(did({ act: "press", words: `Call ${personal} now`, control: { role: "button", name: `Call ${personal} now`, near: `Saved: ${personal}` } }), ["Ana Tan"])
     assert.deepEqual([step.words, step.find!.name, step.find!.near], ["Call … now", "Call {…} now", "Saved: {…}"])
-    assert.equal(one(opened(`https://lumen.example/account/${encodeURIComponent(personal)}/orders`), ["Ana Tan"]).url, "https://lumen.example")
+    if (what !== "telephone number" || personal.startsWith("+")) {
+      assert.equal(one(opened(`https://lumen.example/account/${encodeURIComponent(personal)}/orders`), ["Ana Tan"]).url, "https://lumen.example")
+    }
   })
 }
-test("of a card only its ending is left out, and an address with it keeps only the site", () => {
+test("of a card only its ending is left out", () => {
   for (const [name, left] of [
     ["Visa •••• 4242", "Visa •••• {…}"], ["Card ending in 4242", "Card ending in {…}"], ["Mastercard **4242", "Mastercard **{…}"], ["xxxx-4242", "xxxx-{…}"],
     ["Amex ending 4242", "Amex ending {…}"], ["Visa 4242", "Visa {…}"],
   ]) {
     assert.equal(one(did({ act: "press", control: { role: "button", name: name! } })).find!.name, left)
   }
-  assert.equal(one(opened("https://lumen.example/wallet/visa-ending-4242")).url, "https://lumen.example")
 })
 test("a name of their own is found however it is joined, and its parts alone", () => {
   assert.equal(one(opened("https://lumen.example/u/ana-tan/orders"), ["Ana Tan"]).url, "https://lumen.example")
@@ -252,4 +254,21 @@ test("something typed that is also personal still has its blank", () => {
   ] }))
   assert.deepEqual(recipe.steps.map(step => step.words), ["Type {b1}", "Type {b2}"])
   assert.deepEqual(stood, { b1: "ana@mail.example", b2: "021 123 4567" })
+})
+
+test("in an address a bare number is a product as likely as a telephone, so the page is kept", () => {
+  for (const path of ["/item/555-0199/buy", "/item/123-456-7890", "/p/0412-345-678", "/p/ending-4242"]) {
+    assert.equal(one(opened(`https://lumen.example${path}`)).url, `https://lumen.example${path}`)
+  }
+})
+test("an address that writes to somebody keeps only its site", () => {
+  for (const host of ["wa.me", "api.whatsapp.com", "t.me", "m.me", "signal.me", "www.wa.me"]) {
+    assert.equal(one(opened(`https://${host}/anatan/send`)).url, `https://${host}`)
+  }
+  assert.equal(one(opened("https://lumen.example/t.me/send")).url, "https://lumen.example/t.me/send")
+})
+test("a price of eight figures is not a telephone number", () => {
+  for (const name of ["₫ 30000000", "30000000 VND", "$80000000", "90000000₫", "Order 123456789"]) {
+    assert.equal(one(did({ act: "press", control: { role: "button", name } })).find!.name, name)
+  }
 })
