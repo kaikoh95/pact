@@ -37,7 +37,32 @@ function App() {
     <footer>Last line of the page</footer>
   </main>
 }
-createRoot(document.getElementById("root")).render(<App />)
+// A menu that is open over lines of text, and buttons that something lies on. `late` opens its dialog after 800 ms.
+function Over() {
+  const [late, setLate] = useState(false)
+  const at = (left, top, width = 90) => ({ position: "absolute", left, top, width, height: 24, background: "#eee", zIndex: 5, display: "block", font: "13px sans-serif" })
+  return <main style={{ position: "relative", height: 420, font: "13px/22px sans-serif" }}>
+    <div role="menu" style={{ position: "absolute", left: 16, top: 16, width: 110, height: 196, background: "#fff", zIndex: 4 }} />
+    <button id="ov-button" style={at(26, 22)}>Price</button>
+    <a id="ov-link" href="#rating" style={at(26, 60)}>Rating</a>
+    <div id="ov-menuitem" role="menuitem" tabIndex={-1} onClick={() => {}} style={at(26, 98)}>Newest</div>
+    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}><li id="ov-li" onClick={() => {}} style={at(26, 136)}>Oldest</li></ul>
+    <div role="menu" style={{ position: "absolute", left: 140, top: 16, width: 64, padding: 8, background: "#fff", zIndex: 9 }}>
+      <div id="ov-deep" role="menuitem" tabIndex={-1}>Latest</div>
+      <div id="ov-icon" role="menuitem" tabIndex={-1}>★</div>
+    </div>
+    <button id="pictured" style={{ position: "absolute", left: 300, top: 40, width: 90, height: 24 }}>Buy</button>
+    <div style={{ position: "absolute", left: 290, top: 30, width: 110, height: 44, background: "#48c", zIndex: 6 }} />
+    <button id="under" style={{ position: "absolute", left: 300, top: 120, width: 90, height: 24 }}>Send</button>
+    <div role="dialog" aria-label="Notice" style={{ position: "absolute", left: 270, top: 90, width: 220, height: 100, background: "#ddd", zIndex: 6 }}>
+      <p style={{ margin: 0 }}>Send</p><button id="dismiss" style={{ position: "absolute", left: 30, top: 30, width: 90, height: 24 }}>Dismiss</button></div>
+    <button id="pay" aria-haspopup="dialog" style={{ position: "absolute", left: 300, top: 220 }} onClick={() => setTimeout(() => setLate(true), 800)}>Pay</button>
+    {late && <div role="dialog" aria-label="Confirm" style={{ position: "absolute", left: 300, top: 260, background: "#ddd" }}><button>Confirm</button></div>}
+    {/* After the menu in the page, as what a menu lies over mostly is: Chromium answers a hit test with these. */}
+    {Array.from({ length: 18 }, (_, i) => <p key={i} style={{ margin: 0 }}>Words of the page that lie under the open menu, line after line of them.</p>)}
+  </main>
+}
+createRoot(document.getElementById("root")).render(p.get("over") ? <Over /> : <App />)
 if (p.get("moving")) { const b = document.createElement("canvas"); b.width = 600; b.height = 160; setTimeout(() => (document.getElementById("top") ?? document.body).append(b), 200); const c = b.getContext("2d"); let f = 0; const go = () => { f++; for (let i = 0; i < 40; i++) { c.fillStyle = `hsl(${(f * 3 + i * 20) % 360} 80% 50%)`; c.fillRect((i * 57 + f * 5) % 600, (i * 31 + f * 3) % 300, 60, 40) } ; requestAnimationFrame(go) }; go() }
 let frames = 0; const count = () => { frames++; requestAnimationFrame(count) }; if (p.get("frames")) { count(); setInterval(() => { log({ type: "frames", n: frames }); frames = 0 }, 1000) }
 if (p.get("tone")) { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); g.gain.value = 0.002; o.frequency.value = Number(p.get("tone")); o.connect(g).connect(a.destination); o.start(); a.resume(); log({ type: "audio", state: a.state }); setTimeout(() => log({ type: "audio", state: a.state }), 1000) }
