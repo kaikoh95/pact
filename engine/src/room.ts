@@ -132,7 +132,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   if (Object.hasOwn(state.nonces, event.nonce)) return "This has been written before."
   if (by.as === "gate") {
     if (seen !== undefined) return "The gate names nothing it has seen."
-  } else if (seen === undefined || seen.n < 1 || seen.n > state.n || state.heads[seen.n] !== seen.head) return unseen
+  } else if (seen === undefined || seen.n < 1 || state.heads[seen.n] !== seen.head) return unseen
   if (at < state.at) return earlier
   const { until, join, rule, after } = state.terms!
   if (state.status === "closed" && !afterwards.has(body.kind)) return "The room is closed."
@@ -203,7 +203,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       return own(asked.checks, signer) === undefined ? null : "They have already checked it."
     }
     case "checkpoint.signed":
-      return body.n >= 1 && body.n <= state.n && state.heads[body.n] === body.head ? null : "A checkpoint has to name an entry that is there."
+      return body.n >= 1 && state.heads[body.n] === body.head ? null : "A checkpoint has to name an entry that is there."
     case "room.closed":
       if (by.as === "gate") return at >= until ? null : "It is too early to close it."
       return signer === state.opener ? null : "Only the opener closes it."

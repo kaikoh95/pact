@@ -317,6 +317,14 @@ test("who may write: an answer is from someone who counts, for that step, before
   r.put("pact", "ana", { kind: "step.ended", step: id, why: "withdrawn" })
   r.refused("person", "ben", answered(id), /over/)
 })
+test("who may write: once it began, nobody answers any more", () => {
+  const r = room(["ana", "ben", "chi"], { by: "most" })
+  const id = r.ask("ana")
+  r.answer("ana", id, true)
+  r.answer("ben", id, true)
+  r.begin("ana", id)
+  r.refused("person", "chi", { kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes: false }, /over/)
+})
 test("who may write: only the asker's Pact ends, begins and finishes its step", () => {
   const r = room()
   const id = r.ask("ana")
