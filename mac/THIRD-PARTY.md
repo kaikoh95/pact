@@ -21,7 +21,7 @@ Also in the pages: icon shapes from [Lucide](https://lucide.dev) (ISC, Lucide Co
 
 ## Node.js
 
-The app carries a copy of Node.js, unchanged. Its licence (MIT, with those of the parts it includes) is in
+The app carries a copy of Node.js, unchanged apart from its signature. Its licence (MIT, with those of the parts it includes) is in
 `Contents/Resources/licences/`.
 
 ## Luma

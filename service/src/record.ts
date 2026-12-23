@@ -45,7 +45,7 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
       kept = JSON.parse(readFileSync(path, "utf8")) as Kept
       if (!Array.isArray(kept.checkpoints) || !Array.isArray(kept.devices) || typeof kept.gate !== "string") throw new Error()
     } catch {
-      throw new Error("Pact's kept copy, kept.json in its folder, can't be read. Restore it from a backup.")
+      throw new Sorry("Pact's kept copy, kept.json in its folder, can't be read. Restore it from a backup.")
     }
   } else writeSafe(path, JSON.stringify(kept))
 
