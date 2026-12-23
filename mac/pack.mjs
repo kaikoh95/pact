@@ -1,5 +1,5 @@
 // pack.mjs <repository> <Resources>: copies what the service needs at run time, and nothing else: its code and the
-// code it imports, the built pages, and the packages that code imports. No tests, no maps, no types, no development packages.
+// engine's, the built pages, and the packages that code imports. No tests, no maps, no types, no development packages.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
 import { isBuiltin } from "node:module"
 import { dirname, join } from "node:path"
@@ -22,9 +22,8 @@ function prune(folder) {
 
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
-// The service's code: its own, the engine's, and the sealed line it shares with the pages.
-const run = ["service/src", "engine/src", "sealed/src"].filter(code => existsSync(join(repository, code)))
-for (const code of [...run, "pages/dist"]) copy(join(repository, code), join(out, code), /^$/)
+const code = ["service/src", "engine/src", "sealed/src"]
+for (const one of [...code, "pages/dist"]) copy(join(repository, one), join(out, one), /^$/)
 
 /** The packages a file imports. Imports of types only are gone when it runs. */
 function imports(source) {
@@ -46,10 +45,10 @@ function find(name, from) {
 }
 
 const wanted = []
-for (const code of run) {
-  for (const path of readdirSync(join(out, code), { recursive: true })) {
+for (const one of code) {
+  for (const path of readdirSync(join(out, one), { recursive: true })) {
     if (!/\.[cm]?[jt]s$/.test(path)) continue
-    for (const name of imports(readFileSync(join(out, code, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), to: out, needed: true })
+    for (const name of imports(readFileSync(join(out, one, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), to: out, needed: true })
   }
 }
 
