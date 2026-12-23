@@ -57,6 +57,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
   private var last = CGRect.zero
   private var movedAt = ContinuousClock.now
   private var looks: Task<Void, Never>?
+  private var exit: (any DispatchSourceProcess)?
 
   init(_ window: Seen, send: @escaping (Seeing) -> Void) {
     (self.window, self.send) = (window, send)
@@ -68,6 +69,11 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
         MainActor.assumeIsolated { self?.settle() }
       })
     }
+    // An app without a Dock icon ends without a word from the workspace or from accessibility.
+    let exit = DispatchSource.makeProcessSource(identifier: window.pid, eventMask: .exit, queue: .main)
+    exit.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.settle() } }
+    exit.resume()
+    self.exit = exit
     // A click raises a window above the layer.
     unlisten = Desk.watching([.leftMouseDown, .leftMouseUp]) { [weak self] in self?.settle() }
   }
@@ -135,6 +141,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
   }
 
   func stop() {
+    exit?.cancel()
     looks?.cancel()
     link?.invalidate()
     link = nil
