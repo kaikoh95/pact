@@ -279,9 +279,10 @@ export function openAct(floor: Floor) {
     receipt(job, deed, result, first ? shown(first) : "")
     if (result === "done" && first) notice(job, deed, first)
     if (first) stay(job, deed.reading.control?.mark, first)
-    await still(job)
-    if (job.end || !see) return
-    return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
+    const sight = job.end || !see ? undefined
+      : first && job.taken.n === job.seenTaken ? first : await look(job, signal).catch(() => undefined) // what was done stays done
+    still(job) // after the look, so that the look doesn't wait behind it
+    return sight
   }
 
   /**
@@ -727,13 +728,29 @@ export function openAct(floor: Floor) {
     }
   }
 
-  async function still(job: Going) {
+  /**
+   * A picture for the lists, taken beside whatever else is going on: one at a time for a job, so that they stay in
+   * their order, and one more if the window was used meanwhile.
+   */
+  function still(job: Going) {
+    job.stale = true
+    job.picturing ??= (async () => {
+      while (job.stale) {
+        job.stale = false
+        await picture(job)
+      }
+      job.picturing = undefined
+    })()
+  }
+
+  /** None while the window is theirs. One on its way when the job ends is still its last, unless they took it first. */
+  async function picture(job: Going) {
     const window = job.windows.at(-1)
-    if (window === undefined || !floor.free(job) || job.end) return
+    if (window === undefined || !floor.free(job) || job.end || floor.closing()) return
     const taken = job.taken.n
     try {
       const { picture } = await floor.hands.ask("still", { window, longest: 1280, blank: privateNames })
-      if (job.taken.n === taken && !job.end) floor.picture(job, picture)
+      if (!job.you && (job.endedAt ?? job.taken.n) === taken && !floor.closing()) floor.picture(job, picture)
     } catch { /* a list does without it */ }
   }
 
