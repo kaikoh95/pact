@@ -28,8 +28,9 @@ unchanged:
 
 ## Used only to build and test, or not yet in the app
 
-The tools listed under `devDependencies` in `package.json` are not part of the app. `@noble/ciphers`, `salty-crypto`, `mediabunny`, `node-datachannel` and `uqr` are listed as
-dependencies for parts that are not in the app or its pages yet. Each comes with its own licence when installed.
+The tools listed under `devDependencies` in `package.json` are not part of the app. `@noble/ciphers`,
+`salty-crypto`, `mediabunny`, `node-datachannel` and `uqr` are listed as dependencies for parts that are not in the app
+or its pages yet. Each comes with its own licence when installed.
 
 ## Licence texts
 
