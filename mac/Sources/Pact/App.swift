@@ -84,25 +84,12 @@ import Hand
     }
   }
 
-  /// The layer's page is loaded once and then only hidden.
   private func layer(_ page: Page) {
     let panel = Panel.make()
-    panel.acceptsMouseMovedEvents = true
-    page.view.frame = NSRect(origin: .zero, size: panel.frame.size)
-    page.view.autoresizingMask = [.width, .height]
-    panel.contentView = page.view
-    let stage = Stage(panel: panel, desk: .mac, quiet: quiet) { [weak page] in page?.say($0) }
-    page.heard = { [weak self, weak stage] message in
-      switch message {
-      case .areas(let frames): stage?.take(frames)
-      case .typing(let on): stage?.typing(on)
-      case .go(let address):
-        self?.main.bringForward()
-        self?.main.go(address)
-      case .drag: break
-      }
+    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet) { [weak self] address in
+      self?.main.bringForward()
+      self?.main.go(address)
     }
-    page.load()
     (self.stage, self.panel) = (stage, panel)
   }
 

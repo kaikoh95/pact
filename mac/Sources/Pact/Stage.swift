@@ -115,3 +115,24 @@ import Hand
     desk.remove(panel)
   }
 }
+
+extension Stage {
+  /// The layer's page in its panel, loaded once and then only hidden. The stage keeps the page: nothing else does.
+  static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void) -> Stage {
+    panel.acceptsMouseMovedEvents = true
+    page.view.frame = NSRect(origin: .zero, size: panel.frame.size)
+    page.view.autoresizingMask = [.width, .height]
+    panel.contentView = page.view
+    let stage = Stage(panel: panel, desk: desk, quiet: quiet) { page.say($0) }
+    page.heard = { [weak stage] message in
+      switch message {
+      case .areas(let frames): stage?.take(frames)
+      case .typing(let on): stage?.typing(on)
+      case .go(let address): go(address)
+      case .drag: break
+      }
+    }
+    page.load()
+    return stage
+  }
+}

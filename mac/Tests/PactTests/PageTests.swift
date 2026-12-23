@@ -109,3 +109,25 @@ struct PageTests {
     #expect(site.requests.first == "GET / HTTP/1.1")
   }
 }
+
+extension PageTests {
+  /// Whoever keeps the stage keeps its page: nothing else does.
+  @Test func theLayersPageHearsTheStageAndIsHeardByIt() async throws {
+    let site = try await Site(Self.html), mac = FakeDesk(), panel = Panel.make()
+    var went: [String] = []
+    let stage = Stage.of(Page(.stage, address: site.address, secret: Self.secret, open: { _ in }), panel: panel, desk: mac.desk, quiet: true) { went.append($0) }
+    let view = try #require(panel.contentView as? WKWebView)
+    try await until { try await view.evaluateJavaScript("typeof heard") as? String == "object" }
+    mac.places[7] = CGRect(x: 100, y: 200, width: 400, height: 300)
+    mac.top = 7
+    stage.over(Hand.Seen(id: 7, pid: 1, bundle: "x", frame: .zero))
+    stage.clicked(NSPoint(x: 300, y: 600))
+    try await until { try await view.evaluateJavaScript("heard.join()") as? String == #"{"clicked":"page"}"# }
+    _ = try await view.evaluateJavaScript("webkit.messageHandlers.pact.postMessage({ go: '/job/1' }); 1")
+    try await until { went == ["/job/1"] }
+    _ = try await view.evaluateJavaScript("webkit.messageHandlers.pact.postMessage({ areas: [[0, 0, 500, 500]] }); 1")
+    mac.pointer = NSPoint(x: 110, y: 790)
+    stage.pointer(mac.pointer)
+    try await until { !panel.ignoresMouseEvents }
+  }
+}
