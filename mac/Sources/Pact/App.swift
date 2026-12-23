@@ -26,6 +26,9 @@ import Hand
   private let news: AsyncStream<Told>
   private var link: (line: Line, task: Task<Void, Never>)?
   private var quitting = false
+  private var switching: Switching!
+  private var steps: Task<Void, Never>?
+  private var awake: (any NSObjectProtocol)?
 
   init(_ trial: Trial?) {
     self.trial = trial
@@ -52,6 +55,9 @@ import Hand
 
     main = MainWindow(quiet: quiet, mark: NSApp.applicationIconImage) { [weak self] in self?.keeper.start() }
     main.shown = { [weak self] in self?.trial?.say(["shown": true]) }
+    switching = Switching { [hands] in await hands.lookAtSwitches() }
+    main.cameForward = { [weak self] in self?.switching.cameForward() }
+    main.showsChanged = { [weak self] in self?.switching.windowShows = $0 }
     main.show()
 
     keeper.changed = { [weak self] in self?.show($0) }
@@ -66,6 +72,10 @@ import Hand
   private func show(_ state: Keeper.State) {
     link?.task.cancel()
     link = nil
+    steps?.cancel()
+    switching.step = nil
+    if let awake { ProcessInfo.processInfo.endActivity(awake) }
+    awake = nil
     stage?.over(nil)
     stage = nil
     panel = nil
@@ -81,6 +91,11 @@ import Hand
       layer(Page(.stage, address: address, secret: secret, open: open))
       let line = Line(to: address, secret: secret, hands: hands)
       link = (line, Task { await line.run() })
+      steps = Task { [switching] in
+        for await step in OwnLine(address: address, secret: secret).steps() { switching?.step = step }
+      }
+      // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
+      awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
     }
   }
 

@@ -22,11 +22,7 @@ struct OwnLine: Sendable {
   }
 
   /// True once the service says that it has paused.
-  func stopEverything() async -> Bool {
-    await talk(#"{"id":1,"do":"pause","with":{"on":true}}"#) { said in
-      said["id"] as? Int == 1 ? said["ok"] as? Bool == true : nil
-    } == true
-  }
+  func stopEverything() async -> Bool { await ask("pause", ["on": true]) }
 
   /// Nil if the service doesn't say.
   func jobRuns() async -> Bool? {
@@ -46,19 +42,58 @@ struct OwnLine: Sendable {
     return jobs.contains { !["done", "stopped", "failed"].contains($0["state"] as? String ?? "") }
   }
 
-  /// Says hello and then `words`, and reads until `answer` finds what it waits for. All of it within a second.
-  private func talk<T: Sendable>(_ words: String, answer: @escaping @Sendable ([String: Any]) -> T?) async -> T? {
-    let session = URLSession(configuration: Self.configuration)
+  /// Where set-up is, now and after every change, for as long as the line lasts.
+  func steps() -> AsyncStream<String> {
+    let (steps, tell) = AsyncStream<String>.makeStream()
+    let task = Task {
+      _ = await talk(#"{"watch":{"me":0}}"#, within: nil) { said -> Bool? in
+        if let step = Self.step(in: said) { tell.yield(step) }
+        return nil
+      }
+      tell.finish()
+    }
+    tell.onTermination = { _ in task.cancel() }
+    return steps
+  }
+
+  /// True once the service says that it has done it.
+  func ask(_ command: String, _ with: [String: any Sendable]) async -> Bool {
+    guard let words = try? JSONSerialization.data(withJSONObject: ["id": 1, "do": command, "with": with]) else { return false }
+    return await talk(String(decoding: words, as: UTF8.self)) { said in
+      said["id"] as? Int == 1 ? said["ok"] as? Bool == true : nil
+    } == true
+  }
+
+  /// `setUp` of the view `me`, from a message that says it whole or says what changed.
+  static func step(in said: [String: Any]) -> String? {
+    guard said["view"] as? String == "me" else { return nil }
+    if let all = said["all"] as? [String: Any] { return all["setUp"] as? String }
+    var step: String?
+    for change in said["set"] as? [[Any]] ?? [] where change.count == 2 {
+      let path = change[0] as? [Any] ?? []
+      if path.isEmpty { step = (change[1] as? [String: Any])?["setUp"] as? String }
+      if path.count == 1, path.first as? String == "setUp" { step = change[1] as? String }
+    }
+    return step
+  }
+
+  /// Says hello and then `words`, and reads until `answer` finds what it waits for. `within` nil: for as long as it takes.
+  private func talk<T: Sendable>(_ words: String, within: Duration? = .seconds(1), answer: @escaping @Sendable ([String: Any]) -> T?) async -> T? {
+    let configuration = Self.configuration
+    if within == nil { configuration.timeoutIntervalForRequest = 365 * 24 * 3600 } // a quiet line is not a dead one
+    let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     let task = session.webSocketTask(with: url)
     task.maximumMessageSize = 32 * 1024 * 1024
     let late = Task {
-      try await Task.sleep(for: .seconds(1))
+      guard let within else { return }
+      try await Task.sleep(for: within)
       task.cancel()
     }
     defer { late.cancel() }
     task.resume()
-    do {
+    return await withTaskCancellationHandler {
+      do {
       let hello = try JSONEncoder().encode(["hello": ["code": secret]])
       try await task.send(.string(String(decoding: hello, as: UTF8.self)))
       var welcome = false
@@ -72,6 +107,9 @@ struct OwnLine: Sendable {
           return found
         }
       }
-    } catch { return nil }
+      } catch { return nil }
+    } onCancel: {
+      task.cancel()
+    }
   }
 }

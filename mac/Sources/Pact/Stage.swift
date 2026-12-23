@@ -18,6 +18,7 @@ import Hand
 
   init(panel: Panel, desk: Desk, quiet: Bool, say: @escaping (FromApp) -> Void) {
     (self.panel, self.desk, self.quiet, self.say) = (panel, desk, quiet, say)
+    panel.keyboardChanged = { [weak self] in self?.tellHands() }
   }
 
   func over(_ window: Seen?) {
@@ -33,6 +34,7 @@ import Hand
   /// The parts of the layer that take clicks, as the page says.
   func take(_ frames: [Frame]) {
     areas = Areas(frames: frames)
+    tellHands()
     pointer(desk.pointer())
   }
 
@@ -41,7 +43,7 @@ import Hand
     guard !quiet, let target, unlisten != nil else { return }
     if on {
       panel.makeKey() // Pact stays in the background
-    } else if panel.isKeyWindow {
+    } else if panel.hasKeyboard {
       desk.remove(panel) // which hands the keyboard back
       desk.order(panel, target.id)
     }
@@ -97,6 +99,7 @@ import Hand
   private func look(order: Bool) {
     guard let target else { return }
     guard let place = desk.place(target.id) else { return hide() }
+    let shifted = place != frame
     frame = place
     let new = Screen.cocoa(place, tall: desk.tall())
     let moved = new != panel.frame
@@ -104,6 +107,7 @@ import Hand
     let appeared = unlisten == nil
     if appeared { unlisten = desk.listen { [weak self] in self?.saw($0) } }
     if appeared || order { desk.order(panel, target.id) }
+    if appeared || shifted { tellHands() }
     if appeared || moved || order { pointer(desk.pointer()) }
   }
 
@@ -115,6 +119,14 @@ import Hand
     panel.takesKeys = false
     panel.ignoresMouseEvents = true
     desk.remove(panel)
+    tellHands()
+  }
+
+  /// The hands watch for the person. A click on one of the layer's areas, and typing in it, is no touch of the window.
+  private func tellHands() {
+    let showing = unlisten != nil
+    desk.layer(showing ? areas.frames.map { CGRect(x: frame.minX + $0.x, y: frame.minY + $0.y, width: $0.w, height: $0.h) } : [],
+               showing && panel.hasKeyboard)
   }
 }
 

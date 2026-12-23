@@ -4,6 +4,10 @@ import AppKit
 
 final class Panel: NSPanel {
   var takesKeys = false
+  private(set) var hasKeyboard = false
+  var keyboardChanged: () -> Void = {}
+  override func becomeKey() { super.becomeKey(); hasKeyboard = true; keyboardChanged() }
+  override func resignKey() { super.resignKey(); hasKeyboard = false; keyboardChanged() }
   override var canBecomeKey: Bool { takesKeys }
   override var canBecomeMain: Bool { false }
   /// Where the window is, the layer is, also partly off the screen.

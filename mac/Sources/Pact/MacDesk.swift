@@ -31,7 +31,8 @@ extension Desk {
       listen: { send in
         watching([.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .leftMouseUp, .rightMouseUp, .otherMouseUp]) { send(.pointer) }
           + watching([.leftMouseDown, .rightMouseDown, .otherMouseDown]) { send(.clicked(NSEvent.mouseLocation)) }
-      })
+      },
+      layer: { Person.layer(areas: $0, hasKeyboard: $1) })
   }()
 
   /// Hears these events, in other apps and in our own, until the returned closure is called.

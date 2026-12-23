@@ -61,6 +61,7 @@ struct StageRequestTests {
   var following: CGWindowID?
   var listening = false
   var now = Duration.zero
+  var areas: [CGRect] = [], hasKeyboard = false
   private var send, heard: ((Seeing) -> Void)?
 
   var desk: Desk {
@@ -77,7 +78,8 @@ struct StageRequestTests {
         self.heard = heard
         self.listening = true
         return { self.listening = false }
-      })
+      },
+      layer: { areas, hasKeyboard in (self.areas, self.hasKeyboard) = (areas, hasKeyboard) })
   }
   func happens(_ one: Seeing) { send?(one) }
   func moves() { heard?(.pointer) }
@@ -211,6 +213,34 @@ struct StageRequestTests {
     #expect(said.all.last == #"{"pointer":null}"#)
     stage.clicked(NSPoint(x: 300, y: 600))
     #expect(said.all.count == 2)
+  }
+
+  /// So that the hands don't take a click on the circle, or typing in the layer's box, for the person touching the window.
+  @Test func theHandsAreToldWhereTheLayerTakesClicksOnTheScreen() {
+    let stage = stage()
+    stage.take([Frame(x: 10, y: 20, w: 30, h: 40)])
+    #expect(mac.areas.isEmpty) // no window, no layer
+    stage.over(window(7))
+    #expect(mac.areas == [CGRect(x: 110, y: 220, width: 30, height: 40)])
+    mac.places[7] = CGRect(x: 0, y: 50, width: 400, height: 300)
+    mac.happens(.moved)
+    #expect(mac.areas == [CGRect(x: 10, y: 70, width: 30, height: 40)])
+    stage.over(nil)
+    #expect(mac.areas.isEmpty && !mac.hasKeyboard)
+  }
+
+  @Test func theHandsAreToldWhenTheLayerHasTheKeyboard() {
+    let stage = stage()
+    stage.over(window(7))
+    stage.typing(true)
+    #expect(!mac.hasKeyboard) // asking isn't having
+    panel.becomeKey()
+    #expect(mac.hasKeyboard)
+    panel.resignKey() // the person clicked elsewhere
+    #expect(!mac.hasKeyboard)
+    panel.becomeKey()
+    stage.over(nil)
+    #expect(!mac.hasKeyboard)
   }
 
   @Test func theKeyboardIsAskedForOnlyWhileTyping() {

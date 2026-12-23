@@ -22,4 +22,6 @@ enum Seeing: Equatable {
   var follow: (Seen, @escaping (Seeing) -> Void) -> () -> Void
   /// Tells of the pointer and of clicks, until the returned closure is called.
   var listen: (@escaping (Seeing) -> Void) -> () -> Void
+  /// Where the layer takes clicks, on the screen from its top left, and whether it has the keyboard.
+  var layer: ([CGRect], Bool) -> Void
 }

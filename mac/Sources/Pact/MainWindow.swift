@@ -2,7 +2,7 @@
 import AppKit
 import Hand
 
-@MainActor final class MainWindow {
+@MainActor final class MainWindow: NSObject, NSWindowDelegate {
   let window: NSWindow
   private let quiet: Bool
   private let container = NSView()
@@ -12,6 +12,8 @@ import Hand
   private var waiting: String? // an address for a page that isn't there yet
   var shown: () -> Void = {} // the page is there
   private var again: () -> Void = {}
+  var cameForward: () -> Void = {}
+  var showsChanged: (Bool) -> Void = { _ in }
 
   /// `quiet`: the app is being tried. The window opens behind everything and nothing is activated.
   init(quiet: Bool, mark: NSImage, again: @escaping () -> Void) {
@@ -28,11 +30,20 @@ import Hand
     window.center()
     if !quiet { window.setFrameAutosaveName("Pact") }
     self.again = again
+    super.init()
+    window.delegate = self
     cover = Cover(mark: mark) { [unowned self] in self.again() }
     cover.frame = container.bounds
     cover.autoresizingMask = [.width, .height]
     container.addSubview(cover)
   }
+
+  func windowDidBecomeKey(_ notification: Notification) { cameForward() }
+  func windowWillClose(_ notification: Notification) { showsChanged(false) }
+  func windowDidMiniaturize(_ notification: Notification) { showsChanged(false) }
+  func windowDidDeminiaturize(_ notification: Notification) { showsChanged(true) }
+  /// Also how a window that was closed is noticed to be back.
+  func windowDidChangeOcclusionState(_ notification: Notification) { showsChanged(window.isVisible && !window.isMiniaturized) }
 
   func show() {
     if quiet { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
