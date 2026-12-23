@@ -25,7 +25,23 @@ import Hand
   private let hands: Hands
   private let news: AsyncStream<Told>
   private var link: (line: Line, task: Task<Void, Never>)?
-  private var quitting = false
+  private lazy var quitting: Quitting = makeQuitting()
+  private func makeQuitting() -> Quitting { Quitting(
+    jobRuns: { [weak self] in
+      // Tried, Pact quits when told: it has nobody to ask.
+      guard let self, !quiet, case .up(let address, let secret) = keeper.state else { return false }
+      return await OwnLine(address: address, secret: secret, life: keeper.life).jobRuns() != false
+    },
+    ask: { [weak self] in self?.reallyQuit($0) },
+    stop: { [weak self] in
+      guard let self else { return }
+      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
+      link?.task.cancel()
+      await keeper.end()
+    },
+    reply: { NSApp.reply(toApplicationShouldTerminate: $0) },
+    // From the run loop, as a menu's Quit comes. From inside the main queue, the quitting would wait on itself.
+    again: { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }) }
   private var switching: Switching!
   private var steps: Task<Void, Never>?
   private var awake: (any NSObjectProtocol)?
@@ -144,28 +160,16 @@ import Hand
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    if quitting { return .terminateLater }
-    quitting = true
-    Task {
-      if case .up(let address, let secret) = keeper.state, await OwnLine(address: address, secret: secret, life: keeper.life).jobRuns() != false, !quiet, !reallyQuit() {
-        quitting = false
-        return NSApp.reply(toApplicationShouldTerminate: false)
-      }
-      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
-      link?.task.cancel()
-      await keeper.end()
-      NSApp.reply(toApplicationShouldTerminate: true)
-    }
-    return .terminateLater
+    quitting.should()
   }
 
-  private func reallyQuit() -> Bool {
+  private func reallyQuit(_ answer: @escaping Quitting.Answer) {
     let ask = NSAlert()
     ask.messageText = "Pact is still working on a job."
     ask.informativeText = "Quitting stops it."
     ask.addButton(withTitle: "Keep working")
     ask.addButton(withTitle: "Quit Pact")
-    NSApp.activate()
-    return ask.runModal() == .alertSecondButtonReturn
+    main.bringForward()
+    ask.beginSheetModal(for: main.window) { answer($0 == .alertSecondButtonReturn) }
   }
 }
