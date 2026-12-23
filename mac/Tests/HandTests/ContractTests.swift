@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+@testable import Hand
+
+struct ContractTests {
+  static let lines: [String] = [
+    #"{"id":1,"do":"windows","with":{}}"#,
+    #"{"id":2,"do":"apps","with":{}}"#,
+    #"{"id":3,"do":"open","with":{"url":"http://127.0.0.1:1/","window":3}}"#,
+    #"{"id":4,"do":"see","with":{"window":3,"picture":{"longest":1280,"tags":true},"blank":["card"],"settle":500,"all":true}}"#,
+    #"{"id":5,"do":"glance","with":{"window":3,"at":[1,2,3,4]}}"#,
+    #"{"id":6,"do":"press","with":{"window":3,"mark":"a"}}"#,
+    #"{"id":7,"do":"point","with":{"window":3,"at":[10,20],"times":2}}"#,
+    #"{"id":8,"do":"watch","with":{"windows":[3,4]}}"#,
+    #"{"id":9,"do":"choose","with":{"window":3,"mark":"a","option":"Peru"}}"#,
+    #"{"id":10,"do":"type","with":{"window":3,"words":"hi","clear":true}}"#,
+    #"{"id":11,"do":"keys","with":{"window":3,"keys":"cmd+f"}}"#,
+    #"{"id":12,"do":"scroll","with":{"window":3,"by":[0,1]}}"#,
+    #"{"id":13,"do":"front","with":{"window":3}}"#,
+    #"{"id":14,"do":"stage","with":{"window":null}}"#,
+    #"{"id":15,"do":"record","with":{"window":3,"file":"/x.mp4"}}"#,
+    #"{"id":16,"do":"recordNext","with":{"window":3,"file":"/x.mp4"}}"#,
+    #"{"id":17,"do":"recordEnd","with":{"file":"/x.mp4"}}"#,
+    #"{"id":18,"do":"switches","with":{}}"#,
+    #"{"id":19,"do":"openSwitch","with":{"which":"mic"}}"#,
+    #"{"id":20,"do":"still","with":{"window":3,"longest":400,"blank":[]}}"#,
+    #"{"id":21,"do":"icon","with":{"bundle":"com.apple.Safari"}}"#,
+    #"{"id":22,"do":"trash","with":{"files":["/x"]}}"#,
+    #"{"id":23,"do":"reveal","with":{"file":"/x"}}"#,
+  ]
+
+  @Test func everyRequest() throws {
+    let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
+    #expect(read.map(\.id) == Array(1...23))
+    guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
+    #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil)
+    guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }
+    #expect(watch.windows == [3, 4])
+    guard case .see(let see) = read[3].1 else { return #expect(Bool(false), "not a see") }
+    #expect(see.picture?.longest == 1280 && see.all == true && see.settle == 500)
+    #expect(read[6].1.window == 3 && read[7].1.window == nil)
+  }
+
+  @Test func unknownKeepsItsNumber() {
+    #expect { try Request.read(Data(#"{"id":9,"do":"format","with":{}}"#.utf8)) } throws: { ($0 as? Unread)?.id == 9 }
+    #expect { try Request.read(Data(#"{"id":10,"do":"press","with":{"window":"three"}}"#.utf8)) } throws: { ($0 as? Unread)?.id == 10 }
+    #expect { try Request.read(Data("nonsense".utf8)) } throws: { ($0 as? Unread)?.id == nil }
+  }
+
+  func json(_ value: some Encodable) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return String(decoding: try encoder.encode(value), as: UTF8.self)
+  }
+
+  @Test func exactly() throws {
+    #expect(try json(Did.not(.notAllowed)) == #"{"did":false,"why":"not allowed"}"#)
+    #expect(try json(Did.not(.gone, options: ["Peru"])) == #"{"did":false,"options":["Peru"],"why":"gone"}"#)
+    #expect(try json(Did.did(.press)) == #"{"did":true,"how":"press"}"#)
+    #expect(try json(Told.front(window: nil)) == #"{"told":"front","window":null}"#)
+    #expect(try json(Told.touched(window: 3, how: .click)) == #"{"how":"click","told":"touched","window":3}"#)
+    #expect(try json(Frame(x: 1, y: 2, w: 3, h: 4)) == "[1,2,3,4]")
+    let control = Control(mark: "m", role: .button, name: "Buy", at: Frame(x: 1, y: 2, w: 3, h: 4))
+    #expect(try json(control) == #"{"at":[1,2,3,4],"mark":"m","name":"Buy","role":"button"}"#)
+    let window = Window(id: 1, app: "A", bundle: "b", title: "t", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: true)
+    #expect(!(try json(window)).contains("url"))
+  }
+
+  @Test func comesBackAsItWent() throws {
+    let all: [Told] = [.touched(window: 1, how: .type), .switches(see: true, click: false, mic: true), .changed(window: 2),
+      .front(window: 4), .gone(window: 5), .awake(awake: true, locked: false), .recordingEnded(file: "/x", why: .disk),
+      .opened(window: Window(id: 1, app: "A", bundle: "b", title: "t", url: "u", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: false))]
+    for one in all { #expect(try JSONDecoder().decode(Told.self, from: Data(try json(one).utf8)) == one) }
+    for did in [Did.did(.value), .not(.unsure), .not(.gone, options: ["a"])] {
+      #expect(try JSONDecoder().decode(Did.self, from: Data(try json(did).utf8)) == did)
+    }
+  }
+
+  /// A change in the contract fails here.
+  @Test func sameKeys() throws {
+    let file = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../service/src/hand.ts").standardized
+    let text = try String(contentsOf: file, encoding: .utf8)
+    let block = try #require(text.split(separator: "export type Do = {\n").last?.components(separatedBy: "\n}").first)
+    let keys = block.matches(of: /(?m)^  (\w+): \[/).map { String($0.1) }
+    #expect(Set(keys) == Set(Request.kinds))
+    #expect(keys.count == Request.kinds.count)
+    let kinds = text.matches(of: /told: "(\w+)"/).map { String($0.1) }
+    #expect(Set(kinds) == Set(Told.kinds))
+    #expect(Set(Self.lines.map { try! Request.read(Data($0.utf8)).1.kind }) == Set(Request.kinds))
+  }
+}

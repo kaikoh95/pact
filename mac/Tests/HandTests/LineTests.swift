@@ -1,0 +1,165 @@
+import Foundation
+import Testing
+@testable import Hand
+
+/// What was asked, in the order it started and ended.
+actor Log {
+  var entries: [String] = []
+  func add(_ entry: String) { entries.append(entry) }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct LineTests {
+  /// A line to the server, with stand-in hands. It ends when the test does.
+  func joined(_ server: Server, delays: [Duration] = [.zero, .milliseconds(20)],
+              doing: @escaping @Sendable (Request) async throws -> any Encodable & Sendable) -> (Line, Task<Void, Never>) {
+    let line = Line(to: server.address, secret: "s3cret", hands: Hands(say: { _ in }, doing: doing), delays: delays)
+    return (line, Task { await line.run() })
+  }
+
+  @Test func saysHelloAndAnswers() async throws {
+    let server = try await Server()
+    let (line, running) = joined(server) { request in
+      guard case .press(let a) = request else { throw Sorry("Not that.") }
+      if a.mark == "odd" { throw CocoaError(.fileNoSuchFile) }
+      return Did.did(.press)
+    }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    let hello = try #require(await link.next()?["hello"] as? [String: String])
+    #expect(hello["secret"] == "s3cret")
+    #expect(hello["mac"]?.isEmpty == false && hello["system"]?.contains(".") == true)
+
+    link.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    let pressed = try #require(await link.next())
+    #expect(pressed["id"] as? Int == 1 && pressed["ok"] as? Bool == true)
+    #expect((pressed["got"] as? [String: Any])?["how"] as? String == "press")
+
+    link.say(#"{"id":2,"do":"format","with":{}}"#)
+    let unknown = try #require(await link.next())
+    #expect(unknown["id"] as? Int == 2 && unknown["ok"] as? Bool == false && unknown["why"] is String)
+
+    link.say(#"{"id":3,"do":"front","with":{"window":1}}"#)
+    #expect(await link.next()?["why"] as? String == "Not that.")
+
+    link.say(#"{"id":4,"do":"press","with":{"window":1,"mark":"odd"}}"#)
+    #expect(await link.next()?["why"] as? String == "Your Mac couldn't do that.")
+
+    await line.tell(.gone(window: 9))
+    #expect(await link.next()?["told"] as? String == "gone")
+  }
+
+  @Test func aNumberIsAnsweredOnce() async throws {
+    let server = try await Server()
+    let log = Log()
+    let (_, running) = joined(server) { request in
+      await log.add(request.kind)
+      return Did.did(.press)
+    }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    _ = await link.next()
+    link.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    link.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    link.say(#"{"id":2,"do":"front","with":{"window":1}}"#)
+    #expect(await link.next()?["id"] as? Int == 1)
+    #expect(await link.next()?["id"] as? Int == 2)
+    #expect(await log.entries == ["press", "front"])
+  }
+
+  @Test func oneAtATimeForAWindowAndSeveralAtOnce() async throws {
+    let server = try await Server()
+    let log = Log()
+    let (_, running) = joined(server) { request in
+      let name = "\(request.kind) \(request.window!)"
+      await log.add("start \(name)")
+      if request.kind == "press" { try await Task.sleep(for: .milliseconds(300)) }
+      await log.add("end \(name)")
+      return Did.did(.press)
+    }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    _ = await link.next()
+    link.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    link.say(#"{"id":2,"do":"front","with":{"window":1}}"#)
+    link.say(#"{"id":3,"do":"front","with":{"window":2}}"#)
+    var answered: [Int] = []
+    for _ in 1...3 { answered.append(try #require(await link.next()?["id"] as? Int)) }
+    #expect(answered == [3, 1, 2])
+    let entries = await log.entries
+    #expect(entries.firstIndex(of: "end press 1")! < entries.firstIndex(of: "start front 1")!)
+  }
+
+  @Test func aWrongSecretIsTriedAgainWithLongerGaps() async throws {
+    let server = try await Server()
+    let delays: [Duration] = [.zero, .milliseconds(100), .milliseconds(300)]
+    let (_, running) = joined(server, delays: delays) { _ in Did.did(.press) }
+    defer { running.cancel() }
+    var times: [ContinuousClock.Instant] = []
+    var links = server.links.makeAsyncIterator()
+    for _ in 1...5 {
+      let link = try #require(await links.next())
+      _ = await link.next()
+      times.append(link.at)
+      link.cut() // as the service does with a secret it doesn't know
+    }
+    let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
+    #expect(gaps[0] < .milliseconds(90))
+    #expect(gaps[1] >= .milliseconds(100) && gaps[2] >= .milliseconds(300))
+    #expect(gaps[3] >= .milliseconds(300) && gaps[3] < .milliseconds(900)) // and no longer than the last
+  }
+
+  @Test func aLineThatWorkedComesBackAtOnce() async throws {
+    let server = try await Server()
+    let (_, running) = joined(server, delays: [.zero, .seconds(20)]) { _ in Did.did(.press) }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    for id in 1...3 {
+      let link = try #require(await links.next())
+      _ = await link.next()
+      link.say(#"{"id":\#(id),"do":"press","with":{"window":1,"mark":"a"}}"#)
+      _ = await link.next()
+      link.cut()
+    }
+  }
+
+  @Test func aCutInTheMiddleOfAPress() async throws {
+    let server = try await Server()
+    let log = Log()
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    let (_, running) = joined(server) { request in
+      await log.add("start \(request.kind)")
+      if request.kind == "press" { for await _ in gate { break } }
+      await log.add("end \(request.kind)")
+      return Did.did(.press)
+    }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let first = try #require(await links.next())
+    _ = await first.next()
+    first.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    while await log.entries.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    first.cut()
+    let second = try #require(await links.next())
+    #expect(await second.next()?["hello"] != nil)
+    open.yield()
+    second.say(#"{"id":2,"do":"front","with":{"window":1}}"#)
+    #expect(await second.next()?["id"] as? Int == 2) // the old answer was dropped
+    #expect(await log.entries == ["start press", "end press", "start front", "end front"])
+  }
+
+  @Test func aPictureOfFiveMegabytes() async throws {
+    let server = try await Server()
+    let picture = String(repeating: "A", count: 5 * 1024 * 1024)
+    let (_, running) = joined(server) { _ in ["picture": picture] }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    _ = await link.next()
+    link.say(#"{"id":1,"do":"still","with":{"window":1,"longest":400,"blank":[]}}"#)
+    #expect((await link.next()?["got"] as? [String: String])?["picture"]?.count == picture.count)
+  }
+}

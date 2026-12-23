@@ -1,0 +1,131 @@
+// Windows by their number: which there are, where, in what order, with what title and address.
+import AppKit
+import ApplicationServices
+import os
+
+public struct Seen: Sendable {
+  public let id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect
+  public init(id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect) { self.id = id; self.pid = pid; self.bundle = bundle; self.frame = frame }
+}
+
+public enum Windows {
+  static let pact = "io.kaikoh.pact"
+
+  /// What the window server says about one window.
+  struct Entry { var id: CGWindowID, pid: pid_t, layer: Int, alpha: Double, frame: CGRect, title: String }
+  struct App { var bundle: String, name: String, regular: Bool }
+
+  /// Front to back.
+  public static func list(bundle: String?) -> [Window] {
+    let entries = onScreen()
+    var apps: [pid_t: App] = [:]
+    for pid in Set(entries.map(\.pid)) { apps[pid] = app(pid) }
+    return listed(entries, apps: apps, own: getpid(), bundle: bundle).enumerated().map { place, entry in
+      describe(entry, apps[entry.pid]!, front: place == 0)
+    }
+  }
+
+  /// A window on the screen, of any app but Pact.
+  public static func find(_ id: Int) throws -> Seen {
+    guard id > 0, let number = CGWindowID(exactly: id), let entry = entry(number), entry.pid != getpid() else { throw gone }
+    let bundle = app(entry.pid)?.bundle ?? ""
+    guard bundle != pact else { throw gone }
+    return Seen(id: number, pid: entry.pid, bundle: bundle, frame: entry.frame)
+  }
+  static let gone = Sorry("That window isn't on the screen. It may be closed, minimised or on another Space.")
+
+  /// The window as the service knows it.
+  public static func describe(_ id: Int) throws -> Window {
+    let seen = try find(id)
+    guard let entry = entry(seen.id), let app = app(seen.pid) else { throw gone }
+    return describe(entry, app, front: list(bundle: nil).first?.id == id)
+  }
+
+  /// Normal windows, front to back, without Pact's layer.
+  public static func order() -> [CGWindowID] { ordered(onScreen(), without: layers.withLock { $0 }) }
+
+  private static let layers = OSAllocatedUnfairLock(initialState: Set<CGWindowID>())
+  /// The layer's window is over another at the normal level and must not count as covering it.
+  public static func isLayer(_ window: CGWindowID) { layers.withLock { _ = $0.insert(window) } }
+
+  private typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+  // Private, so looked up by name: without it windows are matched by process, place and title.
+  private static let getWindow: GetWindow? =
+    dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow").map { unsafeBitCast($0, to: GetWindow.self) }
+
+  /// The accessibility element of a window.
+  public static func element(_ window: Seen) -> AXUIElement? {
+    let all = Element.app(window.pid).elements(kAXWindowsAttribute)
+    if let getWindow {
+      return all.first { one in
+        var id: CGWindowID = 0
+        return getWindow(one.ref, &id) == .success && id == window.id
+      }?.ref
+    }
+    let title = entry(window.id)?.title ?? ""
+    let same = all.filter { $0.frame?.integral == window.frame.integral && (title.isEmpty || $0.get(kAXTitleAttribute) == title) }
+    return same.count == 1 ? same[0].ref : nil
+  }
+
+  // MARK: - Pure
+
+  static func listed(_ entries: [Entry], apps: [pid_t: App], own: pid_t, bundle: String?) -> [Entry] {
+    entries.filter { entry in
+      guard entry.layer == 0, entry.alpha > 0, entry.pid != own, entry.frame.width >= 80, entry.frame.height >= 80,
+            let app = apps[entry.pid], app.regular, app.bundle != pact else { return false }
+      return bundle == nil || app.bundle == bundle
+    }
+  }
+
+  static func ordered(_ entries: [Entry], without layers: Set<CGWindowID>) -> [CGWindowID] {
+    entries.filter { $0.layer == 0 && $0.alpha > 0 && !layers.contains($0.id) }.map(\.id)
+  }
+
+  static func clean(_ address: String) -> String {
+    guard var parts = URLComponents(string: address), parts.user != nil || parts.password != nil else { return address }
+    parts.user = nil
+    parts.password = nil
+    return parts.string ?? ""
+  }
+
+  static func opensWeb(_ info: [String: Any]) -> Bool {
+    let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
+    return types.contains { ($0["CFBundleURLSchemes"] as? [String] ?? []).contains { ["http", "https"].contains($0.lowercased()) } }
+  }
+
+  // MARK: - Asking the Mac
+
+  static func isBrowser(_ pid: pid_t) -> Bool {
+    NSRunningApplication(processIdentifier: pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
+  }
+
+  private static func app(_ pid: pid_t) -> App? {
+    NSRunningApplication(processIdentifier: pid).map {
+      App(bundle: $0.bundleIdentifier ?? "", name: $0.localizedName ?? "", regular: $0.activationPolicy == .regular)
+    }
+  }
+
+  private static func entries(_ options: CGWindowListOption, _ window: CGWindowID) -> [Entry] {
+    let all = CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []
+    return all.compactMap { info in
+      guard let id = info[kCGWindowNumber as String] as? CGWindowID, let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+            let bounds = info[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+      return Entry(id: id, pid: pid, layer: info[kCGWindowLayer as String] as? Int ?? 0, alpha: info[kCGWindowAlpha as String] as? Double ?? 1,
+                   frame: frame, title: info[kCGWindowName as String] as? String ?? "")
+    }
+  }
+  private static func onScreen() -> [Entry] { entries([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) }
+  /// Nil unless the window is on the screen now.
+  private static func entry(_ id: CGWindowID) -> Entry? { onScreen().first { $0.id == id } }
+
+  private static func describe(_ entry: Entry, _ app: App, front: Bool) -> Window {
+    let seen = Seen(id: entry.id, pid: entry.pid, bundle: app.bundle, frame: entry.frame)
+    let element = element(seen).map(Element.init)
+    var window = Window(id: Int(entry.id), app: app.name, bundle: app.bundle, title: element?.get(kAXTitleAttribute) ?? entry.title,
+                        frame: Frame(x: entry.frame.minX, y: entry.frame.minY, w: entry.frame.width, h: entry.frame.height), front: front)
+    if isBrowser(entry.pid), let page = element?.webAreas().first, let address: URL = page.get(kAXURLAttribute) {
+      window.url = clean(address.absoluteString)
+    }
+    return window
+  }
+}
