@@ -224,3 +224,15 @@ test("a microphone that ends in the middle is said too, and stopping lets it go"
   await wait(200)
   assert.equal(await run(() => (window as any).sent.length), 0)
 })
+test("hanging up straight away, while the call is still starting, ends quietly", async () => {
+  await open()
+  const failed = await run(async () => {
+    const w = window as any
+    const starting = w.sound.start()
+    w.sound.stop()
+    return starting.then(() => "", (error: Error) => String(error))
+  })
+  assert.equal(failed, "")
+  await wait(300)
+  assert.deepEqual(await run(() => [(window as any).asked.length, (window as any).sent.length]), [0, 0])
+})

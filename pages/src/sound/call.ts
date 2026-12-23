@@ -102,7 +102,12 @@ export function openSound(o: {
     async start(): Promise<void> {
       context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" })
       void context.resume()
-      await Promise.all([context.audioWorklet.addModule(new URL("./ear.js", import.meta.url)), context.audioWorklet.addModule(new URL("./mouth.js", import.meta.url))])
+      try {
+        await Promise.all([context.audioWorklet.addModule(new URL("./ear.js", import.meta.url)), context.audioWorklet.addModule(new URL("./mouth.js", import.meta.url))])
+      } catch (error) {
+        if (!stopped) throw error
+      }
+      if (stopped) return // hung up while they loaded: what they would be put into is closed
       mouth = new AudioWorkletNode(context, "pact-mouth", { outputChannelCount: [1] })
       mouth.port.onmessage = ({ data }: MessageEvent<{ voice: number; level: number }>) => o.loud(data.voice, data.level)
       mouth.connect(context.destination)
