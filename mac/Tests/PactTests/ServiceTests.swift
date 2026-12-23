@@ -1,0 +1,137 @@
+import Foundation
+import Hand
+import Testing
+@testable import Pact
+
+/// Set once something happened.
+actor Flag {
+  var up = false
+  func raise() { up = true }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct ServiceTests {
+  let stays = "lines.on('close', () => process.exit(0)); ready(); setInterval(() => {}, 1000)"
+
+  func service(_ folder: URL, home: URL? = nil, ready: Duration = .seconds(15), grace: Duration = .seconds(2)) -> Service {
+    Service(node: StandIn.node, folder: folder, home: home, waits: .init(ready: ready, grace: grace))
+  }
+
+  /// How long `work` took.
+  func time(_ work: () async throws -> Void) async rethrows -> Duration {
+    let began = ContinuousClock.now
+    try await work()
+    return ContinuousClock.now - began
+  }
+
+  @Test func isReadySoonAndKnowsTheSecretOnlyByItsInput() async throws {
+    let folder = try StandIn.folder(stays)
+    let service = service(folder, home: URL(fileURLWithPath: "/tmp/a pact home"))
+    var got: (address: URL, secret: String)?
+    let took = try await time { got = try await service.start() }
+    #expect(took < .seconds(1))
+    #expect(got?.address.absoluteString == "http://127.0.0.1:4190")
+    let seen = try StandIn.seen(folder)
+    #expect(got?.secret == seen.secret)
+    // 32 bytes in base64url.
+    #expect(seen.secret.count == 43 && seen.secret.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+    #expect(seen.argv.allSatisfy { !$0.contains(seen.secret) })
+    #expect(seen.env.values.allSatisfy { !$0.contains(seen.secret) })
+    #expect(seen.argv.last == "--app")
+    #expect(seen.env["PACT_HOME"] == "/tmp/a pact home")
+    #expect(seen.env["PATH"]?.split(separator: ":").contains("/opt/homebrew/bin") == true)
+    await service.end()
+  }
+
+  @Test func everyStartHasASecretOfItsOwn() async throws {
+    let folder = try StandIn.folder(stays)
+    let first = service(folder), second = service(folder)
+    let a = try await first.start().secret
+    let b = try await second.start().secret
+    #expect(a != b)
+    await first.end()
+    await second.end()
+  }
+
+  @Test func noLineInTimeIsAPlainSentenceAndNothingIsLeft() async throws {
+    let folder = try StandIn.folder("setInterval(() => {}, 1000)")
+    let service = service(folder, ready: .milliseconds(700), grace: .milliseconds(200))
+    await #expect(throws: Sorry("Pact took too long to start.")) { try await service.start() }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(!StandIn.running(folder))
+  }
+
+  @Test func oneThatEndsBeforeItIsReadyIsAPlainSentence() async throws {
+    let service = service(try StandIn.folder("console.error('secret stack'); process.exit(1)"))
+    await #expect(throws: Sorry("Pact couldn't start.")) { try await service.start() }
+  }
+
+  @Test func saysWhenPactAlreadyRuns() async throws {
+    let service = service(try StandIn.folder("console.error('Pact is already running on this Mac.'); process.exit(1)"))
+    await #expect(throws: Sorry("Pact is already running on this Mac.")) { try await service.start() }
+  }
+
+  @Test func theSecretGoesToThisMacOnly() async throws {
+    for address in ["http://192.168.1.9:4180", "https://example.com", "http://localhost.example.com:1", "file:///x"] {
+      let folder = try StandIn.folder("ready('\(address)'); setInterval(() => {}, 1000)")
+      let service = service(folder, grace: .milliseconds(200))
+      await #expect(throws: Sorry("Pact couldn't start."), "\(address)") { try await service.start() }
+    }
+  }
+
+  @Test func closingItsInputEndsIt() async throws {
+    let folder = try StandIn.folder(stays)
+    let service = service(folder), ended = Flag()
+    await service.whenEnded { Task { await ended.raise() } }
+    _ = try await service.start()
+    let took = await time { await service.end() }
+    #expect(took < .seconds(2) && !StandIn.running(folder))
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(await !ended.up) // we ended it, so nobody starts it again
+  }
+
+  @Test func oneThatStaysIsTerminated() async throws {
+    let folder = try StandIn.folder("ready(); setInterval(() => {}, 1000)")
+    let service = service(folder, grace: .milliseconds(300))
+    _ = try await service.start()
+    let took = await time { await service.end() }
+    #expect(took >= .milliseconds(300) && took < .milliseconds(600) && !StandIn.running(folder))
+  }
+
+  @Test func oneThatWillNotBeTerminatedIsKilled() async throws {
+    let folder = try StandIn.folder("process.on('SIGTERM', () => {}); ready(); setInterval(() => {}, 1000)")
+    let service = service(folder, grace: .milliseconds(300))
+    _ = try await service.start()
+    let took = await time { await service.end() }
+    #expect(took >= .milliseconds(600) && took < .seconds(2))
+    #expect(!StandIn.running(folder))
+  }
+
+  @Test func saysWhenItEndsByItself() async throws {
+    let folder = try StandIn.folder("ready(); setTimeout(() => process.exit(1), 200)")
+    let service = service(folder), ended = Flag()
+    await service.whenEnded { Task { await ended.raise() } }
+    _ = try await service.start()
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(await ended.up)
+  }
+
+  @Test func muchOutputDoesNotStallIt() async throws {
+    let folder = try StandIn.folder("""
+      ready(); lines.on('close', () => process.exit(0))
+      let left = 4000
+      const more = () => { while (left > 0) { left--; process.stderr.write('e'.repeat(1000) + '\\\\n'); if (!process.stdout.write('o'.repeat(1000) + '\\\\n')) return void process.stdout.once('drain', more) } writeFileSync(new URL('../../wrote', import.meta.url), '') }
+      more(); setInterval(() => {}, 1000)
+      """)
+    let service = service(folder)
+    _ = try await service.start()
+    for _ in 0..<50 where !FileManager.default.fileExists(atPath: folder.appending(path: "wrote").path) { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(FileManager.default.fileExists(atPath: folder.appending(path: "wrote").path))
+    await service.end()
+  }
+
+  @Test func aNodeThatIsNotThereIsAPlainSentence() async throws {
+    let service = Service(node: URL(fileURLWithPath: "/nowhere/node"), folder: try StandIn.folder(stays), home: nil)
+    await #expect(throws: Sorry("Pact couldn't start.")) { try await service.start() }
+  }
+}
