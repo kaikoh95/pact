@@ -118,26 +118,37 @@ test("Q1: what a person's newest card no longer has isn't counted", () => {
   r.answer("ana", id, true)
   r.answer("chi", id, true)
   r.put("person", "ben", answering(r, id, true), via("ben", "ben-mac2", 71))
-  const newest = (member: string) => member === "ben" ? [deviceOf("ben")] : undefined
-  assert.deepEqual(gone(r.state, newest), ["ben-mac2"])
+  /** Every card of Ben's, the oldest first. */
+  const had = (...ben: Card["devices"][]) => (member: string) => member === "ben" ? ben : undefined
+  const lost = had([deviceOf("ben"), macOf("ben")], [deviceOf("ben")])
+  const out = [{ member: "ben", device: "ben-mac2" }]
+  assert.deepEqual(gone(r.state, lost), out)
   assert.equal(tally(r.state, id, r.now).is, "yes")
-  assert.equal(tally(r.state, id, r.now, gone(r.state, newest)).is, "waiting")
-  assert.equal(tally(r.state, id, r.now, gone(r.state, newest)).yes, 2)
+  assert.equal(tally(r.state, id, r.now, out).is, "waiting")
+  assert.equal(tally(r.state, id, r.now, out).yes, 2)
   // the same name with another key isn't that device
-  assert.deepEqual(gone(r.state, member => member === "ben" ? [deviceOf("ben"), macOf("ben", 72)] : undefined), ["ben-mac2"])
+  assert.deepEqual(gone(r.state, had([deviceOf("ben"), macOf("ben")], [deviceOf("ben"), macOf("ben", 72)])), out)
   assert.deepEqual(gone(r.state, () => undefined), [])
+  // one that no card had yet, such as a phone added a moment ago, isn't gone
+  r.put("person", "ben", { kind: "device.added", device: phoneOf("ben") })
+  assert.deepEqual(gone(r.state, had([deviceOf("ben"), macOf("ben")])), [])
+  assert.deepEqual(gone(r.state, lost), out)
+  // another person's device of the same name is another device
+  assert.equal(tally(r.state, id, r.now, [{ member: "chi", device: "ben-mac2" }]).is, "yes")
   // a no stays a no, as when the device is taken out
   const second = r.ask("ana")
   r.put("person", "ben", answering(r, second, false), via("ben", "ben-mac2", 71))
-  assert.equal(tally(r.state, second, r.now, ["ben-mac2"]).is, "no")
+  assert.equal(tally(r.state, second, r.now, out).is, "no")
 })
 
-test("Q1: no two in a room have a device of one name, so that taking one out means one", () => {
+test("Q1: one person can't have two devices of one name, and nobody can take another's new one by naming theirs so", () => {
   const t = terms(ALL)
-  t.members[1]!.devices.push({ ...phoneOf("chi"), id: "ana-mac" })
+  t.members[1]!.devices.push({ ...phoneOf("ben"), id: "ben-mac" })
   new Room().refused("person", "ana", open(t), /named twice/)
   const r = room()
-  r.refused("person", "ben", { kind: "device.added", device: { ...phoneOf("ben"), id: "ana-mac" } }, /already here/)
+  r.refused("person", "ben", { kind: "device.added", device: { ...phoneOf("ben"), id: "ben-mac" } }, /already here/)
+  r.put("person", "chi", { kind: "device.added", device: phoneOf("ben", 73) })
+  r.put("person", "ben", { kind: "device.added", device: phoneOf("ben") })
 })
 
 test("Q2: a first entry that differs from a card says whose", () => {
@@ -237,4 +248,75 @@ test("a part: the numbers have no gaps, and it begins with the first entry, also
   const before = { n: 1, step: "x", rest: "a".repeat(64) }
   const opened = signedAt(2, hash({ n: 1, prev: "0".repeat(64), step: "x", rest: before.rest }), first!.event)
   assert.equal(checkStep([before, opened], []), "link")
+})
+
+test("forked takes a key only from the newest card that is known, or a lost Mac could tell a second story for its owner", () => {
+  const second = keys(98)
+  const old = card("ana", [deviceOf("ana"), macOf("ana")]), now = card("ana", [deviceOf("ana")], { id: "ana-pact", key: keys(72).key })
+  const opened = (t: RoomTerms, g: typeof gate, signer: { by: Signer; secret: string }) =>
+    append(undefined, write("room1", `n-${g.key.slice(0, 8)}`, signer.by, open(t, g.key), signer.secret), START, g.secret) as Entry<RoomBody>
+  const mine = { by: { as: "person", id: "ana", device: "ana-mac" } as Signer, secret: who("ana").d.secret }
+  const a = opened(withDevices(ALL, "ana", old.devices), gate, mine)
+  const b = opened(withDevices(ALL, "ana", old.devices), second, via("ana", "ana-mac2", 71))
+  // with no card to hand, each names both
+  assert.equal(forked(a, b), true)
+  assert.equal(forked(a, b, undefined, cards({ ana: { 1: old, 2: now } })), false)
+  assert.equal(forked(b, a, undefined, cards({ ana: { 1: old, 2: now } })), false)
+  // and also if the lost Mac gives a card number that nobody has
+  const far = opened(withDevices(ALL, "ana", old.devices, 9), second, via("ana", "ana-mac2", 71))
+  assert.equal(forked(a, far, undefined, cards({ ana: { 1: old, 2: now } })), false)
+  assert.equal(forked(a, b, undefined, cards({ ana: { 1: old } })), true)
+})
+
+test("who asked for a step confirms nothing about it", () => {
+  const r = room()
+  const id = r.ask("ben")
+  allYes(r, id)
+  r.begin("ben", id)
+  checkpoint(r, "ben")
+  checkpoint(r, "ana") // whose Mac keeps the order, asking or not
+  assert.deepEqual(got(partOf(r.entries, [id]), [id]).confirmed, [])
+  checkpoint(r, "chi")
+  assert.deepEqual(got(partOf(r.entries, [id]), [id]).confirmed, ["chi"])
+  // of two steps asked about, neither's asker counts
+  const second = r.ask("chi")
+  allYes(r, second)
+  r.begin("chi", second)
+  checkpoint(r, "chi")
+  checkpoint(r, "ben")
+  assert.deepEqual(got(partOf(r.entries, [id, second]), [id, second]).confirmed, [])
+})
+
+test("an entry of a step that isn't asked about has to be hidden", () => {
+  const r = room()
+  const other = r.ask("ben")
+  allYes(r, other)
+  const id = r.ask("ana")
+  const part = partOf(r.entries, [id])
+  assert.equal(checkStep(r.entries, [id]), "rule")
+  // also one entry of it, among the hidden ones
+  const last = r.entries.findLastIndex(e => e.event.body.kind === "step.answered" && e.event.body.step === other)
+  assert.equal(checkStep(part.map((e, i) => i === last ? r.entries[i]! : e), [id]), "rule")
+  assert.ok(typeof checkStep(part, [id]) === "object")
+})
+
+test("one person asks two hundred times in a room, whatever keys they bring", () => {
+  const r = new Room()
+  r.put("person", "ana", open(withDevices(ALL, "ben", [deviceOf("ben"), macOf("ben"), macOf("ben", 74), phoneOf("ben")].map((d, i) => ({ ...d, id: `d${i}` })))))
+  r.join("chi")
+  const by = () => ({ by: { as: "person", id: "ben", device: "d0" } as Signer, secret: who("ben").d.secret })
+  r.put("person", "ben", { kind: "member.joined", terms: r.state.heads[1]! }, by())
+  let pact = { secret: who("ben").p.secret }
+  let n = 0
+  for (const [device, next] of [["d1", 80], ["d2", 81], [undefined, 0]] as const) {
+    for (let i = 0; i < 100 && n < 200; i++, n++) {
+      r.put("pact", "ben", r.asking(step(`q${n}`, { until: r.now + MIN })), pact)
+      r.put("pact", "ben", { kind: "step.ended", step: `q${n}`, why: "withdrawn" }, pact)
+    }
+    if (!device) break
+    r.put("person", "ben", { kind: "device.removed", device, pact: keys(next).key }, by())
+    pact = { secret: keys(next).secret }
+  }
+  assert.equal(n, 200)
+  r.refused("pact", "ben", r.asking(step("more")), /as often/, pact)
 })

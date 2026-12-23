@@ -256,7 +256,7 @@ test("13: one step's part of a record can be checked alone, and leaving somethin
   assert.equal(got.missing, 2)
   assert.equal(tally(got.state, id, r.now).is, "done")
   assert.equal(tally(got.state, id, r.now).yes, 3)
-  const whole = checkStep(r.entries, [id])
+  const whole = checkStep(r.entries, [id, "s1"])
   assert.ok(typeof whole === "object" && whole.missing === 0)
   // a yes left out of the middle breaks the chain, and cut off with all after it, it isn't a yes
   const without = (e: (typeof part)[number]) => !("event" in e && e.event.body.kind === "step.answered" && e.event.by.id === "chi")
