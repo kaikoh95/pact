@@ -5,7 +5,7 @@ import { HUE, light, type Light, type Path } from "../../../site/public/journey/
 import { curve, mix, pop, smooth, soft } from "../../../site/public/journey/path.js"
 import type { Kind } from "../../../engine/src/types.ts"
 import { before as cameFrom, type Circle, type Rect, type Stand, type Tie, type Win } from "../stage/geometry.ts"
-import { ART, dark, onLook, still } from "./draw.ts"
+import { ART, dark, nextFrame, onLook, still } from "./draw.ts"
 import type { Mood } from "../look/face.tsx"
 
 export type Scene = {
@@ -44,7 +44,7 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   let ring: { from: Rect; to: Rect; t0: number; fresh: boolean } | null = null
   let gone: { rect: Rect; t0: number } | null = null
   let drop: { path: Path; t0: number } | null = null
-  let frame = 0, drawn = -1
+  let next: (() => void) | undefined, calm = false
   const seconds = () => performance.now() / 1000
 
   const size = (at: Stand) => at.box.w * 1.16
@@ -95,19 +95,19 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   const movingUntil = () => Math.max(trip ? trip.t0 + TRIP : 0, ring ? ring.t0 + RING : 0, gone ? gone.t0 + RING : 0, drop ? drop.t0 + DROP : 0)
   // Out on the screen it breathes while Pact is at work. Waiting, or with the page in front, it holds still.
   const alive = () => !!scene?.at && !scene.behind && scene.mood === "working"
-  const wanted = (now: number) => (still() ? 0 : now < movingUntil() + 0.05 ? 60 : alive() ? 30 : 0)
+  // At full rate while it changes place or shape, calmly while it only breathes, and not at all otherwise.
+  const pace = (now: number) => (still() ? null : now < movingUntil() + 0.05 ? "full" : alive() ? "calm" : null)
 
-  function tick(at: number) {
-    frame = 0
-    const now = at / 1000, fps = wanted(seconds())
-    if (fps === 60 || now - drawn >= 1 / 30 - 0.004) {
-      drawn = now
-      paint(seconds())
-    }
-    if (fps) frame = requestAnimationFrame(tick)
+  function tick() {
+    next = undefined
+    paint(seconds())
+    wake()
   }
   function wake() {
-    if (!frame && wanted(seconds())) frame = requestAnimationFrame(tick)
+    const wanted = pace(seconds())
+    if (next && !(calm && wanted === "full")) return
+    next?.()
+    next = wanted ? nextFrame(tick, (calm = wanted === "calm")) : undefined
   }
 
   // The part of the window that has anything on it. It is rounded outwards, so it rarely changes. Null when the
@@ -218,7 +218,7 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
     },
     wake,
     end() {
-      cancelAnimationFrame(frame)
+      next?.()
       unwatch()
     },
   }

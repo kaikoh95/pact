@@ -6,7 +6,7 @@ import WebKit
   static func start(url: String?, at place: CGRect, second: Bool = false) {
     let screen = NSScreen.screens[0].frame.height
     let frame = NSRect(x: place.minX, y: screen - place.maxY, width: place.width, height: place.height)
-    let window = NSWindow(contentRect: frame, styleMask: url == nil ? [.borderless] : [.titled, .closable, .resizable], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: frame, styleMask: url == nil ? [.borderless] : [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     var web: WKWebView?
     if let url {

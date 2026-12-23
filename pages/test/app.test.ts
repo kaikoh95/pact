@@ -22,6 +22,7 @@ let stand: StandIn
 let context: BrowserContext
 let page: Page
 const troubles: string[] = []
+const dropped: string[] = [] // files that never came: expected only where a test takes the service away
 
 before(async () => {
   browser = await chromium.launch()
@@ -46,6 +47,8 @@ async function open(options: Open = {}) {
   page.on("console", (message) => {
     if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text())
   })
+  dropped.length = 0
+  page.on("requestfailed", (request) => dropped.push(`${request.url()} ${request.failure()?.errorText}`))
   await options.before?.(stand, page)
   await page.goto(stand.url(options.path ?? "/"))
   return page
@@ -62,6 +65,24 @@ const until = async (is: () => unknown, what: string) => {
   assert.fail(`never: ${what}`)
 }
 const sent = (command: string) => stand.commands.filter((c) => c.do === command).map((c) => c.with)
+
+// WebKit leaves a large picture out of a frame rather than wait for it, which showed as "act" without its P.
+test("the logo is never on screen without its P", async () => {
+  await open({
+    before: async (_, page) => {
+      await page.route(/\/logo-[^/]*\.webp/, async (route) => { await new Promise((done) => setTimeout(done, 400)); await route.continue() })
+      await page.addInitScript(() => new MutationObserver((_, watch) => {
+        const letter = document.querySelector<HTMLImageElement>(".logo .p img")
+        if (!letter) return
+        ;(window as any).letter = letter.complete && letter.naturalWidth > 0
+        watch.disconnect()
+      }).observe(document, { childList: true, subtree: true }))
+    },
+  })
+  await page.locator(".logo").waitFor()
+  assert.equal(await page.evaluate(() => (window as any).letter), true, "it was there when the word was")
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".logo img")].map((i) => i.decoding)), ["sync", "sync", "sync"], "and is drawn in the same frame after a change of page")
+})
 
 describe("the line", () => {
   test("comes in with the code in its address, then keeps a key of its own", onTheMac, async () => {
@@ -498,6 +519,15 @@ describe("one job", () => {
     const entry = page.locator(".why li").filter({ hasText: "Ben pressed" })
     assert.match(await entry.locator(".note").innerText(), /^\d{1,2}:\d{2}(\s?[AP]M)?$/i)
     assert.equal(await entry.locator(".why-mark .icon").count(), 1)
+  })
+
+  test("offers to save a recipe in one place, whether or not Pact brings it up", async () => {
+    await open({ path: "/job/bought" })
+    await sees("This has worked twice. Save it, and next time is quicker.")
+    assert.equal(await button("Save as a recipe").count(), 1)
+    stand.change("settings", (settings) => { settings.offerRecipes = false })
+    await until(async () => await page.getByText("This has worked twice").count() === 0, "the offer goes")
+    assert.equal(await button("Save as a recipe").count(), 1)
   })
 
   test("saves a proof, and saves itself as a recipe shown whole first", async () => {
@@ -1637,8 +1667,9 @@ describe("fitting", () => {
     await open({ path: "/job/bought", width: 1024 })
     const title = page.getByRole("heading", { level: 1 })
     await title.waitFor()
-    const lines = await title.evaluate((h1) => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)))
-    assert.ok(lines <= 2, `${lines} lines`)
+    const seen = await title.evaluate((h1) => ({ height: h1.getBoundingClientRect().height, line: getComputedStyle(h1).lineHeight, here: h1.isConnected, sheets: document.styleSheets.length }))
+    // Seen once without a line height, on a busy Mac: if it comes back, this says whether the styles or the title were missing.
+    assert.ok(Math.round(seen.height / parseFloat(seen.line)) <= 2, JSON.stringify({ ...seen, dropped, troubles }))
   })
 
   test("the avatar in Replay shrinks with the picture", async () => {

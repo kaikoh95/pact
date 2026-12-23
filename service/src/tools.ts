@@ -324,6 +324,7 @@ export function openTools(floor: Floor, actor: Actor) {
         return { words: answers.remembered }
       }
       default:
+        await job.picturing // its last picture
         floor.end(job, d.done ? "done" : "failed", "gate", d.result)
         return { words: answers.ended, ended: true }
     }

@@ -56,6 +56,9 @@ export type Going = {
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
   usable: number // how often a window it waited for has become usable again
+  picturing?: Promise<void> // a picture for the lists is being taken
+  stale?: boolean // the window has been used since that one was asked for
+  endedAt?: number // the take-overs there had been when it ended
   borrow?: boolean // they said Pact may take the keyboard for a moment, for the rest of this job
   spot?: Box
   used?: boolean // what is there has been pressed
@@ -291,12 +294,13 @@ function openFloor(o: Deps) {
   function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "") {
     if (job.end) return
     job.end = outcome // first: nothing more starts
+    job.endedAt = job.taken.n
     job.taken = { n: job.taken.n + 1, why: "taken" }
     questions.withdraw(job.id, "ended")
     refuseWhatWaits(job) // while the record still takes it
     job.cut.abort()
     stopRun(job)
-    const rest = job.queue
+    const rest = Promise.all([job.queue, job.picturing])
     finishing.set(job.id, rest)
     void rest.finally(() => finishing.delete(job.id))
     const words = hideText(result.trim()).slice(0, 20_000)
@@ -438,6 +442,7 @@ function openFloor(o: Deps) {
     const { cents, currency } = job.kept
     // what a window says stays in quotation marks, so that no AI takes it for Pact's own words
     const quoted = result.shows.map(inQuotes)
+    await job.picturing // its last picture
     end(job, "done", "gate", [
       `Done, as “${following.name}” says.`,
       cents !== undefined && `Paid ${written({ cents, currency: currency! }, store.get("limits", "limits")!.currency)}.`,
@@ -765,7 +770,7 @@ function openFloor(o: Deps) {
   // ---------- What acting needs ----------
 
   const floor = {
-    record, store, hands, now, questions, stage, later: o.later, free, save, until, wake, take, end, claim, gone,
+    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     limits: () => store.get("limits", "limits")!,
@@ -851,7 +856,7 @@ function openFloor(o: Deps) {
         wake(job)
       }
     },
-    async idle() { await Promise.allSettled([...finishing.values(), ...[...jobs.values()].map(job => job.queue)]) },
+    async idle() { await Promise.allSettled([...finishing.values(), ...[...jobs.values()].flatMap(job => [job.queue, job.picturing])]) },
   }
 }
 

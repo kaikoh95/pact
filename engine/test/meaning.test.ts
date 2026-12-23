@@ -247,3 +247,80 @@ test("a name about what was bought before is told apart from one that buys", () 
   }
   for (const name of ["Order now", "Place order", "Book appointment", "Save for later", "Continue"]) assert.equal(aboutPast(name), false, name)
 })
+
+// ---------- Return ----------
+
+const total = ["Order total", "$900.00"]
+const enter = (role: Role | undefined, more: More = {}, page = total, k = "Return", name = ""): Thing =>
+  ({ act: "keys", app: "a", keys: k, page, ...(role && { control: { role, name, ...more } }) })
+
+test("Return on a button, link, tab, menu or item is pressing it", () => {
+  for (const role of ["button", "link", "tab", "menu", "item"] as const) {
+    assert.equal(means(enter(role, {}, [], "Return", "Pay now")), "pay", role)
+    assert.equal(means(enter(role, {}, [], "Enter", "Delete account")), "delete", role)
+  }
+  assert.equal(means(enter("link", {}, total, "Return", "Privacy policy")), "harmless")
+})
+test("Return anywhere else on a page that asks for money pays", () => {
+  for (const page of [total, ["Card number"]]) {
+    for (const role of ["field", "other", undefined] as const) assert.equal(means(enter(role, {}, page)), "pay", role)
+    assert.equal(meaningOf(enter("field", {}, page)).because, "It presses Return on a page that asks for money")
+    assert.equal(means(enter("field", { many: true }, page)), "send")
+    assert.equal(means(enter("field", { search: true }, page)), "harmless")
+    assert.equal(means(enter("field", { many: true }, page, "cmd+Return")), "pay")
+    assert.equal(means(enter(undefined, {}, page, "⌘Return")), "pay")
+  }
+  assert.equal(means(enter("field", {}, ["Total", "Lamps"])), "unsure")
+  assert.equal(means(enter("field", { many: true }, [], "cmd+Return")), "send")
+})
+
+test("a button they said not to ask about again is asked about where money is asked for", () => {
+  const known = () => true
+  assert.equal(meaningOf(press("Let's go"), known).meaning, "harmless")
+  for (const page of [total, ["Card number"]]) assert.equal(meaningOf(press("Let's go", "button", {}, page), known).meaning, "unsure")
+})
+
+test("a long link that says it pays counts, where there is a total or it names an amount", () => {
+  const long = "Place your order and pay with your saved Visa card"
+  assert.equal(means(press(long, "link", {}, total)), "pay")
+  assert.equal(means(press("Place your order and pay US$240.00 with your saved Visa card", "link")), "pay")
+  assert.equal(means(press("Click this link to pay now for all of your things", "item", {}, total)), "pay")
+  for (const name of ["How to pay your bills with less worry each month", long, "立即付款前请先阅读我们的退款政策和运送说明"]) {
+    assert.equal(means(press(name, "link")), "harmless", name)
+  }
+})
+
+// ---------- An address that acts ----------
+
+const opens = (url: string) => means({ act: "open", app: "com.apple.Safari", url, page: [] })
+
+test("an address whose query says to do something is asked about", () => {
+  for (const query of ["confirm=yes", "unsubscribe=1", "action=delete", "a=1&do=pay%20now", "action=deleteAccount", "op=confirm", "delete=4417", "x=1&Action=Unsubscribe", "cmd=sign_in", "%64elete=1", "step=buy+now", "action=%E5%88%A0%E9%99%A4"]) {
+    assert.equal(opens(`https://shop.example/a?${query}`), "unsure", query)
+  }
+  const found = meaningOf({ act: "open", app: "a", url: "https://shop.example/a?action=delete", page: [] })
+  assert.equal(found.because, "This address may act by itself: https://shop.example/a?action=delete")
+})
+
+const everyday = [
+  "https://www.amazon.com/s?k=buy+now+pay+later&ref=nb_sb_noss", "https://www.amazon.co.uk/dp/B0C1234567?ref=sr_1_3&th=1&psc=1", "https://www.amazon.de/gp/product/B08?pf_rd_p=abc&smid=A3JWKAKR8XB7XF",
+  "https://www.ebay.com/sch/i.html?_from=R40&_nkw=delete+key&_sacat=0&LH_BIN=1", "https://www.ebay.com.au/itm/1234?hash=item4d&var=0&_trksid=p2047675", "https://www.etsy.com/search?q=gift&order=price_asc&explicit=1&ship_to=NZ",
+  "https://www.trademe.co.nz/a/marketplace/search?search_string=desk&condition=used&buy_now_only=true&sort_order=priceasc", "https://www.ikea.com/sg/en/search/?q=lamp", "https://www.aliexpress.com/w/wholesale-lamp.html?spm=a2g0o.home.search.0&SearchText=send",
+  "https://shopee.sg/search?keyword=pay&page=2&sortBy=sales", "https://www.walmart.com/ip/123?athbdg=L1600&from=/search", "https://store.example/collections/all?filter.v.availability=1&sort_by=best-selling",
+  "https://shop.example/product?variant=42&utm_source=newsletter&utm_campaign=subscribe", "https://www.google.com/search?q=how+to+delete+my+account&oq=how+to&sourceid=chrome&ie=UTF-8", "https://www.google.co.jp/search?q=%E9%80%81%E9%87%91&hl=ja&gl=JP",
+  "https://www.bing.com/search?q=send&form=QBLH&setlang=ja", "https://duckduckgo.com/?q=pay&ia=web", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=43s&si=AbC123", "https://www.youtube.com/results?search_query=unsubscribe",
+  "https://www.baidu.com/s?wd=%E6%94%AF%E4%BB%98&ie=utf-8", "https://en.wikipedia.org/w/index.php?title=Payment&action=history", "https://en.wikipedia.org/w/index.php?search=book&title=Special%3ASearch&go=Go",
+  "https://www.google.com/maps/search/?api=1&query=book+shop", "https://www.google.com/maps/dir/?api=1&origin=Auckland&destination=Wellington&travelmode=driving", "https://maps.apple.com/?q=pharmacy&ll=-36.8,174.7",
+  "https://www.openstreetmap.org/?mlat=1.3&mlon=103.8#map=15/1.3/103.8", "https://mail.google.com/mail/u/0/?tab=rm&ogbl#inbox", "https://outlook.live.com/mail/0/?nlp=1&deeplink=mail%2F0%2F", "https://mail.yahoo.com/d/folders/1?.src=fp&pspid=123",
+  "https://accounts.example.com/?continue=https%3A%2F%2Fmail.google.com&service=mail&hl=es", "https://news.google.com/home?hl=en-NZ&gl=NZ&ceid=NZ%3Aen", "https://www.bbc.com/news/articles/c4g?at_medium=RSS&at_campaign=rss", "https://www.nytimes.com/2026/12/24/technology/pay.html?smid=url-share&unlocked_article_code=1.abc",
+  "https://www.theguardian.com/world?page=3&CMP=Share_iOSApp_Other", "https://news.ycombinator.com/item?id=12345", "https://www.reddit.com/r/nz/comments/abc/?sort=new&share_id=xyz&utm_medium=ios_app",
+  "https://www.google.com/travel/flights/search?tfs=CBwQAho&curr=NZD&hl=ja", "https://www.skyscanner.co.nz/transport/flights/akl/syd/260101?adultsv2=2&cabinclass=economy&rtn=0&preferdirects=false", "https://www.airnewzealand.co.nz/flights/search?from=AKL&to=WLG&tripType=oneway&adults=1",
+  "https://www.booking.com/searchresults.html?ss=Queenstown&checkin=2027-01-10&checkout=2027-01-12&group_adults=2&no_rooms=1&sb_price_type=total", "https://www.airbnb.com/rooms/123?adults=2&check_in=2027-01-10&source_impression_id=p3",
+  "https://checkout.stripe.com/c/pay/cs_live_abc?prefilled_promo_code=SAVE", "https://shop.example/checkout?step=payment&session=abc123&currency=NZD&lang=ja", "https://shop.example/checkout/cart?coupon=WELCOME10&express=true",
+  "https://www.paypal.com/checkoutnow?token=EC-123&useraction=continue", "https://shop.example/order/confirmation?order_id=88122&key=abc", "https://www.uber.com/go/product-selection?pickup=%7B%7D&drop%5B0%5D=%7B%7D",
+  "https://github.com/search?q=delete&type=repositories", "https://stackoverflow.com/search?tab=newest&q=submit%20form", "https://www.netflix.com/search?q=book", "https://open.spotify.com/search/send?si=abc&nd=1",
+]
+test("an everyday address is only opened", () => {
+  assert.ok(everyday.length >= 40)
+  assert.deepEqual(everyday.filter(url => opens(url) !== "look"), [])
+})

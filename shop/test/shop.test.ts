@@ -316,7 +316,7 @@ describe("in a browser", () => {
   })
 
   test("the queue moves on its own and Sam arrives, with nobody touching the page", async (t) => {
-    const { page, trouble } = await open("/help?wait=0.4", 1280, t)
+    const { page, trouble } = await open("/help?wait=2", 1280, t) // long enough to be seen on a busy Mac
     await page.getByLabel("What do you need?").fill("My lamp flickers")
     await page.getByRole("button", { name: "Start chat" }).click()
     await page.getByText("number 2 in the queue").waitFor()
