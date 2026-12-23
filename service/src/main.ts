@@ -22,6 +22,7 @@ import { openJobs } from "./jobs.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
 import { openLine, Sorry } from "./line.ts"
 import { openMachine } from "./machine.ts"
+import { ownAddress } from "./own.ts"
 import { openPrivate } from "./private.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
@@ -166,7 +167,9 @@ export async function start(o: {
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
       onPause: settings.onPause,
+      limitsPutBack: settings.limitsPutBack,
       recording: job => recordings?.on(job) ?? false,
+      own: address => ownAddress(address, port, o.portal),
     })
     runs = jobs.pids
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })

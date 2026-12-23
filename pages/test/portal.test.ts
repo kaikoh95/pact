@@ -182,10 +182,10 @@ describe("the portal", () => {
     stand.hold("answer")
     const { page, sees } = await open(t)
     await sees("Flights to Tokyo")
+    const before = Date.now() // on a busy Mac the click is told of late
     await page.getByRole("group", { name: "Pay $24.00?" }).getByRole("button", { name: "Pay" }).click()
-    const pressed = Date.now()
     await page.getByText("Your Mac hasn’t answered yet.").waitFor({ timeout: 8000 })
-    assert.ok(Date.now() - pressed > 4000, "not before it has been a while")
+    assert.ok(Date.now() - before > 4000, "not before it has been a while")
   })
 
   test("chooses among several Macs at the top, by their names", async t => {

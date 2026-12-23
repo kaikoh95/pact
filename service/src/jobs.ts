@@ -15,7 +15,7 @@ import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Private } from "./private.ts"
-import { hideText } from "./private-fields.ts"
+import { hideText, visible } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
@@ -91,7 +91,9 @@ type Deps = {
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
   onPause(listen: (on: boolean) => void): () => void
+  limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
+  own?: (address: string) => boolean // whether it is Pact's own
 }
 
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
@@ -158,7 +160,7 @@ function openFloor(o: Deps) {
 
   function say(job: Going, words: string, from: Message["from"], about?: Message["about"]) {
     const id = newId()
-    store.put("message", id, { id, from, words, at: now(), ...(about && { about }) }, job.id)
+    store.put("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }) }, job.id)
   }
 
   function onStage(job: Going): OnStage[] {
@@ -582,6 +584,7 @@ function openFloor(o: Deps) {
   }
 
   function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
+    const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
     const me = store.get("me", "me")!
@@ -610,6 +613,7 @@ function openFloor(o: Deps) {
       kept.plan = following.steps.map((step, i) => ({ words: step.words, state: i ? "next" : "doing", who: step.yours ? "you" : "pact" }))
     }
     const job = going(id, kept, grant, most)
+    if (putBack) say(job, "Your limits had been changed outside Pact, so it went back to the ones you signed.", "pact")
     if (following) job.filled = Object.values(following.filled)
     save(job)
     if (following?.exact) {
@@ -773,6 +777,7 @@ function openFloor(o: Deps) {
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
+    own: (address: string) => o.own?.(address) ?? false,
     limits: () => store.get("limits", "limits")!,
     spent() {
       const month = new Date(now())

@@ -1,4 +1,5 @@
 // The gate: plain code that says what may be done. The order of its checks matters, and it stops at the first that applies.
+import { messagePlaces } from "./messaging.ts"
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Limits, Outcome, Reason, Where } from "./types.ts"
 
@@ -21,7 +22,8 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
 
   const { limits } = mine
   const { meaning, where, to } = deed.action
-  if (limits.off.some(off => isAt(where, off))) return refuse("switched_off")
+  const off = placeOff(where, limits)
+  if (off) return refuse(off)
   if (deed.answer === "no" || Object.values(deed.seconds ?? {}).includes(false)) return refuse("declined")
   if (meaning === "look" || meaning === "harmless") return allow("ok")
   if (meaning === "send") {
@@ -59,6 +61,12 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
     // only the weighty things can be freed, and paying never is
     return meaning !== "unsure" && limits.free.some(f => f.what === meaning && now < f.until && (f.where === undefined || isAt(where, f.where)))
   }
+}
+
+/** Why nothing at all is done there, looking included, and nothing of it goes to an AI. */
+export function placeOff(where: Where, { off, messages }: Pick<Limits, "off" | "messages">): "switched_off" | "messages_off" | undefined {
+  if (off.some(name => isAt(where, name))) return "switched_off"
+  if (messages === "never" && messagePlaces.some(name => isAt(where, name))) return "messages_off"
 }
 
 function money(state: State, deed: Deed, { limits, spentCents }: { limits: Limits; spentCents: number }): "amount_unclear" | "over_limit" | "over_month" | undefined {
