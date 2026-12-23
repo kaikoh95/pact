@@ -79,9 +79,7 @@ struct OwnLine: Sendable {
 
   /// Says hello and then `words`, and reads until `answer` finds what it waits for. `within` nil: for as long as it takes.
   private func talk<T: Sendable>(_ words: String, within: Duration? = .seconds(1), answer: @escaping @Sendable ([String: Any]) -> T?) async -> T? {
-    let configuration = Self.configuration
-    if within == nil { configuration.timeoutIntervalForRequest = 365 * 24 * 3600 } // a quiet line is not a dead one
-    let session = URLSession(configuration: configuration)
+    let session = URLSession(configuration: Self.configuration)
     defer { session.invalidateAndCancel() }
     let task = session.webSocketTask(with: url)
     task.maximumMessageSize = 32 * 1024 * 1024
