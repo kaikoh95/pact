@@ -29,7 +29,8 @@ actor Watch {
   private struct App {
     var notices: Notices
     var exit: any DispatchSourceProcess
-    var windows: Set<CGWindowID> = [] // those listened to
+    var windows: Set<CGWindowID> = [] // those watched or recorded, all gone if the app is
+    var listened: Set<CGWindowID> = []
     var known: Set<CGWindowID>
   }
 
@@ -153,12 +154,14 @@ actor Watch {
   private func listen(to windows: Set<CGWindowID>) {
     var byApp: [pid_t: [Seen]] = [:]
     for id in windows { if let window = Screen.window(id) { byApp[window.pid, default: []].append(window) } }
-    for pid in Array(apps.keys) where byApp[pid] == nil || !apps[pid]!.windows.isSubset(of: windows) { forget(pid) }
+    for pid in Array(apps.keys) where byApp[pid] == nil { forget(pid) }
     for (pid, windows) in byApp {
       var app = apps[pid] ?? meet(pid)
-      for window in windows where !app.windows.contains(window.id) {
-        guard let element = Windows.element(window) else { continue } // minimised or elsewhere: next time
-        app.windows.insert(window.id)
+      app.windows = Set(windows.map(\.id))
+      app.listened.formIntersection(app.windows)
+      for window in windows where !app.listened.contains(window.id) {
+        guard let element = Windows.element(window) else { continue } // on another Space: next time
+        app.listened.insert(window.id)
         app.notices.listen([kAXUIElementDestroyedNotification, kAXWindowMovedNotification, kAXWindowResizedNotification],
                            to: Element(element), window: window.id)
       }
@@ -202,7 +205,10 @@ actor Watch {
 
   private func gone(_ window: CGWindowID) async {
     let was = watched.withLock { $0.remove(window) != nil }
-    for pid in Array(apps.keys) { apps[pid]?.windows.remove(window) }
+    for pid in Array(apps.keys) {
+      apps[pid]?.windows.remove(window)
+      apps[pid]?.listened.remove(window)
+    }
     if was {
       changes.watch(watched.withLock { $0 })
       say(.gone(window: Int(window)))
