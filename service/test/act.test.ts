@@ -580,6 +580,23 @@ test("the picture before the newest can still be loaded, for a window that hasn'
   assert.deepEqual(readdirSync(join(s.home, "files")).filter(name => name.startsWith("job-")), [])
 })
 
+test("away: a press the hands couldn't make is made once the window is back, if it is still what they said yes to", async t => {
+  for (const changed of [false, true]) {
+    const s = await shopping(t)
+    let left = 1
+    s.hands.on("press", ((_: unknown, usual: () => unknown) => left-- > 0 ? { did: false, why: "away" } : usual()) as never)
+    const paying = s.press(s.got, 'button "Pay now"')
+    await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+    await s.view(j => j.line === "Waiting for its window, which is minimised or on another Space")
+    const window = [...s.hands.windows.values()][0]!
+    if (changed) window.words = ["Lamp A", "$99.00", "Order total", "$99.00"]
+    s.hands.tell({ told: "usable", window: window.window.id })
+    const got = await paying
+    assert.equal(s.hands.count("press"), changed ? 1 : 2)
+    assert.equal(got.words === answers.changed, changed)
+  }
+})
+
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {
   const s = await shopping(t)
   let finish!: () => void
