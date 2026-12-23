@@ -66,6 +66,7 @@ function packedFor(name, to) {
 
 while (wanted.length) {
   const { name, from, to, needed } = wanted.shift()
+  if (name.startsWith("@types/")) continue // types only: nothing of them runs
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)
@@ -76,8 +77,8 @@ while (wanted.length) {
   // One version lies on top, where everybody finds it. Another goes under whoever needs it, as npm lays them out.
   const place = join(there ? to : out, "node_modules", name)
   packed.set(place, at)
-  // .ts never runs from node_modules, so none of it is needed there.
-  copy(at, place, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
+  // .ts never runs from node_modules, so none of it is needed there. Nor is what only builds a package.
+  copy(at, place, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs|src\/cpp)(\/|$)|\/(rollup\.config\.[cm]?js|CMakeLists\.txt|tsconfig\.json)$/)
   const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"))
   for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, to: place, needed: true })
   for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, to: place, needed: false })

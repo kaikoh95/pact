@@ -14,6 +14,7 @@
 | `react-dom`, in the pages | 19.3.1 | MIT | Meta Platforms, Inc. and affiliates |
 | `scheduler`, in the pages | 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
 | [uqr](https://github.com/unjs/uqr), in the pages | 0.1.3 | MIT | Project Nayuki; 2023 Anthony Fu |
+| [mediabunny](https://github.com/Vanilagy/mediabunny) | 1.66.8 | MPL 2.0 | Vanilagy and contributors |
 | [node-datachannel](https://github.com/murat-dogan/node-datachannel), with the direct line to a phone | 0.33.7 | MPL 2.0 | Murat Doğan and contributors |
 | `@node-datachannel/darwin-arm64`, its library for this Mac: libdatachannel with libjuice (MPL 2.0), usrsctp and libSRTP (BSD), plog (MIT) and OpenSSL (Apache 2.0) | 0.33.7 | MPL 2.0 | Paul-Louis Ageneau; the authors of each part |
 | [detect-libc](https://github.com/lovell/detect-libc) | 2.1.2 | Apache 2.0 | Lovell Fuller and others |
