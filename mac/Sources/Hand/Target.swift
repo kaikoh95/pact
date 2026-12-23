@@ -20,8 +20,9 @@ extension Acts {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any]
     if session?["CGSSessionScreenIsLocked"] as? Bool == true { throw Refused.no(.not(.locked)) }
     if !AXIsProcessTrusted() || !CGPreflightPostEventAccess() { throw Refused.no(.not(.notAllowed)) }
-    guard let seen = try? Windows.find(window) else { throw Refused.no(.not(.gone)) }
-    return seen
+    do { return try Windows.find(window) }
+    catch let error as Sorry where error == Windows.away { throw Refused.no(.not(.away)) }
+    catch { throw Refused.no(.not(.gone)) }
   }
 
   static func target(_ window: Int, mark: String, marks: Marks, typing: Bool = false) async throws -> Target {
