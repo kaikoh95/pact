@@ -94,7 +94,10 @@ export function fitting(controls: Control[], find: Find): Control[] {
   return found.length === 1 ? found : []
 }
 
-/** What Pact read about the thing for itself, right now. identity: the same for the same thing, and for nothing else. */
+/**
+ * What Pact read about the thing for itself, right now. identity: all that a yes covers, to the letter. same: what makes
+ * it the same thing, however it is reached, for a no and for what was done before.
+ */
 type Reading = {
   meaning: Meaning
   money?: Money
@@ -111,6 +114,30 @@ type Reading = {
   act: Wanted["act"]
   receipted?: boolean // the window already said something had been bought or booked
   identity: string
+  same: string
+}
+
+const bare = (text: string | undefined) => text?.normalize("NFKC").replace(/\p{N}+/gu, "#")
+
+/** Pressing, one left click, Space and Return on one control are one act. In a field, keys type. */
+const oneAct = (wanted: Wanted, control: Control | undefined) => {
+  if (wanted.act === "point" && control && wanted.times !== 2 && !wanted.right) return "press"
+  if (wanted.act === "keys" && control && control.role !== "field" && /^\s*(space|return|enter)\s*$|^ $/i.test(wanted.keys)) return "press"
+  return wanted.act
+}
+
+/**
+ * The key for "the same thing". A number that counts down doesn't make it another one. Numbers count only where they are
+ * all that tells two controls apart that stand side by side.
+ */
+function sameThing(what: What, wanted: Wanted, controls: Control[], control: Control | undefined): string {
+  const act = oneAct(wanted, control)
+  const twins = control ? controls.filter(one => one.role === control.role && bare(one.name) === bare(control.name) && bare(one.near) === bare(control.near)).length : 0
+  const read = (text: string | undefined) => twins > 1 ? text : bare(text)
+  return identify({
+    ...what, act, name: read(control?.name), near: read(control?.near), drawn: control?.name ? undefined : read(what.drawn as string),
+    ...(act === "press" && { key: undefined }),
+  })
 }
 
 // ---------- Reading a window ----------
@@ -410,7 +437,8 @@ export function openAct(floor: Floor) {
   async function judge(job: Going, wanted: Wanted, sight: Sight, control: Control | undefined, signal: AbortSignal): Promise<Reading> {
     const { where, place } = whereOf(sight)
     const key = wanted.act === "keys" ? wanted.keys : undefined
-    const presses = wanted.act === "press" || wanted.act === "choose" || wanted.act === "point" || /^\s*space\s*$|^ $/i.test(key ?? "")
+    const act = oneAct(wanted, control)
+    const presses = act === "press" || wanted.act === "choose" || wanted.act === "point" || /^\s*space\s*$|^ $/i.test(key ?? "")
     let frame = control?.at
     if (wanted.act === "point") {
       const scale = job.pictured!.scale
@@ -437,7 +465,8 @@ export function openAct(floor: Floor) {
     }
     const known = (name: string) => !!floor.store.get("known", knownId(place, name))
     const thing: Thing = {
-      act: wanted.act, app: where.app, page: [...words, ...fields], ...(where.site && { site: where.site }), ...(key !== undefined && { keys: key }),
+      // Space or Return on a button is judged as pressing it
+      act: act === "press" ? "press" : wanted.act, app: where.app, page: [...words, ...fields], ...(where.site && { site: where.site }), ...(key !== undefined && { keys: key }),
       // choosing is pressing the option itself
       ...(named && { control: wanted.act === "choose" ? { role: "item", name: wanted.option } : named }),
     }
@@ -468,12 +497,13 @@ export function openAct(floor: Floor) {
     }
     // which one it is, where several read the same: a recipe's nth
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
-    const identity = identify({
+    const what: What = {
       act: wanted.act, app: where.app, site: where.site, role: control?.role, name: control?.name, near: control?.near, drawn,
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
-    })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    }
+    const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
+    return { meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -529,12 +559,21 @@ export function openAct(floor: Floor) {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
     let { outcome, reason } = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
     // What may already have happened is never done again by itself, whatever was allowed ahead.
-    if (outcome === "allow" && reason === "allowed_ahead" && job.did.get(print(reading.identity, ""))?.result === "unknown") {
+    // Nor is an amount paid a second time.
+    if (outcome === "allow" && reason === "allowed_ahead" && (job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined)) {
       outcome = "ask"
       reason = "needs_yes"
     }
     floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason })
     return { outcome, reason }
+  }
+
+  /** When this job paid, or may have paid, the same amount at the same place. */
+  function paidBefore(job: Going, { money, where }: Reading): number | undefined {
+    if (!money) return
+    const paid = Object.values(floor.record.state(job.id).deeds).findLast(({ action, result }) => (result === "done" || result === "unknown") &&
+      action.money?.cents === money.cents && action.money.currency === money.currency && (action.where.site ?? action.where.app) === (where.site ?? where.app))
+    return paid && floor.store.get("step", paid.action.id)?.at
   }
 
   /** It won't happen. Written so, unless the job's record takes nothing more. */
@@ -551,7 +590,7 @@ export function openAct(floor: Floor) {
 
   /** It was allowed and then not sent at all: written as not done, once. */
   function abandoned(job: Going, deed: Deed, answer: Acted): Acted {
-    const key = print(deed.reading.identity, ""), earlier = job.did.get(key)
+    const key = print(deed.reading.same, ""), earlier = job.did.get(key)
     receipt(job, deed, "failed", "")
     // nothing was tried, so it is not something Pact did before
     if (earlier) job.did.set(key, earlier)
@@ -580,13 +619,13 @@ export function openAct(floor: Floor) {
     const does = wanted.act === "keys" ? `Press ${wanted.keys}?` : wanted.act === "open" ? `Open ${wanted.address ?? wanted.app}?` :
       name ? `${wanted.act === "choose" ? "Choose" : "Press"} “${name}”?` : "Press this?"
     const [title, yes] = titles[meaning] ?? [does, "Go ahead"]
-    const before = job.did.get(print(reading.identity, ""))
+    const before = job.did.get(print(reading.same, ""))?.at ?? paidBefore(job, reading)
     const finding = deed.reason === "over_month" ? "Over your limit for this month"
       : deed.reason === "over_limit" ? (money && money.cents <= limits.oneCents && job.most ? `Over this job's ${written(job.most, limits.currency)}` : "Over your limit for one thing")
         : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
-    const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
+    const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before !== undefined && `Pact already did this once, at ${clock(before)}`]
       .filter((line): line is string => !!line)
     const ahead = money || meaning === "pay" || reading.hidden ? undefined
       : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
@@ -720,7 +759,7 @@ export function openAct(floor: Floor) {
       console.error(`Pact couldn't write down what happened: ${error instanceof Error ? error.name : "unknown"}`)
     }
     step(job, deed.id, { state: result })
-    job.did.set(print(deed.reading.identity, ""), { at: floor.now(), result })
+    job.did.set(print(deed.reading.same, ""), { at: floor.now(), result })
     if (result === "done" && deed.reading.money) floor.spentOn(job, deed.reading.money)
     if (result === "unknown" && weighty.has(deed.reading.meaning)) {
       const does = floor.store.get("step", deed.id)?.words
@@ -761,7 +800,7 @@ export function openAct(floor: Floor) {
     floor.store.put("step", deed.id, {
       id: deed.id, words, who: "pact", at: floor.now(), state: deed.outcome === "ask" ? "asked" : "doing", app: deed.reading.where.app,
       ...(wanted.why && { why: wanted.why }), ...(deed.reading.where.site && { site: deed.reading.where.site }),
-      ...(frame && job.sight && { spot: box(job.sight, frame) }), what: print(deed.reading.identity, ""),
+      ...(frame && job.sight && { spot: box(job.sight, frame) }), what: print(deed.reading.same, ""),
     }, job.id)
   }
 
@@ -805,7 +844,7 @@ export function openAct(floor: Floor) {
       // ---- nothing is waited for from here until the hands have it ----
       if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
       if (moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
-      if (job.declined.has(reading.identity)) return notDone("no", refused.declined)
+      if (job.declined.has(reading.same)) return notDone("no", refused.declined)
       let deed = ask(job, wanted, reading)
       newStep(job, wanted, deed, wanted.say ?? "Working on it")
       if (deed.outcome === "allow") return then(deed, still)
@@ -817,7 +856,7 @@ export function openAct(floor: Floor) {
       const answer = await answered(job, wanted, deed, signal)
       if (answer === "gone") return interrupted(job, taken, signal)
       if (answer === "no") {
-        job.declined.add(reading.identity)
+        job.declined.add(reading.same)
         floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "refuse", reason: "declined" })
         step(job, deed.id, { state: "refused", reason: plainly.declined })
         return notDone("no", refused.declined)
@@ -1003,7 +1042,8 @@ export function openAct(floor: Floor) {
     const site = hostOf(address)
     const where: Where = { app: app.bundle, ...(site && { site }) }
     const meaning = meaningOf({ act: "open", app: app.bundle, page: [], ...(address !== undefined && { url: address }) }).meaning
-    const reading: Reading = { act: "open", meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
+    const identity = identify({ act: "open", app: app.bundle, site, address })
+    const reading: Reading = { act: "open", meaning, where, place: site ?? app.name, identity, same: identity }
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {
