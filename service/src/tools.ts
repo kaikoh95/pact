@@ -93,6 +93,44 @@ export function shown(sight: Sight, all = false, whole?: string): string {
   return text.join("\n")
 }
 
+const MORE = new Set(["More above.", "More below."])
+
+/**
+ * What to tell of a window that is mostly as it was: its first line, the lines that are new or read differently, each
+ * line of words with the one before it to say where, and the numbers that went. Nothing to tell is an empty text.
+ * Undefined: too much of it changed, so all of it is to be told.
+ */
+export function difference(before: string, now: string): string | undefined {
+  if (before === now) return ""
+  const [was, is] = [before, now].map(text => text.split("\n")) as [string[], string[]]
+  const left = new Map<string, number>()
+  for (const line of was.slice(1)) if (!MORE.has(line)) left.set(line, (left.get(line) ?? 0) + 1)
+  const had = [...left.values()].reduce((sum, count) => sum + count, 0)
+  let have = 0, same = 0
+  const told = new Set<number>()
+  for (let i = 1; i < is.length; i++) {
+    const line = is[i]!
+    if (MORE.has(line)) continue
+    have++
+    const count = left.get(line)
+    if (count) {
+      left.set(line, count - 1)
+      same++
+    } else {
+      if (line.startsWith("| ") && i > 1 && !MORE.has(is[i - 1]!)) told.add(i - 1)
+      told.add(i)
+    }
+  }
+  if (same < 0.6 * Math.max(had, have)) return
+  const numbers = (lines: string[]) => lines.flatMap(line => /^(\d+) /.exec(line)?.[1] ?? [])
+  const still = new Set(numbers(is))
+  const gone = numbers(was).filter(number => !still.has(number))
+  return [
+    is[0]!, ...(is.includes("More above.") ? ["More above."] : []), "The same as before, except:",
+    ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer there: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),
+  ].join("\n")
+}
+
 // ---------- What a call has to have ----------
 
 type Schema = { type?: string; enum?: readonly string[]; minimum?: number; maximum?: number; minItems?: number; maxItems?: number; items?: Schema }
@@ -146,13 +184,18 @@ function ownWords(passed: string, said: string[]): string | undefined {
 
 export function openTools(floor: Floor, actor: Actor) {
   /** What Pact says, and the window as it is now if there is something to show. */
-  function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, all = false): Got {
+  function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, how: { all?: boolean; changes?: boolean } = {}): Got {
     if (job.end) return { words: answers.ended, ended: true }
-    const words = [...job.notices.splice(0), acted.words].filter(Boolean).join("\n")
-    if (!acted.sight) return { words }
-    const window = actor.give(job, acted.sight, all, acted.listed)
-    return { words, window, ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
+    const told = [...job.notices.splice(0), acted.words]
+    if (!acted.sight) return { words: told.filter(Boolean).join("\n") }
+    const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
+    if (window === "" && acted.words !== answers.same) told.push(answers.same)
+    return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
   }
+
+  /** After something done to the window that went as meant, what changed is enough. */
+  const after = (job: Going, acted: Acted) =>
+    answer(job, acted, { changes: acted.how === "done" && (acted.words === undefined || acted.words === answers.same) })
 
   const telling = (d: Call) => ({
     ...(d.say !== undefined && { say: hideText(d.say).trim().slice(0, 120) }), ...(d.why !== undefined && { why: hideText(d.why).trim().slice(0, 200) }),
@@ -176,11 +219,12 @@ export function openTools(floor: Floor, actor: Actor) {
   async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
     const first = await actor.act(job.id, wanted(tool, d, knew), signal)
-    const got = answer(job, first)
-    if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return got
+    const told = () => tool === "open" || tool === "point" ? answer(job, first) : after(job, first)
+    if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return told()
+    job.sight = first.sight // Return goes by the window as it is once typed, which the AI hasn't been told of
     const typed = d.number === undefined ? undefined : first.sight.controls.find(one => one.mark === job.typed)
     const then = await actor.act(job.id, { act: "keys", keys: "Return", knew, ...telling(d), ...(typed && { on: Number(typed.mark) }) }, signal)
-    return answer(job, then)
+    return after(job, then)
   }
 
   async function wait(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
@@ -253,7 +297,7 @@ export function openTools(floor: Floor, actor: Actor) {
       case "look": {
         if (!job.windows.length) return { words: answers.nothingOpen }
         const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
-        return sight ? answer(job, { sight }, d.all) : answer(job, { words: answers.nothingOpen })
+        return sight ? answer(job, { sight }, { all: d.all }) : answer(job, { words: answers.nothingOpen })
       }
       case "wait": return wait(job, d, signal)
       case "ask": return question(job, d, signal)

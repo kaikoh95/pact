@@ -302,7 +302,7 @@ test("8: something unknown can be allowed here from then on, and sending shows t
   assert.deepEqual([one.title, one.yes, one.ahead], ["Press “Compare”?", "Go ahead", "Don't ask again about this button here"])
   await s.window.ask("answer", { question: one.id, yes: true, ahead: true })
   const got = await compare
-  await s.press(got, 'button "Compare"')
+  await s.press(s.got, 'button "Compare"')
   assert.equal(s.hands.count("press"), 2)
   const sending = s.press(await s.ai.call("look"), 'button "Send"', "Sending it")
   const two = await s.asked(one.id)
@@ -659,4 +659,53 @@ test("a thing keeps its number, so several things can be asked for at once", asy
   assert.deepEqual(s.hands.acts().map(act => [act.with.mark, act.with.words]), [["Name", "Ana"], ["Town", "Singapore"]])
   assert.match(second.window!, new RegExp(`^${town} field "Town" = "Singapore"$`, "m"))
   assert.match(first.window!, new RegExp(`^${name} field "Name" = "Ana"$`, "m"))
+})
+
+const basket = (): Page => ({
+  title: "Basket", words: ["One", "Two", "Three", "Four", "Five"],
+  controls: [control("button", "Add to basket", { at: [10, 300, 80, 30] }), control("button", "Close", { at: [10, 340, 80, 30] }), control("field", "Search", { search: true, at: [10, 380, 200, 30] })],
+})
+const shoppingBasket = (t: TestContext) => shopping(t, { pages: { [SHOP]: basket } })
+const window_ = (s: Awaited<ReturnType<typeof shopping>>) => [...s.hands.windows.values()][0]!
+
+test("after an action on the same page only what changed is given, and look gives all of it", async t => {
+  const s = await shoppingBasket(t)
+  s.hands.on("press", ({ mark }, usual) => {
+    if (mark === "Add to basket") window_(s).words[1] = "Added"
+    return usual()
+  })
+  const add = number(s.got, 'button "Add to basket"'), note = number(s.got, 'field "Search"')
+  const got = await s.ai.call("press", { number: add, say: "Adding" })
+  assert.equal(got.window, ['Window "Basket" in Safari, at shop.example/lamp', "The same as before, except:", "| One", "| Added"].join("\n"))
+  const same = await s.ai.call("press", { number: add, say: "Adding" })
+  assert.deepEqual([same.words, same.window], [answers.same, undefined])
+  // typed, and Return: told once, against what it was last given
+  const typed = await s.ai.call("type", { number: note, words: "Ring twice", enter: true, say: "Writing" })
+  assert.match(typed.window!, /except:\n\d+ field "Search" = "Ring twice"$/)
+  assert.match((await s.ai.call("look")).window!, /"Close"[\s\S]*\| One\n\| Added\n\| Three/)
+})
+
+test("a thing that went is named by its number, and another page is given whole", async t => {
+  const s = await shoppingBasket(t)
+  const remove = number(s.got, 'button "Close"'), add = number(s.got, 'button "Add to basket"')
+  s.hands.on("press", ({ mark }, usual) => {
+    const window = window_(s)
+    if (mark === "Close") window.controls = window.controls.filter(one => one.name !== "Close")
+    else window.window.url = `${SHOP}/more`
+    return usual()
+  })
+  assert.match((await s.ai.call("press", { number: remove, say: "Removing" })).window!, new RegExp(`except:\\nNo longer there: ${remove}$`))
+  const next = await s.ai.call("press", { number: add, say: "Going on" })
+  assert.doesNotMatch(next.window!, /same as before/)
+  assert.match(next.window!, /\| Five/)
+})
+
+test("after they handed back, the window is given whole", async t => {
+  const s = await shoppingBasket(t)
+  await s.window.ask("take", { job: s.job })
+  const call = s.ai.call("press", { number: number(s.got, 'button "Add to basket"'), say: "Adding" })
+  await s.window.ask("back", { job: s.job })
+  const got = await call
+  assert.equal(got.words, answers.tookOver)
+  assert.match(got.window!, /\| Five/)
 })

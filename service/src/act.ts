@@ -14,7 +14,7 @@ import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
 import { clean, hide, hideText, privateField, privateNames } from "./private-fields.ts"
 import type { Asking } from "./questions.ts"
-import { shown } from "./tools.ts"
+import { difference, shown } from "./tools.ts"
 
 /** A thing's number, or how a recipe finds it. */
 export type On = number | Find
@@ -201,13 +201,22 @@ export function openAct(floor: Floor) {
     return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
   }
 
-  /** The window as the AI gets it: from here on its numbers are these. */
-  function give(job: Going, sight: Sight, all = false, whole?: string): string {
+  /**
+   * The window as the AI gets it. changes: after an action, only what is new since it was last given, where that is the
+   * same window on the same page and most of it is as it was. Empty: nothing is.
+   */
+  function give(job: Going, sight: Sight, how: { all?: boolean; changes?: boolean; whole?: string } = {}): string {
     job.sight = sight
     job.seenTaken = job.taken.n
     if (sight.picture) job.pictured = { window: sight.window.id, scale: sight.scale }
     job.text = shown(sight)
-    return shown(sight, all, whole)
+    const { all = false, changes, whole } = how
+    const before = job.knows
+    // the address comes without what follows ? or #, so it says which page
+    const now = job.knows = { window: sight.window.id, page: sight.window.url, text: shown(sight, all, whole), all }
+    // what it got of a whole page holds more than what shows, which is not to be told as gone
+    if (!changes || !before || before.all || before.window !== now.window || before.page !== now.page) return now.text
+    return difference(before.text, now.text) ?? now.text
   }
 
   // ---------- Handing over ----------

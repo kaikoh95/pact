@@ -52,6 +52,7 @@ export type Going = {
   browser?: number
   sight?: Sight // as the AI was last given it
   text?: string
+  knows?: { window: number; page?: string; text: string; all: boolean } // what the AI was last given of a window, as text
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
   spot?: Box
@@ -350,6 +351,7 @@ function openFloor(o: Deps) {
       const tools = use(job.id)
       // it has seen nothing yet
       delete job.sight
+      delete job.knows
       job.seenTaken = job.taken.n
       const told = brief(briefing(job, browser))
       job.said = [] // it is all in the brief

@@ -32,6 +32,19 @@ export type Scripted = Brain & {
   ran(times: number): Promise<void> // resolves when it has been started this often
 }
 
+// An AI is told only what changed, and remembers the rest. So do these.
+const numbered = (window: string) => window.split("\n").filter(line => /^\d+ /.test(line))
+const known = new WeakMap<Got, string[]>() // the lines with a number, as far as the AI knows them once it has this
+function remember(calls: { got: Got }[], got: Got) {
+  const before = calls.length ? known.get(calls.at(-1)!.got) ?? [] : []
+  if (got.window === undefined) return void known.set(got, before)
+  const lines = numbered(got.window)
+  if (!got.window.includes("\nThe same as before, except:")) return void known.set(got, lines)
+  const gone = /\nNo longer there: ([\d, ]+)/.exec(got.window)?.[1]!.split(", ") ?? []
+  const told = new Set(lines.map(line => line.split(" ")[0]!))
+  known.set(got, [...before.filter(line => !told.has(line.split(" ")[0]!) && !gone.includes(line.split(" ")[0]!)), ...lines])
+}
+
 export function scripted(script: Script, o: { id?: string; name?: string; local?: boolean } = {}): Scripted {
   const id = o.id ?? "claude", name = o.name ?? "Claude Code"
   const starts = new Set<() => void>()
@@ -52,6 +65,7 @@ export function scripted(script: Script, o: { id?: string; name?: string; local?
         const call = async (tool: string, details: unknown = {}) => {
           if (stop.signal.aborted) throw new Stopped()
           const got = await given.use(tool, details, stop.signal)
+          remember(brain.calls, got)
           brain.calls.push({ tool, details, got })
           return got
         }
@@ -85,6 +99,7 @@ export function puppet(o: { id?: string; name?: string } = {}) {
       await running
       const run = brain.runs.at(-1)!
       const got = await run.use(tool, details, run.signal)
+      remember(brain.calls, got)
       brain.calls.push({ tool, details, got })
       return got
     },
@@ -93,7 +108,7 @@ export function puppet(o: { id?: string; name?: string } = {}) {
 
 /** The number a window as text gives the control that has these words, such as 'button "Add to basket"'. */
 export function number(got: Got, what: string): number {
-  const line = got.window?.split("\n").find(one => /^\d+ /.test(one) && one.slice(one.indexOf(" ") + 1).startsWith(what))
+  const line = (known.get(got) ?? numbered(got.window ?? "")).find(one => one.slice(one.indexOf(" ") + 1).startsWith(what))
   if (!line) throw new Error(`no ${what} in:\n${got.window ?? got.words}`)
   return Number(line.split(" ")[0])
 }

@@ -57,7 +57,7 @@ async function site(t: TestContext, body: string) {
 function inItsPlace(got: Got) {
   const [header, ...lines] = got.window!.split("\n")
   assert.match(header!, /^Window "[^"]*" in Safari/)
-  for (const line of lines) assert.match(line, /^(\d+ [a-z]+ "[^"]*"|\| |More (above|below)\.$)/, line)
+  for (const line of lines) assert.match(line, /^(\d+ [a-z]+ "[^"]*"|\| |More (above|below)\.$|The same as before, except:$|No longer there: [\d, ]+$)/, line)
 }
 
 const buyer = { "Full name": "Ana Tan", Email: "ana@example.test", Address: "1 Lamp Street", "Town or city": "Singapore", Postcode: "049123" }

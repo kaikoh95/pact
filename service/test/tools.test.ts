@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Control, Sight } from "../src/hand.ts"
-import { fits, shown } from "../src/tools.ts"
+import { difference, fits, shown } from "../src/tools.ts"
 
 const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: "", role, name, at: [0, 0, 10, 10], after: 0, ...more })
 const sight = (more: Partial<Sight> = {}): Sight => ({
@@ -95,6 +95,21 @@ test("a line that only repeats the control next to it is left out", () => {
   assert.equal(read(["name Your"], [control("field", "Your name")]).length, 2)
   assert.equal(read(["$24"], [control("button", "Buy for $24")]).length, 2)
   assert.deepEqual(read(["Email", "Required"], [control("field", "Email", { after: 2 })]), ["| Email", "| Required", '1 field "Email"'])
+})
+
+test("after an action only what is new or reads differently is told, and what went", () => {
+  const head = 'Window "Lamps" in Safari, at lamps.example'
+  const before = [head, "| Basket", "| Dome", "| $31", '8 button "Add"', '9 button "Old"', '10 field "Town"', "| Delivery", "| Free", '11 button "Pay"'].join("\n")
+  const now = [head, "| Basket", "| Dome", "| $24", '8 button "Add"', '10 field "Town" = "Singapore"', "| Delivery", "| Free", '11 button "Pay"', '12 link "Undo"'].join("\n")
+  // a line of words brings the line before it, to say where it is
+  assert.equal(difference(before, now), [head, "The same as before, except:", "| Dome", "| $24", '10 field "Town" = "Singapore"', '12 link "Undo"', "No longer there: 9"].join("\n"))
+  assert.equal(difference(before, before), "")
+  assert.equal(difference(before, [head, "More above.", ...before.split("\n").slice(1), "More below."].join("\n")),
+    [head, "More above.", "The same as before, except:", "More below."].join("\n"))
+  // most of it new: all of it is told
+  assert.equal(difference(before, [head, "| Basket", "| Order placed", '13 link "Home"'].join("\n")), undefined)
+  // lines that read the same are counted one by one
+  assert.equal(difference([head, "| a", "| x", "| y"].join("\n"), [head, "| a", "| a", "| a", "| a"].join("\n")), undefined)
 })
 
 test("a call has to have what its tool takes", () => {
