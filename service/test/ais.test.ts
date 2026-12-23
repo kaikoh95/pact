@@ -60,7 +60,9 @@ test("one at its limit or signed out isn't picked, and there is news when it has
   assert.equal(all.list()[0]!.state, "at its limit")
   assert.equal(all.pick(), undefined)
   s.at(3_600_001)
+  const back = new Promise(done => all.onRoom(done))
   await s.time.pass(60_000)
+  await back
   assert.deepEqual(room, ["claude"])
   assert.equal(all.pick()!.brain.id, "claude")
   all.heard("claude", { is: "signed out" })
@@ -70,4 +72,38 @@ test("one at its limit or signed out isn't picked, and there is news when it has
   await all.look()
   assert.equal(all.pick()!.brain.id, "claude")
   assert.equal(room.length, 2)
+})
+
+test("looking again finds what has changed, and says which AI isn't ready and why", async t => {
+  const s = ais(t)
+  s.one.is = "signed out"
+  const all = s.open()
+  await all.look()
+  assert.equal(all.why(), "Claude Code is signed out")
+  await all.handlers.ai({ id: "claude", use: true })
+  s.one.is = "ready"
+  await all.handlers.look({})
+  assert.equal(all.pick()!.brain.id, "claude")
+  await all.handlers.ai({ id: "claude", use: false })
+  assert.equal(all.why(), "Claude Code is switched off")
+  await all.handlers.ai({ id: "claude", use: true })
+  const until = new Date(1000).setHours(14, 5, 0, 0)
+  s.at(until - 3_600_000)
+  all.heard("claude", { is: "limit", until })
+  assert.equal(all.why(), "Claude Code is at its limit until 14:05")
+})
+
+test("a time an AI gave is set again after a restart, and passing it looks again", async t => {
+  const s = ais(t)
+  const first = s.open()
+  await first.look()
+  await first.handlers.ai({ id: "claude", use: true })
+  first.heard("claude", { is: "limit", until: 3_600_000 })
+  first.close()
+  const again = s.open()
+  const room = new Promise<string>(done => again.onRoom(done))
+  s.at(3_600_001)
+  await s.time.pass(60_000)
+  assert.equal(await room, "claude")
+  assert.equal(again.list()[0]!.state, "in use")
 })

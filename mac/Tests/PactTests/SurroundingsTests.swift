@@ -17,7 +17,9 @@ struct SurroundingsTests {
     let mine = ["HOME": "/Users/x", "USER": "x", "TMPDIR": "/t/", "PATH": "/odd", "SOME_API_KEY": "k", "LANG": "en_AU.UTF-8", "PACT_HOME": "relative"]
     let env = Surroundings.of(mine, home: URL(fileURLWithPath: "/Users/x"), pactHome: nil)
     #expect(env == ["HOME": "/Users/x", "USER": "x", "TMPDIR": "/t/", "LANG": "en_AU.UTF-8",
-                    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:/Users/x/.local/bin"])
+                    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:/Users/x/.local/bin",
+                    // Or ws would load a package the app doesn't have from wherever one lies beside it.
+                    "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"])
   }
 }
 

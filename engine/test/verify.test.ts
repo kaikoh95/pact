@@ -70,7 +70,7 @@ test("the command reads the files, prints what it found and ends with 1 if somet
   }
 })
 test("only the checker reaches for Node, and only to read its files", () => {
-  const names = ["canon", "crypto", "record", "state", "gate", "meaning", "words", "money", "recipe", "why", "types"]
+  const names = ["canon", "crypto", "record", "state", "gate", "messaging", "meaning", "words", "money", "recipe", "why", "types"]
   for (const name of names) {
     for (const [, from] of readFileSync(`engine/src/${name}.ts`, "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)) {
       assert.match(from!, /^(\.\/\w+\.ts|@noble\/(curves\/ed25519|hashes\/sha2)\.js)$/, `${name} imports ${from}`)

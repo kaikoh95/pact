@@ -5,6 +5,7 @@ import type { IncomingMessage } from "node:http"
 import { join } from "node:path"
 import { newKeys } from "../../engine/src/crypto.ts"
 import type { Hex, Id } from "../../engine/src/types.ts"
+import { Sorry } from "./line.ts"
 
 type Pair = { id: Id; key: Hex; secret: Hex }
 export type Keyring = { person: Pair & { device: Id; name: string }; pact: Pair; gate: Pair } // name: of this device
@@ -34,11 +35,11 @@ export function openKeys(home: string, device: string): Keyring {
       if (![keys.person, keys.pact, keys.gate].every(one => one?.id && one.key && one.secret) || !keys.person.device) throw new Error()
       return keys
     } catch {
-      throw new Error("Pact's keys can't be read. Restore keys.json in Pact's folder from a backup.")
+      throw new Sorry("Pact's keys can't be read. Restore keys.json in Pact's folder from a backup.")
     }
   }
   // New keys over an old record would leave nothing that could vouch for it.
-  if (existsSync(join(home, "record.sqlite"))) throw new Error("Pact's keys are missing, and there is already a record. Restore keys.json in Pact's folder from a backup.")
+  if (existsSync(join(home, "record.sqlite"))) throw new Sorry("Pact's keys are missing, and there is already a record. Restore keys.json in Pact's folder from a backup.")
   const pair = (): Pair => ({ id: newId(), ...newKeys(randomBytes(32)) })
   const keys: Keyring = { person: { ...pair(), device: newId(), name: device }, pact: pair(), gate: pair() }
   writeSafe(path, JSON.stringify(keys))

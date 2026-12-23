@@ -19,8 +19,9 @@ export const VIEWS: Record<string, boolean> = {
 /** Every command, and whether your own browser may ask for it. */
 export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
-  settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
+  look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
+  live: true,
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
   code: false, pair: false, // another browser of one's own is added at the Mac
   newCircle: false, invite: false, joinCircle: false, stopJoining: false, openRoom: false, room: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them

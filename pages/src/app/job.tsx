@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
+import { Live } from "../live/live.tsx"
 import { send, useView } from "../line.ts"
+import { away } from "../wire.ts"
+import { offered } from "./here.tsx"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
@@ -34,7 +37,10 @@ function Controls({ job }: { job: Job }) {
           Carry on
         </Act>
       )}
-      {job.app && (
+      {job.look && (
+        <Act onPress={() => send("look", {})}>Look again</Act>
+      )}
+      {job.app && offered("show") && (
         <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
           Show window
         </Act>
@@ -80,13 +86,19 @@ function Said({ job }: { job: Job }) {
   function say(event: FormEvent) {
     event.preventDefault()
     const said = words.trim()
-    if (said) void run(async () => (await send("say", { job: job.id, words: said }), setWords("")))
+    if (said)
+      void run(async () => {
+        // told to a job that has ended, it starts a new one
+        const started = await send("say", { job: job.id, words: said })
+        setWords("")
+        if (started) go(`/job/${started.job}`)
+      })
   }
-  if (!open && job.chat.length === 0) return null
+  const box = open ? "Tell Pact something" : "Tell Pact more"
   return (
-    <section aria-labelledby="said">
-      <h2 id="said">What was said</h2>
-      {job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
+    <section aria-labelledby={open || job.chat.length > 0 ? "said" : undefined}>
+      {(open || job.chat.length > 0) && <h2 id="said">What was said</h2>}
+      {open && job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
       <ol className="chat">
         {job.chat.map((message: Message) => (
           <li key={message.id} data-from={message.from}>
@@ -96,28 +108,27 @@ function Said({ job }: { job: Job }) {
           </li>
         ))}
       </ol>
-      {open && (
-        <form className="say gel" onSubmit={say}>
-          <input aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" className="round" busy={busy} aria-label="Send">
-            <Icon name="arrow-up" />
-          </Button>
-        </form>
-      )}
+      <form className="say gel" onSubmit={say}>
+        <input aria-label={box} placeholder={box} value={words} onChange={(event) => setWords(event.target.value)} />
+        <Button submit look="go" className="round" busy={busy} aria-label="Send">
+          <Icon name="arrow-up" />
+        </Button>
+      </form>
       <Problem why={why} />
     </section>
   )
 }
 
-/** Its window after the last step. A press brings the window itself forward, as the button above does. */
+/** The window it works in, live. A press brings the window itself forward, as the button above does. */
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
-  if (!job.picture || job.control === "you" || ended(job.state)) return null
+  // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
+  if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
-    <div className="seen" onClick={() => void run(() => send("show", { job: job.id, what: "window" }))}>
-      <Picture address={job.picture} />
+    <>
+      <Live job={job.id} line={job.line} still={<Picture address={job.picture} />} onPress={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
-    </div>
+    </>
   )
 }
 
@@ -307,6 +318,13 @@ function Body({ job }: { job: Job }) {
                 <Markdown text={job.result} />
               </Card>
             </section>
+          )}
+          {job.again && (
+            <div className="buttons">
+              <Act look="go" onPress={async () => go(`/job/${(await send("ask", { words: job.wish, after: job.id })).job}`)}>
+                {job.again}
+              </Act>
+            </div>
           )}
           {over && (
             <section aria-labelledby="why">

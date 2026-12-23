@@ -25,7 +25,23 @@ import Hand
   private let hands: Hands
   private let news: AsyncStream<Told>
   private var link: (line: Line, task: Task<Void, Never>)?
-  private var quitting = false
+  private lazy var quitting: Quitting = makeQuitting()
+  private func makeQuitting() -> Quitting { Quitting(
+    jobRuns: { [weak self] in
+      // Tried, Pact quits when told: it has nobody to ask.
+      guard let self, !quiet, case .up(let address, let secret) = keeper.state else { return false }
+      return await OwnLine(address: address, secret: secret, life: keeper.life).jobRuns() != false
+    },
+    ask: { [weak self] in self?.reallyQuit($0) },
+    stop: { [weak self] in
+      guard let self else { return }
+      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
+      link?.task.cancel()
+      await keeper.end()
+    },
+    reply: { NSApp.reply(toApplicationShouldTerminate: $0) },
+    // From the run loop, as a menu's Quit comes. From inside the main queue, the quitting would wait on itself.
+    again: { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }) }
   private var switching: Switching!
   private var steps: Task<Void, Never>?
   private var awake: (any NSObjectProtocol)?
@@ -62,8 +78,16 @@ import Hand
     unseen = Unseen { [weak self] in self?.hidePages($0) }
 
     keeper.changed = { [weak self] in self?.show($0) }
+    // Read beside opening the window. Nothing of Pact's runs before it is known.
+    let bundle = Bundle.main.bundleURL
+    let whole = Task.detached(priority: .userInitiated) { bundle.pathExtension != "app" || Whole.holds(bundle) }
     Task {
       await hands.onStage { [weak self] window in await self?.keep(over: window) }
+      guard await whole.value else {
+        main.down((Whole.changed, "Quit Pact")) { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
+        trial?.say(["sorry": Whole.changed])
+        return
+      }
       keeper.start()
     }
     Task { for await one in news { await link?.line.tell(one) } }
@@ -91,10 +115,14 @@ import Hand
       main.up(Page(.window, address: address, secret: secret, open: open))
       layer(Page(.stage, address: address, secret: secret, open: open))
       hidePages(unseen.now)
-      let line = Line(to: address, secret: secret, hands: hands)
-      link = (line, Task { await line.run() })
+      let life = keeper.life ?? Life()
+      let line = Line(to: address, secret: secret, hands: hands) { !life.isOver }
+      let task = Task.detached { await line.run() }
+      // Not by way of the main thread, which a window that asks could be holding.
+      life.whenOver { task.cancel() }
+      link = (line, task)
       steps = Task { [switching] in
-        for await step in OwnLine(address: address, secret: secret).steps() { switching?.step = step }
+        for await step in OwnLine(address: address, secret: secret, life: life).steps() { switching?.step = step }
       }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
@@ -103,10 +131,10 @@ import Hand
 
   private func layer(_ page: Page) {
     let panel = Panel.make()
-    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet) { [weak self] address in
+    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet, go: { [weak self] address in
       self?.main.bringForward()
       self?.main.go(address)
-    }
+    }, trouble: { [weak self] words, again in self?.main.trouble(words, again: again) })
     (self.stage, self.panel) = (stage, panel)
   }
 
@@ -114,8 +142,8 @@ import Hand
 
   /// A hidden web view's page stops asking for frames.
   func hidePages(_ hidden: Bool) {
-    main.page?.view.isHidden = hidden
-    stage?.page?.view.isHidden = hidden
+    main.page?.view.away(hidden)
+    stage?.page?.view.away(hidden)
   }
 
   @objc func openPact() { main.bringForward() }
@@ -132,28 +160,16 @@ import Hand
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    if quitting { return .terminateLater }
-    quitting = true
-    Task {
-      if case .up(let address, let secret) = keeper.state, await OwnLine(address: address, secret: secret).jobRuns() != false, !quiet, !reallyQuit() {
-        quitting = false
-        return NSApp.reply(toApplicationShouldTerminate: false)
-      }
-      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
-      link?.task.cancel()
-      await keeper.end()
-      NSApp.reply(toApplicationShouldTerminate: true)
-    }
-    return .terminateLater
+    quitting.should()
   }
 
-  private func reallyQuit() -> Bool {
+  private func reallyQuit(_ answer: @escaping Quitting.Answer) {
     let ask = NSAlert()
     ask.messageText = "Pact is still working on a job."
     ask.informativeText = "Quitting stops it."
     ask.addButton(withTitle: "Keep working")
     ask.addButton(withTitle: "Quit Pact")
-    NSApp.activate()
-    return ask.runModal() == .alertSecondButtonReturn
+    main.bringForward()
+    ask.beginSheetModal(for: main.window) { answer($0 == .alertSecondButtonReturn) }
   }
 }

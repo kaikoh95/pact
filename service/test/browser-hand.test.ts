@@ -649,7 +649,12 @@ test("recording leaves a real film, trash keeps to a folder of the test's own", 
 })
 
 test("looking while the page is being replaced still answers", async t => {
-  const { open, see, ask } = await bench(t, { "/": `<button>One</button><p>words</p><script>setTimeout(() => location.reload(), 15)</script>` })
+  // Replaced after 10 to 175 ms, by turns: a page that always goes before a busy Mac has read it could never be answered for.
+  const { open, see, ask } = await bench(t, { "/": `<button>One</button><p>words</p><script>
+    const n = Number(sessionStorage.n ?? 0)
+    sessionStorage.n = n + 1
+    setTimeout(() => location.reload(), 10 + n % 12 * 15)
+  </script>` })
   const window = await open()
   for (let i = 0; i < 12; i++) {
     await see(window, i % 2 ? { picture: { longest: 300, tags: true } } : {})
@@ -678,4 +683,16 @@ test("numbers are plain ones, kept while the thing is there, and start again whe
   await ask("watch", { windows: [] })
   await ask("watch", { windows: [window] })
   assert.deepEqual((await see(window)).controls.map(one => one.mark), ["1", "2"])
+})
+
+test("a point that says what should be there does nothing when something else lies there", async t => {
+  const { open, see, ask, hands } = await bench(t, { "/": `<button style="position:absolute;left:20px;top:20px;width:200px;height:60px" onclick="log.push('one')">One</button>
+<button style="position:absolute;left:20px;top:200px;width:200px;height:60px" onclick="log.push('two')">Two</button><script>window.log = []</script>` })
+  const window = await open()
+  const sight = await see(window)
+  const [one, two] = [named(sight, "One").mark, named(sight, "Two").mark]
+  assert.deepEqual(await ask("point", { window, mark: two, at: [120, 50], times: 2 }), { did: false, why: "gone" })
+  assert.deepEqual(await log(hands, window), [])
+  assert.deepEqual(await ask("point", { window, mark: one, at: [120, 50], times: 2 }), { did: true, how: "pointer" })
+  assert.equal((await log(hands, window))[0], "one")
 })

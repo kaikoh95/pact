@@ -161,9 +161,14 @@ async function under(window: Window, [x, y]: [number, number]) {
   }
 }
 
-export async function point(window: Window, [x, y]: [number, number], times = 1, right = false): Promise<Did> {
+export async function point(window: Window, marks: Marks, [x, y]: [number, number], times = 1, right = false, mark?: string): Promise<Did> {
   if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return { did: false, why: "covered" }
   const found = await under(window, [x, y])
+  if (mark !== undefined) {
+    const { items, named } = await read(window)
+    const meant = marks.find(window.id, mark, named, items)
+    if (!found || !meant || found.was !== meant.was) return { did: false, why: "gone" }
+  }
   if (found?.control.off || (found && isList(found))) return { did: false, why: "off" }
   if (found?.control.role === "link" && (times > 1 || right)) return { did: false, why: "off" }
   // the nearest control is pressed like any other. Only a drawing, or more than one press, needs the pointer

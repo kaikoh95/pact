@@ -5,8 +5,10 @@ import Foundation
 struct OwnLine: Sendable {
   private let url: URL
   private let secret: String
+  private let life: Life?
 
-  init(address: URL, secret: String) {
+  init(address: URL, secret: String, life: Life? = nil) {
+    self.life = life
     var parts = URLComponents(url: address, resolvingAgainstBaseURL: false)!
     parts.scheme = "ws"
     parts.path = "/line"
@@ -89,6 +91,7 @@ struct OwnLine: Sendable {
       task.cancel()
     }
     defer { late.cancel() }
+    if life?.isOver == true { return nil } // the port may be somebody else's by now
     task.resume()
     return await withTaskCancellationHandler {
       do {

@@ -98,7 +98,7 @@ func write(_ sample: CMSampleBuffer, _ ms: Double) {
 }
 
 let began = Date()
-var i = 0, next = Date()
+var i = 0, next = Date(), last = 0.0
 while true {
   lock.lock()
   let rate = fps, end = stop, may = asked != 0
@@ -119,7 +119,9 @@ while true {
   CVPixelBufferLockBaseAddress(buffer, [])
   let c = canvas(W, H, CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetBytesPerRow(buffer))
   c.draw(pageImage, in: CGRect(x: 0, y: -offset, width: W, height: tall))
-  let ms = (Date().timeIntervalSince1970 * 1000).rounded()
+  // Never the same as the one before: two asked for together can be drawn within one millisecond.
+  let ms = max(last + 1, (Date().timeIntervalSince1970 * 1000).rounded())
+  last = ms
   let low = UInt32(UInt64(ms) & 0xffff_ffff)
   let sum = (0..<4).reduce(UInt32(0)) { $0 + (low >> ($1 * 8) & 255) } & 255
   let code = UInt64(low) << 8 | UInt64(sum)

@@ -1,9 +1,10 @@
 // The same line, for a window that isn't on the Mac: a wire that the test holds, and what a paired browser may do.
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { test, type TestContext } from "node:test"
 import { askForFile, readFilePiece, FILE_PIECE } from "../../sealed/src/files.ts"
 import { openFiles } from "../src/files.ts"
@@ -11,7 +12,9 @@ import { openDoor } from "../src/keys.ts"
 import { openLine, type Handlers, type Wire } from "../src/line.ts"
 import { reachOf } from "../src/reach.ts"
 import { openViews } from "../src/views.ts"
+import { FILM, inside, remake } from "./films.ts"
 
+const FILM_SMALL = fileURLToPath(new URL("film-small.mp4", import.meta.url))
 const settled = () => new Promise(done => setImmediate(done))
 
 function away(t: TestContext, commands: Partial<Handlers> = {}) {
@@ -33,7 +36,7 @@ function away(t: TestContext, commands: Partial<Handlers> = {}) {
   const say = async (message: unknown) => { wire.onmessage(typeof message === "string" ? message : JSON.stringify(message)); await settled() }
   const change = async (name: string) => { views.changed(name); await settled() }
   return {
-    home, views, files, wire, heard, pieces, say, change,
+    home, views, files, line, wire, heard, pieces, say, change,
     closed: () => closed,
     fallBehind: () => { behind = true },
     catchUp: async () => { behind = false; wire.ondrain(); await settled() },
@@ -144,4 +147,109 @@ test("nothing a browser sends makes the line's handler throw, and what was said 
   assert.doesNotThrow(() => a.wire.onfile(new TextEncoder().encode("{")))
   await settled()
   assert.ok(logged.length >= 1 && logged.every(line => !line.includes("4242")), logged.join("\n"))
+})
+
+// ---------- Films, which a browser takes in pieces ----------
+
+async function filming(t: TestContext) {
+  const a = away(t)
+  const film = join(a.home, "film.mp4")
+  copyFileSync(FILM, film)
+  const address = a.files.address(film)
+  let url: string | undefined = address
+  a.views.provide("now", () => ({ url }))
+  await a.welcomed()
+  /** One answer to one question about the film. */
+  const ask = async (i: number, size: "about" | "full" | "small", o: { part?: number; stamp?: string; of?: string } = {}) => {
+    const had = a.pieces.length
+    a.wire.onfile(askForFile(9, o.of ?? address, i, { size, ...(o.part !== undefined && { part: o.part }), ...(o.stamp && { stamp: o.stamp }) }))
+    while (a.pieces.length === had) await new Promise(done => setTimeout(done, 2))
+    return readFilePiece(a.pieces.at(-1)!)
+  }
+  const whole = async (i: number, size: "full" | "small", stamp?: string) => {
+    const parts = [(await ask(i, size, { stamp })).bytes]
+    let total = (await ask(i, size, { stamp })).total!
+    for (let part = 1, had = parts[0]!.length; had < total; part++) {
+      const next = await ask(i, size, { part, stamp })
+      parts.push(next.bytes)
+      had += next.bytes.length
+    }
+    return Buffer.concat(parts)
+  }
+  const about = async () => {
+    const found = await ask(0, "about")
+    return JSON.parse(new TextDecoder().decode(found.bytes)) as { type: string; seconds: number; keys: number[]; stamp: string }
+  }
+  const show = async () => { await a.say({ watch: { now: 0 } }) }
+  return { a, film, address, ask, whole, about, show, forget: () => (url = undefined) }
+}
+
+test("a film is told about, and cut into pieces, only for a browser that got its address in a view", async t => {
+  const f = await filming(t)
+  assert.equal((await f.ask(0, "about")).total, undefined, "not before it was shown")
+  await f.show()
+  const about = await f.about()
+  assert.equal(about.keys.length, 20)
+  assert.match(about.type, /^video\/mp4; codecs=/)
+  const piece = await inside(await f.whole(4, "full", about.stamp))
+  assert.equal(piece.pictures.length, 20)
+  const first = await f.ask(4, "small", { stamp: about.stamp })
+  assert.deepEqual([...first.bytes.subarray(0, 5)], [0, 0, 0, 1, 0x67])
+  assert.equal((await f.ask(0, "about", { of: "/file/../../etc/passwd" })).total, undefined)
+})
+
+test("a long piece comes in parts, so that a tap doesn't wait behind it", async t => {
+  const f = await filming(t)
+  await f.show()
+  const found = await f.ask(0, "about")
+  for (const i of [0, 1]) assert.ok((await f.ask(i, "full")).bytes.length <= 32 * 1024)
+  assert.ok(found.total! <= 32 * 1024)
+  assert.equal((await f.ask(0, "full", { part: 1000 })).total, 0)
+})
+
+test("a film that was moved, replaced or isn't one is said plainly", async t => {
+  const f = await filming(t)
+  await f.show()
+  const { stamp } = await f.about()
+  const reason = async (i: number, size: "about" | "full", o: { stamp?: string } = {}) => {
+    const found = await f.ask(i, size, o)
+    return [found.total, found.type]
+  }
+  assert.deepEqual(await reason(99, "full"), [0, "broken"])
+  await remake(f.film, { seconds: 4 })
+  assert.deepEqual(await reason(2, "full", { stamp }), [0, "changed"])
+  writeFileSync(f.film, "words")
+  assert.deepEqual(await reason(0, "about"), [0, "broken"])
+  rmSync(f.film)
+  assert.deepEqual(await reason(0, "about"), [0, "gone"])
+})
+
+test("the small copy gives the first pictures when it is there and belongs, else the film does", async t => {
+  const f = await filming(t)
+  await f.show()
+  const full = (await f.ask(1, "small")).bytes.length
+  const small = join(f.a.home, "film small.mp4")
+  await remake(small, { seconds: 2 }) // another film's: its fresh pictures are elsewhere
+  assert.equal((await f.ask(1, "small")).bytes.length, full)
+  copyFileSync(FILM_SMALL, small)
+  assert.ok((await f.ask(1, "small")).bytes.length < full)
+})
+
+test("a window that comes back and missed nothing is still given its files", async t => {
+  const a = away(t)
+  writeFileSync(join(a.home, "shown.png"), "a picture")
+  const shown = a.files.address(join(a.home, "shown.png"))
+  a.views.provide("now", () => ({ picture: shown }))
+  await a.welcomed()
+  await a.say({ watch: { now: 0 } })
+  const had = (a.heard[1] as { v: number }).v
+
+  const pieces: Uint8Array[] = []
+  const next: Wire = { ...a.wire, send: () => {}, file: data => void pieces.push(data), onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {} }
+  a.line.serve(next, reachOf("mine"))
+  next.onmessage(JSON.stringify({ hello: { paired: true } }))
+  next.onmessage(JSON.stringify({ watch: { now: had } }))
+  next.onfile(askForFile(1, shown, 0))
+  await settled()
+  assert.equal(readFilePiece(pieces[0]!).total, 9)
 })

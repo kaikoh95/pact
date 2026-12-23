@@ -1,18 +1,29 @@
 // Files on a sealed line travel as kind 1, and only in pieces that were asked for. A browser asks with
 // {id, get, piece, size?}. The answer is the id (4 bytes), the whole file's length (4 bytes), what kind of
 // file it is (its length in 1 byte, then the words) and that piece.
+//
+// A film is taken by its own pieces, each from one fresh picture to the next: size "about" says what it is,
+// "full" is piece number `piece`, and "small" that piece's first picture. An answer longer than FILM_PART comes
+// in parts, so that what else is on the line never waits long. A length of 0 means there is none, and the kind
+// of file then says why: gone, changed or broken. stamp is what "about" said, so that another film isn't mixed in.
+export const FILM_PART = 32 * 1024
+export type FilmSize = "about" | "full" | "small"
+export type FilmAsk = { size: FilmSize; part?: number; stamp?: string }
 export const FILE_PIECE = 128 * 1024 // small enough that what else is on the line waits little on a slow one
 const NONE = 0xffffffff // there is no such thing
 
 const text = new TextEncoder()
 
-export const askForFile = (id: number, get: string, piece: number) => text.encode(JSON.stringify({ id, get, piece }))
+export const askForFile = (id: number, get: string, piece: number, film?: FilmAsk) => text.encode(JSON.stringify({ id, get, piece, ...film }))
 
-export function readFileAsk(data: Uint8Array): { id: number; get: string; piece: number } | null {
+export function readFileAsk(data: Uint8Array): { id: number; get: string; piece: number; size?: FilmSize; part?: number; stamp?: string } | null {
   try {
-    const { id, get, piece = 0 } = Object(JSON.parse(new TextDecoder().decode(data))) as Record<string, unknown>
+    const { id, get, piece = 0, size, part = 0, stamp } = Object(JSON.parse(new TextDecoder().decode(data))) as Record<string, unknown>
     const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < NONE
-    return count(id) && typeof get === "string" && count(piece) ? { id, get, piece } : null
+    if (!count(id) || typeof get !== "string" || !count(piece)) return null
+    if (size === undefined) return { id, get, piece }
+    const known = size === "about" || size === "full" || size === "small"
+    return known && count(part) && (stamp === undefined || typeof stamp === "string") ? { id, get, piece, size, part, ...(stamp && { stamp }) } : null
   } catch {
     return null
   }

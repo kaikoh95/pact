@@ -1,0 +1,195 @@
+// The live picture of one window, from the hands to each browser that watches it. It starts over the meeting point,
+// moves to the direct line when that opens, and back when the direct line stops answering. Each browser has its own
+// count, pace and numbers. The hands make one stream, so all who watch share it: it goes at the slowest one's pace,
+// and whoever falls under 5 a second is left out until it is ready, then gets a picture that can be shown by itself.
+import type { Hands } from "./hands.ts"
+import { MOST, Pace, most } from "./pace.ts"
+import { privateNames } from "./private-fields.ts"
+
+export const HEAD = 13 // in front of each piece: u8 1 fresh, 2 last piece; u32 number; f64 ms
+const PIECE = 32_768 - HEAD // so that a piece is one packet on a sealed line
+const LONGEST = 1280
+const BEHIND = 200 // ms without room before the others stop waiting for it: under 5 a second
+const SILENT = 1500 // ms without an answer on the direct line before it is given up
+const DRY = 1000 // ms without a picture that was asked for, with nothing on its way, before it is asked for again
+
+export type Way = "meeting" | "direct"
+export type Live = {
+  arrived(n: number): void
+  direct(send: (piece: Uint8Array) => void): void
+  back(): void
+  fresh(): void // the browser can't show what comes next without a whole picture
+  drained(): void // the line that was behind has room again
+  to(window: number): void // the same watcher, another window: the numbers go on
+  stop(): void
+}
+export type Watch = {
+  hands: Hands; window: number
+  may(): boolean // asked right before anything is sent
+  meeting(piece: Uint8Array): void
+  behind?(): boolean // the meeting point's line can't take more now: pieces wait here, not in it
+  moved(way: Way): void
+  now?: () => number
+  every?: (ms: number, tick: () => void) => () => void
+}
+
+type Viewer = Watch & {
+  pace: Pace; n: number; way: Way; send(piece: Uint8Array): void; waits: Uint8Array[]
+  wants: boolean // nothing until a picture that can be shown by itself
+  full?: number; left?: boolean // since when it has had no room, and whether the others have stopped waiting
+  heard: number
+}
+type Camera = { add(o: Watch): Live }
+const cameras = new WeakMap<Hands, Camera>()
+
+function openCamera(hands: Hands, o: Watch): Camera {
+  const now = o.now ?? Date.now
+  const every = o.every ?? ((ms: number, tick: () => void) => { const timer = setInterval(tick, ms); return () => clearInterval(timer) })
+  const viewers: Viewer[] = [] // the last one in says which window it is
+  let window: number | null = null, asked = 0, got = 0, rate = 0, stop: (() => void) | undefined
+
+  const tellHands = <K extends "live" | "liveNext" | "liveChange">(what: K, details: Parameters<Hands["ask"]>[1]) => void hands.ask(what, details as never).catch(() => {})
+  const watching = () => viewers.filter(v => v.window === window)
+  const full = (v: Viewer) => v.waits.length > 0 || v.pace.waiting >= most(v.pace.rtt)
+
+  function point(to: number | null) {
+    window = to
+    asked = 0
+    got = now()
+    rate = watching().at(-1)?.pace.rate ?? rate
+    tellHands("live", { window, longest: LONGEST, rate, blank: privateNames })
+    for (const v of watching()) v.wants = true
+    ask()
+  }
+
+  function ask() {
+    const waited = watching().filter(v => !v.left)
+    while (waited.length && asked < MOST && waited.every(v => !v.waits.length && v.pace.waiting + asked < most(v.pace.rtt))) {
+      asked++
+      tellHands("liveNext", {})
+    }
+  }
+
+  function pace() {
+    const rates = watching().filter(v => !v.left).map(v => v.pace.rate)
+    const next = Math.min(...rates)
+    if (!rates.length || Math.abs(next - rate) <= rate * 0.1) return
+    rate = Math.round(next)
+    tellHands("liveChange", { rate })
+  }
+
+  function flush(v: Viewer) {
+    while (v.waits.length && !(v.way === "meeting" && v.behind?.())) {
+      if (!v.may()) { v.waits = []; v.wants = true; return }
+      v.send(v.waits.shift()!)
+    }
+  }
+
+  function picture(data: Buffer) {
+    if (data.length < 14 || window === null || data.readUInt32BE(2) !== window) return
+    const fresh = (data[0]! & 1) === 1, ms = data.readDoubleBE(6), h264 = data.subarray(14)
+    asked = Math.max(0, asked - 1)
+    got = now()
+    for (const v of watching()) {
+      if (v.left) continue
+      // One that still has pieces waiting misses this one, and so needs a whole picture next.
+      if (v.waits.length) { if (!v.wants) freshFor(v); continue }
+      if (v.wants && !fresh || !v.may()) continue
+      v.wants = false
+      const n = ++v.n
+      for (let at = 0; at < h264.length; at += PIECE) {
+        const part = h264.subarray(at, at + PIECE), piece = new Uint8Array(HEAD + part.length), head = new DataView(piece.buffer)
+        piece[0] = +fresh | (at + PIECE >= h264.length ? 2 : 0)
+        head.setUint32(1, n)
+        head.setFloat64(5, ms)
+        piece.set(part, HEAD)
+        v.waits.push(piece)
+      }
+      if (!v.pace.waiting) v.heard = now()
+      v.pace.sent(n, h264.length, now())
+      flush(v)
+    }
+    ask()
+  }
+
+  function freshFor(v: Viewer) {
+    v.wants = true
+    tellHands("liveChange", { fresh: true })
+  }
+
+  function move(v: Viewer, way: Way, send: (piece: Uint8Array) => void) {
+    v.way = way
+    v.send = send
+    v.waits = []
+    v.pace = new Pace({ start: v.pace.rate })
+    v.full = undefined
+    v.left = false
+    freshFor(v)
+    v.moved(way)
+    ask()
+  }
+
+  function tick() {
+    const here = watching()
+    for (const v of here) {
+      if (v.way === "direct" && v.pace.waiting && now() - v.heard > SILENT) move(v, "meeting", v.meeting)
+      if (!full(v)) {
+        v.full = undefined
+        if (v.left) { v.left = false; freshFor(v) }
+      } else {
+        v.full ??= now()
+        if (!v.left && now() - v.full > BEHIND && here.some(other => !other.left && !full(other))) v.left = true
+      }
+    }
+    // An encoder may leave a picture out, and then nothing answers what was asked for.
+    if (asked && now() - got > DRY && here.every(v => !v.pace.waiting)) { asked = 0; got = now() }
+    ask()
+  }
+
+  hands.onPicture(picture)
+  hands.onHere(here => { if (here && viewers.length) point(window) })
+
+  return {
+    add(watch) {
+      const v: Viewer = { ...watch, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now() }
+      viewers.push(v)
+      stop ??= every(50, tick)
+      if (v.window === window) { freshFor(v); ask() }
+      else point(v.window)
+      return {
+        arrived(n) {
+          v.heard = now()
+          v.pace.arrived(n, now())
+          pace()
+          ask()
+        },
+        direct: send => move(v, "direct", send),
+        back: () => { if (v.way === "direct") move(v, "meeting", v.meeting) },
+        fresh: () => { if (viewers.includes(v)) freshFor(v) },
+        drained: () => { flush(v); ask() },
+        to(window) {
+          if (!viewers.includes(v)) return
+          viewers.push(...viewers.splice(viewers.indexOf(v), 1)) // whoever looked last says which window it is
+          v.window = window
+          v.waits = []
+          v.wants = true
+          point(window)
+        },
+        stop() {
+          const at = viewers.indexOf(v)
+          if (at < 0) return
+          viewers.splice(at, 1)
+          if (!viewers.length) { stop?.(); stop = undefined }
+          if (!watching().length) point(viewers.at(-1)?.window ?? null)
+          else ask()
+        },
+      }
+    },
+  }
+}
+
+export function openLive(o: Watch): Live {
+  let camera = cameras.get(o.hands)
+  if (!camera) cameras.set(o.hands, camera = openCamera(o.hands, o))
+  return camera.add(o)
+}
