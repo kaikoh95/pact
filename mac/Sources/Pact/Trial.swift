@@ -29,7 +29,39 @@ import AppKit
   }
 
   private func heard(_ line: String, _ app: App) {
-    switch line {
+    // "word rest": what a picture or a measurement of the app needs, without anybody's hands on it.
+    let word = String(line.prefix { $0 != " " }), rest = String(line.dropFirst(word.count + 1))
+    let numbers = rest.split(separator: " ").compactMap { Double($0) }
+    let window = app.main.window
+    switch word {
+    case "size" where numbers.count == 2: window.setContentSize(NSSize(width: numbers[0], height: numbers[1]))
+    case "wide": if let screen = window.screen { window.setFrame(screen.visibleFrame, display: true) }
+    case "light", "dark": NSApp.appearance = NSAppearance(named: word == "dark" ? .darkAqua : .aqua)
+    case "go": app.main.go(rest)
+    case "snap": // the window's page as WebKit draws it, written to a file
+      app.main.page?.view.takeSnapshot(with: nil) { image, _ in
+        let png = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+          .flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+        say(["snapped": (try? png?.write(to: URL(fileURLWithPath: rest))) != nil])
+      }
+    case "listen": // say also what the pages tell the app from now on
+      for page in [app.main.page, app.stage?.page].compactMap({ $0 }) {
+        let heard = page.heard
+        page.heard = { say(["heard": "\($0)"]); heard($0) }
+      }
+    case "hit" where numbers.count == 2: // which view a press there would reach, x and y from the window's top left
+      guard let frame = window.contentView?.superview else { return }
+      let view = frame.hitTest(NSPoint(x: numbers[0], y: frame.bounds.height - numbers[1]))
+      say(["hit": view.map { "\(type(of: $0))" } ?? "nothing", "moves": view?.mouseDownCanMoveWindow ?? false])
+    case "js", "layerjs":
+      let view = word == "js" ? app.main.page?.view : app.stage?.page?.view
+      guard let view else { return say(["js": NSNull()]) }
+      view.callAsyncJavaScript(rest, arguments: [:], in: nil, in: .page) { result in
+        switch result {
+        case .success(let value): say(["js": value])
+        case .failure(let error): say(["js": NSNull(), "error": "\(error)"])
+        }
+      }
     case "stop": app.stopEverything()
     case "close": app.main.window.performClose(nil)
     case "open": app.openPact()
@@ -37,7 +69,8 @@ import AppKit
     case "quit": NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     case "report":
       say(["window": app.main.window.windowNumber, "visible": app.main.window.isVisible, "title": app.main.window.title,
-           "active": NSApp.isActive, "key": NSApp.keyWindow != nil])
+           "active": NSApp.isActive, "key": NSApp.keyWindow != nil, "seen": window.occlusionState.contains(.visible),
+           "size": [window.frame.width, window.frame.height]])
     default: break
     }
   }

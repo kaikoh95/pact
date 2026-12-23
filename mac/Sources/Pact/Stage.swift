@@ -15,6 +15,7 @@ import Hand
   private var unfollow: (() -> Void)?
   private var unlisten: (() -> Void)? // set only while the layer shows
   private var again: Task<Void, Never>?
+  private(set) var page: Page? // held for as long as the layer is
 
   init(panel: Panel, desk: Desk, quiet: Bool, say: @escaping (FromApp) -> Void) {
     (self.panel, self.desk, self.quiet, self.say) = (panel, desk, quiet, say)
@@ -138,6 +139,7 @@ extension Stage {
     page.view.autoresizingMask = [.width, .height]
     panel.contentView = page.view
     let stage = Stage(panel: panel, desk: desk, quiet: quiet) { page.say($0) }
+    stage.page = page
     page.heard = { [weak stage] message in
       switch message {
       case .areas(let frames): stage?.take(frames)

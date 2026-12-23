@@ -14,6 +14,7 @@ import Hand
   private var again: () -> Void = {}
   var cameForward: () -> Void = {}
   var showsChanged: (Bool) -> Void = { _ in }
+  var titleDoubleClicked: () -> Void = {}
 
   /// `quiet`: the app is being tried. The window opens behind everything and nothing is activated.
   init(quiet: Bool, mark: NSImage, again: @escaping () -> Void) {
@@ -32,6 +33,13 @@ import Hand
     self.again = again
     super.init()
     window.delegate = self
+    titleDoubleClicked = { [window] in
+      switch TitleBar(UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
+      case .zoom: window.performZoom(nil)
+      case .miniaturize: window.performMiniaturize(nil)
+      case .nothing: break
+      }
+    }
     cover = Cover(mark: mark) { [unowned self] in self.again() }
     cover.frame = container.bounds
     cover.autoresizingMask = [.width, .height]
@@ -99,7 +107,20 @@ import Hand
   }
 
   private func heard(_ message: ToApp) {
-    // Pressed on an empty part of its top edge, and still held.
-    if case .drag = message, NSEvent.pressedMouseButtons & 1 == 1, let press = page?.view.pressed { window.performDrag(with: press) }
+    if case .drag = message, let press = page?.view.pressed { topPressed(press, held: NSEvent.pressedMouseButtons & 1 == 1) }
+  }
+
+  /// An empty part of its top edge was pressed. The page lies under the title bar, so moving the window and the
+  /// double click are the app's to do.
+  func topPressed(_ press: NSEvent, held: Bool) {
+    if press.clickCount == 2 { titleDoubleClicked() } else if held { window.performDrag(with: press) }
+  }
+}
+
+/// What a double click on a title bar does, as System Settings has it.
+enum TitleBar {
+  case zoom, miniaturize, nothing
+  init(_ setting: String?) {
+    self = setting == "Minimize" ? .miniaturize : setting == "None" ? .nothing : .zoom
   }
 }
