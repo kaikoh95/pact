@@ -13,10 +13,10 @@ import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { WebSocket } from "ws"
 import { canon } from "../../engine/src/canon.ts"
 import { sign, signed } from "../../engine/src/crypto.ts"
-import type { Id, Kind } from "../../engine/src/types.ts"
+import type { Id, Kind, Seen } from "../../engine/src/types.ts"
 import { b64, passOf, printOf, readCode, say, seal, threeOf, unb64, type Code, type Sealed } from "../../sealed/src/seal.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Signed } from "./between.ts"
-import type { Circle, Joining } from "./contract.ts"
+import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { openMesh, type Mesh, type Peer } from "./mesh.ts"
@@ -126,13 +126,18 @@ export function openCircles(o: {
   let closed = false
 
   const changed = (id: Id) => { for (const listen of [...listeners]) listen(id) }
+  /** What the rooms add to a circle: how far each record is that both are named in, and the lines of the list. */
+  let rooms: { seen(circle: Id, member: Id): Record<Id, Seen>; lines(circle: Id): RoomLine[] } | undefined
   const save = (c: Live) => o.private.put("circle", c.kept.id, c.kept)
   const meOf = (c: Live) => c.keys.person.id
 
   // ---------- Who is reached ----------
 
-  const know = (c: Live): Between => ({
-    know: { list: listOf(c.kept).v, cards: Object.fromEntries(Object.keys(c.kept.cards).filter(m => inList(c.kept, m)).map(m => [m, cardOf(c.kept, m)!.v])), rooms: {} },
+  const know = (c: Live, to?: Id): Between => ({
+    know: {
+      list: listOf(c.kept).v, cards: Object.fromEntries(Object.keys(c.kept.cards).filter(m => inList(c.kept, m)).map(m => [m, cardOf(c.kept, m)!.v])),
+      rooms: to === undefined ? {} : rooms?.seen(c.kept.id, to) ?? {},
+    },
   })
 
   /** Tells the meeting point and the lines who is in it now. */
@@ -266,7 +271,7 @@ export function openCircles(o: {
 
   function reach(c: Live) {
     const portal = c.portal!
-    c.mesh = openMesh({ at: at!, me: portal.own().me, later, greet: () => know(c), heard: o.heard, changed: () => changed(c.kept.id) })
+    c.mesh = openMesh({ at: at!, me: portal.own().me, later, greet: to => know(c, to.member), heard: o.heard, changed: () => changed(c.kept.id) })
     c.mesh.on((from, m) => heard(c, from, m))
     portal.onMember((mac, line) => c.mesh?.came(mac, line))
     portal.onChange(() => changed(c.kept.id))
@@ -612,7 +617,7 @@ export function openCircles(o: {
     })
     const asks = c.portal?.asks() ?? []
     return {
-      id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites: c.portal?.codes() ?? [], rooms: [],
+      id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites: c.portal?.codes() ?? [], rooms: rooms?.lines(c.kept.id) ?? [],
       ...c.kept.note !== undefined && { note: c.kept.note }, ...c.kept.brought && { brought: c.kept.brought }, shows: c.kept.shows,
     }
   }
@@ -629,10 +634,22 @@ export function openCircles(o: {
       return {
         me: meOf(c), keys: c.keys, list: listOf(c.kept), mesh: c.mesh! as Mesh,
         cards: Object.fromEntries(Object.keys(c.kept.cards).filter(m => inList(c.kept, m)).map(m => [m, cardOf(c.kept, m)!])) as Record<Id, Card>,
+        /** Every card of theirs that this Mac has, the oldest first. */
+        history: (member: Id): Card[] => (c.kept.cards[member] ?? []).map(s => s.what),
+        /** The next card of this Mac's person, with other devices on it. */
+        recard(change: Partial<Pick<Card, "macs" | "phones">>): void {
+          const now = cardOf(c.kept, meOf(c))!
+          takeCard(c.kept, signedBy("card", { ...now, ...change, v: now.v + 1 }, c.keys))
+          settle(c)
+          announce(c)
+        },
         /** A card of that number, also of someone who is out. */
         card: (member: Id, v: number): Card | undefined => c.kept.cards[member]?.find(s => s.what.v === v)?.what,
       }
     },
+    attach(hooks: NonNullable<typeof rooms>): void { rooms = hooks },
+    /** A room's line changed, so the circle's view did. */
+    touched: changed,
     onChange(listen: (circle: Id) => void): () => void {
       listeners.add(listen)
       return () => { listeners.delete(listen) }

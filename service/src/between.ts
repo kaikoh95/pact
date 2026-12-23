@@ -1,7 +1,7 @@
 // What two Macs say on a sealed line, and the check of it. A message that isn't exactly one of these ends the line.
 // The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
 import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
-import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, Seen } from "../../engine/src/types.ts"
+import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Seen } from "../../engine/src/types.ts"
 
 export type Mac = { id: Id; key: Hex; line: string; meet: string } // id and key: the device's. line: the key of its sealed lines. meet: its meeting point
 export type Card = { circle: Id; member: Id; v: number; name: string; avatar: Kind; pact: { id: Id; key: Hex; name: string; ai: string }; macs: Mac[]; phones: { id: Id; key: Hex }[]; practice?: true }
@@ -13,7 +13,7 @@ export type Between =
   | { know: { list: number; cards: Record<Id, number>; rooms: Record<Id, Seen> } }
   | { want: { list?: true; cards?: Id[]; room?: [log: Id, from: number] } }
   | { lists: Signed<List>[] } | { cards: Signed<Card>[] } | { left: Signed<Left> }
-  | { event: Event } | { entry: Entry } | { refused: Id; why: string }
+  | { event: Event<RoomBody> } | { entry: Entry<RoomBody> } | { refused: Id; why: string }
   | { contents: { print: Print; salt: string; text: string } }
   | { now: { room: Id; line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean } }
   | { said: { room: Id; id: Id; words: string; at: number } }

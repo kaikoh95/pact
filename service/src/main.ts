@@ -13,6 +13,7 @@ import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
+import { openRooms } from "./rooms.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -180,6 +181,10 @@ export async function start(o: {
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
+    const rooms = openRooms({ circles, private: store, now })
+    closing.push(() => rooms.close())
+    views.provide("room/", name => rooms.list().find(room => `room/${room.id}` === name) ?? null)
+    rooms.onChange(id => views.changed(`room/${id}`))
     views.provide("circles", () => circles.list())
     views.provide("joining", () => circles.joining())
     views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)
@@ -191,6 +196,7 @@ export async function start(o: {
       commands: {
         ...browsers.handlers,
         ...circles.handlers,
+        ...rooms.handlers,
         ...settings.handlers,
         ...jobs.handlers,
         ...ais.handlers,
@@ -225,6 +231,7 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         browsers.close()
+        rooms.close()
         circles.close()
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked

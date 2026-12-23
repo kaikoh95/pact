@@ -6,7 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Blank, Kind, Limits, Private, Recipe, RecipeStep, Result, Why } from "../../engine/src/types.ts"
+import type { Blank, Kind, Limits, Private, Recipe, RecipeStep, Result, Rule, Why } from "../../engine/src/types.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -179,6 +179,20 @@ export type Circle = {
  *  waiting: what to say until then. note: why it came to nothing. */
 export type Joining = { id: string; words?: string[]; waiting?: string; note?: string }
 
+export type Trouble = { words: string; goOn?: true }
+export type GroupQuestion = {
+  step: string; by: string; title: string; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
+  sign: { log: string; asked: string; circle: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
+  checked: Record<string, "right" | "wrong">
+  gone?: string[] // whose lost device isn't counted
+  early?: true // asked before everyone had time to join
+  late?: number // by how long the beginning came after the time it gives
+}
+export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a room names them
+  rule: Rule; opener: string; until: number; people: (Person & { state: "asked" | "in" | "left" })[]
+  steps: GroupQuestion[]; chat: { id: string; who: string; words: string; at: number }[]; trouble?: Trouble
+}
+
 export type Views = {
   joining: Joining[]
   me: Me
@@ -193,7 +207,7 @@ export type Views = {
   stage: Stage
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   circles: Circle[]
-} & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
+} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
@@ -227,6 +241,8 @@ export type Commands = {
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
+  openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string }, { room: string }]
+  room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
 }

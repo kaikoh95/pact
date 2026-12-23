@@ -7,6 +7,7 @@ import { print, toHex } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Limits, Print, Recipe } from "../../engine/src/types.ts"
 import type { Briefing } from "./brief.ts"
 import type { CircleKept } from "./circles.ts"
+import type { EntryKept, RoomKept } from "./rooms.ts"
 import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } from "./contract.ts"
 
 // Interfaces, so that running jobs and recipes can add their fields.
@@ -53,6 +54,8 @@ export interface Kinds {
   recipe: RecipeKept
   print: PrintKept
   circle: CircleKept
+  room: RoomKept
+  entry: EntryKept
 }
 
 export type Private = {

@@ -25,7 +25,7 @@ const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone",
 test("your own browser may see everything, and do all but what only the Mac may", () => {
   const mine = reachOf("mine")
   for (const name of ["me", "now", "history", "recipes", "limits", "machine", "ais", "likes", "settings", "stage", "browsers", "job/abc", "recipe/abc", "draft/abc/steps"]) assert.ok(mine.view(name), name)
-  const no = ["switch", "show", "door", "code", "pair", "newCircle", "invite", "joinCircle", "stopJoining", "letIn", "circle"]
+  const no = ["switch", "show", "door", "code", "pair", "newCircle", "invite", "joinCircle", "stopJoining", "letIn", "circle", "openRoom", "room"]
   for (const command of namesIn("Commands") as (keyof Commands)[]) {
     const details = command === "code" ? { what: "mine" } : {}
     assert.equal(mine.may(command, details), !no.includes(command), command)
