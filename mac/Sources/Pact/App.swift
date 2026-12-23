@@ -131,10 +131,10 @@ import Hand
 
   private func layer(_ page: Page) {
     let panel = Panel.make()
-    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet) { [weak self] address in
+    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet, go: { [weak self] address in
       self?.main.bringForward()
       self?.main.go(address)
-    }
+    }, trouble: { [weak self] words, again in self?.main.trouble(words, again: again) })
     (self.stage, self.panel) = (stage, panel)
   }
 

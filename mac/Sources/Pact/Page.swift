@@ -9,6 +9,9 @@ import WebKit
   var heard: (ToApp) -> Void = { _ in }
   var loaded: () -> Void = {}
   var failed: () -> Void = {}
+  var lost: () -> Void = {} // whatever it had told no longer holds
+  var gaveUp: () -> Void = {} // it keeps crashing, and isn't loaded again by itself
+  private var crashes: [ContinuousClock.Instant] = []
 
   private let kind: PageKind
   private let address: URL
@@ -78,7 +81,14 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
     if (error as NSError).code != NSURLErrorCancelled { failed() }
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { crashed() }
+
+  /// Loaded again, at most three times in a minute.
+  func crashed(at now: ContinuousClock.Instant = .now) {
+    crashes = crashes.filter { now - $0 < .seconds(60) } + [now]
+    lost()
+    if crashes.count > 3 { gaveUp() } else { load() }
+  }
 }
 
 /// A web view that takes the first click in a window that isn't active, and remembers where the last one began.
