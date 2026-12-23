@@ -1,6 +1,7 @@
 // What a yes or a no covers, and what is shown when it is asked.
 import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
+import { meaningOf } from "../../engine/src/meaning.ts"
 import type { Got } from "../src/brains/brain.ts"
 import { refused } from "../src/brief.ts"
 import { control, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
@@ -196,4 +197,15 @@ test("signs that turn text round or can't be seen are taken out of what is shown
   assert.doesNotMatch(JSON.stringify([q.title, q.lines]), /[\u200b\u202a-\u202e\u2066-\u2069]/)
   const view = await s.window.view(`job/${s.job}`)
   assert.doesNotMatch(JSON.stringify(view), /[\u200b\u202a-\u202e\u2066-\u2069]/)
+})
+
+// until the engine that reads Return this way is merged in (review line A2)
+const older = meaningOf({ act: "keys", keys: "Return", app: "com.apple.Safari", page: ["Order total", "$5.00"] }).meaning !== "pay"
+
+test("Return in a field on a page that asks for money says that it can pay", { todo: older }, async t => {
+  const page = (): Page => ({ title: "Checkout", url: SITE, words: ["Order total", "$5.00"], controls: [control("field", "Gift note", { value: "For Sam", focused: true, at: [10, 10, 200, 30] })] })
+  const s = await job(t, { [SITE]: page })
+  const q = (await s.asks(s.ai.call("keys", { keys: "Return", say: "Sending it off" })))!
+  assert.equal(q.title, "Pay $5.00?")
+  assert.ok(q.lines.includes("Pressing Return can pay here."), q.lines.join(" | "))
 })
