@@ -232,7 +232,7 @@ export function openTools(floor: Floor, actor: Actor) {
       case "ask": return question(job, d, signal)
       case "hand_over": return answer(job, await actor.handOver(job, d.what as Private | "other", hideText(d.say).trim().slice(0, 200), signal))
       case "remember": {
-        const words = ownWords(hideText(d.words).slice(0, 500), job.heard)?.slice(0, 500)
+        const words = ownWords(hideText(d.words).slice(0, 500), [...job.filled, ...job.heard])?.slice(0, 500)
         if (!words) return { words: answers.notTheirs }
         const id = newId()
         floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title })

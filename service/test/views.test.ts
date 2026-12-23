@@ -253,7 +253,7 @@ test("now has what is going and what needs the person, history what has ended, n
 test("one job: its steps, chat, questions, recording, why and proof", async t => {
   const { keys, record, store, job, look, views, home } = kept(t)
   assert.equal(look("job/none"), null)
-  job("a", { recording: { file: join(home, "a.mp4"), seconds: 3, bytes: 10 } })
+  job("a", { recordings: [{ file: join(home, "a.mp4"), started: 1, from: 0, seconds: 3, bytes: 10 }, { file: join(home, "b.mp4"), started: 2, from: 3 }] })
   record.write("a", "person", {
     kind: "pact.opened", terms: { goal: "p", members: [keys.person.id], opened: 1, until: 9999 },
     devices: [{ id: keys.person.device, name: "A Mac", key: keys.person.key }], gate: keys.gate.key,
@@ -265,8 +265,9 @@ test("one job: its steps, chat, questions, recording, why and proof", async t =>
   const view = window.view as any
   assert.deepEqual([view.title, view.wish, view.control, view.steps.length, view.chat.length], ["Lamp a", "a lamp", "pact", 1, 1])
   assert.deepEqual(view.questions, [])
-  assert.match(view.recording.url, /^\/file\//)
-  assert.equal(view.recording.seconds, 3)
+  assert.equal(view.recordings.length, 1, "only those that have ended")
+  assert.match(view.recordings[0].url, /^\/file\//)
+  assert.deepEqual([view.recordings[0].from, view.recordings[0].seconds, view.recordings[0].file], [0, 3, join(home, "a.mp4")])
   assert.ok(view.why.some((line: any) => line.words.includes("a lamp")))
   assert.deepEqual(view.proof, { entries: 1, ok: true })
   assert.deepEqual(view.labels, { allowed: "enforced", happened: "claimed" })

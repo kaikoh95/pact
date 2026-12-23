@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto"
 import { why } from "../../engine/src/why.ts"
 import type { Job, JobLine, Patch, RecipeLine, Tell } from "./contract.ts"
 import type { openFiles } from "./files.ts"
+import { asRead } from "./recordings.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -167,7 +168,10 @@ const over = (job: JobKept) => job.state === "done" || job.state === "stopped" |
 const newest = (a: JobKept, b: JobKept) => b.started - a.started
 
 /** now, history, job/, recipes, recipe/, ais and stage. Running jobs provides its own stage in place of this one. */
-export function storeViews(views: Views, o: { record: Ledger; private: Private; files: ReturnType<typeof openFiles> }): void {
+export function storeViews(views: Views, o: {
+  record: Ledger; private: Private; files: ReturnType<typeof openFiles>
+  device?: (id: string) => string | undefined // what a device is really called, which a job's record doesn't say
+}): void {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
@@ -186,15 +190,18 @@ export function storeViews(views: Views, o: { record: Ledger; private: Private; 
     const entries = record.entries(id)
     const steps = store.list("step", id)
     const deeds = new Map(steps.map(step => [step.id, step]))
-    const recording = job.recording && { ...job.recording, url: files.address(job.recording.file) }
+    // only those that have ended
+    const recordings = (job.recordings ?? []).flatMap(({ file, from, seconds, bytes, ended }) =>
+      seconds === undefined ? [] : [{ url: files.address(file), from, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recording, recipe: job.recipe, offer: job.offer,
+      result: job.result, recordings, recipe: job.recipe, offer: job.offer,
       why: why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
         said: print => store.get("print", print)?.text,
+        ...(o.device && { device: o.device }),
       }),
       labels: job.labels ?? { allowed: "enforced", happened: "claimed" },
       proof: record.checked(id),

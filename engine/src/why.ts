@@ -7,6 +7,7 @@ type Words = {
   deed(id: string): { does: string; because?: string } | undefined
   said(print: string): string | undefined
   guest?(id: string): string | undefined // what the owner calls them
+  device?(id: string): string | undefined // the owner's name for it. A job's record only says what kind it is
 }
 
 const kinds: Record<Meaning, string> = {
@@ -92,7 +93,7 @@ export function why(entries: Entry[], words: Words): Why[] {
       }
       case "action.answered": {
         answered.set(body.action, body.yes)
-        const device = by.as === "person" ? devices.get(by.device) : undefined
+        const device = by.as === "person" ? words.device?.(by.device) ?? devices.get(by.device) : undefined
         line("you", body.yes ? "You said yes" : "You said no", device && `On ${device}`)
         break
       }

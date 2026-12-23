@@ -17,6 +17,9 @@ const own: Record<Private, string> = {
   password: "You type your password", card: "You type your card details", code: "You type the code", check: "You show that you are a person",
 }
 
+/** Words as a recipe keeps them: NFKC, one space, and braces of the page's own as brackets, or they would look like blanks. */
+export const kept = (text: string) => text.normalize("NFKC").replaceAll("{", "(").replaceAll("}", ")").replace(/\s+/g, " ").trim()
+
 // ---------- Taking things out of words ----------
 
 /** Something that must not be kept, how to find it and what to put there. */

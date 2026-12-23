@@ -7,7 +7,7 @@ import type { Id, Limits, Money, Private as Theirs, Result } from "../../engine/
 import { openAct, type Wanted } from "./act.ts"
 import type { Ais } from "./ais.ts"
 import type { Brain, News, Run, Use } from "./brains/brain.ts"
-import { answers, brief } from "./brief.ts"
+import { answers, brief, type Stuck } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
@@ -16,6 +16,7 @@ import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Private } from "./private.ts"
 import { hideText } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
+import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
 import { openStage, type OnStage } from "./stage.ts"
 import { openTools } from "./tools.ts"
@@ -38,12 +39,14 @@ export type Going = {
   seenTaken: number // that count when the AI was last given a window
   said: string[] // steering the AI hasn't had yet
   heard: string[] // everything the person said in this job, to hold `remember` against
+  filled: string[] // and what they filled into a recipe's blanks
   notices: string[] // Pact's own words for the next answer
   declined: Set<string>
   did: Map<string, { at: number; result: Result }>
   handing?: Theirs | "other" // the step the person is asked to do
   typed?: string // the mark of the field typed into last
   windows: number[] // the ones it uses, the current one last
+  shownWindow?: number // the current one that was last told of
   bundles: Map<number, string>
   browser?: number
   sight?: Sight // as the AI was last given it
@@ -77,9 +80,11 @@ type Deps = {
   home: string; record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   later: (ms: number, done: () => void) => () => void
   ais: Ais
+  recipes?: Pick<Recipes, "ready">
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
   onPause(listen: (on: boolean) => void): () => void
+  recording?: (job: Id) => boolean // whether a film of it is running
 }
 
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
@@ -89,7 +94,7 @@ function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
   const owners = new Map<number, Id>() // a window belongs to one job at a time
-  const finishing = new Set<Promise<unknown>>() // what ended jobs still have under way
+  const finishing = new Map<Id, Promise<unknown>>() // what ended jobs still have under way
   const world: World = { awake: true, locked: false, see: true, click: true }
   const windowed = new Set<(job: Id, window: number) => void>()
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
@@ -155,7 +160,7 @@ function openFloor(o: Deps) {
     const out = job.spot && !job.you
     const question = questions.of(job.id)
     return [{
-      job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: false, ...(question && { question }),
+      job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
       avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
       bar: job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
     }]
@@ -209,7 +214,6 @@ function openFloor(o: Deps) {
   function claim(job: Going, window: Window): boolean {
     const has = owners.get(window.id)
     if ((has !== undefined && has !== job.id) || job.end) return false
-    const first = !job.bundles.size
     owners.set(window.id, job.id)
     job.bundles.set(window.id, window.bundle)
     job.windows = [...job.windows.filter(id => id !== window.id), window.id]
@@ -217,8 +221,15 @@ function openFloor(o: Deps) {
     giveIcon(job, window.bundle)
     windows()
     save(job)
-    if (first) for (const listen of windowed) listen(job.id, window.id)
+    movedOn(job)
     return true
+  }
+
+  function movedOn(job: Going) {
+    const window = job.windows.at(-1)
+    if (window === undefined || window === job.shownWindow) return
+    job.shownWindow = window
+    for (const listen of windowed) listen(job.id, window)
   }
 
   function gone(window: number) {
@@ -231,6 +242,7 @@ function openFloor(o: Deps) {
     if (current && job.windows.length) job.notices.push(answers.windowClosed)
     windows()
     save(job)
+    movedOn(job)
   }
 
   /** The app being used opened another window, such as a sign-in: the job goes on there. */
@@ -279,8 +291,8 @@ function openFloor(o: Deps) {
     job.cut.abort()
     stopRun(job)
     const rest = job.queue
-    finishing.add(rest)
-    void rest.finally(() => finishing.delete(rest))
+    finishing.set(job.id, rest)
+    void rest.finally(() => finishing.delete(job.id))
     const words = hideText(result.trim()).slice(0, 20_000)
     try {
       record.write(job.id, by, { kind: "pact.closed", outcome, result: store.keep(words, job.id) })
@@ -367,8 +379,57 @@ function openFloor(o: Deps) {
       ...(job.most && { most: new Intl.NumberFormat("en-US", { style: "currency", currency: job.most.currency, currencyDisplay: "narrowSymbol" }).format(job.most.cents / 100) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
+      ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }) } }),
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
     }
+  }
+
+  // ---------- A recipe without an AI ----------
+
+  /** Where an exact recipe can't go on, an AI takes over, with what was done and where and why Pact stopped. */
+  function giveOver(job: Going, at: number, why: Stuck) {
+    const follows = job.kept.follows!
+    follows.alone = false
+    follows.stuck = { step: follows.steps[at]!, why }
+    save(job)
+    void start(job)
+  }
+
+  const inQuotes = (words: string) => `“${words.replace(/\s+/g, " ").replace(/[“”„‟«»"]/g, "'").slice(0, 200)}”`
+
+  async function replay(job: Going, following: Following) {
+    const signal = job.cut.signal
+    let seen = job.changed
+    const from = () => { seen = job.changed }
+    const result = await follow({
+      steps: following.steps, signal,
+      act: wanted => { from(); return actor.act(job.id, wanted, signal) },
+      hand: async (what, words) => await actor.ready(job, signal) ?? actor.handOver(job, what, words, signal),
+      look: () => { from(); return actor.look(job, signal) },
+      async changed(ms) {
+        let late = false
+        const taken = job.taken.n
+        const cancel = o.later(ms, () => { late = true; wake(job) })
+        await until(job, () => late || !!job.end || job.changed !== seen || job.said.length > 0 || job.taken.n !== taken, signal)
+        cancel()
+        return !late
+      },
+    })
+    if (job.end || closing || result.is === "ended") return
+    if (result.is === "stuck") return giveOver(job, result.at, result.why)
+    if (result.is === "stopped") {
+      const question = store.list("question", job.id).at(-1)?.title.replace(/\?$/, "") ?? following.steps[result.at]!.words
+      return end(job, "stopped", "gate", `You said no to ${inQuotes(question)}, so Pact stopped there.`)
+    }
+    if (job.said.length) return giveOver(job, following.steps.length - 1, "said")
+    const { cents, currency } = job.kept
+    // what a window says stays in quotation marks, so that no AI takes it for Pact's own words
+    const quoted = result.shows.map(inQuotes)
+    end(job, "done", "gate", [
+      `Done, as “${following.name}” says.`,
+      cents !== undefined && `Paid ${new Intl.NumberFormat("en-US", { style: "currency", currency: currency!, currencyDisplay: "narrowSymbol" }).format(cents / 100)}.`,
+      quoted.length > 0 && `The window now shows: ${quoted.join(", ")}.`,
+    ].filter(Boolean).join("\n\n"))
   }
 
   function heard(job: Going, brain: Brain, news: News) {
@@ -469,7 +530,7 @@ function openFloor(o: Deps) {
 
   function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
     const job: Going = {
-      id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], notices: [],
+      id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
       declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
@@ -477,30 +538,46 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0]): Id {
-    const wish = hideText(words.trim())
+  function create({ words, mostCents, after, record: recorded, blanks }: Commands["ask"][0], following?: Following): Id {
+    const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
     const me = store.get("me", "me")!
     const limits = store.get("limits", "limits")!
-    const ai = o.ais.pick()?.brain.name ?? ""
+    const ai = following?.exact ? "the recipe" : o.ais.pick()?.brain.name ?? ""
     const most = mostCents === undefined ? undefined : { cents: mostCents, currency: limits.currency }
     const opened = now(), lasts = opened + LASTS
     record.write(id, "person", {
       kind: "pact.opened", terms: { goal: store.keep(wish, id), members: [keys.person.id], opened, until: lasts },
-      devices: [{ id: keys.person.device, name: keys.person.name, key: keys.person.key }], gate: keys.gate.key,
+      // a proof says nothing of whose Mac it was
+      devices: [{ id: keys.person.device, name: "Mac", key: keys.person.key }], gate: keys.gate.key,
     })
     record.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: me.avatar, ai } })
     record.write(id, "person", { kind: "grant.given", grant: { id: grant, from: keys.person.id, to: keys.pact.id, ...(most && { most }), limits: store.keep(JSON.stringify(limits), id), until: lasts } })
     if (paused) record.write(id, "person", { kind: "passport.paused" })
-    const title = wish.replace(/\s+/g, " ").slice(0, 40)
+    const title = following?.name ?? wish.replace(/\s+/g, " ").slice(0, 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
       ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }),
     }
+    if (following) {
+      const steps = following.steps.map(step => step.words)
+      kept.recipe = following.recipe
+      kept.follows = { recipe: following.recipe, name: following.name, exact: following.exact, alone: following.exact, steps }
+      kept.plan = following.steps.map((step, i) => ({ words: step.words, state: i ? "next" : "doing", who: step.yours ? "you" : "pact" }))
+    }
     const job = going(id, kept, grant, most)
+    if (following) job.filled = Object.values(blanks ?? {}).filter(value => typeof value === "string")
     say(job, wish, "you")
     save(job)
-    void start(job)
+    if (following?.exact) {
+      job.queue = replay(job, following).catch((error: unknown) => {
+        if (job.end || closing) return
+        console.error(`Pact couldn't follow a recipe: ${error instanceof Error ? error.name : "unknown"}`)
+        job.kept.follows!.alone = false
+        job.ai = { line: "Pact couldn't go on with the recipe. Carry on to let an AI try", carry: true }
+        save(job)
+      })
+    } else void start(job)
     return id
   }
 
@@ -519,6 +596,7 @@ function openFloor(o: Deps) {
     job.you = state.control === "person"
     job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
     job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
+    if (job.kept.follows) job.kept.follows.alone = false // from here on it is an AI's
     for (const step of store.list("step", job.id)) {
       const deed = state.deeds[step.id]
       let next = step.state
@@ -554,6 +632,7 @@ function openFloor(o: Deps) {
   function steer(job: Going, words: string) {
     job.said.push(words)
     job.heard.push(words)
+    if (job.kept.follows) job.kept.follows.blameless = true
     job.declined.clear() // they brought it up
     say(job, words, "you", "steer")
     try {
@@ -582,14 +661,16 @@ function openFloor(o: Deps) {
 
   const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show"> = {
     async ask(details) {
-      const { words, mostCents, after, recipe, record: recorded } = details
-      if (typeof words !== "string" || !words.trim()) throw new Sorry("Tell Pact what you want.")
-      text(words)
+      const { words, mostCents, after, recipe, blanks, record: recorded } = details
+      if (recipe === undefined) {
+        if (typeof words !== "string" || !words.trim()) throw new Sorry("Tell Pact what you want.")
+        text(words)
+      }
       if (mostCents !== undefined && !(Number.isSafeInteger(mostCents) && mostCents >= 0)) throw sorry()
       if (recorded !== undefined && typeof recorded !== "boolean") throw sorry()
       if (after !== undefined && !over(store.get("job", text(after, 100))?.state ?? "")) throw sorry()
-      if (recipe !== undefined) throw new Sorry("Not in this version yet")
-      return { job: create(details) }
+      if (recipe !== undefined && !o.recipes) throw new Sorry("Not in this version yet")
+      return { job: create(details, recipe === undefined ? undefined : o.recipes!.ready(text(recipe, 100), blanks)) }
     },
     async say({ job: id, words }) {
       const said = hideText(text(words).trim())
@@ -629,7 +710,12 @@ function openFloor(o: Deps) {
       void start(job)
     },
     async show({ job: id, what }) {
-      if (what !== "window") throw new Sorry("Not in this version yet")
+      if (what === "recording") {
+        const film = store.get("job", text(id, 100))?.recordings?.findLast(one => existsSync(one.file))
+        if (!film) throw new Sorry("This job has no recording.")
+        return void await hands.ask("reveal", { file: film.file })
+      }
+      if (what !== "window") throw sorry()
       const window = live(id).windows.at(-1)
       if (window === undefined) throw new Sorry("This job has no window open.")
       await hands.ask("front", { window })
@@ -699,7 +785,20 @@ function openFloor(o: Deps) {
     handlers,
     act: actor.act,
     use: (job: Id): Use => use(job),
-    /** A job got its first window. */
+    /** The window a job that hasn't ended is working in. */
+    window: (job: Id) => jobs.get(job)?.windows.at(-1),
+    /** Changes what is kept of a job, also while it is going, and shows it. */
+    keep(id: Id, change: (kept: JobKept) => void) {
+      const job = jobs.get(id)
+      const kept = job?.kept ?? store.get("job", id)
+      if (!kept) return
+      change(kept)
+      if (job && !closing) save(job)
+      else store.put("job", id, kept, id)
+    },
+    /** What an ended job still had under way has finished. */
+    async settled(job: Id) { await finishing.get(job)?.catch(() => {}) },
+    /** Another window is now the one a job works in. */
     onWindow(listen: (job: Id, window: number) => void) { windowed.add(listen); return () => { windowed.delete(listen) } },
     onEnded(listen: (job: Id, outcome: Outcome) => void) { ended.add(listen); return () => { ended.delete(listen) } },
     /** The service is stopping: nothing ends, everything under way is let go. */
@@ -715,7 +814,7 @@ function openFloor(o: Deps) {
         wake(job)
       }
     },
-    async idle() { await Promise.allSettled([...finishing, ...[...jobs.values()].map(job => job.queue)]) },
+    async idle() { await Promise.allSettled([...finishing.values(), ...[...jobs.values()].map(job => job.queue)]) },
   }
 }
 

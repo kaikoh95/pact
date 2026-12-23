@@ -3,6 +3,7 @@
 import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
+import { kept } from "../../engine/src/recipe.ts"
 import { amounts, showsTotal, toPay } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
@@ -28,9 +29,40 @@ export type Wanted = { say?: string; why?: string; step?: number; seen?: number 
   | { act: "scroll"; to: "down" | "up" | "left" | "right"; much?: number; on?: On })
 
 /** listed: the mark of a list whose every option the window that goes back should show. */
-export type Acted = { how: "done" | "unknown" | "not done"; words?: string; sight?: Sight; listed?: string }
+export type Acted = { how: "done" | "unknown" | "not done"; words?: string; why?: Why; sight?: Sight; listed?: string }
+/** Why it wasn't done: it isn't there, they said no, they took over or paused, they said something, the job ended, or it isn't allowed. */
+export type Why = "gone" | "no" | "taken" | "said" | "ended" | "refused"
 
-const notDone = (words: string, sight?: Sight): Acted => ({ how: "not done", words, ...(sight && { sight }) })
+const notDone = (why: Why, words: string, sight?: Sight): Acted => ({ how: "not done", why, words, ...(sight && { sight }) })
+
+/** What the gate refuses because of the person's own hands, not because of a rule. */
+const whyNot = (reason: Reason): Why => reason === "declined" ? "no" : reason === "person_in_control" || reason === "paused" ? "taken" : reason === "closed" ? "ended" : "refused"
+
+// ---------- What is kept about a thing ----------
+
+/** Where each part stands in the kept text of an action's `what`. nth: which one, only where several read the same. */
+const PARTS = ["act", "app", "site", "role", "name", "near", "drawn", "option", "words", "key", "cents", "currency", "to", "message", "address", "nth"] as const
+export type What = Partial<Record<(typeof PARTS)[number], string | number>>
+
+const identify = (what: What) => JSON.stringify(PARTS.map(part => what[part] ?? ""))
+
+export function readWhat(text: string): What {
+  const list = JSON.parse(text) as (string | number)[]
+  return Object.fromEntries(PARTS.flatMap((part, i) => list[i] === "" || list[i] === undefined ? [] : [[part, list[i]]]))
+}
+
+/** The controls a recipe means by this, in reading order: nth counts among those that read the same, near and all.
+ *  If none does, capital letters may differ, as long as that leaves only one. */
+export function matching(controls: Control[], find: Find): Control[] {
+  const among = (read: (text: string) => string) => {
+    const same = (a = "", b = "") => read(kept(a)) === read(kept(b))
+    return controls.filter(one => one.role === find.role && same(one.name, find.name) && (find.near === undefined && find.nth === undefined || same(one.near, find.near)))
+  }
+  const exactly = among(text => text)
+  if (exactly.length) return exactly
+  const nearly = among(text => text.toLowerCase())
+  return nearly.length === 1 ? nearly : []
+}
 
 /** What Pact read about the thing for itself, right now. identity: the same for the same thing, and for nothing else. */
 type Reading = {
@@ -90,6 +122,11 @@ export function box(sight: Sight, frame: Frame): Box {
   return [frame[0] / width, frame[1] / height, frame[2] / width, frame[3] / height]
 }
 
+/** What the person is asked to do when a step is only theirs. */
+export const handWords: Record<Theirs, string> = {
+  password: "Type your password", card: "Enter your card details", code: "Enter the code", check: "Show that you are a person",
+}
+
 export function openAct(floor: Floor) {
   /** Whether it has ended, is theirs or is paused: what a call waits out before it does anything. */
   const theirs = (job: Going) => job.you || floor.paused()
@@ -97,13 +134,13 @@ export function openAct(floor: Floor) {
   /** Steps 1 and 2: what ends a call before it starts, if anything does. */
   async function ready(job: Going, signal: AbortSignal): Promise<Acted | undefined> {
     if (theirs(job) && !job.end) await floor.until(job, () => !!job.end || !theirs(job), signal)
-    if (job.end || signal.aborted) return notDone(answers.ended)
+    if (job.end || signal.aborted) return notDone("ended", answers.ended)
     // they took over or paused since it last saw the window: it starts from a fresh look
     if (job.taken.n !== job.seenTaken) {
       job.seenTaken = job.taken.n
-      return job.taken.why === "paused" ? notDone(refused.paused) : notDone(answers.tookOver, await look(job, signal))
+      return job.taken.why === "paused" ? notDone("taken", refused.paused) : notDone("taken", answers.tookOver, await look(job, signal))
     }
-    if (job.said.length) return notDone(answers.steered(job.said.splice(0).join("\n")))
+    if (job.said.length) return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
   // ---------- Looking ----------
@@ -187,11 +224,11 @@ export function openAct(floor: Floor) {
       job.handing = undefined
       forget()
       floor.save(job)
-      return notDone(answers.notNow)
+      return notDone("no", answers.notNow)
     }
     await floor.until(job, () => !!job.end || !theirs(job), signal)
     job.handing = undefined
-    if (job.end || signal.aborted) return notDone(answers.ended)
+    if (job.end || signal.aborted) return notDone("ended", answers.ended)
     if (job.taken.n !== taken) record("done")
     else forget()
     floor.save(job)
@@ -210,11 +247,11 @@ export function openAct(floor: Floor) {
   /** What to answer when it is blocked, once whatever blocks it is over. */
   async function interrupted(job: Going, taken: number, signal: AbortSignal): Promise<Acted> {
     await floor.until(job, () => !!job.end || !theirs(job), signal)
-    if (job.end || signal.aborted) return notDone(answers.ended)
+    if (job.end || signal.aborted) return notDone("ended", answers.ended)
     job.seenTaken = job.taken.n
-    if (job.taken.n !== taken && job.taken.why === "paused") return notDone(refused.paused)
-    if (job.taken.n !== taken) return notDone(answers.tookOver, await look(job, signal))
-    return notDone(answers.steered(job.said.splice(0).join("\n")))
+    if (job.taken.n !== taken && job.taken.why === "paused") return notDone("taken", refused.paused)
+    if (job.taken.n !== taken) return notDone("taken", answers.tookOver, await look(job, signal))
+    return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
   // ---------- Judging ----------
@@ -270,10 +307,12 @@ export function openAct(floor: Floor) {
       text = message(sight)
     }
     // which one it is, where several read the same: a recipe's nth
-    const alike = control ? sight.controls.filter(one => one.role === control.role && one.name === control.name && one.near === control.near) : []
-    const identity = JSON.stringify([wanted.act, where.app, where.site ?? "", control?.role ?? "", control?.name ?? "", control?.near ?? "", drawn,
-      "option" in wanted ? wanted.option : "", "words" in wanted ? wanted.words : "", key ?? "", money?.cents ?? "", money?.currency ?? "", to ?? "", text ?? "",
-      ...(alike.length > 1 ? [alike.findIndex(one => one.mark === control!.mark)] : [])])
+    const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
+    const identity = identify({
+      act: wanted.act, app: where.app, site: where.site, role: control?.role, name: control?.name, near: control?.near, drawn,
+      option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
+      cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
+    })
     return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(to && { to }), ...(text && { message: text }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
@@ -500,19 +539,19 @@ export function openAct(floor: Floor) {
       while (!floor.free(job) && !blocked(job, taken) && !signal.aborted) {
         const fresh = await reread()
         if (fresh === "unread" && (blocked(job, taken) || signal.aborted)) break
-        if (!fresh || fresh === "unread") return notDone(fresh ? answers.notAllowed : answers.gone, await look(job, signal))
+        if (!fresh || fresh === "unread") return notDone(fresh ? "refused" : "gone", fresh ? answers.notAllowed : answers.gone, await look(job, signal))
         reading = fresh
       }
       // ---- nothing is waited for from here until the hands have it ----
       if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
-      if (moved(job, reading)) return notDone(answers.changed, await look(job, signal))
-      if (job.declined.has(reading.identity)) return notDone(refused.declined)
+      if (moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
+      if (job.declined.has(reading.identity)) return notDone("no", refused.declined)
       let deed = ask(job, wanted, reading)
       newStep(job, wanted, deed, wanted.say ?? "Working on it")
       if (deed.outcome === "allow") return then(deed)
       if (deed.outcome === "refuse") {
         step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
-        return notDone(refused[deed.reason])
+        return notDone(whyNot(deed.reason), refused[deed.reason])
       }
 
       const answer = await answered(job, wanted, deed, signal)
@@ -521,7 +560,7 @@ export function openAct(floor: Floor) {
         job.declined.add(reading.identity)
         floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "refuse", reason: "declined" })
         step(job, deed.id, { state: "refused", reason: plainly.declined })
-        return notDone(refused.declined)
+        return notDone("no", refused.declined)
       }
       // A yes is to what they saw. It is read once more, and has to be the very same.
       const fresh = blocked(job, taken) ? reading : await anew()
@@ -531,11 +570,11 @@ export function openAct(floor: Floor) {
       }
       if (fresh === "unread") {
         drop(job, deed, "needs_yes")
-        return notDone(answers.notAllowed, await look(job, signal))
+        return notDone("refused", answers.notAllowed, await look(job, signal))
       }
       if (!fresh || fresh.identity !== reading.identity || fresh.window !== reading.window) {
         drop(job, deed, "needs_yes")
-        if (!fresh || fresh.window !== reading.window || round >= 2) return notDone(answers.changed, await look(job, signal))
+        if (!fresh || fresh.window !== reading.window || round >= 2) return notDone("gone", answers.changed, await look(job, signal))
         reading = fresh
         continue
       }
@@ -543,18 +582,18 @@ export function openAct(floor: Floor) {
         const again = await reread()
         if (!again || again === "unread" || again.identity !== reading.identity) {
           drop(job, deed, "needs_yes")
-          return notDone(again === "unread" ? answers.notAllowed : answers.changed, await look(job, signal))
+          return notDone(again === "unread" ? "refused" : "gone", again === "unread" ? answers.notAllowed : answers.changed, await look(job, signal))
         }
       }
       if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
         drop(job, deed, "needs_yes")
-        return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone(answers.changed, await look(job, signal))
+        return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
       }
       // ---- nothing is waited for from here until the hands have it ----
       deed = { ...deed, ...settle(job, deed.id, reading) }
       if (deed.outcome === "allow") return then(deed)
       step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
-      return notDone(refused[deed.reason])
+      return notDone(whyNot(deed.reason), refused[deed.reason])
     }
   }
 
@@ -562,10 +601,10 @@ export function openAct(floor: Floor) {
     const taken = job.taken.n
     const window = job.windows.at(-1)
     const on = "on" in wanted ? wanted.on : undefined
-    if (window === undefined) return notDone(answers.nothingOpen)
+    if (window === undefined) return notDone("gone", answers.nothingOpen)
     // a number is one in the window the AI was given. A recipe says what to find instead, and Pact looks for itself
     let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
-    if (!from) return notDone(answers.nothingOpen)
+    if (!from) return notDone("gone", answers.nothingOpen)
 
     // 3: the number, in the window it last got
     let control: Control | undefined
@@ -573,42 +612,43 @@ export function openAct(floor: Floor) {
       if (typeof on === "number") {
         control = from.controls[on - 1]
         if (!control || from.window.id !== window || (wanted.seen !== undefined && wanted.seen !== job.given)) {
-          return notDone(answers.oldNumber(on), await look(job, signal))
+          return notDone("gone", answers.oldNumber(on), await look(job, signal))
         }
       } else {
-        // nth counts among those that read the same, near and all, on the whole page
-        const matching = (sight?: Sight) => sight?.controls.filter(one => one.role === on.role && one.name === on.name &&
-          (on.near === undefined && on.nth === undefined || one.near === on.near)) ?? []
-        // otherwise in what shows first: the whole page only if it isn't there
-        let sight: Sight | undefined = from, found = on.nth === undefined ? matching(sight) : []
-        if (!found.length) found = matching(sight = await look(job, signal, { all: true }))
+        // nth counts on the whole page. Otherwise in what shows first: the whole page only if it isn't there
+        const among = (sight?: Sight) => sight ? matching(sight.controls, on) : []
+        let sight: Sight | undefined = from, found = on.nth === undefined ? among(sight) : []
+        if (!found.length) found = among(sight = await look(job, signal, { all: true }))
         control = on.nth === undefined ? (found.length === 1 ? found[0] : undefined) : found[on.nth]
-        if (!control) return notDone(answers.gone, sight)
+        if (!control) return notDone("gone", answers.gone, sight)
         from = sight!
       }
     }
     if (wanted.act === "point") {
-      if (job.pictured?.window !== window) return notDone(answers.noPicture)
+      if (job.pictured?.window !== window) return notDone("gone", answers.noPicture)
       control = at(from.controls, [wanted.at[0] / job.pictured.scale, wanted.at[1] / job.pictured.scale])
     }
     if (wanted.act === "keys" || wanted.act === "type") control ??= from.controls.find(one => one.focused)
 
     // 4: what is only theirs is never typed into
     const secret = control && privateField(control)
-    if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone(answers.private)
+    if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone("refused", answers.private)
     const fills = wanted.act === "type" || wanted.act === "choose" || (wanted.act === "keys" && !/^\s*(tab|escape|esc|shift\+tab)\s*$/i.test(wanted.keys))
     if (secret && (fills || secret === "check")) {
-      const words = secret === "check" ? "Show that you are a person" : secret === "password" ? "Type your password" : secret === "card" ? "Enter your card details" : "Enter the code"
-      return handOver(job, secret, words, signal, box(from, control!.at))
+      return handOver(job, secret, handWords[secret], signal, box(from, control!.at))
     }
     if (wanted.act === "choose") {
-      if (control!.options && !control!.options.includes(wanted.option)) return notDone(answers.noOption, await look(job, signal))
+      if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    // 5: the avatar goes there
+    // 5: the avatar goes there. Which one of several it is counts on the whole page, so what scrolls is read meanwhile
     job.spot = control && box(from, control.at)
     floor.moved(job, wanted)
+    const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
+    const mark = control?.mark
+    const reads = scrolls && mark !== undefined ? look(job, signal, { all: true }).catch(() => undefined) : undefined
     await floor.stage.go(signal)
+    const whole = await reads
 
     // 6: what it really is
     if (blocked(job, taken)) return interrupted(job, taken, signal)
@@ -617,17 +657,19 @@ export function openAct(floor: Floor) {
     let reading: Reading | undefined
     try {
       reading = await readAgain(job, taken, signal, async () => {
+        const there = whole?.controls.find(one => one.mark === mark)
+        if (there) return judge(job, wanted, whole!, there, signal) // the whole page has been read already
         const near = await judge(job, wanted, from, control, signal)
-        return near.meaning === "harmless" || near.meaning === "look" || blocked(job, taken) ? near : closer(job, wanted, control?.mark, signal)
+        return near.meaning === "harmless" || near.meaning === "look" || blocked(job, taken) ? near : closer(job, wanted, mark, signal)
       })
     } catch (error) {
       if (!(error instanceof Sorry) && !signal.aborted) throw error
       // the check couldn't run, so it doesn't happen
       if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
-      return notDone(answers.notAllowed, await look(job, signal))
+      return notDone("refused", answers.notAllowed, await look(job, signal))
     }
     if (blocked(job, taken)) return interrupted(job, taken, signal)
-    if (!reading) return notDone(answers.gone, await look(job, signal))
+    if (!reading) return notDone("gone", answers.gone, await look(job, signal))
 
     // 7 to 10
     const before = job.text
@@ -645,7 +687,8 @@ export function openAct(floor: Floor) {
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       // what the hands went by is shown as if the list had said it itself
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
-      return { how, ...(words && { words }), ...(told && { sight: told }), ...(listed && { listed }) }
+      const because: Why | undefined = how !== "not done" ? undefined : why === "secret" || why === "not allowed" ? "refused" : "gone" // covered, off or locked may pass
+      return { how, ...(because && { why: because }), ...(words && { words }), ...(told && { sight: told }), ...(listed && { listed }) }
     })
   }
 
@@ -661,7 +704,7 @@ export function openAct(floor: Floor) {
     const wish = wanted.app?.trim().toLowerCase()
     const app = address !== undefined ? browsing ?? { bundle: browser, name: browser }
       : apps.find(one => one.name.toLowerCase() === wish || one.bundle.toLowerCase() === wish) ?? apps.find(one => wish && one.name.toLowerCase().includes(wish))
-    if (!app) return notDone(answers.noApp)
+    if (!app) return notDone("gone", answers.noApp)
 
     let window: number | undefined
     if (address !== undefined) window = job.browser !== undefined && floor.owner(job.browser) === job.id ? job.browser : undefined
@@ -685,7 +728,7 @@ export function openAct(floor: Floor) {
     const site = hostOf(address)
     const where: Where = { app: app.bundle, ...(site && { site }) }
     const meaning = meaningOf({ act: "open", app: app.bundle, page: [], ...(address !== undefined && { url: address }) }).meaning
-    const reading: Reading = { meaning, where, place: site ?? app.name, identity: JSON.stringify(["open", app.bundle, address ?? ""]) }
+    const reading: Reading = { meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {
@@ -700,7 +743,7 @@ export function openAct(floor: Floor) {
       }
       const sight = await after(job, deed, result, signal, result === "done")
       if (job.end) return { how: "done", words: answers.ended }
-      if (result === "failed") return notDone(answers.notAllowed)
+      if (result === "failed") return notDone("refused", answers.notAllowed)
       if (result === "unknown") return { how: "unknown", words: answers.unknown }
       return { how: "done", ...(job.taken.n !== taken && { words: answers.handedBack }), ...(sight && { sight }) }
     })
@@ -708,17 +751,17 @@ export function openAct(floor: Floor) {
 
   async function act(id: string, wanted: Wanted, signal: AbortSignal): Promise<Acted> {
     const job = floor.job(id)
-    if (!job) return notDone(answers.ended)
+    if (!job) return notDone("ended", answers.ended)
     const either = AbortSignal.any([signal, job.cut.signal])
     const held = await ready(job, either)
     if (held) return held
     try {
       return await (wanted.act === "open" ? open(job, wanted, either) : press(job, wanted, either))
     } catch (error) {
-      if (job.end || either.aborted) return notDone(answers.ended)
+      if (job.end || either.aborted) return notDone("ended", answers.ended)
       console.error(`Pact: an action failed: ${error instanceof Error ? error.name : "unknown"}`)
       // nothing was sent to the hands: what is sent is always answered above
-      return notDone(error instanceof Sorry ? answers.notAllowed : refused.unproven)
+      return notDone("refused", error instanceof Sorry ? answers.notAllowed : refused.unproven)
     }
   }
 

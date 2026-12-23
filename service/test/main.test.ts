@@ -105,7 +105,7 @@ test("the code from start lets one window in, which sees the person and can chan
   const patch = await a.hear()
   assert.deepEqual([patch.view, patch.set], ["me", [[["name"], "Ana"]]])
   a.say({ id: 2, do: "forget", with: { job: "x" } })
-  assert.deepEqual(await a.hear(), { id: 2, ok: false, why: "Not in this version yet" })
+  assert.deepEqual(await a.hear(), { id: 2, ok: false, why: "Pact doesn't know that job." })
   a.say({ id: 3, do: "door", with: {} })
   const { got } = await a.hear()
   assert.ok(got.address.startsWith(address + "/#code="))

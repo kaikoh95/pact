@@ -19,7 +19,10 @@ import { openDoor, openKeys, ours } from "./keys.ts"
 import { openLine } from "./line.ts"
 import { openMachine } from "./machine.ts"
 import { openPrivate } from "./private.ts"
+import { openProof } from "./proof.ts"
+import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
+import { openRecordings, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 
@@ -78,15 +81,16 @@ function page(pages: string, request: IncomingMessage, response: ServerResponse)
 export async function start(o: {
   home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
+  room?: Room // on the disk that recordings go to
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const home = o.home
-  const recordings = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
+  const folder = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
   const pages = o.pages ?? fileURLToPath(new URL("../../pages/dist/", import.meta.url))
-  for (const folder of [home, recordings, join(home, "files")]) {
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    chmodSync(folder, 0o700)
+  for (const one of [home, folder, join(home, "files")]) {
+    mkdirSync(one, { recursive: true, mode: 0o700 })
+    chmodSync(one, 0o700)
   }
 
   const closing: (() => void)[] = []
@@ -105,7 +109,7 @@ export async function start(o: {
     const views = openViews()
     closing.push(() => views.close())
     followStore(views, store, record)
-    storeViews(views, { record, private: store, files })
+    storeViews(views, { record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined })
 
     let port = 0
     const server = createServer((request, response) => {
@@ -131,7 +135,7 @@ export async function start(o: {
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
     })
 
-    const machine = openMachine({ home, recordings, private: store, hands, name: macName, pids: () => o.app ? [o.app] : [] })
+    const machine = openMachine({ home, recordings: folder, private: store, hands, name: macName, pids: () => o.app ? [o.app] : [] })
     let measured: Machine | undefined
     views.provide("machine", () => measured, changed => {
       let stopped = false, timer: NodeJS.Timeout | undefined
@@ -148,11 +152,20 @@ export async function start(o: {
     const ais = openAis({ brains: o.brains ?? [], private: store, now, later })
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
+    let recordings: ReturnType<typeof openRecordings> | undefined
+    const recipes = openRecipes({ record, private: store, views, keys, now })
+    closing.push(() => recipes.close())
     const jobs = openJobs({
-      home, record, private: store, hands, views, keys, now, later, ais,
+      home, record, private: store, hands, views, keys, now, later, ais, recipes,
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
       onPause: settings.onPause,
+      recording: job => recordings?.on(job) ?? false,
+    })
+    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
+    const proof = openProof({
+      home, folder, private: store, record, hands, now, room: o.room,
+      settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
     })
 
     let address = ""
@@ -162,10 +175,13 @@ export async function start(o: {
         ...settings.handlers,
         ...jobs.handlers,
         ...ais.handlers,
+        ...recipes.handlers,
+        ...proof.handlers,
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
       },
     })
+    jobs.onEnded(recipes.ended)
     // After the line's and the hands' own: anything else that asks to stay open is let go.
     server.on("upgrade", (request, socket) => { if (request.url !== "/line" && request.url !== "/hand") socket.destroy() })
 
@@ -189,10 +205,11 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         jobs.close() // nothing new starts, and what only reads or waits is let go
+        await films.close() // while the hands can still be asked
         hands.close() // whatever waits for them now fails, so what asked can finish
         // Every write under way is finished before the databases close. Nothing is waited for longer than this.
         let late: NodeJS.Timeout | undefined
-        await Promise.race([Promise.all([line.idle(), jobs.idle()]), new Promise<void>(done => { late = setTimeout(done, 3000) })])
+        await Promise.race([Promise.all([line.idle(), jobs.idle().then(() => recipes.idle()), films.idle()]), new Promise<void>(done => { late = setTimeout(done, 3000) })])
         clearTimeout(late)
         server.closeAllConnections()
         await new Promise<void>(done => server.close(() => done()))
