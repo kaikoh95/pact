@@ -9,6 +9,14 @@
   --page: light-dark(#fdf6f3, #141016);
   --paper: light-dark(#fff, #221b24);
   --amber: light-dark(#8f4700, #ffbf69);
+  --sheet: light-dark(#fdfaf9, #191416);
+  --card: light-dark(#fff, #251d27);
+  --bubble: light-dark(#efe7e4, #352b37);
+  --tint: light-dark(#ffe6da, #3d2a2c);
+  --warm: light-dark(#ffeccb, #4a3516);
+  --on-warm: light-dark(#5a3a00, #ffdc9e);
+  --mint: light-dark(#d9f3dc, #1d3a26);
+  --on-mint: light-dark(#1f5a2e, #a9e8b5);
   --good: light-dark(#1b7a2f, #7fd68f);
   --bad: light-dark(#b3261e, #ff9d92);
   /* Gold is always the person. Red, blue and green belong to the avatars. */
@@ -39,4 +47,131 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; letter-spacing: -.02em }
   border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14));
   box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .26), rgba(0, 0, 0, .35)), 0 18px 44px -18px light-dark(rgba(120, 66, 44, .38), rgba(0, 0, 0, .7)), inset 0 0 22px light-dark(rgba(255, 226, 212, .5), rgba(255, 215, 235, .05));
 }
+.icon { flex: none; display: block }
+a { color: inherit }
+ul, ol { list-style: none }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 44px; min-width: 44px; padding: .5em 1.25em; border-radius: 999px; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; touch-action: manipulation; transition: translate .2s, filter .2s }
+.btn.plain { background: linear-gradient(light-dark(#eee8e6, #4a3d4a), light-dark(#e3dbd9, #3d323e)); box-shadow: inset 0 1px 0 light-dark(rgba(255, 255, 255, .9), rgba(255, 255, 255, .1)), 0 1px 2px light-dark(rgba(90, 60, 50, .12), rgba(0, 0, 0, .4)) }
+.btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 18px -9px rgba(240, 160, 20, .75) }
+.btn.quiet { box-shadow: inset 0 0 0 1.5px var(--line) }
+.btn.danger { color: var(--bad); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bad) 45%, transparent) }
+.btn.round { width: 44px; padding: 0; flex: none }
+.btn:hover:not([aria-disabled="true"], :disabled) { translate: 0 -1px; filter: brightness(1.03) }
+.btn[aria-disabled="true"], .btn:disabled { opacity: .55; cursor: default }
+.btn[aria-busy] { cursor: progress }
+.link { display: inline-flex; align-items: center; gap: .3em; min-height: 32px; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; text-decoration-color: var(--line); color: var(--soft) }
+.link:hover { text-decoration-color: currentColor }
+.small { font-size: .875rem }
+.act { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0 }
+.problem { display: flex; gap: 8px; align-items: flex-start; color: var(--bad); font-weight: 600; font-size: .9375rem; text-align: left }
+.problem .icon { margin-top: 2px }
+
+/* ---------- Fields, switches, ticks ---------- */
+.field { width: 100%; min-width: 0; min-height: 44px; padding: .5em 1em; border: 1.5px solid light-dark(#8d7a74, #8a7b88); border-radius: 14px; background: var(--card) }
+textarea.field { resize: vertical }
+::placeholder { color: var(--soft); opacity: 1 }
+.switch { position: relative; flex: none; width: 52px; height: 30px; border-radius: 15px; background: light-dark(#8d807c, #6f626e); transition: background .2s }
+.switch::after { content: ""; position: absolute; inset: -8px 0 }
+.switch span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(80, 50, 40, .3); transition: translate .2s }
+.switch[aria-checked="true"] { background: #b87400 }
+.switch[aria-checked="true"] span { translate: 22px }
+.tick { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: .9375rem; cursor: pointer }
+.tick input { flex: none; width: 20px; height: 20px; accent-color: #b87400 }
+
+/* ---------- Cards and chips ---------- */
+.card { border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
+.chip { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; min-height: 30px; padding: 2px 14px; border-radius: 999px; font-size: .875rem; font-weight: 650; background: var(--bubble) }
+.chip.warm { background: var(--warm); color: var(--on-warm) }
+.chip.good { background: var(--mint); color: var(--on-mint) }
+.chip.bad { background: light-dark(#fde3e0, #43211f); color: var(--bad) }
+.count { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; font-size: .9375rem; background: var(--warm); color: var(--on-warm); vertical-align: 2px }
+
+.loading { display: grid; gap: 12px; animation: appear .3s .15s backwards }
+.loading i { height: 72px; border-radius: 20px; background: var(--bubble); animation: breathe 1.6s ease-in-out infinite }
+.loading i:nth-of-type(2) { opacity: .7 }
+.loading i:nth-of-type(3) { opacity: .4 }
+@keyframes appear { from { opacity: 0 } }
+@keyframes breathe { 50% { filter: brightness(1.06) } }
+
+/* ---------- Pact's question ---------- */
+.ask { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 20px; border-radius: 26px; background: linear-gradient(light-dark(#fffefd, #2e242c), light-dark(#fff8f3, #261e27)); box-shadow: 0 0 0 2px rgba(247, 190, 80, .8), 0 22px 44px -24px light-dark(rgba(150, 92, 40, .55), rgba(0, 0, 0, .8)); text-align: left }
+.ask-job { align-self: flex-start; text-align: left; font-size: .875rem; color: var(--soft); max-width: 100% }
+.ask-title { font-size: 1.375rem; font-weight: 700 }
+.ask-line { color: var(--soft) }
+.ask-kept { display: flex; gap: 8px; margin-top: 6px; font-size: .9375rem }
+.ask-kept .icon { margin-top: 4px }
+.ask-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.ask-say { display: flex; gap: 8px; margin-top: 10px }
+.ask .tick { margin-top: 8px }
+.ask-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 14px }
+.ask-buttons .btn { flex: 1 1 7.5rem; min-width: 0 }
+.ask .problem { margin-top: 10px }
+
+/* ---------- Menu, and the theme's round button ---------- */
+.menu { position: relative }
+.menu-button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--card) }
+.menu-button:is(:hover, [aria-expanded="true"]) { border-color: var(--soft) }
+.menu-list { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; width: max-content; min-width: 10rem; max-width: calc(100vw - 24px); padding: 6px; border: 1px solid var(--line); border-radius: 19px; background: var(--card); box-shadow: 0 16px 36px -10px light-dark(rgba(120, 66, 44, .35), rgba(0, 0, 0, .6)); animation: pour .15s ease-out }
+.menu-list button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 13px; font-size: .875rem; font-weight: 650; text-align: left }
+.menu-list button:hover { background: var(--bubble) }
+.menu-list [aria-checked="true"] { background: var(--warm); color: var(--on-warm) }
+.menu-list button:focus-visible { outline-offset: -3px }
+.menu-tick { margin-left: auto }
+.theme { position: relative; display: inline-block }
+.theme > .problem { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: max-content; max-width: 15rem; padding: 8px 12px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 24px -12px rgba(0, 0, 0, .4) }
+@keyframes pour { from { opacity: 0; translate: 0 -5px } }
+
+/* ---------- Logo ---------- */
+.logo { display: inline-block; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
+.logo .word { display: inline-flex; align-items: baseline; gap: .02em }
+/* Its size is set here in full. Left to the picture, one Safari version makes the logo as wide as the picture's file. */
+.logo .p { flex: none; position: relative; width: calc(.87em * 723 / 922); height: .87em; translate: 0 .045em }
+.logo img { position: absolute }
+.logo img:first-child { inset: 0; width: 100%; height: 100% }
+.logo .shut { left: 27.66%; top: 21.69%; width: 56.71%; height: auto; opacity: 0; animation: blink 6s linear infinite }
+.logo .stop { left: 59.47%; top: 76.14%; width: 30.43%; height: auto; transform-origin: 50% 100%; animation: hop 6s 2s infinite }
+@keyframes blink { 0%, 61.9% { opacity: 0 } 62%, 64.5% { opacity: 1 } 64.6%, 100% { opacity: 0 } }
+@keyframes hop {
+  0%, 30% { translate: 0; scale: 1; animation-timing-function: ease-out }
+  33.5% { translate: 0 -26%; scale: .96 1.05; animation-timing-function: ease-in }
+  37% { translate: 0; scale: 1 }
+  38.5% { translate: 0; scale: 1.14 .84 }
+  41%, 100% { translate: 0; scale: 1 }
+}
+
+/* ---------- The avatar's home, its line and its list ---------- */
+/* Its top is exactly the window's top edge. It lies over the page, and nothing moves for it. */
+.home { position: fixed; z-index: 10; top: 0; left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: calc(100vw - 24px); pointer-events: none }
+.home > * { pointer-events: auto }
+.circle { display: grid; place-items: center; width: 72px; height: 72px; flex: none; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); transition: opacity .25s, width .3s, height .3s; -webkit-tap-highlight-color: transparent }
+.home[data-small] .circle { width: 56px; height: 56px }
+.circle[data-kind="fire"] { --hue: var(--fire) } .circle[data-kind="water"] { --hue: var(--water) } .circle[data-kind="grass"] { --hue: var(--grass) }
+.circle[data-out] { box-shadow: 0 0 0 1px var(--hue), inset 0 0 22px color-mix(in srgb, var(--hue) 55%, transparent) }
+.circle:focus-visible { outline-offset: -5px }
+.circle-line { display: inline-flex; align-items: center; gap: 6px; max-width: min(19rem, 100%); min-height: 30px; margin-top: 3px; padding: 0 12px 0 14px; border-radius: 999px; font-size: .8125rem; font-weight: 650 }
+.circle-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.circle-line[data-needs] { color: var(--amber) }
+.home[data-presence="see"] .circle { opacity: .18 }
+.home[data-presence="behind"] .circle { opacity: .35; pointer-events: none }
+.home[data-presence="behind"] .circle-line { box-shadow: 0 0 0 1px var(--line) }
+.circle-list { width: min(22rem, calc(100vw - 24px)); max-height: calc(100dvh - 130px); overflow: auto; margin-top: 8px; padding: 10px; border-radius: 26px; border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14)); background: light-dark(rgba(255, 251, 249, .92), rgba(44, 35, 47, .94)); box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .3), rgba(0, 0, 0, .4)), 0 20px 50px -18px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); animation: pour .15s ease-out }
+.list-ask { display: flex; gap: 8px }
+.list-ask .field { border-radius: 999px }
+.list-none { padding: 14px 8px 6px; color: var(--soft); font-size: .9375rem; text-align: center }
+.list-job { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; border-radius: 16px; text-align: left }
+.list-job:hover { background: var(--bubble) }
+.list-job b { font-weight: 650 }
+.list-job span { color: var(--soft); font-size: .875rem }
+.list-job:focus-visible { outline-offset: -3px }
+.list-steps { padding: 0 12px 4px; font-size: .875rem }
+.list-steps li { display: flex; gap: 8px; align-items: baseline; color: var(--soft) }
+.list-steps li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor }
+.list-steps li[data-state="done"]::before { background: currentColor }
+.list-steps li[data-state="doing"] { color: var(--ink); font-weight: 650 }
+.list-steps li[data-state="doing"]::before { background: #f7a01f; box-shadow: none }
+@media (prefers-reduced-transparency: reduce) { .circle-list { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none } .home[data-presence] .circle { opacity: 1 } }
+
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+:root[data-still] *, :root[data-still] ::before, :root[data-still] ::after { animation: none !important; transition: none !important }

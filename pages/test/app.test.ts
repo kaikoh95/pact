@@ -1,0 +1,1708 @@
+// The app's pages in a real browser, against the stand-in service. Build the pages first.
+import assert from "node:assert/strict"
+import { after, afterEach, before, describe, test } from "node:test"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright"
+import { standIn, type StandIn } from "./stand-in.ts"
+
+let browser: Browser
+let stand: StandIn
+let context: BrowserContext
+let page: Page
+const troubles: string[] = []
+
+before(async () => {
+  browser = await chromium.launch()
+})
+after(() => browser.close())
+afterEach(async () => {
+  await context?.close()
+  await stand?.close()
+  assert.deepEqual(troubles.splice(0), [], "the page had script or security errors")
+})
+
+type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends { scene?: infer S } ? S : never : never; path?: string; width?: number; height?: number; scheme?: "light" | "dark"; motion?: "reduce"; before?: (stand: StandIn, page: Page) => unknown }
+
+/** A new service and a new browser profile, with the page open and welcomed. */
+async function open(options: Open = {}) {
+  stand = await standIn({ scene: options.scene ?? "full" })
+  context = await browser.newContext({ viewport: { width: options.width ?? 1280, height: options.height ?? 800 }, colorScheme: options.scheme ?? "light", reducedMotion: options.motion ?? "no-preference", locale: "en-US" })
+  page = await context.newPage()
+  page.setDefaultTimeout(4000)
+  page.on("pageerror", (error) => troubles.push(String(error)))
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text())
+  })
+  await options.before?.(stand, page)
+  await page.goto(stand.url(options.path ?? "/"))
+  return page
+}
+
+const sees = (text: string | RegExp) => page.getByText(text).first().waitFor()
+const heading = (name: string | RegExp, level = 1) => page.getByRole("heading", { name, level }).waitFor()
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+const until = async (is: () => unknown, what: string) => {
+  for (let i = 0; i < 200; i++) {
+    if (await is()) return
+    await new Promise((done) => setTimeout(done, 20))
+  }
+  assert.fail(`never: ${what}`)
+}
+const sent = (command: string) => stand.commands.filter((c) => c.do === command).map((c) => c.with)
+
+describe("the line", () => {
+  test("comes in with the code in its address, then keeps a key of its own", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    assert.ok("code" in stand.hellos[0]!)
+    assert.equal(new URL(page.url()).hash, "")
+    await page.reload()
+    await sees("Flights to Tokyo")
+    assert.ok("key" in stand.hellos[1]!)
+  })
+
+  test("is one line, asking for the views on screen", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    assert.equal(stand.hellos.length, 1)
+    assert.equal(stand.watches.at(-1)!.now, 0)
+  })
+
+  test("shows a change as it happens", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    stand.change("now", (now: any) => (now.jobs[2].line = "Found the best three"))
+    await sees("Found the best three")
+  })
+
+  test("takes a line out of a list and moves the later ones down", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    stand.change("now", (now: any) => {
+      now.jobs.splice(2, 1)
+      now.jobs[2].line = "Waiting, 5 ahead of you"
+    })
+    await page.getByText("Flights to Tokyo").waitFor({ state: "hidden" })
+    await page.locator("li, p").filter({ hasText: "Northline support" }).filter({ hasText: "Waiting, 5 ahead of you" }).first().waitFor()
+    await sees("Colour theory, lesson 3")
+  })
+
+  test("after a gap, keeps the page, says so, and asks only for what it missed", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    await stand.down()
+    await sees(/can’t be reached/)
+    await sees("Flights to Tokyo")
+    stand.change("now", (now: any) => (now.jobs[2].line = "Changed while away"))
+    await stand.up()
+    await sees("Changed while away")
+    await page.getByText(/can’t be reached/).waitFor({ state: "hidden" })
+    assert.ok(stand.watches.at(-1)!.now! > 0, "it said which version it had")
+    assert.ok("key" in stand.hellos.at(-1)!)
+  })
+
+  test("after a restart, gets the whole view again", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    await stand.restart()
+    stand.change("now", (now: any) => (now.jobs[2].line = "Back after a restart"))
+    await sees("Back after a restart")
+  })
+
+  test("tries at once, then after 1, 2, 5 and at most 15 seconds, and straight away when online or shown again", async () => {
+    await open({
+      before: async (_stand, page) => {
+        await page.clock.install()
+        await page.addInitScript(() => {
+          const Real = WebSocket
+          const tries: number[] = ((window as any).tries = [])
+          window.WebSocket = class extends Real {
+            constructor(url: string | URL) {
+              super(url)
+              tries.push(Date.now())
+            }
+          }
+        })
+      },
+    })
+    await sees("Flights to Tokyo")
+    // From here time moves only when the test moves it.
+    await page.clock.pauseAt(Date.now() + 60_000)
+    await stand.down()
+    await sees(/can’t be reached/)
+    const tries = () => page.evaluate(() => (window as any).tries.length as number)
+    const settled = () => new Promise((done) => setTimeout(done, 60))
+    await page.clock.runFor(10)
+    await until(async () => (await tries()) === 2, "a try at once")
+    for (let count = 3; count <= 7; count++) {
+      for (let i = 0; i < 400 && (await tries()) < count; i++) {
+        await page.clock.runFor(100)
+        await new Promise((done) => setTimeout(done, 5))
+      }
+    }
+    const gaps: number[] = await page.evaluate(() => (window as any).tries.map((at: number, i: number, all: number[]) => at - all[i - 1]!).slice(2))
+    assert.deepEqual(gaps.map((gap) => Math.floor(gap / 500) * 500), [1000, 2000, 5000, 15000, 15000])
+    const count = await tries()
+    await settled()
+    await page.evaluate(() => dispatchEvent(new Event("online")))
+    await until(async () => (await tries()) === count + 1, "a try when online")
+    await settled()
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await until(async () => (await tries()) === count + 2, "a try when shown")
+  })
+
+  test("once shut out, says how to come back and stops trying", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    stand.shutOut()
+    await sees(/Open Pact from your Mac/)
+    const hellos = stand.hellos.length
+    await new Promise((done) => setTimeout(done, 1300))
+    assert.equal(stand.hellos.length, hellos)
+  })
+})
+
+const card = (name: string) => page.getByRole("group", { name })
+
+describe("Now", () => {
+  test("shows what needs you, and says yes once however often it is pressed", async () => {
+    await open()
+    await heading("Now")
+    await card("Pay $24.00?").getByText("Lamp A, arrives Friday").waitFor()
+    await card("Send 3 replies?").waitFor()
+    const release = stand.hold("answer")
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).dblclick()
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click({ force: true })
+    release()
+    await card("Pay $24.00?").waitFor({ state: "detached" })
+    assert.deepEqual(sent("answer"), [{ question: "q-pay", yes: true }])
+  })
+
+  test("says no, or yes and don’t ask again", async () => {
+    await open()
+    // Paying is asked every time, so it offers no such thing.
+    assert.equal(await card("Pay $24.00?").getByRole("checkbox").count(), 0)
+    await card("Pay $24.00?").getByRole("button", { name: "Not now" }).click()
+    await card("Pay $24.00?").waitFor({ state: "detached" })
+    await card("Send 3 replies?").getByRole("checkbox", { name: /Don’t ask again/ }).check()
+    await card("Send 3 replies?").getByRole("button", { name: "Send" }).click()
+    await card("Send 3 replies?").waitFor({ state: "detached" })
+    assert.deepEqual(sent("answer"), [{ question: "q-pay", yes: false }, { question: "q-send", yes: true, ahead: true }])
+  })
+
+  test("takes a choice or words for an open question, and takes over for what only you can do", async () => {
+    await open({
+      before: (stand) =>
+        stand.change("now", (now: any) => {
+          now.asks = [
+            { id: "q-which", job: "lamp", jobTitle: "Desk lamp", kind: "open", title: "Which colour?", lines: [], yes: "Send", no: "Not now", choices: ["White", "Black"], at: 1 },
+            { id: "q-words", job: "flights", jobTitle: "Flights", kind: "open", title: "Which day?", lines: [], yes: "Send", no: "Not now", at: 2 },
+            { id: "q-card", job: "lamp", jobTitle: "Desk lamp", kind: "yours", title: "Type your card", lines: [], yes: "Take over", no: "Not now", private: "card", at: 3 },
+          ]
+        }),
+    })
+    await card("Which colour?").getByRole("button", { name: "White" }).click()
+    await card("Which day?").getByRole("textbox", { name: "Your answer" }).fill("Tuesday")
+    await card("Which day?").getByRole("textbox").press("Enter")
+    await card("Type your card").getByText(/Pact won’t see/).waitFor()
+    await card("Type your card").getByRole("button", { name: "Take over" }).click()
+    await until(() => sent("take").length === 1, "take")
+    assert.deepEqual(sent("answer"), [{ question: "q-which", words: "White" }, { question: "q-words", words: "Tuesday" }])
+  })
+
+  test("drops a question as soon as it is answered somewhere else", async () => {
+    await open()
+    await card("Pay $24.00?").waitFor()
+    stand.change("now", (now: any) => (now.asks = now.asks.slice(1)))
+    await card("Pay $24.00?").waitFor({ state: "detached" })
+  })
+
+  test("shows the service’s own words when something fails, and lets you try again", async () => {
+    await open()
+    stand.fail("answer", "That question has already been answered.")
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()
+    await card("Pay $24.00?").getByRole("alert").getByText("That question has already been answered.").waitFor()
+    stand.fail("answer")
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()
+    await card("Pay $24.00?").waitFor({ state: "detached" })
+  })
+
+  test("sends nothing while the line is gone, and never sends it later", async () => {
+    await open()
+    await card("Pay $24.00?").waitFor()
+    await stand.down()
+    await sees(/can’t be reached/)
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()
+    await sees(/nothing was sent/)
+    await stand.up()
+    await page.getByText(/can’t be reached\. /).waitFor({ state: "hidden" })
+    await new Promise((done) => setTimeout(done, 200))
+    assert.deepEqual(sent("answer"), [])
+  })
+
+  test("never sends again what was not answered before the line dropped", async () => {
+    await open()
+    stand.hold("answer")
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()
+    await until(() => sent("answer").length === 1, "answer")
+    stand.drop()
+    await sees(/Check what happened/)
+    await new Promise((done) => setTimeout(done, 300))
+    assert.equal(sent("answer").length, 1)
+  })
+
+  test("takes a wish and opens its job", async () => {
+    await open()
+    const box = page.getByRole("textbox", { name: "What would you like done?" })
+    await box.fill("Buy a desk lamp")
+    await box.press("Enter")
+    await heading("Buy a desk lamp")
+    assert.match(new URL(page.url()).pathname, /^\/job\/new/)
+    assert.deepEqual(sent("ask"), [{ words: "Buy a desk lamp" }])
+  })
+
+  test("can give one job its own limit and leave it unrecorded", async () => {
+    await open()
+    await button("Options").click()
+    await page.getByRole("textbox", { name: "Spend at most" }).fill("1,500")
+    await page.getByRole("switch", { name: "Record this one" }).click()
+    await page.getByRole("textbox", { name: "What would you like done?" }).fill("A trip to Kyoto")
+    await button("Ask Pact to do it").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "A trip to Kyoto", mostCents: 150000, record: false }])
+  })
+
+  test("lists what Pact is working on, and opens one", async () => {
+    await open()
+    await heading("Working", 2)
+    const row = page.getByRole("listitem").filter({ hasText: "Northline support" })
+    await row.getByText("Waiting, 6 ahead of you").waitFor()
+    await row.getByRole("link", { name: /Open/ }).click()
+    await heading("Northline support")
+    await page.goBack()
+    await heading("Now")
+  })
+
+  test("with nothing yet, asks what it can do", async () => {
+    await open({ scene: "empty" })
+    await heading("What can I do for you?")
+    await sees("I’ll ask before I pay or send")
+    await page.getByRole("textbox", { name: "What would you like done?" }).waitFor()
+  })
+
+  test("says it is loading until the view arrives", async () => {
+    await open({
+      before: (_stand, page) =>
+        page.addInitScript(() => {
+          const send = WebSocket.prototype.send
+          WebSocket.prototype.send = function (data) {
+            if (!String(data).includes('"watch"')) send.call(this, data)
+          }
+        }),
+    })
+    await page.getByRole("status").getByText("Loading").first().waitFor()
+  })
+
+  test("says when the passport is paused or a switch is off", async () => {
+    await open({ before: (stand) => stand.change("me", (me: any) => Object.assign(me, { paused: true, switches: { see: false, click: true } })) })
+    await sees(/Nothing runs until you resume/)
+    await button("Resume").click()
+    await page.getByText(/Nothing runs until you resume/).waitFor({ state: "hidden" })
+    await sees(/See the screen is off/)
+    await button("Turn it on").click()
+    await until(() => sent("switch").length === 1, "switch")
+    assert.deepEqual(sent("switch"), [{ which: "see" }])
+  })
+})
+
+const region = (name: string | RegExp) => page.getByRole("region", { name })
+
+describe("one job", () => {
+  test("opens directly, with its wish, plan, what was said and its question", async () => {
+    await open({ path: "/job/lamp" })
+    await heading("Desk lamp")
+    await sees("Find me a desk lamp under $30")
+    await region("Plan").getByRole("listitem").filter({ hasText: "Say yes to paying" }).getByText("You").waitFor()
+    await region("What was said").getByText("The one that matches my desk").waitFor()
+    await card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()
+    await card("Pay $24.00?").waitFor({ state: "detached" })
+    assert.deepEqual(sent("answer"), [{ question: "q-pay", yes: true }])
+  })
+
+  test("takes what you tell it", async () => {
+    await open({ path: "/job/lamp" })
+    const box = page.getByRole("textbox", { name: "Tell it something" })
+    await box.fill("The cheaper one")
+    await box.press("Enter")
+    await region("What was said").getByText("The cheaper one").waitFor()
+    assert.equal(await box.inputValue(), "")
+    assert.deepEqual(sent("say"), [{ job: "lamp", words: "The cheaper one" }])
+  })
+
+  test("can be taken over, handed back, shown and stopped", async () => {
+    await open({ path: "/job/flights" })
+    await button("Take over").click()
+    await sees("You’re in control")
+    await button("Hand back").click()
+    await button("Show window").click()
+    await button("Stop").click()
+    await sees("Stopped by you")
+    await button("Stop").waitFor({ state: "detached" })
+    assert.deepEqual(stand.commands, [
+      { do: "take", with: { job: "flights" } },
+      { do: "back", with: { job: "flights" } },
+      { do: "show", with: { job: "flights", what: "window" } },
+      { do: "stop", with: { job: "flights" } },
+    ])
+  })
+
+  test("says which private step you did when you hand back", async () => {
+    await open({
+      path: "/job/lamp",
+      before: (stand) => stand.change("job/lamp", (job: any) => Object.assign(job, { control: "you", state: "yours", questions: [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }] })),
+    })
+    await button("Hand back").click()
+    await until(() => sent("back").length === 1, "back")
+    assert.deepEqual(sent("back"), [{ job: "lamp", did: "card" }])
+  })
+
+  test("shows what a waiting job waits for, with nothing to press", async () => {
+    await open({ path: "/job/support" })
+    await sees("Waiting, 6 ahead of you")
+    await button("Take over").waitFor()
+    assert.equal(await button("Carry on").count(), 0)
+  })
+
+  test("offers to carry on only when a job won’t go on by itself", async () => {
+    await open({
+      path: "/job/support",
+      before: (stand) => stand.change("job/support", (job: any) => Object.assign(job, { carry: true, line: "Stopped by a restart" })),
+    })
+    await button("Carry on").click()
+    await until(() => sent("carryOn").length === 1, "carryOn")
+  })
+
+  test("once ended, shows the result as written, without running anything in it", async () => {
+    await open({
+      path: "/job/bought",
+      before: (stand) => stand.change("job/bought", (job: any) => (job.result += "\n\n<img src=x onerror=alert(1)> [bad](javascript:alert(1)) *slanted* `code` and https://ok.example/x\n\n1. one\n2. two\n\n```\n<b>as is</b>\n```")),
+    })
+    const result = region("Result")
+    await result.getByRole("heading", { name: "Ordered", level: 3 }).waitFor()
+    await result.getByRole("table").getByRole("cell", { name: "$18.00" }).waitFor()
+    await result.getByRole("list").first().getByText("Matches your desk").waitFor()
+    await result.getByText("<img src=x onerror=alert(1)>", { exact: false }).waitFor()
+    await result.getByText("<b>as is</b>").waitFor()
+    assert.equal(await result.locator("img, b").count(), 0)
+    assert.equal(await result.locator("blockquote").count(), 1)
+    assert.equal(await result.locator("strong").first().textContent(), "Lamp A")
+    assert.deepEqual(await result.getByRole("link").evaluateAll((links) => links.map((a) => [a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")])), [["https://lamps.example/orders/1", "_blank", "noreferrer"], ["https://ok.example/x", "_blank", "noreferrer"]])
+  })
+
+  test("answers Why?, and says how sure it is", async () => {
+    await open({ path: "/job/bought" })
+    const why = region("Why?")
+    await why.getByText("Pact placed one order").waitFor()
+    await why.getByText("$24.00, once").waitFor()
+    await why.getByText("Enforced").waitFor()
+    await why.getByText("Claimed").waitFor()
+    await why.getByText("12 signed entries, all check out").waitFor()
+    stand.change("job/bought", (job: any) => (job.proof = { entries: 12, ok: false, problem: "Entry 4 was changed." }))
+    await why.getByText("Entry 4 was changed.").waitFor()
+  })
+
+  test("tells what another person did by the words and the time alone", async () => {
+    await open({
+      path: "/job/bought",
+      before: (stand) => stand.change("job/bought", (job: any) => job.why.push({ who: "other", words: "Ben pressed “Next”", at: Date.now() })),
+    })
+    const entry = page.locator(".why li").filter({ hasText: "Ben pressed" })
+    assert.match(await entry.locator(".note").innerText(), /^\d{1,2}:\d{2}(\s?[AP]M)?$/i)
+    assert.equal(await entry.locator(".why-mark .icon").count(), 1)
+  })
+
+  test("saves a proof, and saves itself as a recipe shown whole first", async () => {
+    await open({ path: "/job/bought" })
+    await button("Save proof").click()
+    await sees("Downloads/Pact proof.json")
+    await sees(/worked twice/)
+    await button("Save as a recipe").first().click()
+    const dialog = page.getByRole("dialog", { name: "Save as a recipe" })
+    await dialog.getByText("Check the order").waitFor()
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Buy the lamp")
+    await dialog.getByRole("button", { name: "Save recipe" }).click()
+    await heading("Recipes")
+    await heading("Buy the lamp", 2)
+    assert.deepEqual(sent("saveRecipe"), [{ job: "bought", kind: "steps", name: "Buy the lamp" }])
+  })
+
+  test("is forgotten only after saying what can then no longer be proved", async () => {
+    await open({ path: "/job/bought" })
+    await button("Forget this job").click()
+    const dialog = page.getByRole("dialog", { name: "Forget this job?" })
+    await dialog.getByText(/signed record stays/).waitFor()
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+    await button("Forget this job").click()
+    await dialog.getByRole("checkbox", { name: /signed record too/ }).check()
+    await dialog.getByText(/can no longer prove/).waitFor()
+    await dialog.getByRole("button", { name: "Forget" }).click()
+    await heading("History")
+    assert.deepEqual(sent("forget"), [{ job: "bought", record: true }])
+  })
+
+  test("says when there is no such job", async () => {
+    await open({ path: "/job/gone" })
+    await heading("That job isn’t here")
+    await page.getByRole("link", { name: "History" }).first().click()
+    await heading("History")
+  })
+})
+
+const finished = (name: RegExp) => page.getByRole("list", { name: "Finished" }).getByRole("link", { name })
+
+describe("History", () => {
+  test("lists what is finished, with when and how much", async () => {
+    await open({ path: "/history" })
+    await heading("History")
+    const row = page.getByRole("listitem").filter({ hasText: "Desk lamp for the study" })
+    await row.getByText(/^(Today|Yesterday), \$24\.00$/).waitFor()
+    await page.getByRole("listitem").filter({ hasText: "Cancel the newsletter" }).getByText(/Stopped/).waitFor()
+  })
+
+  test("answers Why? beside the list for the one picked, with Replay and Save proof", async () => {
+    await open({ path: "/history" })
+    const why = region("Why?")
+    await why.getByText("Desk lamp for the study").waitFor()
+    await why.getByText("Pact placed one order").waitFor()
+    await why.getByRole("link", { name: "Replay" }).waitFor()
+    await why.getByRole("button", { name: "Save proof" }).waitFor()
+    await finished(/Dentist, Tuesday/).click()
+    await why.getByText("Dentist, Tuesday 3:30 pm").waitFor()
+    assert.equal(new URL(page.url()).pathname, "/history/dentist")
+    await page.goBack()
+    await why.getByText("Desk lamp for the study").waitFor()
+  })
+
+  test("searches by name", async () => {
+    await open({ path: "/history" })
+    const search = page.getByRole("searchbox", { name: "Search" })
+    await search.fill("dentist")
+    await finished(/Northline refund/).waitFor({ state: "hidden" })
+    await finished(/Dentist/).waitFor()
+    await search.fill("zzz")
+    await sees("Nothing with that name")
+  })
+
+  test("with nothing yet, says so", async () => {
+    await open({ scene: "empty", path: "/history" })
+    await sees("Nothing has finished yet")
+  })
+
+  test("stays usable with five hundred", async () => {
+    await open({ scene: "many", path: "/history" })
+    await finished(/Order number 500/).scrollIntoViewIfNeeded()
+    await page.getByRole("searchbox").fill("number 499")
+    await finished(/Order number 499/).waitFor()
+  })
+
+  test("on a narrow window shows the list, then the one picked", async () => {
+    await open({ path: "/history", width: 390, height: 844 })
+    await finished(/Dentist/).click()
+    await region("Why?").getByText("Dentist, Tuesday 3:30 pm").waitFor()
+    await page.getByRole("searchbox").waitFor({ state: "hidden" })
+    await page.getByRole("link", { name: "All history" }).click()
+    await page.getByRole("searchbox").waitFor()
+  })
+})
+
+const media = () => page.locator("video").evaluate((v: HTMLVideoElement) => ({ at: v.currentTime, paused: v.paused }))
+const said = () => page.getByRole("status").filter({ hasText: /^Step / })
+const ready = () => until(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.readyState > 0 && v.seekable.length > 0), "the recording")
+const seek = (at: number) => page.locator("video").evaluate((v: HTMLVideoElement, at) => (v.currentTime = at), at)
+
+describe("Replay", () => {
+  test("opens on just the steps, each saying who did it", async () => {
+    await open({ path: "/job/bought/replay" })
+    await heading("Desk lamp for the study")
+    await sees(/(Today|Yesterday), 40 seconds, with sound/)
+    assert.equal(await page.getByRole("radio", { name: "Just the steps" }).isChecked(), true)
+    const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem")
+    assert.equal(await steps.count(), 6)
+    await steps.filter({ hasText: "Paid by card" }).getByText("You").waitFor()
+    await steps.filter({ hasText: "Added Lamp A" }).getByText("Ember").waitFor()
+  })
+
+  test("plays and pauses with Space, and moves between steps with the arrows", async () => {
+    await open({ path: "/job/bought/replay" })
+    await ready()
+    await page.keyboard.press("Space")
+    await until(async () => !(await media()).paused, "playing")
+    await page.keyboard.press("Space")
+    await until(async () => (await media()).paused, "paused")
+    await seek(3)
+    await page.keyboard.press("ArrowRight")
+    await said().getByText("Step 2 of 6: Compared prices, by Ember").waitFor()
+    await page.keyboard.press("ArrowRight")
+    await said().getByText("Step 3 of 6: Nudged to Lamp A, by you").waitFor()
+    await page.keyboard.press("ArrowLeft")
+    await said().getByText(/Step 2 of 6/).waitFor()
+    assert.ok(Math.abs((await media()).at - 9) < 1.5)
+  })
+
+  test("draws the avatar beside each step’s spot, and not while it was you", async () => {
+    await open({ path: "/job/bought/replay" })
+    await ready()
+    await button(/Added Lamp A/).click()
+    const screen = (await page.locator(".screen").boundingBox())!
+    const ring = (await page.locator(".screen .spot").boundingBox())!
+    assert.ok(Math.abs((ring.x - screen.x) / screen.width - 24 / 1280) < 0.02)
+    assert.ok(Math.abs((ring.y - screen.y) / screen.height - 690 / 800) < 0.02)
+    const face = (await page.locator(".screen .actor").boundingBox())!
+    assert.ok(face.x >= ring.x + ring.width || face.x + face.width <= ring.x || face.y + face.height <= ring.y, "beside, never over")
+    await button(/Paid by card/).click()
+    await page.locator(".screen .spot").waitFor({ state: "detached" })
+    await page.locator(".screen").getByText("You: Paid by card").waitFor()
+  })
+
+  test("skips what is between the steps, unless asked for everything", async () => {
+    await open({ path: "/job/bought/replay" })
+    await ready()
+    await seek(5.8)
+    await button("Play").click()
+    await until(async () => (await media()).at >= 8, "the next step")
+    assert.ok((await media()).at < 10)
+    await button("Pause").click()
+    await page.getByRole("radio", { name: "Everything" }).check()
+    await seek(5.8)
+    await button("Play").click()
+    await new Promise((done) => setTimeout(done, 900))
+    assert.ok((await media()).at < 7.8)
+    await button("Pause").click()
+    await page.getByRole("heading", { level: 1 }).click()
+    const before = (await media()).at
+    await page.keyboard.press("ArrowRight")
+    await until(async () => Math.abs((await media()).at - before - 5) < 0.5, "five seconds on")
+  })
+
+  test("reads the steps aloud when asked to", async () => {
+    await open({
+      path: "/job/bought/replay",
+      before: async (stand, page) => {
+        stand.change("settings", (s: any) => (s.readAloud = true))
+        await page.addInitScript(() => {
+          const spoken: string[] = ((window as any).spoken = [])
+          speechSynthesis.speak = (what) => void spoken.push(what.text)
+        })
+      },
+    })
+    await ready()
+    await button(/Added Lamp A/).click()
+    await until(() => page.evaluate(() => (window as any).spoken.includes("Added Lamp A, by Ember")), "spoken")
+  })
+
+  test("keeps the recording on this Mac, and says where", async () => {
+    await open({ path: "/job/bought/replay" })
+    await sees(/Recording on this Mac, 23 MB/)
+    await button("Show in folder").click()
+    await until(() => sent("show").length === 1, "show")
+    assert.deepEqual(sent("show"), [{ job: "bought", what: "recording" }])
+  })
+
+  test("deletes just this recording, after asking once", async () => {
+    await open({ path: "/job/bought/replay" })
+    await button("Delete…").click()
+    const dialog = page.getByRole("dialog", { name: "Delete this recording?" })
+    await dialog.getByText(/Mac’s Trash/).waitFor()
+    await dialog.getByText(/The rest of the job stays/).waitFor()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await dialog.waitFor({ state: "detached" })
+    assert.deepEqual(sent("tidy"), [])
+    await button("Delete…").click()
+    await dialog.getByRole("button", { name: "Move to Trash" }).click()
+    await sees("The recording was moved to the Trash")
+    await page.locator("video").waitFor({ state: "detached" })
+    assert.deepEqual(sent("tidy"), [{ what: "recordings", ids: ["bought"] }])
+    await page.getByRole("list", { name: "Steps" }).getByText("Added Lamp A").waitFor()
+  })
+
+  test("has a slider with its own soft track, filled as far as it has played", async () => {
+    await open({ path: "/job/bought/replay" })
+    await ready()
+    await seek(20)
+    const slider = page.getByRole("slider", { name: "Position" })
+    assert.equal(await slider.evaluate((e) => getComputedStyle(e).appearance), "none")
+    await until(async () => (await slider.evaluate((e) => (e as HTMLElement).style.getPropertyValue("--played"))) === "50%", "filled to half")
+  })
+
+  test("still tells the steps of a job that wasn’t recorded", async () => {
+    await open({ path: "/job/bought/replay", before: (stand) => stand.change("job/bought", (job: any) => (job.recordings = [])) })
+    await sees("There’s no recording of this job")
+    await page.getByRole("list", { name: "Steps" }).getByText("Added Lamp A").waitFor()
+  })
+})
+
+describe("Recipes", () => {
+  test("shows each with its kind and what it needs, and one beside them", async () => {
+    await open({ path: "/recipes" })
+    await heading("Recipes")
+    const card = page.getByRole("listitem").filter({ hasText: "Lesson to notes" }).first()
+    await card.getByText("Steps only").waitFor()
+    await card.getByText("Needs 1 Mac").waitFor()
+    const one = region("Book the dentist")
+    await one.getByText("Worked 6 times").waitFor()
+    await one.getByRole("listitem").filter({ hasText: "Click Check-up" }).waitFor()
+    await one.getByText("Passwords, cards or sign-ins").waitFor()
+    await page.getByRole("link", { name: /Lesson to notes/ }).click()
+    await region("Lesson to notes").getByText("Worked 3 times, didn’t once").waitFor()
+    assert.equal(new URL(page.url()).pathname, "/recipes/notes")
+  })
+
+  test("runs one with what you fill in, and never asks for a password", async () => {
+    await open({ path: "/recipes/dentist" })
+    const one = region("Book the dentist")
+    await one.getByText("Pick the first free time after …").waitFor()
+    assert.equal(await one.getByRole("textbox", { name: "Your password" }).count(), 0)
+    await one.getByRole("button", { name: "Use it" }).click()
+    await one.getByRole("alert").getByText(/After what day/).waitFor()
+    await one.getByRole("textbox", { name: "After what day?" }).fill("Friday")
+    await one.getByRole("button", { name: "Use it" }).click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Book the dentist", recipe: "dentist", blanks: { when: "Friday" } }])
+    await page.waitForURL(/\/job\/new/)
+  })
+
+  test("can be renamed, and removed after asking", async () => {
+    await open({ path: "/recipes/dentist" })
+    await button("Rename").click()
+    const name = page.getByRole("textbox", { name: "Name" })
+    await name.fill("Dentist check-up")
+    await name.press("Enter")
+    await heading("Dentist check-up", 2)
+    await button("Remove").click()
+    await page.getByRole("dialog", { name: "Remove this recipe?" }).getByRole("button", { name: "Remove" }).click()
+    await page.getByRole("link", { name: /Dentist check-up/ }).waitFor({ state: "detached" })
+    assert.deepEqual(sent("changeRecipe"), [{ id: "dentist", name: "Dentist check-up" }, { id: "dentist", remove: true }])
+  })
+
+  test("with none yet, says how they come about", async () => {
+    await open({ scene: "empty", path: "/recipes" })
+    await sees(/When something works twice/)
+  })
+})
+
+describe("Passport", () => {
+  test("shows who it answers for, what others can check, and pauses everything", async () => {
+    await open({ path: "/passport" })
+    await heading("Passport")
+    await sees("7F3A 91C2 04BE")
+    await heading("Ana", 2)
+    await region("Others can check").getByText("It’s acting for Ana").waitFor()
+    await region("Others can’t see").getByText("The most you’d pay").waitFor()
+    await sees("Valid")
+    await button("Pause passport").click()
+    await sees("Paused", )
+    await button("Resume passport").click()
+    await sees("Valid")
+    assert.deepEqual(sent("pause"), [{ on: true }, { on: false }])
+    assert.equal(await page.getByText(/circle/i).count(), 0)
+  })
+
+  test("takes a new name", async () => {
+    await open({ path: "/passport" })
+    await button("Change your name").click()
+    const name = page.getByRole("textbox", { name: "Your name" })
+    await name.fill("Ana María")
+    await name.press("Enter")
+    await heading("Ana María", 2)
+    assert.deepEqual(sent("me"), [{ name: "Ana María" }])
+  })
+})
+
+describe("Limits", () => {
+  test("shows money, and changes one amount", async () => {
+    await open({ path: "/limits" })
+    await heading("Limits")
+    const money = region("Money")
+    for (const words of ["$0.00", "$30.00", "$200.00", "$24.00"]) await money.getByText(words).waitFor()
+    await money.getByRole("button", { name: "Change “One thing”" }).click()
+    const box = money.getByRole("textbox", { name: "One thing" })
+    await box.fill("abc")
+    await box.press("Enter")
+    await money.getByRole("alert").getByText(/such as 30/).waitFor()
+    await box.fill("45.50")
+    await box.press("Enter")
+    await money.getByText("$45.50").waitFor()
+    assert.deepEqual(sent("limits"), [{ oneCents: 4550 }])
+  })
+
+  test("says how messages go, and who may be written to", async () => {
+    await open({ path: "/limits" })
+    const messages = region("Messages")
+    assert.equal(await messages.getByRole("radio", { name: "Ask before sending" }).isChecked(), true)
+    await messages.getByRole("radio", { name: "Send to people I pick" }).check()
+    const add = messages.getByRole("textbox", { name: "Add a person" })
+    await add.fill("Mia")
+    await add.press("Enter")
+    await messages.getByRole("button", { name: "Remove Mia" }).click()
+    await messages.getByRole("button", { name: "Remove Mia" }).waitFor({ state: "detached" })
+    assert.deepEqual(sent("limits"), [{ messages: "people" }, { people: ["Mia"] }, { people: [] }])
+  })
+
+  test("switches apps and sites off and on", async () => {
+    await open({ path: "/limits" })
+    const apps = region("Apps and sites")
+    await apps.getByRole("switch", { name: "Mail" }).click()
+    await apps.getByRole("switch", { name: "Mail", checked: false }).waitFor()
+    await apps.getByRole("switch", { name: "bank.example" }).click()
+    await apps.getByRole("switch", { name: "bank.example", checked: true }).waitFor()
+    const add = apps.getByRole("textbox", { name: "Switch off a website" })
+    await add.fill("https://shop.example/basket")
+    await add.press("Enter")
+    await apps.getByRole("switch", { name: "shop.example" }).waitFor()
+    assert.deepEqual(sent("limits"), [{ off: ["bank.example", "com.apple.mail"] }, { off: ["com.apple.mail"] }, { off: ["com.apple.mail", "shop.example"] }])
+  })
+
+  test("lists what always asks, what was allowed ahead and what was stopped", async () => {
+    await open({ path: "/limits" })
+    for (const words of ["Paying", "Booking", "Sending", "Deleting", "Sharing", "Signing in"]) await region("Always asks you").getByText(words).waitFor()
+    await button("See what was stopped").click()
+    await sees("Sharing your address needed your yes")
+    await sees("Sending on mail.example")
+    await button(/Withdraw/).click()
+    await page.getByText("Sending on mail.example").waitFor({ state: "detached" })
+    assert.deepEqual(sent("limits"), [{ free: [] }])
+  })
+})
+
+describe("Settings", () => {
+  test("lists the AIs, and asks before first using one that is not on this Mac", async () => {
+    await open({ path: "/settings", before: (stand) => stand.change("ais", (ais: any) => (ais[1].state = "not asked")) })
+    await heading("Settings")
+    const ai = region("AI")
+    await ai.getByRole("listitem").filter({ hasText: "Claude Code" }).getByText("In use").waitFor()
+    await ai.getByRole("listitem").filter({ hasText: "Codex" }).getByRole("button", { name: "Use it" }).click()
+    const dialog = page.getByRole("dialog", { name: "Use Codex?" })
+    await dialog.getByText(/your account.*company/).waitFor()
+    await dialog.getByRole("button", { name: "Use Codex" }).click()
+    await ai.getByRole("listitem").filter({ hasText: "Codex" }).getByText("In use").waitFor()
+    assert.deepEqual(sent("ai"), [{ id: "codex", use: true }])
+    await ai.getByRole("combobox", { name: "Claude Code model" }).count()
+  })
+
+  test("changes the avatar and its name", async () => {
+    await open({ path: "/settings" })
+    await region("Look").getByRole("radio", { name: "Dew" }).click()
+    await region("Look").getByRole("radio", { name: "Dew", checked: true }).waitFor()
+    await button("Rename your Pact").click()
+    const name = page.getByRole("textbox", { name: "Your Pact’s name" })
+    await name.fill("Drop")
+    await name.press("Enter")
+    await until(() => sent("me").length === 2, "me")
+    assert.deepEqual(sent("me"), [{ avatar: "water", pact: "Dew" }, { pact: "Drop" }])
+  })
+
+  test("turns on larger text, stillness and the other choices", async () => {
+    await open({ path: "/settings" })
+    for (const name of ["Reduce motion", "Larger text", "Read steps aloud", "Record jobs", "Offer to save recipes"]) await page.getByRole("switch", { name }).click()
+    await page.getByRole("switch", { name: "Offer to save recipes", checked: false }).waitFor()
+    assert.deepEqual(sent("settings"), [{ stillness: true }, { largerText: true }, { readAloud: true }, { record: false }, { offerRecipes: false }])
+    assert.equal(await page.locator("html").getAttribute("data-larger"), "")
+    assert.equal(await page.locator("html").getAttribute("data-still"), "")
+  })
+
+  test("shows what Pact remembers, to change or forget", async () => {
+    await open({ path: "/settings" })
+    const likes = region("What Pact remembers")
+    await likes.getByRole("button", { name: "Change “Aisle seats”" }).click()
+    const box = likes.getByRole("textbox", { name: "Change what it remembers" })
+    await box.fill("Window seats")
+    await box.press("Enter")
+    await likes.getByText("Window seats").waitFor()
+    await likes.getByRole("button", { name: "Forget “Afternoon appointments”" }).click()
+    await likes.getByText("Afternoon appointments").waitFor({ state: "detached" })
+    const add = likes.getByRole("textbox", { name: "Something to remember" })
+    await add.fill("No nuts")
+    await add.press("Enter")
+    await likes.getByText("No nuts").waitFor()
+    assert.deepEqual(sent("like"), [{ id: "l1", words: "Window seats" }, { id: "l2", words: null }, { words: "No nuts" }])
+  })
+
+  test("keeps the way to this Mac, a copy of your data and Pact in a browser", async () => {
+    await open({ path: "/settings" })
+    await button("Save a copy").click()
+    await sees("Downloads/Pact copy")
+    await button("Open in a browser").click()
+    await page.getByRole("link", { name: "Open Pact" }).waitFor()
+    await page.getByRole("link", { name: /Ana’s Mac/ }).click()
+    await heading("Ana’s Mac")
+  })
+
+  test("says which switch is off and opens the page again", async () => {
+    await open({ path: "/settings", before: (stand) => stand.change("me", (me: any) => (me.switches.click = false)) })
+    await region("Screen").getByRole("switch", { name: "Click and type", checked: false }).click()
+    await region("Screen").getByRole("switch", { name: "Click and type", checked: true }).waitFor()
+    assert.deepEqual(sent("switch"), [{ which: "click" }])
+  })
+})
+
+describe("This Mac", () => {
+  test("shows how it is doing and Pact’s share of it", async () => {
+    await open({ path: "/mac" })
+    await heading("Ana’s Mac")
+    await sees("On and awake")
+    const processor = region("Processor")
+    await processor.getByText("34%").first().waitFor()
+    await processor.getByText("12%").waitFor()
+    await region("Storage").getByText("200 GB free").waitFor()
+    await region("Memory").getByText("Of 17.2 GB").waitFor()
+    stand.change("machine", (machine: any) => (machine.gpu = null))
+    await region("Graphics").getByText(/doesn’t say/).waitFor()
+  })
+
+  test("is measured only while it is on screen", async () => {
+    await open({ path: "/mac" })
+    await heading("Ana’s Mac")
+    await until(() => "machine" in stand.watches.at(-1)!, "watching")
+    await page.getByRole("link", { name: "Now", exact: true }).click()
+    await until(() => !("machine" in stand.watches.at(-1)!), "not watching")
+  })
+
+  test("cleans up what you tick, to the Trash", async () => {
+    await open({ path: "/mac" })
+    await page.getByRole("listitem").filter({ hasText: "Recordings" }).getByRole("button", { name: "Clean up" }).click()
+    const dialog = page.getByRole("dialog", { name: "Clean up recordings" })
+    assert.equal(await dialog.getByRole("button", { name: "Move to Trash" }).getAttribute("aria-disabled"), "true")
+    await dialog.getByRole("checkbox", { name: /Desk lamp/ }).check()
+    await dialog.getByRole("button", { name: "Move to Trash" }).click()
+    await sees("23 MB moved to the Trash")
+    assert.deepEqual(sent("tidy"), [{ what: "recordings", ids: ["bought"] }])
+    await sees(/moves things to the Mac’s Trash first/)
+  })
+})
+
+describe("set-up", () => {
+  test("goes through the four steps", async () => {
+    await open({ scene: "setup", path: "/limits" })
+    await heading("Pick your avatar")
+    await page.getByRole("radio", { name: "Fern" }).click()
+    await page.getByRole("radio", { name: "Fern", checked: true }).waitFor()
+    await button("Continue").click()
+
+    await heading("Your AI is ready")
+    await page.getByRole("radio", { name: /Claude Code/, checked: true }).waitFor()
+    await sees("Uses the plan you already have")
+    await sees(/sent to the company/)
+    await button("Continue").click()
+
+    await heading("Turn on two switches")
+    assert.equal(await button("Continue").getAttribute("aria-disabled"), "true")
+    await page.getByRole("switch", { name: "See the screen" }).click()
+    await page.getByRole("switch", { name: "Click and type" }).click()
+
+    await heading("What can I do for you?")
+    await sees("I’ll ask before I pay or send")
+    assert.deepEqual(stand.commands, [
+      { do: "me", with: { avatar: "grass", pact: "Fern" } },
+      { do: "me", with: { setUp: "ai" } },
+      { do: "ai", with: { id: "claude", use: true } },
+      { do: "me", with: { setUp: "switches" } },
+      { do: "switch", with: { which: "see" } },
+      { do: "switch", with: { which: "click" } },
+      { do: "me", with: { setUp: "done" } },
+    ])
+  })
+
+  test("goes back a step, and picks up where it was left", async () => {
+    await open({ scene: "setup", before: (stand) => stand.change("me", (me: any) => (me.setUp = "ai")) })
+    await heading("Your AI is ready")
+    await button("Back").click()
+    await heading("Pick your avatar")
+  })
+
+  test("offers where to get an AI when there is none", async () => {
+    await open({
+      scene: "setup",
+      before: (stand) => {
+        stand.change("me", (me: any) => (me.setUp = "ai"))
+        stand.set("ais", [{ id: "codex", name: "Codex", about: "Sign in with the plan you have", state: "not here", local: false, get: "https://example.com/codex" }, { id: "local", name: "Local model", about: "Free, private, slower and less able", state: "not here", local: true, get: "https://example.com/local" }])
+      },
+    })
+    await heading("Get an AI")
+    await page.getByRole("link", { name: "Get Codex" }).waitFor()
+    await sees(/slower and less able/)
+    assert.equal(await button("Continue").getAttribute("aria-disabled"), "true")
+  })
+
+  test("can wait with the switches where there is no app to turn them on in", async () => {
+    await open({ scene: "setup", before: (stand) => stand.change("me", (me: any) => (Object.assign(me, { setUp: "switches" }), (me.mac.hands = false))) })
+    await sees(/Open the Pact app/)
+    await button("Do this later").click()
+    await heading("What can I do for you?")
+  })
+})
+
+const line = (words: string | RegExp) => page.locator(".home").getByRole("button", { name: words, exact: typeof words === "string" })
+
+describe("the circle", () => {
+  test("has a line that is a button named by its words, and says each change once", async () => {
+    await open()
+    await line("2 need you").waitFor()
+    await page.locator(".home").getByRole("status").filter({ hasText: "2 need you" }).waitFor()
+    assert.equal(await line("2 need you").getByRole("status").count(), 0)
+  })
+})
+
+describe("addresses", () => {
+  test("open directly, and Back works", async () => {
+    await open({ path: "/limits" })
+    await heading("Limits")
+    await page.getByRole("link", { name: "Recipes", exact: true }).click()
+    await heading("Recipes")
+    assert.equal(await page.getByRole("link", { name: "Recipes", exact: true }).getAttribute("aria-current"), "page")
+    await until(() => page.evaluate(() => document.activeElement?.tagName === "H1"), "the new page’s name in focus")
+    assert.equal(await page.title(), "Recipes · Pact")
+    await page.goBack()
+    await heading("Limits")
+    await page.goForward()
+    await heading("Recipes")
+    await page.reload()
+    await heading("Recipes")
+  })
+
+  test("that lead nowhere say so", async () => {
+    await open({ path: "/circles" })
+    await heading("There’s nothing here")
+    await page.getByRole("link", { name: "Go to Now" }).click()
+    await heading("Now")
+  })
+})
+
+const circle = () => page.locator(".home .circle")
+const presence = () => page.locator(".home").getAttribute("data-presence")
+
+describe("the circle over the window", () => {
+  test("lies at the top centre, its top on the window’s top edge, and moves nothing", async () => {
+    await open()
+    await heading("Now")
+    const box = (await circle().boundingBox())!
+    assert.equal(box.y, 0)
+    assert.ok(Math.abs(box.x + box.width / 2 - 640) < 1)
+    const before = await page.getByRole("heading", { level: 1 }).boundingBox()
+    await page.locator(".home").evaluate((e) => ((e as HTMLElement).style.display = "none"))
+    assert.deepEqual(await page.getByRole("heading", { level: 1 }).boundingBox(), before)
+  })
+
+  test("says what is going on, from asleep to needing you", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [], asks: [] }) })
+    await line("Ask Pact").waitFor()
+    const jobs = [{ id: "flights", title: "Flights", line: "Comparing 14 flights", state: "working", started: 1 }]
+    stand.set("now", { jobs, asks: [] })
+    await line("Comparing 14 flights").waitFor()
+    const ask = { id: "q", job: "flights", jobTitle: "Flights", kind: "yes", title: "Pay?", lines: [], yes: "Pay", no: "Not now", at: 1 }
+    stand.set("now", { jobs, asks: [ask, { ...ask, id: "r" }] })
+    await line("Waiting for your yes").waitFor()
+    stand.set("now", { jobs, asks: [ask, { ...ask, id: "r", job: "lamp" }] })
+    await line("2 need you").waitFor()
+    stand.change("me", (me: any) => (me.paused = true))
+    await line("Paused").waitFor()
+  })
+
+  test("is empty while the avatar is out, and keeps its line", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [], asks: [] }) })
+    stand.set("stage", { job: "flights", window: 1, avatar: { at: "out", mood: "working" }, line: "Adding Lamp A", bar: null, control: "pact", recording: true })
+    await line("Adding Lamp A").waitFor()
+    assert.equal(await circle().getAttribute("data-out"), "true")
+  })
+
+  test("goes see-through over the page, behind after a click into it, and comes back by its line", async () => {
+    await open()
+    await heading("Now")
+    assert.equal(await presence(), "solid")
+    await page.mouse.move(400, 500)
+    await until(async () => (await presence()) === "see", "see-through")
+    await circle().hover()
+    await until(async () => (await presence()) === "solid", "solid when pointed at")
+    await page.mouse.click(400, 500)
+    await until(async () => (await presence()) === "behind", "behind")
+    await line("2 need you").click()
+    await until(async () => (await presence()) === "solid", "brought back")
+    assert.equal(await page.getByRole("dialog", { name: "Tasks" }).count(), 0, "it only came back")
+    await page.mouse.click(400, 500)
+    await page.evaluate(() => dispatchEvent(new Event("blur")))
+    await until(async () => (await presence()) === "solid", "back after a click outside the window")
+  })
+
+  test("opens a list of every task and its steps, which folds away", async () => {
+    await open()
+    const list = page.getByRole("dialog", { name: "Tasks" })
+    await circle().click()
+    await list.getByRole("button", { name: /Flights to Tokyo/ }).waitFor()
+    await list.getByText("Compare the fares").waitFor()
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "detached" })
+    await line("2 need you").click()
+    await page.mouse.click(1000, 700)
+    await list.waitFor({ state: "detached" })
+    // The click elsewhere also sent the circle behind the page: the line brings it back, then opens the list.
+    await line("2 need you").click()
+    await line("2 need you").click()
+    await list.getByRole("button", { name: /Northline support/ }).click()
+    await heading("Northline support")
+    await list.waitFor({ state: "detached" })
+  })
+
+  test("takes a new wish from the list", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [], asks: [] }) })
+    await line("Ask Pact").click()
+    const box = page.getByRole("dialog", { name: "Tasks" }).getByRole("textbox", { name: "Ask Pact" })
+    await box.fill("Order printer paper")
+    await box.press("Enter")
+    await heading("Order printer paper")
+  })
+})
+
+describe("the theme button", () => {
+  test("shows what is on screen, says both, and remembers a choice", async () => {
+    await open({ path: "/limits", scheme: "dark" })
+    const trigger = page.locator(".rail").getByRole("button", { name: "Appearance: System, dark now" })
+    await trigger.click()
+    const menu = page.getByRole("menu")
+    assert.deepEqual(await menu.getByRole("menuitemradio").allTextContents(), ["Light", "Dark", "System"])
+    await menu.getByRole("menuitemradio", { name: "System", checked: true }).waitFor()
+    await page.keyboard.press("Home")
+    await page.keyboard.press("Enter")
+    await page.locator(".rail").getByRole("button", { name: "Appearance: Light, light now" }).waitFor()
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light")
+    assert.deepEqual(sent("settings"), [{ theme: "light" }])
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.reload()
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light")
+  })
+
+  test("follows the computer while on System", async () => {
+    await open({ path: "/limits" })
+    await button("Appearance: System, light now").waitFor()
+    await page.emulateMedia({ colorScheme: "dark" })
+    await button("Appearance: System, dark now").waitFor()
+  })
+})
+
+describe("inside the Mac app", () => {
+  const inApp = async (_stand: StandIn, page: Page) => {
+    await page.addInitScript(() => {
+      const posted: unknown[] = ((window as any).posted = [])
+      ;(window as any).webkit = { messageHandlers: { pact: { postMessage: (message: unknown) => posted.push(message) } } }
+    })
+  }
+
+  test("goes where the app says", async () => {
+    await open({ before: inApp })
+    await heading("Now")
+    await page.evaluate(() => dispatchEvent(new CustomEvent("pact", { detail: { go: "/job/flights" } })))
+    await heading("Flights to Tokyo")
+  })
+
+  test("moves the window from an empty part of its top edge", async () => {
+    await open({ before: inApp })
+    await heading("Now")
+    await page.mouse.click(300, 8)
+    await line("2 need you").click()
+    await page.mouse.click(400, 400)
+    assert.deepEqual(await page.evaluate(() => (window as any).posted), [{ drag: true }])
+  })
+})
+
+const PAGES: [string, string][] = [
+  ["/", "Now"],
+  ["/job/lamp", "lamp"],
+  ["/job/bought", "bought"],
+  ["/job/bought/replay", "replay"],
+  ["/history", "History"],
+  ["/history/bought", "why"],
+  ["/recipes", "Recipes"],
+  ["/recipes/dentist", "recipe"],
+  ["/passport", "Passport"],
+  ["/limits", "Limits"],
+  ["/settings", "Settings"],
+  ["/mac", "Mac"],
+]
+
+/** Goes to an address inside the open window, and waits for it to have its views. */
+async function visit(path: string) {
+  await page.evaluate((path) => {
+    history.pushState(null, "", path)
+    dispatchEvent(new PopStateEvent("popstate"))
+  }, path)
+  await page.getByRole("heading", { level: 1 }).waitFor()
+  await until(async () => (await page.locator(".loading").count()) === 0, `the views of ${path}`)
+}
+
+/** Whatever sticks out of the window, or out of its own box, and is not meant to scroll or be cut with dots. */
+const spills = () =>
+  page.evaluate(() => {
+    // An avatar's glow is drawn past its own box on purpose, so it is measured without it.
+    for (const glow of document.querySelectorAll<HTMLElement>(".face canvas")) glow.style.display = "none"
+    const out: string[] = []
+    const wide = document.documentElement.clientWidth
+    if (document.documentElement.scrollWidth > wide) out.push(`the page scrolls sideways by ${document.documentElement.scrollWidth - wide}`)
+    const scrolls = (e: Element | null): boolean => Boolean(e) && (/auto|scroll|hidden/.test(getComputedStyle(e!).overflowX) || scrolls(e!.parentElement))
+    for (const e of document.querySelectorAll<HTMLElement>("body *")) {
+      if (e.closest(".hidden, [hidden], svg, video, option") || !e.getClientRects().length) continue
+      const box = e.getBoundingClientRect()
+      const name = `${e.tagName.toLowerCase()}.${e.className} “${e.textContent!.slice(0, 30)}”`
+      if ((box.right > wide + 1 || box.left < -1) && !scrolls(e.parentElement)) out.push(`${name} leaves the window`)
+      const style = getComputedStyle(e)
+      if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && style.overflowX === "visible" && style.display !== "inline" && e.textContent!.trim() && !e.matches("input, select")) out.push(`${name} spills by ${e.scrollWidth - e.clientWidth}`)
+    }
+    return out.slice(0, 8)
+  })
+
+/** Text that is not at least 4.5 to 1 against what is behind it. Gradients count at their worst colour. */
+const faint = () =>
+  page.evaluate(() => {
+    const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    const rgba = (colour: string) => {
+      canvas.clearRect(0, 0, 1, 1)
+      canvas.fillStyle = colour
+      canvas.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data
+      return [r!, g!, b!, a! / 255]
+    }
+    const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i]! * top[3]! + under[i]! * (1 - top[3]!)).concat(1)
+    const light = ([r, g, b]: number[]) => [r!, g!, b!].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
+    const behind = (e: Element | null): number[][] => {
+      if (!e) return [rgba(getComputedStyle(document.documentElement).backgroundColor)]
+      const style = getComputedStyle(e)
+      const under = () => behind(e.parentElement)
+      const stops = style.backgroundImage.startsWith("linear-gradient") ? style.backgroundImage.match(/(rgba?|color|oklab|oklch)\([^()]*\)/g) : null
+      if (stops) return stops.flatMap((stop) => under().map((base) => over(rgba(stop), base)))
+      const colour = rgba(style.backgroundColor)
+      return colour[3] === 1 ? [colour] : colour[3] ? under().map((base) => over(colour, base)) : under()
+    }
+    const out = new Set<string>()
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const e = node.parentElement!
+      if (!node.textContent!.trim() || e.closest('.hidden, [hidden], [aria-disabled="true"], :disabled, option') || !e.getClientRects().length) continue
+      const ink = rgba(getComputedStyle(e).color)
+      const worst = Math.min(...behind(e).map((back) => {
+        const [a, b] = [light(over(ink, back)), light(back)]
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      }))
+      if (worst < 4.5) out.add(`“${node.textContent!.slice(0, 30)}” ${worst.toFixed(2)} in .${e.className}`)
+    }
+    return [...out].slice(0, 8)
+  })
+
+/** One h1, no level skipped, and a name for every control. */
+const unnamed = () =>
+  page.evaluate(() => {
+    const out: string[] = []
+    const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].filter((h) => h.getClientRects().length).map((h) => Number(h.tagName[1]))
+    if (levels.filter((level) => level === 1).length !== 1) out.push(`${levels.filter((level) => level === 1).length} h1`)
+    for (const e of document.querySelectorAll<HTMLInputElement>("button, a[href], input, select, textarea")) {
+      if (!e.getClientRects().length) continue
+      const name = e.getAttribute("aria-label") || e.textContent!.trim() || [...(e.labels ?? [])].map((label) => label.textContent).join("").trim()
+      if (!name) out.push(`no name: ${e.outerHTML.slice(0, 80)}`)
+    }
+    return out
+  })
+
+const everyPage = async (check: (name: string) => Promise<void>) => {
+  for (const [path, name] of PAGES) {
+    await visit(path)
+    await check(name)
+  }
+}
+
+describe("every page", () => {
+  for (const scene of ["full", "long"] as const) {
+    test(`keeps within the window at 375, 768, 1280 and 1920, with ${scene === "long" ? "very long names" : "everyday words"}`, { timeout: 90_000 }, async () => {
+      await open({ scene })
+      const bad: string[] = []
+      for (const width of [375, 768, 1280, 1920]) {
+        await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+        await everyPage(async (name) => void bad.push(...(await spills()).map((spill) => `${name} at ${width}: ${spill}`)))
+      }
+      assert.deepEqual(bad, [])
+    })
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`is easy to read in ${scheme}`, async () => {
+      await open({ scheme, motion: "reduce" })
+      const bad: string[] = []
+      await everyPage(async (name) => void bad.push(...(await faint()).map((text) => `${name}: ${text}`)))
+      assert.deepEqual(bad, [])
+    })
+  }
+
+  test("has one name of its own, and a name for every control", async () => {
+    await open()
+    const bad: string[] = []
+    await everyPage(async (name) => void bad.push(...(await unnamed()).map((what) => `${name}: ${what}`)))
+    assert.deepEqual(bad, [])
+  })
+
+  test("shows where the keyboard is, everywhere it can go", { timeout: 90_000 }, async () => {
+    await open({ motion: "reduce" })
+    const bad: string[] = []
+    await everyPage(async (name) => {
+      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+      const stops = new Set<string>()
+      for (let i = 0; i < 70; i++) {
+        await page.keyboard.press("Tab")
+        const at = await page.evaluate(() => {
+          const e = document.activeElement as HTMLElement
+          if (e === document.body) return null
+          // A hidden radio or field shows the ring on what stands for it.
+          const seen = [e, e.parentElement!, e.nextElementSibling as HTMLElement].some((one) => one && getComputedStyle(one).outlineStyle !== "none" && parseFloat(getComputedStyle(one).outlineWidth) >= 2)
+          return { seen, id: e.outerHTML.slice(0, 100) }
+        })
+        if (!at) continue
+        if (!at.seen) stops.add(at.id)
+      }
+      bad.push(...[...stops].map((stop) => `${name}: ${stop}`))
+    })
+    assert.deepEqual(bad.slice(0, 8), [])
+  })
+
+  test("can be used by keyboard alone, from the first stop", async () => {
+    await open()
+    await heading("Now")
+    const tabTo = async (name: RegExp | string) => {
+      const seen: string[] = []
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press("Tab")
+        const now = await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label") || (document.activeElement as HTMLElement).innerText || "")
+        seen.push(now.slice(0, 20))
+        if (typeof name === "string" ? now.trim() === name : name.test(now)) return
+      }
+      assert.fail(`Tab never reached ${name}: MAIN=${(await page.locator("main").innerText()).replace(/\n/g, " / ").slice(0, 200)} WATCHES=${JSON.stringify(stand.watches.slice(-4))} CMDS=${JSON.stringify(stand.commands)} URL=${page.url()}`)
+    }
+    await tabTo("Limits")
+    await page.keyboard.press("Enter")
+    await heading("Limits")
+    await region("Money").getByText("$30.00").waitFor()
+    await tabTo(/Change “One thing”/)
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("ControlOrMeta+a")
+    await page.keyboard.type("12")
+    await page.keyboard.press("Enter")
+    await region("Money").getByText("$12.00").waitFor()
+  })
+
+  test("stays still with reduced motion", async () => {
+    await open({ motion: "reduce" })
+    await heading("Now")
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+  })
+})
+
+describe("states", () => {
+  test("every page has something to say when there is nothing yet", async () => {
+    await open({ scene: "empty" })
+    const words: Record<string, RegExp> = { "/": /What can I do for you/, "/history": /Nothing has finished yet/, "/recipes": /No recipes yet/, "/passport": /Answers for this Pact/, "/limits": /Without asking/, "/settings": /Nothing yet\./, "/mac": /What Pact keeps here/ }
+    for (const [path, expected] of Object.entries(words)) {
+      await visit(path)
+      await sees(expected)
+    }
+  })
+
+  test("every page says it is loading while its views are on the way", async () => {
+    await open({
+      before: (_stand, page) =>
+        page.addInitScript(() => {
+          const send = WebSocket.prototype.send
+          WebSocket.prototype.send = function (data) {
+            const message = JSON.parse(String(data))
+            if (message.watch) message.watch = Object.fromEntries(Object.entries(message.watch).filter(([name]) => name === "me" || name === "settings"))
+            send.call(this, JSON.stringify(message))
+          }
+        }),
+    })
+    await heading("Now")
+    // The passport needs only what is already here.
+    for (const [path] of PAGES.filter(([path]) => path !== "/passport")) {
+      await page.evaluate((path) => (history.pushState(null, "", path), dispatchEvent(new PopStateEvent("popstate"))), path)
+      await page.locator("main").getByRole("status").getByText("Loading").first().waitFor().catch(() => assert.fail(`${path} says nothing while it waits`))
+    }
+  })
+
+  test("whatever is pressed, a failure is told in the service’s words", { timeout: 90_000 }, async () => {
+    await open()
+    const why = "Not in this version yet"
+    for (const command of ["pause", "answer", "take", "stop", "show", "saveProof", "settings", "me", "ai", "switch", "like", "limits", "ask", "tidy", "changeRecipe", "saveCopy"]) stand.fail(command, why)
+    const presses: [string, () => Promise<unknown>][] = [
+      ["/", () => card("Pay $24.00?").getByRole("button", { name: "Pay" }).click()],
+      ["/job/flights", () => button("Take over").click()],
+      ["/job/bought", () => button("Save proof").click()],
+      ["/job/bought/replay", () => button("Show in folder").click()],
+      ["/history/bought", () => button("Save proof").click()],
+      ["/recipes/lamp", async () => (await page.getByRole("textbox", { name: "Which lamp?" }).fill("A"), button("Use it").click())],
+      ["/passport", () => button("Pause passport").click()],
+      ["/limits", () => page.getByRole("switch", { name: "Mail" }).click()],
+      ["/settings", () => page.getByRole("switch", { name: "Reduce motion" }).click()],
+      ["/settings", () => button("Save a copy").click()],
+      ["/settings", () => region("What Pact remembers").getByRole("button", { name: "Forget “Aisle seats”" }).click()],
+      ["/mac", async () => (await button("Clean up").first().click(), await page.getByRole("checkbox", { name: /Desk lamp/ }).check(), button("Move to Trash").click())],
+      ["/limits", async () => (await page.locator(".rail").getByRole("button", { name: /Appearance/ }).click(), page.getByRole("menuitemradio", { name: "Dark" }).click())],
+      [
+        "/limits",
+        async () => {
+          // After a click on the page, the first press of the line only brings the circle back.
+          await line("2 need you").click()
+          if (!(await page.getByRole("dialog", { name: "Tasks" }).count())) await line("2 need you").click()
+          await page.getByRole("textbox", { name: "Ask Pact" }).fill("x")
+          await page.getByRole("textbox", { name: "Ask Pact" }).press("Enter")
+        },
+      ],
+    ]
+    for (const [path, press] of presses) {
+      await visit("/nowhere")
+      await visit(path)
+      await press()
+      await page.getByRole("alert").getByText(why).first().waitFor().catch(() => assert.fail(`${path} did not say why`))
+      await page.keyboard.press("Escape")
+    }
+  })
+
+  test("pressing twice does it once", async () => {
+    await open({ path: "/job/flights" })
+    const release = [stand.hold("take"), stand.hold("stop")]
+    await button("Take over").dblclick()
+    await button("Stop").dblclick()
+    release.forEach((now) => now())
+    await sees("Stopped by you")
+    assert.deepEqual(stand.commands.map((c) => c.do), ["take", "stop"])
+    await visit("/settings")
+    const again = stand.hold("saveCopy")
+    await button("Save a copy").dblclick()
+    again()
+    await sees("Downloads/Pact copy")
+    assert.equal(sent("saveCopy").length, 1)
+  })
+
+  test("stays readable with five hundred jobs at once", async () => {
+    await open({ scene: "many" })
+    await page.getByRole("listitem").filter({ hasText: "Order number 500" }).last().scrollIntoViewIfNeeded()
+    await line("Working on 500 things").click()
+    await page.getByRole("dialog", { name: "Tasks" }).getByText("And 480 more on Now.").waitFor()
+    assert.deepEqual(await spills(), [])
+  })
+})
+
+describe("fitting", () => {
+  test("a very long title and a very long name leave the job page readable", async () => {
+    await open({ scene: "long", path: "/job/lamp" })
+    const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
+    assert.ok(title.height <= 200, `the title is ${title.height} tall`)
+    const words = (await page.locator(".plan-words").first().boundingBox())!
+    const who = (await page.locator(".plan .who").first().boundingBox())!
+    assert.ok(words.width > who.width * 1.5, `the step is ${words.width} wide beside a name of ${who.width}`)
+    assert.ok(who.height < 30, `the name takes ${who.height}`)
+    assert.equal(await page.locator(".ask-job").first().evaluate((e) => getComputedStyle(e).textAlign), "left")
+  })
+
+  test("an everyday title takes two lines at most beside the circle at 1024", async () => {
+    await open({ path: "/job/bought", width: 1024 })
+    const title = page.getByRole("heading", { level: 1 })
+    await title.waitFor()
+    const lines = await title.evaluate((h1) => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)))
+    assert.ok(lines <= 2, `${lines} lines`)
+  })
+
+  test("the avatar in Replay shrinks with the picture", async () => {
+    await open({ path: "/job/bought/replay", width: 390, height: 844 })
+    await page.getByRole("button", { name: /Added Lamp A/ }).click()
+    const screen = (await page.locator(".screen").boundingBox())!
+    const glow = (await page.locator(".actor canvas").boundingBox())!
+    assert.ok(glow.width < screen.width * 0.16, `the avatar is ${glow.width} on a picture ${screen.width} wide`)
+  })
+})
+
+/** Every visible line of the page's words, and every box of its content, that lies under the circle or its line. */
+const covered = () =>
+  page.evaluate(() => {
+    const home = document.querySelector(".home")
+    if (!home || !home.getClientRects().length) return []
+    const covers = [...home.querySelectorAll(".circle, .circle-line")].map((e) => e.getBoundingClientRect())
+    const under = (box: DOMRect) => covers.some((c) => box.left < c.right && box.right > c.left && box.top < c.bottom && box.bottom > c.top && box.width > 1)
+    const out: string[] = []
+    const texts = document.createTreeWalker(document.querySelector("#root")!, NodeFilter.SHOW_TEXT)
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.textContent!.trim() || node.parentElement!.closest(".home, .hidden, [hidden], option")) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      // What a box cuts off is not on screen.
+      const cut = node.parentElement!.closest("h1")?.getBoundingClientRect()
+      for (const box of range.getClientRects()) if (under(box) && !(cut && box.top >= cut.bottom)) out.push(`words “${node.textContent!.slice(0, 30)}”`)
+    }
+    for (const e of document.querySelectorAll("main .card, main .panel, main .gel, main input")) if (under(e.getBoundingClientRect())) out.push(`box .${e.className} “${e.textContent!.slice(0, 30)}”`)
+    return [...new Set(out)].slice(0, 8)
+  })
+
+describe("the row under the circle", () => {
+  for (const scene of ["full", "long"] as const) {
+    test(`keeps every page clear of the circle and its line at 1024, 1280 and 1600, with ${scene === "long" ? "very long names" : "everyday words"}`, { timeout: 90_000 }, async () => {
+      await open({ scene })
+      const bad: string[] = []
+      for (const width of [1024, 1280, 1600]) {
+        await page.setViewportSize({ width, height: 800 })
+        await everyPage(async (name) => {
+          await page.evaluate(() => scrollTo(0, 0))
+          bad.push(...(await covered()).map((what) => `${name} at ${width}: ${what}`))
+        })
+        for (const path of ["/history", "/job/gone", "/nowhere"]) {
+          await visit(path)
+          bad.push(...(await covered()).map((what) => `${path} at ${width}: ${what}`))
+        }
+      }
+      assert.deepEqual(bad.slice(0, 10), [])
+    })
+  }
+
+  test("stays clear with the longest line, and larger text", async () => {
+    await open({ width: 1024, before: (stand) => stand.change("settings", (settings: any) => (settings.largerText = true)) })
+    stand.set("stage", { job: "flights", window: 1, avatar: { at: "out", mood: "working" }, line: "Comparing every fare from every airline again", bar: null, control: "pact", recording: true })
+    stand.set("now", { jobs: [{ id: "flights", title: "Flights", line: "Comparing fares", state: "working", started: 1 }], asks: [] })
+    await line(/Comparing every fare/).waitFor()
+    const bad: string[] = []
+    await everyPage(async (name) => void bad.push(...(await covered()).map((what) => `${name}: ${what}`)))
+    assert.deepEqual(bad.slice(0, 10), [])
+  })
+
+  test("has the page’s buttons on its right", async () => {
+    await open({ path: "/job/flights" })
+    const stop = (await button("Stop").boundingBox())!
+    const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
+    assert.ok(stop.x > 640 && stop.y < 110, `Stop is at ${stop.x}, ${stop.y}`)
+    assert.ok(title.x < 640)
+  })
+})
+
+describe("one avatar in one place", () => {
+  const small = () => page.locator(".home .circle")
+
+  test("has no small circle while the large avatar is in view", async () => {
+    await open({ scene: "empty" })
+    await heading("What can I do for you?")
+    await small().waitFor({ state: "hidden" })
+    await page.setViewportSize({ width: 1280, height: 300 })
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await small().waitFor()
+    await page.evaluate(() => scrollTo(0, 0))
+    await small().waitFor({ state: "hidden" })
+    await page.getByRole("link", { name: "Limits", exact: true }).click()
+    await small().waitFor()
+  })
+})
+
+describe("finish", () => {
+  test("nothing clips the soft edge of a row or card", async () => {
+    await open()
+    const bad: string[] = []
+    for (const path of ["/", "/history", "/recipes"]) {
+      await visit(path)
+      bad.push(
+        ...(await page.evaluate((path) => {
+          const clips = (e: Element) => getComputedStyle(e).contentVisibility === "auto" || /paint|strict|content/.test(getComputedStyle(e).contain)
+          return [...document.querySelectorAll("main .card")].filter((card) => card.parentElement!.closest("li") && clips(card.parentElement!.closest("li")!)).map((card) => `${path}: ${card.className}`)
+        }, path)),
+      )
+    }
+    assert.deepEqual(bad.slice(0, 3), [])
+  })
+
+  test("asks in the same words on the start page as on Now", async () => {
+    await open({ scene: "empty" })
+    await page.getByPlaceholder("What would you like done?").waitFor()
+  })
+
+  test("lines a long job title up with the rest of its question", async () => {
+    await open({ scene: "long" })
+    const question = page.locator(".ask").first()
+    const lefts = await question.evaluate((card) => {
+      const range = document.createRange()
+      range.selectNodeContents(card.querySelector("button.ask-job")!.firstChild!)
+      const inside = card.getBoundingClientRect().left + parseFloat(getComputedStyle(card).paddingLeft)
+      // One line can be several boxes where scripts mix, so take each line's leftmost.
+      const lines: number[][] = []
+      for (const box of range.getClientRects()) {
+        const at = lines.find(([top]) => Math.abs(top! - box.top) < box.height / 2)
+        if (at) at[1] = Math.min(at[1]!, box.left)
+        else lines.push([box.top, box.left])
+      }
+      return lines.map(([, left]) => Math.round(left! - inside))
+    })
+    assert.ok(lefts.length > 1, "the title wraps")
+    assert.ok(lefts.every((left) => Math.abs(left) <= 2), `lines start at ${lefts}`)
+  })
+})
+
+const saving = async (path: string, options: Parameters<typeof open>[0] = {}) => {
+  await open({ path, ...options })
+  await button("Save as a recipe").first().click()
+  return page.getByRole("dialog", { name: "Save as a recipe" })
+}
+
+describe("a recipe before it is kept", () => {
+  test("is shown whole for the kind chosen, with gaps, your own steps and what is asked each time", async () => {
+    const dialog = await saving("/job/bought")
+    const holds = dialog.getByRole("region", { name: "What it holds" })
+    await holds.getByText("Find a desk lamp under …").waitFor()
+    await holds.getByRole("listitem").filter({ hasText: "Look for lamps under …" }).waitFor()
+    await holds.getByRole("listitem").filter({ hasText: "Type your card" }).getByText("(you do this one)").waitFor()
+    await holds.getByText(/Asked each time: The most to pay/).waitFor()
+    await holds.getByText(/lamps\.example/).waitFor()
+    await holds.getByText("The AI works out the clicks each time.").waitFor()
+    assert.ok("draft/bought/steps" in stand.watches.at(-1)!)
+    assert.ok(!("draft/bought/exact" in stand.watches.at(-1)!))
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await until(() => !("draft/bought/steps" in stand.watches.at(-1)!), "no longer watched")
+  })
+
+  test("says why a kind can’t be made, and switches the save button off", async () => {
+    const dialog = await saving("/job/bought")
+    const save = dialog.getByRole("button", { name: "Save recipe" })
+    await dialog.getByText("Check the order").waitFor()
+    const before = (await dialog.boundingBox())!.height
+    await dialog.getByRole("radio", { name: /Exact/ }).check()
+    await dialog.getByText(/can’t be done click by click/).waitFor()
+    assert.equal(await dialog.getByRole("listitem").count(), 0)
+    assert.equal(await save.getAttribute("aria-disabled"), "true")
+    assert.equal((await dialog.boundingBox())!.height, before)
+    await save.click({ force: true })
+    await dialog.getByRole("textbox", { name: "Name" }).press("Enter")
+    assert.deepEqual(sent("saveRecipe"), [])
+    await dialog.getByRole("radio", { name: /Steps only/ }).check()
+    await dialog.getByText("Check the order").waitFor()
+    await save.click()
+    await heading("Recipes")
+  })
+
+  test("waits for the draft before it can be saved", async () => {
+    const dialog = await saving("/job/bought", {
+      before: (_stand, page) =>
+        page.addInitScript(() => {
+          const send = WebSocket.prototype.send
+          WebSocket.prototype.send = function (data) {
+            const message = JSON.parse(String(data))
+            if (message.watch) message.watch = Object.fromEntries(Object.entries(message.watch).filter(([name]) => !name.startsWith("draft/")))
+            send.call(this, JSON.stringify(message))
+          }
+        }),
+    })
+    await dialog.getByRole("status").getByText("Loading").waitFor()
+    assert.equal(await dialog.getByRole("button", { name: "Save recipe" }).getAttribute("aria-disabled"), "true")
+  })
+
+  for (const scheme of ["light", "dark"] as const) {
+    for (const width of [390, 1280]) {
+      test(`fits and reads at ${width} in ${scheme}, both kinds`, async () => {
+        const dialog = await saving("/job/bought", { scene: "long", scheme, width, height: 800, motion: "reduce" })
+        for (const kind of [/Steps only/, /Exact/]) {
+          await dialog.getByRole("radio", { name: kind }).check()
+          await until(async () => (await dialog.locator(".loading").count()) === 0, "the draft")
+          assert.deepEqual(await spills(), [])
+          assert.deepEqual(await faint(), [])
+          const box = (await dialog.boundingBox())!
+          assert.ok(box.y >= 0 && box.y + box.height <= 800, `the dialog is ${box.height} tall at ${box.y}`)
+        }
+      })
+    }
+  }
+
+  test("shows the gaps in a saved recipe’s own words too", async () => {
+    await open({ path: "/recipes/dentist", before: (stand) => stand.change("recipe/dentist", (recipe: any) => (recipe.about = "A check-up at {place}")) })
+    await region("Book the dentist").getByText("A check-up at …").waitFor()
+  })
+})
+
+const showing = () => page.locator(".screen video:visible")
+const film = () => showing().evaluate((v: HTMLVideoElement) => ({ src: new URL(v.src).pathname, at: v.currentTime, paused: v.paused, ready: v.readyState }))
+const slider = () => page.getByRole("slider", { name: "Position" })
+const playable = () => until(() => showing().evaluate((v: HTMLVideoElement) => v.readyState > 0 && v.seekable.length > 0), "the film")
+
+describe("Replay of several films", () => {
+  test("is one thing: one slider, the sum of lengths and sizes, and why only the last ended early", async () => {
+    await open({ path: "/job/tokyo/replay" })
+    await sees(/36 seconds, with sound/)
+    await sees(/Recording on this Mac, 20 MB/)
+    await sees("Pact was closed part way.")
+    assert.equal(await page.getByText(/went to sleep/).count(), 0)
+    assert.equal(await slider().getAttribute("max"), "36")
+    await playable()
+    assert.equal((await film()).src, "/file/film-10")
+    assert.equal(await showing().count(), 1)
+  })
+
+  test("goes on by itself into the next film, which was loaded ahead", async () => {
+    await open({ path: "/job/tokyo/replay" })
+    await playable()
+    await page.getByRole("radio", { name: "Everything" }).check()
+    await until(() => page.locator("video").evaluateAll((videos: HTMLVideoElement[]) => videos.length === 2 && videos[1]!.readyState >= 3), "the next film")
+    await page.locator("video").nth(1).evaluate((v) => ((v as any).loadedAhead = true))
+    await slider().fill("9")
+    await button("Play").click()
+    await until(async () => (await film()).src === "/file/film-20", "into the second film")
+    assert.equal(await showing().evaluate((v) => (v as any).loadedAhead), true)
+    await until(async () => (await film()).at > 0.2, "playing on")
+    assert.equal((await film()).paused, false)
+    await until(async () => Number(await slider().inputValue()) >= 10, "the slider counts over both")
+    await button("Pause").waitFor()
+  })
+
+  test("opens the right film at the right second, forwards and back", async () => {
+    await open({ path: "/job/tokyo/replay" })
+    await playable()
+    await button(/Saved the booking/).click()
+    await until(async () => (await film()).src === "/file/film-6", "the third film")
+    await until(async () => Math.abs((await film()).at - 3) < 0.3, "3 seconds in")
+    await said().filter({ hasText: "Step 5 of 5" }).waitFor({ state: "attached" })
+    await button(/Compared the fares/).click()
+    await until(async () => (await film()).src === "/file/film-10", "back to the first")
+    await until(async () => Math.abs((await film()).at - 7) < 0.3, "7 seconds in")
+    await slider().fill("25")
+    await until(async () => (await film()).src === "/file/film-20" && Math.abs((await film()).at - 15) < 0.3, "15 seconds into the second")
+    assert.equal(await slider().inputValue(), "25")
+    await said().filter({ hasText: "Step 4 of 5" }).waitFor({ state: "attached" })
+  })
+
+  test("on just the steps, passes over what lies between them, into another film", async () => {
+    await open({ path: "/job/tokyo/replay" })
+    await playable()
+    // The first film's last step ends at its tenth second, and the next one begins in the second film.
+    await button(/Compared the fares/).click()
+    await button("Play").click()
+    await until(async () => (await film()).src === "/file/film-20" && (await film()).at >= 2.9, "on to the third step")
+    assert.equal((await film()).paused, false)
+  })
+
+  for (const scheme of ["light", "dark"] as const) {
+    for (const width of [390, 1280]) {
+      test(`fits and reads at ${width} in ${scheme}`, async () => {
+        await open({ path: "/job/tokyo/replay", scheme, width, motion: "reduce" })
+        await playable()
+        await button(/Saved the booking/).click()
+        await until(async () => (await film()).src === "/file/film-6", "the third film")
+        assert.deepEqual(await spills(), [])
+        assert.deepEqual(await faint(), [])
+      })
+    }
+  }
+
+  test("deletes every film of the job at once", async () => {
+    await open({ path: "/job/tokyo/replay" })
+    await button("Delete…").click()
+    await page.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click()
+    await sees("The recording was moved to the Trash")
+    await page.locator("video").first().waitFor({ state: "detached" })
+    assert.deepEqual(sent("tidy"), [{ what: "recordings", ids: ["tokyo"] }])
+  })
+
+  test("adds up the size on the job’s page too", async () => {
+    await open({ path: "/job/tokyo" })
+    await sees(/Recording on this Mac, 20 MB\. Pact was closed part way\./)
+  })
+})
