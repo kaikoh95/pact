@@ -460,3 +460,26 @@ test("SIZE: a person adds twenty devices in all, gone ones too", () => {
   }
   r.refused("person", "ben", another(20), /No more devices/)
 })
+
+// ---------- Small ones ----------
+
+test("G: a no stays a no, and a step that ran out stays late", () => {
+  const ended = (id: string): RoomBody => ({ kind: "step.ended", step: id, why: "changed" })
+  const r = room()
+  const no = r.ask("ana", { until: START + 100 * MIN })
+  r.answer("ben", no, false)
+  r.refused("pact", "ana", ended(no), /over/)
+  assert.equal(r.is(no), "no")
+  const late = r.ask("ana", { until: START + MIN })
+  r.refused("pact", "ana", ended(late), /over/, { at: START + MIN })
+  const yes = r.ask("ana")
+  for (const n of ["ana", "ben", "chi"]) r.answer(n, yes, true)
+  r.put("pact", "ana", ended(yes))
+  r.put("pact", "ana", ended(r.ask("ana")))
+})
+test("I: an opener who has left closes nothing, and the room still ends with its time", () => {
+  const r = room()
+  r.leave("ana")
+  r.refused("person", "ana", { kind: "room.closed", outcome: "stopped" }, /opener/)
+  r.put("gate", "ana", { kind: "room.closed", outcome: "expired" }, { at: START + 10_000_000 })
+})

@@ -230,7 +230,11 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       const asked = own(state.steps, body.step)
       if (!asked) return "There is no such step."
       if (asked.by !== signer) return "That step isn't theirs."
-      if (body.kind === "step.ended") return asked.begun || asked.ended ? "That question is over." : null
+      if (body.kind === "step.ended") {
+        // so that a no, or running out, can't be turned into "changed"
+        const { is } = tally(state, body.step, at)
+        return is === "waiting" || is === "yes" ? null : "That question is over."
+      }
       if (body.kind === "step.begun") return tally(state, body.step, at).is === "yes" ? null : "The group hasn't said yes."
       if (!asked.begun) return "It hasn't begun."
       return asked.done ? "It was already written as done." : null
@@ -251,7 +255,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     }
     case "room.closed":
       if (by.as === "gate") return at >= until ? null : "It is too early to close it."
-      return signer === state.opener ? null : "Only the opener closes it."
+      return signer === state.opener && inIt(state, signer) ? null : "Only the opener closes it, while they are in it."
   }
 }
 
