@@ -1,0 +1,14 @@
+# Private chat transcripts. Never force-add this folder: this repository will be public.
+/sessions/
+
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+!.env.example
+.DS_Store
