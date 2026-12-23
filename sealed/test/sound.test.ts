@@ -123,3 +123,71 @@ test("sound no bigger than the smallest piece goes ahead, whatever the pieces ar
   t.carry()
   assert.deepEqual(got, [4, 2])
 })
+
+// ---------- While a call is on, what isn't sound is spread out ----------
+
+/** Two ends on a clock that the test moves, a millisecond at a time. */
+function clocked() {
+  let at = 0
+  const timers = new Set<{ at: number; done(): void }>()
+  const t = two({ now: () => at, later: (ms, done) => { const one = { at: at + ms, done }; timers.add(one); return () => void timers.delete(one) } })
+  t.carry()
+  const got: [at: number, kind: number, length: number][] = []
+  t.B.line!.onmessage = (kind, data) => got.push([at, kind, data.length])
+  const run = (ms: number) => {
+    for (const end = at + ms; at < end;) {
+      at++
+      for (const one of [...timers]) if (one.at <= at) { timers.delete(one); one.done() }
+      t.carry()
+    }
+  }
+  return { t, line: t.A.line!, got, run, at: () => at }
+}
+
+test("with a pace set, a picture of 80 KB leaves spread over the time it should take, and a sound said meanwhile leaves at once", () => {
+  const c = clocked()
+  let drained = 0
+  c.line.ondrain = () => drained++
+  c.line.piece = SMALLEST
+  c.line.pace = 600_000
+  const before = c.t.A.out.length
+  c.line.send(2, new Uint8Array(80_000))
+  c.t.carry()
+  c.run(500)
+  const half = c.t.A.out.length - before
+  assert.ok(half >= 9 && half <= 11, `${half} of 20 pieces after half a second`)
+  c.line.send(4, new Uint8Array(200))
+  c.t.carry()
+  assert.deepEqual(c.got.map(([at, kind]) => [at, kind]), [[500, 4]])
+  c.run(1000)
+  const [when, , length] = c.got[1]!
+  assert.ok(when >= 1000 && when <= 1100 && length === 80_000, `${length} bytes after ${when} ms`)
+  assert.ok(drained >= 1, "whoever held something back is told that there is room")
+})
+test("with a pace set, less is let on its way when nothing is read, and sound still goes", () => {
+  const c2 = clocked()
+  c2.line.pace = 100_000_000
+  const before = c2.t.A.out.length
+  const sizes = () => c2.t.A.out.slice(before).reduce((n, packet) => n + packet.length, 0)
+  c2.line.send(2, new Uint8Array(WINDOW))
+  c2.t.queue.length = 0 // nothing arrives, so nothing is read
+  assert.ok(sizes() <= 140_000, `${sizes()} bytes on their way`)
+  const had = c2.t.A.out.length
+  c2.line.send(4, new Uint8Array(200))
+  assert.equal(c2.t.A.out.length, had + 1)
+})
+test("without a call, and after one, everything leaves at once as before", () => {
+  const c = clocked()
+  assert.equal(c.line.pace, 0)
+  const before = c.t.A.out.length
+  c.line.send(2, new Uint8Array(80_000))
+  assert.equal(c.t.A.out.length - before, 3)
+  c.t.carry()
+  c.line.pace = 100_000
+  c.line.send(2, new Uint8Array(80_000))
+  c.line.send(2, new Uint8Array(10))
+  c.t.carry()
+  c.line.pace = 0
+  c.t.carry()
+  assert.equal(c.got.length, 3)
+})
