@@ -344,3 +344,32 @@ test("3, 5, 8 and 12 Macs end with the same record, and half of all entries are 
     for (const m of c.macs) m.stop()
   }
 })
+
+test("someone taken out of the circle gets no room entry after it, and keeps what they had to read", async t => {
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  const had = chi!.head(room)
+  const sent: string[] = []
+  const chiId = c.id(chi!), of = chi!.circles.of(c.circle)
+  await ana!.circles.handlers.circle({ id: c.circle, remove: chiId })
+  await until(() => [ana!, ben!].every(m => !m.circles.of(c.circle).cards[chiId]), 8000, "out on both, Chi may hear later")
+  for (const m of [ana!, ben!]) m.lie = (to, said) => { if (to === chiId && ("entry" in said || "event" in said)) sent.push(to); return said }
+  await ana!.rooms.handlers.room({ id: room, say: "Without Chi" })
+  const step = await ask(ana!, room)
+  await answer(ben!, room, step)
+  await until(() => same([ana!, ben!], room))
+  assert.deepEqual(sent, [])
+  assert.equal(chi!.head(room), had)
+  // and nothing Chi's Pact still signs is taken in, however it arrives
+  const late = write(room, "late", { as: "person", id: chiId, device: of.keys.person.device }, { kind: "member.left", member: chiId, why: "left" }, of.keys.person.secret, { n: Number(had.split(" ")[0]), head: had.split(" ")[1]! })
+  const n = ana!.head(room)
+  ana!.rooms.heard(c.circle, { member: chiId, mac: of.keys.person.device }, { event: late as Event<RoomBody> })
+  await pause(100)
+  assert.equal(ana!.head(room), n)
+  // the circle is over on Chi's Mac, and the room is still there to read
+  await until(() => chi!.room(room)?.state === "over", 8000, "still listed")
+  assert.deepEqual(chi!.room(room)!.people.map(p => p.name), ["Ana", "Ben", "Chi"])
+  assert.equal(chi!.room(room)!.title, "Buy the lamp")
+  await assert.rejects(chi!.rooms.handlers.room({ id: room, say: "Hello?" }))
+})
