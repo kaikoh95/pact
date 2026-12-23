@@ -40,7 +40,8 @@ const byHand = (role: "initiator" | "responder", me: Keys, them?: Uint8Array, e?
   prologue: Uint8Array.from([...text.encode("pact/1 XKpsk3  "), ...meet]), staticKeypair: me, remoteStaticPublicKey: them, preSharedKeys: [psk], pregeneratedEphemeralKeypair: e,
 } as never)
 
-test("one in the middle who tries 2,000 last messages learns nothing: the words also come from what isn't sent yet", () => {
+/** One try of the one in the middle against a real Mac: says whether the word they were after came out. */
+function attempt() {
   const mac = newKeys(), eve = newKeys(), e = noble.dh.generateKeypair(), out: Uint8Array[] = []
   let shown: number[] | undefined
   const feed = seal({ pattern: "XKpsk3", role: "responder", me: mac, secret, meet, put: p => out.push(p), broken() {}, ready: (_, about) => { shown = about.words } })
@@ -59,7 +60,12 @@ test("one in the middle who tries 2,000 last messages learns nothing: the words 
   assert.equal(out.length, 1)
   feed(packet)
   assert.equal(out.length, 2, "they come once the last message is fixed")
-  assert.notEqual(shown![0], wanted) // one in 2,048 that it is, by chance
+  return shown![0] === wanted
+}
+
+test("one in the middle who tries 2,000 last messages learns nothing: the words also come from what isn't sent yet", () => {
+  // One try in 2,048 hits by chance, so it takes two hits to say that Eve chose the word.
+  assert.ok(!(attempt() && attempt()))
 })
 
 test("the Mac says its bytes first, and they are the ones it promised", () => {
