@@ -169,6 +169,8 @@ public enum Ask {
   public struct Still: Decodable, Sendable { public var window, longest: Int; public var blank: [String] }
   public struct Icon: Decodable, Sendable { public var bundle: String }
   public struct Trash: Decodable, Sendable { public var files: [String] }
+  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String] }
+  public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
 }
 
 /// A request that couldn't be read. With a number it can still be answered.
@@ -179,6 +181,7 @@ public enum Request: Sendable {
   case point(Ask.Point), type(Ask.Type_), keys(Ask.Keys), scroll(Ask.Scroll), front(Ask.OneWindow), watch(Ask.Watch), stage(Ask.Stage)
   case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
+  case live(Ask.Live), liveNext, liveChange(Ask.LiveChange)
 
   private typealias Reader = @Sendable (Data) throws -> Request
   private struct Envelope<With: Decodable>: Decodable { var with: With }
@@ -192,6 +195,7 @@ public enum Request: Sendable {
     "watch": with(Request.watch), "stage": with(Request.stage), "record": with(Request.record), "recordNext": with(Request.recordNext),
     "recordEnd": with(Request.recordEnd), "switches": with { (_: Ask.Nothing) in .switches }, "openSwitch": with(Request.openSwitch),
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
+    "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange),
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -222,7 +226,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange: nil
     }
   }
 }

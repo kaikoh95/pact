@@ -44,6 +44,7 @@ public actor Line {
     let session = URLSession(configuration: Self.configuration())
     defer { session.invalidateAndCancel() }
     var tries = 0
+    await hands.onPicture { [weak self] picture in await self?.send(picture: picture) }
     while !Task.isCancelled {
       let task = session.webSocketTask(with: url)
       task.maximumMessageSize = Self.biggest
@@ -51,6 +52,7 @@ public actor Line {
       let wasAsked = await talk(on: task)
       socket = nil
       task.cancel(with: .goingAway, reason: nil)
+      await hands.stopLive()
       if wasAsked || ContinuousClock.now - began >= Self.worked { tries = 0 }
       try? await Task.sleep(for: delays[min(tries, delays.count - 1)])
       tries += 1
@@ -60,6 +62,10 @@ public actor Line {
   public func tell(_ news: Told) async {
     guard let socket, let words = Self.text(news) else { return } // with no line there is nobody to tell
     try? await socket.send(.string(words))
+  }
+
+  private func send(picture: Data) async {
+    try? await socket?.send(.data(picture))
   }
 
   /// One life of one connection. True if the service asked anything, which it only does once it has let us in.

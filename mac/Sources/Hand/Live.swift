@@ -29,12 +29,13 @@ actor Live {
   private var frames: (any Frames)?
   private var aimed = CGRect.zero
   private var encoder: Encoder?
-  /// The last picture of the stream that is open. Each has its own, so that one closed can't put an old picture here.
-  private var latest = OSAllocatedUnfairLock<Latest?>(uncheckedState: nil)
+  /// The last few pictures of the stream that is open. Each has its own, so that one closed can't put an old picture here.
+  private var latest = OSAllocatedUnfairLock<[Latest]>(uncheckedState: [])
   private var asked = 0, fresh = true, sent = 0, numbers = 0
   /// What was read last, and since when every reading has said the same.
   private var read: [Frame] = [], since = 0.0
-  private var sentAt = 0.0
+  /// When the next may go.
+  private var due = 0.0
   private var wake: AsyncStream<Void>.Continuation?
   private var pump: Task<Void, Never>?
 
@@ -89,7 +90,7 @@ actor Live {
     let was = frames
     frames = nil
     encoder = nil
-    latest = OSAllocatedUnfairLock(uncheckedState: nil)
+    latest = OSAllocatedUnfairLock(uncheckedState: [])
     await was?.stop()
   }
 
@@ -106,7 +107,8 @@ actor Live {
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
     let made = make(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
-      latest.withLockUnchecked { $0 = Latest(buffer: buffer, at: at.seconds, number: ($0?.number ?? 0) + 1) }
+      // As many as are drawn while the last of them waits to be read.
+      latest.withLockUnchecked { $0 = $0.suffix(2) + [Latest(buffer: buffer, at: at.seconds, number: ($0.last?.number ?? 0) + 1)] }
       poke.now()
     }, { [weak self] in Task { await self?.close() } })
     frames = made
@@ -127,7 +129,7 @@ actor Live {
   private func go() async {
     while asked > 0, !Task.isCancelled, let watched {
       do {
-        let early = sentAt + 1 / Double(Self.rate) - Self.now
+        let early = due - Self.now
         if early > 0 { try await Task.sleep(for: .seconds(early)) }
         let seen = try find(watched.window)
         // Moved or another size: the stream is cut to where it was, so it starts again.
@@ -136,11 +138,15 @@ actor Live {
           try await open()
           continue
         }
-        guard let one = latest.withLockUnchecked({ $0 }), one.number > sent || fresh else { return }
-        if !read.isEmpty {
-          let wait = one.at + Self.tells - Self.now
-          if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+        guard let newest = latest.withLockUnchecked({ $0.last }), newest.number > sent || fresh else { return }
+        // With private fields about, a picture waits until the app has had time to tell where they are.
+        let hold = read.isEmpty ? 0 : Self.tells
+        var ready = latest.withLockUnchecked({ $0.last { Self.now - $0.at >= hold && ($0.number > sent || fresh) } })
+        if ready == nil {
+          try await Task.sleep(for: .seconds(max(0, newest.at + hold - Self.now)))
+          ready = newest
         }
+        guard let one = ready else { return }
         let now = try await places(seen, watched.hidden)
         if Picture.moved(read, now) {
           read = now
@@ -148,14 +154,14 @@ actor Live {
         }
         guard try find(watched.window).frame == aimed else { continue }
         // Drawn while the fields were already where they are now, or long still.
-        let newest = latest.withLockUnchecked { $0?.at ?? 0 }
-        guard since <= one.at || (Self.now - since >= Self.still && Self.now - newest >= Self.still) else { return later() }
-        guard latest.withLockUnchecked({ $0?.number }) != nil, let encoder else { return }
+        let drawn = latest.withLockUnchecked { $0.last?.at ?? 0 }
+        guard since <= one.at || (Self.now - since >= Self.still && Self.now - drawn >= Self.still) else { return later() }
+        guard let encoder else { return }
         black(one.buffer, read, window: aimed.size)
         guard let h264 = await encoder.encode(one, fresh: fresh) else { return later() }
         guard self.watched?.window == watched.window, encoder === self.encoder else { return }
         sent = one.number
-        sentAt = Self.now
+        due = max(due, Self.now - 0.005) + 1 / Double(Self.rate)
         asked -= 1
         fresh = false
         await send(message(h264, window: watched.window, drawn: one.at))

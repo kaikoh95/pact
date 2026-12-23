@@ -197,7 +197,7 @@ private func quiet() async { try? await Task.sleep(for: .milliseconds(400)) }
       scene.move(Frame(x: Double(10 + move * 37 % 200), y: Double(10 + move * 53 % 150), w: 80, h: 24))
       await live.next()
       // Now and then it stays a moment, and something else is drawn.
-      if move % 10 == 9 { try? await Task.sleep(for: .milliseconds(250)); scene.draw(); await live.next(); try? await Task.sleep(for: .milliseconds(150)) }
+      if move % 10 == 9 { try? await Task.sleep(for: .milliseconds(450)); scene.draw(); await live.next(); try? await Task.sleep(for: .milliseconds(150)) }
       while looked < (try lookAtAll()) {
         #expect(try out.look(await out.picture(looked)).brightest < 120)
         looked += 1
