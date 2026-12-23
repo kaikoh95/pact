@@ -1,0 +1,155 @@
+// Ways an independent review got round the rooms' rules. Each of them is shut.
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { sign as signature } from "../src/crypto.ts"
+import { append, check, write } from "../src/record.ts"
+import { accepts, read } from "../src/state.ts"
+import { acceptsRoom, readRoom, take } from "../src/room.ts"
+import type { Body, Entry, RoomBody } from "../src/types.ts"
+import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
+import { Room, room, rows, START, step, type Try, who } from "./rooms.fixtures.test.ts"
+
+/** What a Mac says to each entry in turn, taking them as they come. */
+const follow = (entries: Entry<RoomBody>[], now?: number) => {
+  const state = readRoom([])
+  return entries.map(entry => take(state, entry, now))
+}
+const whole = (r: Room, entry: Entry<RoomBody>) => [...r.entries, entry]
+const checkpoint = (r: Room): RoomBody => ({ kind: "checkpoint.signed", n: 1, head: r.state.heads[1]! })
+const forged = (r: Room, body: RoomBody, o: Omit<Try, "at"> & { at?: unknown; name?: string } = {}) =>
+  append(r.entries.at(-1), r.event("person", o.name ?? "ben", body, o as Try), (o.at ?? r.now) as number, gate.secret)
+
+// ---------- Shapes are exact ----------
+
+test("A: a nonce such as __proto__ is taken by nobody, so no record can be ruined with it", () => {
+  for (const nonce of ["__proto__", "constructor", ""]) {
+    const r = room()
+    assert.match(acceptsRoom(r.state, r.event("person", "ben", checkpoint(r), { nonce }), r.now) ?? "(accepted)", /sense/, nonce)
+    const entry = forged(r, checkpoint(r), { nonce })
+    assert.equal(follow(whole(r, entry)).at(-1), "rule")
+    assert.equal(check(whole(r, entry)).ok, false)
+
+    const log = job()
+    const event = write("job1", nonce, person, { kind: "control.taken", why: "chose" }, keys(1).secret)
+    assert.match(accepts(read(log.entries), event, 10) ?? "(accepted)", /sense/, nonce)
+  }
+})
+test("B: a time that is no whole number is refused everywhere", () => {
+  for (const at of ["later", 1.5 + START, -1, null]) {
+    const r = room()
+    assert.match(acceptsRoom(r.state, r.event("person", "ben", checkpoint(r)), at as number) ?? "(accepted)", /sense/, String(at))
+    // a gate can sign a word, but not a fraction
+    const entry = typeof at === "string" || at === -1 ? forged(r, checkpoint(r), { at }) : { ...forged(r, checkpoint(r)), at: at as number }
+    assert.equal(follow(whole(r, entry)).at(-1), "hash", String(at))
+    assert.equal(check(whole(r, entry)).ok, false, String(at))
+
+    const log = job()
+    assert.match(accepts(read(log.entries), log.event(person, { kind: "control.taken", why: "chose" }), at as number) ?? "(accepted)", /sense/, String(at))
+  }
+  const late = append(job().entries.at(-1), job().event(person, { kind: "control.taken", why: "chose" }), "later" as never, gate.secret)
+  assert.deepEqual(check([...job().entries, late]), { ok: false, n: 4, problem: "hash" })
+})
+test("H2: a body, an event and a signer have exactly their own fields", () => {
+  const r = room()
+  const plain = checkpoint(r)
+  const extra: [string, (r: Room) => Entry<RoomBody>][] = [
+    ["body", r => forged(r, { ...plain, note: "Chi's card is 4111" } as never)],
+    ["by", r => forged(r, plain, { by: { as: "person", id: "ben", device: "ben-mac", note: "x" } } as never)],
+    ["gate's by", r => append(r.entries.at(-1), r.event("gate", "", { kind: "room.closed", outcome: "expired" }, { by: { as: "gate", id: "gate", device: "x" } as never }), START + 10_000_000, gate.secret)],
+    ["seen", r => forged(r, plain, { seen: { ...r.head(), note: "x" } } as never)],
+    ["event", r => {
+      const { sig, ...unsigned } = r.event("person", "ben", plain)
+      const more = { ...unsigned, note: "x" }
+      return append(r.entries.at(-1), { ...more, sig: signature(more, who("ben").d.secret) } as never, r.now, gate.secret)
+    }],
+    ["device", r => forged(r, { kind: "device.added", device: { id: "p", name: "Phone", key: keys(100).key, owner: "Ben" } } as never)],
+    ["step", r => append(r.entries.at(-1), r.event("pact", "ana", { kind: "step.asked", step: { ...step("s9"), note: "x" } as never }), r.now, gate.secret)],
+    ["where", r => append(r.entries.at(-1), r.event("pact", "ana", { kind: "step.asked", step: step("s9", { where: { app: "a", url: "x" } as never }) }), r.now, gate.secret)],
+    ["money", r => append(r.entries.at(-1), r.event("pact", "ana", { kind: "step.asked", step: step("s9", { money: { cents: 1, currency: "USD", card: "4111" } as never }) }), r.now, gate.secret)],
+  ]
+  for (const [what, made] of extra) {
+    const entry = made(r)
+    assert.equal(follow(whole(r, entry)).at(-1), "rule", what)
+    assert.equal(check(whole(r, entry)).ok, false, what)
+  }
+})
+test("H3: an entry has exactly its own fields, though none of them is signed over", () => {
+  const r = room()
+  const noted = { ...r.entries.at(-1)!, note: "Ben said yes" }
+  assert.equal(follow([...r.entries.slice(0, -1), noted]).at(-1), "hash")
+  assert.deepEqual(check([...r.entries.slice(0, -1), noted]), { ok: false, n: 3, problem: "hash" })
+  const upper = { ...r.entries.at(-1)!, sig: r.entries.at(-1)!.sig.toUpperCase() }
+  assert.equal(follow([...r.entries.slice(0, -1), upper]).at(-1), "hash")
+  assert.equal(check([...r.entries.slice(0, -1), upper]).ok, false)
+
+  const log = job()
+  const marked = { ...log.entries.at(-1)!, note: "x" }
+  assert.deepEqual(check([...log.entries.slice(0, -1), marked]), { ok: false, n: 3, problem: "hash" })
+})
+test("H2: in a job's record too, a body, an event and a signer have exactly their own fields", () => {
+  const log = job()
+  const state = () => read(log.entries)
+  const no = (by: unknown, body: unknown) => accepts(state(), write("job1", "n99", by as never, body as Body, keys(1).secret), 10) ?? "(accepted)"
+  assert.equal(no(person, { kind: "control.taken", why: "chose" }), "(accepted)")
+  assert.match(no(person, { kind: "control.taken", why: "chose", note: "x" }), /sense/)
+  assert.match(no({ ...person, note: "x" }, { kind: "control.taken", why: "chose" }), /sense/)
+  assert.match(no(person, { kind: "device.added", device: { ...device, id: "d2", key: keys(100).key, owner: "x" } }), /sense/)
+  assert.match(accepts(state(), { ...log.event(person, { kind: "control.taken", why: "chose" }), note: "x" } as never, 10) ?? "(accepted)", /sense/)
+  assert.match(accepts(read([]), write("job2", "n1", person, { ...opened(), note: "x" } as never, keys(1).secret), 10) ?? "(accepted)", /sense/)
+})
+
+test("H2: every string in a room's record has its kind and its limit", () => {
+  const r = room()
+  const long = "a".repeat(65)
+  const asked = (more: Record<string, unknown>) => ({ kind: "step.asked", step: { ...step("s9"), ...more } }) as never
+  const added = (more: Record<string, unknown>) => ({ kind: "device.added", device: { id: "p", name: "Phone", key: keys(100).key, ...more } }) as never
+  const why = (as: "person" | "pact", body: RoomBody, o: object = {}) => acceptsRoom(r.state, r.event(as, as === "pact" ? "ana" : "ben", body, o), r.now)
+  const refused = (what: string, got: string | null) => assert.match(got ?? "(accepted)", /sense/, what)
+  assert.equal(why("pact", asked({})), null)
+  assert.equal(why("pact", asked({ where: { app: "a".repeat(255), site: "s".repeat(255) } })), null)
+  assert.equal(why("person", added({})), null)
+  assert.equal(why("person", added({ name: "Mac" })), null)
+  refused("a device's name", why("person", added({ name: "Ben's iPhone" })))
+  refused("a key", why("person", added({ key: "k".repeat(64) })))
+  refused("a short key", why("person", added({ key: "a".repeat(62) })))
+  refused("a device id", why("person", added({ id: long })))
+  refused("a nonce", why("person", checkpoint(r), { nonce: long }))
+  refused("a log", why("person", checkpoint(r), { log: long }))
+  refused("a step id", why("pact", asked({ id: long })))
+  refused("an app", why("pact", asked({ where: { app: "a".repeat(256) } })))
+  refused("a site", why("pact", asked({ where: { app: "a", site: "a".repeat(256) } })))
+  refused("a currency", why("pact", asked({ money: { cents: 1, currency: "usd" } })))
+  refused("another currency", why("pact", asked({ money: { cents: 1, currency: "USDX" } })))
+  refused("a print", why("pact", asked({ what: "Chi's card" })))
+  refused("own", why("pact", asked({ own: "x" })))
+  refused("a head", why("person", { kind: "checkpoint.signed", n: 1, head: "x" }))
+  refused("seen", why("person", checkpoint(r), { seen: { n: 1, head: "x" } }))
+  refused("asked", why("person", { kind: "step.answered", step: "s1", asked: "x", yes: true }))
+  refused("evidence", why("pact", { kind: "step.done", step: "s1", result: "done", evidence: "Ben's address" }))
+  refused("done", why("person", { kind: "step.checked", step: "s1", done: "x", found: "right" }))
+  refused("a signature", acceptsRoom(r.state, { ...r.event("person", "ben", checkpoint(r)), sig: "a".repeat(130) }, r.now))
+})
+
+/** Every string in a value, with the way to it. */
+const strings = (value: unknown, path: string[] = []): string[][] =>
+  typeof value === "string" ? [path] : typeof value === "object" && value !== null ? Object.entries(value).flatMap(([key, part]) => strings(part, [...path, key])) : []
+
+test("H2: no words anybody wrote are in a room's record, in any kind of entry", () => {
+  const sentence = "Chi lives at 12 Elm Street"
+  // the only words there are: an app and a site. A device is a Mac or a Phone, and a currency three capitals
+  const words = new Set(["body.step.where.app", "body.step.where.site"])
+  const kinds = new Set<string>()
+  for (const [kind, row] of Object.entries(rows)) {
+    const { r, as, name, body } = row()
+    const event = r.event(as, name, body)
+    assert.equal(acceptsRoom(r.state, event, r.now), null, kind)
+    for (const path of strings(event)) {
+      const changed = structuredClone(event) as any
+      path.slice(0, -1).reduce((part, key) => part[key], changed)[path.at(-1)!] = sentence
+      if (words.has(path.join("."))) continue
+      assert.notEqual(acceptsRoom(r.state, changed, r.now, true), null, `${kind} ${path.join(".")}`)
+    }
+    kinds.add(kind)
+  }
+  assert.equal(kinds.size, Object.keys(rows).length)
+})

@@ -1,6 +1,6 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
-import { bool, each, fields, id, maybe, one, str, whole, type Check } from "./shapes.ts"
+import { bool, each, fields, id, maybe, one, signer, str, whole, type Check } from "./shapes.ts"
 import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Terms } from "./types.ts"
 
 export type Deed = {
@@ -93,9 +93,10 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "recipe.ended": { recipe: id },
 }
 
+// seen belongs to a room's record, and is refused by name below
+const envelope = fields({ log: str, nonce: id, by: signer(str), seen: () => true, body: () => true, sig: str })
 const shaped = (event: Event): boolean =>
-  str(event?.log) && str(event.nonce) && typeof event.by === "object" && event.by !== null &&
-  str(event.body?.kind) && Object.hasOwn(signers, event.body.kind) && fields(shapes[event.body.kind])(event.body)
+  envelope(event) && str(event.body?.kind) && Object.hasOwn(signers, event.body.kind) && fields({ kind: str, ...shapes[event.body.kind] })(event.body)
 
 // ---------- What the gate and the rules both ask ----------
 
@@ -141,7 +142,7 @@ const stoppedBy = { person_in_control: "They took over after this was asked.", p
 
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function accepts(state: State, event: Event, now: number, vouched = false): string | null {
-  if (!shaped(event)) return "This doesn't make sense."
+  if (!shaped(event) || !whole(now)) return "This doesn't make sense."
   if (event.seen !== undefined) return "Only a room's record names what was seen."
   const { by, body } = event
   if (state.status === "new") {

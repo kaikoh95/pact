@@ -2,7 +2,7 @@
 // One Mac puts the entries in order. It can't decide anything: nobody writes the group's answer, every Mac counts it.
 import { hash, signed } from "./crypto.ts"
 import { authentic, openingKeys, type Keys, type Problem } from "./record.ts"
-import { bool, each, fields, id, maybe, one, str, whole, type Check } from "./shapes.ts"
+import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
@@ -37,41 +37,44 @@ const empty = (): RoomState => ({ status: "new", n: 0, heads: ["0".repeat(64)], 
 
 // ---------- Shapes ----------
 
-const device = fields({ id, name: str, key: str })
-const pact = fields({ id, key: str })
-const rule: Check = v => {
-  if (!fields({ by: one("all", "most", "leader") })(v)) return false
+// ids and nonces, in base64url as they are made, so that none of them can be a sentence
+const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
+const print = hex(64) // keys, fingerprints and the hashes of entries
+const people = 12 // what a room was tried with, and so what is offered
+const few = (max: number, item: Check): Check => v => each(item)(v) && v.length <= max
+
+const device = fields({ id: short, name: one("Mac", "Phone"), key: print })
+const pact = fields({ id: short, key: print })
+const rule: Check = v =>
   // nothing but these, so that two leaders can't be written
-  return v.by === "leader" ? id(v.leader) && Object.keys(v).length === 2 : Object.keys(v).length === 1
-}
+  v?.by === "leader" ? fields({ by: str, leader: short })(v) : fields({ by: one("all", "most") })(v)
 const terms = fields({
-  goal: str, members: each(fields({ id, devices: each(device) })), rule, opened: whole, join: whole, until: whole,
-  after: maybe(fields({ log: str, n: whole, head: str, still: each(id) })),
+  goal: print, members: few(people, fields({ id: short, devices: each(device) })), rule, opened: whole, join: whole, until: whole,
+  after: maybe(fields({ log: short, n: whole, head: print, still: few(people, short) })),
 })
 const step = fields({
-  id, meaning: one("pay", "book", "send", "delete", "share", "unsure"), where: fields({ app: str, site: maybe(str) }),
-  money: maybe(fields({ cents: whole, currency: str })), what: str, own: str, until: whole,
+  id: short, meaning: one("pay", "book", "send", "delete", "share", "unsure"), where: fields({ app: upTo(255), site: maybe(upTo(255)) }),
+  money: maybe(fields({ cents: whole, currency: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) })), what: print, own: print, until: whole,
 })
 
 const shapes: Record<RoomBody["kind"], Record<string, Check>> = {
-  "room.opened": { terms, gate: str, pact },
-  "member.joined": { terms: str, pact },
-  "member.left": { member: id, why: one("left", "removed") },
+  "room.opened": { terms, gate: print, pact },
+  "member.joined": { terms: print, pact },
+  "member.left": { member: short, why: one("left", "removed") },
   "device.added": { device },
   "step.asked": { step },
-  "step.answered": { step: id, asked: str, yes: bool },
-  "step.ended": { step: id, why: one("changed", "withdrawn") },
-  "step.begun": { step: id },
-  "step.done": { step: id, result: one("done", "failed", "unknown"), evidence: str },
-  "step.checked": { step: id, done: str, found: one("right", "wrong") },
-  "checkpoint.signed": { n: whole, head: str },
+  "step.answered": { step: short, asked: print, yes: bool },
+  "step.ended": { step: short, why: one("changed", "withdrawn") },
+  "step.begun": { step: short },
+  "step.done": { step: short, result: one("done", "failed", "unknown"), evidence: print },
+  "step.checked": { step: short, done: print, found: one("right", "wrong") },
+  "checkpoint.signed": { n: whole, head: print },
   "room.closed": { outcome: one("done", "stopped", "failed", "expired") },
 }
 
+const envelope = fields({ log: short, nonce: short, by: signer(short), seen: maybe(fields({ n: whole, head: print })), body: () => true, sig: hex(128) })
 const shaped = (event: Event<RoomBody>): boolean =>
-  str(event?.log) && str(event.nonce) && typeof event.by === "object" && event.by !== null &&
-  maybe(fields({ n: whole, head: str }))(event.seen) &&
-  str(event.body?.kind) && Object.hasOwn(shapes, event.body.kind) && fields(shapes[event.body.kind])(event.body)
+  envelope(event) && str(event.body?.kind) && Object.hasOwn(shapes, event.body.kind) && fields({ kind: str, ...shapes[event.body.kind] })(event.body)
 
 // ---------- What may be written ----------
 
@@ -120,7 +123,7 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, now: number): s
 
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number, vouched = false): string | null {
-  if (!shaped(event)) return "This doesn't make sense."
+  if (!shaped(event) || !whole(at)) return "This doesn't make sense."
   const { by, body, seen } = event
   if (state.status === "new") {
     if (body.kind !== "room.opened") return "A room has to be opened first."
@@ -304,6 +307,7 @@ const ahead = 120_000 // how far another Mac's clock may run before this one
 /** The next entry, checked whole by a Mac that has all before it, and taken if nothing is wrong. now: only when it comes live. */
 export function take(state: RoomState, entry: Entry<RoomBody>, now?: number): Problem | "fork" | "time" | null {
   try {
+    if (!entryShape(entry)) return "hash"
     const { n, prev, at, event } = entry
     if (n !== state.n + 1 || prev !== state.heads[state.n] || (state.log !== undefined && event.log !== state.log)) return "link"
     const chained = { n, prev, at, event }

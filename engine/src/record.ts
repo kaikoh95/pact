@@ -2,6 +2,7 @@
 import { hash, sign, signed } from "./crypto.ts"
 // state.ts and room.ts take who may sign from here, and the checker takes the rules from there. None uses another while loading.
 import { acceptsRoom, applyRoom, readRoom } from "./room.ts"
+import { entryShape } from "./shapes.ts"
 import { accepts, apply, read } from "./state.ts"
 import type { Body, Device, Entry, Event, Hex, Id, Kept, RoomBody, Seen, Signer } from "./types.ts"
 
@@ -115,7 +116,7 @@ function follower<S, B extends Body | RoomBody>(state: S, may: (state: S, event:
 }
 
 const whole = (entry: Entry<Body | RoomBody>): boolean =>
-  typeof entry?.event?.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
+  entryShape(entry) && typeof entry.event.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
 
 /** The gate's key is in the first entry, and its kind says which rules hold.
  *  A kept copy of one's own has the last word on the key, on devices and on checkpoints. */

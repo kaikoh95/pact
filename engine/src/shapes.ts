@@ -8,5 +8,21 @@ export const bool: Check = v => typeof v === "boolean"
 export const one = (...values: string[]): Check => v => values.includes(v)
 export const maybe = (check: Check): Check => v => v === undefined || check(v)
 export const each = (check: Check): Check => v => Array.isArray(v) && v.every(check)
+const object: Check = v => typeof v === "object" && v !== null && !Array.isArray(v)
+/** Exactly these: a field that isn't named is refused, and one that may be left out is `maybe`. */
 export const fields = (shape: Record<string, Check>): Check => v =>
-  typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(shape).every(([key, check]) => check(v[key]))
+  object(v) && Object.keys(v).every(key => Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, check]) => check(v[key]))
+
+export const upTo = (max: number): Check => v => typeof v === "string" && v.length <= max
+export const hex = (length: number): Check => v => typeof v === "string" && v.length === length && /^[0-9a-f]+$/.test(v)
+
+/** Who signed, with the fields their kind of signer has and no other. named: what an id has to be. */
+export const signer = (named: Check): Check => v => {
+  if (!object(v)) return false
+  if (v.as === "person") return fields({ as: str, id: named, device: named })(v)
+  if (v.as === "guest") return fields({ as: str, id: named, pact: maybe(p => p === true) })(v)
+  return (v.as === "pact" || v.as === "gate") && fields({ as: str, id: named })(v)
+}
+
+/** An entry is what was signed, its fingerprint and the gate's signature, and nothing that nobody signed. */
+export const entryShape: Check = fields({ n: whole, prev: hex(64), at: whole, event: object, hash: hex(64), sig: hex(128) })

@@ -257,7 +257,7 @@ test("a guest's key and their Pact's key don't stand in for each other", () => {
     [{ as: "guest", id: "ben", pact: false } as never, benKeys.secret, guest()],
   ] as const) {
     const log = visited(g)
-    refused(log, by, touched("t1"), /signed/, secret)
+    refused(log, by, touched("t1"), /signed|sense/, secret)
     log.add(by, touched("t1"), secret)
     assert.deepEqual(check(log.entries), { ok: false, n: log.entries.length, problem: "author" })
   }
