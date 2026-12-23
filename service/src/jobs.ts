@@ -358,6 +358,7 @@ function openFloor(o: Deps) {
       job.run = chosen.brain.run({
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
+        person: store.get("me", "me")!.name,
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
         news: news => {
           // counts are taken whenever they come

@@ -26,7 +26,7 @@ export type Briefing = {
   said?: string[] // and what the person said after the wish, in order
 }
 
-const flat = (text: string) => text.replace(/\s+/g, " ").trim()
+export const flat = (text: string) => text.replace(/\s+/g, " ").trim()
 const listed = (lines: string[]) => lines.map(line => `- ${flat(line)}`).join("\n")
 
 const stuck = (name: string): Record<Stuck, string> => ({

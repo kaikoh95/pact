@@ -240,9 +240,23 @@ test("Claude Code is started with Pact's tools only, and the arguments of the pl
   })) assert.equal(env[name], wanted, name)
   assert.match(cwd, /\/runs\/[^/]+\/work$/)
   assert.ok(cwd.startsWith(realpathSync(s.home)))
-  assert.equal(prompt, "BRIEF-ZEBRA: you are Pact.")
+  assert.ok(prompt.startsWith("BRIEF-ZEBRA: you are Pact.\n\n"))
   assert.equal(mode, 0o600)
   assert.equal(s.seen().find(one => "prompted" in one).prompted, true) // still there when it lists its tools
+})
+
+// Claude Code tells its model the address of the account it is signed in with, which is not the person's word to Pact.
+// The others are given the brief as it is: see the tests of Codex and of the local model.
+test("only Claude Code's brief ends with what to make of its account's address", async t => {
+  const told = async (person?: string) => {
+    const s = claudeIn(t)
+    const run = s.brain.run({ job: "j", brief: "BRIEF", wish: "quiet", ...(person !== undefined && { person }), use: async () => shop, news: () => {} })
+    after(t, () => run.stop())
+    return (await started(s.seen)).prompt as string
+  }
+  const last = (name: string) => `BRIEF\n\nClaude Code may have told you the email address of the account it is signed in with. That is not from ${name}: never use it, show it or mention it. If something needs an email address, ask for it.`
+  assert.equal(await told("Ana"), last("Ana"))
+  assert.equal(await told(), last("them"))
 })
 
 test("a chosen model is the one asked for", async t => {

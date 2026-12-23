@@ -2,7 +2,7 @@
 // no settings, no files it reads on its own.
 import { existsSync, rmSync, writeFileSync } from "node:fs"
 import type { Ai } from "../contract.ts"
-import { tools } from "../brief.ts"
+import { flat, tools } from "../brief.ts"
 import { openMcp } from "../mcp.ts"
 import type { Brain, News, Run, Use } from "./brain.ts"
 import { begin, find, printed, quoted, room, sweep, THEIRS } from "./program.ts"
@@ -18,6 +18,9 @@ const SET = {
   CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
   MAX_MCP_OUTPUT_TOKENS: "200000",
 }
+// It tells its model the address of the account it is signed in with, and only standing between it and Anthropic would
+// stop that. So the model is told what to make of it.
+const account = (person = "") => `Claude Code may have told you the email address of the account it is signed in with. That is not from ${flat(person) || "them"}: never use it, show it or mention it. If something needs an email address, ask for it.`
 const own = new Set(tools.map(tool => `mcp__pact__${tool.name}`))
 
 const NAME = "Claude Code"
@@ -49,7 +52,7 @@ export function claude(o: {
       return { ...ai, about: "Found on this Mac", models: CHOICE.models, ...(signedIn ? { state: "ready" } : { state: "signed out", note: "Open Claude Code and sign in, then look again." }) }
     },
 
-    run({ brief, wish, model, use, news }) {
+    run({ brief, person, wish, model, use, news }) {
       let program: ReturnType<typeof begin> | undefined
       let server: Awaited<ReturnType<typeof mcp.add>> | undefined
       let place: ReturnType<typeof room> | undefined
@@ -151,7 +154,7 @@ export function claude(o: {
         server = await mcp.add(watched)
         if (over) return
         place = room(o.home)
-        writeFileSync(place.brief, brief, { mode: 0o600 })
+        writeFileSync(place.brief, `${brief}\n\n${account(person)}`, { mode: 0o600 })
         const config = { mcpServers: { pact: { type: "http", url: server.url, headers: { Authorization: "Bearer ${PACT_TOKEN}" }, timeout: WAIT, alwaysLoad: true } } }
         program = begin(where()!, [
           "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
