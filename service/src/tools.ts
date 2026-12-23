@@ -48,11 +48,39 @@ function header({ title, app, url }: Sight["window"]): string {
   return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
 }
 
+type One = { control: Control } | { words: string }
+
+const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+const NAMED = new Set<Control["role"]>(["field", "box", "choice", "menu", "slider"])
+
+/** A line of words that says nothing its neighbour doesn't: its name, or for what is named at length, a part of that. */
+function repeats(words: string, control: Control): boolean {
+  const said = worded(words).join(" "), name = worded(control.name).join(" ")
+  return !!said && (said === name || (NAMED.has(control.role) && ` ${name} `.includes(` ${said} `)))
+}
+
+/** Controls and words as they are read, one after the other. */
+function inTurn(controls: Control[], words: string[]): One[] {
+  const all: One[] = []
+  let read = 0
+  const readTo = (end: number) => { while (read < end && read < words.length) all.push({ words: words[read++]! }) }
+  for (const control of controls) {
+    readTo(control.after)
+    all.push({ control })
+  }
+  readTo(words.length)
+  return all.filter((one, i) => "control" in one || ![all[i - 1], all[i + 1]].some(next => next && "control" in next && repeats(one.words, next.control)))
+}
+
 /** whole: the mark of a list whose every option is to be shown. */
 export function shown(sight: Sight, all = false, whole?: string): string {
   const { window, controls, words, more } = clean(sight)
   const most = all ? 60_000 : 12_000
-  const lines = [header(window), ...controls.map((control, i) => `${i + 1} ${describe(control, all || control.mark === whole)}`), ...words.flatMap(word => flat(word, 1000) ? [`| ${flat(word, 1000)}`] : [])]
+  const lines = [header(window), ...(more.up ? ["More above."] : [])]
+  for (const one of inTurn(controls, words)) {
+    if ("control" in one) lines.push(`${one.control.mark} ${describe(one.control, all || one.control.mark === whole)}`)
+    else if (flat(one.words, 1000)) lines.push(`| ${flat(one.words, 1000)}`)
+  }
   let length = 0, kept = 0
   for (const line of lines) {
     if (length + line.length + 1 > most - 30) break // room for what follows
@@ -60,9 +88,61 @@ export function shown(sight: Sight, all = false, whole?: string): string {
     kept++
   }
   const text = lines.slice(0, kept)
-  if (more.up) text.push("More above.")
-  if (more.down || kept < lines.length) text.push("More below.")
+  // the whole page has all of it, unless it was too long to give
+  if ((more.down && !all) || kept < lines.length) text.push("More below.")
   return text.join("\n")
+}
+
+const MORE = new Set(["More above.", "More below."])
+
+/**
+ * What to tell of a window that is mostly as it was: its first line, the lines that are new or read differently, each
+ * line of words with the one before it to say where, and the numbers and words that went: a warning that isn't there any
+ * more would otherwise be believed to be. Nothing to tell is an empty text. Undefined: too much of it changed, or more
+ * than ten lines of words went, so all of it is to be told.
+ */
+export function difference(before: string, now: string): string | undefined {
+  if (before === now) return ""
+  const [was, is] = [before, now].map(text => text.split("\n")) as [string[], string[]]
+  const left = new Map<string, number>()
+  for (const line of was.slice(1)) if (!MORE.has(line)) left.set(line, (left.get(line) ?? 0) + 1)
+  const had = [...left.values()].reduce((sum, count) => sum + count, 0)
+  let have = 0, same = 0
+  const told = new Set<number>()
+  for (let i = 1; i < is.length; i++) {
+    const line = is[i]!
+    if (MORE.has(line)) continue
+    have++
+    const count = left.get(line)
+    if (count) {
+      left.set(line, count - 1)
+      same++
+    } else {
+      if (line.startsWith("| ") && i > 1 && !MORE.has(is[i - 1]!)) told.add(i - 1)
+      told.add(i)
+    }
+  }
+  if (same < 0.6 * Math.max(had, have)) return
+  const number = (line: string) => /^(\d+) /.exec(line)?.[1]
+  const still = new Set(is.map(number))
+  const gone: string[] = []
+  let words = 0
+  for (const line of was.slice(1)) {
+    const had = number(line)
+    if (had) {
+      if (!still.has(had)) gone.push(had)
+    } else if (line.startsWith("| ") && left.get(line)) { // none of these was matched by a line of now
+      left.set(line, left.get(line)! - 1)
+      words++
+      const text = line.slice(2)
+      gone.push(`“${text.length > 100 ? `${text.slice(0, 100)}…` : text}”`)
+    }
+  }
+  if (words > 10) return
+  return [
+    is[0]!, ...(is.includes("More above.") ? ["More above."] : []), "The same as before, except:",
+    ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer ${is.some(line => MORE.has(line)) ? "in view" : "there"}: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),
+  ].join("\n")
 }
 
 // ---------- What a call has to have ----------
@@ -96,8 +176,6 @@ export function fits(tool: string, details: unknown): boolean {
 type Call = Record<string, any>
 
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu
-const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
-
 /** Where a sentence or a part of one ends. A stop or a comma inside a number or an address ends nothing. */
 const PART = /[;!?\n\r。，；！？、]+|[.,:](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[.,:]/u
 
@@ -120,21 +198,26 @@ function ownWords(passed: string, said: string[]): string | undefined {
 
 export function openTools(floor: Floor, actor: Actor) {
   /** What Pact says, and the window as it is now if there is something to show. */
-  function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, all = false): Got {
+  function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, how: { all?: boolean; changes?: boolean } = {}): Got {
     if (job.end) return { words: answers.ended, ended: true }
-    const words = [...job.notices.splice(0), acted.words].filter(Boolean).join("\n")
-    if (!acted.sight) return { words }
-    const window = actor.give(job, acted.sight, all, acted.listed)
-    return { words, window, ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
+    const told = [...job.notices.splice(0), acted.words]
+    if (!acted.sight) return { words: told.filter(Boolean).join("\n") }
+    const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
+    if (window === "" && acted.words !== answers.same) told.push(answers.same)
+    return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
   }
+
+  /** After something done to the window that went as meant, what changed is enough. */
+  const after = (job: Going, acted: Acted) =>
+    answer(job, acted, { changes: acted.how === "done" && (acted.words === undefined || acted.words === answers.same) })
 
   const telling = (d: Call) => ({
     ...(d.say !== undefined && { say: hideText(d.say).trim().slice(0, 120) }), ...(d.why !== undefined && { why: hideText(d.why).trim().slice(0, 200) }),
     ...(d.step !== undefined && { step: d.step as number }),
   })
 
-  function wanted(tool: string, d: Call, seen: number): Wanted {
-    const read = { ...telling(d), seen }
+  function wanted(tool: string, d: Call, knew: number): Wanted {
+    const read = { ...telling(d), knew }
     switch (tool) {
       case "open": return { ...read, act: "open", ...(d.address !== undefined && { address: d.address }), ...(d.app !== undefined && { app: d.app }) }
       case "press": return { ...read, act: "press", on: d.number }
@@ -147,14 +230,15 @@ export function openTools(floor: Floor, actor: Actor) {
   }
 
   /** Typing and Return are two actions, and each goes through the gate. */
-  async function action(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
+  async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
-    const first = await actor.act(job.id, wanted(tool, d, seen), signal)
-    const got = answer(job, first)
-    if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return got
-    const mark = d.number === undefined ? undefined : first.sight.controls.findIndex(one => one.mark === job.typed) + 1
-    const then = await actor.act(job.id, { act: "keys", keys: "Return", seen: job.given, ...telling(d), ...(mark && { on: mark }) }, signal)
-    return answer(job, then)
+    const first = await actor.act(job.id, wanted(tool, d, knew), signal)
+    const told = () => tool === "open" || tool === "point" ? answer(job, first) : after(job, first)
+    if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return told()
+    job.sight = first.sight // Return goes by the window as it is once typed, which the AI hasn't been told of
+    const typed = d.number === undefined ? undefined : first.sight.controls.find(one => one.mark === job.typed)
+    const then = await actor.act(job.id, { act: "keys", keys: "Return", knew, ...telling(d), ...(typed && { on: Number(typed.mark) }) }, signal)
+    return after(job, then)
   }
 
   async function wait(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
@@ -212,8 +296,8 @@ export function openTools(floor: Floor, actor: Actor) {
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
 
-  async function run(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
-    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, seen, signal)
+  async function run(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
+    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, knew, signal)
     const held = await actor.ready(job, signal)
     if (held) return answer(job, held)
     floor.reached(job, d.step)
@@ -227,7 +311,7 @@ export function openTools(floor: Floor, actor: Actor) {
       case "look": {
         if (!job.windows.length) return { words: answers.nothingOpen }
         const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
-        return sight ? answer(job, { sight }, d.all) : answer(job, { words: answers.nothingOpen })
+        return sight ? answer(job, { sight }, { all: d.all }) : answer(job, { words: answers.nothingOpen })
       }
       case "wait": return wait(job, d, signal)
       case "ask": return question(job, d, signal)
@@ -249,10 +333,10 @@ export function openTools(floor: Floor, actor: Actor) {
     const job = floor.job(id)
     if (!job || job.end) return Promise.resolve({ words: answers.ended, ended: true })
     if (!fits(tool, details)) return Promise.resolve({ words: answers.unreadable })
-    const seen = job.given // the window its numbers come from, as it was when it called
     const either = AbortSignal.any([signal, job.cut.signal])
+    const knew = job.seenTaken // what it had heard of when it called
     // calls for one job go one after the other
-    const work = job.queue.then(() => run(job, tool, details as Call, seen, either)).catch((error: unknown): Got => {
+    const work = job.queue.then(() => run(job, tool, details as Call, knew, either)).catch((error: unknown): Got => {
       if (job.end || either.aborted) return { words: answers.ended, ended: true }
       console.error(`Pact: a tool failed: ${error instanceof Error ? error.name : "unknown"}`)
       return { words: error instanceof Sorry ? answers.notAllowed : refused.unproven }

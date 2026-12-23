@@ -59,7 +59,7 @@ extension Acts {
   static func front(_ ask: Ask.OneWindow) throws -> Did {
     let seen = try ready(ask.window)
     guard let window = Windows.element(seen).map(Element.init), window.perform(kAXRaiseAction) == .success,
-          NSRunningApplication(processIdentifier: seen.pid)?.activate() == true else { return .not(.unsure) }
+          Running.app(seen.pid)?.activate() == true else { return .not(.unsure) }
     return .did(.press)
   }
 }

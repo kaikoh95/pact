@@ -33,9 +33,8 @@ enum Picture {
     }
   }
 
-  /// Black boxes over the private fields, then each control's number, which is its place in the list.
-  /// Places are in points from the window's top left.
-  static func draw(_ image: CGImage, scale: Double, tags: [Frame], black: [Frame]) -> CGImage {
+  /// Black boxes over the private fields, then each control's number. Places are in points from the window's top left.
+  static func draw(_ image: CGImage, scale: Double, tags: [(number: String, at: Frame)], black: [Frame]) -> CGImage {
     let width = Double(image.width), height = Double(image.height)
     let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -50,11 +49,11 @@ enum Picture {
     let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 11 * max(1, scale * 0.8), nil)
     let colour = CGColor(red: 0.75, green: 0.1, blue: 0.35, alpha: 1)
     let whole = CGRect(x: 0, y: 0, width: width, height: height)
-    for (index, frame) in tags.enumerated() {
+    for (number, frame) in tags {
       let box = place(frame)
       let seen = box.intersection(whole)
       guard seen.width >= 2, seen.height >= 2 else { continue } // not in the picture
-      let words = NSAttributedString(string: "\(index + 1)", attributes: [
+      let words = NSAttributedString(string: number, attributes: [
         NSAttributedString.Key(kCTFontAttributeName as String): font,
         NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 1, alpha: 1),
       ])

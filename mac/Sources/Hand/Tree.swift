@@ -42,7 +42,7 @@ enum Tree {
 
   private static func hasPage(_ window: Element) -> Bool { window.webAreas().contains { !$0.children.isEmpty } }
   private static func isElectron(_ pid: pid_t) -> Bool {
-    guard let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL else { return false }
+    guard let bundle = Running.app(pid)?.bundleURL else { return false }
     return FileManager.default.fileExists(atPath: bundle.appending(path: "Contents/Frameworks/Electron Framework.framework").path)
   }
 

@@ -62,7 +62,28 @@ function Over() {
     {Array.from({ length: 18 }, (_, i) => <p key={i} style={{ margin: 0 }}>Words of the page that lie under the open menu, line after line of them.</p>)}
   </main>
 }
-createRoot(document.getElementById("root")).render(p.get("over") ? <Over /> : <App />)
+// Every everyday kind of field. Those with `-off` are disabled.
+function Kinds() {
+  const row = { margin: "0 8px 6px 0", display: "inline-block", verticalAlign: "top" }
+  const inputs = [["number", "Quantity", "2"], ["date", "Arrival", "2027-03-05"], ["time", "Pickup", "09:30"], ["month", "Card expiry", "2027-03"],
+    ["range", "Volume", "4"], ["search", "Find", "lamp"], ["tel", "Phone", "555 0100"], ["email", "Email", "a@example.com"],
+    ["url", "Website", "https://example.com"], ["file", "Receipt", undefined], ["color", "Shade", "#336699"]]
+  return <main style={{ font: "13px sans-serif" }}>
+    {inputs.map(([type, name, value]) => <label key={type} style={row}>{name} <input id={"k-" + type} type={type} defaultValue={value} style={{ width: type === "file" ? 190 : 140 }} /></label>)}
+    {["number", "date", "email", "file"].map((type) => <label key={type} style={row}>{type} off <input id={"k-" + type + "-off"} type={type} disabled style={{ width: type === "file" ? 190 : 120 }} /></label>)}
+    <div id="k-switch" role="switch" aria-checked="true" aria-label="Alerts" tabIndex={0} style={row}>on</div>
+    <button id="k-switch-off" role="switch" aria-checked="false" disabled style={row}>Sound</button>
+    <div id="k-spin" role="spinbutton" aria-label="Guests" aria-valuenow="3" aria-valuemin="1" aria-valuemax="9" tabIndex={0} style={row}>3</div>
+    <div id="k-textbox" role="textbox" aria-label="Comment" contentEditable suppressContentEditableWarning style={{ ...row, border: "1px solid", width: 160 }}>Hi</div>
+    <details style={row}><summary id="k-summary">More options</summary>Hidden words</details>
+    <div role="tablist" style={row}><button id="k-tab" role="tab" aria-selected="true">Details</button><button id="k-tab2" role="tab" aria-selected="false">Reviews</button></div>
+    <span style={row}><input id="k-check" type="checkbox" style={{ position: "absolute", opacity: 0 }} /><label htmlFor="k-check" style={{ border: "1px solid", padding: 4 }}>Insure it</label></span>
+    <span style={row}><input id="k-radio" type="radio" name="k" style={{ position: "absolute", opacity: 0 }} /><label htmlFor="k-radio" style={{ border: "1px solid", padding: 4 }}>Express</label></span>
+    <span style={row}><input type="checkbox" disabled /> <label>Gift off</label></span>
+    <label style={row}>Colour <select id="k-select" size="3"><option>Red</option><option>Green</option><option>Blue</option></select></label>
+  </main>
+}
+createRoot(document.getElementById("root")).render(p.get("kinds") ? <Kinds /> : p.get("over") ? <Over /> : <App />)
 if (p.get("moving")) { const b = document.createElement("canvas"); b.width = 600; b.height = 160; setTimeout(() => (document.getElementById("top") ?? document.body).append(b), 200); const c = b.getContext("2d"); let f = 0; const go = () => { f++; for (let i = 0; i < 40; i++) { c.fillStyle = `hsl(${(f * 3 + i * 20) % 360} 80% 50%)`; c.fillRect((i * 57 + f * 5) % 600, (i * 31 + f * 3) % 300, 60, 40) } ; requestAnimationFrame(go) }; go() }
 let frames = 0; const count = () => { frames++; requestAnimationFrame(count) }; if (p.get("frames")) { count(); setInterval(() => { log({ type: "frames", n: frames }); frames = 0 }, 1000) }
 if (p.get("tone")) { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); g.gain.value = 0.002; o.frequency.value = Number(p.get("tone")); o.connect(g).connect(a.destination); o.start(); a.resume(); log({ type: "audio", state: a.state }); setTimeout(() => log({ type: "audio", state: a.state }), 1000) }

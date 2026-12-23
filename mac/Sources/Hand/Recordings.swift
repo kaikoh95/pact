@@ -7,7 +7,9 @@ actor Recordings {
   private let limits: Recording.Limits
   private let make: MakeFrames
   private let say: @Sendable (Told) -> Void
-  private let seen = OSAllocatedUnfairLock<@Sendable (CGWindowID, Sample) -> Void>(initialState: { _, _ in })
+  /// Inside a struct: a bare closure in a lock is wrapped once more each time it is read, and every call goes that much deeper.
+  private struct Listener { var told: @Sendable (CGWindowID, Sample) -> Void = { _, _ in } }
+  private let seen = OSAllocatedUnfairLock(initialState: Listener())
   private var all: [String: Recording] = [:]
   /// The window of each recording that has one now.
   private var windowOf: [String: CGWindowID] = [:]
@@ -21,7 +23,7 @@ actor Recordings {
   }
 
   /// The pictures of recorded windows.
-  func whenSeen(_ told: @escaping @Sendable (CGWindowID, Sample) -> Void) { seen.withLock { $0 = told } }
+  func whenSeen(_ told: @escaping @Sendable (CGWindowID, Sample) -> Void) { seen.withLock { $0.told = told } }
   /// Which windows are recorded has changed.
   func whenChanged(_ told: @escaping @Sendable () async -> Void) { changed = told }
 
@@ -33,7 +35,7 @@ actor Recordings {
     guard all[file] == nil else { throw Sorry("That recording is already under way.") }
     let seen = seen
     let recording = Recording(file: URL(fileURLWithPath: file), limits: limits, frames: make) { id, sample in
-      seen.withLock { $0 }(id, sample)
+      seen.withLock { $0.told }(id, sample)
     }
     all[file] = recording
     windowOf[file] = window.id

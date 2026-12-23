@@ -406,14 +406,14 @@ test("a sleeping or locked Mac, a switch turned off and lost hands make the job 
     const call = s.press(await Promise.resolve(s.ai.brain.calls.at(-1)!.got), 'button "Add to basket"')
     assert.equal(s.hands.count("press"), presses)
     s.hands.tell(on)
-    assert.ok((await call).window)
+    assert.equal((await call).words, answers.same)
     assert.equal(s.hands.count("press"), presses + 1)
   }
   s.hands.drop()
   await s.view(j => j.state === "waiting" && /Pact app/.test(j.line))
   const call = s.press(s.ai.brain.calls.at(-1)!.got, 'button "Add to basket"')
   await s.hands.connect(s.service.address)
-  assert.ok((await call).window)
+  assert.equal((await call).words, answers.same)
 })
 
 test("an AI at its limit: the job waits, offers another allowed one, and otherwise goes on when there is room", async t => {

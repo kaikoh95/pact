@@ -160,7 +160,7 @@ export function openProof(o: {
       if (film.seconds === undefined && hands.here) await hands.ask("recordEnd", { file: film.file }, { ms: 5000 }).catch(() => {})
       remove(o.folder, film.file)
     }
-    if (kept.picture) remove(join(o.home, "files"), kept.picture)
+    for (const file of [kept.picture, kept.older]) if (file) remove(join(o.home, "files"), file)
     if (signed) record.drop(kept.id)
     // what Pact remembers about them stays, without the name of the job it came from
     for (const like of store.list("like")) {

@@ -17,6 +17,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   carry?: boolean
   app?: { name: string; icon?: string } // icon: a file
   picture?: string // a file
+  older?: string // the one before it, which a window that hasn't heard of the new one may still ask for
   cents?: number
   currency?: string
   result?: string
