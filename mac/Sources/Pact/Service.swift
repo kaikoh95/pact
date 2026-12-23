@@ -35,7 +35,8 @@ actor Service {
     ending = nil
     let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
     process.executableURL = node
-    process.arguments = [folder.appending(path: "service/src/main.ts").path, "--app"]
+    // SIGUSR1 would open Node's inspector to any program of the same person. And it looks for packages in the app only.
+    process.arguments = ["--disable-sigusr1", "--no-global-search-paths", folder.appending(path: "service/src/main.ts").path, "--app"]
     process.currentDirectoryURL = folder
     process.environment = Surroundings.of(ProcessInfo.processInfo.environment, home: Surroundings.accountHome, pactHome: home)
     process.standardInput = input

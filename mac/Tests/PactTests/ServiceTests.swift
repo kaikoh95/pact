@@ -38,6 +38,8 @@ struct ServiceTests {
     #expect(seen.argv.allSatisfy { !$0.contains(seen.secret) })
     #expect(seen.env.values.allSatisfy { !$0.contains(seen.secret) })
     #expect(seen.argv.last == "--app")
+    // Another program of the same person can't open Node's inspector, and Node looks for packages in no home folder.
+    #expect(seen.execArgv.contains("--disable-sigusr1") && seen.execArgv.contains("--no-global-search-paths"))
     #expect(seen.env["PACT_HOME"] == "/tmp/a pact home")
     #expect(seen.env["PATH"]?.split(separator: ":").contains("/opt/homebrew/bin") == true)
     await service.end()
