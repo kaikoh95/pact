@@ -65,7 +65,8 @@ extension OnScreen {
         let count = Screen.windows(of: pid).count
         let app = try await open(#"{"bundle":"\#(Self.browser)"}"#)
         print("OPEN the app: \(app.took)")
-        #expect(app.window.id == new.window.id && Screen.windows(of: pid).count == count)
+        // Which one that is depends on step 3: borrowed, it stays the main one of a Chromium that is behind.
+        #expect([new.window.id, stage.id].contains(app.window.id) && Screen.windows(of: pid).count == count)
       }
     }
 

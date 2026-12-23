@@ -1,4 +1,5 @@
 // Gives each request to its part. Those for one window are done one at a time, in the order they came.
+import ApplicationServices
 import Foundation
 
 /// An answer with nothing in it.
@@ -23,6 +24,8 @@ public actor Hands {
   // The live picture, made when first watched.
   var live: Live?
   var picture: (@Sendable (Data) async -> Void)?
+  /// Tells, after `busy`, when keys can go to that window.
+  private var usable: Usable?
   // Task 5: watching, recording and the switches, made when first needed.
   private var made: Watching?
 
@@ -86,19 +89,27 @@ public actor Hands {
     case .glance(let ask): return try await See.glance(ask)
     case .still(let ask): return try await See.still(ask)
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
-    case .choose(let ask): return try await act { try await Acts.choose(ask, marks: marks) }
+    case .choose(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.choose(ask, marks: marks) })
     case .point(let ask): return try await act { try await Acts.point(ask) }
-    case .type(let ask): return try await act { try await Acts.type(ask, marks: marks) }
-    case .keys(let ask): return try await act { try await Acts.keys(ask) }
+    case .type(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.type(ask, marks: marks) })
+    case .keys(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.keys(ask) })
     case .scroll(let ask): return try await act { try await Acts.scroll(ask, marks: marks) }
     case .front(let ask): return try await act { try Acts.front(ask) }
 
     // MARK: - Task 5: apps
     case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
-    case .open(let ask): return ["window": try await Opening.open(ask)]
+    case .open(let ask):
+      do { return ["window": try await Opening.open(ask)] }
+      catch let busy as Opening.Busy {
+        await waitFor(Int(busy.window), focusedCounts: busy.given)
+        throw Sorry("busy") // exactly this: there is no window to answer with
+      }
     // MARK: - Task 5: watch
-    case .watch(let ask): await watching.watch(ask.windows); return Nothing()
+    case .watch(let ask):
+      if ask.windows.isEmpty { await marks.reset() }
+      await watching.watch(ask.windows)
+      return Nothing()
     // MARK: - Task 5/6: stage
     case .stage(let ask):
       try await layer(over: ask.window)
@@ -130,6 +141,33 @@ public actor Hands {
   private func act(_ work: @Sendable () async throws -> Did) async throws -> Did {
     do { return try await work() }
     catch Refused.no(let why) { return why }
+  }
+
+  private func tellWhenUsable(_ window: Int, after did: Did) async -> Did {
+    if case .not(.busy, _) = did { await waitFor(window) } else { await usable?.forget(window) }
+    return did
+  }
+
+  /// `focusedCounts`: whether the window becoming its app's focused one is enough. Not for the window the person was
+  /// typing in, which is that already.
+  private func waitFor(_ window: Int, focusedCounts: Bool = true) async {
+    guard let seen = try? Windows.find(window) else { return }
+    let app = await Borrow.App.of(seen)
+    let waits = usable ?? Usable(say: say, listen: Self.listen)
+    usable = waits
+    await waits.wait(for: window, app: app) { (focusedCounts && Acts.isFocused(seen), Borrow.isActive(seen.pid), Borrow.idle()) }
+  }
+
+  /// Hears of another app coming to the front, and of the app focusing another window.
+  private static let listen: @Sendable (Int, @escaping @Sendable () -> Void) -> @Sendable () -> Void = { window, again in
+    guard let seen = try? Windows.find(window) else { return {} }
+    let loop = Loop()
+    let notices = Notices(pid: seen.pid, loop: loop) { _, _ in again() }
+    notices.listen([kAXFocusedWindowChangedNotification, kAXApplicationDeactivatedNotification], to: Element.app(seen.pid))
+    return {
+      notices.stop()
+      loop.stop()
+    }
   }
 
   private static let notYet = Sorry("Not in this version yet.")

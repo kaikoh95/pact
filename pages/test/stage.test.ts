@@ -110,6 +110,20 @@ test("for steps close together it stays where it is, and only the ring moves", (
   assert.ok(!meets(onTop.box, { x: first.box.x, y: first.box.y, w: 40, h: 40 }), "it moves off the next target, however close")
 })
 
+test("it is never under the card or the bar, which don't turn see-through, but hops to another side", () => {
+  const win = { w: 1180, h: 820 }, pay = { x: 95, y: 705, w: 112, h: 44 }
+  const before = stand(win, pay, [])!
+  const bar = barAt(win, pay), card = cardAt(win, pay, { w: 340, h: 192 }, [], bar)
+  assert.ok(before.side === "right" && meets(before.box, card), "the card comes where it stood")
+  assert.equal(stand(win, pay, [], before, [card, bar])!.side, "left")
+  for (const win of WINDOWS) for (const t of targets(win)) {
+    const circle = circleAt(win, false), keep = [disc(circle), pillAt(win, circle, 200)], bar = barAt(win, t)
+    const card = cardAt(win, t, { w: 340, h: 192 }, keep, bar)
+    const at = stand(win, t, keep, stand(win, t, keep), [card, bar])
+    if (at) for (const piece of [card, bar]) assert.ok(!meets(at.box, piece), `${win.w}x${win.h} ${JSON.stringify({ t, at: at.box, piece })}`)
+  }
+})
+
 test("the bar is along the bottom, and gets out of the way of a target there", () => {
   for (const win of WINDOWS) {
     const usual = barAt(win)
@@ -244,6 +258,14 @@ test("the short line brings the layer back, and so does a click outside the wind
   assert.equal(presence(behind, { line: true }).front, true)
   assert.equal(presence(behind, { line: true }).list, false, "coming back is not opening the list")
   assert.equal(presence(behind, { clicked: "outside" }).front, true)
+})
+
+test("handing back brings the layer to the front again, with what it asks then", () => {
+  const theirs = after_({ asked: "q1" }, { tookOver: true }, { asked: null })
+  assert.equal(presence(theirs, { handedBack: true }).front, true)
+  assert.equal(presence(presence(theirs, { handedBack: true }), { asked: "q2" }).card, "q2")
+  assert.equal(presence(presence(theirs, { asked: "q2" }), { handedBack: true }).card, "q2", "whichever comes first")
+  assert.equal(presence(start, { handedBack: true }).list, false, "coming back is not opening the list")
 })
 
 test("its line and its circle open the list, and another click, a click elsewhere or Escape fold it", () => {
@@ -690,6 +712,21 @@ describe("the layer", () => {
     page.stand.fail("stop", "That job has already ended.")
     await bar.getByRole("button", { name: "Stop" }).click()
     await bar.getByRole("alert").getByText("That job has already ended.").waitFor()
+  })
+
+  test("what it asks after they handed back is there at once, with nothing to press first", async (t) => {
+    const yours = stageNow({ control: "you", avatar: { at: "home", mood: "eyes shut" } })
+    const page = await layer(t, { stage: yours })
+    await page.waitForSelector(".home[data-presence=behind]")
+    page.stand.set("stage", stageNow({ question: PAY }))
+    await page.locator(".asked:not([data-behind])").getByRole("button", { name: "Pay" }).waitFor()
+    // Also when its window was away for a moment in between.
+    page.stand.set("stage", yours)
+    await page.waitForSelector(".home[data-presence=behind]")
+    page.stand.set("stage", null)
+    await page.locator(".home").waitFor({ state: "detached" })
+    page.stand.set("stage", stageNow({ question: PAY }))
+    await page.locator(".asked:not([data-behind])").getByRole("button", { name: "Pay" }).waitFor()
   })
 
   test("resting, it says Ask Pact and opens a box", async (t) => {

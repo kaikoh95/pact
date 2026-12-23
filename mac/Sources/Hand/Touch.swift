@@ -67,8 +67,26 @@ enum Touch {
     }
   }
 
-  static func type(_ words: String, to pid: pid_t) async throws {
-    for part in chunks(words) { try await key(pid, 0, words: part) }
+  /// `check` is asked before every piece.
+  static func type(_ words: String, to pid: pid_t, oneAtATime: Bool = false, check: () throws -> Void) async throws {
+    try await each(parts(words, oneAtATime: oneAtATime), check: check) { try await key(pid, 0, words: $0) }
+  }
+
+  static func parts(_ words: String, oneAtATime: Bool) -> [[UInt16]] {
+    oneAtATime ? words.utf16.map { [$0] } : chunks(words)
+  }
+
+  /// Behind, a Chromium that has been in front takes only events of one unit; more are dropped without a word.
+  static func oneAtATime(_ window: Seen) async -> Bool {
+    guard !Borrow.isActive(window.pid) else { return false }
+    return await Borrow.App.of(window) != .webkit
+  }
+
+  static func each<Part>(_ parts: [Part], check: () throws -> Void, _ send: (Part) async throws -> Void) async throws {
+    for part in parts {
+      try check()
+      try await send(part)
+    }
   }
 
   /// Parts of at most 20 UTF-16 units, which is what one event takes, never splitting a character. One that is longer

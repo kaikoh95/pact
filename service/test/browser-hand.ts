@@ -12,7 +12,7 @@ import { Sorry } from "../src/line.ts"
 import * as acts from "./hand-acts.ts"
 import { DENSITY, glance, HEIGHT, moved, openDarkroom, passwordBoxes, watchPicture, WIDTH } from "./hand-look.ts"
 import { openMarks } from "./hand-marks.ts"
-import { readNames, readPage, shows, steady, type Box, type Named } from "./hand-read.ts"
+import { listed, readNames, readPage, shows, steady, type Box, type Named } from "./hand-read.ts"
 
 const safari = { app: "Safari", bundle: "com.apple.Safari" }
 const film = fileURLToPath(new URL("../../site/public/assets/pact-small.mp4", import.meta.url))
@@ -129,7 +129,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     }
   }
 
-  const picture = (taken: { data: string; black: Box[] }, longest: number, tags: (Box | null)[]) => {
+  const picture = (taken: { data: string; black: Box[] }, longest: number, tags: ({ box: Box; number: string } | null)[]) => {
     const scale = Math.min(DENSITY, longest / Math.max(WIDTH, HEIGHT))
     return { scale, drawn: darkroom.draw({ data: taken.data, width: WIDTH, height: HEIGHT, scale, black: taken.black, tags }) }
   }
@@ -141,21 +141,24 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     if (settle > 0) await one.picture.settle(settle)
     const taken = wanted ? await blanked(one, hides) : undefined
     const look = taken?.look ?? await read(one)
-    const names = marks.keep(window, look.controls, look.items, all)
-    const listed = look.controls.map((named, i) => ({ named, mark: names[i]!, item: look.items[named.item]! })).filter(({ item }) => all || shows(item))
-    const made = taken && wanted && picture(taken, wanted.longest, listed.map(({ item }) => wanted.tags && shows(item) ? item.box : null))
+    const view = listed(look.items, look, item => all || shows(item))
+    // marks are kept of everything on the page, what is listed first
+    const rest = look.controls.filter(named => !view.controls.some(one => one.item === named.item))
+    const names = marks.keep(window, [...view.controls, ...rest], look.items, all)
+    const list = view.controls.map((named, i) => ({ named, mark: names[i]!, item: look.items[named.item]! }))
+    const made = taken && wanted && picture(taken, wanted.longest, list.map(({ item, mark }) => wanted.tags && shows(item) ? { box: item.box, number: mark } : null))
     const scrolled = await steady(() => one.page.evaluate(() => ({ up: scrollY > 1, down: scrollY + innerHeight < document.documentElement.scrollHeight - 1 })))
     const off = look.items.filter(item => item.reach && !shows(item))
     return {
       window: await describe(one),
       ...(made && { picture: await made.drawn }),
       scale: made?.scale ?? 1,
-      controls: listed.map(({ named, mark }) => {
-        const control = { mark, ...named.control }
+      controls: list.map(({ named, mark }) => {
+        const control = { mark, ...named.control, after: named.after }
         if (hides(named)) delete control.value
         return control
       }),
-      words: look.texts.filter(text => all || shows(look.items[text.item]!)).map(text => text.words),
+      words: view.words,
       more: { up: scrolled.up || off.some(item => item.above), down: scrolled.down || off.some(item => item.below) },
     }
   }
@@ -225,6 +228,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     watch: ({ windows: list }) => {
       watched.clear()
       for (const id of list) watched.add(id)
+      if (!list.length) marks.reset()
       cameForward(front)
     },
     stage: () => {},
@@ -240,9 +244,18 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     live: () => {}, liveNext: () => {}, liveChange: () => {}, // no picture: making one takes an encoder
   }
 
+  const theirs = new Set<number>() // windows whose app they are typing in elsewhere
+  const needsKeyboard = new Set<keyof Do>(["type", "keys", "choose", "open"])
+
   async function answer({ id, do: what, with: details }: Request) {
     asked.push({ do: what, with: details })
-    const run = async () => (how[what] as (details: unknown) => unknown)(details)
+    const run = async () => {
+      if (needsKeyboard.has(what) && "window" in details && theirs.has(details.window!) && !("borrow" in details && details.borrow)) {
+        if (what === "open") throw new Sorry("busy")
+        return { did: false, why: "busy" }
+      }
+      return (how[what] as (details: unknown) => unknown)(details)
+    }
     // one at a time for each window
     const one = "window" in details ? windows.get(details.window!) : undefined
     const turn = one ? one.turn.then(run, run) : run()
@@ -271,6 +284,11 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     allow(change: Partial<typeof switches>) {
       Object.assign(switches, change)
       tell({ told: "switches", ...switches })
+    },
+    /** The person types in another window of the app: until usable, what needs the keyboard here says busy. */
+    busy(window: number) { theirs.add(window) },
+    usable(window: number) {
+      if (theirs.delete(window)) tell({ told: "usable", window })
     },
     asked, // every request, in order
     bin, // where what was thrown away lies

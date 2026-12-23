@@ -93,10 +93,10 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
   let hands = await openHands({ line: service.address, secret, browser })
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" })
   const page = await context.newPage()
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(30_000) // a busy Mac is slow, and nothing here tries how slow
   const troubles: string[] = []
   page.on("pageerror", error => troubles.push(String(error)))
-  page.on("console", message => { if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text()) })
+  page.on("console", message => { if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(`${message.text()} at ${message.location().url}`) })
 
   t.after(async () => {
     side.close()

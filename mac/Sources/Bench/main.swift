@@ -2,7 +2,7 @@
 //   Bench window <url> <x> <y> <w> <h> <seconds>     our own WKWebView (x, y from the screen's top left)
 //   Bench cover <x> <y> <w> <h> <seconds>            an opaque window in front, to cover another
 //   Bench chromium <url> <x> <y> <w> <h> <seconds>   Playwright's Chromium with a new profile folder
-// It prints {"pid":…,"window":…}, takes commands on its input and ends with it: move x y | size w h | js <code> | top | back | quit
+// It prints {"pid":…,"window":…}, takes commands on its input and ends with it: move x y | size w h | second <url> <x> <y> | js <code> | top | back | quit
 // At the end it prints {"frontChanged":…}.
 import AppKit
 import WebKit

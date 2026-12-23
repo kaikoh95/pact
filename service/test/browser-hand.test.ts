@@ -89,6 +89,23 @@ test("only web addresses are opened", async t => {
   await assert.rejects(ask("open", { url: "file:///etc/hosts" }), /web address/)
 })
 
+test("while they type in another window, what needs the keyboard is busy until it is usable or borrowed", async t => {
+  const { at, ask, open, see, hands, told } = await bench(t, { "/": `<label>Message <input></label>` })
+  const window = await open("/")
+  const field = named(await see(window), "Message")
+  hands.busy(window)
+  const busy = { did: false, why: "busy" }
+  assert.deepEqual(await ask("type", { window, mark: field.mark, words: "Hi" }), busy)
+  assert.deepEqual(await ask("keys", { window, keys: "Return" }), busy)
+  assert.deepEqual(await ask("choose", { window, mark: field.mark, option: "Hi" }), busy)
+  await assert.rejects(ask("open", { url: at, window }), /^Sorry: busy$/)
+  assert.equal(await hands.page(window).locator("input").inputValue(), "", "nothing was done")
+  assert.equal((await ask("type", { window, mark: field.mark, words: "Hi", borrow: true })).did, true)
+  hands.usable(window)
+  await told("usable", news => news.window === window)
+  assert.equal((await ask("type", { window, mark: field.mark, words: " there" })).did, true)
+})
+
 // ---------- Seeing ----------
 
 const form = `<h1>Lamp A</h1>
@@ -638,4 +655,27 @@ test("looking while the page is being replaced still answers", async t => {
     await see(window, i % 2 ? { picture: { longest: 300, tags: true } } : {})
     await ask("glance", { window, at: [0, 0, 100, 30] })
   }
+})
+
+test("cards side by side are read one after the other, also when nothing names them as parts", async t => {
+  const card = (name: string, price: string) => `<div style="width:200px"><button>${name}</button><p>About ${name}</p><p>${price}</p></div>`
+  const { open, see } = await bench(t, { "/": `<div style="display:flex">${card("One", "$3")}${card("Two", "$2")}</div>` })
+  const { controls, words } = await see(await open())
+  assert.deepEqual(words, ["About One", "$3", "About Two", "$2"])
+  assert.deepEqual(controls.map(one => [one.name, one.after]), [["One", 0], ["Two", 2]])
+})
+
+test("numbers are plain ones, kept while the thing is there, and start again when no window is watched", async t => {
+  const { ask, open, see, hands } = await bench(t, { "/": `<div><button>Pay</button></div><div style="height:2000px"></div><button>Far</button>` })
+  const window = await open()
+  await ask("watch", { windows: [window] })
+  const all = await see(window, { all: true })
+  assert.deepEqual(all.controls.map(one => one.mark), ["1", "2"])
+  for (let i = 0; i < 5; i++) await see(window)
+  assert.equal(named(await see(window, { all: true }), "Far").mark, "2")
+  await hands.page(window).evaluate(() => document.body.prepend(Object.assign(document.createElement("button"), { textContent: "New" })))
+  assert.deepEqual((await see(window)).controls.map(one => [one.name, one.mark]), [["New", "3"], ["Pay", "1"]])
+  await ask("watch", { windows: [] })
+  await ask("watch", { windows: [window] })
+  assert.deepEqual((await see(window)).controls.map(one => one.mark), ["1", "2"])
 })

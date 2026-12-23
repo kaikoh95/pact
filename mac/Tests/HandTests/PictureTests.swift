@@ -31,7 +31,7 @@ struct PictureTests {
 
   @Test func tags() {
     let image = Picture.draw(white(), scale: 2, tags: [
-      Frame(x: 40, y: 30, w: 100, h: 30), Frame(x: -5, y: -5, w: 20, h: 20), Frame(x: 195, y: 95, w: 50, h: 20), Frame(x: 40, y: 900, w: 50, h: 20),
+      ("1", Frame(x: 40, y: 30, w: 100, h: 30)), ("2", Frame(x: -5, y: -5, w: 20, h: 20)), ("3", Frame(x: 195, y: 95, w: 50, h: 20)), ("4", Frame(x: 40, y: 900, w: 50, h: 20)),
     ], black: [])
     #expect(image.width == 400 && image.height == 200)
     let coloured = { (x: Int, y: Int) in pixel(image, x, y) != [255, 255, 255] }
@@ -39,6 +39,15 @@ struct PictureTests {
     #expect(!coloured(150, 90)) // and only its outline around the rest
     #expect(coloured(1, 1)) // the one beyond the corner stays in the picture
     #expect(coloured(398, 192) || coloured(392, 192))
+  }
+
+  /// The number drawn is the one it is given, not its place in the list.
+  @Test func theNumberIsTheOneItIsGiven() {
+    func width(_ number: String) -> Int {
+      let image = Picture.draw(white(), scale: 2, tags: [(number, Frame(x: 40, y: 30, w: 100, h: 30))], black: [])
+      return (80..<200).last { pixel(image, $0, 63) != [255, 255, 255] && pixel(image, $0, 68) != [255, 255, 255] } ?? 0
+    }
+    #expect(width("188") > width("1") + 8)
   }
 
   @Test func privateFieldsByNameAndWhatIsBeside() throws {

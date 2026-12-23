@@ -15,7 +15,7 @@ export class TooLong extends Sorry {
 }
 
 // Every kind there is. The compiler says so when one is missing.
-const toldKinds: Record<Told["told"], true> = { touched: true, switches: true, changed: true, front: true, gone: true, opened: true, awake: true, recordingEnded: true }
+const toldKinds: Record<Told["told"], true> = { touched: true, switches: true, changed: true, front: true, gone: true, opened: true, usable: true, awake: true, recordingEnded: true }
 const BIGGEST = 32 * 1024 * 1024 // a picture of a large screen is a few MB
 
 export type Hands = {

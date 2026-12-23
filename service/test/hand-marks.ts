@@ -6,31 +6,39 @@ type Kept = { element: string; was: string; then: number; all: boolean }
 const element = (item: Item) => `${item.loader} ${item.backend}`
 const counts = (list: string[]) => list.reduce((found, one) => found.set(one, (found.get(one) ?? 0) + 1), new Map<string, number>())
 
+const MOST = 2000 // of one window; the ones seen longest ago are forgotten first
+
 export function openMarks() {
-  const looks = new Map<number, Map<string, Kept>[]>() // the last three of each window
+  const known = new Map<number, Map<string, Kept>>() // of each window, as the newest look that had each says
   let last = 0
 
   /** A mark for each control of a look, in order: the one it had, or one never used before. */
   function keep(window: number, named: Named[], items: Item[], all: boolean): string[] {
-    const earlier = new Map((looks.get(window) ?? []).flatMap(look => [...look]))
+    const earlier = known.get(window) ?? new Map<string, Kept>()
     const alive = new Set(items.map(element))
     const like = counts(named.map(one => one.was))
     const taken = new Set<string>()
-    const newest = (found: string[]) => found.sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)))[0]
+    const newest = (found: string[]) => found.sort((a, b) => Number(b) - Number(a))[0]
     const take = (mark: string | undefined) => { if (mark) taken.add(mark); return mark }
     const same = named.map(one => take(newest([...earlier].filter(([mark, kept]) => !taken.has(mark) && kept.element === element(items[one.item]!) && kept.was === one.was).map(([mark]) => mark))))
     // Made anew: the one kept is gone from the page, and there is one like it now as there was one then.
     const marks = named.map((one, i) => same[i] ?? (like.get(one.was) === 1
       ? take(newest([...earlier].filter(([mark, kept]) => !taken.has(mark) && kept.then === 1 && kept.was === one.was && !alive.has(kept.element)).map(([mark]) => mark)))
-      : undefined) ?? `m${++last}`)
-    const look = new Map(named.map((one, i) => [marks[i]!, { element: element(items[one.item]!), was: one.was, then: like.get(one.was)!, all }]))
-    looks.set(window, [...looks.get(window) ?? [], look].slice(-3))
+      : undefined) ?? `${++last}`)
+    // what was seen now goes to the end, so that the first are the ones seen longest ago
+    const next = new Map(earlier)
+    named.forEach((one, i) => {
+      next.delete(marks[i]!)
+      next.set(marks[i]!, { element: element(items[one.item]!), was: one.was, then: like.get(one.was)!, all })
+    })
+    for (const mark of [...next.keys()].slice(0, Math.max(0, next.size - MOST))) next.delete(mark)
+    known.set(window, next)
     return marks
   }
 
   /** The control that is this mark's now, or nothing. Never a second best. `named` is everything that can be scrolled to. */
   function find(window: number, mark: string, named: Named[], items: Item[]): Named | undefined {
-    const kept = (looks.get(window) ?? []).findLast(look => look.has(mark))?.get(mark)
+    const kept = known.get(window)?.get(mark)
     if (!kept) return
     const still = named.find(one => element(items[one.item]!) === kept.element)
     if (still?.was === kept.was) return still
@@ -41,6 +49,9 @@ export function openMarks() {
     if (kept.all || (view && view[2] >= 2 && view[3] >= 2)) return like[0]
   }
 
-  return { keep, find, forget: (window: number) => looks.delete(window) }
+  /** Numbers start at 1 again, when no window is watched. */
+  const reset = () => { known.clear(); last = 0 }
+
+  return { keep, find, reset, forget: (window: number) => known.delete(window) }
 }
 export type Marks = ReturnType<typeof openMarks>

@@ -21,13 +21,15 @@ export type Window = {
 export type Control = {
   /**
    * Finds this same control again, or nothing. Never a second best. The same control keeps its mark in every later look,
-   * also if the page made it anew and only this one is like it. One that says something else now has a new one.
+   * also if the page made it anew and only this one is like it. One that says something else now has a new one. A mark
+   * is a plain number, the one the AI reads and the picture shows. They start at 1 again when no window is watched.
    */
   mark: string
   role: Role
   name: string
   value?: string // never for a private one
   at: Frame
+  after: number // how many of the words come before it, as the window is read
   on?: boolean // ticked or chosen
   off?: boolean // can't be used now
   focused?: boolean
@@ -48,22 +50,23 @@ export type Sight = {
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
-  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure"; options?: string[] }
+  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure" | "busy"; options?: string[] }
+  // busy: they are using another window of the same app and the keyboard is needed. Nothing was done: see borrow and usable
   // unsure: it may have happened. Never try again blindly. options: what choose went by when it didn't find the one it was given
 
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }]
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
-  open: [{ bundle?: string; url?: string; window?: number }, { window: Window }] // an address goes to the given window, or else gets a window of its own. An app shows the window it has, or a new one
+  open: [{ bundle?: string; url?: string; window?: number; borrow?: boolean }, { window: Window }] // an address goes to the given window, or else gets a window of its own. An app shows the window it has, or a new one. When they are busy there, it fails with why "busy"
   see: [{ window: number; picture?: { longest: number; tags: boolean }; blank: string[]; settle: number; all?: boolean }, Sight]
   // blank: names of private fields, as patterns. settle: wait up to this many ms for it to stop changing.
   // Only what shows in the window now, unless all: then also what has to be scrolled to
   glance: [{ window: number; at: Frame }, { words: string }] // reads the picture itself there, to compare with what a control calls itself
   press: [{ window: number; mark: string }, Did]
-  choose: [{ window: number; mark: string; option: string }, Did] // from a list that opens, such as a country, by the option's exact words
+  choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did] // from a list that opens, such as a country, by the option's exact words
   point: [{ window: number; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did]
-  type: [{ window: number; mark?: string; words: string; clear?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
-  keys: [{ window: number; keys: string }, Did] // "Return", "cmd+f"
+  type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
+  keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f". borrow, here and above: the person has said yes to taking their app's keyboard for a moment
   scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
   front: [{ window: number }, Did]
   watch: [{ windows: number[] }, void] // every window a job is using. It takes the place of the last list. The news below is about these
@@ -90,6 +93,7 @@ export type Told =
   | { told: "front"; window: number | null } // which watched window came in front of every other one, or that none of them is any more
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
+  | { told: "usable"; window: number } // once, after busy: keys can go to this window now
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
 

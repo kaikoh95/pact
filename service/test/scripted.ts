@@ -32,6 +32,20 @@ export type Scripted = Brain & {
   ran(times: number): Promise<void> // resolves when it has been started this often
 }
 
+// An AI is told only what changed, and remembers the rest. So do these.
+const numbered = (window: string) => window.split("\n").filter(line => /^\d+ /.test(line))
+const known = new WeakMap<Got, string[]>() // the lines with a number, as far as the AI knows them once it has this
+function remember(calls: { got: Got }[], got: Got) {
+  const before = calls.length ? known.get(calls.at(-1)!.got) ?? [] : []
+  if (got.window === undefined) return void known.set(got, before)
+  const lines = numbered(got.window)
+  if (!got.window.includes("\nThe same as before, except:")) return void known.set(got, lines)
+  const went = /\nNo longer (?:there|in view): (.*)/.exec(got.window)?.[1] ?? ""
+  const gone: string[] = went.replace(/“[^”]*”/g, "").match(/\d+/g) ?? []
+  const told = new Set(lines.map(line => line.split(" ")[0]!))
+  known.set(got, [...before.filter(line => !told.has(line.split(" ")[0]!) && !gone.includes(line.split(" ")[0]!)), ...lines])
+}
+
 export function scripted(script: Script, o: { id?: string; name?: string; local?: boolean } = {}): Scripted {
   const id = o.id ?? "claude", name = o.name ?? "Claude Code"
   const starts = new Set<() => void>()
@@ -52,6 +66,7 @@ export function scripted(script: Script, o: { id?: string; name?: string; local?
         const call = async (tool: string, details: unknown = {}) => {
           if (stop.signal.aborted) throw new Stopped()
           const got = await given.use(tool, details, stop.signal)
+          remember(brain.calls, got)
           brain.calls.push({ tool, details, got })
           return got
         }
@@ -85,6 +100,7 @@ export function puppet(o: { id?: string; name?: string } = {}) {
       await running
       const run = brain.runs.at(-1)!
       const got = await run.use(tool, details, run.signal)
+      remember(brain.calls, got)
       brain.calls.push({ tool, details, got })
       return got
     },
@@ -93,14 +109,14 @@ export function puppet(o: { id?: string; name?: string } = {}) {
 
 /** The number a window as text gives the control that has these words, such as 'button "Add to basket"'. */
 export function number(got: Got, what: string): number {
-  const line = got.window?.split("\n").find(one => /^\d+ /.test(one) && one.slice(one.indexOf(" ") + 1).startsWith(what))
+  const line = (known.get(got) ?? numbered(got.window ?? "")).find(one => one.slice(one.indexOf(" ") + 1).startsWith(what))
   if (!line) throw new Error(`no ${what} in:\n${got.window ?? got.words}`)
   return Number(line.split(" ")[0])
 }
 
 // ---------- The pretend hands ----------
 
-export const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: name, role, name, at: [10, 10, 100, 30], ...more })
+export const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: name, role, name, at: [10, 10, 100, 30], after: 0, ...more })
 export type Page = { title: string; url?: string; controls: Control[]; words: string[] }
 export type Pretend = Page & { window: Window; shows: Record<string, string> } // shows: what is really drawn on a control, by its mark
 export type Asked = { [K in keyof Do]: { do: K; with: Do[K][0] } }[keyof Do]
@@ -115,6 +131,9 @@ export function pretendHands(pages: Record<string, () => Page>) {
   const answering: { [K in keyof Do]?: Answering<K> } = {}
   const heard = new Set<() => void>()
   let socket: WebSocket, ids = 0
+  // a test names its controls with marks of its own. On the line each has a plain number, as the real hands give them
+  let numbers = new Map<string, string>()
+  const number = (mark: string) => numbers.get(mark) ?? numbers.set(mark, `${numbers.size + 1}`).get(mark)!
 
   function add(bundle: string, app: string, page: Page): Pretend {
     const id = ++ids
@@ -170,13 +189,18 @@ export function pretendHands(pages: Record<string, () => Page>) {
   }
 
   async function answer(request: Request) {
+    const given = request.with as { mark?: string; windows?: number[] }
+    if (given.mark !== undefined) given.mark = [...numbers].find(([, one]) => one === given.mark)?.[0] ?? given.mark
+    if (request.do === "watch" && !given.windows!.length) numbers = new Map()
     asked.push({ do: request.do, with: request.with } as Asked)
     for (const one of heard) one()
     const own = answering[request.do] as Answering<typeof request.do> | undefined
     const plain = () => (usual[request.do] as (details: unknown) => never)(request.with)
     try {
       const got = own ? await own(request.with as never, plain) : plain()
-      socket.send(JSON.stringify({ id: request.id, ok: true, got: got ?? null }))
+      const sight = request.do === "see" ? got as Do["see"][1] : undefined
+      const sent = sight ? { ...sight, controls: sight.controls.map(one => ({ ...one, mark: number(one.mark) })) } : got
+      socket.send(JSON.stringify({ id: request.id, ok: true, got: sent ?? null }))
     } catch (error) {
       socket.send(JSON.stringify({ id: request.id, ok: false, why: (error as Error).message }))
     }

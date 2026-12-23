@@ -16,13 +16,20 @@ enum Address {
   }
 
   /// Sets the field to the address and presses Return.
-  static func go(_ url: String, in window: Seen) async throws -> Did {
+  static func go(_ url: String, in window: Seen, asked: Bool = false) async throws -> Did {
     guard let field = field(of: window) else { return .not(.gone) }
-    guard try await Acts.focus(field, of: window) else { return .not(.covered) }
-    guard field.set(kAXValueAttribute, url as CFString) == .success else { return .not(.off) }
-    try await Task.sleep(for: .milliseconds(50))
-    guard field.get(kAXValueAttribute) == url else { return .not(.unsure) }
-    try await Touch.key(window.pid, 36)
-    return .did(.value)
+    do {
+      return try await Acts.withKeys(window, asked: asked) { gate in
+        guard try await Acts.focus(field, of: window) else { return .not(.covered) }
+        guard field.set(kAXValueAttribute, url as CFString) == .success else { return .not(.off) }
+        try await Task.sleep(for: .milliseconds(50))
+        guard field.get(kAXValueAttribute) == url else { return .not(.unsure) }
+        try gate.pass()
+        try await Touch.key(window.pid, 36)
+        return .did(.value)
+      }
+    } catch Refused.no(let why) {
+      return why
+    }
   }
 }

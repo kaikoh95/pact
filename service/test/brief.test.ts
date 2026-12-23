@@ -60,3 +60,9 @@ test("an AI never learns a person's own limits from an answer", () => {
   assert.equal(refused.over_limit, refused.over_month)
   assert.ok(answers.steered("the cheaper one").startsWith("They said: the cheaper one\n"))
 })
+
+test("only what is theirs alone is handed over, and the rest a form needs is asked for all at once", () => {
+  const text = brief({ name: "Ana", pact: "Pact", at: 0, zone: "Asia/Singapore", currency: "USD", browser: "Safari", likes: [] })
+  assert.match(text, /`hand_over` is only for passwords, cards, codes and "are you human\?" checks/)
+  assert.match(text, /full name, an address or a phone number, ask for in one single `ask`, all together, and type it yourself/)
+})
