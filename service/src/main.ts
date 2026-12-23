@@ -136,7 +136,7 @@ export async function start(o: {
     closing.push(() => hands.close())
     const door = openDoor(home, { secret: o.secret, now })
     const settings = openSettings({
-      record, private: store, hands, views, keys, now, macName, firstName,
+      record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
     })
 

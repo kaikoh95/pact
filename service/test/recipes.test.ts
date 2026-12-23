@@ -125,6 +125,7 @@ test("when a recipe can't be made it says why, and it is not saved", async t => 
   await s.view(nothing, j => j.state === "done")
   assert.equal((await draft(s, nothing, "steps")).cannot, "Nothing was done on the screen in this job.")
   await assert.rejects(save(s, nothing, "steps"), /Nothing was done on the screen/)
+  await assert.rejects(save(s, nothing, "steps", "x".repeat(101)), /That name is too long\. Up to 100 letters fit\./)
 
   const unsure = (await s.window.ask("ask", { words: "a lamp" })).job
   await s.ai.brain.ran(2)
@@ -279,7 +280,7 @@ test("what a recipe asks for has to be filled in, and never with a card", async 
   const ask = (blanks?: Record<string, string>) => s.window.ask("ask", { words: "", recipe: first.recipe, ...(blanks && { blanks }) })
   await assert.rejects(ask(), /Fill in “Search” first\./)
   await assert.rejects(ask({ b1: "  " }), /Fill in “Search” first\./)
-  await assert.rejects(ask({ b1: "x".repeat(2001) }), /Fill in “Search” first\./)
+  await assert.rejects(ask({ b1: "x".repeat(2001) }), { message: "“Search” is too long. Up to 2,000 letters fit." })
   await assert.rejects(ask({ b1: "4242 4242 4242 4242" }), /Card details are only typed by you, when it's time\./)
   await assert.rejects(s.window.ask("ask", { words: "", recipe: "made-up" }), /recipe/)
   assert.equal((await s.window.view("now")).jobs.length, 0)

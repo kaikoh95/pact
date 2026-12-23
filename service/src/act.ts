@@ -721,7 +721,9 @@ export function openAct(floor: Floor) {
     }
     step(job, deed.id, { state: result })
     job.did.set(print(deed.reading.identity, ""), { at: floor.now(), result })
-    if (result === "done" && deed.reading.money) floor.spentOn(job, deed.reading.money)
+    const { meaning, money, place } = deed.reading
+    if (result === "done" && money) floor.spentOn(job, money)
+    if (result !== "failed" && (money || weighty.has(meaning))) floor.went(job, { meaning, ...(money && { money }), place, result })
     if (result === "unknown" && weighty.has(deed.reading.meaning)) {
       const does = floor.store.get("step", deed.id)?.words
       floor.tell(job, `It may or may not have happened: ${does}. Check ${deed.reading.place} before it is done again.`)

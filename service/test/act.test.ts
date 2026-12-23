@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdirSync, readdirSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
@@ -67,10 +67,10 @@ const lamp = (): Page => ({
 })
 
 /** A job with a puppet AI that has opened the shop. */
-export async function shopping(t: TestContext, o: { pages?: Record<string, () => Page>; limits?: object; most?: number } = {}) {
+export async function shopping(t: TestContext, o: { pages?: Record<string, () => Page>; limits?: object; most?: number; now?: () => number; home?: string } = {}) {
   const ai = puppet()
   const hands = pretendHands({ [SHOP]: lamp, ...o.pages })
-  const it = await pact(t, { brains: [ai.brain], hands })
+  const it = await pact(t, { brains: [ai.brain], hands, now: o.now, home: o.home })
   // the same money whatever this Mac's own is
   await it.window.ask("limits", { currency: "USD", oneCents: 10_000, monthCents: 50_000, ...o.limits })
   const { job } = await it.window.ask("ask", { words: "Buy me a desk lamp under $30", ...(o.most && { mostCents: o.most }) })
@@ -568,20 +568,31 @@ test("an address without a scheme gets https", async t => {
   assert.equal((await s.view()).questions.length, 0)
 })
 
-test("the picture before the newest can still be loaded, for a window that hasn't heard of the new one yet", async t => {
-  const s = await shopping(t)
-  const first = (await s.view(j => j.picture)).picture!
+test("a replaced picture can still be loaded for ten seconds, and none is left behind", async t => {
+  let at = Date.now()
+  const home = folder(t), files = join(home, "files")
+  mkdirSync(files, { mode: 0o700 })
+  writeFileSync(join(files, "job-nobodys-1.jpg"), "left by a Pact that was cut off")
+  const s = await shopping(t, { home, now: () => at })
+  const pictures = [(await s.view(j => j.picture)).picture!]
+  assert.ok(!existsSync(join(files, "job-nobodys-1.jpg")), "no job names it")
+  const next = async () => { pictures.push((await s.view(j => !pictures.includes(j.picture!))).picture!) }
+  const loaded = async () => (await Promise.all(pictures.map(one => fetch(s.service.address + one)))).map(got => got.status)
   await s.press(s.got, 'link "Little Lamps"')
-  const second = (await s.view(j => j.picture !== first)).picture!
-  assert.equal((await fetch(s.service.address + first)).status, 200)
+  await next()
   await s.ai.call("open", { address: SHOP, say: "Opening it again" })
-  await s.view(j => j.picture !== second && j.picture !== first)
-  assert.equal((await fetch(s.service.address + first)).status, 404, "no more than one is kept")
-  assert.equal((await fetch(s.service.address + second)).status, 200)
+  await next()
+  assert.deepEqual(await loaded(), [200, 200, 200], "three within a second")
+  at += 10_000
+  await s.ai.call("open", { address: SHOP, say: "And again" })
+  await next()
+  assert.deepEqual(await loaded(), [404, 404, 200, 200], "the third has only just been replaced")
   await s.window.ask("stop", { job: s.job })
   await s.view(j => j.state === "stopped")
+  const name = readdirSync(files).find(name => name.startsWith("job-"))!
+  writeFileSync(join(files, name.replace(/-\d+-\d+\.jpg$/, "-0-0.jpg")), "one the job doesn't name")
   await s.window.ask("forget", { job: s.job })
-  assert.deepEqual(readdirSync(join(s.home, "files")).filter(name => name.startsWith("job-")), [])
+  assert.deepEqual(readdirSync(files).filter(name => name.startsWith("job-")), [])
 })
 
 test("away: a press the hands couldn't make is made once the window is back, if it is still what they said yes to", async t => {

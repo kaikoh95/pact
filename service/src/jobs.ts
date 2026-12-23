@@ -1,7 +1,7 @@
 // The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
 // and the AI that works on each.
-import { existsSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { basename, join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
 import type { Id, Limits, Money, Private as Theirs, Result } from "../../engine/src/types.ts"
@@ -13,13 +13,14 @@ import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
-import { Sorry, type Handlers } from "./line.ts"
-import type { JobKept, Private } from "./private.ts"
+import { fits, Sorry, type Handlers } from "./line.ts"
+import type { JobKept, Private, Went } from "./private.ts"
 import { hideText } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
 import { openStage, type OnStage } from "./stage.ts"
+import { title as shortTitle } from "./title.ts"
 import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
 
@@ -97,11 +98,49 @@ type Deps = {
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
 
+const DONE: Partial<Record<Went["meaning"], (at: string) => string>> = {
+  pay: at => `A payment was already made at ${at}.`, book: at => `The booking was already made at ${at}.`, send: () => "The message was already sent.",
+  delete: () => "It was already deleted.", share: () => "It was already shared.", sign_in: at => `You were already signed in at ${at}.`,
+}
+const MAYBE: Partial<Record<Went["meaning"], (at: string) => string>> = {
+  pay: at => `It may or may not have paid at ${at}.`, book: at => `It may or may not have booked at ${at}.`, send: () => "It may or may not have sent the message.",
+  delete: () => "It may or may not have deleted it.", share: () => "It may or may not have shared it.", sign_in: at => `It may or may not have signed you in at ${at}.`,
+}
+
+/** What a stopped job says had gone out all the same. Nothing, if nothing that matters had. */
+function stoppedWords(went: Went[] = [], mine: string): string | undefined {
+  const paid = new Map<string, Money & { place: string; result: Went["result"] }>()
+  const said: string[] = []
+  for (const { meaning, money, place, result } of went) {
+    if (!money) {
+      const words = (result === "done" ? DONE : MAYBE)[meaning]
+      if (words) said.push(words(place))
+      continue
+    }
+    const key = JSON.stringify([place, money.currency, result])
+    paid.set(key, { cents: (paid.get(key)?.cents ?? 0) + money.cents, currency: money.currency, place, result })
+  }
+  const money = [...paid.values()].map(({ place, result, ...sum }) =>
+    result === "done" ? `${written(sum, mine)} was already paid at ${place}.` : `It may or may not have paid ${written(sum, mine)} at ${place}.`)
+  const all = [...new Set([...money, ...said])]
+  return all.length ? `Stopped. ${all.join(" ")}` : undefined
+}
+
+const STILL_KEPT = 10_000
+
+/** How the files of a job's pictures begin. */
+export const stillsOf = (job: Id) => `job-${print(job, "still").slice(0, 16)}-`
+
 function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
   const owners = new Map<number, Id>() // a window belongs to one job at a time
   const finishing = new Map<Id, Promise<unknown>>() // what ended jobs still have under way
+  // a window that hasn't heard of the newest picture may still ask for one it replaced
+  const replaced: { file: string; at: number }[] = [] // oldest first
+  const clearStills = (before: number) => {
+    while (replaced[0] && replaced[0].at <= before) rmSync(replaced.shift()!.file, { force: true })
+  }
   const world: World = { awake: true, locked: false, see: true, click: true }
   const windowed = new Set<(job: Id, window: number) => void>()
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
@@ -130,11 +169,12 @@ function openFloor(o: Deps) {
 
   /** The one place a job's state is worked out, kept and told. */
   function save(job: Going) {
-    if (closing && !job.end) return wake(job)
+    // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
+    if (job.end ? !jobs.has(job.id) : closing) return wake(job)
     const hold = job.end ? undefined : stuck(job)
     job.kept.state = job.end ?? (job.you ? "yours" : questions.of(job.id) ? "asking" : hold ? "waiting" : "working")
     job.kept.control = job.you ? "you" : "pact"
-    job.kept.line = job.end ? { done: "Done", stopped: "Stopped", failed: "It didn't work" }[job.end]
+    job.kept.line = job.end ? { done: "Done", stopped: stoppedWords(job.kept.went, mine()) ?? "Stopped", failed: "It didn't work" }[job.end]
       : job.you ? "You have the window" : hold?.line ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
@@ -143,6 +183,7 @@ function openFloor(o: Deps) {
     stage.change()
   }
   const wake = (job: Going) => { for (const look of [...job.wake]) look() }
+  const mine = () => store.get("limits", "limits")!.currency
   const all = () => { for (const job of jobs.values()) save(job) }
 
   /** Waits for the news that it is ready, looking again only when something changes. False if it was cut short. */
@@ -267,6 +308,7 @@ function openFloor(o: Deps) {
   function take(job: Going, why: "chose" | "touched" | "private") {
     if (job.you || job.end) return
     job.you = true
+    job.kept.theirs = job.handing === "other" ? undefined : job.handing
     job.taken = { n: job.taken.n + 1, why: "taken" }
     delete job.spot
     try {
@@ -303,7 +345,8 @@ function openFloor(o: Deps) {
     const rest = Promise.all([job.queue, job.picturing])
     finishing.set(job.id, rest)
     void rest.finally(() => finishing.delete(job.id))
-    const words = hideText(result.trim()).slice(0, 20_000)
+    const went = outcome === "stopped" ? stoppedWords(job.kept.went, mine()) : undefined
+    const words = [went, hideText(result.trim())].filter(Boolean).join("\n\n").slice(0, 20_000)
     try {
       record.write(job.id, by, { kind: "pact.closed", outcome, result: store.keep(words, job.id) })
       record.seal(job.id)
@@ -468,6 +511,22 @@ function openFloor(o: Deps) {
     else store.put("job", id, kept, id)
   }
 
+  /** Something that matters went out, or may have. It can be heard of after the job was stopped, which then says so. */
+  function wentOut(id: Id, one: Went) {
+    keep(id, kept => {
+      const before = stoppedWords(kept.went, mine())
+      kept.went = [...(kept.went ?? []), one]
+      const now = stoppedWords(kept.went, mine())
+      if (kept.state !== "stopped" || !now) return
+      const rest = before && kept.result?.startsWith(before) ? kept.result.slice(before.length).trim() : kept.result
+      kept.line = now
+      kept.result = [now, rest].filter(Boolean).join("\n\n")
+      const old = store.list("message", id).find(message => message.about === "result")
+      const message: Message = { id: old?.id ?? newId(), from: "pact", at: old?.at ?? o.now(), about: "result", words: kept.result }
+      store.put("message", message.id, message, id)
+    })
+  }
+
   function heard(job: Going, brain: Brain, news: News) {
     if (news.is === "quiet") {
       if (!job.nudged) {
@@ -597,7 +656,7 @@ function openFloor(o: Deps) {
     record.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: me.avatar, ai } })
     record.write(id, "person", { kind: "grant.given", grant: { id: grant, from: keys.person.id, to: keys.pact.id, ...(most && { most }), limits: store.keep(JSON.stringify(limits), id), until: lasts } })
     if (paused) record.write(id, "person", { kind: "passport.paused" })
-    const title = following?.name ?? wish.replace(/\s+/g, " ").slice(0, 40)
+    const title = following?.name ?? shortTitle(wish.replace(/\s+/g, " "), 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
       ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }),
@@ -651,6 +710,10 @@ function openFloor(o: Deps) {
         next = "refused"
       } else if (next === "doing" || next === "asked") next = deed?.result ?? "refused"
       if (next !== step.state) store.put("step", step.id, { ...step, state: next }, job.id)
+      if (deed && next === "unknown" && step.state !== "unknown") {
+        const { meaning, money } = deed.action
+        job.kept.went = [...(job.kept.went ?? []), { meaning, ...(money && { money }), place: step.site ?? job.kept.app?.name ?? "the app", result: "unknown" }]
+      }
       if (step.what && (next === "done" || next === "unknown")) job.did.set(step.what, { at: step.at, result: next })
     }
     for (const question of store.list("question", job.id)) {
@@ -666,6 +729,8 @@ function openFloor(o: Deps) {
     if (typeof value !== "string" || !value.trim() || value.length > most) throw sorry()
     return value
   }
+  /** What the person wrote: a wish, something to steer by or an answer. */
+  const theirWords = (value: unknown) => (fits(value, 4000, "What you wrote"), text(value))
   function live(id: unknown): Going {
     const job = jobs.get(text(id, 100))
     if (job) return job
@@ -689,7 +754,7 @@ function openFloor(o: Deps) {
   function answer({ question, yes, words, ahead }: Commands["answer"][0]) {
     const id = text(question, 100)
     if ((yes !== undefined && typeof yes !== "boolean") || (ahead !== undefined && typeof ahead !== "boolean")) throw sorry()
-    const said = words === undefined ? undefined : hideText(text(words).trim())
+    const said = words === undefined ? undefined : hideText(theirWords(words).trim())
     if (yes === undefined && said === undefined) throw sorry()
     const job = jobs.get(store.get("question", id)?.job ?? "")
     const open = store.get("question", id) as Question | undefined
@@ -707,7 +772,7 @@ function openFloor(o: Deps) {
       const { words, mostCents, after, recipe, blanks, record: recorded } = details
       if (recipe === undefined) {
         if (typeof words !== "string" || !words.trim()) throw new Sorry("Tell Pact what you want.")
-        text(words)
+        theirWords(words)
       }
       if (mostCents !== undefined && !(Number.isSafeInteger(mostCents) && mostCents >= 0)) throw sorry()
       if (recorded !== undefined && typeof recorded !== "boolean") throw sorry()
@@ -716,7 +781,7 @@ function openFloor(o: Deps) {
       return { job: create(details, recipe === undefined ? undefined : o.recipes!.ready(text(recipe, 100), blanks)) }
     },
     async say({ job: id, words }) {
-      const said = hideText(text(words).trim())
+      const said = hideText(theirWords(words).trim())
       const kept = store.get("job", text(id, 100))
       if (kept && over(kept.state)) return void create({ words: said, after: id })
       const job = live(id)
@@ -726,13 +791,13 @@ function openFloor(o: Deps) {
     },
     async answer(details) { answer(details) },
     async take({ job }) { take(live(job), "chose") },
-    async back({ job: id, did }) {
+    async back({ job: id }) {
       const job = live(id)
-      if (did !== undefined && !["password", "card", "code", "check"].includes(did)) throw sorry()
       if (!job.you) return
-      const what = did ?? (job.handing === "other" ? undefined : job.handing)
-      if (what) record.write(job.id, "person", { kind: "private.done", what })
+      // which step was theirs is what Pact asked them to do, never what a window says
+      if (job.kept.theirs) record.write(job.id, "person", { kind: "private.done", what: job.kept.theirs })
       record.write(job.id, "person", { kind: "control.returned" })
+      delete job.kept.theirs
       job.you = false
       job.say = "Having a look" // not what it did before they took over
       delete job.because
@@ -801,25 +866,34 @@ function openFloor(o: Deps) {
       job.kept.plan = job.kept.plan.map((step, i) => ({ ...step, state: i + 1 < at ? "done" : i + 1 === at ? "doing" : "next" }))
     },
     spentOn(job: Going, money: Money) {
-      job.kept.cents = (job.kept.cents ?? 0) + money.cents
-      job.kept.currency = money.currency
-      save(job)
+      keep(job.id, kept => {
+        kept.cents = (kept.cents ?? 0) + money.cents
+        kept.currency = money.currency
+      })
     },
+    went: (job: Going, one: Went) => wentOut(job.id, one),
     tell(job: Going, words: string) { say(job, words, "pact") },
     picture(job: Going, base64: string) {
-      const file = join(o.home, "files", `job-${print(job.id, "still").slice(0, 16)}-${++ticks}-${now()}.jpg`)
-      try {
-        writeFileSync(file, Buffer.from(base64, "base64"), { mode: 0o600 })
-        if (job.kept.older) rmSync(job.kept.older, { force: true })
-      } catch { return }
-      job.kept.older = job.kept.picture
-      job.kept.picture = file
-      save(job)
+      const file = join(o.home, "files", `${stillsOf(job.id)}${++ticks}-${now()}.jpg`)
+      keep(job.id, kept => {
+        try {
+          writeFileSync(file, Buffer.from(base64, "base64"), { mode: 0o600 })
+        } catch { return }
+        clearStills(now() - STILL_KEPT)
+        if (kept.picture) replaced.push({ file: kept.picture, at: now() })
+        kept.picture = file
+      })
     },
   }
 
   const actor = openAct(floor)
   const use = openTools(floor, actor)
+
+  // pictures that no job names were left by a Pact that was cut off
+  const named = new Set(store.list("job").map(kept => kept.picture && basename(kept.picture)))
+  for (const name of readdirSync(join(o.home, "files"))) {
+    if (name.startsWith("job-") && name.endsWith(".jpg") && !named.has(name)) rmSync(join(o.home, "files", name), { force: true })
+  }
 
   for (const kept of store.list("job")) {
     if (over(kept.state)) continue
@@ -850,6 +924,7 @@ function openFloor(o: Deps) {
       offTold()
       offHere()
       offPause()
+      clearStills(Infinity)
       for (const job of jobs.values()) {
         job.cut.abort()
         stopRun(job)

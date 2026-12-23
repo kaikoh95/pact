@@ -71,8 +71,19 @@ function Nowhere() {
   )
 }
 
+/** The parts of an address as written, or nothing if it can't be read. */
+function parts(path: string) {
+  try {
+    return path.split("/").map(decodeURIComponent)
+  } catch {
+    return undefined
+  }
+}
+
 function route(path: string) {
-  const [, first = "", second, third] = path.split("/").map(decodeURIComponent)
+  const read = parts(path)
+  if (!read) return <Nowhere />
+  const [, first = "", second, third] = read
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
   if (first === "history") return <History picked={second} />

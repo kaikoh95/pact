@@ -5,7 +5,7 @@ import type { Limits } from "../../engine/src/types.ts"
 import type { Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
-import { Sorry, type Handlers } from "./line.ts"
+import { fits, Sorry, type Handlers } from "./line.ts"
 import type { MeKept, Private } from "./private.ts"
 import { Refused, type Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
@@ -60,6 +60,7 @@ const firstSettings: Settings = { theme: "system", stillness: false, largerText:
 export function openSettings(o: {
   record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   firstName: () => string; macName: () => string; currency: () => string
+  later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
 }): { handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void } {
   const { record, private: store, hands, views, keys } = o
   const paused = new Set<(on: boolean) => void>()
@@ -72,6 +73,13 @@ export function openSettings(o: {
   if (!store.get("limits", "limits")) {
     const currency = o.currency(), one = firstLimit(currency)
     setLimits({ currency, freeCents: 0, oneCents: one, monthCents: one * 5, messages: "ask", people: [], off: [], free: [] })
+  }
+
+  // 0.1 kept the name of the job, which outlived the job
+  for (const { from, ...like } of store.list("like")) {
+    if (from === undefined) continue
+    const job = store.list("job").find(one => one.title === from)?.id
+    store.put("like", like.id, { ...like, ...(job && { job }) })
   }
 
   const me = () => store.get("me", "me")!
@@ -94,15 +102,31 @@ export function openSettings(o: {
     return { ...rest, you: "mine", paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
-  views.provide("likes", (): Like[] => store.list("like").reverse())
+  views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {
+    const from = job && store.get("job", job)?.title
+    return { ...like, ...(from && { from }) }
+  }))
+  /** When this month began, or the next one will. */
+  const month = (next = 0) => {
+    const at = new Date(o.now())
+    return new Date(at.getFullYear(), at.getMonth() + next, 1).getTime()
+  }
+  let turned: (() => void) | undefined // while somebody looks at the limits
   views.provide("limits", () => {
     const limits = store.get("limits", "limits")!
-    const month = new Date(o.now())
-    month.setDate(1)
-    month.setHours(0, 0, 0, 0)
     const stopped: Stopped[] = store.list("job").flatMap(job => store.list("step", job.id).flatMap(step =>
       step.state === "refused" ? [{ at: step.at, job: job.id, jobTitle: job.title, words: step.reason ?? step.words }] : []))
-    return { ...limits, usedCents: record.spent(limits.currency, month.getTime()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+    return { ...limits, usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+  }, changed => {
+    // one timer, for when the month turns under an open page. No timer waits longer than 24 days
+    let cancel = () => {}
+    const wait = () => {
+      cancel()
+      cancel = o.later?.(Math.min(month(1) - o.now(), 2 ** 31 - 1), () => { changed(); wait() }) ?? cancel
+    }
+    wait()
+    turned = () => { changed(); wait() }
+    return () => { cancel(); turned = undefined }
   })
 
   const show = () => views.changed("me")
@@ -113,13 +137,18 @@ export function openSettings(o: {
   })
   hands.onTold(told => {
     if (told.told === "switches") switches = { see: told.see, click: told.click, mic: told.mic }
-    else if (told.told === "awake") awake = told.awake
+    else if (told.told === "awake") {
+      awake = told.awake
+      turned?.() // a timer stands still while the Mac sleeps
+    }
     else return
     show()
   })
 
   const handlers: Partial<Handlers> = {
     async me(details) {
+      fits(details?.name, 100, "That name")
+      fits(details?.pact, 60, "That name")
       const change = checked(details, meShape) as Partial<MeKept>
       const next = { ...me(), ...change }
       next.name = next.name.trim()
@@ -131,10 +160,14 @@ export function openSettings(o: {
       store.put("settings", "settings", { ...store.get("settings", "settings")!, ...checked(details, settingsShape) })
     },
     async limits(details) {
+      for (const [list, what] of [[details?.people, "That name"], [details?.off, "That address"]] as const) {
+        if (Array.isArray(list)) for (const one of list) fits(one, 200, what)
+      }
       setLimits({ ...store.get("limits", "limits")!, ...checked(details, limitsShape) })
       if (details.currency !== undefined) views.changed("me")
     },
     async like(details) {
+      fits(details?.words, 500, "What you wrote")
       const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })
       const old = id === undefined ? undefined : store.get("like", id)
       if (words === undefined || (id !== undefined && !old)) throw new Sorry("Pact no longer remembers that.")

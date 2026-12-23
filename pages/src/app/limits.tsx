@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { asks } from "../../../engine/src/asks.ts"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
@@ -50,7 +51,7 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
 }
 
 /** A short list of names or sites, with one box to add to it. */
-function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknown }) {
+function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   function add(event: FormEvent) {
@@ -59,7 +60,7 @@ function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknow
   }
   return (
     <form className="inline" onSubmit={add}>
-      <input className="field" aria-label={label} placeholder={label} value={words} onChange={(event) => setWords(event.target.value)} />
+      <input className="field" aria-label={label} placeholder={label} maxLength={most} value={words} onChange={(event) => setWords(event.target.value)} />
       <Button submit busy={busy}>
         Add
       </Button>
@@ -106,7 +107,7 @@ function Messages({ limits }: { limits: Mine }) {
               </li>
             ))}
           </ul>
-          <Add label="Add a person" onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
+          <Add label="Add a person" most={200} onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
         </>
       )}
     </section>
@@ -148,7 +149,6 @@ function Apps({ limits }: { limits: Mine }) {
   )
 }
 
-const ALWAYS = ["Paying", "Booking", "Sending", "Deleting", "Sharing", "Signing in"]
 const WHAT: Record<Set_["free"][number]["what"], string> = { book: "Booking", send: "Sending", delete: "Deleting", share: "Sharing", sign_in: "Signing in" }
 
 function Ahead({ limits }: { limits: Mine }) {
@@ -208,7 +208,7 @@ export function Limits() {
           <section className="panel gel" aria-labelledby="always">
             <h2 id="always">Always asks you</h2>
             <ul className="always">
-              {ALWAYS.map((words) => (
+              {asks(limits, Date.now()).map(({ words }) => (
                 <li key={words}>
                   <Chip tone="warm">{words}</Chip>
                 </li>

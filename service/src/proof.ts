@@ -1,11 +1,12 @@
 // What a person can take away from Pact, and have it forget: a job's proof, a copy of everything, a job.
-import { constants, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { constants, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { copyFile } from "node:fs/promises"
 import { basename, extname, join } from "node:path"
 import { setImmediate as breathe } from "node:timers/promises"
 import type { Id, Proof } from "../../engine/src/types.ts"
 import type { Commands } from "./contract.ts"
 import type { Hands } from "./hands.ts"
+import { stillsOf } from "./jobs.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Kinds, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
@@ -55,7 +56,8 @@ export function openProof(o: {
     const kept = job(id)
     if (record.state(kept.id).status === "new") throw new Sorry("Pact no longer has the record of this job.")
     record.seal(kept.id) // a record that was changed is not handed out as proof
-    const file = freeFile(folderAt(join(o.folder, "Proofs")), `${safeName(kept.title)} ${day(kept.started)}`, ".json")
+    // not named after the wish, which the proof itself keeps to itself
+    const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(kept.started)}`, ".json")
     write(file, proof(kept.id))
     await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same
     return { file: asRead(file) }
@@ -160,13 +162,10 @@ export function openProof(o: {
       if (film.seconds === undefined && hands.here) await hands.ask("recordEnd", { file: film.file }, { ms: 5000 }).catch(() => {})
       remove(o.folder, film.file)
     }
-    for (const file of [kept.picture, kept.older]) if (file) remove(join(o.home, "files"), file)
+    const files = join(o.home, "files"), stills = stillsOf(kept.id)
+    for (const name of existsSync(files) ? readdirSync(files) : []) if (name.startsWith(stills)) remove(files, join(files, name))
+    if (kept.picture) remove(files, kept.picture)
     if (signed) record.drop(kept.id)
-    // what Pact remembers about them stays, without the name of the job it came from
-    for (const like of store.list("like")) {
-      const { from, ...rest } = like
-      if (from === kept.title) store.put("like", like.id, rest)
-    }
     store.forget(kept.id)
   }
 

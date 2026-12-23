@@ -1,4 +1,6 @@
 import { useRef, useState } from "react"
+import { asks } from "../../../engine/src/asks.ts"
+import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { Picture } from "./picture.tsx"
@@ -77,8 +79,12 @@ export function JobRow({ job }: { job: JobLine }) {
 
 const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the dentist", "Draft replies to my messages"]
 
+/** The line under the question on an empty first page. */
+const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
+
 export function Now() {
   const now = useView("now")
+  const limits = useView("limits")
   const me = useView("me")
   const [wish, setWish] = useState(NO_WISH)
   const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
@@ -92,8 +98,8 @@ export function Now() {
         <span ref={largeAvatar}>
           <Face kind={me?.avatar ?? "fire"} size={168} />
         </span>
-        <h1>What can I do for you?</h1>
-        <p>I’ll ask before I pay or send</p>
+        <h1 tabIndex={-1}>What can I do for you?</h1>
+        <p>{limits ? promise(limits) : "\u00a0"}</p>
         <Notices />
         {askBox}
         <ul className="examples" aria-label="For example">

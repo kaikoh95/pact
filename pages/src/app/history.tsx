@@ -11,6 +11,8 @@ import { Link } from "./router.tsx"
 import { WhyList } from "./why.tsx"
 
 const when = (job: JobLine, currency: string) => {
+  // a stopped job that paid or sent something all the same says so here, money and all
+  if (job.line.startsWith("Stopped. ")) return `${day(job.ended ?? job.started)}. ${job.line}`
   const parts = [day(job.ended ?? job.started)]
   if (job.cents !== undefined && job.currency) parts.push(written({ cents: job.cents, currency: job.currency }, currency))
   if (job.state !== "done") parts.push(STATES[job.state])

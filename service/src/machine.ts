@@ -153,8 +153,9 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
           }
           const job = what === "recordings" || what === "history" ? o.private.get("job", item.id) : undefined
           if (job) {
-            const { [what === "history" ? "stood" : "recordings"]: _gone, ...rest } = job
-            o.private.put("job", job.id, rest)
+            // What is known of its films stays, for when one is put back. Put either way, so that windows look again.
+            const { stood: _gone, ...rest } = job
+            o.private.put("job", job.id, what === "history" ? rest : job)
           }
         }
         return got

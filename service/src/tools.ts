@@ -8,6 +8,7 @@ import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
 import { clean, hide, hideText, privateField } from "./private-fields.ts"
+import { title } from "./title.ts"
 
 export type { Got, Use } from "./brains/brain.ts"
 
@@ -303,7 +304,7 @@ export function openTools(floor: Floor, actor: Actor) {
     floor.reached(job, d.step)
     switch (tool) {
       case "plan": {
-        job.kept.title = hideText(d.title).trim().slice(0, 60) || job.kept.title
+        job.kept.title = title(hideText(d.title).trim(), 60) || job.kept.title
         job.kept.plan = hide(d.steps).map((words, i) => ({ words: words.trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
         floor.save(job)
         return { words: answers.planned }
@@ -320,7 +321,7 @@ export function openTools(floor: Floor, actor: Actor) {
         const words = ownWords(hideText(d.words).slice(0, 500), [...job.filled, ...job.heard])?.slice(0, 500)
         if (!words) return { words: answers.notTheirs }
         const id = newId()
-        floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title })
+        floor.store.put("like", id, { id, words, at: floor.now(), job: job.id })
         return { words: answers.remembered }
       }
       default:

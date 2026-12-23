@@ -185,7 +185,7 @@ async function person(s: Together, job: string, next: Random) {
       await s.window.ask("answer", { question: question.id, yes: true })
       await s.view(job, j => j.control === "you")
       await typeCard(s)
-      await s.window.ask("back", { job, did: "card" })
+      await s.window.ask("back", { job })
     } else if (choice < 0.1) {
       // they take over, and then stop the job: from here on nothing more is done
       await s.window.ask("take", { job })

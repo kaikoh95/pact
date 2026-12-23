@@ -187,7 +187,7 @@ export type Commands = {
   say: [{ job: string; words: string }, void] // steers it, or answers its open question
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
-  back: [{ job: string; did?: Private }, void]
+  back: [{ job: string }, void]
   stop: [{ job: string }, void]
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   pause: [{ on: boolean }, void] // the passport: everything, at once
@@ -201,7 +201,7 @@ export type Commands = {
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
   forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too
-  saveProof: [{ job: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Desk lamp.json"
+  saveProof: [{ job: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes

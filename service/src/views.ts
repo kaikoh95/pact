@@ -1,5 +1,6 @@
 // What windows see: each view is worked out when something changes, and only the difference is sent.
 import { randomInt } from "node:crypto"
+import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
 import type { Job, JobLine, Patch, RecipeLine, Tell } from "./contract.ts"
 import type { openFiles } from "./files.ts"
@@ -159,7 +160,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history") }
-    if (kind === "job") views.changed("recipe/")
+    if (kind === "job") { views.changed("recipe/"); views.changed("likes") }
     if (kind === "job" || kind === "step") views.changed("limits")
   })
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
@@ -191,13 +192,13 @@ export function storeViews(views: Views, o: {
     const entries = record.entries(id)
     const steps = store.list("step", id)
     const deeds = new Map(steps.map(step => [step.id, step]))
-    // only those that have ended
+    // only those that have ended, and whose file is there: one put back from the Trash is there again
     const recordings = (job.recordings ?? []).flatMap(({ file, from, seconds, bytes, ended }) =>
-      seconds === undefined ? [] : [{ url: files.address(file), from, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
+      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used,
+      result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used,
       why: why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },

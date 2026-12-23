@@ -14,6 +14,11 @@ export class Sorry extends Error {
   override name = "Sorry"
 }
 
+/** Words that are too long are turned down with what they are and how much fits. */
+export function fits(value: unknown, most: number, what: string): void {
+  if (typeof value === "string" && value.length > most) throw new Sorry(`${what} is too long. Up to ${most.toLocaleString("en-US")} letters fit.`)
+}
+
 export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Promise<Commands[K][1]> }
 
 const MOST_SAID = 1024 * 1024 // no window has this much to say
