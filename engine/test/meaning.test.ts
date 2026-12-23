@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { meaningOf, type Thing } from "../src/meaning.ts"
+import { disguised, meaningOf, receiptOn, type Thing } from "../src/meaning.ts"
 import type { Meaning, Role } from "../src/types.ts"
 
 type More = Partial<NonNullable<Thing["control"]>>
@@ -19,7 +19,17 @@ each("pay", ["Pay $24.00", "Buy now with 1-Click", "Jetzt kaufen", "立即购买
 each("harmless", ["Add to basket", "In den Warenkorb", "Checkout", "Cancel", "14:30"])
 each("book", ["Book appointment", "Cancel order"])
 each("send", ["Send"])
-each("unsure", ["Compare", "", "\u0420ay now"]) // the last starts with a Cyrillic letter
+each("unsure", ["Compare", ""])
+// letters that only look Latin, here Cyrillic, Greek and small capitals: read also as what they look like
+each("pay", ["\u0420ay now", "P\u0430y now", "Pay n\u043ew", "Pa\u0443 now", "\u0420\u0410\u0423 NOW", "\u1d18ay now", "Buy n\u03bfw"])
+each("delete", ["D\u0435lete account"])
+each("delete", ["D\u0435lete"], "link")
+each("pay", ["\u03a1ay", "\u0420\u0430y", "\u1d18\u1d00\u028f"])
+each("unsure", ["\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "C\u043empare"]) // a name in another alphabet stays as it was, and a mixed one that says nothing weighty stays unsure
+test("a name in mixed alphabets is told apart, and a name wholly in another alphabet isn't", () => {
+  for (const name of ["\u0420ay now", "C\u043empare", "Sign \u0456n"]) assert.ok(disguised(name), name)
+  for (const name of ["Pay now", "\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "Caf\u00e9", "Pay \u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "\u652f\u4ed8 Pay"]) assert.ok(!disguised(name), name)
+})
 each("harmless", ["Privacy policy"], "link")
 each("delete", ["Delete account"], "link")
 test("a name that shows something else takes the weightier reading", () => {
@@ -84,10 +94,10 @@ each("pay", [
 each("delete", ["Search and delete", "Close account", "Show details and delete everything"])
 each("unsure", [
   "Cancel membership", "Cancel all", "Close and sign", "Confirm", "OK", "Yes", "Done", "Submit", "Proceed", "Accept", "Accept all", "Get it now", "Order",
-  "$24.00", "€5", "24 USD", "P4y", "P a y n o w", "Ρay", "Раy", "ᴘᴀʏ", "Оплатить", "שלם", "ادفع", "🗑", "★", "Nex\u200bt", "Сlose", "Lamp A",
+  "$24.00", "€5", "24 USD", "P4y", "P a y n o w", "Оплатить", "שלם", "ادفع", "🗑", "★", "Nex\u200bt", "Сlose", "Lamp A",
   "Add to cart and confirm", "Buynow", "Close window now please", "Next $24",
 ])
-each("unsure", ["Удалить аккаунт", "Dеlete", "OK"], "link")
+each("unsure", ["Удалить аккаунт", "OK"], "link")
 each("harmless", ["Pay as you go explained", "How we share your data with others", "Lamp A", "Order history", "Continue"], "link")
 each("pay", ["Buy now", "Pay your bill"], "link")
 each("harmless", ["Booking guide for your first visit"], "item")
@@ -102,7 +112,7 @@ each("harmless", ["Reply", "Search"], "field")
 test("a button that only opens something is harmless, unless it says something weighty", () => {
   assert.equal(means(press("Options", "button", { opens: true })), "harmless")
   assert.equal(means(press("Share", "button", { opens: true })), "share")
-  assert.equal(means(press("\u0420ay", "button", { opens: true })), "unsure")
+  assert.equal(means(press("\u0420ay", "button", { opens: true })), "pay")
   assert.equal(means(press("", "button", { opens: true })), "unsure")
 })
 test("a name the person's Pact knows is harmless, but knowing never outweighs what it says", () => {
@@ -222,3 +232,10 @@ for (const role of ["link", "tab", "menu", "item"] as const) each("pay", ["Click
 each("pay", ["点这里立即购买"], "link")
 each("harmless", ["Find out how you can pay now", "Click here to pay"], "link")
 each("harmless", ["Click here to pay now"], "choice")
+
+test("a page that says something was bought or booked is told apart from one that offers it", () => {
+  for (const words of ["Order placed", "Thank you for your order!", "Payment successful", "Appointment booked", "Bestellung aufgegeben", "订单已提交", "ご注文ありがとうございます"]) {
+    assert.equal(receiptOn(["Lamps", words]), words, words)
+  }
+  assert.equal(receiptOn(["Order total $24.00", "Place order", "Your orders", "Book appointment", "When your order is placed we write to you"]), undefined)
+})

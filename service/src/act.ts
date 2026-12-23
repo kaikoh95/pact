@@ -2,7 +2,7 @@
 // asks the gate, and only then do the hands do it, once.
 import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
-import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
+import { disguised, meaningOf, receiptOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
@@ -92,6 +92,8 @@ type Reading = {
   at?: Frame
   window?: number // the one it was read in, and the only one it may be done in
   hidden?: boolean // a private field lies over it, so what is drawn there couldn't be read
+  act: Wanted["act"]
+  receipted?: boolean // the window already said something had been bought or booked
   identity: string
 }
 
@@ -202,10 +204,21 @@ export function openAct(floor: Floor) {
     } catch { /* the receipt is written without it */ }
   }
 
+  /** A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. */
+  function notice(job: Going, { reading }: Deed, sight: Sight) {
+    const { act, meaning, control, receipted, place } = reading
+    if (receipted || meaning === "pay" || meaning === "book" || control?.role === "link" || !["press", "choose", "point", "keys"].includes(act)) return
+    const line = receiptOn([sight.window.title, ...sight.words])
+    if (!line) return
+    const what = hideText(control?.name ?? "").replace(/\s+/g, " ").slice(0, 60)
+    floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(line.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
+  }
+
   /** What shows afterwards, with the receipt written first, whatever happens to the look that goes back. */
   async function after(job: Going, deed: Deed, result: Result, signal: AbortSignal, see: boolean): Promise<Sight | undefined> {
     const first = see ? await glimpse(job) : undefined
     receipt(job, deed, result, first ? shown(first) : "")
+    if (result === "done" && first) notice(job, deed, first)
     await still(job)
     if (job.end || !see) return
     return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
@@ -386,7 +399,7 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptOn([sight.window.title, ...words]) && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -484,7 +497,7 @@ export function openAct(floor: Floor) {
     const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
       .filter((line): line is string => !!line)
     const ahead = money || meaning === "pay" || reading.hidden ? undefined
-      : meaning === "unsure" ? (control?.name && wanted.act === "press" ? "Don't ask again about this button here" : undefined)
+      : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
         : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
     return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot }) }
   }
@@ -492,7 +505,7 @@ export function openAct(floor: Floor) {
   /** What they ticked: not to be asked about this again. */
   function allowAhead(reading: Reading) {
     const { meaning, control, place, where } = reading
-    if (meaning === "unsure" && control?.name) return floor.store.put("known", knownId(place, control.name), { name: control.name })
+    if (meaning === "unsure" && control?.name && !disguised(control.name)) return floor.store.put("known", knownId(place, control.name), { name: control.name })
     if (!weighty.has(meaning) || meaning === "pay" || reading.money) return
     const tonight = new Date(floor.now())
     tonight.setHours(23, 59, 59, 999)
@@ -803,7 +816,7 @@ export function openAct(floor: Floor) {
     const site = hostOf(address)
     const where: Where = { app: app.bundle, ...(site && { site }) }
     const meaning = meaningOf({ act: "open", app: app.bundle, page: [], ...(address !== undefined && { url: address }) }).meaning
-    const reading: Reading = { meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
+    const reading: Reading = { act: "open", meaning, where, place: site ?? app.name, identity: identify({ act: "open", app: app.bundle, site, address }) }
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {
