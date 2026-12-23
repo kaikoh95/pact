@@ -15,17 +15,20 @@ This is early work, and it runs on one Mac. Nothing is online.
 
 Works:
 
-- Asking for something, watching it, answering its questions, taking over and stopping.
+- Whole jobs on the screen. The Mac app opens a browser window, reads it, types and presses in it, shows an avatar where
+  it is, and records it. Tried in Chromium, on the pretend shop, clinic and mailbox that come with this repository.
+- Watching a job, answering its questions, telling it something, taking over and stopping.
 - Limits, history, Why?, replay and recordings, saving a proof, and forgetting a job.
 - Saving a job as a recipe: steps for an AI to follow, or an exact one that runs again with no AI.
-- Claude Code and Codex, with the sign-in you already have. Each has bought a lamp in the pretend shop that comes with
-  this repository. What you ask is sent to the company that makes the AI.
+- Claude Code and Codex, with the sign-in you already have. On the screen, Claude Code has bought a lamp, answered a mail
+  and booked a visit. Codex has bought a lamp with a stand-in for the Mac's hands. What you ask, and what the window
+  shows, is sent to the company that makes the AI.
 - An AI on your Mac, through Ollama or LM Studio. This was only tried against a pretend server, not with a real local AI.
 
 Not yet:
 
-- Real shops and sites. The whole jobs in the tests run on the pretend shop, with a stand-in for the Mac's hands.
-- A phone or another computer. The sealed line for pairing one is written and tested, but connected to nothing.
+- Real shops and sites, and Safari, Chrome or another browser you use every day. Nobody has tried Pact there yet.
+- A phone or another computer. Pairing a browser works with a meeting point on the same Mac. Nothing is online.
 - Working with other people.
 
 Know this before you try it: Pact goes by what a page shows. A page can be built to do something other than what its
@@ -80,7 +83,7 @@ Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings
 | `pages/` | The app's pages and the layer |
 | `mac/` | The Mac app, which holds the hands and starts the service |
 | `shop/` | A pretend shop, clinic, mailbox and help desk, with pages that try to fool an AI |
-| `relay/`, `sealed/` | The line to a paired browser, not yet connected |
+| `relay/`, `sealed/` | The meeting point and the sealed line to a paired browser, so far only on the same Mac |
 | `site/` | The website, with its own instructions |
 
 The service listens on this Mac only. An AI gets Pact's tools and nothing else: it can't click, type or read a file by

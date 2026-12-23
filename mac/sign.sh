@@ -32,7 +32,9 @@ fi
 security unlock-keychain -p "$(cat "$signing/password")" "$keychain"
 security list-keychains -d user -s "$keychain"
 certificate="$(/usr/bin/openssl x509 -in "$signing/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
-# Not --deep: Node keeps its maker's signature, which lets it compile code as it runs.
-codesign --force --sign "$certificate" --keychain "$keychain" --timestamp=none --options runtime \
-  --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
-codesign --verify --strict "$app"
+sign() { codesign --force --sign "$certificate" --keychain "$keychain" --timestamp=none --options runtime "$@"; }
+# From the inside out, each with what it needs and no more. Node comes with its maker's signature, which would let
+# others debug it and slip libraries into it.
+sign --entitlements "$here/Node.entitlements" --identifier io.kaikoh.pact.node "$app/Contents/MacOS/node"
+sign --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
+codesign --verify --strict --deep "$app"

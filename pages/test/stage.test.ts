@@ -587,6 +587,12 @@ describe("the layer", () => {
     assert.deepEqual(page.wrong, [])
   })
 
+  test("counts a job that waits for Carry on as needing them", async (t) => {
+    const page = await layer(t)
+    page.stand.change("now", (now: any) => (now.jobs = [{ id: "support", title: "Support", line: "Claude Code is signed out", state: "waiting", carry: true, started: 1 }]))
+    await page.getByRole("button", { name: "1 needs you" }).waitFor()
+  })
+
   test("on the way home the light passes over the circle, and at rest the soft line lies under the words", async (t) => {
     const page = await layer(t, { stage: out() })
     await page.waitForFunction(() => document.querySelector(".layer > canvas") !== null, undefined, { polling: 100 })

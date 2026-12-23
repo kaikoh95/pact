@@ -21,7 +21,7 @@ enum StandIn {
       const ready = (address = "http://127.0.0.1:4190") => console.log(JSON.stringify({ ready: { address, code: "c" } }))
       lines.once("line", (line: string) => {
         const secret: string = JSON.parse(line).secret
-        writeFileSync(new URL("../../seen.json", import.meta.url), JSON.stringify({ secret, argv: process.argv, env: process.env }))
+        writeFileSync(new URL("../../seen.json", import.meta.url), JSON.stringify({ secret, argv: process.argv, execArgv: process.execArgv, env: process.env }))
         \(after)
       })
       """
@@ -29,9 +29,9 @@ enum StandIn {
     return folder
   }
 
-  static func seen(_ folder: URL) throws -> (secret: String, argv: [String], env: [String: String]) {
+  static func seen(_ folder: URL) throws -> (secret: String, argv: [String], execArgv: [String], env: [String: String]) {
     let all = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "seen.json"))) as! [String: Any]
-    return (all["secret"] as! String, all["argv"] as! [String], all["env"] as! [String: String])
+    return (all["secret"] as! String, all["argv"] as! [String], all["execArgv"] as! [String], all["env"] as! [String: String])
   }
 
   static func running(_ folder: URL) -> Bool {

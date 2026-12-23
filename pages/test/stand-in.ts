@@ -1,14 +1,22 @@
 // A small, real service for the pages: it serves the built pages with the landing site's security
 // headers, speaks the line as service/src/contract.ts says, and remembers each command.
 // By hand:  npx vite build pages && node pages/test/stand-in.ts [full|empty|setup|many|long]
+import type { Hands } from "../../service/src/hands.ts"
+import type { Wire } from "../../service/src/line.ts"
+import { everything } from "../../service/src/reach.ts"
+import { openViewing } from "../../service/src/viewing.ts"
 import { randomBytes } from "node:crypto"
+import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { extname, join, normalize } from "node:path"
 import { WebSocketServer } from "ws"
 import { FILE_PIECE, filePiece, readFileAsk } from "../../sealed/src/files.ts"
 import { say, type Sealed } from "../../sealed/src/seal.ts"
+import { openFiles } from "../../service/src/files.ts"
 import { openPortal } from "../../service/src/portal.ts"
+import { FILM, remake } from "../../service/test/films.ts"
 import type { Draft, Ai, Ask, Box, Hello, Job, JobLine, Like, Machine, Me, Patch, Question, RecipeLine, Settings, Step, Tell, Views, Why } from "../../service/src/contract.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 
@@ -334,6 +342,7 @@ function effects(store: Store, command: string, details: any): unknown {
       return { job: id }
     }
     case "say":
+      if (["done", "stopped", "failed"].includes(store.get<Job>(`job/${details.job}`).state)) return effects(store, "ask", { words: details.words, after: details.job })
       store.change<Job>(`job/${details.job}`, (job) => void job.chat.push({ id: `m${job.chat.length + 1}`, from: "you", words: details.words, at: Date.now(), about: "steer" }))
       return
     case "answer": {
@@ -352,6 +361,8 @@ function effects(store: Store, command: string, details: any): unknown {
     }
     case "stop":
       return finish(details.job, "stopped", "Stopped")
+    case "look":
+      return
     case "carryOn":
       return line(details.job, (job) => Object.assign(job, { state: "working", line: "Carrying on", carry: false }))
     case "pause":
@@ -452,10 +463,17 @@ export function diff(from: unknown, to: unknown, path: (string | number)[] = [])
 }
 
 /** One window's line, however it arrives: a WebSocket from a window on the Mac, a sealed line from a paired browser. */
-type Peer = { send(text: string): void; close(code: number): void; terminate(): void; on(event: "message" | "close", listen: (data?: Uint8Array | string) => void): unknown }
+type Peer = {
+  send(text: string): void; close(code: number): void; terminate(): void
+  picture(piece: Uint8Array): void
+  signal?(text: string): void // about a direct line: a paired browser only
+  on(event: "message" | "close" | "picture" | "signal", listen: (data?: any, binary?: boolean) => void): unknown
+}
 
 /** portal: where paired browsers come from instead, through this meeting point. home: where its keys and theirs are kept. */
-export async function standIn(options: { scene?: Scene; port?: number; dist?: string; portal?: { at: string; home: string } } = {}) {
+export async function standIn(options: { scene?: Scene; port?: number; dist?: string; portal?: { at: string; home: string }; camera?: Hands } = {}) {
+  // The live picture is the service's own, fed by whatever hands it is given. Without any, the pages show their still.
+  const viewing = options.camera && openViewing({ hands: options.camera, jobs: { window: () => 7, onWindow: () => () => {}, onEnded: () => () => {} }, direct: { stun: [], bind: "127.0.0.1" } })
   const dist = options.dist ?? process.env.PACT_DIST ?? join(root, "pages/dist")
   const headers: Record<string, string> = {}
   for (const line of (await readFile(join(root, "site/public/_headers"), "utf8")).split("\n")) {
@@ -529,9 +547,14 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
 
   function meet(socket: Peer) {
     let welcome = false
+    const viewer = viewing?.({ behind: false, picture: (piece: Uint8Array) => socket.picture(piece), ...(socket.signal && { signal: (text: string) => socket.signal!(text) }) } as Wire, everything)
+    socket.on("picture", (data) => welcome && viewer?.heard(Buffer.from(data as Uint8Array)))
+    socket.on("signal", (text) => welcome && viewer?.signal(String(text)))
+    socket.on("close", () => viewer?.close())
     peers.add(socket)
     socket.on("close", () => (watching.delete(socket), peers.delete(socket)))
-    socket.on("message", (data) => {
+    socket.on("message", (data, binary) => {
+      if (binary) return void (welcome && viewer?.heard(data as Buffer))
       const message = JSON.parse(String(data)) as Ask | Hello
       if (!welcome) {
         if (silent) return
@@ -567,8 +590,11 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       }
       if (!("do" in message)) return
       const command = { do: message.do, with: message.with as Record<string, unknown> }
-      stand.commands.push(command)
+      // Watching a window live does nothing to anything, and comes and goes with the page: it is kept apart.
+      ;(command.do === "live" ? stand.lives : stand.commands).push(command)
       const reply = () => {
+        if (command.do === "live" && viewer)
+          return void viewer.live(command.with as { job: string; on: boolean }).then(() => tell(socket, { id: message.id, ok: true, got: null }), (error: Error) => tell(socket, { id: message.id, ok: false, why: error.message }))
         const why = failing.get(command.do)
         if (why) return tell(socket, { id: message.id, ok: false, why })
         const got = effects(store, command.do, command.with)
@@ -580,15 +606,36 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     })
   }
 
+  // The jobs' recordings as real films, which a paired browser takes by their pieces, as the service cuts them.
+  const cutter = openFiles()
+  const made = options.portal ? mkdtempSync(join(tmpdir(), "pact-stand-in-")) : undefined
+  const films = new Map<string, string>()
+  if (made) {
+    films.set("recording", FILM)
+    for (const seconds of [10, 20, 6]) films.set(`film-${seconds}`, await remake(join(made, `${seconds}.mp4`), { seconds }))
+  }
+
   /** A paired browser's sealed line as a window's, with files in the pieces it asks for. */
   function sealedPeer(sealed: Sealed): Peer {
     const heard = new Map<string, ((data?: Uint8Array | string) => void)[]>()
-    const emit = (event: string, data?: string) => heard.get(event)?.forEach((listen) => listen(data))
+    const emit = (event: string, data?: string | Uint8Array) => heard.get(event)?.forEach((listen) => listen(data))
     sealed.onmessage = (kind, data) => {
       if (kind === 0) return emit("message", say(data))
+      if (kind === 2) return emit("picture", data)
+      if (kind === 3) return emit("signal", say(data))
       const wanted = kind === 1 ? readFileAsk(data) : null
       if (!wanted) return
       const name = wanted.get.slice("/file/".length)
+      const { id, piece, size, part, stamp } = wanted
+      if (size) {
+        stand.taken.push(`${name} ${size} ${piece} ${part}`)
+        return void (async () => {
+          await stand.gate?.(size, piece)
+          const path = films.get(name)
+          const found = path && !stand.lost.has(name) ? await cutter.film(cutter.address(path), piece, { size, part, stamp }) : undefined
+          sealed.send(1, filePiece(id, found))
+        })()
+      }
       stand.fetched.push(name)
       if (stand.lost.has(name)) return sealed.send(1, filePiece(wanted.id, undefined))
       const found = file(name)
@@ -598,6 +645,8 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     sealed.onclose = () => emit("close")
     return {
       send: (text) => sealed.send(0, text),
+      picture: (piece) => sealed.send(2, piece),
+      signal: (text) => sealed.send(3, text),
       close: () => sealed.close(),
       terminate: () => sealed.close(),
       on: (event, listen) => heard.set(event, [...(heard.get(event) ?? []), listen]),
@@ -616,7 +665,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     server = createServer((request, response) => void answer(request, response))
     server.on("upgrade", (request, socket, head) => {
       if (request.url !== "/line") return socket.destroy()
-      sockets.handleUpgrade(request, socket, head, (ws) => meet(ws as unknown as Peer))
+      sockets.handleUpgrade(request, socket, head, (ws) => meet(Object.assign(ws, { picture: (piece: Uint8Array) => ws.send(piece) }) as unknown as Peer))
     })
     await new Promise<void>((done) => server.listen(port, "127.0.0.1", done))
     port = (server.address() as { port: number }).port
@@ -638,9 +687,13 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     commands: [] as { do: string; with: Record<string, unknown> }[],
     hellos: [] as Hello["hello"][],
     watches: [] as Record<string, number>[],
+    lives: [] as { do: string; with: Record<string, unknown> }[],
     lost: new Set<string>(), // files that aren't there, for a paired browser
     fetched: [] as string[], // the file of every piece one has asked for
     ...store,
+    films, // a recording's name → the film on the disk, for a paired browser
+    taken: [] as string[], // what a paired browser has asked of them: "name size piece part"
+    gate: undefined as ((size: string, piece: number) => Promise<unknown> | undefined) | undefined, // holds an answer back
     get address() {
       return options.portal?.at ?? `http://127.0.0.1:${port}`
     },
@@ -691,7 +744,10 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       for (const browser of portal?.list() ?? []) portal!.end(browser.id)
       for (const socket of [...peers]) socket.close(4401)
     },
-    close: down,
+    async close() {
+      await down()
+      if (made) rmSync(made, { recursive: true, force: true })
+    },
   }
   await up()
   return stand

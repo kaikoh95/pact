@@ -9,10 +9,13 @@ import { go } from "./router.tsx"
 
 export function saying(now: Views["now"] | null | undefined, paused: boolean): { line: string; needs: boolean; mood: Mood; small: boolean } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
-  const waiting = new Set(now?.asks.map((ask) => ask.job))
+  // a job waits for them with a question, or with "Carry on"
+  const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
+  const waiting = new Set([...(now?.asks.map((ask) => ask.job) ?? []), ...carried.map((job) => job.id)])
   if (waiting.size > 1) return { line: `${waiting.size} need you`, needs: true, mood: "asking", small: false }
   const ask = now?.asks[0]
   if (ask) return { line: ask.kind === "yes" ? "Waiting for your yes" : ask.kind === "open" ? "Has a question" : "Your turn", needs: true, mood: "asking", small: false }
+  if (carried.length) return { line: "Waiting for you", needs: true, mood: "asking", small: false }
   const running = now?.jobs.filter((job) => !ended(job.state) && job.state !== "waiting") ?? []
   if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
   if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }

@@ -81,6 +81,9 @@ test("answered with a press: the sum and the shop, who it goes to, what Pact fou
     "Pay eighteen dollars at lamps dot example? To mo@example dot test. This page asks for twenty dollars. Within your thirty dollar limit. The rest is on your screen. Press Pay on your phone.")
   assert.equal(reading(asked("Pay $18.00?", ["lamps.example", "Within your $30.00 limit"], { parts: { sum: "$18.00", place: 0, found: [1] } }), "press", "phone"),
     "Pay eighteen dollars at lamps dot example? Within your thirty dollar limit. Press Pay on your phone.")
+  // the AI's own line isn't something Pact read: leaving only that out says nothing
+  assert.equal(reading(asked("Pay $18.00?", ["“Paying”", "lamps.example"], { parts: { sum: "$18.00", own: 0, place: 1 } }), "press", "phone"),
+    "Pay eighteen dollars at lamps dot example? Press Pay on your phone.")
   for (const [language, rest] of [["de", "Der Rest steht auf deinem Bildschirm."], ["zh", "其余内容在屏幕上。"], ["ja", "残りは画面に表示されています。"]] as const) {
     assert.ok(reading(full, "press", "phone", language).includes(rest), language)
   }

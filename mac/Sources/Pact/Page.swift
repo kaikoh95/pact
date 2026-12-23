@@ -9,6 +9,9 @@ import WebKit
   var heard: (ToApp) -> Void = { _ in }
   var loaded: () -> Void = {}
   var failed: () -> Void = {}
+  var lost: () -> Void = {} // whatever it had told no longer holds
+  var gaveUp: () -> Void = {} // it keeps crashing, and isn't loaded again by itself
+  private var crashes: [ContinuousClock.Instant] = []
 
   private let kind: PageKind
   private let address: URL
@@ -78,12 +81,33 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
     if (error as NSError).code != NSURLErrorCancelled { failed() }
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { crashed() }
+
+  /// Loaded again, at most three times in a minute.
+  func crashed(at now: ContinuousClock.Instant = .now) {
+    crashes = crashes.filter { now - $0 < .seconds(60) } + [now]
+    lost()
+    if crashes.count > 3 { gaveUp() } else { load() }
+  }
 }
 
 /// A web view that takes the first click in a window that isn't active, and remembers where the last one began.
 final class PageView: WKWebView {
   private(set) var pressed: NSEvent?
+  private var hadKeys = false
+
+  /// Hidden while nobody can see it, so that it draws nothing. AppKit takes the keyboard from a hidden view and
+  /// doesn't give it back by itself.
+  func away(_ away: Bool) {
+    guard away != isHidden else { return }
+    if away {
+      hadKeys = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+      isHidden = true
+    } else {
+      isHidden = false
+      if hadKeys { window?.makeFirstResponder(self) }
+    }
+  }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   /// Moves are heard also while Pact isn't active: the layer has to know when the pointer has left an area.
   override func updateTrackingAreas() {

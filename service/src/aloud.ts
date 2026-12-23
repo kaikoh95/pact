@@ -58,7 +58,7 @@ export function reading(q: Question, how: "press" | { word: string }, on: "mac" 
   })
   const parts = [title, ...told.map(i => ended(said(q.lines[i]!)))]
   if (q.choices?.length) parts.push(ended(q.choices.join(", ")))
-  if (pressed && q.lines.some((_, i) => !told.includes(i) && !(i === place && shop !== undefined))) parts.push(words.screen)
+  if (pressed && q.lines.some((_, i) => i !== own && !told.includes(i) && !(i === place && shop !== undefined))) parts.push(words.screen)
   if (q.kind !== "open") parts.push(words.press(q.yes, on, how === "press" ? undefined : how.word))
   return parts.join(unspaced(language) ? "" : " ")
 }

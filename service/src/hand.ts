@@ -82,6 +82,9 @@ export type Do = {
   icon: [{ bundle: string }, { picture: string }]
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
+  live: [{ window: number | null; longest: number; rate: number; blank: string[] }, void] // a live picture of one window. It takes the place of the last. null ends it
+  liveNext: [Record<string, never>, void] // one more, please. They add up to at most 6
+  liveChange: [{ rate?: number; fresh?: true }, void] // bits a second. fresh: the next can be shown by itself
 }
 
 /** What the hands say without being asked. */
@@ -97,6 +100,8 @@ export type Told =
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
 
 // ---------- On the line ----------
+// Pictures of a live window are binary messages: u8 flags (1: can be shown by itself), u8 0, u32 window, f64 ms since
+// 1970 when it was captured, then H.264. Numbers are big endian.
 
 export type Hello = { hello: { secret: string; mac: string; system: string } } // "Kai's MacBook Pro", "26.0"
 export type Request = { [K in keyof Do]: { id: number; do: K; with: Do[K][0] } }[keyof Do]
