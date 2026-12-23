@@ -17,7 +17,7 @@ export type Event =
   | { clicked: "page" | "outside" }
   | { keyboard: boolean }
   | { line: true } | { circle: true } | { escape: true } | { elsewhere: true }
-  | { steered: true } | { tookOver: true }
+  | { steered: true } | { tookOver: true } | { handedBack: true }
   | { asked: string | null }
 
 export const start: Presence = { front: true, list: false, card: null, asking: null, pointer: null, keyboard: false }
@@ -34,6 +34,7 @@ export function presence(state: Presence, event: Event): Presence {
   }
   if ("clicked" in event) return event.clicked === "page" ? back(state) : { ...forward(state), list: false }
   if ("steered" in event || "tookOver" in event) return back(state)
+  if ("handedBack" in event) return forward(state)
   if ("escape" in event || "elsewhere" in event) return state.list ? { ...state, list: false } : state
   return state.front ? { ...state, list: !state.list } : forward(state)
 }
