@@ -162,6 +162,17 @@ describe("the portal", () => {
     assert.equal(stand.hellos.length, hellos, "it is the same line")
   })
 
+  test("says so when a command isn't answered in 5 seconds", async t => {
+    const stand = await standing(t)
+    stand.hold("answer")
+    const { page, sees } = await open(t)
+    await sees("Flights to Tokyo")
+    await page.getByRole("group", { name: "Pay $24.00?" }).getByRole("button", { name: "Pay" }).click()
+    const pressed = Date.now()
+    await page.getByText("Your Mac hasn’t answered yet.").waitFor({ timeout: 8000 })
+    assert.ok(Date.now() - pressed > 4000, "not before it has been a while")
+  })
+
   test("chooses among several Macs at the top, by their names", async t => {
     const stand = await standing(t)
     const mine = mkdtempSync(join(tmpdir(), "pact-portal-two-"))
