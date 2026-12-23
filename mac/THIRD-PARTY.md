@@ -2,7 +2,8 @@
 
 ## Node.js
 
-Node.js comes along inside the app as it is, with its licence in `Contents/Resources/licences/`.
+The app carries a copy of Node.js, unchanged. Its licence (MIT, with those of the parts it includes) is in
+`Contents/Resources/licences/`.
 
 ## Luma
 
@@ -30,7 +31,3 @@ EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
-
-## Node.js
-
-The app carries a copy of Node.js, whose licence (MIT, with those of the parts it includes) is put beside the binary.

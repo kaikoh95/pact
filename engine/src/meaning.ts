@@ -25,6 +25,25 @@ const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 const unreadable =
   /(?![\p{scx=Latin}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{sc=Common}])\p{L}|[\u0250-\u02af\u1d00-\u1dbf\ua720-\ua7ff]/u
 
+/** Letters that look the same as a Latin one, and only those: Cyrillic, Greek, and small capitals and sound letters.
+ *  Each string is pairs of the letter as written and the Latin letter it passes for. */
+const lookalikes = new Map([
+  "АAВBЕEКKМMНHОOРPСCТTУYХXаaеeоoрpсcуyхxІIіiЈJјjЅSѕsԁdԛqԜWԝwһh", // Cyrillic
+  "ΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧXαaιiνvοoρp", // Greek
+  "ɑaɡgɩiɪiɢgɴnʀrʏyʙbʜhʟlᴀaᴄcᴅdᴇeᴊjᴋkᴍmᴏoᴘpᴛtᴜuᴠvᴡwᴢz", // the other forms
+].flatMap(pairs => Array.from({ length: pairs.length / 2 }, (_, i) => [pairs[i * 2]!, pairs[i * 2 + 1]!] as const)))
+
+/** The name with each such letter taken for the one it looks like. Before case is made plain: a capital may pass where its small letter doesn't. */
+const unmasked = (text: string) => [...text.normalize("NFKC")].map(letter => lookalikes.get(letter) ?? letter).join("")
+
+/** A word that mixes Latin letters with ones that only look Latin. A word wholly in another alphabet is just that. */
+export function disguised(text: string): boolean {
+  return (text.normalize("NFKC").replace(invisible, "").match(/[\p{L}\p{M}]+/gu) ?? []).some(word => {
+    const letters = [...word]
+    return letters.some(letter => lookalikes.has(letter)) && letters.some(letter => !lookalikes.has(letter) && /\p{sc=Latin}/u.test(letter))
+  })
+}
+
 /** The words of a name, with case, accents and look-alike forms made plain. */
 function tokens(text: string, splitCamel = false): string[] {
   let plain = text.normalize("NFKC")
@@ -55,6 +74,8 @@ const careful = [...onward, ...confirm]
 /** Those that can be told apart inside a longer name. One Chinese or Korean letter turns up in all sorts of words. */
 const carefulWithin = careful.filter(p => p.run === undefined || p.run.length > 1)
 const cardWords = gather(b => b.card)
+const receipts = gather(b => b.receipt)
+const past = gather(b => b.past)
 const dates = new Set([...gather(b => b.dates).flatMap(p => p.words), ...sizes])
 
 type Span = { from: number; to: number; long: number; run: boolean }
@@ -195,6 +216,22 @@ function reading(text: string, control: Control, paying: boolean, known: Known |
   return fillsBasket(words) ? "harmless" : "unsure"
 }
 
+// ---------- Afterwards ----------
+
+/** The lines of a page that say something was just bought or booked: the whole line, marks aside, so that a sentence about it isn't. */
+export function receiptsOn(page: string[]): string[] {
+  return page.filter(line => {
+    const words = tokens(line.replace(invisible, ""))
+    return words.length > 0 && receipts.some(p => (p.run === undefined ? p.words.join(" ") === words.join(" ") : words.join("").startsWith(p.run)))
+  })
+}
+
+/** Whether a button's name is about what was bought or booked before, so that a page it leads to says so and nothing new was. */
+export function aboutPast(name: string): boolean {
+  const words = tokens(name.replace(invisible, ""), true)
+  return past.some(p => places(words, p).length > 0)
+}
+
 // ---------- Saying why ----------
 
 /** A name as it can be shown in a question: one line, nothing hidden or turned round, not too long. */
@@ -211,7 +248,12 @@ function pressed(thing: Thing, control: Control | undefined, known: Known | unde
   const readings = [control.name, control.shows ?? ""]
     .map((text, i) => ({ text, shown: i === 1 }))
     .filter(r => r.text.replace(invisible, "").trim() !== "")
-    .map(r => ({ text: r.text, meaning: reading(r.text, control, paying, r.shown ? undefined : known) }))
+    .flatMap(r => {
+      const plain = { text: r.text, meaning: reading(r.text, control, paying, r.shown ? undefined : known) }
+      const other = unmasked(r.text)
+      // read twice where some letters only look Latin, and the weightier meaning is taken
+      return other === r.text.normalize("NFKC") ? [plain] : [plain, { text: r.text, meaning: reading(other, control, paying, undefined) }]
+    })
   const [first, ...rest] = readings
   if (!first) return { meaning: "unsure", because: "It has no words on it" }
   const { text, meaning } = rest.reduce((best, next) => (weight(next.meaning) > weight(best.meaning) ? next : best), first)
