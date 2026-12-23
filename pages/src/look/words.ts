@@ -35,6 +35,9 @@ export function length(seconds: number) {
 
 export const percent = (share: number) => `${Math.round(share * 100)}%`
 
+/** A large count, as people say it: 99,680 is about 100,000. */
+export const about = (count: number) => (count < 1000 ? count : Math.round(count / 1000) * 1000).toLocaleString()
+
 export const STATES: Record<JobState, string> = {
   working: "Working",
   asking: "Needs you",

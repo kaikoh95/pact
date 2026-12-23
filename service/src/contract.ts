@@ -109,7 +109,6 @@ export type Ai = {
   models?: string[]
   model?: string // the one chosen, or nothing for its own choice
   plan?: { used: number; until?: number } // how full it was when it last said, from 0 to 1, and when it starts again
-  billed?: boolean // each job is billed to a key, not taken from a plan
 }
 
 export type Switches = { see: boolean; click: boolean; mic?: boolean }

@@ -92,7 +92,7 @@ export function codex(o: Options): Brain {
         const { data } = await server.ask("model/list", {})
         const models = (data as { model: string; hidden: boolean }[]).filter(one => !one.hidden).map(one => one.model)
         if (!account && requiresOpenaiAuth) return { ...found, models, state: "signed out", note: "Open Codex and sign in, then look again." }
-        return { ...found, models, state: "ready", ...(account?.type === "apiKey" && { billed: true, note: "Signed in with an API key, so each job is billed to it." }) }
+        return { ...found, models, state: "ready", ...(account?.type === "apiKey" && { note: "Signed in with an API key, so each job is billed to it." }) }
       } catch {
         return { ...found, state: "signed out", note: "Open Codex and sign in, then look again." }
       } finally {
