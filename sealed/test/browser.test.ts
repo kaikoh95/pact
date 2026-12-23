@@ -218,8 +218,16 @@ test("a code that was used or is too old says so", async () => {
   const p = pairing()
   assert.ok(p.w.last().protocols[1] === passOf(new Uint8Array(16).fill(8)))
   p.w.last().drop()
-  await assert.rejects(p.done, /That code has been used or is too old/)
+  await assert.rejects(p.done, { message: "That code didn't work. It may be used or too old. Ask your Mac for a new one." })
   assert.equal(p.shown(), undefined)
+})
+
+test("a phone that is offline is told that, not that the code is bad", async t => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false })
+  t.after(() => { delete (navigator as { onLine?: boolean }).onLine })
+  const p = pairing()
+  p.w.last().drop()
+  await assert.rejects(p.done, { message: "You're offline. Connect, then ask your Mac for a new code." })
 })
 
 for (const then of ["away", "here"]) test(`a line that says ${then} in the middle of pairing doesn't leave the person waiting for ever`, async () => {

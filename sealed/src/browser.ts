@@ -20,7 +20,9 @@ type Later = (ms: number, done: () => void) => () => void
 
 const PATIENCE = 1500
 const AGAIN = [0, 1000, 2000, 5000, 15_000]
-const USED = "That code has been used or is too old. Ask your Mac for a new one."
+// A socket that closes says no more than that, so this can't be sure of the reason.
+const NO_GOOD = "That code didn't work. It may be used or too old. Ask your Mac for a new one."
+const OFFLINE = "You're offline. Connect, then ask your Mac for a new code."
 const AWAY = "Your Mac is away. Check that it is on and online, then ask it for a new code."
 const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 
@@ -66,7 +68,7 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
       })
     }
     ws.onerror = () => {}
-    ws.onclose = () => stop(USED)
+    ws.onclose = () => stop(globalThis.navigator?.onLine === false ? OFFLINE : NO_GOOD)
   })
 }
 
