@@ -14,6 +14,11 @@ final class Movie: @unchecked Sendable {
   private var lastAt = CMTime.zero
   private var began: CMTime?
   private var held = false, over = false
+  /// Time the Mac slept is left out of the file: since when it sleeps, and how much has been left out.
+  private var sleptFrom: CMTime?
+  private var left = CMTime.zero
+  /// Where the sound in the file ends.
+  private var soundEnds: CMTime?
   private var startedAt: Double?
   private var waiting: [CheckedContinuation<Double?, Never>] = []
   private var again: DispatchSourceTimer?
@@ -59,13 +64,10 @@ final class Movie: @unchecked Sendable {
 
   func take(_ sample: Sample) {
     queue.async { [self] in
-      guard !over, !held else { return }
+      guard !over, !held, sleptFrom == nil else { return }
       switch sample {
-      case .picture(let buffer, let at): append(buffer, at: at)
-      case .sound(let sound):
-        // Sound from before the first picture has no place in the file.
-        guard let began, audio.isReadyForMoreMediaData, CMSampleBufferGetPresentationTimeStamp(sound) >= began else { return }
-        if !audio.append(sound) { check() }
+      case .picture(let buffer, let at): append(buffer, at: at - left)
+      case .sound(let sound): append(sound)
       case .nothing: break
       }
     }
@@ -88,10 +90,72 @@ final class Movie: @unchecked Sendable {
   /// Held, nothing goes in, not even the last picture again.
   func hold(_ on: Bool) { queue.async { [self] in held = on } }
 
+  func sleeping(_ on: Bool) {
+    queue.async { [self] in
+      if on {
+        sleptFrom = sleptFrom ?? Self.now()
+      } else if let from = sleptFrom {
+        left = left + (Self.now() - from)
+        sleptFrom = nil
+      }
+    }
+  }
+
   /// The same picture again, so that a still page has its length and the pieces go on.
   private func repeatStill() {
-    let now = Self.now()
-    if !over, !held, let last, (now - lastAt).seconds > 0.9 { append(last, at: now) }
+    let now = Self.now() - left
+    if !over, !held, sleptFrom == nil, let last, (now - lastAt).seconds > 0.9 { append(last, at: now) }
+  }
+
+  private func append(_ sound: CMSampleBuffer) {
+    // Sound from before the first picture has no place in the file.
+    guard let began else { return }
+    let at = CMSampleBufferGetPresentationTimeStamp(sound) - left
+    guard at >= began, fillSilence(before: at, like: sound), audio.isReadyForMoreMediaData, let placed = Self.placed(sound, at: at) else { return }
+    guard audio.append(placed) else { return check() }
+    soundEnds = at + CMSampleBufferGetDuration(sound)
+  }
+
+  /// The writer closes a gap in the sound by moving what follows up, away from its pictures. So a gap, as while
+  /// there was no window, is filled. False while the writer can't take it all yet.
+  private func fillSilence(before at: CMTime, like sound: CMSampleBuffer) -> Bool {
+    var from = soundEnds ?? began!
+    while (at - from).seconds > 0.05 {
+      let seconds = min(1, (at - from).seconds)
+      guard audio.isReadyForMoreMediaData, let silence = Self.silence(seconds: seconds, at: from, like: sound), audio.append(silence) else {
+        soundEnds = from
+        return false
+      }
+      from = from + CMSampleBufferGetDuration(silence)
+    }
+    return true
+  }
+
+  private static func placed(_ sound: CMSampleBuffer, at: CMTime) -> CMSampleBuffer? {
+    guard at != CMSampleBufferGetPresentationTimeStamp(sound) else { return sound }
+    let one = CMSampleBufferGetDuration(sound).value / CMTimeValue(max(1, CMSampleBufferGetNumSamples(sound)))
+    var timing = CMSampleTimingInfo(duration: CMTime(value: one, timescale: CMSampleBufferGetDuration(sound).timescale),
+                                    presentationTimeStamp: at, decodeTimeStamp: .invalid)
+    var copy: CMSampleBuffer?
+    CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sound, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleBufferOut: &copy)
+    return copy
+  }
+
+  /// Silence in the same format as `sound`.
+  private static func silence(seconds: Double, at: CMTime, like sound: CMSampleBuffer) -> CMSampleBuffer? {
+    guard let format = CMSampleBufferGetFormatDescription(sound),
+          let kind = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return nil }
+    let frames = max(1, Int(seconds * kind.mSampleRate))
+    let apart = kind.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
+    let bytes = frames * Int(kind.mBytesPerFrame) * (apart ? Int(kind.mChannelsPerFrame) : 1)
+    var block: CMBlockBuffer?
+    CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil, customBlockSource: nil,
+                                       offsetToData: 0, dataLength: bytes, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+    guard let block, CMBlockBufferFillDataBytes(with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes) == noErr else { return nil }
+    var silence: CMSampleBuffer?
+    CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: frames,
+                                                         presentationTimeStamp: at, packetDescriptions: nil, sampleBufferOut: &silence)
+    return silence
   }
 
   private func append(_ buffer: CVPixelBuffer, at: CMTime) {
@@ -99,7 +163,7 @@ final class Movie: @unchecked Sendable {
     if began == nil {
       began = at
       writer.startSession(atSourceTime: at)
-      startedAt = (Date().timeIntervalSince1970 - (Self.now() - at).seconds) * 1000
+      startedAt = (Date().timeIntervalSince1970 - (Self.now() - at).seconds) * 1000 // nothing left out yet
       answerWaiting()
     }
     guard adaptor.append(buffer, withPresentationTime: at) else { return check() }
@@ -115,7 +179,7 @@ final class Movie: @unchecked Sendable {
   func finish(toNow: Bool) async -> (seconds: Double, bytes: Int) {
     await withCheckedContinuation { (done: CheckedContinuation<(seconds: Double, bytes: Int), Never>) in
       queue.async { [self] in
-        if toNow, !held, let last { append(last, at: Self.now()) }
+        if toNow, !held, sleptFrom == nil, let last { append(last, at: Self.now() - left) }
         over = true
         again?.cancel()
         answerWaiting()

@@ -117,13 +117,14 @@ actor Recording {
   func pause() async {
     guard movie != nil, ending == nil, !asleep else { return }
     asleep = true
-    movie?.hold(true)
+    movie?.sleeping(true)
     await turn { recording in await recording.reconcile() }.value
   }
 
   func resume() async {
     guard movie != nil, ending == nil, asleep else { return }
     asleep = false
+    movie?.sleeping(false)
     await turn { recording in await recording.reconcile() }.value
   }
 

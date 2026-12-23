@@ -20,6 +20,7 @@ final class Scratch: Sendable {
 
 /// What a file holds, read through to the end.
 struct Film {
+  var soundEnds = 0.0
   var seconds = 0.0, pictures = 0, size = CGSize.zero, soundTracks = 0
   static func read(_ file: URL) async throws -> Film {
     let asset = AVURLAsset(url: file)
@@ -27,7 +28,18 @@ struct Film {
     film.seconds = try await asset.load(.duration).seconds
     let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
     film.size = try await video.load(.naturalSize)
-    film.soundTracks = try await asset.loadTracks(withMediaType: .audio).count
+    let sound = try await asset.loadTracks(withMediaType: .audio)
+    film.soundTracks = sound.count
+    // By the samples themselves: where the last of them is played.
+    if let track = sound.first {
+      let reader = try AVAssetReader(asset: asset)
+      let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+      reader.add(output)
+      #expect(reader.startReading())
+      while let one = output.copyNextSampleBuffer() {
+        film.soundEnds = max(film.soundEnds, (CMSampleBufferGetPresentationTimeStamp(one) + CMSampleBufferGetDuration(one)).seconds)
+      }
+    }
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
     reader.add(output)
@@ -151,6 +163,7 @@ struct RecordingTests {
     let film = try await Film.read(file)
     #expect(film.seconds > 2 && abs(film.seconds - got.seconds) < 0.3) // the time without a window is still in it
     #expect(film.soundTracks == 1)
+    #expect(abs(film.soundEnds - film.seconds) < 0.4) // and the sound after it is still beside its pictures
   }
 
   @Test func nextWhileItRunsOnlyAimsElsewhere() async throws {
@@ -182,13 +195,16 @@ struct RecordingTests {
     try await Task.sleep(for: .milliseconds(400))
     await recording.pause()
     await recording.pause() // the display and then the Mac
-    try await Task.sleep(for: .milliseconds(400))
+    try await Task.sleep(for: .seconds(1))
     await recording.resume()
     try await Task.sleep(for: .milliseconds(400))
     let got = try await recording.end()
     #expect(frames.log == ["start 1", "started 1", "stop", "start 1", "started 1", "stop"])
-    #expect(ends.all == [] && got.seconds > 1)
-    #expect(try await Film.read(file).seconds > 1)
+    #expect(ends.all == [])
+    let film = try await Film.read(file)
+    // The second the Mac slept isn't in it, or a night would be hours of one picture.
+    #expect(got.seconds > 0.6 && got.seconds < 1.1 && abs(film.seconds - got.seconds) < 0.3)
+    #expect(abs(film.soundEnds - film.seconds) < 0.4)
   }
 
   @Test func aStreamThatWontStartAgainEndsItWithSleep() async throws {
