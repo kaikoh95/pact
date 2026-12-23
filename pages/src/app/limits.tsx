@@ -1,25 +1,32 @@
 import { useState, type FormEvent } from "react"
-import { written } from "../../../engine/src/money.ts"
+import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { cents, day, time } from "../look/words.ts"
+import { day, time, understood } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
 
 type Mine = Views["limits"]
+
+const HOW = "Write an amount, such as 30 or 12.50."
 
 function Amount({ name, field, limits }: { name: string; field: "freeCents" | "oneCents" | "monthCents"; limits: Mine }) {
   const [words, setWords] = useState<string>()
   const { busy, why, run, say } = useAction()
   function save(event: FormEvent) {
     event.preventDefault()
-    const amount = cents(words ?? "")
-    if (amount === undefined) return say("Write an amount, such as 30 or 12.50.")
+    const amount = typedCents(words ?? "", limits.currency)
+    if (amount === undefined) return say(HOW)
     void run(async () => (await send("limits", { [field]: amount }), setWords(undefined)))
+  }
+  function leave() {
+    const amount = understood(words ?? "", limits.currency)
+    if (amount !== undefined) setWords(amount)
+    else if (words?.trim()) say(HOW)
   }
   return (
     <li>
@@ -31,7 +38,7 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
         </button>
       ) : (
         <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" inputMode="decimal" aria-label={name} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+          <input className="field" inputMode="decimal" aria-label={name} autoFocus value={words} onChange={(event) => (say(undefined), setWords(event.target.value))} onBlur={leave} />
           <Button submit look="go" busy={busy}>
             Save
           </Button>

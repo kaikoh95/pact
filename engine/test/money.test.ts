@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { amounts, atLeast, toPay, written } from "../src/money.ts"
+import { amounts, atLeast, toPay, typedCents, written } from "../src/money.ts"
 
 const of = (cents: number, currency: string) => ({ cents, currency })
 const reads: [string, number, string, string?][] = [
@@ -89,3 +89,17 @@ test("what is written is read back as the same amount, whatever the person's own
   }
   assert.deepEqual(wrong, [])
 })
+
+// ---------- What a person types ----------
+
+const typed: [string, number, string?][] = [
+  ["30", 3000], ["12.50", 1250], ["12,50", 1250], ["12.5", 1250], ["30,00", 3000], [".5", 50], ["0", 0], ["1.250,00", 125000], ["1,250", 125000], ["1.500", 150000],
+  ["1 250", 125000], [" €30 ", 3000, "EUR"], ["30 €", 3000, "EUR"], ["$30", 3000], ["$30", 3000, "NZD"], ["30 USD", 3000], ["30 usd", 3000], ["USD 1,250.00", 125000], ["３０", 3000],
+]
+for (const [words, cents, mine] of typed) {
+  test(`${JSON.stringify(words)} typed is ${cents}`, () => assert.equal(typedCents(words, mine ?? "USD"), cents))
+}
+
+for (const words of ["", "abc", "about 30", "30 or 40", "1.2.3", "1,2,3", "12,345.678", "1.2k", "-5", "30 %", "12.", "$30 €", "€30"]) {
+  test(`${JSON.stringify(words)} typed is no amount for one who pays in dollars`, () => assert.equal(typedCents(words, "USD"), undefined))
+}

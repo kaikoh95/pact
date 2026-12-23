@@ -42,6 +42,19 @@ function centsOf(written: string): number | undefined {
   return Number.isSafeInteger(cents) ? cents : undefined
 }
 
+const amountAlone = new RegExp(`^(${marker})?[ \\u00a0\\u202f]*(${number.source})[ \\u00a0\\u202f]*(${marker})?$`)
+
+/**
+ * What a person typed into a box for an amount, in cents, read as on a page: "12,50", "1.250,00", "€30", "30 usd".
+ * Nothing where nobody can tell, or where they wrote another money than the one the box is in.
+ */
+export function typedCents(words: string, mine: string): number | undefined {
+  const [, front, figure, back] = amountAlone.exec(plain(words).trim().replace(/\b[a-z]{3}\b/g, code => code.toUpperCase())) ?? []
+  if (figure === undefined || (front && back)) return
+  const mark = front ?? back
+  if (!mark || currencyOf(mark, mine) === mine) return centsOf(figure)
+}
+
 /** Every marked number, in order. money is missing where it is marked as money but can't be read. */
 type Found = { money?: Money; start: number }
 
