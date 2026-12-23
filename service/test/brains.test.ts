@@ -149,12 +149,12 @@ for (const kind of kinds) describe(kind.name, { concurrency: true }, () => {
 
 // ---------- Through the whole service ----------
 
-test("a job through Pact itself: the AI calls a tool, stops, is told to go on, and its last words are the result", async t => {
+test("a job through Pact itself: the AI calls a tool, stops, is told to go on, and its last words are asked about", async t => {
   const s = claudeIn(t)
   const service = await pact(t, { brains: [s.brain] })
   const { job } = await service.window.ask("ask", { words: "call the shop" })
-  const done = await service.window.view(`job/${job}`, view => view.state === "done")
-  assert.match(done.result!, /^All right: You stopped/)
+  const asking = await service.window.view(`job/${job}`, view => view.questions.length)
+  assert.match(asking.chat.at(-1)!.words, /^All right: You stopped/)
   const [first, second] = s.seen().flatMap(one => one.heard ?? [])
   assert.equal(first, "call the shop")
   assert.match(second, /^You stopped, but the job isn't finished/)

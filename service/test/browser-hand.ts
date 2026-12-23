@@ -241,6 +241,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     icon: async () => ({ picture: await darkroom.icon() }),
     trash,
     reveal: () => {},
+    live: () => {}, liveNext: () => {}, liveChange: () => {}, // no picture: making one takes an encoder
   }
 
   const theirs = new Set<number>() // windows whose app they are typing in elsewhere

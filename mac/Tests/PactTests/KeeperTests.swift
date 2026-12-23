@@ -54,6 +54,17 @@ struct KeeperTests {
     await keeper.end()
   }
 
+  @Test func aServiceThatCannotBeStartedAgainSaysWhyIfItSaysSomethingForThePerson() async throws {
+    let (keeper, _, _) = try keeper("""
+      import("node:fs").then(fs => { const again = new URL('../../again', import.meta.url)
+        if (!fs.existsSync(again)) { writeFileSync(again, ''); ready(); setTimeout(() => process.exit(1), 100) }
+        else { console.log(JSON.stringify({ sorry: "This Mac's disk is full." })); process.exit(1) } })
+      """)
+    keeper.start()
+    try await until { keeper.state == .sorry("This Mac's disk is full.", button: "Try again") }
+    await keeper.end()
+  }
+
   /// The stand-in has no line, so it can't say that it paused.
   @Test func stopEverythingEndsAServiceThatDoesNotAnswerAndDoesNotStartIt() async throws {
     let (keeper, _, folder) = try keeper("lines.on('close', () => process.exit(0)); ready(); setInterval(() => {}, 1000)")

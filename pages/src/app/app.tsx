@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
-import { useLine, useView } from "../line.ts"
+import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
@@ -109,9 +109,29 @@ export function App({ extra }: { extra?: ReactNode }) {
   return <Inside lost={line === "coming back"} extra={extra} />
 }
 
+/** While an AI isn't ready, coming back to the window asks them all again: they may just have signed in. */
+function useLookAgain() {
+  const ais = useView("ais")
+  const unready = !!ais && (ais.some((ai) => ai.state === "signed out" || ai.state === "at its limit") || !ais.some((ai) => ai.state === "in use" || ai.state === "ready"))
+  useEffect(() => {
+    if (!unready) return
+    let looking = false
+    const look = () => {
+      if (looking || document.visibilityState !== "visible") return
+      looking = true
+      // Nobody asked for this, so a failure says nothing: "Look again" does.
+      void send("look", {}).catch(() => {}).finally(() => (looking = false))
+    }
+    document.addEventListener("visibilitychange", look)
+    addEventListener("focus", look)
+    return () => (document.removeEventListener("visibilitychange", look), removeEventListener("focus", look))
+  }, [unready])
+}
+
 function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
   const path = usePath()
   useLook()
+  useLookAgain()
   const me = useView("me") // held for as long as the window is open
   const avatar = me?.avatar
   useEffect(() => {

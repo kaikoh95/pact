@@ -84,9 +84,12 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
         </label>
       )}
       <div className="ask-buttons">
-        <Button busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, yes: false }))}>
-          {question.no}
-        </Button>
+        {/* What has nothing to say no to has no such button. */}
+        {question.no && (
+          <Button busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, yes: false }))}>
+            {question.no}
+          </Button>
+        )}
         {question.kind !== "open" && (
           <Button look="go" busy={stuck} onClick={yes}>
             {question.yes}

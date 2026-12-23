@@ -8,7 +8,7 @@ import type { Job } from "../src/contract.ts"
 import type { Got } from "../src/brains/brain.ts"
 import { openPrivate } from "../src/private.ts"
 import { openQuestions } from "../src/questions.ts"
-import { control, entries, folder, kinds, number, pact, pretendHands, puppet, scripted, type Page, type PretendHands } from "./scripted.ts"
+import { control, entries, folder, fullDisk, kinds, number, pact, pretendHands, puppet, scripted, type Page, type PretendHands } from "./scripted.ts"
 
 function asking(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), "pact-questions-"))
@@ -348,14 +348,61 @@ test("after the end, telling a finished job something starts a new one that know
   assert.match(brief, /They asked: Buy me a desk lamp under \$30\nIt ended with: Bought Lamp A\./)
 })
 
-test("an AI that stops without finishing is told once, and after that its last words are the result", async t => {
-  const ai = scripted(async ({ told }) => told ? "It is all in your basket." : "I looked around.")
+test("an AI that stops talking a second time has asked something: its words are shown, and the person answers", async t => {
+  const ai = scripted(async ({ call, told }) => {
+    if (!told) await call("plan", { title: "Lamp", steps: ["Find it", "Pay"] })
+    return "I couldn't reach the shop, so nothing was bought. Which other shop should I use?"
+  })
   const s = await pact(t, { brains: [ai] })
-  const { job } = await s.window.ask("ask", { words: "a lamp" })
-  const view = await s.window.view(`job/${job}`, j => j.state === "done")
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const asking = await s.window.view(`job/${job}`, j => j.questions.length)
   assert.deepEqual(ai.runs[0]!.told, [answers.goOn])
-  assert.equal(view.result, "It is all in your basket.")
   assert.equal(ai.runs[0]!.stopped, true)
+  const { kind, title, choices, no } = asking.questions[0]!
+  assert.deepEqual([asking.state, kind, title, choices, no], ["asking", "open", "Which other shop should I use?", ["That's all"], ""])
+  assert.deepEqual(asking.chat.map(one => [one.from, one.words]), [["pact", "I couldn't reach the shop, so nothing was bought. Which other shop should I use?"]])
+  await s.window.ask("say", { job, words: "The one on Main Street" })
+  await ai.ran(2)
+  assert.match(ai.runs[1]!.brief, /told them: I couldn't reach the shop/)
+  assert.deepEqual(since(ai.runs[1]!.brief), ["- The one on Main Street"])
+})
+
+test("That's all ends the job as done by the person, and no step is ticked that wasn't reached", async t => {
+  const ai = scripted(async ({ call, told }) => {
+    if (!told) await call("plan", { title: "Lamp", steps: ["Find it", "Pay"] })
+    return "I looked around. Nothing was bought."
+  })
+  const s = await pact(t, { brains: [ai] })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const question = (await s.window.view(`job/${job}`, j => j.questions.length)).questions[0]!
+  assert.equal(question.title, "Is there anything else?")
+  await s.window.ask("answer", { question: question.id, words: "That's all" })
+  const done = await s.window.view(`job/${job}`, j => j.state === "done")
+  assert.deepEqual(done.plan.map(step => step.state), ["doing", "next"])
+  assert.equal(done.result, "I looked around. Nothing was bought.")
+  assert.equal(done.chat.filter(one => one.words === "I looked around. Nothing was bought.").length, 1)
+  const closed = entries(s.home, job).find(entry => entry.event.body.kind === "pact.closed")!
+  assert.equal(closed.event.by.as, "person")
+})
+
+test("taking over or pausing doesn't take away what an AI asked when it stopped", async t => {
+  const ai = scripted(async () => "Which one?")
+  const s = await pact(t, { brains: [ai] })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  await s.window.view(`job/${job}`, j => j.questions.length)
+  await s.window.ask("take", { job })
+  await s.window.ask("back", { job })
+  await s.window.ask("pause", { on: true })
+  await s.window.ask("pause", { on: false })
+  assert.equal((await s.window.view(`job/${job}`, j => j.state === "asking")).questions.length, 1)
+})
+
+test("an AI that stops without a word didn't finish, and says so", async t => {
+  const ai = scripted(async () => {})
+  const s = await pact(t, { brains: [ai] })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const failed = await s.window.view(`job/${job}`, j => j.state === "failed")
+  assert.deepEqual([failed.result, failed.again], ["The AI stopped without saying why.", "Try again"])
 })
 
 test("waiting for something in a window wakes the AI once, when it is over", async t => {
@@ -436,7 +483,7 @@ test("an AI at its limit: the job waits, offers another allowed one, and otherwi
   await two.ran(1)
   two.is = "signed out"
   two.runs[0]!.news({ is: "signed out" })
-  const out = await view(j => j.state === "waiting" && /Sign in to Codex/.test(j.line))
+  const out = await view(j => j.state === "waiting" && j.line === "Codex is signed out")
   assert.equal(out.carry, true)
   two.is = "ready"
   await s.window.ask("carryOn", { job })
@@ -444,7 +491,7 @@ test("an AI at its limit: the job waits, offers another allowed one, and otherwi
   await two.ran(2)
   two.runs.at(-1)!.news({ is: "limit", until: Date.now() + 3_600_000 })
   const timed = await view(j => j.state === "waiting" && /Codex is at its limit/.test(j.line))
-  assert.ok(!timed.carry, "it goes on by itself")
+  assert.deepEqual([timed.carry, timed.look], [true, true])
   await s.time.pass(60_000)
   await two.ran(3)
   await view(j => j.state === "working")
@@ -456,7 +503,7 @@ test("with no AI allowed yet, the job waits and says so, and starts once there i
   await s.window.ask("ai", { id: "claude", use: false })
   const { job } = await s.window.ask("ask", { words: "a lamp" })
   const waiting = await s.window.view(`job/${job}`, j => j.state === "waiting")
-  assert.match(waiting.line, /No AI/)
+  assert.equal(waiting.line, "Claude Code is switched off")
   await s.window.ask("ai", { id: "claude", use: true })
   await s.window.view(`job/${job}`, j => j.state === "working")
   await ai.ran(1)
@@ -683,6 +730,58 @@ test("stopped some time after paying, the job says it was paid", async t => {
   await inHistory(s, "Stopped. $24.00 was already paid at shop.example.")
 })
 
+/** A job that has paid, still going. */
+async function paid(t: TestContext) {
+  const s = await going(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await call
+  return s
+}
+const PAID = "$24.00 was already paid at shop.example."
+
+test("a job whose AI stops without a word after paying says it was paid, before the reason", async t => {
+  const s = await paid(t)
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  await inHistory(s, `It didn't work. ${PAID}`)
+  const job = await s.view(j => j.state === "failed")
+  assert.equal(job.result, `It didn't work. ${PAID}\n\nThe AI stopped without saying why.`)
+})
+
+test("a job that fails while a payment is on its way says it was paid, once that is heard of", async t => {
+  const s = await going(t)
+  let release!: () => void
+  s.hands.on("press", (_: unknown, usual: () => any) => new Promise<any>(done => { release = () => done(usual()) }))
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await s.hands.heard("press")
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  await s.view(j => j.state === "failed")
+  release()
+  await call
+  await inHistory(s, `It didn't work. ${PAID}`)
+  const job = await s.view(j => j.result?.startsWith("It didn't work. "))
+  assert.equal(job.result, `It didn't work. ${PAID}\n\nThe AI stopped without saying why.`)
+})
+
+test("a job whose seven days are over after paying says it was paid", async t => {
+  let now = Date.now()
+  const ai = puppet(), hands = pretendHands({ [SHOP]: lamp })
+  const s = await pact(t, { brains: [ai.brain], hands, now: () => now })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const got = await ai.call("open", { address: SHOP, say: "Opening the shop" })
+  const pressing = ai.call("press", { number: number(got, 'button "Pay now"'), say: "Paying" })
+  const [question] = (await s.window.view(`job/${job}`, j => j.questions.length)).questions
+  await s.window.ask("answer", { question: question!.id, yes: true })
+  await pressing
+  now += WEEK + 1000
+  await s.time.pass(86_400_000)
+  const over = await s.window.view(`job/${job}`, j => j.ended)
+  assert.equal(over.result, `Stopped. ${PAID}\n\nThis job ran out of time after 7 days`)
+})
+
 // ---------- Who typed what ----------
 
 const theirs = (s: { home: string }, job: string) => entries(s.home, job).flatMap(e => e.event.body.kind === "private.done" ? [e.event.body.what] : [])
@@ -748,4 +847,151 @@ test("a title is cut between whole letters as a reader counts them", async t => 
   const planned = await s.window.view("now", now => now.jobs.some(one => one.title.startsWith("é")))
   assert.ok(planned.jobs.find(one => one.title.startsWith("é"))!.title.isWellFormed())
   assert.equal(planned.jobs.find(one => one.title.startsWith("é"))!.title, "é".repeat(59) + family)
+})
+
+const running = () => scripted(async () => new Promise<string>(() => {}))
+const waitingJob = (s: { window: Awaited<ReturnType<typeof pact>>["window"] }, job: string) => s.window.view(`job/${job}`, j => j.state === "waiting")
+
+test("a new job looks again by itself before it says that no AI is ready, and says which and why", async t => {
+  const ai = running()
+  ai.is = "signed out"
+  const s = await pact(t, { brains: [ai] })
+  const first = await s.window.ask("ask", { words: "a lamp" })
+  const waiting = await waitingJob(s, first.job)
+  assert.deepEqual([waiting.line, waiting.carry, waiting.look], ["Claude Code is signed out", true, true])
+  ai.is = "ready"
+  const { job } = await s.window.ask("ask", { words: "another lamp" })
+  await ai.ran(1)
+  assert.equal((await s.window.view(`job/${job}`, j => j.state === "working")).ai, "Claude Code")
+})
+
+test("Look again finds the AI ready, and words to a job that waits for Carry on carry it on", async t => {
+  const ai = running()
+  const s = await pact(t, { brains: [ai] })
+  const { job } = await s.window.ask("ask", { words: "a lamp" })
+  await ai.ran(1)
+  ai.is = "signed out"
+  ai.runs[0]!.news({ is: "signed out" })
+  assert.equal((await waitingJob(s, job)).line, "Claude Code is signed out")
+  ai.is = "ready"
+  await s.window.ask("look", {})
+  const ready = await s.window.view(`job/${job}`, j => j.line !== "Claude Code is signed out")
+  assert.deepEqual([ready.state, ready.line, ready.carry, ready.look], ["waiting", "Claude Code is ready again", true, undefined])
+  await s.window.ask("say", { job, words: "please go on" })
+  await ai.ran(2)
+  assert.deepEqual(since(ai.runs[1]!.brief), ["- please go on"])
+})
+
+test("switching an AI off stops it at once, and its job waits and offers another", async t => {
+  const one = running()
+  const two = scripted(async () => new Promise<string>(() => {}), { id: "codex", name: "Codex" })
+  const s = await pact(t, { brains: [one, two] })
+  await s.window.ask("ai", { id: "claude", use: true })
+  const { job } = await s.window.ask("ask", { words: "a lamp" })
+  await one.ran(1)
+  await s.window.ask("ai", { id: "claude", use: false })
+  assert.equal(one.runs[0]!.stopped, true)
+  const waiting = await s.window.view(`job/${job}`, j => j.questions.length)
+  assert.deepEqual([waiting.line, waiting.carry, waiting.questions[0]!.title], ["Claude Code is switched off", true, "Go on with Codex?"])
+})
+
+test("words while a step of their own is asked for take the question away and reach the AI", async t => {
+  const s = await going(t)
+  const handing = s.ai.call("hand_over", { what: "card", say: "Enter your card details" })
+  await s.asked()
+  await s.window.ask("say", { job: s.job, words: "use the card I have on file" })
+  assert.equal((await handing).words, answers.steered("use the card I have on file"))
+  assert.equal((await s.view(j => !j.questions.length)).state, "working")
+})
+
+test("words to a job that has just ended open the new job they started", async t => {
+  const s = await going(t)
+  await s.ai.call("finish", { result: "Found it.", done: true })
+  const got = await s.window.ask("say", { job: s.job, words: "no, wait" })
+  assert.ok(got && got.job !== s.job)
+  assert.equal((await s.window.view(`job/${got.job}`)).wish, "no, wait")
+})
+
+const WEEK = 7 * 86_400_000
+
+test("after seven days a job ends by itself, with the timer, and offers to start again", async t => {
+  let now = Date.now()
+  const ai = puppet(), hands = pretendHands({ [SHOP]: lamp })
+  const s = await pact(t, { brains: [ai.brain], hands, now: () => now })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const got = await ai.call("open", { address: SHOP, say: "Opening the shop" })
+  const pressing = ai.call("press", { number: number(got, 'button "Pay now"'), say: "Paying" })
+  await s.window.view("now", n => n.asks.length)
+  now += WEEK + 1000
+  await s.time.pass(86_400_000)
+  await pressing
+  const over = await s.window.view(`job/${job}`, j => j.ended)
+  assert.deepEqual([over.state, over.result, over.again, over.questions.length, over.proof.ok], ["stopped", "This job ran out of time after 7 days", "Start again", 0, true])
+  assert.equal(over.steps.length, 2, "it keeps everything")
+  assert.equal(hands.count("press"), 0)
+})
+
+test("a job past its seven days ends at start, and when the Mac wakes", async t => {
+  let now = Date.now()
+  const s = await pact(t, { brains: [puppet().brain], now: () => now })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const second = await s.window.ask("ask", { words: "Buy a chair" })
+  await s.window.view(`job/${job}`)
+  await s.close()
+  now += WEEK + 1000
+  const again = await pact(t, { brains: [puppet().brain], home: s.home, now: () => now, name: false })
+  assert.equal((await again.window.view(`job/${job}`)).result, "This job ran out of time after 7 days")
+  assert.equal((await again.window.view(`job/${second.job}`)).state, "stopped")
+  const third = await again.window.ask("ask", { words: "Buy a rug" })
+  now += WEEK + 1000
+  again.hands.tell({ told: "awake", awake: true, locked: false })
+  assert.equal((await again.window.view(`job/${third.job}`, j => j.ended)).again, "Start again")
+})
+
+test("Stop stops on a full disk, says so, never says ok without having stopped, and writes it when there is room", async t => {
+  const s = await going(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.asked()
+  const room = fullDisk()
+  t.after(room)
+  const said = "Stopped. Pact couldn't write it down, because the disk is full."
+  await assert.rejects(s.window.ask("stop", { job: s.job }), { message: said })
+  assert.equal(s.ai.brain.runs[0]!.stopped, true)
+  await call
+  assert.equal(s.hands.acts().length, 0)
+  assert.deepEqual(await s.view(j => j.state === "stopped").then(j => [j.line, j.questions.length]), ["Stopped", 0])
+  await assert.rejects(s.window.ask("stop", { job: s.job }), { message: said })
+  room()
+  await s.window.ask("stop", { job: s.job })
+  assert.ok(kinds(entries(s.home, s.job)).includes("pact.closed"))
+  assert.equal((await s.view()).proof.ok, true)
+})
+
+test("what couldn't be written about a Stop is written at the next start", async t => {
+  const s = await going(t)
+  const room = fullDisk()
+  t.after(room)
+  await assert.rejects(s.window.ask("stop", { job: s.job }), /disk is full/)
+  await s.close()
+  room()
+  const again = await pact(t, { home: s.home, brains: [puppet().brain], name: false })
+  assert.equal((await again.window.view(`job/${s.job}`)).state, "stopped")
+  assert.ok(kinds(entries(s.home, s.job)).includes("pact.closed"))
+})
+
+test("on a full disk a yes and a no change nothing, and Take over shows that the window is theirs", async t => {
+  const s = await going(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  const question = await s.asked()
+  const room = fullDisk()
+  t.after(room)
+  for (const yes of [true, false]) await assert.rejects(s.window.ask("answer", { question: question.id, yes }), /out of space/)
+  assert.equal((await s.view()).questions.length, 1)
+  await assert.rejects(s.window.ask("take", { job: s.job }), { message: "You have the window. Pact couldn't write it down, because the disk is full." })
+  const theirs = await s.view(j => j.control === "you")
+  assert.deepEqual([theirs.state, theirs.questions.length, s.hands.acts().length], ["yours", 0, 0])
+  room()
+  await s.window.ask("back", { job: s.job })
+  await call
+  assert.equal((await s.view(j => j.control === "pact")).proof.ok, true)
 })

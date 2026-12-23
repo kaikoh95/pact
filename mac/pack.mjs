@@ -23,13 +23,16 @@ function prune(folder) {
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
 const code = ["service/src", "engine/src", "sealed/src"]
-for (const one of [...code, "pages/dist"]) copy(join(repository, one), join(out, one), /^$/)
+const models = existsSync(join(repository, "service/models")) ? ["service/models"] : []
+for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one), /^$/)
 
 /** The packages a file imports. Imports of types only are gone when it runs. */
 function imports(source) {
   const found = [
     ...source.matchAll(/^[ \t]*(?:import|export)\s+(?!type\b)(?:[^"'`();=]*?\bfrom\s*)?["']([^"'\n]+)["']/gm),
     ...source.matchAll(/\bimport\(\s*["']([^"'\n]+)["']\s*\)/g),
+    // A package with compiled parts is asked for by require, also as createRequire(...)("name").
+    ...source.matchAll(/(?:\brequire|\bcreateRequire\([^()\n]*\))\(\s*["']([^"'\n]+)["']\s*\)/g),
   ].map(match => match[1])
   return found.filter(name => !name.startsWith(".") && !name.startsWith("/") && !isBuiltin(name))
     .map(name => name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/"))

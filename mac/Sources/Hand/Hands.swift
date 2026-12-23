@@ -1,5 +1,7 @@
 // Gives each request to its part. Those for one window are done one at a time, in the order they came.
 import AppKit
+import ApplicationServices
+import Foundation
 
 private final class Token: @unchecked Sendable {
   let value: any NSObjectProtocol
@@ -25,6 +27,9 @@ public actor Hands {
   private var last: [Int: Task<Void, Never>] = [:]
   /// Keeps the layer over a window, or takes it away. Only the app has one: see `onStage`.
   private var stage: (@Sendable (Seen?) async -> Void)?
+  // The live picture, made when first watched.
+  var live: Live?
+  var picture: (@Sendable (Data) async -> Void)?
   /// Tells, after `busy`, when keys can go to that window.
   private var usable: Usable?
   // Task 5: watching, recording and the switches, made when first needed.
@@ -166,6 +171,10 @@ public actor Hands {
     case .trash(let ask): return ["bytes": try Opening.trash(ask.files)]
     // MARK: - Task 5: reveal
     case .reveal(let ask): try Opening.reveal(ask.file); return Nothing()
+    // MARK: - live picture
+    case .live(let ask): try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank); return Nothing()
+    case .liveNext: await living.next(); return Nothing()
+    case .liveChange(let ask): await living.change(rate: ask.rate, fresh: ask.fresh == true); return Nothing()
     }
   }
 
@@ -227,4 +236,21 @@ extension Hands {
       throw error
     }
   }
+}
+
+// MARK: - live picture
+
+extension Hands {
+  /// The line says here how a picture goes out.
+  func onPicture(_ send: @escaping @Sendable (Data) async -> Void) { picture = send }
+
+  var living: Live {
+    if let live { return live }
+    let one = Live(send: picture ?? { _ in })
+    live = one
+    return one
+  }
+
+  /// With no line there is nobody to send to.
+  func stopLive() async { await live?.end() }
 }

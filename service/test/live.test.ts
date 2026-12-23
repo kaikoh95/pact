@@ -1,0 +1,154 @@
+// The live picture from the hands to the browsers that watch one window: hands, lines and the clock are all pretend.
+import assert from "node:assert/strict"
+import test from "node:test"
+import type { Hands } from "../src/hands.ts"
+import { HEAD, openLive } from "../src/live.ts"
+
+/** Hands that give one picture for each that is asked for, when the test lets time pass. */
+function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {}) {
+  let now = 0, owed = 0, asks = 0, fresh = true
+  const told: { do: string; with: any }[] = [], shots: ((p: Buffer) => void)[] = [], ticks = new Set<() => void>(), later: [number, () => void][] = []
+  const hands = {
+    onPicture: (listen: (p: Buffer) => void) => (shots.push(listen), () => {}),
+    onHere: () => () => {},
+    async ask(what: string, details: any) {
+      told.push({ do: what, with: details })
+      if (what === "live") owed = 0
+      if (what === "liveChange" && details.fresh) fresh = true
+      if (what === "liveNext" && !o.leaveOut?.(++asks)) owed++
+    },
+  } as unknown as Hands
+  const clock = { now: () => now, every: (_: number, tick: () => void) => (ticks.add(tick), () => void ticks.delete(tick)) }
+  function shoot(window = 7) {
+    if (!owed) return false
+    owed--
+    const picture = Buffer.alloc(14 + (o.size ?? 2000))
+    picture[0] = fresh ? 1 : 0
+    picture.writeUInt32BE(window, 2)
+    picture.writeDoubleBE(now, 6)
+    fresh = false
+    for (const listen of shots) listen(picture)
+    return true
+  }
+  /** One browser watching. It answers each picture `there` ms after it was sent, unless it is deaf. */
+  function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number } = {}) {
+    const got: { n: number; flags: number; bytes: number; at: number; over: string }[] = [], moved: string[] = []
+    const state = { deaf: false, pieces: 0 }
+    const take = (over: string) => (piece: Uint8Array) => {
+      const view = new DataView(piece.buffer, piece.byteOffset), flags = piece[0]!, n = view.getUint32(1)
+      state.pieces++
+      assert.ok(piece.length <= 32_768, `a piece of ${piece.length}`)
+      if (got.at(-1)?.n !== n) got.push({ n, flags, bytes: 0, at: now, over })
+      got.at(-1)!.bytes += piece.length - HEAD
+      if (flags & 2 && !state.deaf) later.push([now + (options.there ?? 40), () => live.arrived(n)])
+    }
+    const live = openLive({ hands, window: options.window ?? 7, may: options.may ?? (() => true), meeting: take("meeting"), ...(options.behind && { behind: options.behind }), moved: (way) => moved.push(way), ...clock })
+    return { live, got, moved, state, direct: () => live.direct(take("direct")) }
+  }
+  function pass(ms: number, camera = true) {
+    for (const end = now + ms; now < end; ) {
+      now += 1
+      for (let i = later.length - 1; i >= 0; i--) if (later[i]![0] <= now) later.splice(i, 1)[0]![1]()
+      if (now % 50 === 0) for (const tick of ticks) tick()
+      if (camera && now % 67 === 0) shoot()
+    }
+  }
+  return { hands, told, viewer, pass, shoot, asked: (what: string) => told.filter((one) => one.do === what), owed: () => owed }
+}
+
+test("a picture goes out in pieces with its number and time, and no more are asked for than may be on their way", () => {
+  const w = world({ size: 90_000 })
+  const one = w.viewer()
+  assert.deepEqual([w.told[0]!.do, w.told[0]!.with.window, w.told[0]!.with.longest], ["live", 7, 1280])
+  assert.ok(w.told[0]!.with.blank.length > 20, "told what a private field is called")
+  assert.ok(w.asked("liveNext").length >= 1 && w.asked("liveNext").length <= 2)
+  w.shoot()
+  assert.deepEqual([one.got[0]!.n, one.got[0]!.flags & 1, one.got[0]!.bytes, one.state.pieces], [1, 1, 90_000, 3])
+  w.pass(2000)
+  assert.ok(one.got.length > 20, `${one.got.length} in 2 s`)
+  assert.deepEqual(one.got.map((p) => p.n), one.got.map((_, i) => i + 1))
+})
+
+test("a picture that was left out doesn't stop the line, over 1,000 pictures", () => {
+  const w = world({ leaveOut: (asked) => asked % 9 === 0 })
+  const one = w.viewer()
+  w.pass(200_000)
+  assert.ok(one.got.length >= 1000, `${one.got.length}`)
+})
+
+test("may() is asked before each picture, and once it says no, no byte leaves", () => {
+  let yes = true, behind = false
+  const w = world({ size: 90_000 })
+  const one = w.viewer({ may: () => yes, behind: () => behind })
+  w.pass(1000)
+  behind = true // the line takes nothing: pieces of a picture wait here
+  w.pass(200)
+  yes = false
+  behind = false
+  const before = one.state.pieces
+  one.live.drained()
+  w.pass(3000)
+  assert.equal(one.state.pieces, before)
+})
+
+test("pieces wait here while the line is behind, and leave one after the other as it takes them", () => {
+  let room = 0
+  const w = world({ size: 90_000 })
+  const one = w.viewer({ behind: () => room-- <= 0 })
+  w.shoot()
+  assert.equal(one.state.pieces, 0)
+  room = 1
+  one.live.drained()
+  assert.equal(one.state.pieces, 1)
+  room = 5
+  one.live.drained()
+  assert.equal(one.state.pieces, 3)
+})
+
+test("several browsers share one stream, at the slower one's pace but never under 5 a second", () => {
+  const w = world()
+  const quick = w.viewer(), slow = w.viewer({ there: 40 })
+  assert.equal(w.asked("live").length, 1)
+  w.pass(2000)
+  assert.ok(quick.got.length > 20 && slow.got.length === quick.got.length)
+  slow.state.deaf = true
+  const had = quick.got.length, behind = slow.got.length
+  w.pass(3000)
+  assert.ok(quick.got.length - had >= 15, `${quick.got.length - had} in 3 s beside one that takes nothing`)
+  assert.ok(slow.got.length - behind <= 7)
+  slow.state.deaf = false
+  const fresh = w.asked("liveChange").filter((one) => one.with.fresh).length, missed = slow.got.length
+  slow.live.arrived(slow.got.at(-1)!.n)
+  w.pass(1000)
+  assert.ok(w.asked("liveChange").filter((one) => one.with.fresh).length > fresh, "a fresh one is asked for")
+  assert.equal(slow.got[missed]!.flags & 1, 1, "and the first it gets again can be shown by itself")
+})
+
+test("it moves to the direct line and back without repeating or losing a number, and is back within 2 s of silence", () => {
+  const w = world()
+  const one = w.viewer()
+  w.pass(1000)
+  one.direct()
+  w.pass(1000)
+  one.state.deaf = true
+  w.pass(2000)
+  one.state.deaf = false
+  w.pass(1000)
+  assert.deepEqual(one.moved, ["direct", "meeting"])
+  assert.deepEqual(one.got.map((p) => p.n), one.got.map((_, i) => i + 1))
+  const overs = one.got.map((p) => p.over)
+  assert.equal(overs.at(-1), "meeting")
+  for (const at of [overs.indexOf("direct"), overs.lastIndexOf("direct") + 1]) assert.equal(one.got[at]!.flags & 1, 1, "the first on a line is a fresh one")
+  const lastDirect = one.got[overs.lastIndexOf("direct")]!, firstBack = one.got[overs.lastIndexOf("direct") + 1]!
+  assert.ok(firstBack.at - lastDirect.at <= 2000, `${firstBack.at - lastDirect.at} ms`)
+})
+
+test("the hands are told when nobody watches, and whoever watched last has its window", () => {
+  const w = world()
+  const one = w.viewer(), two = w.viewer({ window: 8 })
+  assert.equal(w.asked("live").at(-1)!.with.window, 8)
+  two.live.stop()
+  assert.equal(w.asked("live").at(-1)!.with.window, 7)
+  one.live.stop()
+  assert.equal(w.asked("live").at(-1)!.with.window, null)
+})

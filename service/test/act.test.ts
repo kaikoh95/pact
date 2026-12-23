@@ -218,7 +218,7 @@ test("8: a yes is signed, the page is read again, and the thing is done once", a
   })
   const call = s.press(s.got, 'button "Pay now"', "Paying")
   const question = await s.asked()
-  assert.deepEqual(question.lines, ["“Paying”", "shop.example", "Within your $100.00 limit"])
+  assert.deepEqual(question.lines, ["shop.example", "Within your $100.00 limit"])
   assert.equal(question.title, "Pay $24.00?")
   assert.equal(question.ahead, undefined, "paying is never allowed ahead by a tick")
   assert.equal(s.hands.count("press"), 0)
