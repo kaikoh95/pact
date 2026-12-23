@@ -1,0 +1,201 @@
+@font-face { font-family: Figtree; src: url(assets/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap }
+
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#2b2524, #f6eeec);
+  --soft: light-dark(#675b5a, #bdb0b5);
+  --line: light-dark(rgba(90, 60, 50, .14), rgba(255, 235, 225, .14));
+  --top: light-dark(#fbf2ee, #141016);
+  --bottom: light-dark(#f8ece8, #141016);
+  --glow: light-dark(#fffaf7, #241b26);
+}
+:root[data-theme="light"] { color-scheme: light }
+:root[data-theme="dark"] { color-scheme: dark }
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bottom) }
+body { position: relative; isolation: isolate; font: 1.125rem/1.5 Figtree, system-ui, sans-serif; color: var(--ink); background: linear-gradient(var(--top), var(--bottom) 100svh); -webkit-font-smoothing: antialiased; overflow-wrap: break-word }
+/* The wide, soft light behind the avatars. It fades out well inside its own box, so it has no edge. */
+body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: clamp(720px, 124svh, 1500px); background: radial-gradient(closest-side, var(--glow) 15%, color-mix(in srgb, var(--glow) 55%, transparent) 55%, transparent); pointer-events: none }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
+button:disabled { cursor: default }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
+#words:focus { outline: none }
+h1, h2 { text-wrap: balance }
+/* Only where enlarged text leaves a single word wider than the screen. */
+@media (max-width: 11em) { h1, h2 { hyphens: auto } }
+p { text-wrap: pretty }
+svg { display: block; fill: currentColor }
+[hidden] { display: none !important }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+fieldset { border: 0; min-width: 0 }
+
+/* Soft frosted gel, as in the film */
+.gel {
+  background: linear-gradient(light-dark(rgba(255, 253, 252, .97), rgba(52, 42, 54, .94)), light-dark(rgba(255, 247, 243, .95), rgba(36, 29, 39, .94)));
+  border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14));
+  box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .26), rgba(0, 0, 0, .35)), 0 18px 44px -18px light-dark(rgba(120, 66, 44, .38), rgba(0, 0, 0, .7)), inset 0 0 22px light-dark(rgba(255, 226, 212, .5), rgba(255, 215, 235, .05));
+}
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 48px; min-width: 48px; padding: .5em 1.4em; border-radius: 999px; font-weight: 600; font-size: 1rem; line-height: 1.25; text-decoration: none; color: var(--ink); transition: translate .2s, filter .2s }
+.btn:hover:not(:disabled) { translate: 0 -1px; filter: brightness(1.03) }
+.btn:disabled { opacity: .45 }
+/* On the pale page the gel needs a firmer rim to read as a button. */
+:is(.btn, #picks span).gel { box-shadow: 0 0 0 1px light-dark(rgba(150, 100, 80, .24), rgba(0, 0, 0, .35)), 0 2px 4px light-dark(rgba(120, 66, 44, .08), rgba(0, 0, 0, .3)), 0 14px 30px -16px light-dark(rgba(120, 66, 44, .45), rgba(0, 0, 0, .7)), inset 0 0 18px light-dark(rgba(255, 226, 212, .6), rgba(255, 215, 235, .05)) }
+.btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 20px -8px rgba(240, 160, 20, .7) }
+
+/* ---------- Header, lying over the stage. Its middle 120px stays empty. ---------- */
+header { position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(max-content, 1fr); align-items: center; padding: 14px clamp(10px, 3vw, 36px); pointer-events: none }
+header > * { pointer-events: auto }
+.brand { justify-self: start; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
+/* The logo is the P of the word. */
+.word { display: inline-flex; align-items: baseline; gap: .02em }
+.word img { width: auto; height: .87em; translate: 0 .045em }
+#theme { grid-column: 3; justify-self: end; display: flex }
+#theme label { position: relative; display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 999px; font-size: .9375rem; font-weight: 600; color: var(--soft); cursor: pointer }
+#theme input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#theme span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#theme label:has(:checked) { color: var(--ink); background: light-dark(rgba(90, 60, 50, .09), rgba(255, 235, 225, .13)) }
+#theme label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -1px }
+@media (min-width: 45em) {
+  #theme span { position: static; width: auto; height: auto; clip-path: none; padding: 0 .85em }
+  #theme svg { display: none }
+}
+/* Too narrow for three 44px targets beside a 120px gap: the gap gives way. */
+@media (max-width: 385px) { header { grid-template-columns: minmax(0, 1fr) 0 max-content } }
+html:not(.js) #theme { display: none }
+
+/* The avatar's round window. Its top is the browser window's own top edge. It lies over the page and thins out under the pointer. */
+#home { position: fixed; z-index: 3; top: 0; left: 50%; width: clamp(76px, 7vw, 100px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); transform-origin: 50% 0; transition: opacity .25s, scale .55s cubic-bezier(.3, 1.5, .5, 1) }
+#home::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px light-dark(#fff, rgba(255, 255, 255, .5)), inset 0 -8px 16px light-dark(rgba(200, 120, 90, .16), rgba(0, 0, 0, .3)) }
+#home { box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)) }
+#home img { position: absolute; left: 50%; bottom: -8.5%; width: 117%; height: auto; translate: -50% 0; transform-origin: 50% 91%; animation: rest 3.4s ease-in-out infinite }
+#home[data-kind="water"] img { bottom: -14.5% }
+@keyframes rest { 50% { scale: 1.025 .965 } }
+@starting-style { #home { opacity: 0; scale: .2 } }
+@media (hover: hover) { #home:hover { opacity: .38 } }
+:root:has(#stage.paused) #home img { animation-play-state: paused }
+
+/* ---------- Stage ---------- */
+#stage { position: relative; display: grid; grid-template: "main" 1fr "bar" auto / minmax(0, 1fr); min-height: clamp(620px, 100svh, 1200px) }
+/* With ordinary text the stage is exactly one screen. It only grows when enlarged text needs it. */
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#intro { grid-area: main; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: max(84px, 5.25rem) 16px 8px; text-align: center }
+h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12svh), 6rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
+#intro > p { max-width: 34em; margin-top: clamp(10px, 2svh, 22px); color: var(--soft); font-size: clamp(1.0625rem, .95rem + .4vw, 1.3rem) }
+#picks { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1080px; margin-top: clamp(8px, 2svh, 28px) }
+#picks legend { width: 100%; text-align: center; font-size: 1rem; font-weight: 600; color: var(--soft) }
+#picks > div { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 20px); min-height: 170px; padding-top: 4px }
+#picks button { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-bottom: 10px; border-radius: 32px; -webkit-tap-highlight-color: transparent }
+#picks button:focus-visible { outline-offset: -3px }
+#picks span { max-width: 100%; min-width: min(7.5rem, 100%); padding: .45em .6em; border-radius: 999px; font-weight: 650; line-height: 1.3; transition: translate .2s }
+#picks button:is(:hover, :focus-visible) span { translate: 0 -5px }
+/* On a tall screen the avatars stand close under "Pick your Pact", with the spare room shared above and below. */
+@media (max-aspect-ratio: 1) {
+  #picks { flex: none; margin-block: auto; padding-top: 14px }
+  #picks > div { flex: none; height: calc(38vw + 92px); padding-top: 0 }
+}
+
+#words { grid-area: main; align-self: end; display: grid; justify-items: center; min-width: 0; padding: max(76px, 4.75rem) 16px 6px; text-align: center; visibility: hidden; position: relative; pointer-events: none }
+#words > * { pointer-events: auto }
+#words h2 { font-size: clamp(1.55rem, 1.1rem + 1.6vw, 2.5rem); font-weight: 720; letter-spacing: -.03em; line-height: 1.12 }
+#words p { color: var(--soft); font-size: 1.15rem; line-height: 1.45 }
+#words h2 + p { margin-top: .4em }
+#caption { display: grid; align-items: end; max-width: 44rem }
+#caption > * { grid-area: 1 / 1 }
+.sizer { visibility: hidden }
+#ask { width: min(100%, 30rem); padding: clamp(18px, 3vw, 28px); border-radius: 30px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .78), 0 22px 50px -18px light-dark(rgba(150, 92, 40, .42), rgba(0, 0, 0, .75)), inset 0 0 22px light-dark(rgba(255, 232, 206, .6), rgba(255, 215, 235, .05)) }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 1.1rem }
+#ask h2 { font-size: clamp(1.45rem, 1.2rem + .9vw, 2rem) }
+#ask .btn { flex: 1 1 10rem }
+#end #done h2 { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
+
+#bar { grid-area: bar; position: relative; display: grid; justify-items: center; align-content: end; row-gap: 6px; min-width: 0; padding: 0 12px 14px }
+#dots { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: min(100%, 34rem); visibility: hidden }
+#dots button { display: grid; align-items: center; height: 44px; padding: 0 2px; border-radius: 10px }
+#dots button:focus-visible { outline-offset: -2px }
+#dots i { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: light-dark(rgba(90, 60, 50, .58), rgba(255, 235, 225, .42)); transition: height .2s }
+#dots i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--k, 0)) }
+#dots button:hover:not(:disabled) i, #dots [aria-current] i { height: 10px; border-radius: 5px }
+#dots [aria-current] i { box-shadow: inset 0 0 0 1.5px var(--ink) }
+#dots button:disabled i { opacity: .45 }
+#controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: 48px }
+#controls .btn { min-width: 6.5rem }
+#controls svg { width: 14px; height: 14px }
+.preview { font-size: .875rem; color: var(--soft); text-align: center }
+@media (min-width: 64em) {
+  #bar { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem) minmax(0, 1fr); align-items: center; column-gap: 20px; padding: 0 clamp(16px, 3vw, 36px) 22px }
+  #dots { grid-area: 1 / 2 }
+  #controls { grid-area: 1 / 3; justify-self: end }
+  .preview { grid-area: 1 / 1; justify-self: start; text-align: left }
+}
+
+/* ---------- What each state shows ---------- */
+#stage:not([data-state="intro"], [data-state="plain"]) #intro { visibility: hidden }
+#stage:is([data-state="telling"], [data-state="asking"], [data-state="done"], [data-state="stopped"]) #words { visibility: visible }
+#stage:not([data-state="telling"]) #caption,
+#stage:not([data-state="asking"]) #ask,
+#stage:not([data-state="done"], [data-state="stopped"]) #end,
+#stage:not([data-state="done"]) #done,
+#stage:not([data-state="stopped"]) #stopped,
+#stage:not([data-state="plain"]) #plain { display: none }
+#stage:is([data-state="telling"], [data-state="asking"]) #dots { visibility: visible }
+
+.when-paused, .paused .when-playing, #back, #next { display: none }
+.paused span.when-paused { display: inline }
+.paused svg.when-paused { display: block }
+@media (prefers-reduced-motion: reduce) {
+  #pause { display: none }
+  #stage:is([data-state="telling"], [data-state="asking"]) :is(#back, #next) { display: inline-flex }
+  #stage[data-state="asking"] #next { visibility: hidden }
+  /* The canvas keeps its short fade from one still picture to the next. */
+  *:not(canvas), *::before { transition: none !important; animation: none !important }
+}
+
+/* Forced colours take away every background and shadow, so shapes need real edges. */
+@media (forced-colors: active) {
+  .btn.go { border: 3px solid ButtonText }
+  #dots i { border: 1px solid CanvasText }
+  #dots i::after { forced-color-adjust: none; background: CanvasText }
+  #theme label:has(:checked) { outline: 2px solid CanvasText; outline-offset: -4px }
+}
+
+/* The plain version: no drawing, so the story is a picture and a list. */
+#stage[data-state="plain"] { display: block; min-height: 0 }
+#stage[data-state="plain"] :is(canvas, #picks, #words, #dots, #controls) { display: none }
+#stage[data-state="plain"] #intro { padding-bottom: 0 }
+#plain { display: grid; justify-items: center; gap: clamp(28px, 5vw, 56px); padding: clamp(24px, 4vw, 48px) 16px }
+#plain img { display: block; width: min(100%, 1120px); height: auto; aspect-ratio: 2048 / 860; object-fit: cover; object-position: 50% 72%; border-radius: 28px }
+#steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0 36px; width: min(100%, 1120px); list-style: none; counter-reset: step }
+#steps li { counter-increment: step; padding: 20px 0 22px; border-top: 1px solid var(--line) }
+#steps li::before { content: counter(step); display: block; font-size: .875rem; font-weight: 700; color: var(--soft) }
+#steps b { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em; line-height: 1.25; margin-bottom: .3em }
+#steps span { display: block; color: var(--soft); font-size: 1.0625rem }
+
+/* While the drawing loads: the headline, the sentence and quiet space. */
+.loading #stage { display: grid; min-height: clamp(620px, 100svh, 1200px) }
+.loading #stage :is(#plain, #words) { display: none }
+.loading #stage #picks { display: flex; visibility: hidden }
+.loading #stage #controls { display: flex; visibility: hidden }
+
+/* ---------- Film and what comes next ---------- */
+#film, #soon { display: grid; justify-items: center; text-align: center; padding: clamp(72px, 11vw, 160px) 16px 0 }
+#film > h2, #soon h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
+#film > p, #soon p { max-width: 42em; margin-top: 14px; color: var(--soft) }
+#film > p:empty { margin: 0 }
+.frame { position: relative; width: min(100%, 1120px); margin-top: clamp(28px, 4vw, 48px); aspect-ratio: 16 / 9; border-radius: 28px; overflow: hidden; background: light-dark(#f6e9e4, #241b26); box-shadow: 0 30px 70px -30px light-dark(rgba(122, 70, 48, .45), rgba(0, 0, 0, .8)), 0 8px 26px -12px light-dark(rgba(122, 70, 48, .2), rgba(0, 0, 0, .6)) }
+video { display: block; width: 100%; height: 100%; object-fit: cover }
+video:focus-visible { outline-offset: -4px }
+#roll { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: clamp(68px, 9vw, 104px); aspect-ratio: 1; height: max-content; border-radius: 50%; color: var(--ink); transition: scale .2s }
+#roll:hover { scale: 1.06 }
+#roll svg { width: 40%; height: 40%; translate: 6% 0 }
+/* Without scripts, or if they never arrive, a plain link plays the film. */
+html:not(.js) #roll, .js .frame > a { display: none }
+.frame > a { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; white-space: nowrap }
+details { width: min(100%, 44rem); margin-top: 22px }
+summary { display: inline-flex; align-items: center; gap: .5em; min-height: 44px; padding: 0 1em; border-radius: 999px; font-weight: 600; font-size: 1rem; cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; width: .45em; height: .45em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -.12em }
+details[open] summary::after { rotate: 225deg; translate: 0 .1em }
+details p { margin-top: 8px; color: var(--soft); text-align: left }
+#soon { padding-block: clamp(110px, 16vw, 220px) }

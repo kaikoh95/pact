@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The shop on the Mac's screen in step 4. Drawn at 1600 by 984 and saved as public/assets/screen.webp by draw.mjs. -->
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Figtree; src: url(../public/assets/figtree.woff2) format("woff2"); font-weight: 300 900 }
+  * { box-sizing: border-box; margin: 0 }
+  body { width: 1600px; height: 984px; overflow: hidden; font: 500 34px/1.2 Figtree; color: #2b2524; background: linear-gradient(100deg, #ffe6d9, #f6e3ee) }
+  .menu { height: 46px; padding: 0 30px; display: flex; gap: 34px; align-items: center; font-size: 25px; color: #3a3231; background: rgba(255, 250, 248, .6) }
+  .menu b { font-weight: 700 } .menu span:last-child { margin-left: auto }
+  .window { position: absolute; inset: 46px 0 0; background: #fdfaf9; border-radius: 16px 16px 0 0; overflow: hidden; box-shadow: 0 0 0 1px rgba(90, 60, 50, .16) }
+  .bar { height: 66px; padding: 0 28px; display: flex; gap: 13px; align-items: center; background: #f1ebe9; border-bottom: 1px solid rgba(90, 60, 50, .13) }
+  .bar i { width: 19px; height: 19px; border-radius: 50% } .bar span { margin-left: 24px; width: 400px; height: 44px; border-radius: 13px; padding: 7px 20px; background: #fdfaf9; font-size: 25px; color: #4c4241 }
+  h1 { position: absolute; left: 56px; top: 100px; font-size: 66px; font-weight: 700; letter-spacing: -.028em }
+  .cards { position: absolute; left: 56px; right: 56px; top: 212px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px }
+  .card { height: 684px; border-radius: 30px; overflow: hidden; background: #fbf7f5; box-shadow: 0 0 0 1.5px rgba(90, 60, 50, .12) }
+  .card img { display: block; width: 100%; height: 396px; object-fit: cover } .card p { padding: 28px 34px 0; font-size: 40px; font-weight: 650 } .card p + p { padding-top: 6px; font-size: 40px; font-weight: 500 }
+  .add { margin: 28px 34px; width: 268px; height: 74px; border-radius: 37px; display: grid; place-items: center; font-size: 34px; font-weight: 600; background: linear-gradient(#ece6e4, #e0d8d6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 1px 2px rgba(90, 60, 50, .12) }
+</style>
+<div class="menu"><b>Browser</b><span>File</span><span>Edit</span><span>View</span><span>Wed 9:41</span></div>
+<div class="window">
+  <div class="bar"><i style="background:#fb5f57"></i><i style="background:#fdbb2e"></i><i style="background:#28c840"></i><span>lamps.example</span></div>
+  <h1>Desk lamps</h1>
+  <div class="cards">
+    <div class="card"><img src="../../docs/films/source/assets/lamp-a.webp"><p>Lamp A</p><p>$24.00</p><div class="add">Add to cart</div></div>
+    <div class="card"><img src="../../docs/films/source/assets/lamp-b.webp"><p>Lamp B</p><p>$18.00</p><div class="add">Add to cart</div></div>
+    <div class="card"><img src="../../docs/films/source/assets/lamp-c.webp"><p>Lamp C</p><p>$31.00</p><div class="add">Add to cart</div></div>
+  </div>
+</div>

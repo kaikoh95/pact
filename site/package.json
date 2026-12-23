@@ -1,0 +1,12 @@
+{
+  "name": "pact-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test --test-timeout=30000 test/*.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

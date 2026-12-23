@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Pact</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="early.js"></script>
+  <script src="main.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="hidden">Pact</span><span class="word" aria-hidden="true"><img src="assets/logo.webp" alt="" width="376" height="480">act</span></div>
+    <fieldset id="theme">
+      <legend class="hidden">Theme</legend>
+      <label><input type="radio" name="theme" value="light" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+        <span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+        <span>Dark</span></label>
+      <label><input type="radio" name="theme" value="system" autocomplete="off" checked>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span>System</span></label>
+    </fieldset>
+  </header>
+
+  <button type="button" id="home" aria-label="Back to the journey" hidden><img alt="" width="1024" height="1024"></button>
+
+  <main>
+    <section id="stage" data-state="plain">
+      <canvas aria-hidden="true"></canvas>
+
+      <div id="intro">
+        <h1>Ask for anything. Watch it happen.</h1>
+        <p>Pact works on your own Mac, in front of you, with the AI you already have.</p>
+        <fieldset id="picks">
+          <legend>Pick your Pact</legend>
+          <div>
+            <button type="button" data-kind="water"><span class="gel">Water</span></button>
+            <button type="button" data-kind="fire"><span class="gel">Fire</span></button>
+            <button type="button" data-kind="grass"><span class="gel">Grass</span></button>
+          </div>
+        </fieldset>
+      </div>
+
+      <div id="plain" tabindex="-1">
+        <img src="assets/journey.webp" width="2048" height="1024" loading="lazy"
+          alt="A person hands a drop of gold light to a fire avatar. Its light runs through their devices, meets a water avatar and a grass avatar, passes through a clear ring and ends at a parcel on a doorstep.">
+        <ol id="steps">
+          <li><b>You ask</b> <span>“Get Mum a lamp for her birthday, with Ben and Ana.”</span></li>
+          <li><b>Your Pact takes it on</b> <span>It acts for you, and always in your name.</span></li>
+          <li><b>It uses the AI you already have</b> <span>It finds what’s on your Mac and picks the right one for each part.</span></li>
+          <li><b>It works on your screen</b> <span>Watch, steer it or take over whenever you like.</span></li>
+          <li><b>Friends’ Pacts join in</b> <span>Each one answers to its own person.</span></li>
+          <li><b>It waits for your yes</b> <span>Order the lamp for Mum? $18, split three ways.</span></li>
+          <li><b>It happens in the real world</b> <span>The lamp is on its way to Mum.</span></li>
+          <li><b>Someone else’s AI checks it</b> <span>Here, Ana’s Pact makes sure it arrived.</span></li>
+          <li><b>It all comes back to you</b> <span>Every step has a name on it, and next time is quicker.</span></li>
+        </ol>
+      </div>
+
+      <div id="words" tabindex="-1" aria-live="polite">
+        <div id="caption">
+          <div id="now"><h2></h2><p></p></div>
+        </div>
+        <div id="ask" class="gel">
+          <h2>Order the lamp for Mum?</h2>
+          <p>$18, split three ways</p>
+          <div class="buttons">
+            <button type="button" class="btn go" id="yes">Yes, order it</button>
+            <button type="button" class="btn gel" id="no">Not now</button>
+          </div>
+        </div>
+        <div id="end">
+          <div id="done"><h2><span class="hidden">Pact</span><span class="word" aria-hidden="true"><img src="assets/logo.webp" alt="" width="376" height="480">act</span></h2><p>The layer above all</p></div>
+          <div id="stopped"><h2>Nothing was ordered</h2><p>You said not now, so it stopped there.</p></div>
+          <div class="buttons">
+            <button type="button" class="btn gel" id="again">Play it again</button>
+            <button type="button" class="btn gel" id="other">Pick another Pact</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="bar">
+        <div id="dots" role="group" aria-label="Steps" data-name="Step {n} of 9: {title}"></div>
+        <div id="controls">
+          <button type="button" class="btn gel" id="back">Back</button>
+          <button type="button" class="btn gel" id="next">Next</button>
+          <button type="button" class="btn gel" id="pause">
+            <svg class="when-playing" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>
+            <svg class="when-paused" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3 13 8l-8.5 5z"/></svg>
+            <span class="when-playing">Pause</span><span class="when-paused">Play</span>
+          </button>
+        </div>
+        <p class="preview">Preview. Everything here is made up.</p>
+        <p class="hidden" role="status" id="said" data-paused="Paused" data-playing="Playing"></p>
+      </div>
+    </section>
+
+    <section id="film">
+      <h2>See it on a real screen</h2>
+      <p>A 22-second film of Pact ordering a lamp, with someone guiding it along the way.</p>
+      <div class="frame">
+        <video poster="assets/film.webp" width="1920" height="1080" preload="none" muted playsinline></video>
+        <button type="button" class="gel" id="roll" aria-label="Play the film">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        </button>
+        <a class="btn gel" href="assets/film-small.mp4">Play the film</a>
+      </div>
+      <p role="status" data-failed="The film didn’t load. Press play to try again."></p>
+      <details>
+        <summary>What happens in the film</summary>
+        <p>Someone asks Pact for a desk lamp under $30. A small fire avatar leaves its round window at the top of the screen, opens a shop and compares twelve lamps. It goes for the cheapest, then they ask for the one that matches their desk, and it turns to that one. It fills in the checkout, stops and asks before it pays. They say yes. A list then shows who did each step.</p>
+      </details>
+    </section>
+
+    <section id="soon">
+      <h2>Coming to Mac</h2>
+      <p>Pact isn’t out yet. It will be open source, and it starts on the Mac.</p>
+    </section>
+  </main>
+</body>
+</html>

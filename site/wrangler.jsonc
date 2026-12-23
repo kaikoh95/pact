@@ -1,0 +1,6 @@
+// Static files only. No script and no routes until it goes online.
+{
+  "name": "pact-site",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}

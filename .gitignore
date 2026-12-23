@@ -2,6 +2,7 @@
 /sessions/
 
 node_modules/
+.wrangler/
 dist/
 coverage/
 test-results/

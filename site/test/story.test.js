@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { curve, soft } from "../public/journey/path.js";
+import { ASK, BOX, END, HOLD, STEPS, asking, camera, fresh, jump, outcome, progress, stepAt, tick, still } from "../public/journey/story.js";
+
+const run = (state, seconds) => { for (let i = 0; i < seconds * 60; i++) state = tick(state, 1 / 60); return state; };
+
+test("there are nine steps, each with time of its own", () => {
+  assert.equal(STEPS.length, 9);
+  STEPS.forEach((from, i) => assert.ok((STEPS[i + 1] ?? END) - from >= 2, `step ${i + 1} is too short to read`));
+});
+
+test("a time belongs to the step that has started", () => {
+  assert.equal(stepAt(0), 0);
+  assert.equal(stepAt(STEPS[3] - .01), 2);
+  assert.equal(stepAt(STEPS[3]), 3);
+  assert.equal(stepAt(END), 8);
+  assert.equal(progress(STEPS[2]), 0);
+  assert.equal(progress(END), 1);
+});
+
+test("the story waits at the question for as long as it takes", () => {
+  const waiting = run(fresh(), 600);
+  assert.equal(waiting.t, HOLD);
+  assert.equal(stepAt(waiting.t), ASK);
+  assert.equal(asking(waiting), true);
+  assert.equal(outcome(waiting), null);
+});
+
+test("a yes carries on to the end", () => {
+  const after = run({ ...run(fresh(), 60), answer: true }, 60);
+  assert.equal(asking(after), false);
+  assert.equal(after.t, END);
+  assert.equal(outcome(after), "done");
+});
+
+test("not now ends it there, with nothing ordered", () => {
+  const after = run({ ...run(fresh(), 60), answer: false }, 60);
+  assert.equal(after.t, HOLD);
+  assert.equal(asking(after), false);
+  assert.equal(outcome(after), "stopped");
+});
+
+test("nobody can skip past the question without a yes", () => {
+  for (const i of [6, 7, 8]) assert.equal(stepAt(jump(fresh(), i).t), ASK);
+  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 8).t), 8);
+  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 2).t), 2);
+});
+
+test("each still picture shows its own step, and the sixth shows the question", () => {
+  STEPS.forEach((_, i) => assert.equal(stepAt(still(i)), i));
+  assert.equal(asking({ ...fresh(), t: still(ASK) }), true);
+});
+
+const screens = [[320, 568], [390, 844], [430, 932], [820, 1180], [1024, 768], [1440, 900], [1920, 1080], [2560, 1080]];
+const subjects = [["person"], ["avatar"], ["orbs"], ["mac"], ["ben", "ana"], ["gate"], ["home"], ["step"], ["person"]];
+test("what a step is about is in clear view on every screen", () => {
+  for (const [w, h] of screens) for (let i = 0; i < 9; i++) {
+    const safe = { top: 72, right: 16, bottom: Math.min(250, h * .36), left: 16 }, c = camera(still(i), { w, h }, safe);
+    for (const name of subjects[i]) {
+      const [x, y, bw, bh] = BOX[name], left = (x - c.x) * c.zoom + w / 2, top = (y - c.y) * c.zoom + h / 2;
+      const inside = left >= -1 && top >= safe.top - 1 && left + bw * c.zoom <= w + 1 && top + bh * c.zoom <= h - safe.bottom + 1;
+      assert.ok(inside, `${name} is cut off in step ${i + 1} at ${w} by ${h}: ${[left, top, bw * c.zoom, bh * c.zoom].map(Math.round)}`);
+    }
+  }
+});
+
+test("the view never jumps while the story plays", () => {
+  const size = { w: 390, h: 844 }, safe = { top: 72, right: 16, bottom: 250, left: 16 }; let last = camera(0, size, safe);
+  for (let t = 0; t <= END; t += 1 / 60) {
+    const c = camera(t, size, safe), moved = Math.hypot(c.x - last.x, c.y - last.y) * c.zoom;
+    assert.ok(moved < 60, `the view jumps ${Math.round(moved)} pixels at ${t.toFixed(2)} s`); last = c;
+  }
+});
+
+test("a curve passes through its points and keeps an even pace", () => {
+  const line = curve([0, 0], [100, 0], [200, 100]);
+  assert.deepEqual(line.at(0).slice(0, 2), [0, 0]);
+  const [x, y] = line.at(line.length); assert.ok(Math.hypot(x - 200, y - 100) < .01);
+  const steps = Array.from({ length: 21 }, (_, i) => line.at(line.length * i / 20)), gaps = steps.slice(1).map((p, i) => Math.hypot(p[0] - steps[i][0], p[1] - steps[i][1]));
+  assert.ok(Math.max(...gaps) / Math.min(...gaps) < 1.05);
+  assert.equal(soft(0, 1, 2), 0); assert.equal(soft(3, 1, 2), 1);
+});
