@@ -8,7 +8,7 @@ import {
 
 export const FILM = fileURLToPath(new URL("film.mp4", import.meta.url))
 
-export async function remake(to: string, o: { seconds?: number; sound?: boolean; fragments?: boolean } = {}) {
+export async function remake(to: string, o: { seconds?: number; sound?: boolean; fragments?: boolean; times?: number; soundFrom?: number } = {}) {
   const input = new Input({ formats: ALL_FORMATS, source: new FilePathSource(FILM) })
   const video = (await input.getPrimaryVideoTrack())!, audio = o.sound === false ? null : await input.getPrimaryAudioTrack()
   const target = new BufferTarget()
@@ -18,20 +18,21 @@ export async function remake(to: string, o: { seconds?: number; sound?: boolean;
   if (sounds) out.addAudioTrack(sounds)
   await out.start()
   const until = o.seconds ?? Infinity
-  const config = (await video.getDecoderConfig())!
-  let first = true
-  for await (const packet of new EncodedPacketSink(video).packets()) {
-    if (packet.timestamp >= until) break
-    await pictures.add(packet, first ? { decoderConfig: config } : undefined)
-    first = false
-  }
-  if (audio) {
-    const sound = (await audio.getDecoderConfig())!
-    let start = true
-    for await (const packet of new EncodedPacketSink(audio).packets()) {
+  const config = (await video.getDecoderConfig())!, sound = audio && (await audio.getDecoderConfig())!
+  const length = await input.computeDuration()
+  let first = true, start = true
+  for (let turn = 0; turn < (o.times ?? 1); turn++) {
+    const at = turn * length
+    for await (const packet of new EncodedPacketSink(video).packets()) {
       if (packet.timestamp >= until) break
+      await pictures.add(packet.clone({ timestamp: packet.timestamp + at }), first ? { decoderConfig: config } : undefined)
+      first = false
+    }
+    if (!audio) continue
+    for await (const packet of new EncodedPacketSink(audio).packets()) {
+      if (packet.timestamp >= Math.min(until, length)) break
       if (packet.timestamp < 0) continue
-      await sounds!.add(packet, start ? { decoderConfig: sound } : undefined)
+      await sounds!.add(packet.clone({ timestamp: packet.timestamp + at + (o.soundFrom ?? 0) }), start ? { decoderConfig: sound! } : undefined)
       start = false
     }
   }

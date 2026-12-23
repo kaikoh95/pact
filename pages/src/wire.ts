@@ -1,6 +1,8 @@
 // The one place that knows whether a page is on the Mac or in the portal. On the Mac the service is at the page's own
 // address. The portal puts its own way in here before anything is shown, so that none of it is loaded on the Mac.
+import type { FilmSize } from "../../sealed/src/files.ts"
 import type { Hello } from "../../service/src/contract.ts"
+import type { Film, Player } from "./look/player.ts"
 
 /** One line's worth of words to the service and back. It opens once, closes once, and is not used again. */
 export type Wire = {
@@ -12,15 +14,30 @@ export type Wire = {
   close(): void
 }
 
+/** Why there is no piece of a recording: it isn't there, it isn't the one it was, or it can't be read. */
+export class NoFilm extends Error {
+  why: "gone" | "changed" | "broken"
+  constructor(why: "gone" | "changed" | "broken") {
+    super(why)
+    this.why = why
+  }
+}
+
+export type PieceOptions = {
+  signal?: AbortSignal // nobody needs it any more
+  stamp?: string // what "about" said, so that another film isn't mixed in
+  spare?(): boolean // it can wait behind what is needed now
+  part?(bytes: Uint8Array<ArrayBuffer>): void // what has come of it, in order, as it comes
+}
+
 export type Way = {
   away: boolean // a browser that is not on the Mac
   open(): Wire
   hello(): Hello["hello"] | undefined // nothing: the window has a code or a key of its own to say
   useFile(address: string | undefined): string | undefined // an address that an <img> or <video> can show
-  piece(url: string, i: number, size: "full" | "small"): Promise<ArrayBuffer>
+  piece(url: string, i: number, size: FilmSize, o?: PieceOptions): Promise<ArrayBuffer>
+  play?(video: HTMLVideoElement, canvas: HTMLCanvasElement, film: Film): Player // only where a recording can't be played from its address
 }
-
-const PIECE = 128 * 1024
 
 const mac: Way = {
   away: false,
@@ -42,7 +59,7 @@ const mac: Way = {
   },
   hello: () => undefined,
   useFile: (address) => address,
-  piece: async (url, i) => (await fetch(url, { headers: { range: `bytes=${i * PIECE}-${(i + 1) * PIECE - 1}` } })).arrayBuffer(),
+  piece: () => Promise.reject(new Error("On the Mac a recording is played from its address.")),
 }
 
 let way = mac
@@ -53,4 +70,5 @@ export const away = () => way.away
 export const openWire = () => way.open()
 export const hello = () => way.hello()
 export const useFile = (address: string | undefined) => way.useFile(address)
-export const piece = (url: string, i: number, size: "full" | "small") => way.piece(url, i, size)
+export const piece = (url: string, i: number, size: FilmSize, o?: PieceOptions) => way.piece(url, i, size, o)
+export const plays = () => way.play

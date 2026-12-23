@@ -2,13 +2,17 @@
 // headers, speaks the line as service/src/contract.ts says, and remembers each command.
 // By hand:  npx vite build pages && node pages/test/stand-in.ts [full|empty|setup|many|long]
 import { randomBytes } from "node:crypto"
+import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { extname, join, normalize } from "node:path"
 import { WebSocketServer } from "ws"
 import { FILE_PIECE, filePiece, readFileAsk } from "../../sealed/src/files.ts"
 import { say, type Sealed } from "../../sealed/src/seal.ts"
+import { openFiles } from "../../service/src/files.ts"
 import { openPortal } from "../../service/src/portal.ts"
+import { FILM, remake } from "../../service/test/films.ts"
 import type { Draft, Ai, Ask, Box, Hello, Job, JobLine, Like, Machine, Me, Patch, Question, RecipeLine, Settings, Step, Tell, Views, Why } from "../../service/src/contract.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 
@@ -580,6 +584,15 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     })
   }
 
+  // The jobs' recordings as real films, which a paired browser takes by their pieces, as the service cuts them.
+  const cutter = openFiles()
+  const made = options.portal ? mkdtempSync(join(tmpdir(), "pact-stand-in-")) : undefined
+  const films = new Map<string, string>()
+  if (made) {
+    films.set("recording", FILM)
+    for (const seconds of [10, 20, 6]) films.set(`film-${seconds}`, await remake(join(made, `${seconds}.mp4`), { seconds }))
+  }
+
   /** A paired browser's sealed line as a window's, with files in the pieces it asks for. */
   function sealedPeer(sealed: Sealed): Peer {
     const heard = new Map<string, ((data?: Uint8Array | string) => void)[]>()
@@ -589,6 +602,16 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       const wanted = kind === 1 ? readFileAsk(data) : null
       if (!wanted) return
       const name = wanted.get.slice("/file/".length)
+      const { id, piece, size, part, stamp } = wanted
+      if (size) {
+        stand.taken.push(`${name} ${size} ${piece} ${part}`)
+        return void (async () => {
+          await stand.gate?.(size, piece)
+          const path = films.get(name)
+          const found = path && !stand.lost.has(name) ? await cutter.film(cutter.address(path), piece, { size, part, stamp }) : undefined
+          sealed.send(1, filePiece(id, found))
+        })()
+      }
       stand.fetched.push(name)
       if (stand.lost.has(name)) return sealed.send(1, filePiece(wanted.id, undefined))
       const found = file(name)
@@ -641,6 +664,9 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     lost: new Set<string>(), // files that aren't there, for a paired browser
     fetched: [] as string[], // the file of every piece one has asked for
     ...store,
+    films, // a recording's name → the film on the disk, for a paired browser
+    taken: [] as string[], // what a paired browser has asked of them: "name size piece part"
+    gate: undefined as ((size: string, piece: number) => Promise<unknown> | undefined) | undefined, // holds an answer back
     get address() {
       return options.portal?.at ?? `http://127.0.0.1:${port}`
     },
@@ -691,7 +717,10 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       for (const browser of portal?.list() ?? []) portal!.end(browser.id)
       for (const socket of [...peers]) socket.close(4401)
     },
-    close: down,
+    async close() {
+      await down()
+      if (made) rmSync(made, { recursive: true, force: true })
+    },
   }
   await up()
   return stand
