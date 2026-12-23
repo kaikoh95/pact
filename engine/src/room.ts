@@ -72,6 +72,7 @@ const shapes: Record<RoomBody["kind"], Record<string, Check>> = {
   "member.joined": { terms: print },
   "member.left": { member: short, why: one("left", "removed") },
   "device.added": { device },
+  "device.removed": { device: short },
   "step.asked": { step },
   "step.answered": { step: short, asked: print, yes: bool },
   "step.ended": { step: short, why: one("changed", "withdrawn") },
@@ -168,6 +169,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   /** The member who signed: themselves, or whose Pact it was. */
   const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
 
+  const fromMac = () => by.as === "person" && state.members[signer]!.devices.some(d => d.id === by.device && d.name === "Mac")
+
   switch (body.kind) {
     case "room.opened":
       return "It is already opened."
@@ -189,8 +192,17 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (member.left) return "That person isn't in it."
       if (member.devices.length >= atOnce) return "A person has at most ten devices."
       if (member.added >= inAll) return "No more devices can be added here."
+      // or a lost phone would call a key of its own a Mac, and take the real one out with it
+      if (body.device.name === "Mac" && !fromMac()) return "Only a Mac adds a Mac."
       if (member.devices.some(d => d.id === body.device.id)) return "That device is already here."
       return member.devices.some(d => d.key === body.device.key) ? "That device is already here." : null
+    }
+    case "device.removed": {
+      const member = state.members[signer]!
+      if (member.left) return "That person isn't in it."
+      if (!fromMac()) return "Only a Mac takes a device out."
+      if (!member.devices.some(d => d.id === body.device)) return "There is no such device."
+      return by.as === "person" && by.device !== body.device ? null : "A device doesn't take itself out."
     }
     case "step.asked": {
       if (!inIt(state, signer)) return "That person isn't in it."
@@ -293,6 +305,9 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
     case "device.added":
       state.members[signer]!.devices = [...state.members[signer]!.devices, body.device]
       state.members[signer]!.added++
+      break
+    case "device.removed":
+      state.members[signer]!.devices = state.members[signer]!.devices.filter(d => d.id !== body.device)
       break
     case "step.asked":
       state.steps[body.step.id] = { step: body.step, by: signer, hash: entry.hash, voters: voters(state), answers: {}, begun: false, checks: {} }

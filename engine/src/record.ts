@@ -36,7 +36,7 @@ export const signers: Record<Body["kind"], readonly As[]> = {
 }
 /** The same for a room's record. */
 export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
-  "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"],
+  "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
   "step.checked": ["person"], "checkpoint.signed": ["person"], "room.closed": ["person", "gate"],
 }
@@ -98,7 +98,10 @@ export function learn(keys: Keys, body: Body | RoomBody, by?: Signer): void {
     if (keys.of === undefined) keys.devices = [...keys.devices, body.device]
     else if (by) keys.of = { ...keys.of, [by.id]: [...(keys.of[by.id] ?? []), body.device] }
   }
-  if (body.kind === "device.removed") keys.devices = keys.devices.filter(d => d?.id !== body.device)
+  if (body.kind === "device.removed") {
+    if (keys.of === undefined) keys.devices = keys.devices.filter(d => d?.id !== body.device)
+    else if (by) keys.of = { ...keys.of, [by.id]: (keys.of[by.id] ?? []).filter(d => d?.id !== body.device) }
+  }
 }
 
 // ---------- Checking ----------

@@ -400,3 +400,63 @@ test("SIZE: from 5,000 entries on, only leaving, closing and how things ended", 
     else r.refused(as, name, body, /full/)
   }
 })
+
+// ---------- A lost phone ----------
+
+const removed = (id: string): RoomBody => ({ kind: "device.removed", device: id })
+const phoneKeys = keys(120)
+const fromPhone = { by: { as: "person", id: "ben", device: "d0" } as const, secret: phoneKeys.secret }
+
+/** Ben has a Mac and a phone. */
+function phoned(): Room {
+  const r = room()
+  r.put("person", "ben", another(0))
+  return r
+}
+
+test("J: a lost phone is taken out from the Mac, and nothing by it is taken afterwards", () => {
+  const r = phoned()
+  const id = r.ask("ana")
+  r.answer("ana", id, true)
+  r.put("person", "ben", { kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes: true }, fromPhone)
+  r.put("person", "ben", removed("d0"))
+  assert.deepEqual(r.state.members.ben!.devices.map(d => d.id), ["ben-mac"])
+  assert.deepEqual(r.state.steps[id]!.answers, { ana: true, ben: true })
+  const next = r.ask("ana")
+  r.refused("person", "ben", { kind: "step.answered", step: next, asked: r.state.steps[next]!.hash, yes: true }, /signed/, fromPhone)
+  r.refused("person", "ben", removed("d0"), /no such device/)
+  assert.deepEqual(check(r.entries), { ok: true, upTo: 0 })
+  const state = readRoom([])
+  for (const entry of r.entries) assert.equal(take(state, entry, taking), null, `entry ${entry.n}`)
+  const late = forged(r, checkpoint(r))
+  const stolen = append(r.entries.at(-1), r.event("person", "ben", checkpoint(r), fromPhone), r.now, gate.secret)
+  assert.equal(take(structuredClone(state), late, taking), null)
+  assert.equal(take(structuredClone(state), stolen, taking), "author")
+  assert.deepEqual(check([...r.entries, stolen]), { ok: false, n: r.entries.length + 1, problem: "author" })
+})
+test("J: only a Mac takes a device out, and only another one of its own person", () => {
+  const r = phoned()
+  r.refused("person", "ben", removed("ben-mac"), /only a Mac/i, fromPhone)
+  r.refused("person", "ben", removed("d0"), /only a Mac/i, fromPhone)
+  r.refused("person", "ben", removed("ben-mac"), /itself/)
+  r.refused("person", "ben", removed("ana-mac"), /no such device/)
+  r.refused("person", "chi", removed("d0"), /no such device/)
+  r.refused("pact", "ben", removed("d0"), /signed/)
+  r.leave("ben")
+  r.refused("person", "ben", removed("d0"), /isn't in it/)
+})
+test("J: a phone can't make itself a Mac", () => {
+  const r = phoned()
+  const mac: RoomBody = { kind: "device.added", device: { id: "m2", name: "Mac", key: keys(121).key } }
+  r.refused("person", "ben", mac, /only a Mac/i, fromPhone)
+  r.put("person", "ben", mac)
+  r.put("person", "ben", another(2), fromPhone)
+})
+test("SIZE: a person adds twenty devices in all, gone ones too", () => {
+  const r = room()
+  for (let i = 0; i < 20; i++) {
+    r.put("person", "ben", another(i))
+    r.put("person", "ben", removed(`d${i}`))
+  }
+  r.refused("person", "ben", another(20), /No more devices/)
+})

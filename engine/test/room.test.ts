@@ -61,7 +61,7 @@ test("counting: a yes does not last past the room", () => {
 // ---------- Who may write what ----------
 
 const may: Record<RoomBody["kind"], string[]> = {
-  "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"],
+  "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
   "step.checked": ["person"], "checkpoint.signed": ["person"], "room.closed": ["person", "gate"],
 }

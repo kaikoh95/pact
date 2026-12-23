@@ -120,6 +120,7 @@ export type RoomBody =
   | { kind: "member.joined"; terms: Hex } // the hash of entry 1
   | { kind: "member.left"; member: Id; why: "left" | "removed" }
   | { kind: "device.added"; device: Device }
+  | { kind: "device.removed"; device: Id } // one of one's own, from a Mac: a lost phone
   | { kind: "step.asked"; step: Step }
   | { kind: "step.answered"; step: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry that asked
   | { kind: "step.ended"; step: Id; why: "changed" | "withdrawn" } // withdrawn covers every reason that is private

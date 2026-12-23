@@ -112,6 +112,11 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
   },
   "member.left": () => ({ r: room(), as: "person", name: "ben", body: { kind: "member.left", member: "ben", why: "left" } }),
   "device.added": () => ({ r: room(), as: "person", name: "ben", body: { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } } }),
+  "device.removed": () => {
+    const r = room()
+    r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } })
+    return { r, as: "person", name: "ben", body: { kind: "device.removed", device: "ben-phone" } }
+  },
   "step.asked": () => ({ r: room(), as: "pact", name: "ana", body: { kind: "step.asked", step: step("s9") } }),
   "step.answered": () => {
     const r = room()
