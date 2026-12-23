@@ -79,12 +79,15 @@ function AiRow({ ai }: { ai: Ai }) {
       {ai.state === "in use" && ai.models && ai.models.length > 0 && (
         <label className="model">
           <span>Which one</span>
-          <select className="field" aria-label={`${ai.name} model`} value={ai.model ?? ""} onChange={(event) => void run(() => send("ai", { id: ai.id, use: true, model: event.target.value || null }))}>
-            <option value="">Its own choice</option>
-            {ai.models.map((model) => (
-              <option key={model}>{model}</option>
-            ))}
-          </select>
+          <span className="select">
+            <select className="field" aria-label={`${ai.name} model`} value={ai.model ?? ""} onChange={(event) => void run(() => send("ai", { id: ai.id, use: true, model: event.target.value || null }))}>
+              <option value="">Its own choice</option>
+              {ai.models.map((model) => (
+                <option key={model}>{model}</option>
+              ))}
+            </select>
+            <Icon name="chevron-down" size={18} />
+          </span>
         </label>
       )}
       <Problem why={why} />
