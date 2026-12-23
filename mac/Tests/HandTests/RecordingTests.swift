@@ -1,0 +1,263 @@
+import AVFoundation
+import os
+import Testing
+@testable import Hand
+
+/// Why it ended, as onEnd told it.
+final class Ends: Sendable {
+  private let state = OSAllocatedUnfairLock(initialState: [String]())
+  var all: [String] { state.withLock { $0 } }
+  func add(_ why: String) { state.withLock { $0.append(why) } }
+}
+
+/// A folder of the test's own, removed by its full path when the test is done.
+final class Scratch: Sendable {
+  let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "pact-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+  init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+  deinit { try? FileManager.default.removeItem(at: folder) }
+  func file(_ name: String) -> URL { folder.appending(path: name) }
+}
+
+/// What a file holds, read through to the end.
+struct Film {
+  var seconds = 0.0, pictures = 0, size = CGSize.zero, soundTracks = 0
+  static func read(_ file: URL) async throws -> Film {
+    let asset = AVURLAsset(url: file)
+    var film = Film()
+    film.seconds = try await asset.load(.duration).seconds
+    let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    film.size = try await video.load(.naturalSize)
+    film.soundTracks = try await asset.loadTracks(withMediaType: .audio).count
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+    reader.add(output)
+    #expect(reader.startReading())
+    while let one = output.copyNextSampleBuffer() { film.pictures += CMSampleBufferGetImageBuffer(one) == nil ? 0 : 1 }
+    #expect(reader.status == .completed)
+    return film
+  }
+}
+
+let shop = Seen(id: 1, pid: 1, bundle: "test", frame: CGRect(x: 0, y: 0, width: 800, height: 500))
+let other = Seen(id: 2, pid: 1, bundle: "test", frame: CGRect(x: 0, y: 0, width: 400, height: 600))
+
+@Suite(.timeLimit(.minutes(1)))
+struct RecordingTests {
+  let scratch: Scratch
+  init() throws { scratch = try Scratch() }
+
+  func recording(_ name: String, _ frames: FakeFrames, _ change: (inout Recording.Limits) -> Void = { _ in }) async -> (Recording, Ends, URL) {
+    var limits = Recording.Limits()
+    limits.room = { _ in (free: 100_000_000_000, total: 200_000_000_000) }
+    change(&limits)
+    let file = scratch.file(name), ends = Ends()
+    let recording = Recording(file: file, limits: limits, frames: frames.make)
+    await recording.whenEnded { ends.add($0) }
+    return (recording, ends, file)
+  }
+
+  func until(_ done: () -> Bool) async throws {
+    for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(done())
+  }
+
+  @Test func anOrdinaryFileWithPicturesAndSound() async throws {
+    let frames = FakeFrames()
+    let (recording, ends, file) = await recording("new/folder/a.mp4", frames)
+    let started = try await recording.start(shop)
+    #expect(abs(started - Date().timeIntervalSince1970 * 1000) < 1500) // Unix time in milliseconds
+    try await Task.sleep(for: .milliseconds(1200))
+    let got = try await recording.end()
+    let film = try await Film.read(file)
+    #expect(got.seconds > 1 && got.seconds < 1.8 && abs(film.seconds - got.seconds) < 0.3)
+    #expect(got.bytes == (try Data(contentsOf: file).count))
+    #expect(film.size == CGSize(width: 1280, height: 800) && film.soundTracks == 1 && film.pictures >= 10)
+    #expect(frames.log.last == "stop")
+    #expect(ends.all == []) // only an end of its own is news
+  }
+
+  @Test func aFileThatIsThereIsRefused() async throws {
+    try Data("mine".utf8).write(to: scratch.file("kept.mp4"))
+    let frames = FakeFrames()
+    let (recording, _, file) = await recording("kept.mp4", frames)
+    await #expect(throws: Sorry.self) { try await recording.start(shop) }
+    #expect(try String(contentsOf: file, encoding: .utf8) == "mine")
+    #expect(frames.log == [])
+  }
+
+  @Test func onlyOurOwnLeftoversGo() async throws {
+    let ours = scratch.file("a.mp4.sb-1234-xyz"), theirs = scratch.file("b.mp4.sb-1234"), alike = scratch.file("a.mp4.notes")
+    for one in [ours, theirs, alike] { try Data().write(to: one) }
+    let (recording, _, _) = await recording("a.mp4", FakeFrames())
+    _ = try await recording.start(shop)
+    _ = try await recording.end()
+    #expect(!FileManager.default.fileExists(atPath: ours.path))
+    #expect(FileManager.default.fileExists(atPath: theirs.path) && FileManager.default.fileExists(atPath: alike.path))
+  }
+
+  @Test func aStillPageGetsItsLastPictureAgain() async throws {
+    let (recording, _, file) = await recording("still.mp4", FakeFrames(.init(onlyOnePicture: true)))
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(2600))
+    let got = try await recording.end()
+    let film = try await Film.read(file)
+    #expect(got.seconds > 2.3 && film.pictures >= 3)
+  }
+
+  @Test func aStreamThatWontStartLeavesNoFile() async throws {
+    let (recording, _, file) = await recording("no.mp4", FakeFrames(.init(startFails: { _ in true })))
+    await #expect(throws: Sorry.self) { try await recording.start(shop) }
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+  }
+
+  @Test func endBeforeStartHasFinishedEndsAfterIt() async throws {
+    let frames = FakeFrames(.init(startTakes: .milliseconds(400)))
+    let (recording, _, file) = await recording("crossed.mp4", frames)
+    let starting = Task { try await recording.start(shop) }
+    try await until { frames.log == ["start 1"] }
+    let got = try await recording.end()
+    _ = try await starting.value
+    #expect(frames.log == ["start 1", "started 1", "stop"])
+    #expect(got.bytes > 0)
+    _ = try await Film.read(file)
+  }
+
+  @Test func aSecondEndGivesTheSameAnswer() async throws {
+    let frames = FakeFrames()
+    let (recording, _, _) = await recording("twice.mp4", frames)
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(300))
+    async let one = recording.end()
+    async let two = recording.end()
+    let (first, second) = try await (one, two)
+    let third = try await recording.end()
+    #expect(first == second && second == third)
+    #expect(frames.log.filter { $0 == "stop" }.count == 1)
+  }
+
+  @Test func aWindowThatGoesPausesAndItGoesOnInAnother() async throws {
+    let frames = FakeFrames()
+    let (recording, ends, file) = await recording("moved.mp4", frames)
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(500))
+    await recording.gone()
+    let then = frames.pictures
+    try await Task.sleep(for: .milliseconds(1200))
+    #expect(frames.pictures == then && frames.log.last == "stop")
+    try await recording.next(other)
+    try await Task.sleep(for: .milliseconds(500))
+    let got = try await recording.end()
+    #expect(frames.log.contains("started 2") && ends.all == [])
+    let film = try await Film.read(file)
+    #expect(film.seconds > 2 && abs(film.seconds - got.seconds) < 0.3) // the time without a window is still in it
+    #expect(film.soundTracks == 1)
+  }
+
+  @Test func nextWhileItRunsOnlyAimsElsewhere() async throws {
+    let frames = FakeFrames()
+    let (recording, _, _) = await recording("aimed.mp4", frames)
+    _ = try await recording.start(shop)
+    try await recording.next(other)
+    _ = try await recording.end()
+    #expect(frames.log == ["start 1", "started 1", "aim 2", "stop"])
+  }
+
+  @Test func aMinuteWithoutAWindowEndsItWithGone() async throws {
+    let (recording, ends, file) = await recording("gone.mp4", FakeFrames()) { $0.gone = .milliseconds(1500) }
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(500))
+    await recording.gone()
+    try await until { ends.all == ["gone"] }
+    let got = try await recording.end()
+    #expect(got.seconds > 0.3 && got.seconds < 1) // up to when the window went
+    #expect(try await Film.read(file).seconds < 1)
+    await #expect(throws: Sorry.self) { try await recording.next(other) }
+    #expect(ends.all == ["gone"])
+  }
+
+  @Test func sleepPausesAndItGoesOnInTheSameFile() async throws {
+    let frames = FakeFrames()
+    let (recording, ends, file) = await recording("sleep.mp4", frames)
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(400))
+    await recording.pause()
+    await recording.pause() // the display and then the Mac
+    try await Task.sleep(for: .milliseconds(400))
+    await recording.resume()
+    try await Task.sleep(for: .milliseconds(400))
+    let got = try await recording.end()
+    #expect(frames.log == ["start 1", "started 1", "stop", "start 1", "started 1", "stop"])
+    #expect(ends.all == [] && got.seconds > 1)
+    #expect(try await Film.read(file).seconds > 1)
+  }
+
+  @Test func aStreamThatWontStartAgainEndsItWithSleep() async throws {
+    let frames = FakeFrames(.init(startFails: { $0 > 1 }))
+    let (recording, ends, file) = await recording("over.mp4", frames) { $0.retry = .milliseconds(20) }
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(400))
+    await recording.pause()
+    await recording.resume()
+    try await until { ends.all == ["sleep"] }
+    #expect(frames.log.filter { $0 == "start 1" }.count == 4) // the first, and three tries
+    #expect(try await Film.read(file).seconds > 0.2)
+  }
+
+  @Test func aStreamThatStopsByItselfIsStartedAgain() async throws {
+    let frames = FakeFrames()
+    let (recording, ends, _) = await recording("again.mp4", frames) { $0.retry = .milliseconds(20) }
+    _ = try await recording.start(shop)
+    frames.stops()
+    try await until { frames.log.filter { $0 == "started 1" }.count == 2 }
+    _ = try await recording.end()
+    #expect(ends.all == [])
+  }
+
+  @Test func aDiskThatGetsFullEndsItWithDisk() async throws {
+    let free = OSAllocatedUnfairLock(initialState: Int64(50_000_000_000))
+    let (recording, ends, file) = await recording("full.mp4", FakeFrames()) {
+      $0.every = .milliseconds(100)
+      $0.room = { _ in (free: free.withLock { $0 }, total: 200_000_000_000) }
+    }
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(ends.all == [])
+    free.withLock { $0 = 1_000_000_000 }
+    try await until { ends.all == ["disk"] }
+    #expect(try await Film.read(file).seconds > 0.3)
+  }
+
+  @Test func aDiskThatIsAlreadyFullStartsNothing() async throws {
+    let (recording, _, file) = await recording("never.mp4", FakeFrames()) { $0.room = { _ in (free: 1_000_000_000, total: 10_000_000_000) } }
+    await #expect(throws: Sorry.self) { try await recording.start(shop) }
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+  }
+
+  @Test func fullMeansUnderTwoGigabytesOrAFiftiethOfTwenty() {
+    #expect(Recording.tooFull(free: 1_900_000_000, total: 10_000_000_000))
+    #expect(!Recording.tooFull(free: 2_100_000_000, total: 10_000_000_000))
+    #expect(Recording.tooFull(free: 22_000_000_000, total: 460_000_000_000))
+    #expect(!Recording.tooFull(free: 24_000_000_000, total: 460_000_000_000))
+  }
+
+  @Test func aStreamThatHangsHoldsNothingUp() async throws {
+    let (recording, _, file) = await recording("hung.mp4", FakeFrames(.init(stopHangs: true))) { $0.patience = .milliseconds(300) }
+    _ = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(400))
+    let began = ContinuousClock.now
+    _ = try await recording.end()
+    #expect(ContinuousClock.now - began < .seconds(2))
+    #expect(try await Film.read(file).seconds > 0.2)
+  }
+
+  @Test func aStartThatHangsHoldsNothingUp() async throws {
+    let (recording, _, _) = await recording("stuck.mp4", FakeFrames(.init(startTakes: .seconds(30)))) { $0.patience = .milliseconds(300) }
+    let starting = Task { try await recording.start(shop) }
+    try await Task.sleep(for: .milliseconds(100))
+    let began = ContinuousClock.now
+    _ = try await recording.end()
+    #expect(ContinuousClock.now - began < .seconds(2))
+    starting.cancel()
+    _ = await starting.result
+  }
+}
