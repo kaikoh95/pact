@@ -46,7 +46,11 @@ export function threeOf(hash: Uint8Array): [number, number, number] {
 //
 // So neither side ever has more than WINDOW on its way. Whatever carries the packets can't be filled up.
 export type Kind = 0 | 1 | 2 | 3 | 4 // 0 the line's words, 1 pieces of files, 2 live pictures, 3 how to connect directly, 4 sound
-export const PIECE = 32_768 // the most of a message in one packet
+// A message goes in pieces of one packet each. How big is the sender's choice, piece by piece: smaller ones let
+// sound through sooner on a slow line. Only the last may be smaller than SMALLEST, or a message could be endless
+// pieces of nothing.
+export const PIECE = 32_768 // the most in one piece, and what is sent unless the sender says less
+export const SMALLEST = 4096
 const MORE = 128, ACK = 64, SOUND = 4
 export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at the other end
 export const STUCK = 30_000 // a line on which nothing is read for this long is over
@@ -59,6 +63,7 @@ export type Sealed = {
   onmessage: (kind: Kind, data: Uint8Array) => void
   onclose: () => void // once, however the line ends
   close(): void
+  piece: number // how much of a message goes in one packet from here on, from SMALLEST to PIECE
   readonly behind: boolean // the other end hasn't read enough to be sent all there is
   ondrain: () => void // everything there was is on its way
 }
@@ -83,7 +88,7 @@ export function seal(o: {
   let state: ReturnType<typeof h._split> = null, dead = false
   // The pieces of the one message that is on its way. The other end sends a message whole before the next,
   // but for sound that fits in one piece, which may come in between so that nothing long holds it up.
-  let held: { kind: Kind; pieces: Uint8Array[] } | undefined
+  let held: { kind: Kind; pieces: Uint8Array[]; length: number } | undefined
   const later = o.later ?? ((ms: number, done: () => void) => {
     const timer = setTimeout(done, ms) as unknown as { unref?(): void }
     timer.unref?.()
@@ -94,6 +99,7 @@ export function seal(o: {
   const flying: { end: number; proof: Uint8Array }[] = []
   let queued = 0, sent = 0, taken = 0, read = 0, said = 0 // taken: read at the other end
   let stuck: (() => void) | undefined
+  let size = PIECE
 
   function end() {
     if (dead) return
@@ -110,12 +116,14 @@ export function seal(o: {
     onclose: () => {},
     ondrain: () => {},
     get behind() { return waiting.length > 0 },
+    get piece() { return size },
+    set piece(bytes) { size = Math.min(PIECE, Math.max(SMALLEST, Math.floor(bytes) || PIECE)) },
     send(kind, data) {
       if (dead || !state) return
       const all = typeof data === "string" ? text.encode(data) : data.slice()
       if (queued > MOST_WAITING) return end()
       // Short sound goes ahead of all but the sound said before it.
-      const short = kind === SOUND && all.length <= PIECE
+      const short = kind === SOUND && all.length <= size
       waiting.splice(short ? waiting.findLastIndex(one => one.kind === SOUND) + 1 : waiting.length, 0, { kind, all, at: 0 })
       queued += all.length
       pump()
@@ -123,13 +131,13 @@ export function seal(o: {
     close: end,
   }
 
-  /** As many pieces as the other end has room for. */
+  /** As many pieces as the other end has room for, one after the other. Every piece of every message leaves here. */
   function pump() {
     while (!dead && waiting.length && sent - taken < WINDOW) {
-      const one = waiting[0]!, more = one.at + PIECE < one.all.length
-      const plain = join(Uint8Array.of(one.kind | (more ? MORE : 0)), one.all.subarray(one.at, one.at + PIECE))
+      const one = waiting[0]!, more = one.at + size < one.all.length
+      const plain = join(Uint8Array.of(one.kind | (more ? MORE : 0)), one.all.subarray(one.at, one.at + size))
       const packet = state!.send.encrypt(plain)
-      one.at += PIECE
+      one.at += size
       queued -= plain.length - 1
       if (!more) waiting.shift()
       sent += plain.length
@@ -185,12 +193,12 @@ export function seal(o: {
     if (!plain.length || plain[0]! & ~(MORE | 7) || kind > SOUND) throw new Error("not ours")
     const between = !!held && held.kind !== kind && kind === SOUND && !more
     if (held && held.kind !== kind && !between) throw new Error("in the middle of another")
-    // Only a full piece may say that more is to come, or a message could be endless pieces of nothing.
-    if (more && piece.length !== PIECE) throw new Error("not a full piece")
-    if ((held?.pieces.length ?? 0) * PIECE + piece.length > most) throw new Error("too long")
+    if (more && (piece.length < SMALLEST || piece.length > PIECE)) throw new Error("not a piece")
+    const length = (between ? 0 : held?.length ?? 0) + piece.length
+    if (length > most) throw new Error("too long")
     if (more) {
-      if (held) held.pieces.push(piece)
-      else held = { kind, pieces: [piece] }
+      if (held) { held.pieces.push(piece); held.length = length }
+      else held = { kind, pieces: [piece], length }
       read += plain.length
       ack(packet, false)
       return

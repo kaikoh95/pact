@@ -106,6 +106,7 @@ test("a browser that stops reading: no more than the set amount is sent its way,
 
 test("a Mac that stops reading: the browser sends no more than the set amount, and then all of it arrives", async t => {
   const w = await world(t)
+  w.line().piece = 4096 // in small pieces, as during a call: the meeting point and the Mac need to be told nothing
   network.stop("mac", "them", true)
   const before = network.passed.browser.meeting
   for (let id = 1; id <= 30; id++) w.line().send(0, JSON.stringify({ id, do: "say", with: { job: "j", words: "w".repeat(200_000) } }))

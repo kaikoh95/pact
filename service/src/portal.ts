@@ -172,7 +172,7 @@ export function openPortal(o: {
   /** A line to a paired browser, given to whoever serves it. */
   function hand(line: Line, browser: Kept, sealed: Sealed) {
     line.sealed = sealed
-    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {}, ondrain: () => {}, get behind() { return sealed.behind } }
+    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {}, ondrain: () => {}, get behind() { return sealed.behind }, get piece() { return sealed.piece }, set piece(bytes) { sealed.piece = bytes } }
     sealed.ondrain = () => theirs.ondrain()
     sealed.onmessage = (kind, data) => {
       // The first packet of a line can be an old one played again. One that opens after the Mac's answer can't be.

@@ -77,3 +77,25 @@ test("short sound goes ahead of what still waits to be sent, in the order it was
   t.carry()
   assert.deepEqual(got, [[4, 1], [4, 2], [2, WINDOW + 200_000], [1, 10]])
 })
+
+test("the sender chooses how big its pieces are, at any time, and the other end needs to be told nothing", () => {
+  const t = two()
+  t.carry()
+  const line = t.A.line!
+  assert.equal(line.piece, PIECE)
+  const picture = Uint8Array.from({ length: 90_000 }, (_, i) => i * 7 % 251)
+  line.piece = 4096
+  const before = t.A.out.length
+  line.send(2, picture)
+  line.send(4, new Uint8Array(100))
+  t.carry()
+  const sizes = t.A.out.slice(before).map(packet => packet.length)
+  assert.ok(sizes.length >= 23 && Math.max(...sizes) <= 4096 + 17, `${sizes.length} packets of up to ${Math.max(...sizes)}`)
+  const arrived = t.B.got.find(([kind]) => kind === 2)![1]
+  assert.ok(Buffer.from(arrived).equals(picture), `${arrived.length} bytes arrived, not all of them right`)
+  line.piece = 1
+  assert.equal(line.piece, 4096, "never so small that the other end would take it for an attack")
+  line.piece = 1_000_000
+  assert.equal(line.piece, PIECE)
+  assert.equal(t.B.broken, 0)
+})
