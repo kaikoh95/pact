@@ -131,6 +131,14 @@ describe("Replay in a paired browser", () => {
     assert.equal(stand.taken.length, had)
   })
 
+  test("has no more than two parts on their way, over all films, so that a tap doesn't wait behind them", async t => {
+    const { page, stand } = await open(t, "/job/tokyo/replay", (stand) => (stand.gate = () => new Promise(() => {})))
+    await page.locator("video").nth(1).waitFor({ state: "attached" })
+    await until(() => stand.taken.length, "a question")
+    await new Promise((done) => setTimeout(done, 500)) // silence is what is measured
+    assert.equal(stand.taken.length, 2, stand.taken.join())
+  })
+
   test("says so when the film was moved, can't be read, or was replaced", async t => {
     const mine = mkdtempSync(join(tmpdir(), "pact-play-films-"))
     t.after(() => rmSync(mine, { recursive: true, force: true }))
@@ -166,6 +174,16 @@ describe("Replay in a paired browser", () => {
       await shown(page).evaluate((v: HTMLVideoElement) => (v.currentTime = v.duration - 0.3))
       await until(async () => (await video(page)).ended, `${name}: the end`)
     }
+  })
+
+  // A recording's fresh pictures can come close together, so a piece can be a tenth of a second long.
+  test("plays on through pieces that are very short", async t => {
+    const close = fileURLToPath(new URL("../../service/test/film-close.mp4", import.meta.url))
+    const { page } = await open(t, "/job/bought/replay", (stand) => stand.films.set("recording", close))
+    await playable(page)
+    await page.getByRole("radio", { name: "Everything" }).check()
+    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await until(async () => (await video(page)).at > 4, "four seconds on")
   })
 
   test("takes away what was seen long ago", async t => {

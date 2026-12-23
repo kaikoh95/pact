@@ -2,7 +2,8 @@
 // them to it. A step's first picture is drawn over the video at once on a jump, until the video's own is there.
 import { NoFilm, piece } from "../wire.ts"
 
-const AHEAD = 2 // pieces after the one that plays
+const AHEAD = 2 // pieces after the one that plays, at least
+const SOON = 4 // seconds that are asked for ahead: pieces can be a tenth of a second long, and a video waits with that little
 const LOW = 3 // seconds: with less than this ahead while playing, the next pieces come before anything else
 const BEHIND = 30 // seconds of what was seen that are kept
 const AFTER = 60 // and of what lies ahead of where it plays, after a jump back
@@ -64,7 +65,14 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
     const want = (i: number) => ({ piece: i, picture: false })
     if (missing(now)) return want(now)
     if (video.hidden) return // the film after this one waits with its first piece
-    const soon = Array.from({ length: AHEAD }, (_, i) => now + 1 + i).find(missing)
+    // While it waits for more, more is what it gets, however much it seems to have.
+    const waits = !video.paused && video.readyState < 3
+    let soon: number | undefined
+    for (let i = now + 1; i < about!.keys.length && (i <= now + AHEAD || about!.keys[i]! < video.currentTime + SOON || waits && soon === undefined); i++) {
+      if (!missing(i)) continue
+      soon = i
+      break
+    }
     const ahead = range().find(([from, to]) => from <= video.currentTime + 0.1 && to > video.currentTime)
     if (soon !== undefined && !video.paused && (ahead?.[1] ?? 0) - video.currentTime < LOW) return want(soon)
     const step = nextStep().find(missing)
