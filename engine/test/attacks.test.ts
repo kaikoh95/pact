@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
 import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
-import { acceptsRoom, readRoom, take, type Cards } from "../src/room.ts"
+import { acceptsRoom, late, readRoom, take, type Cards } from "../src/room.ts"
 import type { Body, Entry, RoomBody, RoomTerms } from "../src/types.ts"
 import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
 import { cardsOf, deviceOf, pactOf, Room, room, rows, START, step, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
@@ -203,4 +203,34 @@ test("D: a first entry that names what isn't on a person's card here is from a s
   assert.equal(is({ ...cards, ben: { ...cards.ben!, devices: [{ ...deviceOf("ben"), id: "other" }] } }), "stranger")
   assert.equal(is({ ...cards, ben: { ...cards.ben!, pact: { ...pactOf("ben"), key: mine.key } } }), "stranger")
   assert.equal(is({ ...cards, ben: { ...cards.ben!, pact: { ...pactOf("ben"), id: "other" } } }), "stranger")
+})
+
+// ---------- Time ----------
+
+const MIN = 60_000
+
+test("B2: an entry that comes late is taken, and late() says by how much", () => {
+  const r = room()
+  const id = r.ask("ana")
+  r.answer("ana", id, true)
+  const entry = r.entries.at(-1)!
+  const state = readRoom(r.entries.slice(0, -1))
+  assert.equal(take(state, entry, { ...taking, now: entry.at + 25 * 60 * MIN }), null)
+  assert.equal(late(entry, entry.at + 25 * 60 * MIN), 25 * 60 * MIN)
+  assert.equal(late(entry, entry.at + 2 * MIN + 1), 2 * MIN + 1)
+  assert.equal(late(entry, entry.at + 2 * MIN), 0)
+  assert.equal(late(entry, entry.at - MIN), 0)
+})
+test("B3: an entry ahead of the clock is refused, so the gate can't close a room early", () => {
+  const r = room()
+  const close = append(r.entries.at(-1), r.event("gate", "", { kind: "room.closed", outcome: "expired" }), START + 10_000_000, gate.secret)
+  assert.equal(take(readRoom(r.entries), close, { ...taking, now: START + MIN }), "time")
+})
+test("B2, K: tally never stands before the newest entry, whatever the clock here says", () => {
+  const r = room()
+  const id = r.ask("ana", { until: START + 10 * MIN })
+  for (const n of ["ana", "ben", "chi"]) r.answer(n, id, true)
+  assert.equal(r.is(id, START + 9 * MIN), "yes")
+  r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" }, { at: START + 10 * MIN })
+  assert.equal(r.is(id, START + 9 * MIN), "late")
 })

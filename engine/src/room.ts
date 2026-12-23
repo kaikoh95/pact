@@ -280,6 +280,8 @@ export function readRoom(entries: Entry<RoomBody>[]): RoomState {
 
 /** Where a step stands. Only "yes" lets it begin, and no answer is never one. of: how many count. */
 export function tally(state: RoomState, step: Id, now: number): { is: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | Result; yes: number; need: number; of: number } {
+  // the newest entry has happened, so it is at least that late here too
+  now = Math.max(now, state.at)
   const asked = own(state.steps, step)
   if (!asked) return { is: "ended", yes: 0, need: 0, of: 0 }
   const { rule, until } = state.terms!
@@ -302,6 +304,13 @@ export function tally(state: RoomState, step: Id, now: number): { is: "waiting" 
 // ---------- One entry at a time ----------
 
 const ahead = 120_000 // how far another Mac's clock may run before this one
+
+/** By how long an entry came after what it says, if that is more than clocks differ by, and else 0.
+ *  It is taken all the same, since a Mac may have been away. Whoever keeps it says so. */
+export function late(entry: Entry<RoomBody>, now: number): number {
+  const after = now - entry.at
+  return after > ahead ? after : 0
+}
 
 /** A first entry may name only people, devices and Pacts that are on this Mac's cards. A card may have more. */
 const known = (terms: RoomTerms, cards: Cards): boolean =>
