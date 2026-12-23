@@ -56,10 +56,17 @@ extension Acts {
   }
 
   /// The only thing in Hand that brings an app forward, and only when asked.
-  static func front(_ ask: Ask.OneWindow) throws -> Did {
-    let seen = try ready(ask.window)
-    guard let window = Windows.element(seen).map(Element.init), window.perform(kAXRaiseAction) == .success,
-          Running.app(seen.pid)?.activate() == true else { return .not(.unsure) }
+  static func front(_ ask: Ask.OneWindow, activate: (pid_t) -> Bool = { Running.app($0)?.activate() == true }) throws -> Did {
+    var seen: Seen, away = false
+    do { seen = try ready(ask.window) } catch Refused.no(.not(.away, _)) {
+      guard let id = CGWindowID(exactly: ask.window), let found = Screen.away(id) else { return .not(.gone) }
+      (seen, away) = (found, true)
+    }
+    let window = Windows.element(seen).map(Element.init)
+    // Out of the Dock. One on another Space isn't in the app's list: activating the app is what there is.
+    if away { window?.set(kAXMinimizedAttribute, kCFBooleanFalse) }
+    guard away && window == nil || window?.perform(kAXRaiseAction) == .success,
+          activate(seen.pid) else { return .not(.unsure) }
     return .did(.press)
   }
 }

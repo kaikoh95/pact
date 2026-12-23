@@ -58,12 +58,26 @@ extension Acts {
     return false
   }
 
+  /// The deepest thing of the window at a place, the last of them in the page. None under an open dialog.
+  private static func ownElement(at: CGPoint, of window: Seen) async throws -> Element? {
+    let nodes = try await Tree.read(window, all: false)
+    guard let found = nodes.filter({ $0.frame.contains(at) }).enumerated()
+      .max(by: { ($0.element.depth, $0.offset) < ($1.element.depth, $1.offset) })?.element.element else { return nil }
+    return hasDialog(nodes, without: chain(found), over: at) ? nil : found
+  }
+
   /// Presses what is there.
   static func point(_ ask: Ask.Point) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
-    guard seen.frame.contains(at), let hit = try await element(at: at, of: seen) else { return .not(.covered) }
+    guard seen.frame.contains(at), var hit = try await element(at: at, of: seen) else { return .not(.covered) }
+    // Under another window of the app, our own tree says what is there. The pointer reaches it all the same, since it
+    // goes to our window's number (measured).
+    if inAnotherWindow(chain(hit), than: seen) {
+      guard let own = try await ownElement(at: at, of: seen) else { return .not(.covered) }
+      hit = own
+    }
     let around = chain(hit)
     // Another window of the same app may lie over this one.
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }

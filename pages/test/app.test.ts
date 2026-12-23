@@ -21,6 +21,7 @@ let stand: StandIn
 let context: BrowserContext
 let page: Page
 const troubles: string[] = []
+const dropped: string[] = [] // files that never came: expected only where a test takes the service away
 
 before(async () => {
   browser = await chromium.launch()
@@ -45,6 +46,8 @@ async function open(options: Open = {}) {
   page.on("console", (message) => {
     if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text())
   })
+  dropped.length = 0
+  page.on("requestfailed", (request) => dropped.push(`${request.url()} ${request.failure()?.errorText}`))
   await options.before?.(stand, page)
   await page.goto(stand.url(options.path ?? "/"))
   return page
@@ -512,6 +515,15 @@ describe("one job", () => {
     const entry = page.locator(".why li").filter({ hasText: "Ben pressed" })
     assert.match(await entry.locator(".note").innerText(), /^\d{1,2}:\d{2}(\s?[AP]M)?$/i)
     assert.equal(await entry.locator(".why-mark .icon").count(), 1)
+  })
+
+  test("offers to save a recipe in one place, whether or not Pact brings it up", async () => {
+    await open({ path: "/job/bought" })
+    await sees("This has worked twice. Save it, and next time is quicker.")
+    assert.equal(await button("Save as a recipe").count(), 1)
+    stand.change("settings", (settings) => { settings.offerRecipes = false })
+    await until(async () => await page.getByText("This has worked twice").count() === 0, "the offer goes")
+    assert.equal(await button("Save as a recipe").count(), 1)
   })
 
   test("saves a proof, and saves itself as a recipe shown whole first", async () => {
@@ -1651,8 +1663,9 @@ describe("fitting", () => {
     await open({ path: "/job/bought", width: 1024 })
     const title = page.getByRole("heading", { level: 1 })
     await title.waitFor()
-    const lines = await title.evaluate((h1) => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)))
-    assert.ok(lines <= 2, `${lines} lines`)
+    const seen = await title.evaluate((h1) => ({ height: h1.getBoundingClientRect().height, line: getComputedStyle(h1).lineHeight, here: h1.isConnected, sheets: document.styleSheets.length }))
+    // Seen once without a line height, on a busy Mac: if it comes back, this says whether the styles or the title were missing.
+    assert.ok(Math.round(seen.height / parseFloat(seen.line)) <= 2, JSON.stringify({ ...seen, dropped, troubles }))
   })
 
   test("the avatar in Replay shrinks with the picture", async () => {

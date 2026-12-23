@@ -10,7 +10,7 @@ import type { Question, Stage } from "../../service/src/contract.ts"
 import { spots, standIn, type StandIn } from "./stand-in.ts"
 import { lively, pose } from "../src/light/pose.ts"
 import { clickable, lineWords, look, presence, start, type Event as Happened } from "../src/stage/presence.ts"
-import { barAt, cardAt, circleAt, meets, pillAt, stand, targetAt, tieAt, yields, type Rect, before as cameFrom } from "../src/stage/geometry.ts"
+import { askAt, barAt, cardAt, circleAt, meets, pillAt, stand, targetAt, tieAt, yields, type Rect, before as cameFrom } from "../src/stage/geometry.ts"
 
 // ---------- The avatar in its round window: what each mood looks like ----------
 
@@ -122,6 +122,24 @@ test("it is never under the card or the bar, which don't turn see-through, but h
     const at = stand(win, t, keep, stand(win, t, keep), [card, bar])
     if (at) for (const piece of [card, bar]) assert.ok(!meets(at.box, piece), `${win.w}x${win.h} ${JSON.stringify({ t, at: at.box, piece })}`)
   }
+})
+
+test("beside a dot or a tick box it stands below, since the words of one are next to it", () => {
+  const win = WINDOWS[0]!, dot = { x: 640, y: 320, w: 13, h: 13 }
+  assert.equal(stand(win, dot, [])!.side, "below")
+  const low = { x: 640, y: win.h - 40, w: 13, h: 13 }
+  assert.equal(stand(win, low, [])!.side, "above")
+})
+
+test("a question that isn't about one thing on the page stands under the circle, unless that is over what was just used", () => {
+  const win = WINDOWS[0]!, circle = circleAt(win, false), pill = pillAt(win, circle, 200), keep = [disc(circle), pill], bar = barAt(win)
+  const size = { w: 340, h: 210 }, usual = askAt(win, undefined, undefined, size, keep, bar)
+  assert.deepEqual([usual.x + usual.w / 2, usual.y], [win.w / 2, pill.y + pill.h + 10])
+  assert.deepEqual(askAt(win, undefined, { x: 505, y: 520, w: 13, h: 13 }, size, keep, bar), usual)
+  const there = { x: 620, y: 200, w: 120, h: 40 }
+  assert.ok(!meets(askAt(win, undefined, there, size, keep, bar), grow(there, 5)))
+  const pay = { x: 95, y: 505, w: 112, h: 44 }
+  assert.deepEqual(askAt(win, pay, there, size, keep, bar), cardAt(win, pay, size, keep, bar))
 })
 
 test("the bar is along the bottom, and gets out of the way of a target there", () => {
@@ -655,6 +673,47 @@ describe("the layer", () => {
     await page.hear({ clicked: "page" })
     await page.hear({ clicked: "outside" })
     await page.waitForSelector(".home[data-presence=solid]")
+  })
+
+  test("a card is whole from the start, however much it holds, and so is the next one", async (t) => {
+    const page = await layer(t)
+    const ask = async (question: Question) => {
+      await page.evaluate((title) => {
+        (window as any).hides = new Promise((done) => {
+          const look = () => {
+            const card = document.querySelector(".asked .ask")
+            if (!card?.textContent!.includes(title)) return void requestAnimationFrame(look)
+            requestAnimationFrame(() => requestAnimationFrame(() => done(card.scrollHeight - card.clientHeight)))
+          }
+          look()
+        })
+      }, question.title)
+      page.stand.set("stage", stageNow({ question }))
+      assert.equal(await page.evaluate(() => (window as any).hides), 0, question.title)
+    }
+    const long: Question = { id: "q3", job: "lamp", jobTitle: "Reply to Mo", kind: "open", title: "Mo suggests Saturday lunch at one, not 7. What should I send?", lines: [], choices: ["Send “I’ll be there at 7” as it is", "I’ll be there at one", "Don’t send anything"], yes: "Answer", no: "Not now", at: 1 }
+    await ask(long)
+    await ask(PAY)
+    await ask({ ...long, id: "q4", title: "And who should come along?", lines: ["Ana, Ben and Chi are free then", "Dee can only come later"] })
+  })
+
+  test("asking for a name doesn't hide the time that was just chosen", async (t) => {
+    const dot: [number, number, number, number] = [505 / 1280, 379 / 800, 13 / 1280, 13 / 800]
+    const page = await layer(t, { stage: stageNow({ avatar: { at: "out", spot: dot, used: true, mood: "asking" }, question: { id: "q5", job: "lamp", jobTitle: "Dentist", kind: "open", title: "What name should I book the check-up under?", lines: [], yes: "Answer", no: "Not now", at: 1 } }) })
+    const card = (await page.locator(".asked .ask").boundingBox())!, line = (await page.locator(".circle-line").boundingBox())!
+    assert.ok(card.y > line.y + line.height && card.y < line.y + line.height + 20, JSON.stringify({ card, line }))
+    assert.ok(Math.abs(card.x + card.width / 2 - 640) < 2)
+  })
+
+  test("a button beside a field keeps its word whole", async (t) => {
+    const question: Question = { id: "q2", job: "lamp", jobTitle: "Desk lamp", kind: "open", title: "Which colour do you want?", lines: [], choices: ["Cream", "Clay", "Ink"], yes: "Answer", no: "Not now", at: 1 }
+    const page = await layer(t, { stage: stageNow({ question }) })
+    const lines = await page.getByRole("button", { name: "Answer", exact: true }).evaluate((button) => {
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size
+    })
+    assert.equal(lines, 1)
   })
 
   test("the line opens the list of tasks and steps, and Escape folds it", async (t) => {

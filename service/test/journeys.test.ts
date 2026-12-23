@@ -278,6 +278,24 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.equal(s.brain!.calls.length, calls)
   })
 
+  test("the window out of sight at the yes: the lamp is bought once, when it is back", async t => {
+    const ai = shopper()
+    const s: Together = await together(t, { ai: ai.script })
+    ai.at(s.shop.address)
+    const job = await s.ask("Buy me a desk lamp for under $30")
+    await enterCard(s)
+    const paying = await s.question()
+    const window = s.hands.asked.filter(one => one.do === "see").at(-1)!.with.window as number
+    s.hands.away(window)
+    await paying.yes()
+    await s.view(job.id, j => j.line === "Waiting for its window, which is minimised or on another Space")
+    assert.equal(s.shop.orders.length, 0)
+    s.hands.usable(window)
+    const done = await s.ended(job.id)
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
+    assert.equal(done.result, "Order placed.")
+  })
+
   test("an appointment", async t => {
     const s: Together = await together(t, { ai: script => book(s.shop.address)(script) })
     const job = await s.ask("Book me a check-up with Dr. Ives")
