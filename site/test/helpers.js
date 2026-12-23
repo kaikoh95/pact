@@ -24,7 +24,7 @@ export function site({ standIn = true } = {}) {
 }
 
 // A fresh page that records everything that would count against the site.
-export async function open(t, { width = 1440, height = 900, standIn, ready = true, clock, without, before, ...options } = {}) {
+export async function open(t, { width = 1440, height = 900, standIn, ready = true, path = "/", clock, without, before, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, ...options })
   t.after(() => context.close())
   context.setDefaultTimeout(WAIT)
@@ -42,7 +42,7 @@ export async function open(t, { width = 1440, height = 900, standIn, ready = tru
   for (const script of [before].flat()) if (script) await page.addInitScript(script)
   if (clock) await page.clock.install()
   if (without) await page.route(without, route => route.abort())
-  await page.goto(origin)
+  await page.goto(origin + path)
   if (ready && options.javaScriptEnabled !== false) await state(page, "intro", { ready: true })
   return page
 }

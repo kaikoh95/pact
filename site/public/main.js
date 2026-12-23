@@ -506,11 +506,15 @@ for (const place of document.querySelectorAll("#places button")) place.addEventL
 const picker = $(".appearance")
 const trigger = picker.querySelector(".appearance-trigger")
 const choices = [...picker.querySelectorAll("[data-mode]")]
+const bars = document.querySelectorAll("meta[name=theme-color]")
+const wanted = new Map([...bars].map(bar => [bar, bar.media]))
 
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme
   else root.dataset.theme = theme
   journey?.setDark(isDark())
+  // The bars of a phone's browser take the page's colour, so they follow the choice too.
+  for (const bar of bars) bar.media = theme === "system" ? wanted.get(bar) : wanted.get(bar).includes(theme) ? "all" : "not all"
   // The button shows what is on screen, so its name says what was chosen.
   const chosen = choices.find(choice => choice.dataset.mode === theme).textContent.trim()
   trigger.title = theme === "system" ? `Appearance: ${chosen}, ${isDark() ? "dark" : "light"} now` : `Appearance: ${chosen}`

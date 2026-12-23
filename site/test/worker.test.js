@@ -22,6 +22,7 @@ beforeEach(() => { kept = []; answers = 204; tries = []; room = true })
 const env = () => ({
   SUPABASE_URL: `http://127.0.0.1:${list.address().port}`, SUPABASE_KEY: "public",
   LIMIT: { limit: async ({ key }) => (tries.push(key), { success: room }) },
+  ASSETS: { fetch: async () => new Response("the 404 page", { status: 404 }) },
 })
 const send = (fields, headers = {}, more = env()) => worker.fetch(new Request(`${HOME}/interest`, {
   method: "POST", body: new URLSearchParams(fields), headers: { "sec-fetch-site": "same-origin", "cf-connecting-ip": "192.0.2.7", ...headers },

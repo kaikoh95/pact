@@ -284,17 +284,22 @@ export const free = (canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL
 export async function light(canvas) {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL2 is not available");
-  const build = (v, f) => {
+  // They are all started before any is waited for, and the page goes on answering while the graphics chip gets them ready.
+  const begin = (v, f) => {
     const p = gl.createProgram();
     for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(type); gl.shaderSource(s, text.trim()); gl.compileShader(s); gl.attachShader(p, s); }
-    gl.linkProgram(p);
+    gl.linkProgram(p); return p;
+  };
+  const asks = gl.getExtension("KHR_parallel_shader_compile");
+  const finish = async (p) => {
+    while (asks && !gl.getProgramParameter(p, asks.COMPLETION_STATUS_KHR)) await new Promise((look) => setTimeout(look, 8));
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map((s) => gl.getShaderInfoLog(s)).join("") || gl.getProgramInfoLog(p));
     const at = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), spots = {};
     for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(p, i); at[name] = gl.getUniformLocation(p, name); }
     for (const name of ["corner", "spot", "run", "look"]) spots[name] = gl.getAttribLocation(p, name);
     return { p, at, spots };
   };
-  const programs = { avatar: build(QUAD_V, AVATAR_F), shape: build(QUAD_V, SHAPE_F), picture: build(QUAD_V, PICTURE_F), ribbon: build(RIBBON_V, RIBBON_F), mote: build(MOTE_V, MOTE_F) };
+  const programs = { avatar: begin(QUAD_V, AVATAR_F), shape: begin(QUAD_V, SHAPE_F), picture: begin(QUAD_V, PICTURE_F), ribbon: begin(RIBBON_V, RIBBON_F), mote: begin(MOTE_V, MOTE_F) };
   const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
   const texture = (source) => {
     const made = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, made); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -305,7 +310,7 @@ export async function light(canvas) {
     return made;
   };
   const art = {};
-  await Promise.all([...Object.keys(EYES), ...PICTURES].map(async (name) => { const img = new Image(); img.src = new URL(`../assets/${name}.webp`, import.meta.url).href; await img.decode(); art[name] = texture(img); }));
+  await Promise.all([...Object.keys(programs).map(async (name) => { programs[name] = await finish(programs[name]); }), ...[...Object.keys(EYES), ...PICTURES].map(async (name) => { const img = new Image(); img.src = new URL(`../assets/${name}.webp`, import.meta.url).href; await img.decode(); art[name] = texture(img); })]);
   if (gl.isContextLost()) throw new Error("The graphics chip dropped out");
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loose = gl.createBuffer(), strips = new WeakMap(), labels = new Map();

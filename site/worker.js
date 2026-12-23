@@ -1,4 +1,4 @@
-// The page is plain files, and Cloudflare sends those without running this.
+// The site is plain files, and Cloudflare sends those without running this.
 // All this does is take an email from the form and add it to the list. It keeps nothing itself.
 const WHOLE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -36,7 +36,7 @@ async function interest(request, env) {
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== "/interest") return new Response("Not found", { status: 404 })
+    if (new URL(request.url).pathname !== "/interest") return env.ASSETS.fetch(request)   // the 404 page
     const status = await interest(request, env)
     const headers = { "cache-control": "no-store", ...(status === 405 && { allow: "POST" }) }
     // Without scripts the browser shows whatever comes back, so it goes to the page's own thank you.

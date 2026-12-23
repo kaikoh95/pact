@@ -8,8 +8,8 @@ import worker from "./worker.js"
 const root = fileURLToPath(new URL("public", import.meta.url))
 const standInFile = fileURLToPath(new URL("test/stand-in.js", import.meta.url))
 const types = {
-  ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".mp4": "video/mp4", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".webp": "image/webp", ".woff2": "font/woff2",
+  ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".ico": "image/vnd.microsoft.icon", ".jpg": "image/jpeg", ".js": "text/javascript; charset=utf-8",
+  ".mp4": "video/mp4", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".woff2": "font/woff2", ".xml": "application/xml",
 }
 
 // Reads the same _headers file that Cloudflare does: a path pattern, then indented headers.
@@ -23,10 +23,15 @@ async function headerRules() {
   return rules
 }
 
-function fileFor(path, standIn) {
-  if (standIn && path === "/journey/journey.js") return standInFile
-  const file = join(root, path.endsWith("/") ? `${path}index.html` : path)
-  return file.startsWith(root + sep) && path !== "/_headers" ? file : null
+// The file behind an address. As on Cloudflare, a page's address leaves out its .html.
+async function find(path, standIn) {
+  if (path === "/_headers") return
+  for (const name of path.endsWith("/") ? [`${path}index.html`] : [path, `${path}.html`]) {
+    const file = standIn && name === "/journey/journey.js" ? standInFile : join(root, name)
+    if (file !== standInFile && !file.startsWith(root + sep)) continue
+    const info = await stat(file).catch(() => null)
+    if (info?.isFile()) return { file, info }
+  }
 }
 
 // As on Cloudflare, what matches no file goes to the Worker.
@@ -35,21 +40,20 @@ async function pass(request, response) {
   // A stand-in for the list: it takes each email and keeps nothing.
   if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest") return response.writeHead(204).end()
   const bare = request.method === "GET" || request.method === "HEAD"
-  const env = { SUPABASE_URL: origin, SUPABASE_KEY: "local", LIMIT: { limit: async () => ({ success: true }) } }
+  const lost = async () => new Response(await readFile(join(root, "404.html")), { status: 404, headers: { "content-type": types[".html"] } })
+  const env = { SUPABASE_URL: origin, SUPABASE_KEY: "local", LIMIT: { limit: async () => ({ success: true }) }, ASSETS: { fetch: lost } }
   const reply = await worker.fetch(new Request(new URL(request.url, origin), { method: request.method, headers: request.headers, ...(!bare && { body: request, duplex: "half" }) }), env)
   response.writeHead(reply.status, Object.fromEntries(reply.headers)).end(Buffer.from(await reply.arrayBuffer()))
 }
 
 async function answer(request, response, { rules, standIn }) {
-  let path, file, info
-  try {
-    path = decodeURIComponent(new URL(request.url, "http://localhost").pathname)
-    file = fileFor(path, standIn)
-    info = file && await stat(file)
-  } catch {}
-  if (file && !info?.isFile()) return pass(request, response).catch(() => response.writeHead(500).end())
-  for (const rule of rules) if (rule.match.test(path)) for (const [name, value] of rule.headers) response.setHeader(name, value)
-  if (!file) return response.writeHead(404, { "content-type": types[".txt"] }).end("Not found")
+  let path = ""
+  try { path = decodeURIComponent(new URL(request.url, "http://localhost").pathname) } catch {}
+  const found = await find(path, standIn)
+  if (path !== "/interest") for (const rule of rules) if (rule.match.test(path)) for (const [name, value] of rule.headers) response.setHeader(name, value)
+  if (!found) return pass(request, response).catch(() => response.writeHead(500).end())
+  if (path.endsWith(".html")) return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
+  const { file, info } = found
 
   // As on Cloudflare: a browser keeps each file, but asks whether there is a newer one before it uses it.
   const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`

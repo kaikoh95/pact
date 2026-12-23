@@ -169,16 +169,17 @@ describe("page", { concurrency: 6 }, () => {
 
   test("the logo is in the tab, in the header and at the end, and is read out as Pact", async t => {
     const page = await open(t, { standIn: QUICK })
-    const icons = await page.locator("link[rel=icon], link[rel=apple-touch-icon]").evaluateAll(links => links.map(link => link.href))
+    const icons = await page.locator("link[rel=icon]").evaluateAll(links => links.map(link => link.href))
     assert.equal(icons.length, 2)
-    for (const url of icons) assert.equal((await fetch(url)).headers.get("content-type"), "image/png", url)
     // The gold full stop sits low, right of the P's stem. In the tab it's part of the picture.
-    const [r, g, b] = await page.evaluate(async url => {
-      const image = new Image(); image.src = url; await image.decode()
-      const pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0)
-      return pen.getImageData(Math.round(image.width * .69), Math.round(image.height * .88), 1, 1).data
-    }, icons[0])
-    assert.ok(r > 225 && g > 150 && b < 110, `the tab's full stop isn't gold: ${r} ${g} ${b}`)
+    for (const icon of icons) {
+      const [r, g, b] = await page.evaluate(async url => {
+        const image = new Image(); image.src = url; await image.decode()
+        const pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0)
+        return pen.getImageData(Math.round(image.width * .69), Math.round(image.height * .88), 1, 1).data
+      }, icon)
+      assert.ok(r > 225 && g > 150 && b < 110, `the tab's full stop isn't gold in ${icon}: ${r} ${g} ${b}`)
+    }
     const drawn = where => page.locator(where).evaluate(el => {
       const [letter, stop] = [".word img", ".word .stop"].map(one => el.querySelector(one)), p = letter.getBoundingClientRect(), s = stop.getBoundingClientRect()
       return letter.naturalWidth > 0 && stop.naturalWidth > 0 && p.height > 20 && s.left > p.left + p.width / 2 && s.right < p.right && Math.abs(s.bottom - p.bottom) < p.height * .02

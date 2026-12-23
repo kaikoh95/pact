@@ -117,6 +117,24 @@ const place = (page, top) => page.evaluate(top => window.move_(top), top)
 describe("the real drawing", { concurrency: 5 }, () => {
   site({ standIn: false })
 
+  test("the page goes on answering while the graphics chip gets ready", async t => {
+    const page = await open(t, { ready: false, before: () => {
+      // Every program takes three looks to be ready. Asking for its result before that makes the whole page wait.
+      window.waits = 0
+      window.looks = new Map()
+      const { getProgramParameter } = WebGL2RenderingContext.prototype, READY = 0x91B1
+      WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {
+        const seen = window.looks.get(program) ?? 0
+        if (name === READY) { window.looks.set(program, seen + 1); return seen >= 2 }
+        if (name === this.LINK_STATUS && seen < 3) window.waits++
+        return getProgramParameter.call(this, program, name)
+      }
+    } })
+    await state(page, "intro", { ready: true })
+    assert.ok(await page.evaluate(() => window.looks.size) >= 5)
+    assert.equal(await page.evaluate(() => window.waits), 0)
+  })
+
   test("the avatar in the page's circle is alive for as long as it shows", async t => {
     const page = await alone(t)
     await place(page, -2000)

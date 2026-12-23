@@ -4,6 +4,7 @@
   "name": "pact-site",
   "compatibility_date": "2026-12-01",
   "main": "./worker.js",
-  "assets": { "directory": "./public" },
+  // The form's address goes straight to the Worker. Without scripts a browser sends the form as a page visit, and those get the 404 page.
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/interest"] },
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }]
 }

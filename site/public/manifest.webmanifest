@@ -1,0 +1,22 @@
+{
+  "name": "Pact",
+  "short_name": "Pact",
+  "description": "Pact works from anywhere, on your own machines, with the AI you already have. See every step, and say yes when it matters. Coming soon to Mac.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "theme_color": "#fbf2ee",
+  "background_color": "#fbf2ee",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
