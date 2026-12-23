@@ -16,6 +16,14 @@ const byRegion: Record<string, string> = Object.fromEntries([
   ...euro.map(region => [region, "EUR"]),
 ])
 
+/** Roughly how many of it make one dollar, in round figures, where that isn't about one. */
+const perDollar: Record<string, number> = {
+  JPY: 100, KRW: 1000, IDR: 10000, VND: 20000, INR: 50, PHP: 50, THB: 30, TWD: 30, HUF: 300, CLP: 1000, COP: 4000, ISK: 100, ARS: 1000,
+  CNY: 5, HKD: 5, MYR: 5, BRL: 5, MXN: 20, ZAR: 20, TRY: 40, RUB: 100, SEK: 10, NOK: 10, DKK: 5, CZK: 20, PLN: 5, ILS: 5, AED: 5, SAR: 5, EGP: 50, NGN: 1000, PKR: 200, BDT: 100, LKR: 300, UAH: 40,
+}
+/** The most for one thing at first, in cents: about what 100 dollars buys. */
+export const firstLimit = (currency: string) => 100_00 * (perDollar[currency] ?? 1)
+
 /** From what macOS calls the person's locale, such as "en_NZ" or "en_US@currency=CHF". */
 export function currencyOf(locale: string): string {
   const chosen = /currency=([A-Za-z]{3})/.exec(locale)?.[1]
@@ -61,7 +69,10 @@ export function openSettings(o: {
   // What is here on the first start stays as it is from then on.
   if (!store.get("me", "me")) store.put("me", "me", { name: o.firstName().slice(0, 100), avatar: "fire", pact: "Pact", setUp: "avatar", paused: false })
   if (!store.get("settings", "settings")) store.put("settings", "settings", firstSettings)
-  if (!store.get("limits", "limits")) setLimits({ currency: o.currency(), freeCents: 0, oneCents: 10000, monthCents: 50000, messages: "ask", people: [], off: [], free: [] })
+  if (!store.get("limits", "limits")) {
+    const currency = o.currency(), one = firstLimit(currency)
+    setLimits({ currency, freeCents: 0, oneCents: one, monthCents: one * 5, messages: "ask", people: [], off: [], free: [] })
+  }
 
   const me = () => store.get("me", "me")!
   const printed = createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")

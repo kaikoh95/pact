@@ -9,7 +9,7 @@ import type { Hands } from "../src/hands.ts"
 import { newId, openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
-import { currencyOf, openSettings } from "../src/settings.ts"
+import { currencyOf, firstLimit, openSettings } from "../src/settings.ts"
 import { followStore, openViews } from "../src/views.ts"
 
 const turn = () => new Promise<void>(done => setImmediate(() => setImmediate(done)))
@@ -51,6 +51,16 @@ function setting(t: TestContext) {
 }
 
 const own = (record: ReturnType<typeof openRecord>) => record.entries(record.own).map(entry => entry.event.body.kind)
+
+test("the first limits are worth about the same everywhere", () => {
+  assert.equal(firstLimit("USD"), 100_00)
+  assert.equal(firstLimit("EUR"), 100_00)
+  assert.equal(firstLimit("JPY"), 10_000_00)
+  assert.equal(firstLimit("KRW"), 100_000_00)
+  assert.equal(firstLimit("IDR"), 1_000_000_00)
+  assert.equal(firstLimit("INR"), 5_000_00)
+  assert.equal(firstLimit("XYZ"), 100_00) // one nobody listed: careful, and theirs to change
+})
 
 test("the first start: the person's name, their Mac's currency and careful limits, signed", t => {
   const { open, keys } = setting(t)
