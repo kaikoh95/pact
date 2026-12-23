@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { append, write } from "../src/record.ts"
 import { print } from "../src/crypto.ts"
-import { acceptsRoom, applyRoom, readRoom, tally, type RoomState } from "../src/room.ts"
+import { acceptsRoom, applyRoom, readRoom, tally, without, type Cards, type RoomState } from "../src/room.ts"
 import type { Entry, Event, RoomBody, RoomTerms, Rule, Seen, Signer, Step } from "../src/types.ts"
 import { gate, keys } from "./fixtures.test.ts"
 
@@ -18,14 +18,16 @@ export function who(name: string) {
 }
 export const deviceOf = (name: string) => ({ id: who(name).device, name: "Mac", key: who(name).d.key })
 export const pactOf = (name: string) => ({ id: who(name).pact, key: who(name).p.key })
-/** What a Mac's own cards say about these people. */
-export const cardsOf = (names: string[]) => Object.fromEntries(names.map(n => [n, { devices: [deviceOf(n)], pact: pactOf(n) }]))
+/** What is on the first card of each of these people, and what a Mac that has those cards answers. */
+export const tableOf = (names: string[]) => Object.fromEntries(names.map(n => [n, { devices: [deviceOf(n)], pact: pactOf(n) }]))
+export const cardsFrom = (table: ReturnType<typeof tableOf>): Cards => (member, card) => card === 1 && Object.hasOwn(table, member) ? table[member] : undefined
+export const cardsOf = (names: string[]) => cardsFrom(tableOf(names))
 /** For a Mac that knows everyone here, catching up long after. */
 export const taking = { now: Number.MAX_SAFE_INTEGER, cards: cardsOf(NAMES) }
 export const signerOf = (as: "person" | "pact", name: string): Signer =>
   as === "person" ? { as, id: name, device: who(name).device } : { as, id: who(name).pact }
 export const terms = (names: string[], rule: Rule = { by: "all" }, more: Partial<RoomTerms> = {}): RoomTerms => ({
-  goal: fingerprint, members: names.map(n => ({ id: n, devices: [deviceOf(n)], pact: pactOf(n) })), rule, opened: START, join: JOIN, until: UNTIL, ...more,
+  goal: fingerprint, members: names.map(n => ({ id: n, card: 1, devices: [deviceOf(n)], pact: pactOf(n) })), rule, opened: START, join: JOIN, until: UNTIL, ...more,
 })
 export const step = (id: string, more: Partial<Step> = {}): Step => ({
   id, meaning: "pay", where: { app: "com.apple.Safari", site: "lamps.example" }, money: { cents: 3100, currency: "USD" }, what: fingerprint,
@@ -67,6 +69,10 @@ export class Room {
     assert.match(this.why(as, name, body, o) ?? "(accepted)", pattern, `${as} ${name} ${body.kind}`)
   }
 
+  /** A question as a Pact would ask it here, naming who isn't asked. */
+  asking(asked: Step): RoomBody {
+    return { kind: "step.asked", step: asked, without: without(this.state) }
+  }
   join(name: string) {
     return this.put("person", name, { kind: "member.joined", terms: this.state.heads[1]! })
   }
@@ -75,7 +81,7 @@ export class Room {
   }
   ask(name: string, more: Partial<Step> = {}): string {
     const id = `s${++this.steps}`
-    this.put("pact", name, { kind: "step.asked", step: step(id, { until: this.now + HOUR, ...more }) })
+    this.put("pact", name, this.asking(step(id, { until: this.now + HOUR, ...more })))
     return id
   }
   answer(name: string, id: string, yes: boolean) {
@@ -117,7 +123,10 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
     r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } })
     return { r, as: "person", name: "ben", body: { kind: "device.removed", device: "ben-phone" } }
   },
-  "step.asked": () => ({ r: room(), as: "pact", name: "ana", body: { kind: "step.asked", step: step("s9") } }),
+  "step.asked": () => {
+    const r = room()
+    return { r, as: "pact", name: "ana", body: r.asking(step("s9")) }
+  },
   "step.answered": () => {
     const r = room()
     const id = r.ask("ana")

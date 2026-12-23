@@ -152,7 +152,7 @@ test("who may write: a device is the signer's own, with an id and a key they don
 test("who may write: a step is asked by a joined member, once, with time left", () => {
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
   r.join("ben")
-  const asked = (id: string, until = START + HOUR): RoomBody => ({ kind: "step.asked", step: step(id, { until }) })
+  const asked = (id: string, until = START + HOUR) => r.asking(step(id, { until }))
   r.refused("pact", "chi", asked("s1"), /isn't in it/)
   r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" })
   r.refused("pact", "ana", asked("s1", START), /run out/)
@@ -259,7 +259,7 @@ test("who may write: after the close, only what tells how it ended", () => {
     r.refused("person", "dee", { kind: "member.joined", terms: r.state.heads[1]! }, pattern, o)
     r.refused("person", "ben", { kind: "member.left", member: "ben", why: "left" }, pattern, o)
     r.refused("person", "ben", { kind: "device.added", device: { id: "p", name: "Phone", key: keys(100).key } }, pattern, o)
-    r.refused("pact", "ana", { kind: "step.asked", step: step("late", { until: UNTIL + HOUR }) }, pattern, o)
+    r.refused("pact", "ana", r.asking(step("late", { until: UNTIL + HOUR })), pattern, o)
     r.refused("person", "ben", { kind: "step.answered", step: waiting, asked: r.state.steps[waiting]!.hash, yes: true }, pattern, o)
     r.refused("pact", "ana", { kind: "step.ended", step: waiting, why: "changed" }, pattern, o)
     r.refused("pact", "ana", { kind: "step.begun", step: waiting }, pattern, o)
@@ -276,8 +276,8 @@ test("who may write: nothing from a job, and nothing that makes no sense", () =>
   r.refused("person", "ana", { kind: "constructor" } as never, /sense/)
   r.refused("person", "ana", { kind: "step.checked", step: "x", done: "y", found: "maybe" } as never, /sense/)
   r.refused("person", "ana", { kind: "room.closed", outcome: "fine" } as never, /sense/)
-  r.refused("pact", "ana", { kind: "step.asked", step: step("s9", { meaning: "sign_in" as never }) }, /sense/)
-  r.refused("pact", "ana", { kind: "step.asked", step: step("constructor") }, /sense/)
+  r.refused("pact", "ana", r.asking(step("s9", { meaning: "sign_in" as never })), /sense/)
+  r.refused("pact", "ana", r.asking(step("constructor")), /sense/)
   r.refused("person", "ana", { kind: "member.left", member: "ana", why: "left" }, /another log/, { log: "room2" })
   r.refused("person", "ana", { kind: "member.left", member: "ana", why: "left" }, /before/, { nonce: "n1" })
 })
@@ -319,7 +319,7 @@ test("seen: a job's record refuses it", () => {
 test("when to ask: not while someone may still come, and late joining changes nobody's count", () => {
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
   r.join("ben")
-  r.refused("pact", "ana", { kind: "step.asked", step: step("s9") }, /still come/, { at: JOIN - 1 })
+  r.refused("pact", "ana", r.asking(step("s9")), /still come/, { at: JOIN - 1 })
   r.now = JOIN
   const id = r.ask("ana")
   r.join("chi")
@@ -338,12 +338,12 @@ test("when to ask: at once when everyone has joined or said no", () => {
 test("the leader: nothing is asked while they haven't joined or have left", () => {
   const r = room(["ana", "ben", "chi"], { by: "leader", leader: "chi" }, { wait: true })
   r.join("ben")
-  const asked: RoomBody = { kind: "step.asked", step: step("s9", { until: JOIN + 2 * HOUR }) }
-  r.refused("pact", "ana", asked, /leader/, { at: JOIN })
+  const asked = () => r.asking(step("s9", { until: JOIN + 2 * HOUR }))
+  r.refused("pact", "ana", asked(), /leader/, { at: JOIN })
   r.join("chi")
-  assert.equal(r.why("pact", "ana", asked), null)
+  assert.equal(r.why("pact", "ana", asked()), null)
   r.leave("chi")
-  r.refused("pact", "ana", asked, /leader/)
+  r.refused("pact", "ana", asked(), /leader/)
 })
 
 // ---------- After another room ----------
@@ -502,7 +502,8 @@ test("every letter: any one changed letter is found", () => {
       // take only writes to the state when it returns null, which is a miss
       let problem: string | null
       try {
-        problem = take(before, changed, taking)
+        const got = take(before, changed, taking)
+        problem = got === null || typeof got === "string" ? got : "stranger"
       } catch {
         problem = "threw"
       }
@@ -597,8 +598,11 @@ test("1,000 entries are checked in under 15 s, and the next one is taken in unde
   const names = NAMES.slice(0, 8)
   const r = room(names, { by: "most" })
   while (r.entries.length < 1000) {
-    const id = r.ask("ana")
+    // different people ask, and each is done with it: one person has so many questions and no more
+    const asker = names[r.steps % names.length]!
+    const id = r.ask(asker)
     for (const n of names) r.answer(n, id, true)
+    r.put("pact", asker, { kind: "step.ended", step: id, why: "changed" })
   }
   const last = r.entries.pop()!
   let from = performance.now()

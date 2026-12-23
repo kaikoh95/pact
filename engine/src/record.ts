@@ -42,14 +42,15 @@ export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
 }
 
 /** The keys a log has vouched for so far. of: in a room each member has devices of their own, and `devices` is empty. */
-export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex; pact?: Hex }>; gate?: Hex }
+export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>; pacts?: Record<Id, Id>; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex; pact?: Hex }>; gate?: Hex }
 
 /** The keys the first thing in a log brings with it, or nothing if it can't start one. */
 export function openingKeys(body: Body | RoomBody): Keys | undefined {
   if (body?.kind === "room.opened" && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
     const of = Object.fromEntries(body.terms.members.map(m => [m.id, m.devices]))
     const passports = Object.fromEntries(body.terms.members.map(m => [m.pact.id, { key: m.pact.key }]))
-    return { members: Object.keys(of), devices: [], of, passports, gate: body.gate }
+    const pacts = Object.fromEntries(body.terms.members.map(m => [m.id, m.pact.id]))
+    return { members: Object.keys(of), devices: [], of, pacts, passports, gate: body.gate }
   }
   if (body?.kind === "pact.opened" && Array.isArray(body.devices) && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
     return { members: body.terms.members, devices: body.devices, passports: {}, gate: body.gate }
@@ -100,7 +101,12 @@ export function learn(keys: Keys, body: Body | RoomBody, by?: Signer): void {
   }
   if (body.kind === "device.removed") {
     if (keys.of === undefined) keys.devices = keys.devices.filter(d => d?.id !== body.device)
-    else if (by) keys.of = { ...keys.of, [by.id]: (keys.of[by.id] ?? []).filter(d => d?.id !== body.device) }
+    else if (by) {
+      keys.of = { ...keys.of, [by.id]: (keys.of[by.id] ?? []).filter(d => d?.id !== body.device) }
+      // a lost Mac had their Pact's key too
+      const pact = keys.pacts?.[by.id], key = "pact" in body ? body.pact : undefined
+      if (pact !== undefined && key !== undefined) keys.passports = { ...keys.passports, [pact]: { key } }
+    }
   }
 }
 

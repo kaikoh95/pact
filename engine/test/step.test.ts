@@ -395,3 +395,12 @@ test("N: the owner's no is told as theirs, and only the room's as the room's", (
   settle(both, "refuse", "declined")
   assert.ok(said(both).includes("Not allowed, because you said no"), said(both).join(" | "))
 })
+
+test("M: check takes no allow that rests on a yes given before the total wasn't known", () => {
+  const log = asked(action("a1", "pay", { money: price9000 }))
+  settle(log, "ask", "needs_yes")
+  put(log, person, answered(true))
+  settle(log, "ask", "month_unknown", { spentCents: null })
+  log.checkpoint()
+  refused(log, gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "ok" }, /without a yes/)
+})

@@ -109,7 +109,8 @@ export type Seen = { n: number; head: Hex }
 export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id }
 /** until: when the room is over. join: until then, the first step waits for those who haven't said. */
 export type RoomTerms = {
-  goal: Print; members: { id: Id; devices: Device[]; pact: { id: Id; key: Hex } }[]; rule: Rule; opened: number; join: number; until: number
+  goal: Print; members: { id: Id; card: number; devices: Device[]; pact: { id: Id; key: Hex } }[]; // card: its number. The rest is exactly what is on it
+  rule: Rule; opened: number; join: number; until: number
   after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
 }
 /** own: the hash of action.asked in the asker's own record. */
@@ -120,8 +121,8 @@ export type RoomBody =
   | { kind: "member.joined"; terms: Hex } // the hash of entry 1
   | { kind: "member.left"; member: Id; why: "left" | "removed" }
   | { kind: "device.added"; device: Device }
-  | { kind: "device.removed"; device: Id } // one of one's own, from a Mac: a lost phone
-  | { kind: "step.asked"; step: Step }
+  | { kind: "device.removed"; device: Id; pact?: Hex } // one of one's own, from a Mac: a lost phone. pact: the new key of their Pact, for a lost Mac
+  | { kind: "step.asked"; step: Step; without: Id[] } // without: who is named in the room and isn't asked
   | { kind: "step.answered"; step: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry that asked
   | { kind: "step.ended"; step: Id; why: "changed" | "withdrawn" } // withdrawn covers every reason that is private
   | { kind: "step.begun"; step: Id }

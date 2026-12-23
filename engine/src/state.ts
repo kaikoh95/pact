@@ -361,6 +361,8 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   if (seconds.includes(false)) return "It was allowed after a second no."
   const misfit = "It was allowed with a reason that doesn't fit."
   if (deed.action.step !== undefined && deed.heard !== true) return "It was allowed without the room's yes."
+  // the yes there is was to another question
+  if (deed.reason === "month_unknown" && !deed.knewUnknown) return "It was allowed without a yes to not knowing the month's total."
   if (meaning === "look" || meaning === "harmless") return reason === "ok" ? undefined : misfit
   const over = overJob(state, deed)
   if (reason === "allowed_ahead") {
