@@ -122,7 +122,7 @@ test("a file's address works only for a browser that got it in a view, in the pi
   picture = shown
   await a.change("now") // by a change, not only by a whole view
   const first = await get(shown, 0), second = await get(shown, 1)
-  assert.deepEqual([first.id, first.total, first.bytes.length, second.bytes.length], [7, bytes.length, FILE_PIECE, 100])
+  assert.deepEqual([first.id, first.total, first.type, first.bytes.length, second.bytes.length], [7, bytes.length, "image/png", FILE_PIECE, 100])
   assert.deepEqual(Buffer.concat([first.bytes, second.bytes]), Buffer.from(bytes))
   assert.equal((await get(shown, 2)).total, undefined)
   assert.equal((await get(other, 0)).total, undefined)

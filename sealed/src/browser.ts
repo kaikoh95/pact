@@ -21,6 +21,7 @@ type Later = (ms: number, done: () => void) => () => void
 const PATIENCE = 1500
 const AGAIN = [0, 1000, 2000, 5000, 15_000]
 const USED = "That code has been used or is too old. Ask your Mac for a new one."
+const AWAY = "Your Mac is away. Check that it is on and online, then ask it for a new code."
 const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 
 const browserSocket: Dial = (url, protocols) => new WebSocket(url, protocols)
@@ -44,6 +45,7 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
       if (over) return
       if (typeof event.data !== "string") return feed?.(new Uint8Array(event.data))
       if (feed) return stop(DROPPED) // the Mac went, or came back with new keys: it has forgotten the code
+      if (event.data === "away") return stop(AWAY)
       if (event.data !== "here") return
       feed = seal({
         pattern: "XKpsk3", role: "initiator", me, them: c.mac, secret: c.secret, meet: c.meet,

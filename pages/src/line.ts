@@ -114,6 +114,8 @@ function start() {
 const now = () => {
   if (waiting !== undefined) connect()
 }
+/** There is a reason to try at once: the way to the Mac has just come back. */
+export const again = now
 if (typeof window !== "undefined") {
   takeCode() // before the page is loaded: the Mac app clears the address then
   addEventListener("online", now)
