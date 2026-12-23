@@ -112,7 +112,7 @@ test("who may write: a room's terms name each person, device and key once, and l
   bad(open({ members: [base.members[0]!, { ...ben, devices: [deviceOf("ben"), deviceOf("ben")] }] }), /key|twice/)
   bad(open({ members: [base.members[0]!, { ...ben, devices: [deviceOf("ben"), { ...deviceOf("ben"), key: keys(100).key }] }] }), /twice/)
   bad(open({}, who("ben").d.key), /key/)
-  bad(open({ until: START }), /over/)
+  bad(open({ until: START }), /after that/)
 })
 test("who may write: joining names these terms, happens once, also late, and never after leaving", () => {
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
@@ -351,30 +351,26 @@ test("the leader: nothing is asked while they haven't joined or have left", () =
 const after = (still: string[]) => ({ log: "room0", n: 9, head: "c".repeat(64), still })
 
 test("after another room a step counts everyone who was in that one, here or not", () => {
-  const r = room(["ana", "ben", "chi", "dee"], { by: "most" }, { wait: true, after: after(["ben", "chi", "dee"]) })
+  const r = room(["ana", "ben", "chi", "dee", "eli"], { by: "most" }, { wait: true, after: after(["ana", "ben", "chi", "dee"]) })
   r.now = JOIN
   r.join("ben")
-  const id = r.ask("ana", { until: JOIN + HOUR })
-  assert.deepEqual(r.state.steps[id]!.voters, ["ben", "chi", "dee"])
-  r.refused("person", "ana", { kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes: true }, /wasn't asked/)
+  r.join("eli")
+  const id = r.ask("eli", { until: JOIN + HOUR })
+  assert.deepEqual(r.state.steps[id]!.voters, ["ana", "ben", "chi", "dee"])
+  r.refused("person", "eli", { kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes: true }, /wasn't asked/)
   r.answer("ben", id, true)
-  assert.deepEqual(tally(r.state, id, r.now), { is: "waiting", yes: 1, need: 2, of: 3 })
+  assert.deepEqual(tally(r.state, id, r.now), { is: "waiting", yes: 1, need: 3, of: 4 })
   r.leave("ana", "dee")
   assert.equal(r.is(id), "ended")
-  assert.deepEqual(r.state.steps[r.ask("ana")]!.voters, ["ben", "chi"])
+  assert.deepEqual(r.state.steps[r.ask("ana")]!.voters, ["ana", "ben", "chi"])
 })
 test("after another room: who counts is in it, once, with the leader among them", () => {
-  const open = (still: string[], rule?: Rule) => new Room().why("person", "ana", opening(["ana", "ben"], rule, { after: after(still) }))
-  assert.equal(open(["ben"]), null)
+  const open = (still: string[], rule?: Rule) => new Room().why("person", "ana", opening(["ana", "ben", "chi"], rule, { after: after(still) }))
+  assert.equal(open(["ana", "ben"]), null)
   assert.match(open([]) ?? "", /counts/)
-  assert.match(open(["eli"]) ?? "", /counts/)
-  assert.match(open(["ben", "ben"]) ?? "", /counts/)
-  assert.match(open(["ben"], { by: "leader", leader: "ana" }) ?? "", /leader/)
-})
-test("after another room: with none of them left, nothing is asked", () => {
-  const r = room(["ana", "ben"], undefined, { after: after(["ben"]) })
-  r.leave("ben")
-  r.refused("pact", "ana", { kind: "step.asked", step: step("s9") }, /[Nn]obody/)
+  assert.match(open(["ana", "eli"]) ?? "", /counts/)
+  assert.match(open(["ana", "ben", "ben"]) ?? "", /counts/)
+  assert.match(open(["ana", "ben"], { by: "leader", leader: "chi" }) ?? "", /leader/)
 })
 
 // ---------- Leaving ----------
@@ -432,12 +428,13 @@ test("leaving: once it began, it changes nothing", () => {
   r.done("ana", id, "failed")
   assert.equal(r.is(id), "failed")
 })
-test("leaving: who has left can't begin, even a step that was never theirs to count", () => {
-  const r = room(["ana", "ben"], undefined, { after: after(["ben"]) })
-  const id = r.ask("ana")
+test("leaving: the asker's own step ends, also one they didn't count for", () => {
+  const r = room(["ana", "ben", "chi"], undefined, { after: after(["ana", "ben"]) })
+  const id = r.ask("chi")
+  r.answer("ana", id, true)
   r.answer("ben", id, true)
-  r.leave("ana")
-  r.refused("pact", "ana", { kind: "step.begun", step: id }, /group|isn't in it/)
+  r.leave("chi")
+  r.refused("pact", "chi", { kind: "step.begun", step: id }, /group|isn't in it/)
 })
 
 // ---------- Twice ----------
@@ -556,7 +553,7 @@ test("take names what is wrong, and writes nothing then", () => {
   assert.equal(take(state, forged(r, fine, START + 120_000), { ...taking, now: START }), null)
 })
 test("take: the first entry is room.opened, signed by the gate it names", () => {
-  const r = room(["ana"])
+  const r = room(["ana", "ben"], undefined, { wait: true })
   assert.equal(take(readRoom([]), r.entries[0]!, taking), null)
   const jobs = job().entries[0]!
   assert.notEqual(take(readRoom([]), jobs as never, taking), null)

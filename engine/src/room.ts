@@ -83,6 +83,9 @@ const shaped = (event: Event<RoomBody>): boolean =>
 /** What can still be written once a room is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<RoomBody["kind"]>(["step.done", "step.checked", "checkpoint.signed"])
 
+const ahead = 120_000 // how far another Mac's clock may run before this one
+const joining = 600_000 // how long the first step waits, at least, for those who haven't said
+
 // take() tells these two apart from the other rules
 const unseen = "What they had seen isn't in this record."
 const earlier = "It is earlier than the entry before it."
@@ -104,9 +107,10 @@ const inIt = (state: RoomState, member: Id): boolean => {
 }
 
 /** Why the terms can't open a room, or null. */
-function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, now: number): string | null {
-  const { members, rule, until, after } = body.terms
+function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at: number): string | null {
+  const { members, rule, opened, join, until, after } = body.terms
   const ids = members.map(m => m.id)
+  if (members.length < 2) return "A room takes at least two people."
   if (new Set(ids).size !== ids.length) return "Someone is named twice."
   if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
   if (members.some(m => new Set(m.devices.map(d => d.id)).size !== m.devices.length)) return "A device is named twice."
@@ -114,12 +118,16 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, now: number): s
   if (new Set(keys).size !== keys.length) return "Two here have the same key."
   if (rule.by === "leader" && !ids.includes(rule.leader)) return "The leader isn't in it."
   if (after) {
-    if (after.still.length === 0 || new Set(after.still).size !== after.still.length || after.still.some(m => !ids.includes(m))) {
-      return "Who counts has to be people in it, each once."
+    if (after.still.length < 2 || new Set(after.still).size !== after.still.length || after.still.some(m => !ids.includes(m))) {
+      return "Who counts has to be at least two people in it, each once."
     }
+    if (!after.still.includes(opener)) return "The opener has to be one who counts."
     if (rule.by === "leader" && !after.still.includes(rule.leader)) return "The leader has to be one who counts."
   }
-  return now < until ? null : "Its time is already over."
+  if (Math.abs(opened - at) > ahead) return "It wasn't opened when it says."
+  // or the one who opens it is the whole group before anyone else could come
+  if (join < opened + joining) return "It has to wait ten minutes for the others."
+  return join < until ? null : "It has to end after that."
 }
 
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
@@ -129,7 +137,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   if (state.status === "new") {
     if (body.kind !== "room.opened") return "A room has to be opened first."
     if (!vouched && !authentic(openingKeys(body)!, event)) return "It is not signed by someone who may write it."
-    return seen === undefined ? unfit(body, at) : "The first entry has seen nothing before it."
+    return seen === undefined ? unfit(body, by.id, at) : "The first entry has seen nothing before it."
   }
   if (event.log !== state.log) return "It belongs to another log."
   if (!vouched && !authentic(keysOf(state), event)) return "It is not signed by someone who may write it."
@@ -173,7 +181,9 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (at >= body.step.until) return "Its time has already run out."
       if (rule.by === "leader" && !inIt(state, rule.leader)) return "The leader isn't here."
       if (at < join && Object.values(state.members).some(m => !m.joined && !m.left)) return "Someone may still come."
-      return voters(state).length > 0 ? null : "Nobody who counts is left."
+      // nobody is the whole group
+      const here = Object.keys(state.members).filter(m => inIt(state, m))
+      return here.length > 1 && voters(state).length > 1 ? null : "It takes two."
     }
     case "step.answered": {
       const asked = own(state.steps, body.step)
@@ -218,6 +228,18 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
 function voters(state: RoomState): Id[] {
   const still = state.terms!.after?.still
   return still ? still.filter(m => !state.members[m]!.left) : Object.keys(state.members).filter(m => inIt(state, m))
+}
+
+/** Whether these terms go on from this room as they say: from an entry that is there, counting whoever counted then,
+ *  without the one whose Mac kept the order. With fewer than two there is no going on. old: a record that was checked. */
+export function follows(old: Entry<RoomBody>[], terms: RoomTerms): boolean {
+  const { after } = terms
+  if (!after) return false
+  const last = old[after.n - 1]
+  if (!last || last.n !== after.n || last.hash !== after.head || last.event.log !== after.log) return false
+  const then = readRoom(old.slice(0, after.n))
+  const counted = voters(then).filter(m => m !== then.opener)
+  return counted.length > 1 && after.still.length === counted.length && counted.every(m => after.still.includes(m))
 }
 
 /** Takes an entry that acceptsRoom() allowed, or that check() vouched for. */
@@ -303,7 +325,6 @@ export function tally(state: RoomState, step: Id, now: number): { is: "waiting" 
 
 // ---------- One entry at a time ----------
 
-const ahead = 120_000 // how far another Mac's clock may run before this one
 
 /** By how long an entry came after what it says, if that is more than clocks differ by, and else 0.
  *  It is taken all the same, since a Mac may have been away. Whoever keeps it says so. */

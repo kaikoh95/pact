@@ -4,10 +4,10 @@ import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
 import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
-import { acceptsRoom, late, readRoom, take, type Cards } from "../src/room.ts"
+import { acceptsRoom, follows, late, readRoom, take, type Cards } from "../src/room.ts"
 import type { Body, Entry, RoomBody, RoomTerms } from "../src/types.ts"
 import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
-import { cardsOf, deviceOf, pactOf, Room, room, rows, START, step, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
+import { cardsOf, deviceOf, NAMES, pactOf, Room, room, rows, START, step, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
 
 /** What a Mac says to each entry in turn, taking them as they come. */
 const follow = (entries: Entry<RoomBody>[]) => {
@@ -233,4 +233,81 @@ test("B2, K: tally never stands before the newest entry, whatever the clock here
   assert.equal(r.is(id, START + 9 * MIN), "yes")
   r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" }, { at: START + 10 * MIN })
   assert.equal(r.is(id, START + 9 * MIN), "late")
+})
+
+// ---------- Nobody is the whole group ----------
+
+const opens = (names: string[], more: Partial<RoomTerms> = {}, at = START) => {
+  const r = new Room()
+  return acceptsRoom(r.state, r.event("person", names[0]!, { kind: "room.opened", terms: terms(names, undefined, more), gate: gate.key }), at) ?? "(accepted)"
+}
+const two = ["ana", "ben"]
+
+test("E: a room is opened when it says, waits ten minutes for the others, and ends after that", () => {
+  assert.equal(opens(two), "(accepted)")
+  assert.equal(opens(two, {}, START + 2 * MIN), "(accepted)")
+  assert.equal(opens(two, { opened: START + 2 * MIN, join: START + 12 * MIN }), "(accepted)")
+  assert.match(opens(two, {}, START + 2 * MIN + 1), /when it says/)
+  assert.match(opens(two, { opened: START + 2 * MIN + 1, join: START + 13 * MIN }), /when it says/)
+  assert.match(opens(two, { join: 0 }), /ten minutes/)
+  assert.match(opens(two, { join: START + 10 * MIN - 1 }), /ten minutes/)
+  assert.match(opens(two, { until: START + 10 * MIN }), /after that/)
+  assert.equal(opens(two, { until: START + 10 * MIN + 1 }), "(accepted)")
+})
+test("E: a room is for two to twelve people", () => {
+  assert.match(opens(["ana"]), /two/)
+  assert.equal(opens(NAMES.slice(0, 12)), "(accepted)")
+  const t = terms(NAMES.slice(0, 12))
+  t.members.push({ id: "mo", devices: [], pact: { id: "mo-pact", key: keys(110).key } })
+  const r = new Room()
+  assert.match(acceptsRoom(r.state, r.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START) ?? "(accepted)", /sense/)
+})
+test("E2: after another room at least two count, and the opener is one of them", () => {
+  const after = (still: string[]) => ({ log: "room0", n: 3, head: "c".repeat(64), still })
+  assert.equal(opens(two, { after: after(["ana", "ben"]) }), "(accepted)")
+  assert.match(opens(["ana", "ben", "chi"], { after: after(["ana"]) }), /two/)
+  assert.match(opens(["ana", "ben", "chi"], { after: after(["ben", "chi"]) }), /opener/i)
+})
+test("L: nothing is asked of fewer than two", () => {
+  const r = room()
+  r.leave("ana", "chi")
+  assert.equal(r.why("pact", "ana", { kind: "step.asked", step: step("s9") }), null)
+  r.leave("ana", "ben")
+  r.refused("pact", "ana", { kind: "step.asked", step: step("s9") }, /two/)
+
+  // and after another room, of those who count, however many more are in it
+  const next = room(["ana", "ben", "chi"], undefined, { after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ana", "ben"] } })
+  assert.equal(next.why("pact", "chi", { kind: "step.asked", step: step("s9") }), null)
+  next.leave("ana", "ben")
+  next.refused("pact", "chi", { kind: "step.asked", step: step("s9") }, /two/)
+})
+
+test("follows: who counts in the next room is whoever was in the old one then, without the one who kept the order", () => {
+  const old = room(["ana", "ben", "chi", "dee"], undefined, { wait: true })
+  old.join("ben")
+  old.join("chi")
+  const before = old.head()
+  old.leave("chi")
+  old.join("dee")
+  const head = old.head()
+  const next = (still: string[], at = head, log = "room1") => terms(["ana", "ben", "chi", "dee"], undefined, { after: { log, ...at, still } })
+  assert.equal(follows(old.entries, next(["ben", "dee"])), true)
+  // at an earlier point it was others
+  assert.equal(follows(old.entries, next(["ben", "chi"], before)), true)
+  for (const still of [["ana", "ben", "dee"], ["ben"], ["ben", "chi", "dee"], ["ben", "chi"], ["ben", "eli"], ["ben", "ben", "dee"]]) {
+    assert.equal(follows(old.entries, next(still)), false, still.join(" "))
+  }
+  assert.equal(follows(old.entries, next(["ben", "dee"], { n: head.n, head: "0".repeat(64) })), false)
+  assert.equal(follows(old.entries, next(["ben", "dee"], { n: head.n + 1, head: head.head })), false)
+  assert.equal(follows(old.entries, next(["ben", "dee"], head, "room9")), false)
+  assert.equal(follows(old.entries, terms(["ana", "ben", "dee"])), false)
+  assert.equal(follows([], next(["ben", "dee"])), false)
+})
+test("follows: a room of two ends, and after a room that itself followed, who counted there counts", () => {
+  const pair = room(["ana", "ben"])
+  assert.equal(follows(pair.entries, terms(["ana", "ben"], undefined, { after: { log: "room1", ...pair.head(), still: ["ben"] } })), false)
+
+  const second = room(["ben", "chi", "dee"], undefined, { wait: true, after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ben", "chi", "dee"] } })
+  // chi and dee haven't joined, and count all the same
+  assert.equal(follows(second.entries, terms(["ben", "chi", "dee"], undefined, { after: { log: "room1", ...second.head(), still: ["chi", "dee"] } })), true)
 })
