@@ -499,6 +499,15 @@ describe("one job", () => {
     assert.equal(await entry.locator(".why-mark .icon").count(), 1)
   })
 
+  test("offers to save a recipe in one place, whether or not Pact brings it up", async () => {
+    await open({ path: "/job/bought" })
+    await sees("This has worked twice. Save it, and next time is quicker.")
+    assert.equal(await button("Save as a recipe").count(), 1)
+    stand.change("settings", (settings) => { settings.offerRecipes = false })
+    await until(async () => await page.getByText("This has worked twice").count() === 0, "the offer goes")
+    assert.equal(await button("Save as a recipe").count(), 1)
+  })
+
   test("saves a proof, and saves itself as a recipe shown whole first", async () => {
     await open({ path: "/job/bought" })
     await button("Save proof").click()
