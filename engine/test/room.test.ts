@@ -230,10 +230,10 @@ test("who may write: a checkpoint names any entry up to the newest", () => {
   const r = room()
   const signed = (n: number, head: string): RoomBody => ({ kind: "checkpoint.signed", n, head })
   r.put("person", "ben", signed(1, r.state.heads[1]!))
-  r.put("person", "ben", signed(r.state.n, r.state.heads[r.state.n]!))
-  r.refused("person", "ben", signed(r.state.n + 1, r.state.heads[r.state.n]!), /entry that is there/)
-  r.refused("person", "ben", signed(2, r.state.heads[1]!), /entry that is there/)
-  r.refused("person", "ben", signed(0, "0".repeat(64)), /entry that is there/)
+  r.put("person", "chi", signed(r.state.n, r.state.heads[r.state.n]!))
+  r.refused("person", "ana", signed(r.state.n + 1, r.state.heads[r.state.n]!), /entry that is there/)
+  r.refused("person", "ana", signed(2, r.state.heads[1]!), /entry that is there/)
+  r.refused("person", "ana", signed(0, "0".repeat(64)), /entry that is there/)
 })
 test("who may write: the opener closes it, or the gate once its time is over", () => {
   const closed: RoomBody = { kind: "room.closed", outcome: "expired" }

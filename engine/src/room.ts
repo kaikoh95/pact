@@ -6,7 +6,14 @@ import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo,
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
-type Member = { devices: Device[]; pact: { id: Id; key: Hex }; joined: boolean; left: boolean }
+type Member = {
+  devices: Device[]
+  pact: { id: Id; key: Hex }
+  joined: boolean
+  left: boolean
+  added: number // devices added since it opened, gone ones too
+  signed?: number // the number of their newest checkpoint
+}
 /** What this Mac's own cards say about people: a first entry may not name anything else of them. */
 export type Cards = Record<Id, { devices: { id: Id; key: Hex }[]; pact: { id: Id; key: Hex } }>
 type Asked = {
@@ -33,9 +40,10 @@ export type RoomState = {
   members: Record<Id, Member>
   steps: Record<Id, Asked>
   nonces: Record<Id, true>
+  news: number // the number of the newest entry that isn't a checkpoint
 }
 
-const empty = (): RoomState => ({ status: "new", n: 0, heads: ["0".repeat(64)], at: 0, members: {}, steps: {}, nonces: {} })
+const empty = (): RoomState => ({ status: "new", n: 0, news: 0, heads: ["0".repeat(64)], at: 0, members: {}, steps: {}, nonces: {} })
 
 // ---------- Shapes ----------
 
@@ -86,6 +94,11 @@ const afterwards = new Set<RoomBody["kind"]>(["step.done", "step.checked", "chec
 const ahead = 120_000 // how far another Mac's clock may run before this one
 const joining = 600_000 // how long the first step waits, at least, for those who haven't said
 
+// no record grows without end, whatever one member's Mac sends
+const atOnce = 10 // devices of one person
+const inAll = 20 // devices one person adds
+const full = 5000 // entries, after which only leaving, closing and how things ended
+
 // take() tells these two apart from the other rules
 const unseen = "What they had seen isn't in this record."
 const earlier = "It is earlier than the entry before it."
@@ -113,6 +126,7 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   if (members.length < 2) return "A room takes at least two people."
   if (new Set(ids).size !== ids.length) return "Someone is named twice."
   if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
+  if (members.some(m => m.devices.length > atOnce)) return "A person has at most ten devices."
   if (members.some(m => new Set(m.devices.map(d => d.id)).size !== m.devices.length)) return "A device is named twice."
   const keys = [body.gate, ...members.flatMap(m => [m.pact.key, ...m.devices.map(d => d.key)])]
   if (new Set(keys).size !== keys.length) return "Two here have the same key."
@@ -149,6 +163,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   const { until, join, rule, after } = state.terms!
   if (state.status === "closed" && !afterwards.has(body.kind)) return "The room is closed."
   if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The room's time is over."
+  if (state.n >= full && !afterwards.has(body.kind) && body.kind !== "room.closed" && body.kind !== "member.left") return "The record is full."
 
   /** The member who signed: themselves, or whose Pact it was. */
   const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
@@ -172,6 +187,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     case "device.added": {
       const member = state.members[signer]!
       if (member.left) return "That person isn't in it."
+      if (member.devices.length >= atOnce) return "A person has at most ten devices."
+      if (member.added >= inAll) return "No more devices can be added here."
       if (member.devices.some(d => d.id === body.device.id)) return "That device is already here."
       return member.devices.some(d => d.key === body.device.key) ? "That device is already here." : null
     }
@@ -214,8 +231,12 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (!state.members[signer]!.joined) return "They haven't joined."
       return own(asked.checks, signer) === undefined ? null : "They have already checked it."
     }
-    case "checkpoint.signed":
+    case "checkpoint.signed": {
+      if (!inIt(state, signer)) return "That person isn't in it."
+      const { signed: last } = state.members[signer]!
+      if (last !== undefined && last > state.news) return "There is nothing new to sign."
       return body.n >= 1 && state.heads[body.n] === body.head ? null : "A checkpoint has to name an entry that is there."
+    }
     case "room.closed":
       if (by.as === "gate") return at >= until ? null : "It is too early to close it."
       return signer === state.opener ? null : "Only the opener closes it."
@@ -250,10 +271,12 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
   state.heads[entry.n] = entry.hash
   state.at = entry.at
   state.nonces[nonce] = true
+  if (body.kind === "checkpoint.signed") state.members[signer]!.signed = entry.n
+  else state.news = entry.n
   switch (body.kind) {
     case "room.opened":
       Object.assign(state, { status: "open", log, terms: body.terms, gate: body.gate, opener: by.id })
-      for (const m of body.terms.members) state.members[m.id] = { devices: m.devices, pact: m.pact, joined: false, left: false }
+      for (const m of body.terms.members) state.members[m.id] = { devices: m.devices, pact: m.pact, joined: false, left: false, added: 0 }
       state.members[by.id]!.joined = true
       break
     case "member.joined":
@@ -269,6 +292,7 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
       break
     case "device.added":
       state.members[signer]!.devices = [...state.members[signer]!.devices, body.device]
+      state.members[signer]!.added++
       break
     case "step.asked":
       state.steps[body.step.id] = { step: body.step, by: signer, hash: entry.hash, voters: voters(state), answers: {}, begun: false, checks: {} }

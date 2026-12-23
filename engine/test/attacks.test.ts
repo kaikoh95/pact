@@ -347,3 +347,56 @@ test("F: two openings of one room are two stories, though each names a gate of i
   assert.equal(forked(a, faked, gate.key), false)
   assert.equal(forked(faked, a, gate.key), false)
 })
+
+// ---------- No growing without end ----------
+
+const another = (i: number): RoomBody => ({ kind: "device.added", device: { id: `d${i}`, name: "Phone", key: keys(120 + i).key } })
+
+test("SIZE: a person has at most ten devices at once, also in the terms", () => {
+  const r = room()
+  for (let i = 0; i < 9; i++) r.put("person", "ben", another(i))
+  r.refused("person", "ben", another(9), /ten/)
+  r.put("person", "chi", another(10))
+  const many = (count: number) => {
+    const t = terms(["ana", "ben"])
+    t.members[1]!.devices = Array.from({ length: count }, (_, i) => ({ id: `d${i}`, name: "Phone", key: keys(120 + i).key }))
+    const fresh = new Room()
+    return acceptsRoom(fresh.state, fresh.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START)
+  }
+  assert.equal(many(10), null)
+  assert.match(many(11) ?? "(accepted)", /ten/)
+})
+test("H: a checkpoint is from someone in it, and only after something new", () => {
+  const r = room(["ana", "ben", "chi", "dee"], undefined, { wait: true })
+  r.join("ben")
+  r.join("chi")
+  const sign = () => checkpoint(r)
+  r.refused("person", "dee", sign(), /in it/)
+  r.put("person", "ben", sign())
+  r.refused("person", "ben", sign(), /nothing new/i)
+  r.put("person", "chi", sign())
+  // another's checkpoint is nothing new either
+  r.refused("person", "ben", sign(), /nothing new/i)
+  r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" })
+  r.refused("person", "chi", sign(), /in it/)
+  r.put("person", "ben", sign())
+  r.put("person", "ana", { kind: "room.closed", outcome: "done" })
+  r.put("person", "ben", sign())
+  r.put("person", "ana", sign())
+  for (const name of ["ana", "ben"]) r.refused("person", name, sign(), /nothing new/i)
+})
+test("SIZE: from 5,000 entries on, only leaving, closing and how things ended", () => {
+  const stays = new Set(["member.left", "room.closed", "step.done", "step.checked", "checkpoint.signed"])
+  for (const [kind, row] of Object.entries(rows)) {
+    if (kind === "room.opened") continue
+    const { r, as, name, body } = row()
+    const newest = r.state.heads[r.state.n]!
+    r.state.n = 4999
+    r.state.heads[4999] = newest
+    assert.equal(r.why(as, name, body), null, `${kind} at 4,999`)
+    r.state.n = 5000
+    r.state.heads[5000] = newest
+    if (stays.has(kind)) assert.equal(r.why(as, name, body), null, kind)
+    else r.refused(as, name, body, /full/)
+  }
+})
