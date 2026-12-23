@@ -92,6 +92,14 @@ test("a good line costs one question mark, however many reasons there were to lo
   assert.deepEqual([o.w.wires.length, o.lines.length, o.ended.length], [1, 1, 0])
 })
 
+test("on a slow line the answer can stand behind a lot of others: anything that arrives shows the line lives", () => {
+  const o = connected()
+  o.port.check()
+  o.mac.line.send(1, new Uint8Array(5))
+  assert.deepEqual(o.w.waiting().filter(ms => ms === 1500), [])
+  assert.equal(o.w.wires.length, 1)
+})
+
 test("an unanswered question mark replaces the line after 1.5 s", () => {
   const o = connected(), dead = o.w.last()
   o.port.check()

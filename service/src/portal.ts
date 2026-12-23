@@ -171,7 +171,8 @@ export function openPortal(o: {
   /** A line to a paired browser, given to whoever serves it. */
   function hand(line: Line, browser: Kept, sealed: Sealed) {
     line.sealed = sealed
-    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {} }
+    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {}, ondrain: () => {}, get behind() { return sealed.behind } }
+    sealed.ondrain = () => theirs.ondrain()
     sealed.onmessage = (kind, data) => {
       // The first packet of a line can be an old one played again. One that opens after the Mac's answer can't be.
       if (!line.here) {
@@ -267,16 +268,14 @@ export function openPortal(o: {
     })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws) return
+      patience?.() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
+      patience = undefined
       if (binary) {
         if (data.length >= 4) lines.get(data.readUInt32BE(0))?.feed(new Uint8Array(data.subarray(4)))
         return
       }
       const text = String(data)
-      if (text === "!") {
-        patience?.()
-        patience = undefined
-        return changed()
-      }
+      if (text === "!") return changed()
       try {
         heard(JSON.parse(text))
       } catch {

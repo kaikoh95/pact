@@ -48,7 +48,7 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
       feed = seal({
         pattern: "XKpsk3", role: "initiator", me, them: c.mac, secret: c.secret, meet: c.meet,
         hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: about.sign })),
-        put: packet => ws.send(packet as Uint8Array<ArrayBuffer>),
+        put: packet => { if (!over) ws.send(packet as Uint8Array<ArrayBuffer>) },
         broken: () => stop(DROPPED),
         ready(line, { hash }) {
           line.onmessage = (_, data) => {
@@ -111,7 +111,8 @@ export function open(p: Paired, o: {
     socket.binaryType = "arraybuffer"
     socket.onmessage = event => {
       if (socket !== ws) return
-      if (event.data === "!") return hush()
+      hush() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
+      if (event.data === "!") return
       if (event.data === "away") {
         drop()
         return o.state("away")

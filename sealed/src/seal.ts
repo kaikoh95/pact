@@ -41,14 +41,25 @@ export function threeOf(hash: Uint8Array): [number, number, number] {
 }
 
 // Every sealed message starts with one byte: which kind it is, and whether more of the same is to come.
+// Or it says how far the other side's packets have been read: then come the bytes read so far and the end of
+// the packet that got there, which only whoever has that packet can give back.
+//
+// So neither side ever has more than WINDOW on its way. Whatever carries the packets can't be filled up.
 export type Kind = 0 | 1 | 2 | 3 // 0 the line's words, 1 pieces of files, 2 live pictures, 3 how to connect directly
-const PIECE = 32_768, MORE = 128
+const PIECE = 32_768, MORE = 128, ACK = 64
+export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at the other end
+export const STUCK = 30_000 // a line on which nothing is read for this long is over
+const TELL = 65_536 // how much is read before it is said, if no message ends first
+const MOST_WAITING = 8 * WINDOW // beyond this the other end asks and doesn't read, and the line is over
+const PROOF = 16
 
 export type Sealed = {
   send(kind: Kind, data: Uint8Array | string): void
   onmessage: (kind: Kind, data: Uint8Array) => void
   onclose: () => void // once, however the line ends
   close(): void
+  readonly behind: boolean // the other end hasn't read enough to be sent all there is
+  ondrain: () => void // everything there was is on its way
 }
 
 /** Runs one side of a handshake over a line that carries packets, and then seals everything. Returns where packets go in. */
@@ -56,6 +67,7 @@ export function seal(o: {
   pattern: "XKpsk3" | "KK"; role: "initiator" | "responder"; me: Keys; them?: Uint8Array; secret?: Uint8Array
   meet: Uint8Array; who?: string; hello?: Uint8Array
   most?: number // the longest message taken from the other side, in bytes
+  later?(ms: number, done: () => void): () => void
   put(packet: Uint8Array): void
   broken(): void // the line is over: whatever carried it can be closed
   ready(line: Sealed, about: { them: Uint8Array; hello: Uint8Array; hash: Uint8Array }): void
@@ -70,11 +82,23 @@ export function seal(o: {
   let state: ReturnType<typeof h._split> = null, dead = false
   // The pieces of the one message that is on its way. The other end sends a message whole before the next.
   let held: { kind: Kind; pieces: Uint8Array[] } | undefined
+  const later = o.later ?? ((ms: number, done: () => void) => {
+    const timer = setTimeout(done, ms) as unknown as { unref?(): void }
+    timer.unref?.()
+    return () => clearTimeout(timer as unknown as number)
+  })
+  // Going out: what waits, and what is on its way. Coming in: what has been read, and how much of it has been said.
+  const waiting: { kind: Kind; all: Uint8Array; at: number }[] = []
+  const flying: { end: number; proof: Uint8Array }[] = []
+  let queued = 0, sent = 0, taken = 0, read = 0, said = 0 // taken: read at the other end
+  let stuck: (() => void) | undefined
 
   function end() {
     if (dead) return
     dead = true
     held = undefined
+    waiting.length = flying.length = 0
+    stuck?.()
     o.broken()
     line.onclose()
   }
@@ -82,14 +106,59 @@ export function seal(o: {
   const line: Sealed = {
     onmessage: () => {},
     onclose: () => {},
+    ondrain: () => {},
+    get behind() { return waiting.length > 0 },
     send(kind, data) {
       if (dead || !state) return
-      const all = typeof data === "string" ? text.encode(data) : data
-      for (let at = 0; at === 0 || at < all.length; at += PIECE) {
-        o.put(state.send.encrypt(join(Uint8Array.of(kind | (at + PIECE < all.length ? MORE : 0)), all.subarray(at, at + PIECE))))
-      }
+      const all = typeof data === "string" ? text.encode(data) : data.slice()
+      if (queued > MOST_WAITING) return end()
+      waiting.push({ kind, all, at: 0 })
+      queued += all.length
+      pump()
     },
     close: end,
+  }
+
+  /** As many pieces as the other end has room for. */
+  function pump() {
+    while (!dead && waiting.length && sent - taken < WINDOW) {
+      const one = waiting[0]!, more = one.at + PIECE < one.all.length
+      const plain = join(Uint8Array.of(one.kind | (more ? MORE : 0)), one.all.subarray(one.at, one.at + PIECE))
+      const packet = state!.send.encrypt(plain)
+      one.at += PIECE
+      queued -= plain.length - 1
+      if (!more) waiting.shift()
+      sent += plain.length
+      flying.push({ end: sent, proof: packet.slice(-PROOF) })
+      stuck ??= later(STUCK, end)
+      o.put(packet)
+    }
+  }
+
+  /** The other end has read up to here. Only what was really sent can be. */
+  function acked(body: Uint8Array) {
+    if (body.length !== 8 + PROOF) throw new Error("not ours")
+    const upTo = new DataView(body.buffer, body.byteOffset).getFloat64(0)
+    const at = flying.findIndex(one => one.end === upTo)
+    if (at < 0 || flying[at]!.proof.some((b, i) => b !== body[8 + i])) throw new Error("not read")
+    flying.splice(0, at + 1)
+    taken = upTo
+    stuck?.()
+    stuck = flying.length ? later(STUCK, end) : undefined
+    if (!waiting.length) return
+    pump()
+    if (!waiting.length && !dead) line.ondrain()
+  }
+
+  /** Says how far this end has read: when a message is complete, and on the way through a long one. */
+  function ack(packet: Uint8Array, complete: boolean) {
+    if (dead || !complete && read - said < TELL) return
+    said = read
+    const body = new Uint8Array(1 + 8 + PROOF)
+    body[0] = ACK
+    new DataView(body.buffer).setFloat64(1, read)
+    body.set(packet.subarray(packet.length - PROOF), 9)
+    o.put(state!.send.encrypt(body))
   }
 
   function finish(split: typeof state, hello: Uint8Array) {
@@ -107,6 +176,7 @@ export function seal(o: {
   /** A transport packet, opened. A whole message once its last piece is in. */
   function open(packet: Uint8Array): [Kind, Uint8Array] | undefined {
     const plain = state!.recv.decrypt(packet)
+    if (plain[0] === ACK) return void acked(plain.subarray(1))
     if (!plain.length || plain[0]! & ~(MORE | 3)) throw new Error("not ours")
     const kind = (plain[0]! & 3) as Kind, more = !!(plain[0]! & MORE), piece = plain.subarray(1)
     if (held && held.kind !== kind) throw new Error("in the middle of another")
@@ -116,10 +186,13 @@ export function seal(o: {
     if (more) {
       if (held) held.pieces.push(piece)
       else held = { kind, pieces: [piece] }
+      read += plain.length
+      ack(packet, false)
       return
     }
     const before = held
     held = undefined
+    read += plain.length
     return [kind, before ? join(...before.pieces, piece) : piece]
   }
 
@@ -145,5 +218,6 @@ export function seal(o: {
       // A fault in whoever listens is not the line's. Its words could hold what was said, so only its kind is printed.
       console.error(`Pact: a sealed message couldn't be used: ${error instanceof Error ? error.name : "unknown"}`)
     }
+    ack(packet, true) // once it has been dealt with, so that a slow listener is sent no faster than it can follow
   }
 }
