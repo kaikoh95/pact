@@ -6,6 +6,7 @@
   "vars": { "PORTAL": "https://pact.example.com" },
   "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }],
-  "assets": { "directory": "./portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*"] },
+  // The portal's own files, built by "vite build pages --mode portal". Every other address is one of its pages.
+  "assets": { "directory": "../pages/dist-portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*"], "not_found_handling": "single-page-application" },
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }]
 }

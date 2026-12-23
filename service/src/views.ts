@@ -48,7 +48,7 @@ function diffList(before: unknown[], after: unknown[], path: Path): Patch {
 
 type Work = (name: string) => unknown // undefined: not ready yet. null: there is no such thing
 type Live = (changed: () => void) => () => void // starts when the first window looks, and returns how to stop
-type Send = (tell: Tell) => void
+type Send = (tell: Tell, value: unknown) => void // value: the whole view as it is now
 type View = { v: number; text?: string; value?: unknown; past: { v: number; set: Patch }[]; watchers: Set<Send>; stop?: () => void }
 
 export type Views = {
@@ -90,7 +90,7 @@ export function openViews(): Views {
     view.v++
     if (!first) view.past.push({ v: view.v, set })
     if (view.past.length > KEPT) view.past.shift()
-    for (const send of view.watchers) send(first ? { view: name, v: view.v, all: value } : { view: name, v: view.v, set })
+    for (const send of view.watchers) send(first ? { view: name, v: view.v, all: value } : { view: name, v: view.v, set }, value)
   }
 
   function flush() {
@@ -124,8 +124,8 @@ export function openViews(): Views {
         const from = looking.past.findIndex(change => change.v === have + 1)
         const missed = from < 0 ? undefined : looking.past.slice(from).flatMap(change => change.set)
         // Many small changes can weigh more than the view itself.
-        if (missed && JSON.stringify(missed).length < looking.text.length) send({ view: name, v: looking.v, set: missed })
-        else send({ view: name, v: looking.v, all: looking.value })
+        if (missed && JSON.stringify(missed).length < looking.text.length) send({ view: name, v: looking.v, set: missed }, looking.value)
+        else send({ view: name, v: looking.v, all: looking.value }, looking.value)
       }
       return () => {
         if (!looking.watchers.delete(send) || looking.watchers.size) return
@@ -159,6 +159,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history") }
+    if (kind === "job") views.changed("recipe/")
     if (kind === "job" || kind === "step") views.changed("limits")
   })
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
@@ -196,7 +197,7 @@ export function storeViews(views: Views, o: {
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, recipe: job.recipe, offer: job.offer,
+      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used,
       why: why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
@@ -218,7 +219,12 @@ export function storeViews(views: Views, o: {
   views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
   views.provide("job/", name => one(rest(name)))
   views.provide("recipes", () => store.list("recipe").map(recipeLine))
-  views.provide("recipe/", name => store.get("recipe", rest(name)) ?? null)
+  views.provide("recipe/", name => {
+    const recipe = store.get("recipe", rest(name))
+    if (!recipe) return null
+    const last = store.list("job").filter(job => job.stood?.[recipe.id]).sort(newest)[0]?.stood![recipe.id]
+    return { ...recipe, ...(last && { last }) }
+  })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)
 }

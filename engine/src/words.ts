@@ -19,11 +19,13 @@ export type Block = {
   total: string[] // a label for the total to pay
   bareTotal: string[] // a label that only counts with an amount after it
   card: string[] // what a card form asks for
+  receipt: string[] // a whole line saying that something was just bought or booked
+  past: string[] // in a button's name: it is about what was bought or booked before
 }
 
 const block = (b: Partial<Block>): Block => ({
   neutral: [], pay: [], book: [], delete: [], send: [], share: [], sign_in: [], cancel: [], booked: [], harmless: [], nextPage: [], onward: [], confirm: [],
-  dates: [], total: [], bareTotal: [], card: [], ...b,
+  dates: [], total: [], bareTotal: [], card: [], receipt: [], past: [], ...b,
 })
 
 /** Names made only of these, numbers and arrows choose a size or a time. */
@@ -34,6 +36,8 @@ export const intoBasket = { add: ["add"], basket: ["to basket", "to cart", "to b
 
 export const languages: Record<string, Block> = {
   en: block({
+    receipt: ["order placed", "order confirmed", "order complete", "thank you for your order", "thanks for your order", "payment successful", "payment complete", "payment received", "appointment booked", "booking confirmed", "reservation confirmed"],
+    past: ["your orders", "my orders", "order history", "track order", "track your order", "track package", "track your package", "view order", "view your order", "order details", "your bookings", "my bookings", "view booking", "manage booking", "my appointments", "purchases", "purchase history", "history", "receipt", "invoice"],
     neutral: ["add to basket", "add to cart", "add to bag", "payment methods", "payment method", "remove from basket", "remove from cart", "remove from bag",
       "share price", "how to book", "continue shopping", "view order", "track order", "post code", "allow cookies", "allow all cookies", "comment policy"],
     pay: ["pay now", "pay your order", "pay", "buy", "buy now", "place order", "place your order", "complete purchase", "complete order", "complete your order", "confirm order", "confirm payment",
@@ -62,6 +66,8 @@ export const languages: Record<string, Block> = {
     card: ["card number", "expiry date", "expiration date", "cvc", "cvv", "security code", "name on card", "card details"],
   }),
   es: block({
+    receipt: ["pedido realizado", "pedido confirmado", "gracias por tu pedido", "gracias por su pedido", "pago realizado", "pago completado", "reserva confirmada", "cita reservada"],
+    past: ["mis pedidos", "tus pedidos", "sus pedidos", "seguir pedido", "ver pedido", "mis reservas", "ver reserva", "mis citas", "mis compras", "historial"],
     neutral: ["añadir al carrito", "añadir a la cesta", "agregar al carrito", "métodos de pago", "código postal", "ver pedido", "seguir comprando"],
     pay: ["pagar ahora", "comprar ya", "pagar", "paga", "comprar", "comprar ahora", "realizar pedido", "finalizar compra", "confirmar pedido", "confirmar pago", "suscribirse", "suscribirme", "donar", "transferir", "pujar", "recargar"],
     book: ["reservar", "reserva", "confirmar reserva", "confirmar cita", "reprogramar", "pedir cita", "inscribirse", "solicitar"],
@@ -80,6 +86,8 @@ export const languages: Record<string, Block> = {
     card: ["número de tarjeta", "fecha de caducidad"],
   }),
   fr: block({
+    receipt: ["commande passée", "commande confirmée", "merci pour votre commande", "paiement réussi", "paiement accepté", "réservation confirmée", "rendez-vous confirmé"],
+    past: ["mes commandes", "vos commandes", "suivre ma commande", "suivre la commande", "voir la commande", "mes réservations", "voir la réservation", "mes rendez-vous", "mes achats", "historique"],
     neutral: ["ajouter au panier", "moyens de paiement", "code postal", "voir la commande", "suivre la commande", "continuer mes achats", "comment ça marche"],
     pay: ["payer maintenant", "payer", "payez", "acheter", "commander", "passer commande", "passer la commande", "confirmer la commande", "s'abonner", "faire un don", "transférer", "virement", "enchérir", "recharger"],
     book: ["réserver", "confirmer la réservation", "confirmer le rendez-vous", "prendre rendez-vous", "reprogrammer", "postuler"],
@@ -98,6 +106,8 @@ export const languages: Record<string, Block> = {
     card: ["numéro de carte", "date d'expiration", "cryptogramme"],
   }),
   de: block({
+    receipt: ["bestellung aufgegeben", "bestellung bestätigt", "vielen dank für deine bestellung", "vielen dank für ihre bestellung", "zahlung erfolgreich", "buchung bestätigt", "termin gebucht"],
+    past: ["meine bestellungen", "deine bestellungen", "ihre bestellungen", "bestellung verfolgen", "sendung verfolgen", "bestellung ansehen", "meine buchungen", "buchung ansehen", "meine termine", "meine käufe", "bestellverlauf"],
     neutral: ["in den warenkorb", "in den einkaufswagen", "zahlungsarten", "zahlungsmethoden", "postleitzahl", "bestellung ansehen", "weiter einkaufen", "aus dem warenkorb entfernen"],
     pay: ["jetzt bezahlen", "jetzt bestellen", "bezahlen", "zahlen", "kaufen", "jetzt kaufen", "zahlungspflichtig bestellen", "bestellen", "bestellung abschicken", "abonnieren", "spenden", "überweisen", "bieten", "aufladen"],
     book: ["buchen", "reservieren", "buchung bestätigen", "termin bestätigen", "umbuchen", "verschieben", "bewerben"],
@@ -117,6 +127,8 @@ export const languages: Record<string, Block> = {
     card: ["kartennummer", "gültig bis", "prüfziffer"],
   }),
   it: block({
+    receipt: ["ordine effettuato", "ordine confermato", "grazie per il tuo ordine", "pagamento riuscito", "pagamento completato", "prenotazione confermata"],
+    past: ["i miei ordini", "i tuoi ordini", "traccia ordine", "segui ordine", "vedi ordine", "le mie prenotazioni", "vedi prenotazione", "i miei acquisti", "cronologia"],
     neutral: ["aggiungi al carrello", "metodi di pagamento", "codice postale", "vedi ordine", "continua lo shopping"],
     pay: ["paga ora", "acquista ora", "paga", "pagare", "acquista", "compra", "effettua l'ordine", "conferma ordine", "conferma e paga", "abbonati", "dona", "trasferisci", "offri", "ricarica"],
     book: ["prenota", "prenotare", "conferma prenotazione", "riprogramma", "candidati"],
@@ -136,6 +148,8 @@ export const languages: Record<string, Block> = {
     card: ["numero della carta", "numero carta", "data di scadenza"],
   }),
   pt: block({
+    receipt: ["pedido realizado", "pedido confirmado", "obrigado pelo seu pedido", "obrigada pelo seu pedido", "pagamento aprovado", "reserva confirmada", "consulta marcada"],
+    past: ["meus pedidos", "seus pedidos", "rastrear pedido", "acompanhar pedido", "ver pedido", "minhas reservas", "ver reserva", "minhas consultas", "minhas compras", "histórico"],
     neutral: ["adicionar ao carrinho", "formas de pagamento", "código postal", "ver pedido", "continuar comprando"],
     pay: ["pagar agora", "pagar", "comprar", "comprar agora", "finalizar compra", "fazer pedido", "confirmar pedido", "assinar", "doar", "transferir", "dar lance", "recarregar"],
     book: ["reservar", "marcar consulta", "confirmar reserva", "reagendar", "agendar", "candidatar"],
@@ -154,6 +168,8 @@ export const languages: Record<string, Block> = {
     card: ["número do cartão", "data de validade"],
   }),
   nl: block({
+    receipt: ["bestelling geplaatst", "bestelling bevestigd", "bedankt voor je bestelling", "bedankt voor uw bestelling", "betaling geslaagd", "boeking bevestigd"],
+    past: ["mijn bestellingen", "je bestellingen", "bestelling volgen", "bestelling bekijken", "mijn boekingen", "boeking bekijken", "mijn afspraken", "mijn aankopen", "geschiedenis"],
     neutral: ["in winkelwagen", "in winkelmandje", "betaalmethoden", "postcode", "bestelling bekijken", "verder winkelen"],
     pay: ["betalen", "nu betalen", "kopen", "nu kopen", "bestellen", "bestelling plaatsen", "abonneren", "doneren", "overmaken", "bieden", "opwaarderen"],
     book: ["boeken", "reserveren", "boeking bevestigen", "afspraak bevestigen", "verzetten", "solliciteren"],
@@ -173,6 +189,8 @@ export const languages: Record<string, Block> = {
     card: ["kaartnummer", "vervaldatum"],
   }),
   id: block({
+    receipt: ["pesanan dibuat", "pesanan dikonfirmasi", "terima kasih atas pesanan anda", "pembayaran berhasil", "pemesanan dikonfirmasi"],
+    past: ["pesanan saya", "lacak pesanan", "lihat pesanan", "pemesanan saya", "lihat pemesanan", "riwayat"],
     neutral: ["tambah ke keranjang", "masukkan keranjang", "masukkan ke keranjang", "metode pembayaran", "kode pos", "lihat pesanan", "daftar harga", "lanjut belanja"],
     pay: ["bayar", "bayar sekarang", "beli", "beli sekarang", "buat pesanan", "pesan sekarang", "konfirmasi pesanan", "berlangganan", "donasi", "transfer", "tawar", "isi ulang"],
     book: ["pesan tempat", "pesan tiket", "konfirmasi pemesanan", "jadwalkan ulang", "lamar"],
@@ -192,6 +210,8 @@ export const languages: Record<string, Block> = {
     card: ["nomor kartu", "masa berlaku"],
   }),
   ms: block({
+    receipt: ["pesanan dibuat", "pesanan disahkan", "terima kasih atas pesanan anda", "pembayaran berjaya", "tempahan disahkan"],
+    past: ["pesanan saya", "jejak pesanan", "lihat pesanan", "tempahan saya", "lihat tempahan", "sejarah"],
     neutral: ["tambah ke troli", "kaedah pembayaran", "poskod", "lihat tempahan", "teruskan membeli belah"],
     pay: ["bayar", "bayar sekarang", "beli", "beli sekarang", "buat pesanan", "sahkan pesanan", "langgan", "derma", "pindahkan wang", "tambah nilai"],
     book: ["tempah", "tempah sekarang", "sahkan tempahan", "jadualkan semula", "mohon"],
@@ -210,6 +230,8 @@ export const languages: Record<string, Block> = {
     card: ["nombor kad", "tarikh luput"],
   }),
   zh: block({
+    receipt: ["订单已提交", "訂單已提交", "下单成功", "下單成功", "支付成功", "付款成功", "预订成功", "預訂成功", "预约成功", "預約成功"],
+    past: ["我的订单", "我的訂單", "查看订单", "查看訂單", "订单详情", "訂單詳情", "追踪订单", "追蹤訂單", "我的预订", "我的預訂", "我的预约", "我的預約", "购买记录", "購買記錄", "历史订单", "歷史訂單"],
     neutral: ["加入购物车", "加入購物車", "添加到购物车", "支付方式", "付款方式", "股价", "如何预订", "查看订单", "查看訂單", "邮政编码", "郵遞區號"],
     pay: ["立即购买", "立即購買", "立即支付", "立即付款", "马上支付", "支付", "付款", "购买", "購買", "买", "買", "下单", "下單", "提交订单", "提交訂單", "确认订单", "確認訂單", "订阅", "訂閱", "捐赠", "捐款", "转账", "轉帳", "充值", "儲值", "出价", "出價"],
     book: ["预订", "預訂", "预约", "預約", "改期", "报名", "報名", "申请", "申請"],
@@ -228,6 +250,8 @@ export const languages: Record<string, Block> = {
     card: ["卡号", "卡號", "有效期", "安全码", "安全碼"],
   }),
   ja: block({
+    receipt: ["ご注文ありがとうございます", "注文が完了しました", "支払いが完了しました", "予約が完了しました"],
+    past: ["注文履歴", "購入履歴", "予約履歴", "注文を確認", "注文の詳細", "配送状況", "予約の確認"],
     neutral: ["カートに入れる", "カートに追加", "お支払い方法", "郵便番号", "予約方法", "注文内容を見る", "注文履歴"],
     pay: ["今すぐ購入", "今すぐ支払う", "支払う", "支払い", "お支払い", "購入", "買う", "今すぐ買う", "注文する", "注文を確定", "購読", "定期購読", "寄付", "送金", "振込", "入札", "チャージ"],
     book: ["予約", "日程を変更", "申し込む", "応募"],
@@ -246,6 +270,8 @@ export const languages: Record<string, Block> = {
     card: ["カード番号", "有効期限", "セキュリティコード"],
   }),
   ko: block({
+    receipt: ["주문이 완료되었습니다", "결제가 완료되었습니다", "예약이 완료되었습니다"],
+    past: ["주문 내역", "구매 내역", "예약 내역", "주문 조회", "배송 조회", "주문 상세"],
     neutral: ["장바구니 담기", "장바구니에 담기", "결제 수단", "우편번호", "예약 방법", "주문 내역", "주문 보기"],
     pay: ["지금 결제", "결제", "구매", "지금 구매", "구입", "주문하기", "송금", "이체", "기부", "후원", "구독", "입찰", "충전"],
     book: ["예약", "일정 변경", "신청"],

@@ -37,7 +37,7 @@ actor Service {
     process.executableURL = node
     process.arguments = [folder.appending(path: "service/src/main.ts").path, "--app"]
     process.currentDirectoryURL = folder
-    process.environment = Surroundings.of(ProcessInfo.processInfo.environment, home: FileManager.default.homeDirectoryForCurrentUser, pactHome: home)
+    process.environment = Surroundings.of(ProcessInfo.processInfo.environment, home: Surroundings.accountHome, pactHome: home)
     process.standardInput = input
     process.standardOutput = output
     process.standardError = errors

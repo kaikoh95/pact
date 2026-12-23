@@ -12,7 +12,7 @@ import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } 
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
 export interface KnownKept { name: string }
 /** Pictures, icons and recordings are kept as files. A view turns each into an address. */
-export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "plan" | "started"> {
+export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "plan" | "started" | "used"> {
   ended?: number
   carry?: boolean
   app?: { name: string; icon?: string } // icon: a file
@@ -23,6 +23,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   /** The films of it, one after the other. One without seconds hasn't ended. */
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
+  stood?: Record<Id, Record<string, string>> // what stood in the blanks of a recipe it made or used, for the next time
   offer?: boolean
   labels?: Job["labels"]
   grant?: Id // the one its Pact holds

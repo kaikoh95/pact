@@ -1,10 +1,12 @@
-import { useEffect } from "react"
+import { useEffect, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { useLine, useView } from "../line.ts"
+import { away } from "../wire.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { ThemeButton, useLook } from "../look/theme.tsx"
+import { ended } from "../look/words.ts"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -28,13 +30,18 @@ const PLACES: [string, string, IconName][] = [
   ["/settings", "Settings", "settings"],
 ]
 
-function Rail({ path }: { path: string }) {
-  const section = path.startsWith("/job/") ? "/" : path === "/mac" ? "/settings" : `/${path.split("/")[1]}`
+function Rail({ path, extra }: { path: string; extra: ReactNode }) {
+  const now = useView("now")
+  const [, first, id] = path.split("/")
+  // A job is found under Now while it goes on, and under History once it has ended.
+  const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
+  const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : `/${first}`
   return (
     <header className="rail">
       <Link to="/" className="brand">
         <Logo />
       </Link>
+      {extra}
       <nav aria-label="Pages">
         <ul>
           {PLACES.map(([to, name, icon]) => (
@@ -77,7 +84,7 @@ function route(path: string) {
   return <Nowhere />
 }
 
-export function App() {
+export function App({ extra }: { extra?: ReactNode }) {
   const line = useLine()
   if (line === "shut out") {
     return (
@@ -88,10 +95,10 @@ export function App() {
       </main>
     )
   }
-  return <Inside away={line === "coming back"} />
+  return <Inside lost={line === "coming back"} extra={extra} />
 }
 
-function Inside({ away }: { away: boolean }) {
+function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
   const path = usePath()
   useLook()
   const me = useView("me") // held for as long as the window is open
@@ -110,9 +117,9 @@ function Inside({ away }: { away: boolean }) {
     const stop = hear((message) => "go" in message && go(message.go))
     return () => (removeEventListener("pointerdown", drag), stop())
   }, [])
-  const gone = away && (
+  const gone = lost && (
     <p className="away gel" role="status">
-      Pact can’t be reached. What you see is as it was. Trying again.
+      {away() ? "Your Mac can’t be reached. What you see is old." : "Pact can’t be reached. What you see is as it was."} Trying again.
     </p>
   )
   // Until set-up is done it is the only page, whatever the address says.
@@ -127,7 +134,7 @@ function Inside({ away }: { away: boolean }) {
   return (
     <>
       <Home />
-      <Rail path={path} />
+      <Rail path={path} extra={extra} />
       <main>{me ? route(path) : <Loading />}</main>
       {gone}
     </>

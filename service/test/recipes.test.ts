@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 import { test, type TestContext } from "node:test"
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
-import { matching } from "../src/act.ts"
+import { fitting, matching } from "../src/act.ts"
 import { answers } from "../src/brief.ts"
 import type { Job } from "../src/contract.ts"
 import type { Got } from "../src/brains/brain.ts"
@@ -96,7 +96,7 @@ test("what would be kept is shown whole, saving keeps exactly that, and the pers
   const job = await bought(s)
   const shown = await draft(s, job, "exact")
   assert.equal(shown.cannot, undefined)
-  assert.deepEqual(shown.blanks, [{ id: "b1", ask: "What to type in Search" }])
+  assert.deepEqual(shown.blanks, [{ id: "b1", ask: "Search" }])
   assert.deepEqual(shown.steps.map(step => [step.act, step.find?.name]), [["open", undefined], ["type", "Search"], ["press", "Desk lamp A"], ["press", "Add to basket"], ["press", "Pay now"]])
   assert.equal(shown.steps[0]!.url, SHOP)
   assert.equal(shown.steps[1]!.type, "{b1}")
@@ -104,7 +104,8 @@ test("what would be kept is shown whole, saving keeps exactly that, and the pers
   const kept = await recipeView(s, id)
   for (const key of ["about", "needs", "blanks", "steps"] as const) assert.deepEqual(kept[key], shown[key])
   assert.deepEqual([kept.name, kept.version, kept.kind, kept.worked, kept.failed, kept.avatar !== undefined], ["My lamp", 1, "exact", 0, 0, true])
-  const { worked: _, failed: __, avatar: ___, ...signable } = kept
+  const { worked: _, failed: __, avatar: ___, last, ...signable } = kept
+  assert.deepEqual(last, { b1: "warm light" })
   assert.deepEqual(signed(s.home), [{ kind: "recipe.signed", recipe: id, version: 1, print: print(canon(signable), id) }])
   assert.equal((await s.view(job, j => j.recipe)).recipe, id)
   assert.equal((await s.window.view("recipes", all => all.length)).at(0)!.name, "My lamp")
@@ -276,12 +277,30 @@ test("what a recipe asks for has to be filled in, and never with a card", async 
   const first = await made(t)
   const s = await service(t, { home: first.home, ai: false })
   const ask = (blanks?: Record<string, string>) => s.window.ask("ask", { words: "", recipe: first.recipe, ...(blanks && { blanks }) })
-  await assert.rejects(ask(), /Fill in “What to type in Search” first\./)
-  await assert.rejects(ask({ b1: "  " }), /Fill in “What to type in Search” first\./)
-  await assert.rejects(ask({ b1: "x".repeat(2001) }), /Fill in “What to type in Search” first\./)
+  await assert.rejects(ask(), /Fill in “Search” first\./)
+  await assert.rejects(ask({ b1: "  " }), /Fill in “Search” first\./)
+  await assert.rejects(ask({ b1: "x".repeat(2001) }), /Fill in “Search” first\./)
   await assert.rejects(ask({ b1: "4242 4242 4242 4242" }), /Card details are only typed by you, when it's time\./)
   await assert.rejects(s.window.ask("ask", { words: "", recipe: "made-up" }), /recipe/)
   assert.equal((await s.window.view("now")).jobs.length, 0)
+})
+
+test("what was filled in last time is there for the next, and goes when that job is forgotten", async t => {
+  const s = await service(t)
+  const first = await bought(s)
+  const recipe = await save(s, first, "exact")
+  const last = async (words: string | undefined) => assert.deepEqual((await recipeView(s, recipe, (r: any) => r.last?.b1 === words)).last, words === undefined ? undefined : { b1: words })
+  await last("warm light")
+  const second = await use(s, recipe, " cool light ")
+  await last("cool light")
+  await s.yes(second)
+  await s.view(second, j => j.state === "done")
+  await last("cool light")
+  await s.window.ask("forget", { job: second })
+  await last("warm light")
+  await s.window.ask("forget", { job: first })
+  await last(undefined)
+  assert.equal((await recipeView(s, recipe)).blanks.length, 1, "the recipe itself stays")
 })
 
 test("a recipe changed outside Pact isn't used, or signed again", async t => {
@@ -322,7 +341,11 @@ test("nothing typed, entered or named is kept: not in the draft, the recipe or w
   await s.view(job, j => j.state === "done")
   const drafts = [await draft(s, job, "exact"), await draft(s, job, "steps")]
   const ids = [await save(s, job, "exact"), await save(s, job, "steps")]
-  const everything = JSON.stringify([drafts, await recipeView(s, ids[0]!), await recipeView(s, ids[1]!), entries(s.home, ownLog(s.home))])
+  const [exact, steps] = [await recipeView(s, ids[0]!), await recipeView(s, ids[1]!)].map(({ last, ...recipe }) => ({ last, recipe }))
+  // what was typed is only given beside it, to the person themselves. What only they typed isn't there either
+  assert.deepEqual(exact!.recipe.blanks.map(blank => [blank.ask, exact!.last![blank.id]]), [["Search", "brass desk lamp"], ["Full name", "Priya Raman"], ["Address", "14 Tampines Street"]])
+  const stored = new DatabaseSync(join(s.home, "private.sqlite"), { readOnly: true }).prepare("SELECT value FROM things WHERE kind = 'recipe'").all()
+  const everything = JSON.stringify([drafts, exact!.recipe, steps!.recipe, stored, entries(s.home, ownLog(s.home))])
   for (const secret of [/priya/i, /raman/i, /tampines/i, /brass/i, /hunter2/i, /4242/]) assert.doesNotMatch(everything, secret)
   assert.deepEqual(drafts[0]!.steps.filter(step => step.yours).map(step => step.yours), ["password", "card"])
 })
@@ -592,4 +615,19 @@ test("capital letters may differ where only one thing can be meant, and a name t
   const again = await s.view(await use(s, recipe, "desk lamp"), j => j.state === "done" || j.line.includes("AI"))
   assert.equal(again.state, "done")
   assert.equal(s.ai.brain.runs.length, 1, "no AI was needed")
+})
+
+test("what a recipe left out of a name may be anything, as long as only one thing fits", () => {
+  const page = [control("button", "Deliver to Ben"), control("button", "Deliver tomorrow"), control("link", "Lamp A", { near: "Ana's pick" }), control("link", "Lamp B"), control("link", "Shade B"), control("button", "More {…} here")]
+  const found = (role: "button" | "link", name: string, near?: string, nth?: number) => fitting(page, { role, name, ...(near && { near }), ...(nth !== undefined && { nth }) }).map(one => one.name)
+  assert.deepEqual(found("button", "Deliver to {…}"), ["Deliver to Ben"])
+  assert.deepEqual(found("link", "{…} A"), ["Lamp A"])
+  assert.deepEqual(found("link", "Lamp A", "{…}'s pick"), ["Lamp A"])
+  assert.deepEqual(found("link", "Lamp A", "{…}'s choice"), [])
+  assert.deepEqual(found("link", "{…} B"), [], "two fit, so it isn't known which")
+  assert.deepEqual(found("button", "Deliver to {…}", undefined, 0), [], "which of several can't be told either")
+  for (const nothing of ["{…}", "{…} {…}", "– {…}"]) assert.deepEqual(found("button", nothing), [])
+  assert.deepEqual(found("link", "Lamp B"), ["Lamp B"])
+  // a page can't write it into a name of its own and be taken for something else
+  assert.deepEqual(matching(page, { role: "button", name: "More {…} here" }).map(one => one.name), ["More {…} here"])
 })

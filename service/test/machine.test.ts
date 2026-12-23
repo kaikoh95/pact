@@ -109,7 +109,7 @@ test("a path that isn't Pact's own, or a job still going, is never touched", asy
 
 test("chats and recipes go to the Trash as a file, so they can be had back", async t => {
   const { store, machine, job, asked, trash } = setting(t)
-  job("a")
+  job("a", { stood: { r: { b1: "14 Tampines Street" } } })
   store.put("message", "m", { id: "m", from: "you", words: "the cheaper one", at: 1 }, "a")
   store.put("step", "s", { id: "s", words: "Adding Lamp B", who: "pact", at: 1, state: "done" }, "a")
   store.keep("said", "a")
@@ -120,6 +120,7 @@ test("chats and recipes go to the Trash as a file, so they can be had back", asy
   assert.equal(store.list("print").length, 0)
   assert.equal(store.list("recipe").length, 0)
   assert.ok(store.get("job", "a") && store.get("step", "s"), "Why? still works")
+  assert.equal(store.get("job", "a")!.stood, undefined, "what they filled in goes with their words")
   assert.match(readFileSync(join(trash, basename(asked[0]![0]!)), "utf8"), /the cheaper one[\s\S]*"said"/)
 })
 

@@ -11,7 +11,11 @@ import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
+import { openBrowsers } from "./browsers.ts"
 import type { Brain } from "./brains/brain.ts"
+import { claude } from "./brains/claude.ts"
+import { codex } from "./brains/codex.ts"
+import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
 import { openJobs } from "./jobs.ts"
@@ -82,6 +86,7 @@ export async function start(o: {
   home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
+  portal?: string // the portal's address, for letting a phone in. There is none unless one is given
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
@@ -135,7 +140,8 @@ export async function start(o: {
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
     })
 
-    const machine = openMachine({ home, recordings: folder, private: store, hands, name: macName, pids: () => o.app ? [o.app] : [] })
+    let runs = (): number[] => [] // the AIs' own processes, once there are jobs
+    const machine = openMachine({ home, recordings: folder, private: store, hands, name: macName, pids: () => [...(o.app ? [o.app] : []), ...runs()] })
     let measured: Machine | undefined
     views.provide("machine", () => measured, changed => {
       let stopped = false, timer: NodeJS.Timeout | undefined
@@ -149,7 +155,7 @@ export async function start(o: {
       return () => { stopped = true; clearTimeout(timer) }
     })
 
-    const ais = openAis({ brains: o.brains ?? [], private: store, now, later })
+    const ais = openAis({ brains: o.brains ?? [], private: store, now, later, changed: () => views.changed("ais") })
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
     let recordings: ReturnType<typeof openRecordings> | undefined
@@ -162,16 +168,20 @@ export async function start(o: {
       onPause: settings.onPause,
       recording: job => recordings?.on(job) ?? false,
     })
+    runs = jobs.pids
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
     })
 
+    const browsers = openBrowsers({ home, at: o.portal, now, views, hands })
+    closing.push(() => browsers.close())
     let address = ""
     const line = openLine({
-      server, door, views,
+      server, door, views, files,
       commands: {
+        ...browsers.handlers,
         ...settings.handlers,
         ...jobs.handlers,
         ...ais.handlers,
@@ -181,6 +191,7 @@ export async function start(o: {
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
       },
     })
+    browsers.join(line)
     jobs.onEnded(recipes.ended)
     // After the line's and the hands' own: anything else that asks to stay open is let go.
     server.on("upgrade", (request, socket) => { if (request.url !== "/line" && request.url !== "/hand") socket.destroy() })
@@ -204,6 +215,7 @@ export async function start(o: {
       code: door.code(),
       close: () => closed ??= (async () => {
         line.close()
+        browsers.close()
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked
         hands.close() // whatever waits for them now fails, so what asked can finish
@@ -240,7 +252,11 @@ if (import.meta.main) {
       try { secret = (JSON.parse(await first) as { secret?: string }).secret } catch { /* said below */ }
       if (typeof secret !== "string" || secret.length < 16) throw new Error("The app didn't send its secret, so Pact can't start.")
     }
-    const service = await start({ home: process.env.PACT_HOME || usual, secret, app: withApp ? process.ppid : undefined })
+    const home = process.env.PACT_HOME || usual
+    // A test that starts Pact as a program must not reach for the person's own AIs. Node's test runner sets this.
+    const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
+    // PACT_PORTAL is for trying it with a meeting point on this Mac
+    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL })
     const stop = () => void service.close().then(() => process.exit(0), () => process.exit(1))
     process.on("SIGTERM", stop)
     process.on("SIGINT", stop)

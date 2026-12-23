@@ -176,7 +176,8 @@ export class Meeting extends DurableObject<Env> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [, side, meet, ...more] = new URL(request.url).pathname.split("/")
-    if ((side !== "mac" && side !== "line") || !/^[\w-]{22}$/.test(meet ?? "") || more.length) return env.ASSETS ? env.ASSETS.fetch(request) : refuse(404)
+    if (side !== "mac" && side !== "line") return env.ASSETS ? env.ASSETS.fetch(request) : refuse(404)
+    if (!/^[\w-]{22}$/.test(meet ?? "") || more.length) return refuse(404)
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)
     const portal = new URL(env.PORTAL)
     if (side === "line" && (request.headers.get("origin") !== portal.origin || protocols(request)[0] !== "pact.1")) return refuse(403)

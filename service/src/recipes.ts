@@ -2,9 +2,9 @@
 // What a recipe holds is read from the signed record, and each step still goes through the gate like any other.
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
-import { alike, fill, recipeFrom } from "../../engine/src/recipe.ts"
+import { alike, fill, recipeWith } from "../../engine/src/recipe.ts"
 import type { Act, Id, Private as Theirs, Recipe, RecipeStep, Where } from "../../engine/src/types.ts"
-import { handWords, matching, readWhat, type Acted, type Wanted } from "./act.ts"
+import { fitting, handWords, readWhat, type Acted, type Wanted } from "./act.ts"
 import type { Stuck } from "./brief.ts"
 import type { Draft } from "./contract.ts"
 import type { Sight } from "./hand.ts"
@@ -16,7 +16,7 @@ import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
 
 type Outcome = "done" | "stopped" | "failed"
-type Did = Parameters<typeof recipeFrom>[0]["did"][number]
+type Did = Parameters<typeof recipeWith>[0]["did"][number]
 
 const WAITS = 10_000 // how long a step waits for what it needs
 const OFFERED_FROM = 30 // the newest done jobs a new one is compared with
@@ -73,7 +73,8 @@ const pressed = (did: Did[]) => did.filter(d => d.control && (d.act === "press" 
 
 // ---------- Keeping ----------
 
-export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[] }
+/** filled: what stands in its blanks this time. */
+export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[]; filled: Record<string, string> }
 
 /** What the person's own log signs: everything but how it has gone since. */
 const signable = ({ worked: _, failed: __, avatar: ___, ...recipe }: RecipeKept): Recipe => JSON.parse(JSON.stringify(recipe))
@@ -85,10 +86,9 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
   const { record, private: store, views } = o
   let offering: Promise<unknown> = Promise.resolve()
 
-  const cannot = (words: string): Draft => ({ about: "", needs: { macs: 1, apps: [], signedIn: [] }, blanks: [], steps: [], cannot: words })
-
-  /** What would be kept from this job, or why nothing can be. */
-  function draft(job: Id, kind: Recipe["kind"]): Draft | null {
+  /** What would be kept from this job, or why nothing can be. stood: what was in its blanks, which is no part of it. */
+  function make(job: Id, kind: Recipe["kind"]): { draft: Draft; stood: Record<string, string> } | null {
+    const cannot = (words: string) => ({ draft: { about: "", needs: { macs: 1, apps: [], signedIn: [] }, blanks: [], steps: [], cannot: words }, stood: {} })
     const kept = store.get("job", job)
     if (!kept || (kind !== "steps" && kind !== "exact")) return null
     const did = didOf({ record, private: store }, job)
@@ -98,13 +98,11 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     if (kind === "exact" && deeds.some(deed => deed.result === "unknown" && weighty.has(deed.action.meaning))) {
       return cannot("Pact can't tell whether one step happened, so it can't repeat this exactly.")
     }
-    const { about, needs, blanks, steps } = recipeFrom({
+    const { recipe: { about, needs, blanks, steps }, stood } = recipeWith({
       id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish,
     })
-    return {
-      about, needs, blanks, steps,
-      ...(kind === "exact" && didSomeThemselves(record, job) && { note: "You did part of this yourself. Pact can't repeat that part, so its AI may have to help there." }),
-    }
+    const note = kind === "exact" && didSomeThemselves(record, job) && { note: "You did part of this yourself. Pact can't repeat that part, so its AI may have to help there." }
+    return { draft: { about, needs, blanks, steps, ...note }, stood }
   }
 
   function sign(recipe: RecipeKept) {
@@ -136,10 +134,10 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       if (!job) throw new Sorry("Pact doesn't know that job.")
       if (job.ended === undefined) throw new Sorry("That job isn't finished yet.")
       const title = words(name, 100, "Give it a name.")
-      const shown = draft(id, kind)
-      if (!shown) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
-      if (shown.cannot) throw new Sorry(shown.cannot)
-      const { note: _, cannot: __, ...holds } = shown
+      const made = make(id, kind)
+      if (!made) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+      if (made.draft.cannot) throw new Sorry(made.draft.cannot)
+      const { note: _, cannot: __, ...holds } = made.draft
       const recipe: RecipeKept = {
         id: newId(), version: 1, name: title, kind, ...holds, made: { by: o.keys.person.id, at: o.now(), from: id },
         worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar,
@@ -147,7 +145,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       sign(recipe)
       store.put("recipe", recipe.id, recipe)
       const { offer: ___, ...now } = store.get("job", id)!
-      store.put("job", id, { ...now, recipe: recipe.id }, id)
+      store.put("job", id, { ...now, recipe: recipe.id, stood: { ...now.stood, [recipe.id]: made.stood } }, id)
       return { recipe: recipe.id }
     },
     async changeRecipe({ id, name, about, remove }) {
@@ -172,19 +170,19 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     const recipe = known(id)
     if (!genuine(recipe)) throw new Sorry(changed)
     const given = (typeof blanks === "object" && blanks !== null ? blanks : {}) as Record<string, unknown>
-    const values: Record<string, string> = {}
+    const values: Record<string, string> = {}, mine: Record<string, string> = {}
     for (const blank of recipe.blanks) {
       if (blank.private) { values[blank.id] = "…"; continue }
       const value = Object.hasOwn(given, blank.id) ? given[blank.id] : undefined
       if (typeof value !== "string" || !value.trim() || value.length > 2000) throw new Sorry(`Fill in “${blank.ask}” first.`)
       if (hide([value])[0] !== value) throw new Sorry("Card details are only typed by you, when it's time.")
-      values[blank.id] = value.trim()
+      values[blank.id] = mine[blank.id] = value.trim()
     }
     const filled = (text: string) => fill(text, values)
     // in an address a value is only ever a value: it can't add a part to it
     const inAddress = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, encodeURIComponent(value)]))
     return {
-      recipe: recipe.id, name: recipe.name, exact: recipe.kind === "exact", wish: filled(recipe.about),
+      recipe: recipe.id, name: recipe.name, exact: recipe.kind === "exact", wish: filled(recipe.about), filled: mine,
       steps: recipe.steps.map(step => ({
         ...step, words: filled(step.words),
         ...(step.url !== undefined && { url: fill(step.url, inAddress) }),
@@ -236,7 +234,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
 
   views.provide("draft/", name => {
     const [, job, kind] = name.split("/")
-    return draft(job ?? "", kind as Recipe["kind"])
+    return make(job ?? "", kind as Recipe["kind"])?.draft ?? null
   }, again => store.onChange(() => again()))
 
   return { handlers, ready, ended, async idle() { await offering }, close() { closed = true } }
@@ -299,7 +297,7 @@ export async function follow(o: {
         if (sight?.controls.some(one => privateField(one) === step.yours)) acted = await o.hand(step.yours, handWords[step.yours])
         else {
           const next = o.steps[at + 1]
-          if (sight && next?.find && matching(sight.controls, next.find).length) break // it isn't needed this time
+          if (sight && next?.find && fitting(sight.controls, next.find).length) break // it isn't needed this time
           if (!await waited()) return stuck("gone")
           continue
         }
