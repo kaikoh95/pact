@@ -71,6 +71,7 @@ type Reading = {
   least?: Money // the page shows this price and no total
   to?: string
   message?: string
+  field?: string // what the page calls where the message was typed, when nothing else says who it goes to
   where: Where
   place: string // the site or app, as a person reads it
   control?: Control
@@ -100,10 +101,19 @@ function recipient(sight: Sight): string | undefined {
   if (name && !/[,;、，\n]|\s(and|und|et|y|e|en|dan|&)\s|@.*@/iu.test(name)) return name
 }
 
-function message(sight: Sight): string | undefined {
+/** The fields whose words are the message: the long ones, where there are any. */
+function messageFields(sight: Sight): Control[] {
   const fields = sight.controls.filter(control => control.role === "field" && control.value?.trim() && !TO.has(label(control)) && !privateField(control))
   const long = fields.filter(control => control.many)
-  return (long.length ? long : fields).map(control => control.value!.trim()).join("\n").slice(0, 4000) || undefined
+  return long.length ? long : fields
+}
+
+const message = (fields: Control[]) => fields.map(control => control.value!.trim()).join("\n").slice(0, 4000) || undefined
+
+/** The page's own name for the one field a message was typed in, such as "Reply to Mo". A single word says nothing. */
+function typedIn(fields: Control[]) {
+  const words = fields.length === 1 ? (fields[0]!.name || fields[0]!.near || "").trim().replace(/\s+/g, " ") : ""
+  return words.includes(" ") ? hideText(words).slice(0, 60) : undefined
 }
 
 const hostOf = (url: string | undefined) => url === undefined || !URL.canParse(url) ? undefined : new URL(url).hostname || undefined
@@ -339,7 +349,7 @@ export function openAct(floor: Floor) {
     // what can't be looked at is never taken for harmless on its name alone, which a page chooses
     if (hidden && (meaning === "harmless" || meaning === "look")) meaning = "unsure"
 
-    let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined
+    let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined, field: string | undefined
     const button = [control?.name, drawn].filter(Boolean).join(" ")
     const currency = floor.limits().currency
     if (meaning === "pay" || meaning === "book" && (showsTotal(words) || amounts([button], currency).length > 0)) {
@@ -351,7 +361,9 @@ export function openAct(floor: Floor) {
     }
     if (meaning === "send") {
       to = recipient(sight)
-      text = message(sight)
+      const fields = messageFields(sight)
+      text = message(fields)
+      if (!to) field = typedIn(fields)
     }
     // which one it is, where several read the same: a recipe's nth
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -360,7 +372,7 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -455,7 +467,7 @@ export function openAct(floor: Floor) {
         : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
-    const lines = [wanted.say, wanted.why, place, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
+    const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
       .filter((line): line is string => !!line)
     const ahead = money || meaning === "pay" || reading.hidden ? undefined
       : meaning === "unsure" ? (control?.name && wanted.act === "press" ? "Don't ask again about this button here" : undefined)

@@ -8,6 +8,7 @@ import { openAis } from "../src/ais.ts"
 import { answers, refused } from "../src/brief.ts"
 import { openFiles } from "../src/files.ts"
 import { openHands } from "../src/hands.ts"
+import type { Control } from "../src/hand.ts"
 import { openJobs } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
@@ -311,6 +312,28 @@ test("8: something unknown can be allowed here from then on, and sending shows t
   assert.equal((await s.window.view("limits")).free[0]!.what, "send")
   await s.press(await s.ai.call("look"), 'button "Send"', "Sending another")
   assert.equal(s.hands.count("press"), 4, "allowed ahead")
+})
+
+test("8: with nobody named in a To field, sending says what the message was typed in, when those words say something", async t => {
+  const reply = (field: string, more: Control[] = []) => (): Page => ({
+    title: "Reply",
+    controls: [...more, control("field", field, { value: "See you at six", many: true, at: [10, 90, 300, 80] }), control("button", "Send", { at: [10, 200, 80, 30] })],
+    words: [],
+  })
+  const typedIn = async (page: () => Page) => {
+    const s = await shopping(t, { pages: { [SHOP]: page } })
+    const sending = s.press(s.got, 'button "Send"', "Sending it")
+    const question = await s.asked()
+    await s.window.ask("answer", { question: question.id, yes: false })
+    await sending
+    assert.ok(question.lines.includes("See you at six"))
+    return question.lines.filter(line => line.startsWith("Typed in"))
+  }
+  assert.deepEqual(await typedIn(reply("Reply to Mo Abara")), ["Typed in “Reply to Mo Abara”"])
+  assert.deepEqual(await typedIn(reply("Message")), [], "one word says nothing")
+  assert.deepEqual(await typedIn(reply("Reply to Mo Abara", [control("field", "To", { value: "Sam", at: [10, 50, 200, 30] })])), [], "a To field already says who")
+  const [long] = await typedIn(reply(`Reply to 4242 4242 4242 4242 ${"and everybody ".repeat(20)}`))
+  assert.ok(long!.length <= 72 && !long!.includes("4242 4242"), long)
 })
 
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {

@@ -274,9 +274,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const job = await s.ask("Tell Mo that Saturday lunch works")
     const asked = await s.question()
     assert.equal(s.shop.sent.length, 0, "nothing goes before the yes")
-    await t.test("the question names who it goes to", { todo: "only a field named To tells Pact who" }, () => {
-      assert.ok([asked.title, ...asked.lines].some(line => line.includes("Mo Abara")), asked.lines.join("\n"))
-    })
+    assert.ok(asked.lines.includes("Typed in “Reply to Mo Abara”"), asked.lines.join("\n"))
     assert.ok(asked.lines.some(line => line.includes(words)), asked.lines.join("\n"))
     await asked.yes()
     const done = await s.ended(job.id)
