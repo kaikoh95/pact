@@ -33,7 +33,8 @@ import AppKit
     case "stop": app.stopEverything()
     case "close": app.main.window.performClose(nil)
     case "open": app.openPact()
-    case "quit": NSApp.terminate(nil)
+    // From the run loop, as a menu's Quit comes. From inside the main queue, the quitting would wait on itself.
+    case "quit": NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     case "report":
       say(["window": app.main.window.windowNumber, "visible": app.main.window.isVisible, "title": app.main.window.title,
            "active": NSApp.isActive, "key": NSApp.keyWindow != nil])
