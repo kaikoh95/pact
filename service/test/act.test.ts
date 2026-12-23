@@ -709,3 +709,23 @@ test("after they handed back, the window is given whole", async t => {
   assert.equal(got.words, answers.tookOver)
   assert.match(got.window!, /\| Five/)
 })
+
+test("a step that is theirs has Pact's own title, and what the AI said under it only when it says more", async t => {
+  const s = await shopping(t)
+  let last = ""
+  const asked = async (what: string, say: string) => {
+    const call = s.ai.call("hand_over", { what, say })
+    const question = await s.asked(last)
+    await s.window.ask("answer", { question: question.id, yes: false })
+    await call
+    last = question.id
+    return [question.title, question.lines]
+  }
+  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", []])
+  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", []])
+  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["Enter test card details only"]])
+  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["Sign in to Little Lamps"]])
+  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", []])
+  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["Tick the box"]])
+  assert.deepEqual(await asked("other", "Choose your photo"), ["Choose your photo", []])
+})

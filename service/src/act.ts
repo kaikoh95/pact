@@ -221,8 +221,12 @@ export function openAct(floor: Floor) {
 
   // ---------- Handing over ----------
 
-  /** Asks them to take the window, and waits until they have handed it back. */
-  async function handOver(job: Going, what: Theirs | "other", words: string, signal: AbortSignal, spot?: Box): Promise<Acted> {
+  /** Asks them to take the window, and waits until they have handed it back. said: what the AI calls the step. */
+  async function handOver(job: Going, what: Theirs | "other", said: string, signal: AbortSignal, spot?: Box): Promise<Acted> {
+    // what is theirs alone is named in Pact's own words, whatever an AI calls it. Its words go under, if they say more
+    const words = what === "other" ? said : handWords[what]
+    const known = new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu))
+    const more = said.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.some(word => !known.has(word))
     const taken = job.taken.n
     const step = newId()
     // their own step: shown while it is asked and once done, and gone if they didn't do it, since no limit stopped anything
@@ -231,7 +235,7 @@ export function openAct(floor: Floor) {
     record("doing")
     job.spot = spot
     job.handing = what
-    const asking: Asking = { kind: "yours", title: words, lines: [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
+    const asking: Asking = { kind: "yours", title: words, lines: more ? [said] : [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
     floor.save(job)
     const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === question.id)

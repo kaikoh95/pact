@@ -65,6 +65,7 @@ export function brief(o: Briefing): string {
 - A no is final. Don't look for another way to do the same thing. Go on with the rest, or finish and say where things stand.
 - Use \`ask\` only when the answer changes what you do and you can't find it out yourself: a matter of taste, or something they left out. Ask once, with choices if you can. Otherwise decide, and say why.
 - Passwords, card details, codes and "are you human?" checks are only for ${name}. Use \`hand_over\`, and you get the window back when they are done. Never type, repeat or ask for any of these.
+- \`hand_over\` is only for passwords, cards, codes and "are you human?" checks. What else a form needs, such as a full name, an address or a phone number, ask for in one single \`ask\`, all together, and type it yourself.
 - ${name} can say something at any time. It comes with the answer to your next action, and that action is then not done. Follow it before anything else.
 
 # Take care
@@ -137,7 +138,7 @@ export const tools = [
   tool("ask", "Ask them something that only they can answer.", {
     question: text("One short question"), choices: { type: "array", items: { type: "string" }, maxItems: 6, description: "The answers to choose from, if there are any" }, step,
   }, ["question"]),
-  tool("hand_over", "Let them do a step that is only theirs. You get the window back when they are done.", {
+  tool("hand_over", "Let them do a step that is only theirs: a password, a card, a code or an \"are you human?\" check. You get the window back when they are done.", {
     what: { type: "string", enum: ["password", "card", "code", "check", "other"] }, say: text('What they have to do, such as "Enter your card details"'), step,
   }, ["what", "say"]),
   tool("remember", "Keep something they told you they like or always want, for the next time. Pact keeps it in their own words, and only if they said it.", {
