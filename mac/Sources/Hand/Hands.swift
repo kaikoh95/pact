@@ -83,6 +83,9 @@ public actor Hands {
   /// A window that is away is waited for, however it was asked about.
   private func done(_ request: Request) async throws -> Got {
     let got: Got
+    // Before and after: a window may follow from an act while it is still under way.
+    note(request)
+    defer { note(request) }
     do { got = try await answered(request) }
     catch let error as Sorry where error == Windows.away {
       if let window = request.window { await waitForReturn(window) }
@@ -90,6 +93,15 @@ public actor Hands {
     }
     if let did = got as? Did, case .not(.away, _) = did, let window = request.window { await waitForReturn(window) }
     return got
+  }
+
+  private func note(_ request: Request) {
+    switch request {
+    case .press, .choose, .point, .type, .keys, .scroll, .front, .open:
+      guard let id = request.window.flatMap(CGWindowID.init(exactly:)), let seen = Screen.window(id) else { return }
+      Deeds.shared.acted(seen.pid, window: id)
+    default: break
+    }
   }
 
   private func waitForReturn(_ window: Int) async {
@@ -120,7 +132,11 @@ public actor Hands {
     case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
     case .open(let ask):
-      do { return ["window": try await Opening.open(ask)] }
+      do {
+        let opened = try await Opening.open(ask)
+        if let id = CGWindowID(exactly: opened.id), let seen = Screen.window(id) { Deeds.shared.acted(seen.pid, window: id) }
+        return ["window": opened]
+      }
       catch let busy as Opening.Busy {
         await waitFor(Int(busy.window), focusedCounts: busy.given)
         throw Sorry("busy") // exactly this: there is no window to answer with
