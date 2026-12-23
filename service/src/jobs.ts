@@ -52,7 +52,7 @@ export type Going = {
   browser?: number
   sight?: Sight // as the AI was last given it
   text?: string
-  given: number // grows with each window given: numbers belong to one of them
+  knows?: { window: number; page?: string; text: string; all: boolean } // what the AI was last given of a window, as text
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
   usable: number // how often a window it waited for has become usable again
@@ -353,12 +353,14 @@ function openFloor(o: Deps) {
       const tools = use(job.id)
       // it has seen nothing yet
       delete job.sight
+      delete job.knows
       job.seenTaken = job.taken.n
       const told = brief(briefing(job, browser))
       job.said = [] // it is all in the brief
       job.run = chosen.brain.run({
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
+        person: store.get("me", "me")!.name,
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
         news: news => {
           // counts are taken whenever they come
@@ -564,7 +566,7 @@ function openFloor(o: Deps) {
   function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
     const job: Going = {
       id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
-      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
+      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)

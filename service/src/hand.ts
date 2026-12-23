@@ -21,13 +21,15 @@ export type Window = {
 export type Control = {
   /**
    * Finds this same control again, or nothing. Never a second best. The same control keeps its mark in every later look,
-   * also if the page made it anew and only this one is like it. One that says something else now has a new one.
+   * also if the page made it anew and only this one is like it. One that says something else now has a new one. A mark
+   * is a plain number, the one the AI reads and the picture shows. They start at 1 again when no window is watched.
    */
   mark: string
   role: Role
   name: string
   value?: string // never for a private one
   at: Frame
+  after: number // how many of the words come before it, as the window is read
   on?: boolean // ticked or chosen
   off?: boolean // can't be used now
   focused?: boolean

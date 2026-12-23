@@ -14,12 +14,12 @@ import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
 import { clean, hide, hideText, privateField, privateNames } from "./private-fields.ts"
 import type { Asking } from "./questions.ts"
-import { shown } from "./tools.ts"
+import { difference, shown } from "./tools.ts"
 
-/** A number in the last window it got, or how a recipe finds it. */
+/** A thing's number, or how a recipe finds it. */
 export type On = number | Find
-/** seen: which window the numbers came from. say, why and step are what the person reads. */
-export type Wanted = { say?: string; why?: string; step?: number; seen?: number } & (
+/** say, why and step are what the person reads. knew: how often they had taken over, as far as the AI had heard when it called. */
+export type Wanted = { say?: string; why?: string; step?: number; knew?: number } & (
   | { act: "open"; address?: string; app?: string }
   | { act: "press"; on: On }
   | { act: "choose"; on: On; option: string }
@@ -172,11 +172,11 @@ export function openAct(floor: Floor) {
   const theirs = (job: Going) => job.you || floor.paused()
 
   /** Steps 1 and 2: what ends a call before it starts, if anything does. */
-  async function ready(job: Going, signal: AbortSignal): Promise<Acted | undefined> {
+  async function ready(job: Going, signal: AbortSignal, knew?: number): Promise<Acted | undefined> {
     if (theirs(job) && !job.end) await floor.until(job, () => !!job.end || !theirs(job), signal)
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
-    // they took over or paused since it last saw the window: it starts from a fresh look
-    if (job.taken.n !== job.seenTaken) {
+    // they took over or paused since it last saw the window, or it asked for this before it had heard: it starts from a fresh look
+    if (job.taken.n !== job.seenTaken || (knew !== undefined && knew !== job.seenTaken)) {
       job.seenTaken = job.taken.n
       return job.taken.why === "paused" ? notDone("taken", refused.paused) : notDone("taken", answers.tookOver, await look(job, signal))
     }
@@ -247,20 +247,32 @@ export function openAct(floor: Floor) {
     return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
   }
 
-  /** The window as the AI gets it: from here on its numbers are these. */
-  function give(job: Going, sight: Sight, all = false, whole?: string): string {
+  /**
+   * The window as the AI gets it. changes: after an action, only what is new since it was last given, where that is the
+   * same window on the same page and most of it is as it was. Empty: nothing is.
+   */
+  function give(job: Going, sight: Sight, how: { all?: boolean; changes?: boolean; whole?: string } = {}): string {
     job.sight = sight
-    job.given++
     job.seenTaken = job.taken.n
     if (sight.picture) job.pictured = { window: sight.window.id, scale: sight.scale }
     job.text = shown(sight)
-    return shown(sight, all, whole)
+    const { all = false, changes, whole } = how
+    const before = job.knows
+    // the address comes without what follows ? or #, so it says which page
+    const now = job.knows = { window: sight.window.id, page: sight.window.url, text: shown(sight, all, whole), all }
+    // what it got of a whole page holds more than what shows, which is not to be told as gone
+    if (!changes || !before || before.all || before.window !== now.window || before.page !== now.page) return now.text
+    return difference(before.text, now.text) ?? now.text
   }
 
   // ---------- Handing over ----------
 
-  /** Asks them to take the window, and waits until they have handed it back. */
-  async function handOver(job: Going, what: Theirs | "other", words: string, signal: AbortSignal, spot?: Box): Promise<Acted> {
+  /** Asks them to take the window, and waits until they have handed it back. said: what the AI calls the step. */
+  async function handOver(job: Going, what: Theirs | "other", said: string, signal: AbortSignal, spot?: Box): Promise<Acted> {
+    // what is theirs alone is named in Pact's own words, whatever an AI calls it. Its words go under, if they say more
+    const words = what === "other" ? said : handWords[what]
+    const known = new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu))
+    const more = said.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.some(word => !known.has(word))
     const taken = job.taken.n
     const step = newId()
     // their own step: shown while it is asked and once done, and gone if they didn't do it, since no limit stopped anything
@@ -269,7 +281,7 @@ export function openAct(floor: Floor) {
     record("doing")
     job.spot = spot
     job.handing = what
-    const asking: Asking = { kind: "yours", title: words, lines: [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
+    const asking: Asking = { kind: "yours", title: words, lines: more ? [said] : [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
     floor.save(job)
     const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === question.id)
@@ -790,7 +802,7 @@ export function openAct(floor: Floor) {
     const window = job.windows.at(-1)
     const on = "on" in wanted ? wanted.on : undefined
     if (window === undefined) return notDone("gone", answers.nothingOpen)
-    // a number is one in the window the AI was given. A recipe says what to find instead, and Pact looks for itself
+    // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
     let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
     if (!from) return notDone("gone", answers.nothingOpen)
 
@@ -798,10 +810,14 @@ export function openAct(floor: Floor) {
     let control: Control | undefined
     if (on !== undefined) {
       if (typeof on === "number") {
-        control = from.controls[on - 1]
-        if (!control || from.window.id !== window || (wanted.seen !== undefined && wanted.seen !== job.given)) {
-          return notDone("gone", answers.oldNumber(on), await look(job, signal))
+        const numbered = (sight?: Sight) => sight?.window.id === window ? sight.controls.find(one => one.mark === String(on)) : undefined
+        control = numbered(from)
+        // it may only be out of view by now, such as further down a form
+        if (!control && from.window.id === window) {
+          const whole = await look(job, signal, { all: true })
+          if ((control = numbered(whole))) from = whole!
         }
+        if (!control) return notDone("gone", answers.oldNumber(on), await look(job, signal))
       } else {
         // nth counts on the whole page. Otherwise in what shows first: the whole page only if it isn't there
         const among = (sight?: Sight) => sight ? fitting(sight.controls, on) : []
@@ -955,7 +971,7 @@ export function openAct(floor: Floor) {
     const job = floor.job(id)
     if (!job) return notDone("ended", answers.ended)
     const either = AbortSignal.any([signal, job.cut.signal])
-    const held = await ready(job, either)
+    const held = await ready(job, either, wanted.knew)
     if (held) return held
     try {
       return await (wanted.act === "open" ? open(job, wanted, either) : press(job, wanted, either))

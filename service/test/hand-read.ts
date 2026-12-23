@@ -20,6 +20,7 @@ export type Item = {
   value: string
   states: Record<string, unknown>
   parent?: number
+  within?: string[] // every part of the page it is in, from the top, itself last. Also the parts that are no items
   tag: string
   type: string
   href: string
@@ -140,24 +141,25 @@ async function readFrame(session: CDPSession, tree: any, spot: Spot, items: Item
     try { frames.set((await session.send("DOM.getFrameOwner", { frameId: child.frame.id })).backendNodeId, child) } catch { /* gone meanwhile */ }
   }
   const found: { item: Item; child?: any }[] = []
-  const walk = (id: string, parent: number | undefined) => {
+  const walk = (id: string, parent: number | undefined, groups: string[]) => {
     const node = byId.get(id)
     if (!node || skipped.has(node.role?.value)) return
     let here = parent
+    const within = [...groups, `${spot.frameId} ${id}`]
     const backend = node.backendDOMNodeId
     if (!node.ignored && backend !== undefined) {
       here = items.length
       const item = {
-        backend, loader: spot.loader, parent, offset: spot.offset, around: spot.around, role: String(node.role?.value ?? ""), name: String(node.name?.value ?? ""), value: String(node.value?.value ?? ""),
+        backend, loader: spot.loader, parent, within, offset: spot.offset, around: spot.around, role: String(node.role?.value ?? ""), name: String(node.name?.value ?? ""), value: String(node.value?.value ?? ""),
         states: Object.fromEntries((node.properties ?? []).map(one => [one.name, one.value.value])),
         tag: "", type: "", href: "", domId: "", pressable: false, box: [0, 0, 0, 0] as Box, reach: false, above: false, below: false,
       } satisfies Item
       items.push(item)
       found.push({ item, child: frames.get(backend) })
     }
-    for (const child of node.childIds ?? []) walk(child, here)
+    for (const child of node.childIds ?? []) walk(child, here, within)
   }
-  if (nodes[0]) walk(nodes[0].nodeId, root)
+  if (nodes[0]) walk(nodes[0].nodeId, root, root === undefined ? [] : items[root]!.within!)
 
   await Promise.all(found.map(async ({ item }) => { item.object = await resolve(session, spot.context, item.backend) }))
   const known = found.map(one => one.item).filter(item => item.object)
@@ -233,7 +235,7 @@ function roleOf(item: Item): Role | undefined {
   return roles[item.role] ?? (item.pressable ? "other" : undefined) // dropped below if it has no words
 }
 
-export type Named = { control: Omit<Control, "mark">; item: number; beside: string; was: string; secret: boolean }
+export type Named = { control: Omit<Control, "mark" | "after">; item: number; beside: string; was: string; secret: boolean }
 type Text = { item: number; words: string; heading: boolean }
 
 export function readNames(items: Item[]) {
@@ -321,4 +323,46 @@ export function inOrder<T>(list: T[], box: (one: T) => Box): T[] {
     else rows.push([one])
   }
   return rows.flatMap(row => row.sort((a, b) => box(a)[0] - box(b)[0]))
+}
+
+// ---------- What is read, in order ----------
+
+function union(boxes: Box[]): Box {
+  const left = Math.min(...boxes.map(box => box[0])), top = Math.min(...boxes.map(box => box[1]))
+  return [left, top, Math.max(...boxes.map(box => box[0] + box[2])) - left, Math.max(...boxes.map(box => box[1] + box[3])) - top]
+}
+
+type Part<T> = { own?: T; boxes: Box[]; parts: Map<string, Part<T>> }
+
+/** What belongs together stays together: at each level of the tree, what is in it is put into reading order by the
+ *  boxes around what is listed of it. So a card is read whole, then the next one. */
+function together<T extends { item: number }>(items: Item[], list: T[]): T[] {
+  const top: Part<T> = { boxes: [], parts: new Map() }
+  for (const one of [...list].sort((a, b) => a.item - b.item)) {
+    const item = items[one.item]!
+    let at = top
+    for (const id of item.within!) {
+      let next = at.parts.get(id)
+      if (!next) at.parts.set(id, next = { boxes: [], parts: new Map() })
+      next.boxes.push(item.box)
+      at = next
+    }
+    at.own = one
+  }
+  const read = (part: Part<T>): T[] => [
+    ...(part.own ? [part.own] : []),
+    ...inOrder([...part.parts.values()].map(inner => ({ inner, box: union(inner.boxes) })), one => one.box).flatMap(one => read(one.inner)),
+  ]
+  return read(top)
+}
+
+/** The controls and words that are listed, as one is read after the other: each control says how many words come before it. */
+export function listed(items: Item[], look: ReturnType<typeof readNames>, is: (item: Item) => boolean) {
+  const all = [...look.controls.map(named => ({ item: named.item, named })), ...look.texts.map(text => ({ item: text.item, text }))]
+  const controls: (Named & { after: number })[] = [], words: string[] = []
+  for (const one of together(items, all.filter(one => is(items[one.item]!)))) {
+    if ("named" in one) controls.push({ ...one.named, after: words.length })
+    else words.push(one.text.words)
+  }
+  return { controls, words }
 }

@@ -26,7 +26,7 @@ export type Briefing = {
   said?: string[] // and what the person said after the wish, in order
 }
 
-const flat = (text: string) => text.replace(/\s+/g, " ").trim()
+export const flat = (text: string) => text.replace(/\s+/g, " ").trim()
 const listed = (lines: string[]) => lines.map(line => `- ${flat(line)}`).join("\n")
 
 const stuck = (name: string): Record<Stuck, string> => ({
@@ -51,8 +51,8 @@ export function brief(o: Briefing): string {
   return `You are ${flat(o.pact) || "Pact"}, ${name}'s own AI on their Mac. ${name} tells you what they want, and you do it for them in the apps and sites they already use, signed in as them, while they can watch.
 
 # How you see and act
-- You work in one window at a time, and only with the tools you have here. The window comes to you as text. Everything in it that can be used has a number. Lines that start with "|" are its other words.
-- After each thing you do, you get the window again as it is then, with new numbers. So you rarely need to look. Ask for a picture only when you have to see something: a photo, a chart, or a place that has no number.
+- You work in one window at a time, and only with the tools you have here. The window comes to you as text, in the order it is read. Everything in it that can be used has a number, and a thing keeps its number for as long as it is there, so you can ask for several things at once, such as filling in a form. Lines that start with "|" are its other words.
+- After each thing you do, you get the window as it is then. On the same page that may be only what changed, after "The same as before, except:": the rest is as you last got it. What is “No longer there” has gone; what is “No longer in view” may only have moved out of it, and its number still works. So you rarely need to look. Ask for a picture only when you have to see something: a photo, a chart, or a place that has no number.
 - Open a website by its address and an app by its name. To find something on the web, open a search page.
 
 # Keep ${name} informed
@@ -65,6 +65,7 @@ export function brief(o: Briefing): string {
 - A no is final. Don't look for another way to do the same thing. Go on with the rest, or finish and say where things stand.
 - Use \`ask\` only when the answer changes what you do and you can't find it out yourself: a matter of taste, or something they left out. Ask once, with choices if you can. Otherwise decide, and say why.
 - Passwords, card details, codes and "are you human?" checks are only for ${name}. Use \`hand_over\`, and you get the window back when they are done. Never type, repeat or ask for any of these.
+- \`hand_over\` is only for passwords, cards, codes and "are you human?" checks. What else a form needs, such as a full name, an address or a phone number, ask for in one single \`ask\`, all together, and type it yourself.
 - ${name} can say something at any time. It comes with the answer to your next action, and that action is then not done. Follow it before anything else.
 
 # Take care
@@ -91,7 +92,7 @@ type Takes = { type: "object"; properties: Record<string, object>; required: str
 export type Tool = { name: string; about: string; takes: Takes }
 
 const text = (description: string, more = {}) => ({ type: "string", description, ...more })
-const number = { type: "integer", minimum: 1, description: "Its number in the window as you last got it" }
+const number = { type: "integer", minimum: 1, description: "Its number in the window" }
 const step = { type: "integer", minimum: 1, description: "Which step of your plan this belongs to" }
 const telling = {
   say: text('What you are doing, in two to six words for them to read, such as "Adding Lamp B"'),
@@ -137,7 +138,7 @@ export const tools = [
   tool("ask", "Ask them something that only they can answer.", {
     question: text("One short question"), choices: { type: "array", items: { type: "string" }, maxItems: 6, description: "The answers to choose from, if there are any" }, step,
   }, ["question"]),
-  tool("hand_over", "Let them do a step that is only theirs. You get the window back when they are done.", {
+  tool("hand_over", "Let them do a step that is only theirs: a password, a card, a code or an \"are you human?\" check. You get the window back when they are done.", {
     what: { type: "string", enum: ["password", "card", "code", "check", "other"] }, say: text('What they have to do, such as "Enter your card details"'), step,
   }, ["what", "say"]),
   tool("remember", "Keep something they told you they like or always want, for the next time. Pact keeps it in their own words, and only if they said it.", {
@@ -174,7 +175,7 @@ export const answers = {
   ended: "This job has ended. There is nothing more to do.",
   nothingOpen: "Nothing is open yet. Open a website or an app first.",
   noPicture: "Get a picture first, with look. Then point to a place in it.",
-  oldNumber: (n: number) => `There is no ${n} in the window as it is now, so nothing was done. Here is the window.`,
+  oldNumber: (n: number) => `There is no ${n} in the window now, so nothing was done. Here is the window.`,
   gone: "That was no longer there, so nothing was done. Here is the window now.",
   changed: "That changed just before it was used, so nothing was done. Here is the window now.",
   covered: "Something covers that, so nothing was done. Here is the window now.",

@@ -94,7 +94,10 @@ public actor Hands {
     // MARK: - Task 5: open
     case .open(let ask): return ["window": try await Opening.open(ask)]
     // MARK: - Task 5: watch
-    case .watch(let ask): await watching.watch(ask.windows); return Nothing()
+    case .watch(let ask):
+      if ask.windows.isEmpty { await marks.reset() }
+      await watching.watch(ask.windows)
+      return Nothing()
     // MARK: - Task 5/6: stage
     case .stage(let ask):
       try await layer(over: ask.window)

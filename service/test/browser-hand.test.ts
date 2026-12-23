@@ -656,3 +656,26 @@ test("looking while the page is being replaced still answers", async t => {
     await ask("glance", { window, at: [0, 0, 100, 30] })
   }
 })
+
+test("cards side by side are read one after the other, also when nothing names them as parts", async t => {
+  const card = (name: string, price: string) => `<div style="width:200px"><button>${name}</button><p>About ${name}</p><p>${price}</p></div>`
+  const { open, see } = await bench(t, { "/": `<div style="display:flex">${card("One", "$3")}${card("Two", "$2")}</div>` })
+  const { controls, words } = await see(await open())
+  assert.deepEqual(words, ["About One", "$3", "About Two", "$2"])
+  assert.deepEqual(controls.map(one => [one.name, one.after]), [["One", 0], ["Two", 2]])
+})
+
+test("numbers are plain ones, kept while the thing is there, and start again when no window is watched", async t => {
+  const { ask, open, see, hands } = await bench(t, { "/": `<div><button>Pay</button></div><div style="height:2000px"></div><button>Far</button>` })
+  const window = await open()
+  await ask("watch", { windows: [window] })
+  const all = await see(window, { all: true })
+  assert.deepEqual(all.controls.map(one => one.mark), ["1", "2"])
+  for (let i = 0; i < 5; i++) await see(window)
+  assert.equal(named(await see(window, { all: true }), "Far").mark, "2")
+  await hands.page(window).evaluate(() => document.body.prepend(Object.assign(document.createElement("button"), { textContent: "New" })))
+  assert.deepEqual((await see(window)).controls.map(one => [one.name, one.mark]), [["New", "3"], ["Pay", "1"]])
+  await ask("watch", { windows: [] })
+  await ask("watch", { windows: [window] })
+  assert.deepEqual((await see(window)).controls.map(one => one.mark), ["1", "2"])
+})

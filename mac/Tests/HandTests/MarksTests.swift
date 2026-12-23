@@ -83,18 +83,35 @@ struct MarksTests {
     #expect(!before.contains(after[1]))
   }
 
-  @Test func theLastThreeLooksOfEachWindow() async {
+  /// The AI is told that a thing keeps its number, so it is kept while others are looked at, such as what is off screen.
+  @Test func aNumberIsKeptForAsLongAsTheThingIsThere() async {
     let marks = Marks()
     let two = page([(1, "Add"), (2, "Add")])
     let first = await look(marks, two)
+    #expect(first == ["1", "2"])
     #expect(await marks.kept(first[0], window: 1)?.then == 2)
     #expect(await marks.kept(first[0], window: 2) == nil) // nor is it another window's
     #expect(await marks.kept("made up", window: 1) == nil)
-    for _ in 0..<2 { _ = await look(marks, page([(3, "Other")])) }
-    #expect(await marks.kept(first[0], window: 1) != nil)
-    _ = await look(marks, page([(3, "Other")]))
+    for _ in 0..<10 { _ = await look(marks, page([(3, "Other")])) }
+    #expect(await look(marks, two) == first)
+    #expect(await look(marks, page([(4, "New")])) == ["4"])
+  }
+
+  @Test func numbersStartAgainWhenAsked() async {
+    let marks = Marks()
+    _ = await look(marks, page([(1, "Add"), (2, "Pay")]))
+    await marks.reset()
+    #expect(await marks.kept("1", window: 1) == nil)
+    #expect(await look(marks, page([(2, "Pay")])) == ["1"])
+  }
+
+  @Test func onlySoManyAreRemembered() async {
+    let marks = Marks(most: 2)
+    let first = await look(marks, page([(1, "One")]))
+    _ = await look(marks, page([(2, "Two")]))
+    _ = await look(marks, page([(3, "Three")]))
     #expect(await marks.kept(first[0], window: 1) == nil)
-    #expect(await !look(marks, two).contains(first[0])) // and its number is never used again
+    #expect(await marks.kept("3", window: 1) != nil)
   }
 
   /// A mark stands for what the newest look that had it says, its count too.

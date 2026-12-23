@@ -132,10 +132,12 @@ test("2: what the person said since the last call comes first, and nothing is do
   assert.equal(s.hands.acts().length, 1)
 })
 
-test("3: after every act the numbers are new, so an old one is refused, also when two calls come at once", async t => {
+test("3: a number whose thing has gone is refused with the window, also when two calls come at once", async t => {
   const s = await shopping(t)
   s.hands.on("press", ({ window }, usual) => {
-    s.hands.windows.get(window)!.words.push("Added")
+    const page = s.hands.windows.get(window)!
+    page.controls = page.controls.filter(one => one.name !== "Add to basket")
+    page.words.push("Added")
     return usual()
   })
   const add = { number: number(s.got, 'button "Add to basket"'), say: "Adding it" }
@@ -301,7 +303,7 @@ test("8: something unknown can be allowed here from then on, and sending shows t
   assert.deepEqual([one.title, one.yes, one.ahead], ["Press “Compare”?", "Go ahead", "Don't ask again about this button here"])
   await s.window.ask("answer", { question: one.id, yes: true, ahead: true })
   const got = await compare
-  await s.press(got, 'button "Compare"')
+  await s.press(s.got, 'button "Compare"')
   assert.equal(s.hands.count("press"), 2)
   const sending = s.press(await s.ai.call("look"), 'button "Send"', "Sending it")
   const two = await s.asked(one.id)
@@ -902,4 +904,93 @@ test("6: a button that can't be brought into view can't be read, so its name nev
   await s.window.ask("answer", { question: question.id, yes: false })
   await call
   assert.equal(s.hands.count("press"), 0)
+})
+
+test("a thing keeps its number, so several things can be asked for at once", async t => {
+  const form = (): Page => ({ title: "Delivery", words: [], controls: [
+    control("field", "Name", { at: [10, 10, 200, 30] }), control("field", "Town", { at: [10, 50, 200, 30] }),
+  ] })
+  const s = await shopping(t, { pages: { [SHOP]: form } })
+  const [name, town] = [number(s.got, 'field "Name"'), number(s.got, 'field "Town"')]
+  // something new comes above them while the first is typed
+  s.hands.on("type", (_details, usual) => {
+    const window = [...s.hands.windows.values()][0]!
+    if (!window.controls.some(one => one.mark === "Saved addresses")) window.controls.unshift(control("button", "Saved addresses", { at: [10, 0, 200, 8] }))
+    return usual()
+  })
+  const [first, second] = await Promise.all([
+    s.ai.call("type", { number: name, words: "Ana", say: "Your name" }), s.ai.call("type", { number: town, words: "Singapore", say: "Your town" }),
+  ])
+  assert.deepEqual(s.hands.acts().map(act => [act.with.mark, act.with.words]), [["Name", "Ana"], ["Town", "Singapore"]])
+  assert.match(second.window!, new RegExp(`^${town} field "Town" = "Singapore"$`, "m"))
+  assert.match(first.window!, new RegExp(`^${name} field "Name" = "Ana"$`, "m"))
+})
+
+const basket = (): Page => ({
+  title: "Basket", words: ["One", "Two", "Three", "Four", "Five"],
+  controls: [control("button", "Add to basket", { at: [10, 300, 80, 30] }), control("button", "Close", { at: [10, 340, 80, 30] }), control("field", "Search", { search: true, at: [10, 380, 200, 30] })],
+})
+const shoppingBasket = (t: TestContext) => shopping(t, { pages: { [SHOP]: basket } })
+const window_ = (s: Awaited<ReturnType<typeof shopping>>) => [...s.hands.windows.values()][0]!
+
+test("after an action on the same page only what changed is given, and look gives all of it", async t => {
+  const s = await shoppingBasket(t)
+  s.hands.on("press", ({ mark }, usual) => {
+    if (mark === "Add to basket") window_(s).words[1] = "Added"
+    return usual()
+  })
+  const add = number(s.got, 'button "Add to basket"'), note = number(s.got, 'field "Search"')
+  const got = await s.ai.call("press", { number: add, say: "Adding" })
+  assert.equal(got.window, ['Window "Basket" in Safari, at shop.example/lamp', "The same as before, except:", "| One", "| Added", "No longer there: “Two”"].join("\n"))
+  const same = await s.ai.call("press", { number: add, say: "Adding" })
+  assert.deepEqual([same.words, same.window], [answers.same, undefined])
+  // typed, and Return: told once, against what it was last given
+  const typed = await s.ai.call("type", { number: note, words: "Ring twice", enter: true, say: "Writing" })
+  assert.match(typed.window!, /except:\n\d+ field "Search" = "Ring twice"$/)
+  assert.match((await s.ai.call("look")).window!, /"Close"[\s\S]*\| One\n\| Added\n\| Three/)
+})
+
+test("a thing that went is named by its number, and another page is given whole", async t => {
+  const s = await shoppingBasket(t)
+  const remove = number(s.got, 'button "Close"'), add = number(s.got, 'button "Add to basket"')
+  s.hands.on("press", ({ mark }, usual) => {
+    const window = window_(s)
+    if (mark === "Close") window.controls = window.controls.filter(one => one.name !== "Close")
+    else window.window.url = `${SHOP}/more`
+    return usual()
+  })
+  assert.match((await s.ai.call("press", { number: remove, say: "Removing" })).window!, new RegExp(`except:\\nNo longer there: ${remove}$`))
+  const next = await s.ai.call("press", { number: add, say: "Going on" })
+  assert.doesNotMatch(next.window!, /same as before/)
+  assert.match(next.window!, /\| Five/)
+})
+
+test("after they handed back, the window is given whole", async t => {
+  const s = await shoppingBasket(t)
+  await s.window.ask("take", { job: s.job })
+  const call = s.ai.call("press", { number: number(s.got, 'button "Add to basket"'), say: "Adding" })
+  await s.window.ask("back", { job: s.job })
+  const got = await call
+  assert.equal(got.words, answers.tookOver)
+  assert.match(got.window!, /\| Five/)
+})
+
+test("a step that is theirs has Pact's own title, and what the AI said under it only when it says more", async t => {
+  const s = await shopping(t)
+  let last = ""
+  const asked = async (what: string, say: string) => {
+    const call = s.ai.call("hand_over", { what, say })
+    const question = await s.asked(last)
+    await s.window.ask("answer", { question: question.id, yes: false })
+    await call
+    last = question.id
+    return [question.title, question.lines]
+  }
+  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", []])
+  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", []])
+  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["Enter test card details only"]])
+  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["Sign in to Little Lamps"]])
+  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", []])
+  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["Tick the box"]])
+  assert.deepEqual(await asked("other", "Choose your photo"), ["Choose your photo", []])
 })
