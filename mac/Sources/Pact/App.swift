@@ -142,8 +142,8 @@ import Hand
 
   /// A hidden web view's page stops asking for frames.
   func hidePages(_ hidden: Bool) {
-    main.page?.view.isHidden = hidden
-    stage?.page?.view.isHidden = hidden
+    main.page?.view.away(hidden)
+    stage?.page?.view.away(hidden)
   }
 
   @objc func openPact() { main.bringForward() }
