@@ -25,25 +25,27 @@ extension Opening {
     /// The app's own menu command for ⌘N.
     var newWindow: @Sendable (pid_t) async -> Did
     var hasField: @Sendable (CGWindowID) -> Bool
-    var go: @Sendable (_ url: String, CGWindowID) async throws -> Did
+    var go: @Sendable (_ url: String, CGWindowID, _ asked: Bool, _ sent: @Sendable () -> Void) async throws -> Did
     var describe: @Sendable (CGWindowID) throws -> Window
+    /// The front app's process, and putting one back there.
+    var front: @Sendable () -> pid_t
+    var bringBack: @Sendable (pid_t) async -> Void
+    var mainWindow: @Sendable (pid_t) -> CGWindowID?
+    var makeMain: @Sendable (CGWindowID) -> Void
+    /// Seconds since the person's last key.
+    var sinceKey: @Sendable () -> Double
     /// A tenth of a second.
     var pause: @Sendable () async throws -> Void
   }
 
-  /// One at a time, so that two jobs never take the same new window.
-  private actor Turns {
-    private var last: Task<Void, Never>?
-    func take<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
-      let before = last
-      let task = Task<T, any Error> {
-        await before?.value
-        return try await work()
-      }
-      last = Task { _ = await task.result }
-      return try await task.value
-    }
+  /// The person is using another window of the browser. `window` is the one to hear about: the given one, or else the
+  /// one they were typing in.
+  struct Busy: Error {
+    let window: CGWindowID
+    let given: Bool
   }
+
+  /// One at a time, so that two jobs never take the same new window.
   private static let turns = Turns()
 
   static func open(_ ask: Ask.Open, on mac: Mac = .this) async throws -> Window {
@@ -62,16 +64,36 @@ extension Opening {
       let bundle = try given.map(mac.bundle) ?? ask.bundle ?? mac.defaultBrowser()
       guard mac.isBrowser(bundle) else { throw Sorry("\(mac.name(bundle)) isn't a web browser.") }
       let window: CGWindowID
-      if let given { window = given } else { window = try await windowForAnAddress(bundle, mac) }
-      try await go(url, in: window, mac.name(bundle), mac)
+      var theirs: (pid: pid_t, window: CGWindowID)? // what the person was using in the browser
+      let typingIn = given == nil ? mac.running(bundle).flatMap(mac.mainWindow) : nil
+      if let given { window = given } else {
+        if let pid = mac.running(bundle), mac.front() == pid {
+          try await pauseInTheirTyping(mac)
+          theirs = mac.mainWindow(pid).map { (pid, $0) }
+        }
+        window = try await windowForAnAddress(bundle, mac)
+      }
+      // Their window is the main one again, whether or not the address arrived.
+      let opened = window, was = theirs
+      let giveBack: @Sendable () -> Void = { if let was, was.window != opened, mac.front() == was.pid { mac.makeMain(was.window) } }
+      do {
+        try await go(url, in: window, ask.borrow ?? false, mac.name(bundle), mac, sent: giveBack)
+      } catch let error {
+        giveBack()
+        if error is BusyThere { throw Busy(window: given ?? typingIn ?? window, given: given != nil) }
+        throw error
+      }
       return try mac.describe(window)
     }
     try mac.ready()
     if let given { return try mac.describe(given) }
     guard let bundle = ask.bundle else { throw Sorry("Pact was asked to open nothing.") }
     if let pid = mac.running(bundle), let front = mac.windows(pid).first { return try mac.describe(front) }
+    let front = mac.front()
     let pid = try await mac.start(bundle)
-    guard let window = try await wait(mac, { mac.windows(pid).first }) else {
+    let found = try await wait(mac, { mac.windows(pid).first })
+    await keep(front, inFrontOf: pid, mac)
+    guard let window = found else {
       throw Sorry("\(mac.name(bundle)) has no window Pact can use.")
     }
     return try mac.describe(window)
@@ -80,12 +102,14 @@ extension Opening {
   /// An empty window that a browser opened as it started, or else a new one.
   private static func windowForAnAddress(_ bundle: String, _ mac: Mac) async throws -> CGWindowID {
     let name = mac.name(bundle)
+    let front = mac.front()
     let pid: pid_t
     if let running = mac.running(bundle) {
       pid = running
     } else {
       pid = try await mac.start(bundle)
       _ = try await wait(mac) { mac.windows(pid).first }
+      await keep(front, inFrontOf: pid, mac)
       let opened = mac.windows(pid)
       if opened.count == 1, mac.hasField(opened[0]), await mac.blank(opened[0]) { return opened[0] }
     }
@@ -94,14 +118,29 @@ extension Opening {
     // unsure: it may have happened, so look all the same.
     guard pressed == .did(.press) || pressed == .not(.unsure) else { throw Sorry("Pact couldn't open a new window in \(name).") }
     func new() -> [CGWindowID] { mac.windows(pid).filter { !before.contains($0) } }
-    if let window = try await wait(mac, { new().first(where: mac.hasField) }) { return window }
+    let window = try await wait(mac, { new().first(where: mac.hasField) })
+    await keep(front, inFrontOf: pid, mac)
+    if let window { return window }
     throw Sorry(new().isEmpty ? "\(name) didn't open a new window." : "Pact couldn't find the address bar in \(name).")
   }
 
-  private static func go(_ url: String, in window: CGWindowID, _ name: String, _ mac: Mac) async throws {
-    switch try await mac.go(url, window) {
+  private struct BusyThere: Error {}
+
+  /// Some browsers come to the front for a new window, and as they start. The app that was there comes back.
+  private static func keep(_ front: pid_t, inFrontOf pid: pid_t, _ mac: Mac) async {
+    if front != pid, mac.front() == pid { await mac.bringBack(front) }
+  }
+
+  /// A new window takes the keyboard, so it waits until the person has stopped typing for a moment: 10 s at most.
+  private static func pauseInTheirTyping(_ mac: Mac) async throws {
+    for _ in 0..<100 where mac.sinceKey() < 1.5 { try await mac.pause() }
+  }
+
+  private static func go(_ url: String, in window: CGWindowID, _ asked: Bool, _ name: String, _ mac: Mac, sent: @Sendable () -> Void) async throws {
+    switch try await mac.go(url, window, asked, sent) {
     case .did: return
     case .not(.gone, _): throw Sorry("Pact couldn't find the address bar in \(name).")
+    case .not(.busy, _): throw BusyThere()
     case .not(.covered, _): throw Sorry("Pact couldn't type the address in \(name) while another of its windows is in use.")
     case .not: throw Sorry("Pact couldn't type the address in \(name).")
     }
@@ -168,16 +207,25 @@ extension Opening.Mac {
     },
     newWindow: { pid in Menu.press(pid, "n", shift: false) },
     hasField: { id in (try? Windows.find(Int(id))).flatMap(Address.field(of:)) != nil },
-    go: { url, id in
+    go: { url, id, asked, sent in
       let window = try Windows.find(Int(id))
       _ = await Tree.wake(window)
       let before = try? Windows.describe(Int(id)).url
-      let did = try await Address.go(url, in: window)
+      let did = try await Address.go(url, in: window, asked: asked)
+      sent()
       guard case .did = did, before != url else { return did }
       // The answer comes once the window is on its way there, so that what is seen next isn't the old page.
       for _ in 0..<20 where (try? Windows.describe(Int(id)).url) == before { try await Task.sleep(for: .milliseconds(100)) }
       return did
     },
     describe: { try Windows.describe(Int($0)) },
+    front: { Borrow.front() },
+    bringBack: { await Borrow.bringBack($0) },
+    mainWindow: { pid in
+      let focused = Element.app(pid).element(kAXFocusedWindowAttribute)
+      return Screen.windows(of: pid).first { id in (try? Windows.find(Int(id))).flatMap(Windows.element).map(Element.init) == focused }
+    },
+    makeMain: { id in (try? Windows.find(Int(id))).flatMap(Windows.element).map(Element.init)?.set(kAXMainAttribute, kCFBooleanTrue) },
+    sinceKey: { Borrow.sinceKey() },
     pause: { try await Task.sleep(for: .milliseconds(100)) })
 }
