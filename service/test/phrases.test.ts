@@ -77,3 +77,31 @@ test("Pact's own words are known by their words", () => {
   assert.ok(!ownWords("The brass one", "or the black one"))
   assert.ok(ownWords("黄铜台灯", "我找到了黄铜的台灯"))
 })
+
+// ---------- Someone who is alarmed ----------
+
+const alarmed: [string, string, Meant | null][] = [
+  ["en", "Stop, stop!", "stop"], ["en", "No no no, stop", "stop"], ["en", "Wait, wait", "wait"], ["en", "Wait, stop!", "stop"], ["en", "No, stop!", "stop"],
+  ["en", "Stop! Please, stop it now.", "stop"], ["en", "Fact, stop, stop", "stop"], ["en", "Hold on, wait", "wait"], ["en", "Wait, go on", "wait"], ["en", "Bye bye", "bye"],
+  ["de", "Stopp, stopp!", "stop"], ["de", "Nein nein, halt!", "stop"], ["de", "Warte, warte", "wait"], ["de", "Warte, stopp!", "stop"],
+  ["zh", "停，停！", "stop"], ["zh", "停停停", "stop"], ["zh", "不要，停下！", "stop"], ["zh", "等一下，等一下", "wait"], ["zh", "等等，停！", "stop"],
+  ["ja", "止めて、止めて！", "stop"], ["ja", "いいえ、ストップ！", "stop"], ["ja", "待って待って", "wait"], ["ja", "待って、止めて！", "stop"],
+  // the opposite, and sentences that are only partly phrases
+  ["en", "Don't stop", null], ["en", "No, don't stop", null], ["en", "Don't wait, don't stop", null], ["en", "Stop, the blue one", null], ["en", "No no no", null], ["en", "Yes, go on, bye", null],
+  ["de", "Nicht stoppen", null], ["zh", "不要停", null], ["zh", "不要停下来", null], ["ja", "止めないで", null],
+]
+test("a sentence made only of phrases means the strongest of them", () => {
+  assert.deepEqual(alarmed.map(([language, words]) => [words, meant(words, language, false)]), alarmed.map(([, words, what]) => [words, what]))
+})
+test("while something is asked, a no stays a no, and stop and wait still count", () => {
+  assert.equal(meant("No, stop", "en", true), "no")
+  assert.equal(meant("No, no, no.", "en", true), "no")
+  assert.equal(meant("Stop, stop!", "en", true), "stop")
+  assert.equal(meant("Yes, no", "en", true), null)
+})
+test("stop and wait are never taken for Pact's own voice", () => {
+  for (const [heard, said] of [["Stop", "Press Stop on your phone."], ["Stop, stop!", "Say stop to stop."], ["Wait.", "I'm waiting. Say wait, or go on."], ["停", "按停。"], ["Warte", "Warte kurz."]] as const) {
+    assert.equal(ownWords(heard, said), false, heard)
+  }
+  assert.ok(ownWords("Press Stop on your phone", "Press Stop on your phone."))
+})

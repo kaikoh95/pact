@@ -38,7 +38,7 @@ export const en: Language = {
     again: ["say that again", "what did you say", "repeat that", "pardon"],
     quiet: ["be quiet", "quiet", "shh", "stop talking"],
     yes: ["yes", "yes pay it", "pay it", "yes do it"],
-    no: ["no", "not now", "no thanks", "no stop", "no don't"],
+    no: ["no", "not now", "no thanks", "no stop"],
     bye: ["bye", "goodbye", "hang up", "end the call"],
   },
   polite: ["please", "pact", "hey", "ok", "okay", "now", "just", "can you", "could you", "thanks", "thank you", "so", "um", "uh", "well", "right"],
