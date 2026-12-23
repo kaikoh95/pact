@@ -133,4 +133,4 @@ wait
 
 ## Licence
 
-Apache-2.0, as `package.json` says. What comes from others is named in [NOTICE.md](NOTICE.md).
+Apache-2.0: see [LICENSE](LICENSE). What comes from others is named in [NOTICE.md](NOTICE.md).
