@@ -12,7 +12,7 @@ import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
-import { clean, hide, hideText, privateField, privateNames } from "./private-fields.ts"
+import { clean, hide, hideText, privateField, privateNames, visible } from "./private-fields.ts"
 import type { Asking } from "./questions.ts"
 import { difference, shown } from "./tools.ts"
 
@@ -57,7 +57,7 @@ const whyNot = (reason: Reason): Why => reason === "declined" ? "no" : reason ==
 // ---------- What is kept about a thing ----------
 
 /** Where each part stands in the kept text of an action's `what`. nth: which one, only where several read the same. */
-const PARTS = ["act", "app", "site", "role", "name", "near", "drawn", "option", "words", "key", "cents", "currency", "to", "message", "address", "nth"] as const
+const PARTS = ["act", "app", "site", "role", "name", "near", "drawn", "option", "words", "key", "cents", "currency", "to", "message", "address", "nth", "page"] as const
 export type What = Partial<Record<(typeof PARTS)[number], string | number>>
 
 const identify = (what: What) => JSON.stringify(PARTS.map(part => what[part] ?? ""))
@@ -105,6 +105,12 @@ type Reading = {
   to?: string
   message?: string
   field?: string // what the page calls where the message was typed, when nothing else says who it goes to
+  recipients?: string[] // all of them as written, one line each
+  more?: number // how many letters of the message are beyond what is shown
+  filled?: string // what this job typed and chose on the page
+  asks?: Money // what the page asks for, where the action itself has no price
+  priced?: boolean // a booking on a page that shows a price, which nothing allowed ahead covers
+  returns?: boolean // it is Return that pays
   where: Where
   place: string // the site or app, as a person reads it
   control?: Control
@@ -115,6 +121,59 @@ type Reading = {
   receipted?: boolean // the window already said something had been bought or booked
   identity: string
   same: string
+}
+
+/** Every field that says who a message goes to, as the question shows it. */
+function everybody(sight: Sight): string[] {
+  return sight.controls.filter(control => control.role === "field" && control.value?.trim()).flatMap(control => {
+    const name = label(control)
+    const says = TO.has(name) ? "To" : !OTHERS.test(name) ? undefined : /^(bcc|cci|cco|blind|密送|密件副本|숨은)/iu.test(name) ? "Hidden copy to" : "Copy to"
+    return says ? [`${says} ${hideText(control.value!.trim()).replace(/\s+/g, " ")}`] : []
+  })
+}
+
+/** What is filled in or chosen on the whole page. A yes is to all of it. */
+const state = (sight: Sight) => sight.controls.filter(control => !privateField(control) && (control.on || control.value !== undefined && control.value !== ""))
+  .map(control => [control.role, control.name, control.value ?? "", !!control.on])
+
+const TICKED = new Set<Control["role"]>(["box", "choice", "item"])
+/** A control this job typed into or chose, on this page of this window. */
+const setKey = (window: number, url: string | undefined, mark: string) => `${window}\n${url ?? ""}\n${mark}`
+
+/** What this job typed and chose on the page, in reading order, in one line. A bare number is said with its name. */
+function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): string | undefined {
+  const values = sight.controls.flatMap(control => {
+    if (!set?.has(setKey(sight.window.id, sight.window.url, control.mark)) || privateField(control) || not.includes(control) || TO.has(label(control)) || OTHERS.test(label(control))) return []
+    const value = (TICKED.has(control.role) ? (control.on ? control.name : "") : control.value ?? "").replace(/\s+/g, " ").trim()
+    if (!value) return []
+    return [/^[\p{N}\p{P}\p{S} ]+$/u.test(value) && control.name ? `${control.name} ${value}` : value]
+  })
+  const line = [...hideText(values.join(", "))]
+  return line.length > MOST_FILLED ? `${line.slice(0, MOST_FILLED - 1).join("")}…` : line.join("") || undefined
+}
+
+// Words a button may have beyond its title and still say no more than it.
+const PLAIN = "now here this that the a an your my it today confirm please continue"
+const SAYS: Partial<Record<Meaning, string>> = {
+  pay: "pay buy place order purchase checkout complete", book: "book booking reserve appointment", send: "send message reply email mail",
+  delete: "delete remove", share: "share", sign_in: "sign log in",
+}
+const spoken = (text: string) => text.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []
+
+/** The button's own words, where they say more than the title does. */
+function itsWords(meaning: Meaning, title: string, control: Control | undefined): string | undefined {
+  if (!weighty.has(meaning) || !control || control.role === "field") return
+  const known = new Set(spoken(`${title} ${PLAIN} ${SAYS[meaning]}`))
+  if (spoken(control.name).every(word => known.has(word))) return
+  return `The ${control.role === "link" ? "link" : "button"} says “${hideText(control.name).replace(/\s+/g, " ").slice(0, 60)}”`
+}
+
+/** An AI's words, marked as its own. */
+const itsOwn = (...said: (string | undefined)[]): string | undefined => {
+  const [first, ...others] = said.flatMap(words => words ? [words] : [])
+  if (first === undefined) return
+  const words = others.reduce((line, next) => `${line}${/[.!?…:。！？]$/.test(line) ? "" : "."} ${next}`, first)
+  return `“${words.replace(/[“”„‟«»"]/g, "'")}”`
 }
 
 const bare = (text: string | undefined) => text?.normalize("NFKC").replace(/\p{N}+/gu, "#")
@@ -135,7 +194,7 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
   const twins = control ? controls.filter(one => one.role === control.role && bare(one.name) === bare(control.name) && bare(one.near) === bare(control.near)).length : 0
   const read = (text: string | undefined) => twins > 1 ? text : bare(text)
   return identify({
-    ...what, act, name: read(control?.name), near: read(control?.near), drawn: control?.name ? undefined : read(what.drawn as string),
+    ...what, act, page: undefined, to: wanted.act === "open" ? undefined : [what.to, ...everybody({ controls } as Sight)].filter(Boolean).join("\n"), name: read(control?.name), near: read(control?.near), drawn: control?.name ? undefined : read(what.drawn as string),
     ...(act === "press" && { key: undefined }),
   })
 }
@@ -144,6 +203,8 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
 
 const SETTLE = 1500
 const PICTURE = 1568
+const MOST_MESSAGE = 4000
+const MOST_FILLED = 120
 
 const weighty = new Set<Meaning>(["pay", "book", "send", "delete", "share", "sign_in"])
 /** Names of the field that says who a message goes to, and of those that add others. */
@@ -167,7 +228,7 @@ function messageFields(sight: Sight): Control[] {
   return long.length ? long : fields
 }
 
-const message = (fields: Control[]) => fields.map(control => control.value!.trim()).join("\n").slice(0, 4000) || undefined
+const message = (fields: Control[]) => fields.map(control => control.value!.trim()).join("\n") || undefined
 
 /** The page's own name for the one field a message was typed in, such as "Reply to Mo". A single word says nothing. */
 function typedIn(fields: Control[]) {
@@ -198,6 +259,8 @@ export const handWords: Record<Theirs, string> = {
 }
 
 export function openAct(floor: Floor) {
+  const setHere = new WeakMap<Going, Set<string>>()
+
   /** Whether it has ended, is theirs or is paused: what a call waits out before it does anything. */
   const theirs = (job: Going) => job.you || floor.paused()
 
@@ -347,7 +410,9 @@ export function openAct(floor: Floor) {
     job.spot = spot
     job.used = false
     job.handing = what
-    const asking: Asking = { kind: "yours", title: words, lines: more ? [said] : [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
+    const url = job.sight?.window.url
+    const place = what === "other" || !job.sight ? undefined : whereOf(job.sight).place
+    const asking: Asking = { kind: "yours", title: words, lines: [...(place && url ? [place] : []), ...(more ? [itsOwn(said)!] : [])], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
     floor.save(job)
     const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === question.id)
@@ -480,6 +545,7 @@ export function openAct(floor: Floor) {
     if (hidden && (meaning === "harmless" || meaning === "look")) meaning = "unsure"
 
     let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined, field: string | undefined
+    let recipients: string[] | undefined, whole: string | undefined, rest: Control[] = [], asks: Money | undefined, priced = false
     const button = [control?.name, drawn].filter(Boolean).join(" ")
     const currency = floor.limits().currency
     if (meaning === "pay" || meaning === "book" && (showsTotal(words) || amounts([button], currency).length > 0)) {
@@ -489,21 +555,32 @@ export function openAct(floor: Floor) {
         least = atLeast(words, currency)
       }
     }
+    if (meaning === "unsure" && showsTotal(words)) asks = toPay(button, words, currency) ?? atLeast(words, currency)
+    if (meaning === "book" && !money && !least && amounts(words, currency).length) {
+      priced = true
+      asks = atLeast(words, currency)
+    }
+    if (meaning === "send" || meaning === "share") recipients = everybody(sight)
     if (meaning === "send") {
       to = recipient(sight)
-      const fields = messageFields(sight)
-      text = message(fields)
-      if (!to) field = typedIn(fields)
+      rest = messageFields(sight)
+      whole = message(rest)
+      text = whole && [...whole].slice(0, MOST_MESSAGE).join("")
+      if (!to) field = typedIn(rest)
     }
+    const sure = weighty.has(meaning) || meaning === "unsure"
+    const more = whole ? [...whole].length - [...text!].length : 0
+    const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     // which one it is, where several read the same: a recipe's nth
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
     const what: What = {
       act: wanted.act, app: where.app, site: where.site, role: control?.role, name: control?.name, near: control?.near, drawn,
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
-      cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
+      cents: money?.cents, currency: money?.currency, to, message: text, ...(sure && { page: print(JSON.stringify([everybody(sight), whole ?? "", state(sight)]), "page") }), nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     }
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
-    return { meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
+    return { ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -560,7 +637,7 @@ export function openAct(floor: Floor) {
     let { outcome, reason } = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
     // What may already have happened is never done again by itself, whatever was allowed ahead.
     // Nor is an amount paid a second time.
-    if (outcome === "allow" && reason === "allowed_ahead" && (job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined)) {
+    if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined)) {
       outcome = "ask"
       reason = "needs_yes"
     }
@@ -625,9 +702,13 @@ export function openAct(floor: Floor) {
         : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
-    const lines = [wanted.say, wanted.why, place, reading.field && `Typed in “${reading.field}”`, reading.message, finding, before !== undefined && `Pact already did this once, at ${clock(before)}`]
-      .filter((line): line is string => !!line)
-    const ahead = money || meaning === "pay" || reading.hidden ? undefined
+    const lines = [
+      itsOwn(wanted.say, wanted.why), wanted.act !== "choose" && itsWords(meaning, title, control), place, ...reading.recipients ?? [], reading.field && `Typed in “${reading.field}”`,
+      reading.message, reading.more && `It goes on for ${reading.more} more letters. The rest is on the page.`, reading.filled && `Filled in: ${reading.filled}`,
+      reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, reading.returns && "Pressing Return can pay here.",
+      finding, before !== undefined && `Pact already did this once, at ${clock(before)}`,
+    ].filter((line): line is string => !!line)
+    const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
       : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
         : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
     return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot }) }
@@ -738,6 +819,7 @@ export function openAct(floor: Floor) {
               : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys, ...lent })
                 : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
     if (wanted.act === "type") job.typed = mark
+    const chose = wanted.act === "type" || wanted.act === "choose" || TICKED.has(deed.reading.control?.role!)
     step(job, deed.id, { state: "doing" })
     floor.save(job)
     let did: Did
@@ -745,6 +827,8 @@ export function openAct(floor: Floor) {
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
     if (!did.did && (did.why === "busy" || did.why === "away")) return { did: false, why: did.why }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
+    const page = job.sight?.window.id === window ? job.sight.window.url : undefined
+    if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, page, mark)))
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
   }
 

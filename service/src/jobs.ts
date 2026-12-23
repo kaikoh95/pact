@@ -15,7 +15,7 @@ import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Private } from "./private.ts"
-import { hideText } from "./private-fields.ts"
+import { hideText, visible } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
@@ -158,7 +158,7 @@ function openFloor(o: Deps) {
 
   function say(job: Going, words: string, from: Message["from"], about?: Message["about"]) {
     const id = newId()
-    store.put("message", id, { id, from, words, at: now(), ...(about && { about }) }, job.id)
+    store.put("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }) }, job.id)
   }
 
   function onStage(job: Going): OnStage[] {

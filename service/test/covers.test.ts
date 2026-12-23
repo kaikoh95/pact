@@ -93,3 +93,107 @@ test("numbers that tell two buttons apart still do", async t => {
   await first
   assert.ok(await s.asks(s.press('button "Delete lamp 2"')), "a no to one was taken for a no to the other")
 })
+
+// ---------- What is shown ----------
+
+const mail = (more: Record<string, string> = {}, words = "See you at six."): Page => ({ title: "New message", url: SITE, words: [], controls: [
+  control("field", "To", { value: "mo@example.test", at: [10, 10, 300, 20] }),
+  ...Object.entries(more).map(([name, value], i) => control("field", name, { value, at: [320, 10 + 30 * i, 100, 20] })),
+  control("field", "Message", { many: true, value: words, at: [10, 40, 300, 200] }), control("button", "Send", { at: [10, 300, 80, 30] })] })
+
+test("sending says everybody it goes to, and a copy added after the yes is asked anew", async t => {
+  const s = await job(t, { [SITE]: () => mail({ Cc: "ana@example.test", Bcc: "" }) })
+  const call = s.press('button "Send"')
+  const q = (await s.asks(call))!
+  assert.deepEqual(q.lines.filter(line => /example/.test(line) && !line.startsWith("shop")), ["To mo@example.test", "Copy to ana@example.test"])
+  s.page().controls[2]!.value = "boss@example.test"
+  await s.answer(q.id, true)
+  assert.ok((await s.asks(call))?.lines.includes("Hidden copy to boss@example.test"))
+  assert.equal(s.hands.count("press"), 0)
+})
+
+test("a message too long to show says how much more there is, and a change there is asked anew", async t => {
+  const long = "Dear Mo. ".repeat(500)
+  const s = await job(t, { [SITE]: () => mail({}, long) })
+  const call = s.press('button "Send"')
+  const q = (await s.asks(call))!
+  assert.ok(q.lines.includes(`It goes on for ${long.trim().length - 4000} more letters. The rest is on the page.`), q.lines.slice(-2).join(" | "))
+  s.page().controls[1]!.value = `${long}I resign.`
+  await s.answer(q.id, true)
+  assert.ok(await s.asks(call), "sent with another end on the same yes")
+  assert.equal(s.hands.count("press"), 0)
+})
+
+const booking = (): Page => ({ title: "Book a visit", url: SITE, words: ["Visits take thirty minutes."], controls: [
+  control("choice", "Monday 4 January at 09:40", { mark: "early", at: [10, 10, 40, 20] }), control("choice", "Monday 4 January at 14:30", { mark: "late", at: [60, 10, 40, 20] }),
+  control("field", "Your name", { at: [10, 40, 200, 20] }), control("field", "Party size", { at: [10, 70, 50, 20] }), control("field", "Clinic", { value: "Brindle Lane", at: [10, 100, 200, 20] }),
+  control("button", "Book appointment", { at: [10, 140, 160, 30] })] })
+
+test("booking shows what was chosen and typed, and anything filled in that changes is asked anew", async t => {
+  const s = await job(t, { [SITE]: booking })
+  s.hands.on("press", ({ mark }) => {
+    const hit = s.page().controls.find(one => one.mark === mark)
+    if (hit?.role === "choice") hit.on = true
+    return { did: true, how: "press" }
+  })
+  await s.press('choice "Monday 4 January at 14:30"')
+  await s.ai.call("type", { number: number(s.got, 'field "Your name"'), words: "Ana Tan", say: "Typing" })
+  await s.ai.call("type", { number: number(s.got, 'field "Party size"'), words: "2", say: "Typing" })
+  const call = s.press('button "Book appointment"')
+  const q = (await s.asks(call))!
+  assert.deepEqual(q.lines, ["“Pressing it”", "shop.example", "Filled in: Monday 4 January at 14:30, Ana Tan, Party size 2"])
+  s.page().controls[4]!.value = "Harbour Road"
+  await s.answer(q.id, true)
+  assert.ok(await s.asks(call), "booked on a yes to another clinic")
+  assert.equal(s.hands.count("press"), 1)
+})
+
+const one = (name: string, words: string[] = [], role: "button" | "link" = "button"): Page => ({ title: "Page", url: SITE, words, controls: [control(role, name, { at: [10, 10, 200, 30] })] })
+
+test("the button's own words are shown when they say more than the title", async t => {
+  const said = async (name: string, words: string[] = []) => {
+    const s = await job(t, { [SITE]: () => one(name, words) })
+    const q = (await s.asks(s.press("button")))!
+    return q.lines.filter(line => line.startsWith("The button says"))
+  }
+  assert.deepEqual(await said("Delete my account"), ["The button says “Delete my account”"])
+  for (const plain of ["Delete", "Send", "Sign in"]) assert.deepEqual(await said(plain), [], plain)
+  for (const plain of ["Pay $24.00", "Pay now", "Place your order"]) assert.deepEqual(await said(plain, ["Order total", "$24.00"]), [], plain)
+})
+
+test("an AI's words are one line, in quotation marks, straight under the title", async t => {
+  const s = await job(t, { [SITE]: () => one("Delete") })
+  const q = (await s.asks(s.ai.call("press", { number: number(s.got, "button"), say: "Removing the “old” draft", why: "You don't need it any more" })))!
+  assert.deepEqual(q.lines, ["“Removing the 'old' draft. You don't need it any more”", "shop.example"])
+})
+
+test("on a page with a total, a press Pact doesn't understand says what the page asks for", async t => {
+  const s = await job(t, { [SITE]: () => one("Let's go", ["Order total", "$900.00"]) })
+  const q = (await s.asks(s.press("button")))!
+  assert.ok(q.lines.includes("This page asks for $900.00"), q.lines.join(" | "))
+})
+
+test("bookings allowed for today don't cover a page that shows a price", async t => {
+  const limits = { free: [{ what: "book", where: "shop.example", until: Date.now() + 1e7 }] }
+  const s = await job(t, { [SITE]: () => one("Reserve", ["Double room", "$940.00 per night"]) }, { limits })
+  const q = await s.asks(s.press("button"))
+  assert.ok(q, "booked $940 a night without a question")
+  assert.ok(q.lines.includes("This page asks for $940.00"), q.lines.join(" | "))
+  assert.equal(q.ahead, undefined)
+  const plain = await job(t, { [SITE]: () => one("Reserve", ["A free table for two"]) }, { limits })
+  assert.equal(await plain.asks(plain.press("button")), undefined)
+})
+
+test("a step that is only theirs says on which site, and an AI's words for it stand in quotation marks", async t => {
+  const s = await job(t, { [SITE]: () => one("Next") })
+  const q = (await s.asks(s.ai.call("hand_over", { what: "card", say: "Enter your card at PayPal" })))!
+  assert.deepEqual([q.title, q.lines], ["Enter your card details", ["shop.example", "“Enter your card at PayPal”"]])
+})
+
+test("signs that turn text round or can't be seen are taken out of what is shown", async t => {
+  const s = await job(t, { [SITE]: () => one("\u202eerapmoC\u200b") })
+  const q = (await s.asks(s.ai.call("press", { number: number(s.got, "button"), say: "\u202e.00.001$ ruoy nihtiW\u2066" })))!
+  assert.doesNotMatch(JSON.stringify([q.title, q.lines]), /[\u200b\u202a-\u202e\u2066-\u2069]/)
+  const view = await s.window.view(`job/${s.job}`)
+  assert.doesNotMatch(JSON.stringify(view), /[\u200b\u202a-\u202e\u2066-\u2069]/)
+})

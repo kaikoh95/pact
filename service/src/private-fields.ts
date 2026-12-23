@@ -44,6 +44,14 @@ export function privateField(control: Control): Private | undefined {
   return found ?? (control.secret ? "password" : undefined)
 }
 
+// ---------- Signs that turn text round, or can't be seen ----------
+
+// The joiners U+200C and U+200D stay: other scripts and emoji are spelled with them.
+const unseen = /[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu
+
+/** For what Pact shows from a page or an AI. What it judges by is left as it is. */
+export const visible = (text: string): string => text.replace(unseen, "")
+
 // ---------- Card numbers ----------
 
 const HIDDEN = "••••"
