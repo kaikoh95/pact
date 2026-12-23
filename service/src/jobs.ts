@@ -91,6 +91,7 @@ type Deps = {
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
   onPause(listen: (on: boolean) => void): () => void
+  limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
   own?: (address: string) => boolean // whether it is Pact's own
 }
@@ -583,6 +584,7 @@ function openFloor(o: Deps) {
   }
 
   function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
+    const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
     const me = store.get("me", "me")!
@@ -611,6 +613,7 @@ function openFloor(o: Deps) {
       kept.plan = following.steps.map((step, i) => ({ words: step.words, state: i ? "next" : "doing", who: step.yours ? "you" : "pact" }))
     }
     const job = going(id, kept, grant, most)
+    if (putBack) say(job, "Your limits had been changed outside Pact, so it went back to the ones you signed.", "pact")
     if (following) job.filled = Object.values(following.filled)
     save(job)
     if (following?.exact) {

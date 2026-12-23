@@ -36,6 +36,12 @@ export const privateNames: string[] = [...patterns.password, ...patterns.card, .
 const order: Private[] = ["check", "code", "card", "password"]
 const matchers = Object.fromEntries(order.map(what => [what, new RegExp(patterns[what].join("|"), "iu")])) as Record<Private, RegExp>
 
+/** Whether words ask for something only the person may type: a password, card details or a code. */
+export function asksPrivate(words: string): boolean {
+  const plain = words.normalize("NFKC")
+  return order.some(what => what !== "check" && matchers[what].test(plain))
+}
+
 export function privateField(control: Control): Private | undefined {
   const name = `${control.name} ${control.near ?? ""}`.normalize("NFKC")
   // A button or a link only speaks of a password. A human check is pressed or ticked, so those count for it.

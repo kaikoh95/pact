@@ -1,10 +1,12 @@
 // What a yes or a no covers, and what is shown when it is asked.
 import assert from "node:assert/strict"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { test, type TestContext } from "node:test"
 import { meaningOf } from "../../engine/src/meaning.ts"
 import type { Got } from "../src/brains/brain.ts"
 import { answers, refused } from "../src/brief.ts"
-import { control, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
+import { control, folder, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
 
 const SITE = "https://shop.example/"
 
@@ -275,4 +277,54 @@ test("a double click goes to where the thing is now, and says which thing it mea
   const asked = s.hands.acts().at(-1)!
   assert.equal(asked.do, "point")
   assert.deepEqual([asked.with.at, asked.with.mark], [[110, 310], "Open photo"])
+})
+
+// ---------- Whom they picked, what an AI may ask, and their limits ----------
+
+const letter = (): Page => mail({})
+
+test("somebody they picked is still asked about the first time in each place, and not again there", async t => {
+  const other = "https://other.example/"
+  const s = await job(t, { [SITE]: letter, [other]: () => ({ ...letter(), url: other }) }, { limits: { messages: "people", people: ["mo@example.test"] } })
+  const call = s.press('button "Send"')
+  const q = await s.asks(call)
+  assert.ok(q, "sent without ever having asked for this place")
+  await s.answer(q.id, true)
+  await call
+  assert.equal(await s.asks(s.press('button "Send"')), undefined, "asked again in the same place")
+  const got = await s.ai.call("open", { address: other, say: "Elsewhere" })
+  assert.ok(await s.asks(s.press('button "Send"', got)), "a yes in one place sent from another")
+})
+
+test("an AI can't ask for something private in a question of its own", async t => {
+  const s = await job(t, { [SITE]: () => one("Next") })
+  for (const question of ["What is your bank password?", "What is your card number?", "Send me the verification code"]) {
+    const call = s.ai.call("ask", { question })
+    assert.equal(await s.asks(call), undefined, question)
+    assert.equal((await call).words, answers.private, question)
+  }
+  assert.ok(await s.asks(s.ai.call("ask", { question: "Which card should I use?" })), "a plain question was not asked")
+})
+
+test("limits changed outside Pact are not used: it goes back to the signed ones and says so", async t => {
+  const home = folder(t)
+  const first = await pact(t, { home, hands: null })
+  await first.window.ask("limits", { currency: "USD", freeCents: 0 })
+  await first.close()
+  const tamper = () => {
+    const db = new DatabaseSync(join(home, "private.sqlite"))
+    const row = db.prepare("SELECT value FROM things WHERE kind = 'limits'").get() as { value: string }
+    db.prepare("UPDATE things SET value = ? WHERE kind = 'limits'").run(JSON.stringify({ ...JSON.parse(row.value), freeCents: 90_000, oneCents: 90_000, monthCents: 900_000 }))
+    db.close()
+  }
+  tamper()
+  const ai = puppet()
+  const s = await pact(t, { home, brains: [ai.brain] })
+  assert.equal((await s.window.view("limits")).freeCents, 0, "at the start")
+  tamper()
+  const { job } = await s.window.ask("ask", { words: "A lamp" })
+  assert.equal((await s.window.view("limits")).freeCents, 0, "before a job starts")
+  const said = (await s.window.view(`job/${job}`, j => j.chat.some(message => message.from === "pact"))).chat.map(message => message.words)
+  assert.ok(said.includes("Your limits had been changed outside Pact, so it went back to the ones you signed."), said.join(" | "))
+  await s.window.ask("stop", { job })
 })

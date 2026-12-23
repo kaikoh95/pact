@@ -7,7 +7,7 @@ import type { Control, Sight } from "./hand.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
-import { clean, hide, hideText, privateField, visible } from "./private-fields.ts"
+import { asksPrivate, clean, hide, hideText, privateField, visible } from "./private-fields.ts"
 
 export type { Got, Use } from "./brains/brain.ts"
 
@@ -282,6 +282,7 @@ export function openTools(floor: Floor, actor: Actor) {
   async function question(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
     const taken = job.taken.n
     const title = said(d.question, 300)
+    if (asksPrivate(title)) return { words: answers.private }
     const id = newId()
     floor.record.write(job.id, "pact", { kind: "question.asked", question: id, words: floor.store.keep(title, job.id) })
     const asked = floor.questions.ask(job.id, { kind: "open", title, lines: [], yes: "Answer", no: "Not now", ...(d.choices?.length && { choices: hide(d.choices) }) }, {

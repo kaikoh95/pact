@@ -642,6 +642,9 @@ export function openAct(floor: Floor) {
 
   const knownId = (place: string, name: string) => print(`${place}\n${name}`, "known")
 
+  /** Somebody, as they are known in one app or on one site. */
+  const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
+
   type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason }
 
   /** Writes what is asked and what the gate says to it, all at once. */
@@ -657,7 +660,10 @@ export function openAct(floor: Floor) {
 
   function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason } {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
-    let { outcome, reason } = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
+    // People they picked are known by name only: it takes a yes in each place before one is sent to without asking there.
+    const limits = floor.limits()
+    const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
+    let { outcome, reason } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent() }, floor.now())
     // What may already have happened is never done again by itself, whatever was allowed ahead.
     // Nor is an amount paid a second time.
     if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined)) {
@@ -755,6 +761,8 @@ export function openAct(floor: Floor) {
         floor.record.write(job.id, "person", { kind: "action.answered", action: deed.id, yes, ...(yes && over && { over: true }) })
         floor.record.seal(job.id)
         if (yes && ahead) allowAhead(deed.reading)
+        const { meaning, to, where } = deed.reading
+        if (yes && meaning === "send" && to) floor.store.put("known", sentId(where, to), { name: to })
       },
       gone: why => drop(job, deed, why === "taken" ? "person_in_control" : why === "paused" ? "paused" : why === "ended" ? "closed" : "needs_yes"),
     })
