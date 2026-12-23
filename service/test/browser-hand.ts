@@ -239,9 +239,18 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     reveal: () => {},
   }
 
+  const theirs = new Set<number>() // windows whose app they are typing in elsewhere
+  const needsKeyboard = new Set<keyof Do>(["type", "keys", "choose", "open"])
+
   async function answer({ id, do: what, with: details }: Request) {
     asked.push({ do: what, with: details })
-    const run = async () => (how[what] as (details: unknown) => unknown)(details)
+    const run = async () => {
+      if (needsKeyboard.has(what) && "window" in details && theirs.has(details.window!) && !("borrow" in details && details.borrow)) {
+        if (what === "open") throw new Sorry("busy")
+        return { did: false, why: "busy" }
+      }
+      return (how[what] as (details: unknown) => unknown)(details)
+    }
     // one at a time for each window
     const one = "window" in details ? windows.get(details.window!) : undefined
     const turn = one ? one.turn.then(run, run) : run()
@@ -270,6 +279,11 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     allow(change: Partial<typeof switches>) {
       Object.assign(switches, change)
       tell({ told: "switches", ...switches })
+    },
+    /** The person types in another window of the app: until usable, what needs the keyboard here says busy. */
+    busy(window: number) { theirs.add(window) },
+    usable(window: number) {
+      if (theirs.delete(window)) tell({ told: "usable", window })
     },
     asked, // every request, in order
     bin, // where what was thrown away lies

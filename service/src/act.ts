@@ -8,7 +8,7 @@ import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/m
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box } from "./contract.ts"
-import type { Control, Did, Frame, Sight } from "./hand.ts"
+import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
@@ -33,6 +33,19 @@ export type Acted = { how: "done" | "unknown" | "not done"; words?: string; why?
 /** Why it wasn't done: it isn't there, they said no, they took over or paused, they said something, the job ended, or it isn't allowed. */
 export type Why = "gone" | "no" | "taken" | "said" | "ended" | "refused"
 
+/** The web address that was meant, with https where no scheme was written. Nothing for any other kind, or for words. */
+function webAddress(written: string): string | undefined {
+  let url = written.trim()
+  if (!/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(url)) {
+    const host = url.split(/[/?#]/)[0]!.replace(/:\d+$/, "")
+    if (/\s/.test(url) || !(host.includes(".") || host.toLowerCase() === "localhost")) return
+    url = `https://${url}`
+  }
+  if (/^https?:\/\//i.test(url) && URL.canParse(url)) return url
+}
+
+const PATIENCE = 20_000 // how long it waits for their keyboard before it asks
+type Performed = { did: false; why: "busy" } | { result: Result; why?: Exclude<Extract<Did, { did: false }>["why"], "busy">; options?: string[] }
 const notDone = (why: Why, words: string, sight?: Sight): Acted => ({ how: "not done", why, words, ...(sight && { sight }) })
 
 /** What the gate refuses because of the person's own hands, not because of a rule. */
@@ -478,6 +491,17 @@ export function openAct(floor: Floor) {
     }
   }
 
+  /** It was allowed and then not sent at all: written as not done, once. */
+  function abandoned(job: Going, deed: Deed, answer: Acted): Acted {
+    const key = print(deed.reading.identity, ""), earlier = job.did.get(key)
+    receipt(job, deed, "failed", "")
+    // nothing was tried, so it is not something Pact did before
+    if (earlier) job.did.set(key, earlier)
+    else job.did.delete(key)
+    step(job, deed.id, { state: "refused", ...(answer.why === "no" && { reason: plainly.declined }) })
+    return answer
+  }
+
   function step(job: Going, id: string, change: Partial<import("./private.ts").StepKept>) {
     const old = floor.store.get("step", id)
     if (old) floor.store.put("step", id, { ...old, ...change }, job.id)
@@ -542,24 +566,81 @@ export function openAct(floor: Floor) {
     return "gone" in reply ? "gone" : reply.yes ? "yes" : "no"
   }
 
+  // ---------- Their keyboard ----------
+
+  /**
+   * Sends it, and while they are typing in another window of the app, waits and sends it again. After a while they are
+   * asked for the keyboard. `still` looks again after each wait, and says what to answer if it can't go on.
+   */
+  async function borrowing<T extends object>(job: Going, taken: number, signal: AbortSignal, app: string,
+    send: (borrow: boolean) => Promise<T>, still: () => Promise<Acted | undefined>): Promise<{ got: T } | { stop: Acted }> {
+    let borrow = !!job.borrow, due = false, asked = false
+    let cancel: (() => void) | undefined
+    try {
+      for (;;) {
+        const seen = job.usable
+        const got = await send(borrow)
+        if (!("why" in got && got.why === "busy")) return { got }
+        cancel ??= floor.later(PATIENCE, () => { due = true; floor.wake(job) })
+        job.held = `Waiting until you're done typing in ${app}`
+        floor.save(job)
+        const over = () => job.usable !== seen || blocked(job, taken)
+        await floor.until(job, () => over() || (due && !borrow && !asked), signal)
+        if (!over() && !signal.aborted) {
+          asked = true
+          const yes = await mayBorrow(job, app, over, signal)
+          if (yes === false) {
+            job.held = undefined
+            floor.save(job)
+            return { stop: notDone("no", answers.notNow) }
+          }
+          if (yes) borrow = true
+          // nothing they said, and nothing changed: the question was taken away, so it is only waited
+          else await floor.until(job, over, signal)
+        }
+        job.held = undefined
+        floor.save(job)
+        const stop = await still()
+        if (stop) return { stop }
+      }
+    } finally {
+      cancel?.()
+    }
+  }
+
+  /** Their answer, or nothing if the question stopped mattering first. */
+  async function mayBorrow(job: Going, app: string, over: () => boolean, signal: AbortSignal): Promise<boolean | undefined> {
+    const question = floor.questions.ask(job.id, {
+      kind: "yes", title: "Can Pact type for a moment?", lines: [`It needs ${app}'s keyboard for a second`], yes: "Go ahead", no: "Not now", ahead: "Also later in this job",
+    }, { heard: ({ yes, ahead }) => { if (yes && ahead) job.borrow = true } })
+    floor.save(job)
+    let reply: Awaited<typeof question.reply> | undefined
+    void question.reply.then(one => { reply = one; floor.wake(job) })
+    await floor.until(job, () => reply !== undefined || over(), signal)
+    if (reply === undefined) floor.questions.withdraw(job.id, "moot", one => one.id === question.id)
+    floor.save(job)
+    return reply && "yes" in reply ? !!reply.yes : undefined
+  }
+
   // ---------- Doing it ----------
 
   /** The request is sent before this function first waits, so nothing can come between the last check and the hands. */
-  async function perform(job: Going, wanted: Wanted, deed: Deed): Promise<{ result: Result; why?: Extract<Did, { did: false }>["why"]; options?: string[] }> {
+  async function perform(job: Going, wanted: Wanted, deed: Deed, borrow: boolean): Promise<Performed> {
     const window = deed.reading.window!
     const mark = deed.reading.control?.mark
     const hands = floor.hands
     // what was judged is what is pressed, also where only its place was named
     const press = wanted.act === "press" || (wanted.act === "point" && mark !== undefined && wanted.times !== 2 && !wanted.right)
+    const lent = borrow ? { borrow } : {}
     const sent: Promise<Did> =
       press ? hands.ask("press", { window, mark: mark! })
-        : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option })
+        : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option, ...lent })
           : wanted.act === "point" ? hands.ask("point", {
             window, at: [wanted.at[0] / job.pictured!.scale, wanted.at[1] / job.pictured!.scale],
             ...(wanted.times && { times: wanted.times }), ...(wanted.right && { right: true }),
           })
-            : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add })
-              : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys })
+            : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add, ...lent })
+              : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys, ...lent })
                 : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
     if (wanted.act === "type") job.typed = mark
     step(job, deed.id, { state: "doing" })
@@ -567,8 +648,9 @@ export function openAct(floor: Floor) {
     let did: Did
     // A lost line or no answer in time: it may have happened.
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
+    if (!did.did && did.why === "busy") return { did: false, why: "busy" }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
-    return { result, ...(!did.did && { why: did.why, ...(did.options && { options: did.options }) }) }
+    return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, "busy">, ...(did.options && { options: did.options }) }) }
   }
 
   const by = ({ to, much = 0.8 }: Extract<Wanted, { act: "scroll" }>): [number, number] =>
@@ -613,7 +695,7 @@ export function openAct(floor: Floor) {
 
   /** From the gate to the receipt. */
   async function go(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
-    then: (deed: Deed) => Promise<Acted>): Promise<Acted> {
+    then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
     let reading = first
     /** Nothing: it is gone. "unread": Pact couldn't look, which is not the same, and nothing is done either way. */
     const anew = async (): Promise<Reading | "unread" | undefined> => {
@@ -633,6 +715,14 @@ export function openAct(floor: Floor) {
         if (!fresh || fresh === "unread" || floor.free(job) || blocked(job, taken)) return fresh
       }
     }
+    /** After a wait for their keyboard: it is read once more, and has to be the very same. */
+    const still = async (): Promise<Acted | undefined> => {
+      if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
+      const fresh = blocked(job, taken) || signal.aborted ? reading : await anew()
+      if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
+      if (fresh === "unread") return notDone("refused", answers.notAllowed, await look(job, signal))
+      if (!fresh || fresh.identity !== reading.identity || fresh.window !== reading.window || moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
+    }
     for (let round = 0; ; round++) {
       while (!floor.free(job) && !blocked(job, taken) && !signal.aborted) {
         const fresh = await reread()
@@ -646,7 +736,7 @@ export function openAct(floor: Floor) {
       if (job.declined.has(reading.identity)) return notDone("no", refused.declined)
       let deed = ask(job, wanted, reading)
       newStep(job, wanted, deed, wanted.say ?? "Working on it")
-      if (deed.outcome === "allow") return then(deed)
+      if (deed.outcome === "allow") return then(deed, still)
       if (deed.outcome === "refuse") {
         step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
         return notDone(whyNot(deed.reason), refused[deed.reason])
@@ -689,7 +779,7 @@ export function openAct(floor: Floor) {
       }
       // ---- nothing is waited for from here until the hands have it ----
       deed = { ...deed, ...settle(job, deed.id, reading) }
-      if (deed.outcome === "allow") return then(deed)
+      if (deed.outcome === "allow") return then(deed, still)
       step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
       return notDone(whyNot(deed.reason), refused[deed.reason])
     }
@@ -771,8 +861,10 @@ export function openAct(floor: Floor) {
 
     // 7 to 10
     const before = job.text
-    return go(job, wanted, reading, taken, signal, async deed => {
-      const { result, why, options } = await perform(job, wanted, deed)
+    return go(job, wanted, reading, taken, signal, async (deed, still) => {
+      const sent = await borrowing(job, taken, signal, from.window.app, borrow => perform(job, wanted, deed, borrow), still)
+      if ("stop" in sent) return abandoned(job, deed, sent.stop)
+      const { result, why, options } = sent.got as Exclude<Performed, { did: false }>
       if (why === "locked") floor.locked()
       const sight = await after(job, deed, result, signal, true)
       // 11
@@ -781,7 +873,7 @@ export function openAct(floor: Floor) {
       const mark = deed.reading.control?.mark
       const listed = options && sight?.controls.some(one => one.mark === mark) ? mark : undefined
       const words = listed ? answers.noOption : result === "unknown" ? answers.unknown
-        : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
+        : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown, busy: answers.notNow }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       // what the hands went by is shown as if the list had said it itself
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
@@ -794,13 +886,14 @@ export function openAct(floor: Floor) {
 
   async function open(job: Going, wanted: Extract<Wanted, { act: "open" }>, signal: AbortSignal): Promise<Acted> {
     // nothing else is ever opened, so there is nothing to ask them
-    if (wanted.address !== undefined && !(/^https?:\/\//i.test(wanted.address) && URL.canParse(wanted.address))) return notDone("refused", answers.webOnly)
+    const address = wanted.address === undefined ? undefined : webAddress(wanted.address)
+    if (wanted.address !== undefined && address === undefined) return notDone("refused", answers.webOnly)
+    if (address !== undefined) wanted = { ...wanted, address }
     const taken = job.taken.n
     if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
     if (blocked(job, taken)) return interrupted(job, taken, signal)
     const { apps, browser } = await floor.hands.ask("apps", {}, { signal })
     const browsing = apps.find(app => app.bundle === browser || app.name === browser)
-    const address = wanted.address
     const wish = wanted.app?.trim().toLowerCase()
     const app = address !== undefined ? browsing ?? { bundle: browser, name: browser }
       : apps.find(one => one.name.toLowerCase() === wish || one.bundle.toLowerCase() === wish) ?? apps.find(one => wish && one.name.toLowerCase().includes(wish))
@@ -832,10 +925,19 @@ export function openAct(floor: Floor) {
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {
-      const sent = floor.hands.ask("open", address !== undefined ? { url: address, ...(window !== undefined && { window }) } : window !== undefined ? { window } : { bundle: app.bundle })
+      const details = address !== undefined ? { url: address, ...(window !== undefined && { window }) } : window !== undefined ? { window } : { bundle: app.bundle }
       let result: Result = "done"
       try {
-        const got = await sent
+        // an address holds no page to read again: only whether it may still be done at all
+        // the hands say busy by failing, since there is no window to answer with
+        const open = (borrow: boolean) => floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
+          .catch((error: unknown) => { if (error instanceof Sorry && error.message === "busy") return { why: "busy" as const }; throw error })
+        const sent = await borrowing(job, taken, signal, app.name, open, async () => {
+          if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
+          return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : undefined
+        })
+        if ("stop" in sent) return abandoned(job, deed, sent.stop)
+        const got = sent.got as { window: Window }
         if (!floor.claim(job, got.window)) result = "failed" // another job got there first
         else if (address !== undefined) job.browser = got.window.id
       } catch (error) {

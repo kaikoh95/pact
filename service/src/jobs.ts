@@ -55,6 +55,8 @@ export type Going = {
   given: number // grows with each window given: numbers belong to one of them
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
+  usable: number // how often a window it waited for has become usable again
+  borrow?: boolean // they said Pact may take the keyboard for a moment, for the rest of this job
   spot?: Box
   say?: string
   because?: string
@@ -524,6 +526,13 @@ function openFloor(o: Deps) {
         job.changed++
         wake(job)
       }
+    } else if (news.told === "usable") {
+      // a window that has only just been asked for has no job yet: every waiting job tries again
+      const owner = jobs.get(owners.get(news.window) ?? "")
+      for (const job of owner ? [owner] : jobs.values()) {
+        job.usable++
+        wake(job)
+      }
     } else if (news.told === "front") stage.front(news.window)
     else if (news.told === "gone") gone(news.window)
     else if (news.told === "opened") opened(news.window)
@@ -555,7 +564,7 @@ function openFloor(o: Deps) {
   function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
     const job: Going = {
       id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
-      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, moved: ++ticks, skip: [], nudged: false,
+      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
@@ -749,7 +758,7 @@ function openFloor(o: Deps) {
   // ---------- What acting needs ----------
 
   const floor = {
-    record, store, hands, now, questions, stage, later: o.later, free, save, until, take, end, claim, gone,
+    record, store, hands, now, questions, stage, later: o.later, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     limits: () => store.get("limits", "limits")!,
@@ -789,8 +798,9 @@ function openFloor(o: Deps) {
       const file = join(o.home, "files", `job-${print(job.id, "still").slice(0, 16)}-${++ticks}-${now()}.jpg`)
       try {
         writeFileSync(file, Buffer.from(base64, "base64"), { mode: 0o600 })
-        if (job.kept.picture) rmSync(job.kept.picture, { force: true })
+        if (job.kept.older) rmSync(job.kept.older, { force: true })
       } catch { return }
+      job.kept.older = job.kept.picture
       job.kept.picture = file
       save(job)
     },
