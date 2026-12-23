@@ -1,6 +1,6 @@
 // The page's microphone and loudspeaker, on the Mac's own window and on a phone alike. Sound goes out and comes in as the
 // packets of service/src/sound.ts. The loudspeaker works also without a microphone, for someone who types.
-import { readPacket, writePacket } from "../../../service/src/sound.ts"
+import { eachOnce, readPacket, writePacket } from "../../../service/src/sound.ts"
 
 export const troubles = {
   refused: "Pact isn't allowed to use your microphone. Allow it in your browser, or type instead.",
@@ -12,13 +12,12 @@ const RATE = 48_000
 const LASTS = 20_000 // microseconds of sound in a packet
 const opus = { codec: "opus", sampleRate: RATE, numberOfChannels: 1 }
 
-type Voice = { decoder: AudioDecoder; seen: Set<number>; newest: number; hushed: number }
+type Voice = { decoder: AudioDecoder; newest: number; hushed: number }
 
 export function openSound(o: {
   send(packet: Uint8Array): void
   loud(voice: number, level: number): void
   trouble?(words: string): void
-  twice?(): boolean // send the one before along, on a line that can lose some
 }) {
   let context: AudioContext | undefined
   let mouth: AudioWorkletNode | undefined
@@ -30,6 +29,7 @@ export function openSound(o: {
   let muted = false
   let stopped = false
   const voices = new Map<number, Voice>()
+  const fresh = eachOnce()
 
   const hears = () => microphone?.getAudioTracks().forEach(track => (track.enabled = !muted))
 
@@ -47,7 +47,7 @@ export function openSound(o: {
       output(chunk) {
         const packet = new Uint8Array(chunk.byteLength)
         chunk.copyTo(packet)
-        o.send(writePacket({ voice: 0, number: number++, opus: packet, ...(o.twice?.() && before && { before }) }))
+        o.send(writePacket({ voice: 0, number: number++, opus: packet, ...(before && { before }) }))
         before = packet
       },
     })
@@ -77,15 +77,13 @@ export function openSound(o: {
       },
     })
     decoder.configure(opus)
-    voices.set(id, (voice = { decoder, seen: new Set(), newest: -1, hushed: -1 }))
+    voices.set(id, (voice = { decoder, newest: -1, hushed: -1 }))
     return voice
   }
 
   function decode(voice: Voice, number: number, packet: Uint8Array) {
-    if (number <= voice.hushed || voice.seen.has(number)) return
-    voice.seen.add(number)
+    if (number <= voice.hushed) return
     voice.newest = Math.max(voice.newest, number)
-    if (voice.seen.size > 500) voice.seen.delete(voice.seen.values().next().value!)
     voice.decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: number * LASTS, duration: LASTS, data: packet.slice() }))
   }
 
@@ -119,8 +117,7 @@ export function openSound(o: {
       if (!packet) return
       if (!packet.opus.length) return hush(packet.voice, packet.number - 1)
       const voice = voiceOf(packet.voice)
-      if (packet.before && packet.number) decode(voice, packet.number - 1, packet.before)
-      decode(voice, packet.number, packet.opus)
+      for (const [number, opus] of fresh(packet)) decode(voice, number, opus)
     },
 
     hush: (voice: number) => hush(voice),

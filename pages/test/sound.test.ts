@@ -84,12 +84,10 @@ async function open(microphone: "tone" | "NotAllowedError" | "NotFoundError" = "
     w.levels = []
     w.troubles = []
     w.loop = false // whether what is sent comes straight back
-    w.twice = false
     w.sound = w.openSound({
       send: (p: Uint8Array) => { w.sent.push(p.slice()); if (w.loop) w.sound.take(p) },
       loud: (voice: number, level: number) => w.levels.push([voice, level]),
       trouble: (words: string) => w.troubles.push(words),
-      twice: () => w.twice,
     })
   })
   return page
@@ -133,7 +131,6 @@ test("with the one before in each packet, a lost packet leaves no gap", async ()
   await started()
   await run(() => {
     const w = window as any
-    w.twice = true
     let n = 0
     w.sound2 = w.sound
     w.loop = false

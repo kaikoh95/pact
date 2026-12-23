@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { packetFrom, readPacket, writePacket } from "../src/sound.ts"
+import { bundle, eachOnce, packetFrom, readPacket, soundWay, unbundle, writePacket } from "../src/sound.ts"
 
 const bytes = (n: number, from = 1) => Uint8Array.from({ length: n }, (_, i) => (from + i) % 256)
 
@@ -36,4 +36,44 @@ test("sound from a browser that isn't on the call is dropped before it is read",
   let read = 0
   packetFrom("other", "phone", new Proxy(packet, { get: (all, key) => (read++, Reflect.get(all, key)) }))
   assert.equal(read, 0)
+})
+
+const one = (number: number, more: Partial<Parameters<typeof writePacket>[0]> = {}) => writePacket({ voice: 0, number, opus: bytes(20, number), ...more })
+
+test("several packets in one message come apart again, and a message that isn't all packets gives none", () => {
+  const all = [one(1), one(2), one(3)]
+  assert.deepEqual(unbundle(bundle(all)), all)
+  assert.deepEqual(unbundle(bundle([one(1)])), [one(1)])
+  for (const bad of [new Uint8Array(), bytes(3), bundle(all).subarray(0, 40), new Uint8Array(5000)]) assert.deepEqual(unbundle(bad), [])
+})
+test("over the sealed line packets go three to a message, without the one before; a hush goes at once", () => {
+  const sent: Uint8Array[] = []
+  const way = soundWay({ send: message => sent.push(message), together: 3 })
+  way.send(one(1, { before: bytes(9) }))
+  way.send(one(2))
+  assert.equal(sent.length, 0)
+  way.send(one(3, { before: bytes(9) }))
+  assert.deepEqual(unbundle(sent[0]!), [one(1), one(2), one(3)])
+  way.send(writePacket({ voice: 0, number: 4, opus: new Uint8Array() }))
+  assert.equal(sent.length, 2)
+})
+test("while there is a direct line each packet goes over it as it is, and what was waiting goes first", () => {
+  const sealed: Uint8Array[] = [], direct: Uint8Array[] = []
+  const way = soundWay({ send: message => sealed.push(message), together: 3 })
+  way.send(one(1))
+  way.over(packet => direct.push(packet))
+  way.send(one(2, { before: bytes(9) }))
+  assert.deepEqual([sealed.map(unbundle), direct], [[[one(1)]], [one(2, { before: bytes(9) })]])
+  way.over(undefined)
+  for (const n of [3, 4, 5]) way.send(one(n))
+  assert.deepEqual(unbundle(sealed[1]!), [one(3), one(4), one(5)])
+})
+test("each number of each voice is given once, the one before first, whatever way it came", () => {
+  const fresh = eachOnce()
+  const numbers = (packet: Uint8Array) => fresh(readPacket(packet)!).map(([number]) => number)
+  assert.deepEqual(numbers(one(5)), [5])
+  assert.deepEqual(numbers(one(7, { before: bytes(9) })), [6, 7])
+  assert.deepEqual(numbers(one(6, { before: bytes(9) })), []) // it came late, over the other line
+  assert.deepEqual(numbers(one(7)), [])
+  assert.deepEqual(numbers(writePacket({ voice: 1, number: 7, opus: bytes(3) })), [7])
 })
