@@ -1,0 +1,205 @@
+// What the service and its windows say to each other. Every window is the same client: the Mac app's own,
+// one in a browser, the layer over other apps, and later the portal. They all get this and nothing else.
+//
+// One two-way line. A window says which views it is showing, and the service sends each one whole and then
+// only what changed, when it changes. Nothing asks again and again. After a gap, a window says which
+// version it has of each view and gets what it missed.
+//
+// Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
+import type { Kind, Limits, Private, Recipe, Result, Why } from "../../engine/src/types.ts"
+export type { Why }
+
+export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
+
+export type JobState =
+  | "working" // Pact is at it
+  | "asking" // it needs the person
+  | "yours" // the person is in control
+  | "waiting" // for something outside, such as a queue, a locked Mac or its AI's limit
+  | "done" | "stopped" | "failed"
+
+/** One job in a list. */
+export type JobLine = {
+  id: string
+  title: string // "Desk lamp"
+  line: string // the short line: "Comparing prices"
+  state: JobState
+  app?: { name: string; icon?: string }
+  picture?: string // a small still of its window
+  cents?: number
+  currency?: string
+  started: number
+  ended?: number
+}
+
+/** The few steps a person follows. An AI suggests them, and they change as the job does. */
+export type PlanStep = { words: string; state: "done" | "doing" | "next"; who: "pact" | "you" }
+
+/** One thing that was done, for Replay and "Why?". */
+export type Step = {
+  id: string
+  words: string // "Adding Lamp B"
+  why?: string // "It's $6.00 cheaper"
+  who: "pact" | "you"
+  at: number
+  state: "doing" | "asked" | Result | "refused"
+  reason?: string // why it was asked about or refused, in plain words
+  app?: string
+  site?: string
+  spot?: Box
+  second?: number // where it is in the recording
+}
+
+export type Message = { id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result" }
+
+/** Something that needs the person. It never blocks anything but its own job. */
+export type Question = {
+  id: string
+  job: string
+  jobTitle: string
+  kind: "yes" | "open" | "yours" // a yes or no, a question in words, or something only they can do
+  title: string // "Pay $24.00?"
+  lines: string[] // "Lamp A, arrives Friday", "Within your $30.00 limit"
+  yes: string // "Pay", "Take over"
+  no: string // "Not now"
+  choices?: string[]
+  ahead?: string // offered as a tick: "Don't ask again on this site today"
+  private?: Private
+  spot?: Box // it stands beside this
+  at: number
+}
+
+export type Recording = { url: string; seconds: number; bytes: number; file: string; ended?: "disk" | "sleep" | "turned off" }
+
+export type Job = JobLine & {
+  wish: string
+  ai: string // "Claude Code"
+  control: "pact" | "you"
+  plan: PlanStep[]
+  steps: Step[]
+  chat: Message[]
+  questions: Question[]
+  result?: string // Markdown
+  recording?: Recording
+  why: Why[]
+  labels: { allowed: "enforced" | "not controlled"; happened: "claimed" | "witnessed" | "disputed" }
+  proof: { entries: number; ok: boolean; problem?: string }
+  recipe?: string
+  offer?: boolean // it has worked twice, so Pact offers to save it
+}
+
+export type Ai = {
+  id: string
+  name: string // "Claude Code"
+  about: string // "Found on this Mac"
+  state: "in use" | "ready" | "not asked" | "signed out" | "at its limit" | "off" | "not here"
+  local: boolean // it runs on this Mac, so nothing leaves it
+  note?: string // one plain line, such as how to sign in
+  get?: string // where to get one that is not here
+  models?: string[]
+  model?: string // the one chosen, or nothing for its own choice
+}
+
+export type Switches = { see: boolean; click: boolean; mic?: boolean }
+
+export type Me = {
+  name: string
+  avatar: Kind
+  pact: string // what they call their Pact
+  setUp: "avatar" | "ai" | "switches" | "done"
+  switches: Switches
+  paused: boolean
+  print: string // the passport's number, such as "7F3A 91C2 04BE"
+  mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
+}
+
+export type Figure = { all: number; pact: number }
+export type Machine = {
+  name: string
+  cpu: Figure // 0 to 1
+  gpu: Figure | null // not every Mac says
+  memory: Figure & { total: number } // bytes
+  storage: Figure & { total: number; free: number }
+  kept: { what: "recordings" | "history" | "files" | "recipes" | "ai"; bytes: number; items: { id: string; name: string; at: number; bytes: number }[] }[]
+}
+
+export type Settings = {
+  theme: "light" | "dark" | "system"
+  stillness: boolean // reduce motion
+  largerText: boolean
+  readAloud: boolean
+  record: boolean
+  offerRecipes: boolean
+}
+
+export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
+export type Like = { id: string; words: string; at: number; from?: string }
+export type Stopped = { at: number; job: string; jobTitle: string; words: string }
+
+/** Where the avatar is, for the layer over the window Pact is working in. */
+export type Stage = {
+  job: string
+  window: number
+  avatar: { at: "home" | "out"; spot?: Box; mood: "resting" | "working" | "asking" | "eyes shut" | "pleased" }
+  line: string
+  bar: { words: string; why?: string } | null
+  control: "pact" | "you"
+  question?: Question
+  recording: boolean
+} | null
+
+export type Views = {
+  me: Me
+  now: { jobs: JobLine[]; asks: Question[] }
+  history: JobLine[]
+  recipes: RecipeLine[]
+  limits: Limits & { usedCents: number; stopped: Stopped[] }
+  machine: Machine // measured only while somebody is looking at it
+  ais: Ai[]
+  likes: Like[]
+  settings: Settings
+  stage: Stage
+} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe }
+
+/** What a window can ask for. Each answers once, with what is after the arrow. */
+export type Commands = {
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean }, { job: string }]
+  say: [{ job: string; words: string }, void] // steers it, or answers its open question
+  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
+  take: [{ job: string }, void]
+  back: [{ job: string; did?: Private }, void]
+  stop: [{ job: string }, void]
+  carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
+  pause: [{ on: boolean }, void] // the passport: everything, at once
+  me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
+  switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings
+  ai: [{ id: string; use: boolean; model?: string | null }, void]
+  limits: [Partial<Limits>, void]
+  settings: [Partial<Settings>, void]
+  like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
+  saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]
+  changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
+  tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
+  forget: [{ job: string; record?: boolean }, void] // record: the signed part goes too
+  saveProof: [{ job: string }, { file: string }]
+  saveCopy: [Record<string, never>, { file: string }]
+  show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
+  door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
+}
+
+// ---------- On the line ----------
+
+// It is a WebSocket at /line. A window's first message is hello, with the code from its address (#code=…) or the key it
+// got before. Without either, the service closes the line with 4401. It asks for nothing until it is welcome.
+export type Hello = { hello: { code: string } | { key: string } }
+export type Welcome = { welcome: { key: string } } // kept in this browser only
+
+export type Ask =
+  | { id: number; do: keyof Commands; with: unknown }
+  | { watch: Record<string, number> } // every view it is showing now, with the version it has, or 0. The rest stop
+export type Patch = ([path: (string | number)[], value: unknown] | [path: (string | number)[]])[] // without a value, it is gone. An empty path is the whole view
+export type Tell =
+  | { id: number; ok: true; got: unknown }
+  | { id: number; ok: false; why: string } // in plain words, ready to show
+  | { view: string; v: number; all: unknown }
+  | { view: string; v: number; set: Patch }

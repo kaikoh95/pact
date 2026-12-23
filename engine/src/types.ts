@@ -1,0 +1,136 @@
+// What gets signed and kept. Contents never appear here, only their fingerprints.
+// Each job is a Pact. For now it has one member. Circles add more of them, without changing what is written here.
+
+export type Id = string // 16 random bytes in base64url. Whoever calls the engine makes them
+export type Hex = string
+/** A salted SHA-256 of contents that stay in their owner's own store. */
+export type Print = Hex
+
+export type Kind = "fire" | "water" | "grass"
+
+/** Six things in the world that can't simply be undone. Pact always asks before them. */
+export type Weighty = "pay" | "book" | "send" | "delete" | "share" | "sign_in"
+/** What an action does in the world. Pact works it out for itself. What an AI says about it never counts. */
+export type Meaning = "look" | "harmless" | "unsure" | Weighty
+
+/** A person signs with the key of the device they used. Their Pact and the gate have keys of their own. */
+export type Signer = { as: "person"; id: Id; device: Id } | { as: "pact"; id: Id } | { as: "gate"; id: Id }
+
+export type Device = { id: Id; name: string; key: Hex }
+export type Passport = { pact: Id; person: Id; key: Hex; avatar: Kind; ai: string } // ai: what it says it uses
+
+export type Money = { cents: number; currency: string } // whole cents, and three letters such as USD
+
+/** What a person lets their Pact do. It is in their own log and never in a job's: there, only its fingerprint shows. */
+export type Limits = {
+  currency: string
+  freeCents: number // paid without asking, up to this much for one thing. Starts at 0
+  oneCents: number // above this, the question says that it is over their limit. They can still say yes
+  monthCents: number // the same, for everything in one calendar month
+  messages: "draft" | "ask" | "people" | "never"
+  people: string[] // who "people" means
+  off: string[] // apps and sites they have switched off, by bundle id or host name
+  /** Weighty things they no longer want to be asked about, each with an end date. */
+  free: { what: Exclude<Weighty, "pay">; where?: string; until: number }[]
+}
+
+export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
+/** Permission for one job, which everyone in it can see. most: this job's own limit, if it was given one. */
+export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number }
+
+export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "tab" | "slider" | "item" | "other"
+export type Act = "open" | "look" | "press" | "point" | "type" | "keys" | "scroll" | "wait"
+export type Where = { app: string; site?: string } // bundle id, and host name in a browser
+/** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
+export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print }
+
+export type Outcome = "allow" | "ask" | "refuse"
+export type Reason =
+  | "ok" | "allowed_ahead" | "needs_yes" | "unsure" | "over_limit" | "over_month" | "amount_unclear"
+  | "declined" | "drafts_only" | "messages_off" | "switched_off"
+  | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven"
+
+export type Result = "done" | "failed" | "unknown"
+export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
+
+/** What can be written about a job. */
+export type JobBody =
+  | { kind: "pact.opened"; terms: Terms; devices: Device[]; gate: Hex } // the devices of whoever opens it, and the gate they trust with it
+  | { kind: "passport.added"; passport: Passport }
+  | { kind: "grant.given"; grant: Grant }
+  | { kind: "grant.ended"; grant: Id }
+  | { kind: "action.asked"; action: Action }
+  | { kind: "action.answered"; action: Id; yes: boolean; over?: boolean } // over: yes, although it is over their limit
+  | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason }
+  | { kind: "action.done"; action: Id; result: Result; evidence: Print }
+  | { kind: "question.asked"; question: Id; words: Print }
+  | { kind: "question.answered"; question: Id; words: Print }
+  | { kind: "steer.given"; words: Print }
+  | { kind: "control.taken"; why: "chose" | "touched" | "private" }
+  | { kind: "control.returned" }
+  | { kind: "private.done"; what: Private }
+  | { kind: "passport.paused" }
+  | { kind: "passport.resumed" }
+  | { kind: "recording.kept"; print: Hex; seconds: number }
+  | { kind: "checkpoint.signed"; n: number; head: Hex }
+  | { kind: "pact.closed"; outcome: "done" | "stopped" | "failed" | "expired"; result: Print }
+
+/** What can be written in a person's own log, which is about them and not about one job. */
+export type OwnBody =
+  | { kind: "person.made"; person: Id; device: Device; gate: Hex }
+  | { kind: "device.added"; device: Device }
+  | { kind: "device.removed"; device: Id }
+  | { kind: "passport.added"; passport: Passport }
+  | { kind: "passport.paused" }
+  | { kind: "passport.resumed" }
+  | { kind: "limits.set"; limits: Limits }
+  | { kind: "recipe.signed"; recipe: Id; version: number; print: Hex }
+  | { kind: "recipe.ended"; recipe: Id }
+
+export type Body = JobBody | OwnBody
+
+/** Signed by whoever did it, over the canonical form of everything but sig. */
+export type Event<B extends Body = Body> = { log: Id; nonce: Id; by: Signer; body: B; sig: Hex }
+/** Added by the service, which signs { n, prev, at, event }. hash is the SHA-256 of that same form. The first prev is 64 zeros. */
+export type Entry<B extends Body = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
+
+/** What one person keeps on their own device, apart from the record, to catch it being rewritten. */
+export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[] }
+
+/** What someone needs to check a job without trusting whoever sent it. A kept copy of their own makes it certain. */
+export type Proof = { pact: 1; entries: Entry[] }
+
+/** One line of the answer to "Why?". */
+export type Why = { words: string; who: "you" | "pact" | "gate" | "ai"; note?: string; at: number }
+
+// ---------- Recipes ----------
+
+/** How to find a control again: its kind and name, and where it sits if several match. */
+export type Find = { role: Role; name: string; near?: string; nth?: number }
+/** Something the person fills in each time. What they typed the first time is never kept. */
+export type Blank = { id: string; ask: string; like?: string; private?: Private }
+export type Words = string // may hold {blank ids}
+export type RecipeStep = {
+  words: Words // what the person reads, such as "Pick the first free time"
+  // Only in an exact recipe:
+  act?: Exclude<Act, "look" | "point">
+  where?: Where
+  url?: Words
+  find?: Find
+  type?: Words
+  keys?: string
+  /** What Pact found it to mean when it was made. It is worked out again every time it runs. */
+  meaning?: Meaning
+  yours?: Private // the person does this one
+}
+export type Recipe = {
+  id: Id
+  version: number
+  name: string
+  about: string
+  kind: "steps" | "exact"
+  needs: { macs: number; apps: string[]; signedIn: string[] }
+  blanks: Blank[]
+  steps: RecipeStep[]
+  made: { by: Id; at: number; from: Id } // the person, when, and the job it came from
+}

@@ -1,0 +1,86 @@
+// What the service and the Mac's hands say to each other. The hands are a small native part: they see one
+// window, press, type, record and keep the layer over it. They decide nothing. Mirrored in mac/Sources/Hand/Contract.swift.
+//
+// It is a WebSocket at /hand on 127.0.0.1. The hands connect, say hello with the secret they share with the service, and
+// then answer each request once. There is one pair of hands at a time: a new one takes the place of the old.
+import type { Role } from "../../engine/src/types.ts"
+export type { Role }
+
+export type Frame = [x: number, y: number, w: number, h: number] // in points, from the window's own top left
+
+export type Window = {
+  id: number
+  app: string // "Safari"
+  bundle: string // "com.apple.Safari"
+  title: string
+  url?: string // in a browser
+  frame: Frame // on the screen, in points
+  front: boolean
+}
+
+export type Control = {
+  mark: string // finds this same control again, or nothing. Never a second best
+  role: Role
+  name: string
+  value?: string // never for a private one
+  at: Frame
+  on?: boolean // ticked or chosen
+  off?: boolean // can't be used now
+  focused?: boolean
+  secret?: boolean // the Mac itself says that it is a password field
+  search?: boolean // a search field or an address bar
+  many?: boolean // a field with several lines, such as a message
+  opens?: boolean // it only opens or folds something here, such as a menu
+  near?: string // the words beside it, when it has no name of its own or shares it with others
+}
+export type Sight = {
+  window: Window
+  picture?: string // JPEG in base64, with each control's number on it and private fields blanked
+  scale: number // picture pixels for each point
+  controls: Control[] // in reading order. Its number is its place here, from 1
+  words: string[] // the rest of what can be read, in reading order
+  more: { up: boolean; down: boolean } // whether it scrolls
+}
+export type Did =
+  | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
+  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure" } // unsure: it may have happened. Never try again blindly
+
+export type Do = {
+  windows: [{ bundle?: string }, { windows: Window[] }]
+  apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
+  open: [{ bundle?: string; url?: string; fresh?: boolean }, { window: Window }] // fresh: in a window of its own
+  see: [{ window: number; picture?: { longest: number; tags: boolean }; blank: string[]; settle: number }, Sight] // blank: names of private fields, as patterns. settle: wait up to this many ms for it to stop changing
+  glance: [{ window: number; at: Frame }, { words: string }] // reads the picture itself there, to compare with what a control calls itself
+  press: [{ window: number; mark: string }, Did]
+  point: [{ window: number; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did]
+  type: [{ window: number; mark?: string; words: string; clear?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
+  keys: [{ window: number; keys: string }, Did] // "Return", "cmd+f"
+  scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
+  front: [{ window: number }, Did]
+  watch: [{ window: number | null }, void] // tell me when the person touches it
+  stage: [{ window: number | null }, void] // keep the layer over it
+  record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with the window's sound
+  recordNext: [{ window: number }, void] // the same recording goes on in another window
+  recordEnd: [Record<string, never>, { file: string; seconds: number; bytes: number }]
+  switches: [Record<string, never>, { see: boolean; click: boolean; mic: boolean }]
+  openSwitch: [{ which: "see" | "click" | "mic" }, void]
+  still: [{ window: number; longest: number }, { picture: string }] // for a list, without numbers
+  icon: [{ bundle: string }, { picture: string }]
+  trash: [{ files: string[] }, { bytes: number }]
+  reveal: [{ file: string }, void]
+}
+
+/** What the hands say without being asked. */
+export type Told =
+  | { told: "touched"; window: number; how: "click" | "type" | "scroll" } // by the person, never by Pact
+  | { told: "switches"; see: boolean; click: boolean; mic: boolean }
+  | { told: "gone"; window: number }
+  | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
+  | { told: "awake"; awake: boolean; locked: boolean }
+  | { told: "recordingEnded"; why: "disk" | "sleep" | "gone" }
+
+// ---------- On the line ----------
+
+export type Hello = { hello: { secret: string; mac: string; system: string } } // "Kai's MacBook Pro", "26.0"
+export type Request = { [K in keyof Do]: { id: number; do: K; with: Do[K][0] } }[keyof Do]
+export type Answer = { id: number; ok: true; got: unknown } | { id: number; ok: false; why: string }
