@@ -39,7 +39,7 @@ export type Terms = { goal: Print; members: Id[]; opened: number; until: number 
 export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number }
 
 export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "tab" | "slider" | "item" | "other"
-export type Act = "open" | "look" | "press" | "point" | "type" | "keys" | "scroll" | "wait"
+export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
 export type Where = { app: string; site?: string } // bundle id, and host name in a browser
 /** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
 export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print }
@@ -117,7 +117,7 @@ export type RecipeStep = {
   where?: Where
   url?: Words
   find?: Find
-  type?: Words
+  type?: Words // or what to choose
   keys?: string
   /** What Pact found it to mean when it was made. It is worked out again every time it runs. */
   meaning?: Meaning

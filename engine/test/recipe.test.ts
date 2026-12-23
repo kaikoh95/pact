@@ -1,0 +1,144 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { alike, fill, recipeFrom } from "../src/recipe.ts"
+
+type Did = Parameters<typeof recipeFrom>[0]["did"][number]
+const where = { app: "com.apple.Safari", site: "lumen.example" }
+const did = (d: Partial<Did> & Pick<Did, "act">): Did => ({ words: "Do it", where, meaning: "harmless", ...d })
+const trip: Did[] = [
+  did({ words: "Open the shop", act: "open", url: "https://lumen.example/search?q=desk+lamp&session=s3cr3t#top", meaning: "look" }),
+  did({ words: "Look at the page", act: "look", meaning: "look" }),
+  did({ words: "Search for desk lamp", act: "type", control: { role: "field", name: "Search" }, typed: "desk lamp" }),
+  did({ words: "Press Return", act: "keys", keys: "Return" }),
+  did({ words: "Pick the desk lamp for Ana Tan", act: "press", url: "https://lumen.example/desk%20lamp/ana-tan", control: { role: "link", name: "Desk Lamp A for Ana Tan", near: "Ana Tan's pick" } }),
+  did({ words: "Say who it is for", act: "type", control: { role: "field", name: "Name" }, typed: "Ana Tan" }),
+  did({ words: "Type 4242 4242 4242 4242", act: "type", control: { role: "field", name: "Card number" }, typed: "4242 4242 4242 4242", yours: "card" }),
+  did({ words: "Pay with the card ending 4242", act: "press", control: { role: "button", name: "Pay with card 4242424242424242", near: "•••• 4242" }, meaning: "pay" }),
+]
+const about = (kind: "steps" | "exact", more: Partial<Parameters<typeof recipeFrom>[0]> = {}) => ({
+  id: "r1", name: "A desk lamp for Ana Tan", about: "Finds a desk lamp and pays with 4242 4242 4242 4242", kind,
+  person: "p1", job: "job1", at: 7, plan: ["Search lumen.example for a desk lamp", "Buy it for Ana Tan at $24.00", "Email Priya from Lumen about it"], did: trip, ...more,
+})
+const gone = /desk|lamp\b(?! A)|ana\b|\btan\b|4242|s3cr3t/i
+
+test("an exact recipe keeps the site, the address without its query, what to find and which act", () => {
+  const recipe = recipeFrom(about("exact", { did: [trip[0]!, did({ act: "press", url: "https://u:p@lumen.example/basket?x=1#y", control: { role: "button", name: "Add to basket", nth: 2, near: "Lamp B" }, words: "Add it" })] }))
+  assert.equal(recipe.kind, "exact")
+  assert.equal(recipe.version, 1)
+  assert.deepEqual(recipe.made, { by: "p1", at: 7, from: "job1" })
+  assert.deepEqual(recipe.needs, { macs: 1, apps: ["com.apple.Safari"], signedIn: [] })
+  assert.equal(recipe.steps[0]!.url, "https://lumen.example/search")
+  assert.deepEqual(recipe.steps[1], { words: "Add it", act: "press", where, url: "https://lumen.example/basket", find: { role: "button", name: "Add to basket", nth: 2, near: "Lamp B" }, meaning: "harmless" })
+})
+test("looking is not a step", () => assert.equal(recipeFrom(about("exact")).steps.length, trip.length - 1))
+test("everything typed becomes a blank, and disappears everywhere else", () => {
+  const recipe = recipeFrom(about("exact"))
+  const saved = JSON.stringify(recipe)
+  assert.doesNotMatch(saved, gone)
+  assert.equal(recipe.blanks.length, 2)
+  for (const blank of recipe.blanks) assert.equal(blank.like, undefined)
+  const [search] = recipe.blanks
+  assert.equal(recipe.steps[1]!.type, `{${search!.id}}`)
+  assert.equal(recipe.steps[1]!.words, `Search for {${search!.id}}`)
+})
+test("a private step becomes the person's own, with nothing else about it", () => {
+  const recipe = recipeFrom(about("exact"))
+  assert.deepEqual(recipe.steps.at(-2), { words: "You type your card details", yours: "card" })
+})
+for (const kind of ["steps", "exact"] as const) {
+  test(`a ${kind} recipe holds none of what was typed`, () => assert.doesNotMatch(JSON.stringify(recipeFrom(about(kind))), gone))
+}
+test("a steps recipe keeps only the plan's words, with typed things, amounts, sites and names as blanks", () => {
+  const recipe = recipeFrom(about("steps"))
+  const saved = JSON.stringify(recipe)
+  assert.doesNotMatch(saved, /lumen|\$24|24\.00|priya/i)
+  assert.equal(recipe.steps.length, 3)
+  for (const step of recipe.steps) assert.deepEqual(Object.keys(step), ["words"])
+  assert.match(recipe.steps[0]!.words, /^Search \{b\d+\} for a \{b\d+\}$/)
+  assert.match(recipe.steps[2]!.words, /^Email \{b\d+\} from \{b\d+\} about it$/)
+  assert.deepEqual(recipe.needs.signedIn, [])
+  const ids = new Set(recipe.blanks.map(b => b.id))
+  for (const [, id] of saved.matchAll(/\{(\w+)\}/g)) assert.ok(ids.has(id!), id)
+})
+test("a name in the wish is not kept, unless it is the site itself", () => {
+  const recipe = recipeFrom(about("steps", { wish: "Send Priya a lamp from Lumen", plan: ["Priya gets the link", "Open Lumen"], did: [] }))
+  assert.match(recipe.steps[0]!.words, /^\{b\d+\} gets the link$/)
+  const kept = recipeFrom(about("exact", { wish: "Find it on Lumen", did: [did({ act: "press", words: "Press Lumen Plus", control: { role: "button", name: "Lumen Plus" } })] }))
+  assert.equal(kept.steps[0]!.find!.name, "Lumen Plus")
+})
+test("signing in is something the recipe needs", () => {
+  const signIn = did({ act: "press", words: "Sign in", control: { role: "button", name: "Sign in" }, meaning: "sign_in" })
+  assert.deepEqual(recipeFrom(about("exact", { did: [signIn] })).needs.signedIn, ["lumen.example"])
+})
+test("what was chosen from a list becomes a blank, with the choice as its example", () => {
+  const choose = did({ act: "choose", words: "Choose Singapore", control: { role: "field", name: "Country" }, typed: "Singapore" })
+  const recipe = recipeFrom(about("exact", { did: [choose] }))
+  assert.deepEqual(recipe.blanks, [{ id: "b1", ask: "What to choose in Country", like: "Singapore" }])
+  assert.deepEqual(recipe.steps[0], { words: "Choose {b1}", act: "choose", where, find: { role: "field", name: "Country" }, type: "{b1}", meaning: "harmless" })
+})
+test("a choice that was also typed has no example", () => {
+  const list = [did({ act: "type", typed: "Ana Tan" }), did({ act: "choose", typed: "Ana Tan", control: { role: "field", name: "For" } })]
+  const recipe = recipeFrom(about("exact", { did: list }))
+  assert.equal(recipe.blanks.length, 1)
+  assert.doesNotMatch(JSON.stringify(recipe), /ana/i)
+})
+test("very short typed things are only taken where they stand alone", () => {
+  const recipe = recipeFrom(about("exact", { did: [did({ act: "type", typed: "2", words: "Set 2, not 24 or B2" })] }))
+  assert.equal(recipe.steps[0]!.words, "Set {b1}, not 24 or B2")
+})
+test("what goes into a recipe can be signed", async () => {
+  const { canon } = await import("../src/canon.ts")
+  for (const kind of ["steps", "exact"] as const) assert.doesNotThrow(() => canon(recipeFrom(about(kind))))
+})
+
+test("fill puts the values in", () => {
+  assert.equal(fill("Buy {b1} for {b2}, {b1}", { b1: "a lamp", b2: "$& me" }), "Buy a lamp for $& me, a lamp")
+  assert.equal(fill("No blanks", {}), "No blanks")
+})
+test("a missing value throws", () => {
+  assert.throws(() => fill("Buy {b1}", {}), /b1/)
+  assert.throws(() => fill("Buy {constructor}", {}), /constructor/)
+})
+
+const press = (name: string, site = "lumen.example", typed?: string): Did =>
+  did({ act: "press", where: { app: "com.apple.Safari", site }, control: { role: "button", name }, ...(typed ? { typed } : {}) })
+test("the same trip twice is 1, and another shop is 0", () => {
+  const once = [press("Add to basket"), press("Pay now")]
+  assert.equal(alike(once, [did({ act: "look" }), ...structuredClone(once)]), 1)
+  assert.equal(alike(once, [press("Add to basket", "other.example"), press("Pay now", "other.example")]), 0)
+})
+test("half the same trip is in between, and nothing pressed is not alike", () => {
+  assert.equal(alike([press("a"), press("b")], [press("a"), press("c")]), 1 / 3)
+  assert.equal(alike([press("a"), press("a")], [press("a")]), 0.5)
+  assert.equal(alike([], []), 0)
+})
+
+test("a choice that holds something typed has no example", () => {
+  const list = [did({ act: "type", typed: "Ana Tan" }), did({ act: "choose", typed: "Send to Ana Tan", control: { role: "field", name: "For" } })]
+  assert.doesNotMatch(JSON.stringify(recipeFrom(about("exact", { did: list }))), /ana|tan\b/i)
+})
+
+test("each capitalised word or number of a typed text goes, wherever it stands alone", () => {
+  const list = [
+    did({ act: "type", typed: "Ana Tan", words: "Say who" }),
+    did({ act: "type", typed: "flat B12 in Lumen Court", words: "Say where" }),
+    did({ act: "press", words: "Greet Ana, then Tan's friend at B12 Court", control: { role: "button", name: "Lumen help for Banana Stand", near: "ANA" } }),
+  ]
+  const recipe = recipeFrom(about("exact", { name: "For Ana", about: "Tan", did: list }))
+  const press = recipe.steps[2]!
+  assert.doesNotMatch(JSON.stringify(recipe).replaceAll("Banana Stand", ""), /\bana\b|\btan\b|b12|court/i)
+  assert.equal(press.find!.name, "Lumen help for Banana Stand") // the site's own name stays, and so do longer words
+  assert.match(press.words, /^Greet \{b1\}, then \{b1\}'s friend at \{b2\} \{b2\}$/)
+})
+test("a chosen option that holds a typed word has no example", () => {
+  const list = [did({ act: "type", typed: "Ana Tan" }), did({ act: "choose", typed: "Ana (work)", control: { role: "field", name: "For" } })]
+  assert.doesNotMatch(JSON.stringify(recipeFrom(about("exact", { did: list }))), /\bana\b/i)
+})
+const urlOf = (path: string) => recipeFrom(about("exact", { did: [did({ act: "open", url: `https://lumen.example${path}` })] })).steps[0]!.url
+for (const [path, kept] of [
+  ["/lamp-2", "/lamp-2"], ["/lamp/a", "/lamp/a"], ["/reset/x7Kp92qs/go", "/reset"], ["/orders/58213/items", "/orders"], ["/u/550e8400-e29b-41d4-a716-446655440000", "/u"],
+  ["/s/abcdefghijklmnopqrstuvwxy/z", "/s"], ["/s/abcdefghijklmnopqrstuvwx", "/s/abcdefghijklmnopqrstuvwx"], ["/a-very-long-name-of-a-page-about-lamps", "/a-very-long-name-of-a-page-about-lamps"],
+  ["/8f3a9c/lamp", ""], ["/item%34%32%34%32%34", ""],
+] as const) {
+  test(`the address ${path} keeps ${kept || "the site alone"}`, () => assert.equal(urlOf(path), `https://lumen.example${kept}`))
+}

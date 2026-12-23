@@ -163,7 +163,7 @@ export type Views = {
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
-  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean }, { job: string }]
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from
   say: [{ job: string; words: string }, void] // steers it, or answers its open question
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
@@ -197,9 +197,14 @@ export type Welcome = { welcome: { key: string } } // kept in this browser only
 export type Ask =
   | { id: number; do: keyof Commands; with: unknown }
   | { watch: Record<string, number> } // every view it is showing now, with the version it has, or 0. The rest stop
-export type Patch = ([path: (string | number)[], value: unknown] | [path: (string | number)[]])[] // without a value, it is gone. An empty path is the whole view
+/**
+ * Changes to a view, applied in order. With a value: set it there. In a list, the place after the last one adds to it.
+ * Without a value: take it away. In a list, the later ones move down. An empty path is the whole view.
+ * A list that gains something anywhere but at its end is sent whole.
+ */
+export type Patch = ([path: (string | number)[], value: unknown] | [path: (string | number)[]])[]
 export type Tell =
   | { id: number; ok: true; got: unknown }
   | { id: number; ok: false; why: string } // in plain words, ready to show
-  | { view: string; v: number; all: unknown }
+  | { view: string; v: number; all: unknown } // null if there is no such thing, such as a job that was forgotten. A window keeps the last v it was told, whatever the number
   | { view: string; v: number; set: Patch }

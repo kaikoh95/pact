@@ -1,0 +1,242 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { decide } from "../src/gate.ts"
+import { accepts, read, type State } from "../src/state.ts"
+import type { Action, Body, Limits, Meaning, Signer } from "../src/types.ts"
+import { action, fingerprint, gatekeeper, grant, job, limits, Log, opened, pact, passport, person } from "./fixtures.test.ts"
+
+type Opts = { limits?: Partial<Limits>; spent?: number; now?: number }
+const usd = (cents: number) => ({ cents, currency: "USD" })
+const mine = (o: Opts = {}) => ({ limits: { ...limits, ...o.limits }, spentCents: o.spent ?? 0 })
+
+/** Writes it only if the rules allow it, as the service does. */
+function put(log: Log, by: Signer, body: Body): void {
+  assert.equal(accepts(read(log.entries), log.event(by, body), 10), null, body.kind)
+  log.add(by, body)
+}
+/** A job in which one thing was asked, and then whatever else happened. */
+function asked(meaning: Meaning, more: Partial<Action> = {}, sealed = true): Log {
+  const log = job()
+  put(log, pact, { kind: "action.asked", action: action("a1", meaning, more) })
+  if (sealed) log.checkpoint()
+  return log
+}
+function answer(log: Log, yes: boolean, over?: boolean): Log {
+  put(log, gatekeeper, { kind: "action.decided", action: "a1", outcome: "ask", reason: "needs_yes" })
+  put(log, person, over === undefined ? { kind: "action.answered", action: "a1", yes } : { kind: "action.answered", action: "a1", yes, over })
+  return log
+}
+const judge = (log: Log, o: Opts = {}) => decide(read(log.entries), "a1", mine(o), o.now ?? 10)
+const is = (log: Log, outcome: string, reason: string, o: Opts = {}) => assert.deepEqual(judge(log, o), { outcome, reason })
+const pay = (cents?: number, more: Partial<Action> = {}) => asked("pay", cents === undefined ? more : { money: usd(cents), ...more })
+
+// 1
+test("a closed job refuses", () => {
+  const log = asked("harmless")
+  put(log, gatekeeper, { kind: "pact.closed", outcome: "stopped", result: fingerprint })
+  is(log, "refuse", "closed")
+})
+test("a job past its time refuses", () => is(asked("harmless"), "refuse", "expired", { now: 1_000_000 }))
+// 2
+for (const outcome of ["allow", "refuse"] as const) {
+  test(`a deed already ${outcome}ed or decided is not decided again`, () => {
+    const log = asked("harmless")
+    put(log, gatekeeper, { kind: "action.decided", action: "a1", outcome, reason: "ok" })
+    is(log, "refuse", "already_decided")
+  })
+}
+// 3
+test("an ended grant refuses", () => {
+  const log = asked("harmless")
+  put(log, person, { kind: "grant.ended", grant: "g1" })
+  is(log, "refuse", "no_grant")
+})
+test("a grant that ran out refuses", () => {
+  const log = new Log()
+  log.add(person, opened())
+  log.add(person, { kind: "passport.added", passport })
+  log.add(person, { kind: "grant.given", grant: { ...grant, until: 50 } })
+  log.add(pact, { kind: "action.asked", action: action("a1", "harmless") })
+  is(log, "refuse", "no_grant", { now: 50 })
+})
+test("a grant or a deed that isn't there refuses", () => {
+  is(job(), "refuse", "no_grant")
+  const log = job()
+  log.add(pact, { kind: "action.asked", action: action("a1", "harmless", { grant: "g9" }) })
+  is(log, "refuse", "no_grant")
+})
+// 4
+test("a paused passport refuses", () => {
+  const log = asked("harmless")
+  put(log, person, { kind: "passport.paused" })
+  is(log, "refuse", "paused")
+})
+test("a person in control refuses", () => {
+  const log = asked("harmless")
+  put(log, person, { kind: "control.taken", why: "touched" })
+  is(log, "refuse", "person_in_control")
+})
+test("a yes given before the person took over doesn't count after they hand back", () => {
+  const log = answer(asked("send"), true)
+  put(log, person, { kind: "control.taken", why: "chose" })
+  is(log, "refuse", "person_in_control")
+  put(log, gatekeeper, { kind: "action.decided", action: "a1", outcome: "refuse", reason: "person_in_control" })
+  put(log, person, { kind: "control.returned" })
+  log.checkpoint()
+  is(log, "refuse", "already_decided")
+})
+test("nor if the gate never wrote its refusal before they handed back", () => {
+  const log = answer(asked("send"), true)
+  put(log, person, { kind: "control.taken", why: "chose" })
+  put(log, person, { kind: "control.returned" })
+  log.checkpoint()
+  is(log, "refuse", "person_in_control")
+})
+// 5
+for (const [name, off, where] of [
+  ["a site", "facebook.com", { app: "com.apple.Safari", site: "facebook.com" }],
+  ["a longer host name", "facebook.com", { app: "com.apple.Safari", site: "m.Facebook.com." }],
+  ["an off entry with www", "www.facebook.com", { app: "com.apple.Safari", site: "facebook.com" }],
+  ["an off entry typed as an address", "https://facebook.com/", { app: "com.apple.Safari", site: "www.facebook.com" }],
+  ["an app", "com.apple.Mail", { app: "com.apple.mail" }],
+] as const) {
+  test(`switched off: ${name}`, () => is(asked("look", { where }), "refuse", "switched_off", { limits: { off: [off] } }))
+}
+test("a host that only ends in the same letters is not switched off", () => {
+  const log = asked("look", { where: { app: "a", site: "notfacebook.com" } })
+  is(log, "allow", "ok", { limits: { off: ["facebook.com", ""] } })
+})
+// 6
+test("a no refuses", () => is(answer(asked("send"), false), "refuse", "declined"))
+// 7
+for (const meaning of ["look", "harmless"] as const) {
+  test(`${meaning} is allowed without asking or a checkpoint`, () => is(asked(meaning, {}, false), "allow", "ok"))
+}
+// 8
+for (const [messages, reason] of [["never", "messages_off"], ["draft", "drafts_only"]] as const) {
+  test(`sending with messages ${messages} is refused, even after a yes or allowed ahead`, () => {
+    const o = { limits: { messages, people: ["Ben"], free: [{ what: "send" as const, until: 999 }] } }
+    is(asked("send", { to: "Ben" }), "refuse", reason, o)
+    is(answer(asked("send"), true), "refuse", reason, o)
+  })
+}
+// 9
+test("paying with no amount asks, and a plain yes is enough", () => {
+  is(pay(), "ask", "amount_unclear", { limits: { freeCents: 500 } })
+  const log = answer(pay(), true)
+  log.checkpoint()
+  is(log, "allow", "ok")
+})
+test("paying in another currency than the limits' asks", () => {
+  is(asked("pay", { money: { cents: 100, currency: "EUR" } }), "ask", "amount_unclear", { limits: { freeCents: 500 } })
+})
+test("an amount that is no amount asks", () => {
+  const state = read(pay(100).entries)
+  state.deeds.a1!.action.money = { cents: -5, currency: "USD" }
+  assert.deepEqual(decide(state, "a1", mine({ limits: { freeCents: 500 } }), 10), { outcome: "ask", reason: "amount_unclear" })
+})
+// 10
+test("over the limit for one thing asks", () => {
+  is(pay(10_000), "ask", "needs_yes")
+  is(pay(10_001), "ask", "over_limit")
+})
+function withMost(cents: number[], most = usd(1000)): State {
+  const log = new Log()
+  log.add(person, opened())
+  log.add(person, { kind: "passport.added", passport })
+  log.add(person, { kind: "grant.given", grant: { ...grant, most } })
+  cents.forEach((c, i) => {
+    log.add(pact, { kind: "action.asked", action: action(`a${i + 1}`, "pay", { money: usd(c) }) })
+    if (i + 1 < cents.length) log.add(gatekeeper, { kind: "action.decided", action: `a${i + 1}`, outcome: "allow", reason: "ok" })
+  })
+  return read(log.entries)
+}
+test("over this job's limit asks", () => {
+  assert.equal(decide(withMost([1001]), "a1", mine(), 10).reason, "over_limit")
+  assert.equal(decide(withMost([1000]), "a1", mine(), 10).reason, "needs_yes")
+})
+test("this job's limit is for all of the job's payments together", () => {
+  assert.equal(decide(withMost([600, 600]), "a2", mine(), 10).reason, "over_limit")
+  const state = withMost([600, 600])
+  state.deeds.a1!.result = "failed"
+  assert.equal(decide(state, "a2", mine(), 10).reason, "needs_yes")
+})
+test("a job limit in another currency can't be compared, so it asks", () => {
+  assert.equal(decide(withMost([1], { cents: 99_999, currency: "EUR" }), "a1", mine({ limits: { freeCents: 500 } }), 10).reason, "over_limit")
+})
+// 11
+test("two payments of 6,000 with a month of 10,000 ask at the second", () => {
+  const o = { limits: { monthCents: 10_000, freeCents: 6000 } }
+  is(pay(6000), "allow", "allowed_ahead", { ...o, spent: 0 })
+  is(pay(6000), "ask", "over_month", { ...o, spent: 6000 })
+})
+test("over one and over the month says over one", () => is(pay(20_000), "ask", "over_limit", { spent: 50_000 }))
+// 12
+test("a yes allows, once a checkpoint covers it", () => {
+  const log = answer(asked("delete", {}, false), true)
+  is(log, "refuse", "unproven")
+  log.checkpoint()
+  is(log, "allow", "ok")
+})
+for (const [reason, cents, o] of [["over_limit", 10_001, {}], ["over_month", 100, { spent: 50_000 }]] as const) {
+  test(`${reason} needs an over, and a plain yes is not one`, () => {
+    const plain = answer(pay(cents), true)
+    plain.checkpoint()
+    is(plain, "ask", reason, o)
+    const over = answer(pay(cents), true, true)
+    is(over, "refuse", "unproven", o)
+    over.checkpoint()
+    is(over, "allow", "ok", o)
+  })
+}
+test("an over is a yes to anything else too", () => {
+  const log = answer(asked("unsure"), true, true)
+  log.checkpoint()
+  is(log, "allow", "ok")
+})
+// 13
+test("a price of 500 with 500 free is allowed, and 501 asks", () => {
+  const o = { limits: { freeCents: 500 } }
+  is(pay(500), "allow", "allowed_ahead", o)
+  is(pay(501), "ask", "needs_yes", o)
+})
+test("nothing is free to begin with, not even a price of nothing", () => is(pay(0), "ask", "needs_yes"))
+test("allowed ahead needs its checkpoint too", () => {
+  is(asked("pay", { money: usd(100) }, false), "refuse", "unproven", { limits: { freeCents: 500 } })
+})
+const free = (more: Partial<Limits["free"][number]> = {}) => ({ limits: { free: [{ what: "book" as const, until: 100, ...more }] } })
+test("limits.free covers its kind of thing until it ends", () => {
+  is(asked("book"), "allow", "allowed_ahead", free())
+  is(asked("book"), "ask", "needs_yes", { ...free(), now: 100 })
+  is(asked("send"), "ask", "needs_yes", free())
+  is(asked("book", {}, false), "refuse", "unproven", free())
+})
+test("limits.free matches where as switched-off sites do", () => {
+  is(asked("book"), "allow", "allowed_ahead", free({ where: "example" }))
+  is(asked("book"), "allow", "allowed_ahead", free({ where: "com.apple.safari" }))
+  is(asked("book", { where: { app: "a", site: "www.shop.example" } }), "allow", "allowed_ahead", free({ where: "shop.example" }))
+  is(asked("book"), "ask", "needs_yes", free({ where: "other.example" }))
+  is(asked("book"), "ask", "needs_yes", free({ where: "" }))
+})
+test("limits.free never covers paying, nor anything that comes with a price", () => {
+  const o = { limits: { free: [{ what: "pay" as never, until: 100 }, { what: "book" as const, until: 100 }] } }
+  is(pay(100), "ask", "needs_yes", o)
+  is(asked("book", { money: usd(100) }), "ask", "needs_yes", o)
+  is(asked("book", { money: usd(20_000) }), "ask", "over_limit", o)
+})
+test("sending to someone in people is allowed only when messages go to people", () => {
+  const people = ["Ben Ode"]
+  is(asked("send", { to: " ben ode " }), "allow", "allowed_ahead", { limits: { messages: "people", people } })
+  is(asked("send", { to: "Ben Ode" }), "ask", "needs_yes", { limits: { messages: "ask", people } })
+  is(asked("send", { to: "Ben Ode, Eve" }), "ask", "needs_yes", { limits: { messages: "people", people } })
+  is(asked("send"), "ask", "needs_yes", { limits: { messages: "people", people: [""] } })
+  is(asked("share", { to: "Ben Ode" }), "ask", "needs_yes", { limits: { messages: "people", people } })
+})
+// 14
+test("unsure asks as unsure, and limits.free does not cover it", () => {
+  is(asked("unsure"), "ask", "unsure", { limits: { free: [{ what: "unsure" as never, until: 100 }] } })
+})
+for (const meaning of ["book", "send", "delete", "share", "sign_in"] as const) {
+  test(`${meaning} asks`, () => is(asked(meaning), "ask", "needs_yes"))
+}
+test("a meaning nobody knows asks", () => is(asked("frobnicate" as never), "ask", "needs_yes"))

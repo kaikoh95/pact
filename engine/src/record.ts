@@ -1,0 +1,131 @@
+// The record: who signed each thing, and the gate's chain over all of it.
+import { hash, sign, signed } from "./crypto.ts"
+// state.ts takes who may sign from here, and the checker takes the rules from there. Neither uses the other while loading.
+import { accepts, apply, read } from "./state.ts"
+import type { Body, Device, Entry, Event, Hex, Id, Kept, Signer } from "./types.ts"
+
+export function write<B extends Body>(log: Id, nonce: Id, by: Signer, body: B, secret: Hex): Event<B> {
+  const unsigned = { log, nonce, by, body }
+  return { ...unsigned, sig: sign(unsigned, secret) }
+}
+
+const start = "0".repeat(64)
+
+export function append(last: Entry | undefined, event: Event, at: number, gateSecret: Hex): Entry {
+  const chained = { n: last ? last.n + 1 : 1, prev: last ? last.hash : start, at, event }
+  return { ...chained, hash: hash(chained), sig: sign(chained, gateSecret) }
+}
+
+// ---------- Who may write what, and with which key ----------
+
+type As = Signer["as"]
+/** Each kind of thing, and who may sign it. A kind that isn't here can't be written. */
+export const signers: Record<Body["kind"], readonly As[]> = {
+  "pact.opened": ["person"], "passport.added": ["person"], "grant.given": ["person"], "grant.ended": ["person"],
+  "action.asked": ["pact"], "action.answered": ["person"], "action.decided": ["gate"], "action.done": ["gate"],
+  "question.asked": ["pact"], "question.answered": ["person"], "steer.given": ["person"],
+  "control.taken": ["person"], "control.returned": ["person"], "private.done": ["person"],
+  "passport.paused": ["person"], "passport.resumed": ["person"], "recording.kept": ["gate"],
+  "checkpoint.signed": ["person", "gate"], "pact.closed": ["person", "gate"],
+  "person.made": ["person"], "device.added": ["person"], "device.removed": ["person"],
+  "limits.set": ["person"], "recipe.signed": ["person"], "recipe.ended": ["person"],
+}
+
+/** The keys a log has vouched for so far. */
+export type Keys = { members: Id[]; devices: Device[]; passports: Record<Id, { key: Hex }>; gate?: Hex }
+
+/** The keys the first thing in a log brings with it, or nothing if it can't start one. */
+export function openingKeys(body: Body): Keys | undefined {
+  if (body?.kind === "pact.opened" && Array.isArray(body.devices) && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
+    return { members: body.terms.members, devices: body.devices, passports: {}, gate: body.gate }
+  }
+  if (body?.kind === "person.made" && typeof body.device === "object" && body.device && typeof body.gate === "string") {
+    return { members: [body.person], devices: [body.device], passports: {}, gate: body.gate }
+  }
+}
+
+function keyOf(keys: Keys, by: Signer): Hex | undefined {
+  if (by.as === "gate") return keys.gate
+  if (by.as === "pact") return Object.hasOwn(keys.passports, by.id) ? keys.passports[by.id]?.key : undefined
+  if (by.as === "person" && keys.members.includes(by.id)) return keys.devices.find(d => d?.id === by.device)?.key
+}
+
+/** Signed by the one it names, who is someone that may write this kind of thing. Never throws. */
+export function authentic(keys: Keys, event: Event): boolean {
+  try {
+    const { sig, ...unsigned } = event
+    const { by, body } = event
+    const allowed = Object.hasOwn(signers, body.kind) ? signers[body.kind] : []
+    const key = allowed.includes(by.as) ? keyOf(keys, by) : undefined
+    if (key === undefined || !signed(unsigned, sig, key)) return false
+    // a passport brings a new key, so only its own person may bring it
+    return body.kind !== "passport.added" || (body.passport.person === by.id && typeof body.passport.key === "string")
+  } catch {
+    return false
+  }
+}
+
+/** Takes up whatever keys an authentic body adds or removes. */
+export function learn(keys: Keys, body: Body): void {
+  if (body.kind === "passport.added") keys.passports = { ...keys.passports, [body.passport.pact]: body.passport }
+  if (body.kind === "device.added") keys.devices = [...keys.devices, body.device]
+  if (body.kind === "device.removed") keys.devices = keys.devices.filter(d => d?.id !== body.device)
+}
+
+// ---------- Checking ----------
+
+type Problem = "hash" | "link" | "gate" | "author" | "repeated" | "kept" | "missing" | "rule"
+type Checked = { ok: true; upTo: number } | { ok: false; n: number; problem: Problem; why?: string } // why: which rule
+
+const whole = (entry: Entry): boolean =>
+  typeof entry?.event?.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
+
+/** The gate's key is in the first entry. A kept copy of one's own has the last word on it, on devices and on checkpoints. */
+export function check(entries: Entry[], kept?: Kept): Checked {
+  if (!Array.isArray(entries)) return { ok: false, n: 1, problem: "hash" }
+  const log = entries[0]?.event?.log
+  const checkpoints = kept === undefined ? [] : list(kept?.checkpoints).filter(c => c?.log === log)
+  const keptKeys = new Set(list(kept?.devices).map(d => `${d?.id} ${d?.key}`))
+  const nonces = new Set<Id>()
+  let keys: Keys | undefined
+  let prev = start
+  let upTo = 0
+  const state = read([])
+  for (let i = 0; i < entries.length; i++) {
+    const n = i + 1
+    const entry = entries[i]!
+    const bad = (problem: Problem): Checked => ({ ok: false, n, problem })
+    try {
+      if (!whole(entry)) return bad("hash")
+      if (entry.n !== n || entry.prev !== prev || entry.event.log !== log) return bad("link")
+      const chained = { n: entry.n, prev: entry.prev, at: entry.at, event: entry.event }
+      if (hash(chained) !== entry.hash) return bad("hash")
+      const { by, body, nonce } = entry.event
+      if (i === 0) {
+        keys = openingKeys(body)
+        if (keys && kept !== undefined && keys.gate !== kept?.gate) return bad("gate")
+      }
+      if (!keys?.gate || !signed(chained, entry.sig, keys.gate)) return bad("gate")
+      if (!authentic(keys, entry.event)) return bad("author")
+      if (kept !== undefined && by.as === "person" && !keptKeys.has(`${by.device} ${keys.devices.find(d => d?.id === by.device)?.key}`)) return bad("author")
+      if (nonces.has(nonce)) return bad("repeated")
+      for (const checkpoint of checkpoints) {
+        if (checkpoint.n !== n) continue
+        if (checkpoint.head !== entry.hash) return bad("kept")
+        upTo = Math.max(upTo, n)
+      }
+      const broken = accepts(state, entry.event, entry.at, true)
+      if (broken !== null) return { ok: false, n, problem: "rule", why: broken }
+      apply(state, entry)
+      nonces.add(nonce)
+      learn(keys, body)
+      prev = entry.hash
+    } catch {
+      return bad("hash")
+    }
+  }
+  if (checkpoints.some(c => c.n > entries.length)) return { ok: false, n: entries.length + 1, problem: "missing" }
+  return { ok: true, upTo }
+}
+
+const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : [])
