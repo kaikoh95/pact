@@ -1,0 +1,39 @@
+// Whether the app is still as it was made: what is in it against what its signature says.
+import Foundation
+import Testing
+@testable import Pact
+
+@Suite(.timeLimit(.minutes(1)))
+struct WholeTests {
+  /// A small app signed for this Mac only, with a resource and a program inside.
+  func app() throws -> URL {
+    let app = FileManager.default.temporaryDirectory.appending(path: "pact-whole-\(UUID().uuidString)/Pact.app")
+    let contents = app.appending(path: "Contents")
+    for folder in ["MacOS", "Resources/service"] { try FileManager.default.createDirectory(at: contents.appending(path: folder), withIntermediateDirectories: true) }
+    try FileManager.default.copyItem(at: SignTests.mac.appending(path: "Info.plist"), to: contents.appending(path: "Info.plist"))
+    for name in ["Pact", "node"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: contents.appending(path: "MacOS/\(name)")) }
+    try "one".write(to: contents.appending(path: "Resources/service/main.ts"), atomically: true, encoding: .utf8)
+    for path in [contents.appending(path: "MacOS/node"), app] { #expect(try SignTests.run("/usr/bin/codesign", ["--force", "--sign", "-", path.path]).0 == 0) }
+    return app
+  }
+
+  @Test func holdsAsItWasSigned() throws {
+    #expect(Whole.holds(try app()))
+  }
+
+  @Test(arguments: ["a changed file", "a file more", "a file less", "another program inside"])
+  func doesNotHoldAfter(_ change: String) throws {
+    let app = try app()
+    let resources = app.appending(path: "Contents/Resources"), main = resources.appending(path: "service/main.ts")
+    switch change {
+    case "a changed file": try "two".write(to: main, atomically: true, encoding: .utf8)
+    case "a file more": try "x".write(to: resources.appending(path: "bufferutil.js"), atomically: true, encoding: .utf8)
+    case "a file less": try FileManager.default.removeItem(at: main)
+    default:
+      let node = app.appending(path: "Contents/MacOS/node")
+      try FileManager.default.removeItem(at: node)
+      try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/false"), to: node)
+    }
+    #expect(!Whole.holds(app))
+  }
+}

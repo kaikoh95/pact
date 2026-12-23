@@ -62,8 +62,16 @@ import Hand
     unseen = Unseen { [weak self] in self?.hidePages($0) }
 
     keeper.changed = { [weak self] in self?.show($0) }
+    // Read beside opening the window. Nothing of Pact's runs before it is known.
+    let bundle = Bundle.main.bundleURL
+    let whole = Task.detached(priority: .userInitiated) { bundle.pathExtension != "app" || Whole.holds(bundle) }
     Task {
       await hands.onStage { [weak self] window in await self?.keep(over: window) }
+      guard await whole.value else {
+        main.down((Whole.changed, "Quit Pact")) { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
+        trial?.say(["sorry": Whole.changed])
+        return
+      }
       keeper.start()
     }
     Task { for await one in news { await link?.line.tell(one) } }

@@ -17,6 +17,10 @@ enum Surroundings {
     env["HOME"] = home.path
     env["PATH"] = path.joined(separator: ":")
     env["PACT_HOME"] = pactHome?.path
+    // ws would look for two packages to be faster with, which the app doesn't bring: whoever put them beside it
+    // would get their code run as Pact's.
+    env["WS_NO_BUFFER_UTIL"] = "1"
+    env["WS_NO_UTF_8_VALIDATE"] = "1"
     return env
   }
 
