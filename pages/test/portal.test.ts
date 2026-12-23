@@ -8,6 +8,7 @@ import { after, before, describe, test, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { chromium, type Browser } from "playwright"
 import { build } from "vite"
+import { reachOf } from "../../service/src/reach.ts"
 import { startLocal } from "../../relay/test/local.ts"
 import { codeFor, changed, macAt } from "../../relay/test/visit.ts"
 import { standIn } from "./stand-in.ts"
@@ -121,6 +122,63 @@ describe("the portal", () => {
     await away.sees("Flights to Tokyo")
     await stand.up()
     await away.page.getByText(/can’t be reached/).waitFor({ state: "hidden" })
+  })
+
+  test("offers nothing that can only be done at the Mac, on any page", async t => {
+    const refused: string[] = []
+    const reach = reachOf("mine")
+    for (const scene of ["full", "setup"] as const) {
+      const mine = mkdtempSync(join(tmpdir(), "pact-portal-offers-"))
+      t.after(() => rmSync(mine, { recursive: true, force: true }))
+      const mac = macAt(local.at, { home: mine })
+      const { code } = await codeFor(mac.portal)
+      const { page } = await open(t, `/#pair=${code}`, { paired: false, size: { width: 1280, height: 900 } })
+      await changed(mac.portal, () => mac.portal.asks().length)
+      mac.portal.answer(mac.portal.asks()[0]!.id, true)
+      await changed(mac.portal, () => mac.portal.list().length)
+      mac.close()
+      const stand = await standIn({ scene, portal: { at: local.at, home: mine } })
+      t.after(() => stand.close())
+      // Every place that would turn a switch on is there to be seen.
+      stand.change("me", (me: any) => (me.switches = { see: false, click: false }))
+      const paths = scene === "setup" ? ["/"] : ["/", "/job/flights", "/job/bought", "/history", "/settings", "/mac", "/passport", "/recipes"]
+      const controls = () => page.locator("button:visible, [role=switch]:visible, .seen:visible")
+      const load = async (path: string) => {
+        await page.goto(`${local.at}${path}`)
+        await page.getByRole("heading").first().waitFor()
+        await page.waitForFunction(() => !document.querySelector("[aria-busy=true]"))
+      }
+      for (const path of paths) {
+        await load(path)
+        const count = await controls().count()
+        for (let i = 0; i < count; i++) {
+          const before = stand.commands.length
+          await controls().nth(i).dispatchEvent("click", undefined, { timeout: 500 }).catch(() => {}) // pressed even if something lies over it
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+          // Loading again costs a new line, so only after a press that changed what is there.
+          const changedIt = stand.commands.length > before || new URL(page.url()).pathname !== path || (await page.locator("dialog[open], [role=menu]:visible").count()) > 0 || (await controls().count()) !== count
+          if (changedIt) await load(path)
+        }
+      }
+      await load("/")
+      refused.push(...stand.commands.filter((command) => !reach.may(command.do as never, command.with)).map((command) => command.do))
+      await stand.close()
+    }
+    assert.deepEqual([...new Set(refused)], [])
+  })
+
+  test("shows how the Mac's switches stand, and says where to change them", async t => {
+    const stand = await standing(t)
+    stand.change("me", (me: any) => (me.switches = { see: true, click: false }))
+    const { page, sees } = await open(t, "/settings")
+    await sees("Change this on your Mac.")
+    const screen = page.getByRole("region", { name: "Screen" })
+    await screen.getByRole("listitem").filter({ hasText: "See the screen" }).getByText("On", { exact: true }).waitFor()
+    await screen.getByRole("listitem").filter({ hasText: "Click and type" }).getByText("Off", { exact: true }).waitFor()
+    assert.equal(await screen.getByRole("switch").count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Open in a browser" }).count(), 0)
+    await page.goto(`${local.at}/`)
+    await sees("Click and type is off, so Pact can’t do things for you. Change this on your Mac.")
   })
 
   test("asks for a file that isn't there once, and shows it if it is there on a new line", async t => {

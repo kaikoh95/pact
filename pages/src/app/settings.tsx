@@ -8,6 +8,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
+import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Named } from "./passport.tsx"
@@ -188,7 +189,17 @@ function Screen() {
       <ul className="lines">
         {/* The Mac keeps these switches itself, so pressing one opens the right page there. */}
         {SWITCHES.map(([which, name, about]) => (
-          <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
+          offered("switch") ? (
+            <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
+          ) : (
+            <li key={which}>
+              <span>
+                <span>{name}</span>
+                <span className="note">{AT_THE_MAC}</span>
+              </span>
+              <b>{me.switches[which] ? "On" : "Off"}</b>
+            </li>
+          )
         ))}
       </ul>
     </section>
@@ -273,7 +284,7 @@ function Data() {
       </div>
       <div className="buttons">
         <Act onPress={async () => setFile((await send("saveCopy", {})).file)}>Save a copy</Act>
-        <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>
+        {offered("door") && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
       </div>
       {file && (
         <p className="note full" role="status">

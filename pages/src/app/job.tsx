@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { offered } from "./here.tsx"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
@@ -34,7 +35,7 @@ function Controls({ job }: { job: Job }) {
           Carry on
         </Act>
       )}
-      {job.app && (
+      {job.app && offered("show") && (
         <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
           Show window
         </Act>
@@ -114,7 +115,7 @@ function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
   if (!job.picture || job.control === "you" || ended(job.state)) return null
   return (
-    <div className="seen" onClick={() => void run(() => send("show", { job: job.id, what: "window" }))}>
+    <div className="seen" data-press={offered("show") || undefined} onClick={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined}>
       <Picture address={job.picture} />
       <Problem why={why} />
     </div>
