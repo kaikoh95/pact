@@ -19,6 +19,7 @@ const KINDS: Record<Kept["what"], [IconName, string, string]> = {
   ai: ["laptop", "Downloaded AI", "An AI that runs on this Mac"],
 }
 
+/** all and pact: from 0 to 1. */
 function Tile({ id, name, big, all, pact, rows }: { id: string; name: string; big: string; all: number; pact: number; rows: [string, string][] }) {
   return (
     <section className="panel gel tile" aria-labelledby={id}>
@@ -91,11 +92,12 @@ export function Mac() {
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
   const [done, setDone] = useState("")
   const kept = machine?.kept.find((kept) => kept.what === cleaning)
+  const { memory, storage } = machine ?? {}
   const name = machine?.name || me?.mac.name || "This Mac"
   return (
     <Page wide title={name} sub={me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")} back={{ to: "/settings", words: "Settings" }}>
       {!machine && <Loading />}
-      {machine && (
+      {machine && memory && storage && (
         <>
           <div className="tiles">
             <Tile id="cpu" name="Processor" big={percent(machine.cpu.all)} all={machine.cpu.all} pact={machine.cpu.pact} rows={[["This Mac", percent(machine.cpu.all)], ["Pact’s share", percent(machine.cpu.pact)]]} />
@@ -107,8 +109,8 @@ export function Mac() {
                 <p className="note">This Mac doesn’t say.</p>
               </section>
             )}
-            <Tile id="memory" name="Memory" big={size(machine.memory.all * machine.memory.total)} all={machine.memory.all} pact={machine.memory.pact} rows={[[`Of ${size(machine.memory.total)}`, size(machine.memory.all * machine.memory.total)], ["Pact’s share", size(machine.memory.pact * machine.memory.total)]]} />
-            <Tile id="storage" name="Storage" big={`${size(machine.storage.free)} free`} all={machine.storage.all} pact={machine.storage.pact} rows={[[`Used of ${size(machine.storage.total)}`, size(machine.storage.all * machine.storage.total)], ["Pact’s share", size(machine.storage.pact * machine.storage.total)]]} />
+            <Tile id="memory" name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
+            <Tile id="storage" name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
           </div>
           <section aria-labelledby="keeps">
             <div className="row">

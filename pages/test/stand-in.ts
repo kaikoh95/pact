@@ -91,6 +91,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     switches: { see: which !== "setup", click: which !== "setup" },
     paused: false,
     print: "7F3A 91C2 04BE",
+    currency: "USD",
     mac: { id: "mac", name: "Ana’s Mac", awake: true, hands: true },
   }
   const app = { name: "Browser", icon: "/file/icon" }
@@ -105,12 +106,12 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     { id: "lesson", title: "Colour theory, lesson 3", line: "Watching at 2x, half way", state: "working", picture: "/file/wheel", started: now - 15 * 60_000 },
   ]
   const finished: JobLine[] = [
-    { id: "bought", title: "Desk lamp for the study", line: "Ordered Lamp A", state: "done", app, picture: "/file/shop", cents: 2400, currency: "USD", started: now - 3 * HOUR, ended: now - 3 * HOUR + 8 * 60_000 },
-    { id: "dentist", title: "Dentist, Tuesday 3:30 pm", line: "Booked", state: "done", started: now - 5 * HOUR, ended: now - 5 * HOUR + 60_000 },
-    { id: "notes", title: "Colour theory, lesson 2", line: "Notes saved", state: "done", started: now - DAY - HOUR, ended: now - DAY },
-    { id: "tokyo", title: "Flights to Tokyo", line: "Booked", state: "done", cents: 61200, currency: "USD", started: now - 3 * DAY, ended: now - 3 * DAY },
-    { id: "news", title: "Cancel the newsletter", line: "Stopped by you", state: "stopped", started: now - 3 * DAY - HOUR, ended: now - 3 * DAY },
-    { id: "refund", title: "Northline refund", line: "The site wouldn’t load", state: "failed", started: now - 8 * DAY, ended: now - 8 * DAY },
+    { id: "bought", title: "Desk lamp for the study", line: "Done", state: "done", app, picture: "/file/shop", cents: 2400, currency: "USD", started: now - 3 * HOUR, ended: now - 3 * HOUR + 8 * 60_000 },
+    { id: "dentist", title: "Dentist, Tuesday 3:30 pm", line: "Done", state: "done", started: now - 5 * HOUR, ended: now - 5 * HOUR + 60_000 },
+    { id: "notes", title: "Colour theory, lesson 2", line: "Done", state: "done", started: now - DAY - HOUR, ended: now - DAY },
+    { id: "tokyo", title: "Flights to Tokyo", line: "Done", state: "done", cents: 61200, currency: "USD", started: now - 3 * DAY, ended: now - 3 * DAY },
+    { id: "news", title: "Cancel the newsletter", line: "Stopped", state: "stopped", started: now - 3 * DAY - HOUR, ended: now - 3 * DAY },
+    { id: "refund", title: "Northline refund", line: "It didn't work", state: "failed", started: now - 8 * DAY, ended: now - 8 * DAY },
   ]
 
   const steps: Step[] = [
@@ -154,7 +155,6 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
       ],
       steps: steps.slice(0, 4),
       chat: [
-        { id: "m1", from: "you", words: "Find me a desk lamp under $30", at: now - 8 * 60_000 },
         { id: "m2", from: "pact", words: "Lamp B is the cheapest at $18.00.", at: now - 6 * 60_000 },
         { id: "m3", from: "you", words: "The one that matches my desk", at: now - 5 * 60_000, about: "steer" },
         { id: "m4", from: "pact", words: "That’s Lamp A. It’s in the basket.", at: now - 3 * 60_000 },
@@ -228,8 +228,8 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
       name: "Ana’s Mac",
       cpu: { all: 0.34, pact: 0.12 },
       gpu: { all: 0.21, pact: 0.08 },
-      memory: { all: 0.7, pact: 0.12, total: 16 * 1024 ** 3 },
-      storage: { all: 0.61, pact: 0.02, total: 512e9, free: 200e9 },
+      memory: { all: 12e9, pact: 2.1e9, total: 16 * 1024 ** 3 }, // bytes, as the service sends them
+      storage: { all: 312e9, pact: 10.2e9, total: 512e9, free: 200e9 },
       kept: [
         { what: "recordings", bytes: 4.2e9, items: [{ id: "bought", name: "Desk lamp", at: now - 3 * HOUR, bytes: 23e6 }, { id: "lesson-2", name: "Colour theory, lesson 2", at: now - DAY, bytes: 4.177e9 }] },
         { what: "history", bytes: 180e6, items: [{ id: "h1", name: "Northline refund", at: now - 8 * DAY, bytes: 180e6 }] },
@@ -318,7 +318,7 @@ function effects(store: Store, command: string, details: any): unknown {
     case "ask": {
       const id = `new${randomBytes(4).toString("hex")}`
       const job: JobLine = { id, title: details.words, line: "Getting started", state: "working", started: Date.now() }
-      store.set(`job/${id}`, { ...job, wish: details.words, ai: "Claude Code", control: "pact", plan: [], steps: [], chat: [{ id: "m", from: "you", words: details.words, at: Date.now() }], questions: [], why: [], recordings: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 1, ok: true } } satisfies Job)
+      store.set(`job/${id}`, { ...job, wish: details.words, ai: "Claude Code", control: "pact", plan: [], steps: [], chat: [], questions: [], why: [], recordings: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 1, ok: true } } satisfies Job)
       store.change<Now>("now", (now) => void now.jobs.unshift(job))
       return { job: id }
     }
@@ -340,7 +340,7 @@ function effects(store: Store, command: string, details: any): unknown {
       return
     }
     case "stop":
-      return finish(details.job, "stopped", "Stopped by you")
+      return finish(details.job, "stopped", "Stopped")
     case "carryOn":
       return line(details.job, (job) => Object.assign(job, { state: "working", line: "Carrying on", carry: false }))
     case "pause":

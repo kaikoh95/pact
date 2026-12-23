@@ -35,7 +35,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 @media (min-width: 62em) and (max-width: 74.99em) { .page .page-head h1 { font-size: 1.5rem } }
 .job-sub > span:not(.chip) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100% }
 .page h1 { font-size: clamp(1.75rem, 1.4rem + 1vw, 2.125rem); font-weight: 720; letter-spacing: -.03em }
-.page h1:focus:not(:focus-visible) { outline: none }
+.page h1:focus { outline: none } /* it is only read from here on, not pressed */
 /* A whole wish can be a title. It is cut with dots here and shown whole under "You asked". */
 .page h1 { display: -webkit-box; width: 100%; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden }
 .page h2 { font-size: 1.25rem; font-weight: 700 }
@@ -118,7 +118,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .plan li[data-state="doing"] .plan-words { font-weight: 650 }
 .plan-words { flex: 1; min-width: 0 }
 .who { flex: none; overflow: hidden; max-width: 30%; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; color: var(--soft) }
-.who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--fire) }
+.who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hue) }
 .who[data-who="you"]::before { background: #f3a81a }
 .chat { display: flex; flex-direction: column; gap: 8px }
 .chat li { display: flex; flex-direction: column; align-items: flex-start; max-width: 85% }
@@ -209,8 +209,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .segment input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px }
 .screen { position: relative; align-self: center; width: 100%; overflow: hidden; background: #fff }
 .screen video { display: block; width: 100%; height: 100%; object-fit: cover }
-.spot { position: absolute; border-radius: 999px; --hue: var(--fire); box-shadow: 0 0 0 2px var(--hue), 0 0 16px 3px color-mix(in srgb, var(--hue) 70%, transparent) }
-.spot[data-kind="water"] { --hue: var(--water) } .spot[data-kind="grass"] { --hue: var(--grass) }
+.spot { position: absolute; border-radius: 999px; box-shadow: 0 0 0 2px var(--hue), 0 0 16px 3px color-mix(in srgb, var(--hue) 70%, transparent) }
 .actor { position: absolute; width: 9%; aspect-ratio: 1; pointer-events: none; transition: left .4s, top .4s }
 .actor .face { width: 100% !important; height: 100% !important }
 .actor .face canvas { left: -25% !important; top: -25% !important; width: 150% !important; height: 150% !important }

@@ -1,8 +1,6 @@
 // How numbers, times and states are said.
 import type { JobState } from "../../../service/src/contract.ts"
 
-export const money = (cents: number, currency: string) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(cents / 100)
-
 /** "30", "1,500" or "12.50" in whole cents, or nothing if it is not an amount. */
 export function cents(words: string) {
   const plain = words.replace(/[\s,$€£¥]/g, "")
@@ -24,8 +22,9 @@ export function day(at: number, now = Date.now()) {
 
 export const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 
-export function size(bytes: number) {
-  const [value, unit] = bytes >= 1e9 ? [bytes / 1e9, "GB"] : bytes >= 1e6 ? [bytes / 1e6, "MB"] : bytes >= 1e3 ? [bytes / 1e3, "KB"] : [bytes, "bytes"]
+/** A Mac counts its storage in thousands and its memory in 1024s. */
+export function size(bytes: number, step = 1000) {
+  const [value, unit] = bytes >= step ** 3 ? [bytes / step ** 3, "GB"] : bytes >= step ** 2 ? [bytes / step ** 2, "MB"] : bytes >= step ? [bytes / step, "KB"] : [bytes, "bytes"]
   return `${value >= 100 || unit === "bytes" ? Math.round(value) : Number(value.toFixed(1))} ${unit}`
 }
 

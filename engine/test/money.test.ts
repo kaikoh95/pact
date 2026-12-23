@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { amounts, toPay } from "../src/money.ts"
+import { amounts, toPay, written } from "../src/money.ts"
 
 const of = (cents: number, currency: string) => ({ cents, currency })
 const reads: [string, number, string, string?][] = [
@@ -65,4 +65,24 @@ test("a total that is there and can't be read is never replaced by some other am
   assert.equal(pay("Pay now", ["Delivery $4.00", "Amount due"]), undefined)
   assert.equal(pay("Pay $4.00", ["Order total", "500.00"]), undefined)
   assert.deepEqual(pay("Pay now", ["Total", "Lamps", "$24.00"]), of(2400, "USD"))
+})
+
+test("another currency is never written so that it could be taken for one's own", () => {
+  const all = (own: string) => ["NZD", "USD", "AUD", "EUR", "JPY", "CNY", "SEK"].map(currency => written({ cents: 2400, currency }, own).replace("\u00a0", " "))
+  assert.deepEqual(all("NZD"), ["$24.00", "US$24.00", "A$24.00", "€24.00", "JP¥24", "CN¥24.00", "SEK 24.00"])
+  assert.deepEqual(all("USD"), ["NZ$24.00", "$24.00", "A$24.00", "€24.00", "JP¥24", "CN¥24.00", "SEK 24.00"])
+  assert.equal(written({ cents: 240_000, currency: "JPY" }, "JPY"), "¥2,400")
+  assert.equal(written({ cents: 123_456_700, currency: "NZD" }, "NZD"), "$1,234,567.00")
+})
+
+test("what is written is read back as the same amount, whatever the person's own currency", () => {
+  const codes = ["USD", "EUR", "GBP", "SGD", "AUD", "NZD", "CAD", "HKD", "JPY", "CNY", "INR", "KRW", "CHF", "SEK", "NOK", "DKK", "ISK", "IDR", "MYR", "BRL", "MXN", "THB", "PHP", "VND", "TWD"]
+  const wrong: string[] = []
+  for (const own of codes) for (const currency of codes) {
+    const money = { cents: 2_400_00, currency }
+    const words = written(money, own)
+    const read = amounts([words], own)
+    if (read.length !== 1 || read[0]!.cents !== money.cents || read[0]!.currency !== currency) wrong.push(`${words} for one who pays in ${own}: ${JSON.stringify(read)}`)
+  }
+  assert.deepEqual(wrong, [])
 })

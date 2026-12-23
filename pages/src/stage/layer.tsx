@@ -193,7 +193,7 @@ export function Layer() {
       {target && drawing === "cannot" && (
         <div aria-hidden="true">
           {beside && <img className="spare" src={stills[`../../../site/public/assets/${kind}.webp`]} alt="" style={at(beside.box)} />}
-          <span className={`spare-ring ${kind}`} style={at(target)} />
+          <span className="spare-ring" data-kind={kind} style={at(target)} />
         </div>
       )}
     </main>

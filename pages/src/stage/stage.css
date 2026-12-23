@@ -52,6 +52,4 @@ html.stage, .stage body { height: 100%; overflow: hidden }
 
 .hand { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 201, 92, .75), rgba(255, 201, 92, .25) 55%, transparent); will-change: transform }
 .spare { position: absolute; object-fit: contain }
-.spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--fire); outline-offset: 4px }
-.spare-ring.water { outline-color: var(--water) }
-.spare-ring.grass { outline-color: var(--grass) }
+.spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--hue); outline-offset: 4px }

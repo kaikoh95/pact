@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react"
+import { written } from "../../../engine/src/money.ts"
 import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { cents, day, money, time } from "../look/words.ts"
+import { cents, day, time } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
 
@@ -25,7 +26,7 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
       <span>{name}</span>
       {words === undefined ? (
         <button type="button" className="amount" aria-label={`Change “${name}”`} onClick={() => setWords((limits[field] / 100).toFixed(2))}>
-          <b>{money(limits[field], limits.currency)}</b>
+          <b>{written({ cents: limits[field], currency: limits.currency }, limits.currency)}</b>
           <Icon name="pencil" size={14} />
         </button>
       ) : (
@@ -190,7 +191,7 @@ export function Limits() {
                 <Amount name="Each month" field="monthCents" limits={limits} />
                 <li className="note">
                   <span>Used this month</span>
-                  <b>{money(limits.usedCents, limits.currency)}</b>
+                  <b>{written({ cents: limits.usedCents, currency: limits.currency }, limits.currency)}</b>
                 </li>
               </ul>
             </section>

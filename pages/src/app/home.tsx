@@ -78,10 +78,10 @@ export function Home() {
   }, [presence])
   if (!me || shownLarge) return null
   const said = saying(now, me.paused)
-  // While the avatar is out on the screen, its home is empty and the line of words stays.
+  // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
   const out = stage?.avatar.at === "out"
   return (
-    <Circle kind={me.avatar} name={me.pact} line={out && !said.needs ? stage.line : said.line} needs={said.needs} mood={out ? "away" : said.mood} small={said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={out && !said.needs ? stage.line : said.line} needs={said.needs} mood={out && !said.needs ? "working" : said.mood} small={said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

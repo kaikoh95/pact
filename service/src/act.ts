@@ -4,7 +4,7 @@ import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
 import { kept } from "../../engine/src/recipe.ts"
-import { amounts, showsTotal, toPay } from "../../engine/src/money.ts"
+import { amounts, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box } from "./contract.ts"
@@ -395,8 +395,8 @@ export function openAct(floor: Floor) {
     const limits = floor.limits()
     const name = hideText(("option" in wanted ? wanted.option : control?.name || control?.near) ?? "").replace(/\s+/g, " ").slice(0, 60)
     const titles: Partial<Record<Meaning, [title: string, yes: string]>> = {
-      pay: [money ? `Pay ${amount(money, limits.currency)}?` : "Pay?", "Pay"],
-      book: [money ? `Book for ${amount(money, limits.currency)}?` : "Book this?", "Book"],
+      pay: [money ? `Pay ${written(money, limits.currency)}?` : "Pay?", "Pay"],
+      book: [money ? `Book for ${written(money, limits.currency)}?` : "Book this?", "Book"],
       send: ["Send this?", "Send"], delete: ["Delete this?", "Delete"], share: ["Share this?", "Share"], sign_in: ["Sign in?", "Sign in"],
     }
     const does = wanted.act === "keys" ? `Press ${wanted.keys}?` : wanted.act === "open" ? `Open ${wanted.address ?? wanted.app}?` :
@@ -404,10 +404,10 @@ export function openAct(floor: Floor) {
     const [title, yes] = titles[meaning] ?? [does, "Go ahead"]
     const before = job.did.get(print(reading.identity, ""))
     const finding = deed.reason === "over_month" ? "Over your limit for this month"
-      : deed.reason === "over_limit" ? (money && money.cents <= limits.oneCents && job.most ? `Over this job's ${amount(job.most, limits.currency)}` : "Over your limit for one thing")
+      : deed.reason === "over_limit" ? (money && money.cents <= limits.oneCents && job.most ? `Over this job's ${written(job.most, limits.currency)}` : "Over your limit for one thing")
         : deed.reason === "amount_unclear" ? "Pact can't tell the amount"
-          : money && job.most ? `Within this job's ${amount(job.most, limits.currency)}`
-            : money ? `Within your ${amount({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
+          : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
+            : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
     const lines = [wanted.say, wanted.why, place, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
       .filter((line): line is string => !!line)
     const ahead = money || meaning === "pay" || reading.hidden ? undefined
@@ -778,6 +778,4 @@ const plainly: Record<Reason, string> = {
   unproven: "Pact couldn't write it down", needs_second: "It needed a second yes",
 }
 
-const amount = ({ cents, currency }: Money, mine: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: currency === mine ? "narrowSymbol" : "symbol" }).format(cents / 100)
 const clock = (at: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(at)
