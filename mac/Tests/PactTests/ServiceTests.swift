@@ -145,6 +145,18 @@ struct ServiceTests {
     #expect(await ended.up)
   }
 
+  /// It may be gone again before the app has read that it was ready. Twenty of them, so that the order varies.
+  @Test func oneThatEndsAsSoonAsItIsReadyIsStillSaidToHaveEnded() async throws {
+    let folder = try StandIn.folder("process.stdout.write(JSON.stringify({ ready: { address: 'http://127.0.0.1:4190', code: 'c' } }) + '\\n', () => process.exit(1))")
+    for round in 0..<20 {
+      let service = service(folder), ended = Flag()
+      await service.whenEnded { Task { await ended.raise() } }
+      _ = try await service.start()
+      for _ in 0..<200 where await !ended.up { try await Task.sleep(for: .milliseconds(10)) }
+      #expect(await ended.up, "round \(round)")
+    }
+  }
+
   @Test func muchOutputDoesNotStallIt() async throws {
     let folder = try StandIn.folder("""
       ready(); lines.on('close', () => process.exit(0))

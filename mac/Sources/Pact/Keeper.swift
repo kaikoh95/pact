@@ -43,6 +43,8 @@ import Hand
         life = await service.life
         guard run == mine else { return }
         state = .up(at.address, at.secret)
+        // It may have ended on the way here, when nothing was up yet that could be said to have ended.
+        if life?.isOver == true { ended(mine) }
       } catch {
         guard run == mine else { return }
         let words = (error as? Sorry)?.words ?? "Pact couldn't start."

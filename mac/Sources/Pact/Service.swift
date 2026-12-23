@@ -111,6 +111,11 @@ actor Service {
       case .ready(let address):
         guard let address else { break reading }
         ready = true
+        // It may be gone already, and its end heard of before this line was read.
+        if life.isOver {
+          ready = false
+          onEnd?()
+        }
         return (address, secret)
       // Both streams end with the process: wait for both, so that its last words are here.
       case .sorry(let words): sorry = Sorry(words)
