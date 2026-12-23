@@ -333,6 +333,7 @@ test("M: a yes asked while the total was known doesn't pay once it isn't, and th
   settle(log, "ask", "month_unknown", { spentCents: null })
   refused(log, person, answered(true, true), /already answered/)
   put(log, person, answered(true))
+  refused(log, person, answered(true), /already answered/)
   settle(log, "allow", "ok", { spentCents: null })
   assert.equal(check(log.entries).ok, true)
 

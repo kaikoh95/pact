@@ -95,6 +95,8 @@ test("H2: in a job's record too, a body, an event and a signer have exactly thei
   assert.match(no({ ...person, note: "x" }, { kind: "control.taken", why: "chose" }), /sense/)
   assert.match(no(person, { kind: "device.added", device: { ...device, id: "d2", key: keys(100).key, owner: "x" } }), /sense/)
   assert.match(accepts(state(), { ...log.event(person, { kind: "control.taken", why: "chose" }), note: "x" } as never, 10) ?? "(accepted)", /sense/)
+  // who signed is part of the shape, also where the signature has been checked already
+  assert.match(accepts(state(), write("job1", "n98", { as: "guest", id: "ben", pact: false } as never, { kind: "control.taken", why: "chose" }, keys(1).secret), 10, true) ?? "(accepted)", /sense/)
   assert.match(accepts(read([]), write("job2", "n1", person, { ...opened(), note: "x" } as never, keys(1).secret), 10) ?? "(accepted)", /sense/)
 })
 
@@ -280,6 +282,9 @@ test("L: nothing is asked of fewer than two", () => {
   assert.equal(next.why("pact", "chi", { kind: "step.asked", step: step("s9") }), null)
   next.leave("ana", "ben")
   next.refused("pact", "chi", { kind: "step.asked", step: step("s9") }, /two/)
+  // two count, and only the one asking is in it
+  const alone = room(["ana", "ben"], undefined, { wait: true, after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ana", "ben"] } })
+  alone.refused("pact", "ana", { kind: "step.asked", step: step("s9") }, /two/, { at: START + 10 * MIN })
 })
 
 test("follows: who counts in the next room is whoever was in the old one then, without the one who kept the order", () => {
@@ -328,6 +333,17 @@ test("F: two openings of one room are two stories, though each names a gate of i
   assert.equal(forked(b, a, second.key), true)
   // the same opening under one gate at two times is one too
   assert.equal(forked(a, append(undefined, a.event, START + 1, gate.secret), gate.key), true)
+
+  // two openings need no gate from outside
+  assert.equal(forked(a, b), true)
+  const later = room()
+  const one = append(later.entries.at(-1), later.event("person", "ben", { kind: "member.left", member: "ben", why: "left" }), START, gate.secret)
+  const other = append(later.entries.at(-1), later.event("person", "chi", { kind: "member.left", member: "chi", why: "left" }), START, gate.secret)
+  assert.equal(forked(one, other), false)
+  assert.equal(forked(one, other, gate.key), true)
+  // a job's opening by the same key, under the same name, is not a second story about this room
+  const jobs = write("room1", "n1", { as: "person", id: "ana", device: "ana-mac" }, { ...opened(), gate: second.key }, who("ana").d.secret)
+  assert.equal(forked(a, append(undefined, jobs, START, second.secret) as never), false)
 
   assert.equal(forked(a, a, gate.key), false)
   assert.equal(forked(a, behind(second, { log: "room2" }), gate.key), false)

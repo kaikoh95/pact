@@ -273,7 +273,7 @@ export function follows(old: Entry<RoomBody>[], terms: RoomTerms): boolean {
   const { after } = terms
   if (!after) return false
   const last = old[after.n - 1]
-  if (!last || last.n !== after.n || last.hash !== after.head || last.event.log !== after.log) return false
+  if (!last || last.hash !== after.head || last.event.log !== after.log) return false
   const then = readRoom(old.slice(0, after.n))
   const counted = voters(then).filter(m => m !== then.opener)
   return counted.length > 1 && after.still.length === counted.length && counted.every(m => after.still.includes(m))
@@ -408,22 +408,23 @@ export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: {
 }
 
 /** Two entries at one place, both signed by the Mac that keeps the order: it told two stories. Anyone can check this.
- *  Two openings of one room need no gate from outside: each is signed by the gate it names, and both by one key of one person. */
-export function forked(a: Entry<RoomBody>, b: Entry<RoomBody>, gate: Hex): boolean {
+ *  Two openings of one room need no gate from outside: each is signed by the gate it names, and both by one key of
+ *  one person's device. A later entry doesn't carry the gate's key, so it has to be given. */
+export function forked(a: Entry<RoomBody>, b: Entry<RoomBody>, gate?: Hex): boolean {
   const real = ({ n, prev, at, event, hash: print, sig }: Entry<RoomBody>, key: Hex) => {
     const chained = { n, prev, at, event }
     return hash(chained) === print && signed(chained, sig, key)
   }
   try {
     if (a.n !== b.n || a.event.log !== b.event.log || a.hash === b.hash) return false
-    if (a.n !== 1) return real(a, gate) && real(b, gate)
+    if (a.n !== 1) return gate !== undefined && real(a, gate) && real(b, gate)
     const { by, body } = a.event
     if (by.as !== "person" || body.kind !== "room.opened") return false
     const key = body.terms.members.find(m => m.id === by.id)!.devices.find(d => d.id === by.device)!.key
     return [a, b].every(entry => {
       const { sig, ...unsigned } = entry.event
       const opened = entry.event.body
-      return opened.kind === "room.opened" && entry.event.by.id === by.id && signed(unsigned, sig, key) && real(entry, opened.gate)
+      return opened.kind === "room.opened" && signed(unsigned, sig, key) && real(entry, opened.gate)
     })
   } catch {
     return false
