@@ -101,7 +101,8 @@ struct LineTests {
 
   @Test func aWrongSecretIsTriedAgainWithLongerGaps() async throws {
     let server = try await Server()
-    let delays: [Duration] = [.zero, .milliseconds(100), .milliseconds(300)]
+    // far enough apart that a busy Mac, where one new line can take a tenth of a second, doesn't blur them
+    let delays: [Duration] = [.zero, .milliseconds(500), .milliseconds(800)]
     let (_, running) = joined(server, delays: delays) { _ in Did.did(.press) }
     defer { running.cancel() }
     var times: [ContinuousClock.Instant] = []
@@ -113,9 +114,9 @@ struct LineTests {
       link.cut() // as the service does with a secret it doesn't know
     }
     let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
-    #expect(gaps[0] < .milliseconds(90))
-    #expect(gaps[1] >= .milliseconds(100) && gaps[2] >= .milliseconds(300))
-    #expect(gaps[3] >= .milliseconds(300) && gaps[3] < .milliseconds(900)) // and no longer than the last
+    #expect(gaps[0] < delays[1])
+    #expect(gaps[1] >= delays[1] && gaps[2] >= delays[2])
+    #expect(gaps[3] >= delays[2] && gaps[3] < delays[2] * 2) // and no longer than the last
   }
 
   @Test func aLineThatWorkedComesBackAtOnce() async throws {
