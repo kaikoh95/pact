@@ -85,6 +85,7 @@ actor Service {
     self.input = input.fileHandleForWriting
 
     Self.lines(of: output.fileHandleForReading) { line in
+      guard line.hasPrefix("{") else { return } // reading each as JSON would hold up a service that says a lot
       if let address = Self.address(in: line) { event.yield(.ready(address)) }
       if let words = Self.sorry(in: line) { event.yield(.sorry(words)) }
     } end: { event.yield(.over) }

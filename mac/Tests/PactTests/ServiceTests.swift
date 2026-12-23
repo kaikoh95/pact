@@ -87,12 +87,15 @@ struct ServiceTests {
   /// A window that asks something holds the main thread. The line to the hands mustn't wait for it: another program
   /// could take the port the service left, and be told the secret.
   @MainActor @Test func itsEndIsKnownAtOnceAlsoWhileTheMainThreadIsHeld() async throws {
-    let service = service(try StandIn.folder("ready(); setTimeout(() => process.exit(1), 300)"))
+    let folder = try StandIn.folder(stays)
+    let service = service(folder)
     _ = try await service.start()
     let life = try #require(await service.life)
     let told = Told()
     life.whenOver { told.set() }
     #expect(!life.isOver && !told.value)
+    let pid = try #require(pid_t(try String(contentsOf: folder.appending(path: "pid"), encoding: .utf8)))
+    kill(pid, SIGKILL)
     usleep(1_500_000)
     #expect(life.isOver && told.value)
     let late = Told()
