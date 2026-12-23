@@ -75,6 +75,7 @@ const careful = [...onward, ...confirm]
 const carefulWithin = careful.filter(p => p.run === undefined || p.run.length > 1)
 const cardWords = gather(b => b.card)
 const receipts = gather(b => b.receipt)
+const past = gather(b => b.past)
 const dates = new Set([...gather(b => b.dates).flatMap(p => p.words), ...sizes])
 
 type Span = { from: number; to: number; long: number; run: boolean }
@@ -217,12 +218,18 @@ function reading(text: string, control: Control, paying: boolean, known: Known |
 
 // ---------- Afterwards ----------
 
-/** The line of a page that says something was just bought or booked: the whole line, marks aside, so that a sentence about it isn't. */
-export function receiptOn(page: string[]): string | undefined {
-  return page.find(line => {
+/** The lines of a page that say something was just bought or booked: the whole line, marks aside, so that a sentence about it isn't. */
+export function receiptsOn(page: string[]): string[] {
+  return page.filter(line => {
     const words = tokens(line.replace(invisible, ""))
     return words.length > 0 && receipts.some(p => (p.run === undefined ? p.words.join(" ") === words.join(" ") : words.join("").startsWith(p.run)))
   })
+}
+
+/** Whether a button's name is about what was bought or booked before, so that a page it leads to says so and nothing new was. */
+export function aboutPast(name: string): boolean {
+  const words = tokens(name.replace(invisible, ""), true)
+  return past.some(p => places(words, p).length > 0)
 }
 
 // ---------- Saying why ----------

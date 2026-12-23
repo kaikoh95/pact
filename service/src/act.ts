@@ -2,7 +2,7 @@
 // asks the gate, and only then do the hands do it, once.
 import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
-import { disguised, meaningOf, receiptOn, type Thing } from "../../engine/src/meaning.ts"
+import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
@@ -204,15 +204,24 @@ export function openAct(floor: Floor) {
     } catch { /* the receipt is written without it */ }
   }
 
-  /** A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. */
+  /**
+   * A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. Said only
+   * when it is nearly sure: one such line, after a button that isn't about what was bought before, at a place where
+   * they haven't said yes to buying anything.
+   */
   function notice(job: Going, { reading }: Deed, sight: Sight) {
-    const { act, meaning, control, receipted, place } = reading
+    const { act, meaning, control, receipted, place, where } = reading
     if (receipted || meaning === "pay" || meaning === "book" || control?.role === "link" || !["press", "choose", "point", "keys"].includes(act)) return
-    const line = receiptOn([sight.window.title, ...sight.words])
-    if (!line) return
+    if (aboutPast(control?.name ?? "") || boughtAt(job, where)) return
+    const inPage = receiptsOn(sight.words)
+    const lines = inPage.length ? inPage : receiptsOn([sight.window.title])
+    if (lines.length !== 1) return
     const what = hideText(control?.name ?? "").replace(/\s+/g, " ").slice(0, 60)
-    floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(line.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
+    floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(lines[0]!.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
   }
+
+  const boughtAt = (job: Going, at: Where) => Object.values(floor.record.state(job.id).deeds).some(({ action, result }) =>
+    (action.meaning === "pay" || action.meaning === "book") && (result === "done" || result === "unknown") && (action.where.site ?? action.where.app) === (at.site ?? at.app))
 
   /** What shows afterwards, with the receipt written first, whatever happens to the look that goes back. */
   async function after(job: Going, deed: Deed, result: Result, signal: AbortSignal, see: boolean): Promise<Sight | undefined> {
@@ -399,7 +408,7 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptOn([sight.window.title, ...words]) && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */

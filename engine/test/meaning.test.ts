@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { disguised, meaningOf, receiptOn, type Thing } from "../src/meaning.ts"
+import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../src/meaning.ts"
 import type { Meaning, Role } from "../src/types.ts"
 
 type More = Partial<NonNullable<Thing["control"]>>
@@ -235,7 +235,15 @@ each("harmless", ["Click here to pay now"], "choice")
 
 test("a page that says something was bought or booked is told apart from one that offers it", () => {
   for (const words of ["Order placed", "Thank you for your order!", "Payment successful", "Appointment booked", "Bestellung aufgegeben", "订单已提交", "ご注文ありがとうございます"]) {
-    assert.equal(receiptOn(["Lamps", words]), words, words)
+    assert.deepEqual(receiptsOn(["Lamps", words]), [words], words)
   }
-  assert.equal(receiptOn(["Order total $24.00", "Place order", "Your orders", "Book appointment", "When your order is placed we write to you"]), undefined)
+  assert.deepEqual(receiptsOn(["Order total $24.00", "Place order", "Your orders", "Book appointment", "When your order is placed we write to you"]), [])
+  assert.equal(receiptsOn(["Order placed", "Lamp A", "Order placed"]).length, 2, "every such line is counted")
+})
+
+test("a name about what was bought before is told apart from one that buys", () => {
+  for (const name of ["Your orders", "My orders", "Track order", "Track your package", "View booking", "Order history", "History", "Meine Bestellungen", "Mis pedidos", "Mes commandes", "我的订单", "注文履歴", "주문 내역", "Pesanan saya"]) {
+    assert.equal(aboutPast(name), true, name)
+  }
+  for (const name of ["Order now", "Place order", "Book appointment", "Save for later", "Continue"]) assert.equal(aboutPast(name), false, name)
 })

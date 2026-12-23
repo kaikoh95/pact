@@ -371,6 +371,40 @@ test("8: a press that turns out to have bought something, though nothing was sai
   assert.deepEqual(await bought("Your last order", "link"), [], "a link only goes to a page")
 })
 
+test("8: a page about what was bought before, or bought here with a yes, is no surprise to tell of", async t => {
+  const told = async (name: string, after: string[], first?: string) => {
+    let words: string[] = []
+    const page = (): Page => ({ title: "Lamps", controls: [control("button", name, { at: [10, 10, 80, 30] }), control("button", "Pay now", { at: [200, 300, 120, 40] })], words: words.length ? words : ["Total", "$24.00"] })
+    const s = await shopping(t, { pages: { [SHOP]: page } })
+    let got = s.got
+    let next: string[] = []
+    s.hands.on("press", ({ window }, usual) => {
+      words = next
+      s.hands.load(s.hands.windows.get(window)!, SHOP)
+      return usual()
+    })
+    const press = async (what: string, then: string[]) => {
+      words = []
+      s.hands.load([...s.hands.windows.values()].at(-1)!, SHOP)
+      const before = (await s.view()).questions.map(q => q.id)
+      next = then
+      const pressing = s.press(got, `button "${what}"`, "Pressing it")
+      // some of these names need no yes
+      const question = await Promise.race([pressing.then(() => undefined), s.asked(before[0])])
+      if (question) await s.window.ask("answer", { question: question.id, yes: true })
+      got = await pressing
+    }
+    if (first) await press("Pay now", [first])
+    await press(name, after)
+    return (await s.view()).chat.filter(message => message.from === "pact").map(message => message.words)
+  }
+  assert.deepEqual(await told("Track order", ["Order placed", "Shipped", "Delivered"]), [], "a delivery timeline")
+  assert.deepEqual(await told("Earlier", ["Order placed", "Lamp A", "Order placed", "Lamp B"]), [], "an order history")
+  assert.deepEqual(await told("Your orders", ["Thank you for your order"]), [])
+  assert.deepEqual(await told("Save for later", ["Order placed"], "Lamp A"), [], "they said yes to buying here")
+  assert.equal((await told("Save for later", ["Order placed"])).length, 1)
+})
+
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {
   const s = await shopping(t)
   let finish!: () => void
