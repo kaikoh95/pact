@@ -1,6 +1,6 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
-import type { Action, Body, Device, Entry, Event, Grant, Hex, Id, Outcome, Passport, Reason, Result, Terms } from "./types.ts"
+import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Terms } from "./types.ts"
 
 export type Deed = {
   action: Action
@@ -9,7 +9,10 @@ export type Deed = {
   outcome?: Outcome
   reason?: Reason
   result?: Result
-  /** The person took over or paused after it was asked. It never goes ahead now, even once they hand back. */
+  hash: Hex // of the whole entry that asked for it, which a second yes names
+  second?: true // the gate has asked for a second yes, and from then on it needs one
+  seconds?: Record<Id, boolean> // what each guest said who was asked to say yes as well
+  /** Control changed or a pause came after it was asked. It never goes ahead now, even once they hand back. */
   stopped?: "person_in_control" | "paused"
 }
 
@@ -22,7 +25,9 @@ export type State = {
   grants: Record<Id, Grant & { ended: boolean }>
   deeds: Record<Id, Deed>
   questions: Record<Id, { answered: boolean }>
-  control: "pact" | "person"
+  control: "pact" | "person" | Id // an id: the guest who has it
+  guests: Record<Id, Guest & { ended: boolean; wait?: true }> // wait: the person took control from them, and has to give it back
+  touches: Record<Id, { by: Id; used: boolean; old?: true }> // old: control changed since the finger, so it asks for nothing now
   sealed: boolean // the newest entry is a checkpoint over all the others
   n: number
   head: Hex
@@ -32,7 +37,7 @@ export type State = {
 }
 
 const empty = (): State => ({
-  status: "new", devices: [], passports: {}, grants: {}, deeds: {}, questions: {}, control: "pact", sealed: false, n: 0, head: "0".repeat(64), nonces: {},
+  status: "new", devices: [], passports: {}, grants: {}, deeds: {}, questions: {}, guests: {}, touches: {}, control: "pact", sealed: false, n: 0, head: "0".repeat(64), nonces: {},
 })
 
 /** A record's own entry, never something every object has, such as "constructor". */
@@ -55,11 +60,13 @@ const fields = (shape: Record<string, Check>): Check => v =>
 
 const money = fields({ cents: whole, currency: str })
 const device = fields({ id, name: str, key: str })
+const guest = fields({ id, key: str, may: one("watch", "control"), until: whole })
 const passport = fields({ pact: id, person: id, key: str, avatar: str, ai: str })
 const weighty = one("book", "send", "delete", "share", "sign_in")
 const limits = fields({
   currency: str, freeCents: whole, oneCents: whole, monthCents: whole, messages: one("draft", "ask", "people", "never"),
   people: each(str), off: each(str), free: each(fields({ what: weighty, where: maybe(str), until: whole })),
+  second: maybe(fields({ cents: whole, from: id, key: str })),
 })
 
 const shapes: Record<Body["kind"], Record<string, Check>> = {
@@ -67,7 +74,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "passport.added": { passport },
   "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole }) },
   "grant.ended": { grant: id },
-  "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str }) },
+  "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id) }) },
   "action.answered": { action: id, yes: bool, over: maybe(bool) },
   "action.decided": { action: id, outcome: one("allow", "ask", "refuse"), reason: str },
   "action.done": { action: id, result: one("done", "failed", "unknown"), evidence: str },
@@ -75,7 +82,11 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "question.answered": { question: id, words: str },
   "steer.given": { words: str },
   "control.taken": { why: one("chose", "touched", "private") },
-  "control.returned": {},
+  "control.returned": { to: maybe(id) },
+  "guest.added": { guest },
+  "guest.ended": { guest: id, why: one("time", "owner", "left") },
+  "touch.made": { touch: id, what: str },
+  "action.seconded": { action: id, asked: str, yes: bool },
   "private.done": { what: one("password", "card", "code", "check") },
   "passport.paused": {},
   "passport.resumed": {},
@@ -94,12 +105,45 @@ const shaped = (event: Event): boolean =>
   str(event?.log) && str(event.nonce) && typeof event.by === "object" && event.by !== null &&
   str(event.body?.kind) && Object.hasOwn(signers, event.body.kind) && fields(shapes[event.body.kind])(event.body)
 
+// ---------- What the gate and the rules both ask ----------
+
+/** Whose turn an action under this grant needs: a friend's own, or the Pact's. */
+export const controller = (state: State, grant: Grant): Id => (own(state.guests, grant.to) ? grant.to : "pact")
+
+function hereStill(state: State, guest: Id, now: number): boolean {
+  const found = own(state.guests, guest)
+  return found !== undefined && !found.ended && now < found.until
+}
+
+/** A grant that still stands, and, where it is a friend's, a friend who is still here. */
+export function standing(state: State, grant: (Grant & { ended: boolean }) | undefined, now: number): grant is Grant & { ended: boolean } {
+  return grant !== undefined && !grant.ended && now < grant.until && (!own(state.guests, grant.to) || hereStill(state, grant.to, now))
+}
+
+/** A pause of the person's Pact stops their friends' fingers too. */
+export function paused(state: State, grant: Grant): boolean {
+  if (!own(state.guests, grant.to)) return own(state.passports, grant.to)?.paused === true
+  return Object.values(state.passports).some(p => p.person === grant.from && p.paused)
+}
+
+/** A job's own limit is for everything it pays, this included. A payment that may have happened counts. */
+export function overJob(state: State, deed: Deed): boolean {
+  const most = own(state.grants, deed.action.grant)?.most
+  const price = deed.action.money
+  if (!most || !price) return false
+  if (most.currency !== price.currency) return true
+  const before = Object.values(state.deeds)
+    .filter(d => d.action.grant === deed.action.grant && d.action.id !== deed.action.id && d.outcome === "allow" && d.result !== "failed")
+    .reduce((sum, d) => sum + (d.action.money?.cents ?? 0), 0)
+  return !(before + price.cents <= most.cents)
+}
+
 // ---------- What may be written ----------
 
-const ownOnly = new Set<Body["kind"]>(["person.made", "device.added", "device.removed", "limits.set", "recipe.signed", "recipe.ended"])
-const shared = new Set<Body["kind"]>(["passport.added", "passport.paused", "passport.resumed"])
+const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended"])
+const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passport.paused", "passport.resumed"])
 /** What can still be written once a job is closed or past its time, so that what happened is all told. */
-const afterwards = new Set<Body["kind"]>(["action.done", "recording.kept", "checkpoint.signed"])
+const afterwards = new Set<Body["kind"]>(["action.done", "recording.kept", "checkpoint.signed", "guest.ended"])
 
 const stoppedBy = { person_in_control: "They took over after this was asked.", paused: "Its passport was paused after this was asked." }
 
@@ -113,7 +157,7 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     return vouched || authentic(keys, event) ? null : "It is not signed by someone who may write it."
   }
   if (event.log !== state.log) return "It belongs to another log."
-  const keys: Keys = { members: state.terms?.members ?? [state.person!], devices: state.devices, passports: state.passports, gate: state.gate }
+  const keys: Keys = { members: state.terms?.members ?? [state.person!], devices: state.devices, passports: state.passports, guests: state.guests, gate: state.gate }
   if (!vouched && !authentic(keys, event)) return "It is not signed by someone who may write it."
   if (Object.hasOwn(state.nonces, event.nonce)) return "This has been written before."
 
@@ -126,16 +170,59 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     if (now >= state.terms!.until && !afterwards.has(body.kind) && !refusal && body.kind !== "pact.closed") return "The job ran out."
   }
 
+  /** A key that somebody in the job already has. */
+  const keyTaken = (key: Hex) => key === state.gate || state.devices.some(d => d.key === key) ||
+    [...Object.values(state.passports), ...Object.values(state.guests)].some(other => other.key === key)
+
   switch (body.kind) {
     case "pact.opened":
     case "person.made":
       return "It is already opened."
     case "passport.added":
-      return own(state.passports, body.passport.pact) ? "That passport is already here." : null
+      return own(state.passports, body.passport.pact) || own(state.guests, body.passport.pact) ? "That passport is already here." : null
+    case "guest.added": {
+      const { guest } = body
+      if (guest.id === "pact" || guest.id === "person") return "A guest can't go by that name."
+      if (own(state.guests, guest.id) || own(state.passports, guest.id) || state.terms!.members.includes(guest.id)) return "That name is already taken."
+      if (keyTaken(guest.key)) return "Someone here already has that key."
+      if (guest.until > state.terms!.until) return "A guest can't outlast the job."
+      return now < guest.until ? null : "Their time has already run out."
+    }
+    case "guest.ended": {
+      const guest = own(state.guests, body.guest)
+      if (!guest) return "There is no such guest."
+      if (guest.ended) return "Their visit has already ended."
+      if (by.as === "guest" && !(by.id === body.guest && body.why === "left")) return "A guest can only leave for themselves."
+      return by.as === "gate" && body.why === "owner" ? "Only the owner can say that the owner ended it." : null
+    }
+    case "touch.made": {
+      const refusal = absent(state, by.id, now)
+      if (refusal) return refusal
+      if (state.control !== by.id) return "They are not in control."
+      if (Object.values(state.passports).some(p => p.paused)) return "Pact is paused."
+      return own(state.touches, body.touch) ? "That touch was already written." : null
+    }
+    case "action.seconded": {
+      const deed = own(state.deeds, body.action)
+      const refusal = absent(state, by.id, now, false)
+      if (refusal) return refusal
+      // a friend holds a grant; the one trusted to say yes as well holds none, so a friend can't stand in their way
+      if (Object.values(state.grants).some(g => g.to === by.id)) return "A friend in the job can't give the second yes."
+      if (!deed) return "There is no such action."
+      if (deed.stopped) return stoppedBy[deed.stopped]
+      if (deed.outcome !== "ask" || !deed.second) return "Pact isn't waiting for a second yes."
+      if (deed.answer !== "yes" && deed.answer !== "over") return "The person has to say yes first."
+      if (body.asked !== deed.hash) return "That yes isn't for what was asked."
+      return own(deed.seconds ?? {}, by.id) === undefined ? null : "They have already answered."
+    }
     case "grant.given": {
       const { grant } = body
       if (grant.from !== by.id) return "A grant is given by its own person."
-      if (own(state.passports, grant.to)?.person !== grant.from) return "That passport isn't theirs."
+      const guest = own(state.guests, grant.to)
+      if (guest) {
+        if (guest.ended) return "Their visit has ended."
+        if (grant.until > guest.until) return "A grant can't outlast the guest."
+      } else if (own(state.passports, grant.to)?.person !== grant.from) return "That passport isn't theirs."
       if (own(state.grants, grant.id)) return "That grant is already given."
       if (grant.until > state.terms!.until) return "A grant can't outlast the job."
       if (grant.parent !== undefined && !narrower(grant, own(state.grants, grant.parent))) return "A passed-on grant can't be wider."
@@ -150,12 +237,25 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "action.asked": {
       const { action } = body
       const grant = own(state.grants, action.grant)
-      if (grant?.to !== by.id) return "It doesn't hold that grant."
+      if (own(state.deeds, action.id)) return "That action was already asked."
+      if (action.touch === undefined) {
+        if (by.as !== "pact") return "It is not signed by someone who may write it: the gate writes an action only for a friend's touch."
+        if (grant?.to !== by.id) return "It doesn't hold that grant."
+      } else {
+        // the gate writes it, for the friend's own finger
+        if (by.as !== "gate") return "Only the gate writes down a touch."
+        const touch = own(state.touches, action.touch)
+        if (!touch) return "There is no such touch."
+        if (grant?.to !== touch.by) return "That grant isn't the one of who touched."
+        if (touch.used) return "That touch was already used."
+        const refusal = absent(state, touch.by, now)
+        if (refusal) return refusal
+        if (touch.old || state.control !== touch.by) return "Control has changed since that touch."
+      }
       if (grant.ended) return "That grant has ended."
       if (now >= grant.until) return "That grant ran out."
-      if (state.control === "person") return "They are in control."
-      if (own(state.passports, by.id)?.paused) return "Its passport is paused."
-      return own(state.deeds, action.id) ? "That action was already asked." : null
+      if (state.control !== controller(state, grant)) return "Someone else is in control."
+      return paused(state, grant) ? "Its passport is paused." : null
     }
     case "action.answered": {
       const deed = own(state.deeds, body.action)
@@ -172,12 +272,12 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (deed.answer === "no") return "They said no."
       if (deed.stopped) return stoppedBy[deed.stopped]
       if (body.outcome === "ask") return null
-      const why = unjustified(deed, body.reason, state.sealed)
+      const why = unjustified(state, deed, body.reason)
       if (why) return why
       const grant = own(state.grants, deed.action.grant)
-      if (!grant || grant.ended || now >= grant.until) return "Its grant is gone."
-      if (state.control === "person") return "They are in control."
-      return own(state.passports, grant.to)?.paused ? "Its passport is paused." : null
+      if (!standing(state, grant, now)) return "Its grant is gone."
+      if (state.control !== controller(state, grant)) return "They are in control."
+      return paused(state, grant) ? "Its passport is paused." : null
     }
     case "action.done": {
       const deed = own(state.deeds, body.action)
@@ -191,9 +291,22 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (!question) return "There is no such question."
       return question.answered ? "It was already answered." : null
     }
-    case "control.taken":
-      return state.control === "pact" ? null : "They are already in control."
-    case "control.returned":
+    case "control.taken": {
+      if (by.as === "person") return state.control === "person" ? "They are already in control." : null
+      const refusal = absent(state, by.id, now)
+      if (refusal) return refusal
+      if (body.why !== "chose") return "A guest can only choose to take control."
+      if (state.control !== "pact") return "Someone else is in control."
+      return own(state.guests, by.id)!.wait ? "Control has to be given back to them." : null
+    }
+    case "control.returned": {
+      if (by.as === "guest") {
+        if (body.to !== undefined) return "Only the owner gives control."
+        return state.control === by.id && hereStill(state, by.id, now) ? null : "They are not in control."
+      }
+      if (body.to === undefined) return state.control === "person" ? null : "They are not in control."
+      return absent(state, body.to, now) ?? (state.control === body.to ? "They already have control." : null)
+    }
     case "private.done":
       return state.control === "person" ? null : "They are not in control."
     case "passport.paused":
@@ -202,7 +315,8 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "checkpoint.signed":
       return body.n === state.n && body.head === state.head ? null : "A checkpoint has to name the newest entry."
     case "device.added":
-      return state.devices.some(d => d.id === body.device.id) ? "That device is already here." : null
+      if (state.devices.some(d => d.id === body.device.id)) return "That device is already here."
+      return keyTaken(body.device.key) ? "Someone here already has that key." : null
     case "device.removed":
       if (!state.devices.some(d => d.id === body.device)) return "There is no such device."
       return state.devices.length > 1 ? null : "The last device can't be removed."
@@ -211,15 +325,39 @@ export function accepts(state: State, event: Event, now: number, vouched = false
   }
 }
 
-/** What the record itself shows about allowing something that matters. The limits are private, so it takes "allowed ahead" at its word. */
-function unjustified(deed: Deed, reason: Reason, sealed: boolean): string | undefined {
-  const { meaning } = deed.action
-  if (meaning === "look" || meaning === "harmless") return
-  if (reason !== "allowed_ahead") {
+/** Why this guest can't do something now, if they can't. control: it takes more than watching. */
+function absent(state: State, id: Id, now: number, control = true): string | null {
+  const guest = own(state.guests, id)
+  if (!guest) return "There is no such guest."
+  if (guest.ended) return "Their visit has ended."
+  if (now >= guest.until) return "Their time has run out."
+  return control && guest.may !== "control" ? "They may only watch, so no control." : null
+}
+
+/** What the record itself shows about allowing something that matters. The limits are private, so it takes "allowed ahead" at its word
+ *  wherever the gate could have said it. */
+function unjustified(state: State, deed: Deed, reason: Reason): string | undefined {
+  const { meaning, money } = deed.action
+  const grant = own(state.grants, deed.action.grant)
+  const seconds = Object.values(deed.seconds ?? {})
+  if (seconds.includes(false)) return "It was allowed after a second no."
+  const misfit = "It was allowed with a reason that doesn't fit."
+  if (meaning === "look" || meaning === "harmless") return reason === "ok" ? undefined : misfit
+  const over = overJob(state, deed)
+  if (reason === "allowed_ahead") {
+    if (grant && own(state.guests, grant.to)) return "A friend's action was allowed without a yes."
+    // with a price it counts as paying, which can be free; without one, "unsure" is never allowed ahead
+    if ((meaning === "unsure" && !money) || over) return "It was allowed without a yes."
+  } else if (reason === "ok") {
     if (deed.answer !== "yes" && deed.answer !== "over") return "It was allowed without a yes."
-    if ((deed.reason === "over_limit" || deed.reason === "over_month") && deed.answer !== "over") return "It was allowed over a limit without a yes to that."
-  }
-  if (!sealed) return "It was allowed before the record up to there was signed."
+    const overLimit = deed.reason === "over_limit" || deed.reason === "over_month" ||
+      (over && grant?.most?.currency === money?.currency && deed.reason !== "amount_unclear")
+    if (overLimit && deed.answer !== "over") return "It was allowed over a limit without a yes to that."
+  } else return misfit
+  if (deed.second && !seconds.includes(true)) return "It was allowed without the second yes."
+  if (!state.sealed) return "It was allowed before the record up to there was signed."
+  // once someone has answered, the gate goes by the answer and never calls it allowed ahead
+  if (reason === "allowed_ahead" && deed.answer !== undefined) return "It was allowed with a reason that doesn't fit."
 }
 
 function narrower(child: Grant, parent: (Grant & { ended: boolean }) | undefined): boolean {
@@ -269,7 +407,11 @@ export function apply(state: State, entry: Entry): void {
       break
     }
     case "action.asked":
-      state.deeds[body.action.id] = { action: body.action, n: entry.n }
+      state.deeds[body.action.id] = { action: body.action, n: entry.n, hash: entry.hash }
+      if (body.action.touch !== undefined) {
+        const touch = own(state.touches, body.action.touch)
+        if (touch) touch.used = true
+      }
       break
     case "action.answered": {
       const deed = own(state.deeds, body.action)
@@ -278,7 +420,7 @@ export function apply(state: State, entry: Entry): void {
     }
     case "action.decided": {
       const deed = own(state.deeds, body.action)
-      if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason })
+      if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason }, body.reason === "needs_second" && { second: true })
       break
     }
     case "action.done": {
@@ -294,18 +436,44 @@ export function apply(state: State, entry: Entry): void {
       if (question) question.answered = true
       break
     }
-    case "control.taken":
-      state.control = "person"
-      stop(state, "person_in_control", () => true)
+    case "control.taken": {
+      const holder = own(state.guests, state.control)
+      if (by.as === "guest") hand(state, by.id)
+      else {
+        if (holder) holder.wait = true
+        hand(state, "person")
+      }
       break
-    case "control.returned":
-      state.control = "pact"
+    }
+    case "control.returned": {
+      const to = body.to === undefined ? undefined : own(state.guests, body.to)
+      if (to) delete to.wait
+      hand(state, body.to ?? "pact")
       break
+    }
+    case "guest.added":
+      state.guests[body.guest.id] = { ...body.guest, ended: false }
+      break
+    case "guest.ended": {
+      const guest = own(state.guests, body.guest)
+      if (guest) guest.ended = true
+      // the Pact doesn't start again by itself when a friend goes: it waits for its owner
+      if (state.control === body.guest) hand(state, "person")
+      break
+    }
+    case "touch.made":
+      state.touches[body.touch] = { by: by.id, used: false }
+      break
+    case "action.seconded": {
+      const deed = own(state.deeds, body.action)
+      if (deed) deed.seconds = { ...deed.seconds, [by.id]: body.yes }
+      break
+    }
     case "passport.paused":
     case "passport.resumed": {
       const paused = body.kind === "passport.paused"
       for (const passport of Object.values(state.passports)) if (passport.person === by.id) passport.paused = paused
-      if (paused) stop(state, "paused", deed => own(state.passports, own(state.grants, deed.action.grant)?.to ?? "")?.person === by.id)
+      if (paused) stop(state, "paused", deed => own(state.grants, deed.action.grant)?.from === by.id)
       break
     }
     case "device.added":
@@ -319,6 +487,16 @@ export function apply(state: State, entry: Entry): void {
       state.status = "closed"
       break
   }
+}
+
+/** Control changes hands. What anyone else had asked, or touched, goes no further. */
+function hand(state: State, to: State["control"]): void {
+  state.control = to
+  stop(state, "person_in_control", deed => {
+    const grant = own(state.grants, deed.action.grant)
+    return !grant || controller(state, grant) !== to
+  })
+  for (const touch of Object.values(state.touches)) if (touch.by !== to) touch.old = true
 }
 
 /** Everything asked and not yet over is stopped for good. */

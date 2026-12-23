@@ -14,9 +14,14 @@ export type Weighty = "pay" | "book" | "send" | "delete" | "share" | "sign_in"
 export type Meaning = "look" | "harmless" | "unsure" | Weighty
 
 /** A person signs with the key of the device they used. Their Pact and the gate have keys of their own. */
-export type Signer = { as: "person"; id: Id; device: Id } | { as: "pact"; id: Id } | { as: "gate"; id: Id }
+export type Signer =
+  | { as: "person"; id: Id; device: Id }
+  | { as: "pact"; id: Id }
+  | { as: "gate"; id: Id }
+  | { as: "guest"; id: Id } // a friend, or the one who gives the second yes
 
 export type Device = { id: Id; name: string; key: Hex }
+export type Guest = { id: Id; key: Hex; may: "watch" | "control"; until: number } // no name: it is private
 export type Passport = { pact: Id; person: Id; key: Hex; avatar: Kind; ai: string } // ai: what it says it uses
 
 export type Money = { cents: number; currency: string } // whole cents, and three letters such as USD
@@ -32,6 +37,7 @@ export type Limits = {
   off: string[] // apps and sites they have switched off, by bundle id or host name
   /** Weighty things they no longer want to be asked about, each with an end date. */
   free: { what: Exclude<Weighty, "pay">; where?: string; until: number }[]
+  second?: { cents: number; from: Id; key: Hex } // above this, someone they trust has to say yes as well
 }
 
 export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
@@ -42,13 +48,13 @@ export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "ta
 export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
 export type Where = { app: string; site?: string } // bundle id, and host name in a browser
 /** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
-export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print }
+export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id } // touch: a friend's finger, not the Pact's
 
 export type Outcome = "allow" | "ask" | "refuse"
 export type Reason =
   | "ok" | "allowed_ahead" | "needs_yes" | "unsure" | "over_limit" | "over_month" | "amount_unclear"
   | "declined" | "drafts_only" | "messages_off" | "switched_off"
-  | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven"
+  | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven" | "needs_second"
 
 export type Result = "done" | "failed" | "unknown"
 export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
@@ -67,7 +73,12 @@ export type JobBody =
   | { kind: "question.answered"; question: Id; words: Print }
   | { kind: "steer.given"; words: Print }
   | { kind: "control.taken"; why: "chose" | "touched" | "private" }
-  | { kind: "control.returned" }
+  | { kind: "control.returned"; to?: Id }
+  | { kind: "device.added"; device: Device } // a phone paired while the job runs. Signed by a device already in it
+  | { kind: "guest.added"; guest: Guest }
+  | { kind: "guest.ended"; guest: Id; why: "time" | "owner" | "left" }
+  | { kind: "touch.made"; touch: Id; what: Print } // signed by the friend's browser: which touch, where, in which picture
+  | { kind: "action.seconded"; action: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry they said yes to
   | { kind: "private.done"; what: Private }
   | { kind: "passport.paused" }
   | { kind: "passport.resumed" }
@@ -101,7 +112,7 @@ export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: nu
 export type Proof = { pact: 1; entries: Entry[] }
 
 /** One line of the answer to "Why?". */
-export type Why = { words: string; who: "you" | "pact" | "gate" | "ai"; note?: string; at: number }
+export type Why = { words: string; who: "you" | "pact" | "gate" | "ai" | "other"; note?: string; at: number } // other: someone else, named in the words
 
 // ---------- Recipes ----------
 
