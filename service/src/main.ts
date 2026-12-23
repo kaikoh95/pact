@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
 import { openBrowsers } from "./browsers.ts"
+import { openCircles } from "./circles.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -177,11 +178,18 @@ export async function start(o: {
 
     const browsers = openBrowsers({ home, at: o.portal, now, views, hands })
     closing.push(() => browsers.close())
+    const circles = openCircles({ home, at: o.portal, private: store, now })
+    closing.push(() => circles.close())
+    views.provide("circles", () => circles.list())
+    views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)
+    circles.onChange(id => { views.changed("circles"); views.changed(`circle/${id}`) })
+    closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     let address = ""
     const line = openLine({
       server, door, views, files,
       commands: {
         ...browsers.handlers,
+        ...circles.handlers,
         ...settings.handlers,
         ...jobs.handlers,
         ...ais.handlers,
@@ -216,6 +224,7 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         browsers.close()
+        circles.close()
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked
         hands.close() // whatever waits for them now fails, so what asked can finish

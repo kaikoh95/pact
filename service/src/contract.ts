@@ -166,6 +166,15 @@ export type Stage = {
   recording: boolean
 } | null
 
+export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number }
+export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
+export type Circle = {
+  id: string; name: string; people: Person[]; starter: string
+  asks?: { id: string; name: string; words: string[]; by?: string }[]
+  invites: { id: string; until: number }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
+  brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
+}
+
 export type Views = {
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
@@ -178,7 +187,8 @@ export type Views = {
   settings: Settings
   stage: Stage
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
-} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
+  circles: Circle[]
+} & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
@@ -208,6 +218,11 @@ export type Commands = {
   code: [{ what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
+  newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
+  invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
+  joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { words: string[] }]
+  letIn: [{ circle: string; id: string; yes: boolean }, void]
+  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
 }
 
 // ---------- On the line ----------
