@@ -61,11 +61,11 @@ export type Do = {
   keys: [{ window: number; keys: string }, Did] // "Return", "cmd+f"
   scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
   front: [{ window: number }, Did]
-  watch: [{ window: number | null }, void] // tell me when the person touches it, and when it changes
+  watch: [{ windows: number[] }, void] // every window a job is using. It takes the place of the last list. The news below is about these
   stage: [{ window: number | null }, void] // keep the layer over it
-  record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with the window's sound
-  recordNext: [{ window: number }, void] // the same recording goes on in another window
-  recordEnd: [Record<string, never>, { file: string; seconds: number; bytes: number }]
+  record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with the window's sound. Jobs at the same time each have a file of their own
+  recordNext: [{ file: string; window: number }, void] // the same recording goes on in another window
+  recordEnd: [{ file: string }, { seconds: number; bytes: number }]
   switches: [Record<string, never>, { see: boolean; click: boolean; mic: boolean }]
   openSwitch: [{ which: "see" | "click" | "mic" }, void]
   still: [{ window: number; longest: number; blank: string[] }, { picture: string }] // for a list, without numbers, with private fields blanked
@@ -78,11 +78,12 @@ export type Do = {
 export type Told =
   | { told: "touched"; window: number; how: "click" | "type" | "scroll" } // by the person, never by Pact
   | { told: "switches"; see: boolean; click: boolean; mic: boolean }
-  | { told: "changed"; window: number } // what it shows changed and then stayed still for a second. Only for the window being watched
+  | { told: "changed"; window: number } // what it shows changed and then stayed still for a second
+  | { told: "front"; window: number | null } // which watched window came in front of every other one, or that none of them is any more
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
   | { told: "awake"; awake: boolean; locked: boolean }
-  | { told: "recordingEnded"; why: "disk" | "sleep" | "gone" }
+  | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" }
 
 // ---------- On the line ----------
 

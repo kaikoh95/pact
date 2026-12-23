@@ -24,6 +24,7 @@ export type JobLine = {
   title: string // "Desk lamp"
   line: string // the short line: "Comparing prices"
   state: JobState
+  carry?: boolean // it won't go on by itself, so the page offers "Carry on". Without it, a waiting job goes on when it can
   app?: { name: string; icon?: string }
   picture?: string // a small still of its window
   cents?: number

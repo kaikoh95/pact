@@ -13,6 +13,7 @@ export interface KnownKept { name: string }
 /** Pictures, icons and recordings are kept as files. A view turns each into an address. */
 export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "plan" | "started"> {
   ended?: number
+  carry?: boolean
   app?: { name: string; icon?: string } // icon: a file
   picture?: string // a file
   cents?: number

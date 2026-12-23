@@ -14,7 +14,8 @@ export class TooLong extends Sorry {
   constructor() { super("Your Mac took too long to answer. Try again.") }
 }
 
-const toldKinds = new Set(["touched", "switches", "gone", "opened", "awake", "recordingEnded"])
+// Every kind there is. The compiler says so when one is missing.
+const toldKinds: Record<Told["told"], true> = { touched: true, switches: true, changed: true, front: true, gone: true, opened: true, awake: true, recordingEnded: true }
 const BIGGEST = 32 * 1024 * 1024 // a picture of a large screen is a few MB
 
 export type Hands = {
@@ -47,7 +48,7 @@ export function openHands(server: Server, secret: string): Hands {
 
   function heard(message: any) {
     if (typeof message?.told === "string") {
-      if (toldKinds.has(message.told)) for (const listen of told) listen(message as Told)
+      if (Object.hasOwn(toldKinds, message.told)) for (const listen of told) listen(message as Told)
       return
     }
     const one = waiting.get(message?.id)

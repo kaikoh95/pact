@@ -111,8 +111,12 @@ test("what they say without being asked is passed on, and rubbish is not", async
   const mac = await connect()
   await here(true)
   for (const rubbish of ["not json", "null", "[]", { told: "made up" }, { id: "x" }]) mac.say(rubbish)
-  mac.say({ told: "awake", awake: false, locked: true })
-  mac.say({ told: "gone", window: 2 })
+  const everything: Told[] = [
+    { told: "awake", awake: false, locked: true }, { told: "touched", window: 1, how: "click" }, { told: "switches", see: true, click: true, mic: false },
+    { told: "changed", window: 1 }, { told: "opened", window: { id: 2, app: "Shop", bundle: "a", title: "Sign in", frame: [0, 0, 1, 1], front: true } },
+    { told: "front", window: null }, { told: "recordingEnded", file: "a.mp4", why: "disk" }, { told: "gone", window: 2 },
+  ]
+  for (const one of everything) mac.say(one)
   await all
-  assert.deepEqual(heard.map(told => told.told), ["awake", "gone"])
+  assert.deepEqual(heard, everything)
 })
