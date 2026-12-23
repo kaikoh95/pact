@@ -33,13 +33,20 @@ test("each thing two Macs say is taken as it is", () => {
 test("what only one person's own Macs say ends the line from anyone else", () => {
   for (const m of ownOnly) assert.equal(read(m), null, JSON.stringify(m))
 })
+test("what a later version says is passed over: a new word, or more in what a Mac is doing", () => {
+  for (const m of [{ part: { any: 1 } }, { titles: [] }, { get: "x" }]) assert.equal(read(m), "unknown", JSON.stringify(m))
+  const now = { room: id, line: "Reading", mood: "working", recording: false }
+  assert.ok(read({ now: { ...now, part: "p1" } }) !== null)
+  assert.equal(read({ now: { ...now, mood: "new" } }), null)
+  assert.equal(read({ know: { list: 1, cards: {}, rooms: {} }, part: 1 }), null)
+})
 test("anything that isn't exactly one of them is nothing", () => {
   for (const m of good) {
     const more = { ...(m as object), extra: 1 }
     assert.equal(read(more), null, JSON.stringify(more))
   }
   for (const m of [
-    "not json", "null", "[]", "1", {}, { hello: 1 }, { want: { all: true } }, { want: { list: true, cards: [id] } },
+    "not json", "null", "[]", "1", {}, { want: { all: true } }, { want: { list: true, cards: [id] } },
     { lists: [{ ...signed(list), what: { ...list, note: "x" } }] }, { cards: [signed({ ...card, macs: [{ ...mac, name: "Ana's iMac" }] })] },
     { cards: [signed({ ...card, name: "a".repeat(61) })] }, { cards: [signed({ ...card, avatar: "ghost" })] },
     { know: { list: -1, cards: {}, rooms: {} } }, { said: { room: id, id, words: "a".repeat(4001), at: 1 } },

@@ -46,6 +46,8 @@ const card = fields({
 const list = fields({ circle: short, v: whole, name: named, starter: short, members: few(PEOPLE, fields({ id: short, root: hex(64) })) })
 const event: Check = fields({ log: short, nonce: short, by: signer(short), seen: maybe(fields({ n: whole, head: hex(64) })), body: object, sig: hex(128) })
 
+const NOW = { room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool } // more will come
+
 /** The fields of each, by the word it is called by. The first one is that word. */
 const said: Record<string, Record<string, Check>> = {
   know: { know: fields({ list: whole, cards: map(whole), rooms: map(fields({ n: whole, head: hex(64) })) }) },
@@ -57,7 +59,7 @@ const said: Record<string, Record<string, Check>> = {
   entry: { entry: v => entryShape(v) && event(v.event) },
   refused: { refused: short, why: upTo(200) },
   contents: { contents: fields({ print: hex(64), salt: upTo(64), text: str }) },
-  now: { now: fields({ room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool }) },
+  now: { now: v => object(v) && fields(NOW)(Object.fromEntries(Object.entries(v).filter(([key]) => Object.hasOwn(NOW, key)))) },
   said: { said: fields({ room: short, id: short, words: upTo(WORDS), at: whole }) },
   recipe: { recipe: signed(object) },
   bring: { bring: fields({ circle: named, code: b64(86) }) },
@@ -73,12 +75,15 @@ const ownOnly: Record<string, Record<string, Check>> = {
   limits: { limits: object, v: whole },
 }
 
-/** The message, or null. own: the other Mac is one of the same person's. */
-export function readBetween(text: string, own: boolean): Between | null {
+/** The message, "unknown" for one from a later version, or null. own: the other Mac is one of the same person's. */
+export function readBetween(text: string, own: boolean): Between | "unknown" | null {
   let message: unknown
   try { message = JSON.parse(text) } catch { return null }
   if (!object(message)) return null
   const all = own ? { ...said, ...ownOnly } : said
-  const word = Object.keys(message as object).find(key => Object.hasOwn(all, key))
+  const words = Object.keys(message as object)
+  // a later version says more than this one knows: that is passed over, and the line stays
+  if (words.length === 1 && !Object.hasOwn(said, words[0]!) && !Object.hasOwn(ownOnly, words[0]!)) return "unknown"
+  const word = words.find(key => Object.hasOwn(all, key))
   return word !== undefined && fields(all[word]!)(message) ? message as Between : null
 }
