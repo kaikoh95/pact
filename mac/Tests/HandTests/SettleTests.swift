@@ -22,3 +22,20 @@ struct SettleTests {
     #expect(try await settled(0) { _ in 1 } == 0)
   }
 }
+
+/// A watched window's own stream says when it is still; only without one are pictures taken.
+struct SettleStreamTests {
+  final class Calls: @unchecked Sendable { var stream: [Duration] = [], pictures: [Duration] = [] }
+
+  @Test func aWindowWithAStreamTakesNoPictures() async throws {
+    let calls = Calls()
+    try await See.settle(limit: .seconds(2), stream: { calls.stream.append($0); return true }, pictures: { calls.pictures.append($0) })
+    #expect(calls.stream == [.seconds(2)] && calls.pictures == [])
+  }
+
+  @Test func aWindowWithoutOneIsLookedAtInPictures() async throws {
+    let calls = Calls()
+    try await See.settle(limit: .seconds(2), stream: { calls.stream.append($0); return false }, pictures: { calls.pictures.append($0) })
+    #expect(calls.stream == [.seconds(2)] && calls.pictures == [.seconds(2)])
+  }
+}

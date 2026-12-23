@@ -74,7 +74,9 @@ public actor Hands {
     if let doing { return try await doing(request) }
     switch request {
     case .windows(let ask): return ["windows": Windows.list(bundle: ask.bundle)]
-    case .see(let ask): return try await See.sight(ask, marks: marks)
+    case .see(let ask):
+      let watching = made
+      return try await See.sight(ask, marks: marks) { await watching?.settle($0, most: $1) ?? false }
     case .glance(let ask): return try await See.glance(ask)
     case .still(let ask): return try await See.still(ask)
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
@@ -88,7 +90,7 @@ public actor Hands {
     // MARK: - Task 5: apps
     case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
-    case .open: throw Self.notYet
+    case .open(let ask): return ["window": try await Opening.open(ask)]
     // MARK: - Task 5: watch
     case .watch(let ask): await watching.watch(ask.windows); return Nothing()
     // MARK: - Task 5/6: stage
