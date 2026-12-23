@@ -65,7 +65,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(await shown(page.getByRole("img", { name: /person.*fire avatar/i })))
     assert.deepEqual(await page.locator("#steps li b").allInnerTexts(), TITLES)
     assert.ok(await shown(page.locator("#steps li").nth(8)))
-    assert.ok(await shown(page.getByText("Preview. Everything here is made up.")))
+    assert.ok(await shown(page.getByText("Preview only. Still a work in progress.")))
     for (const name of ["Fire", "Pause", "Play the film"]) assert.equal(await shown(button(page, name)), false, name)
     assert.equal(await shown(radio(page, "Dark")), false)
     assert.ok(await shown(page.getByRole("link", { name: "Play the film" })))
