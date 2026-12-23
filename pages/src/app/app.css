@@ -369,3 +369,16 @@ label.choice { cursor: pointer }
 .choice:has(input:checked) .note { color: var(--on-warm) }
 .choice:has(input:checked) > .icon { visibility: visible }
 .choice:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px }
+
+/* Phones and browsers, and pairing one */
+.kept.browser { grid-template-columns: auto minmax(0, 1fr) auto }
+@media (max-width: 40em) { .kept.browser .btn { grid-column: 2 / -1; justify-self: start } }
+.pair-ask { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; text-align: center }
+.qr { display: block; width: min(100%, 16rem); height: auto; margin: 0 auto; border-radius: 12px }
+
+/* Which Mac, in a browser paired with several. It stays at the left: the circle is over the top's middle. */
+.rail .which-mac { align-self: flex-start; margin-right: auto }
+.rail .which-mac .menu-list { top: calc(100% + 8px); bottom: auto; left: 0; right: auto }
+@media (max-width: 61.99em) { .rail .which-mac { margin-left: 8px } }
+
+.copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }

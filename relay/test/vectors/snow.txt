@@ -1,5 +1,5 @@
 {
- "from": "snow's own test vectors: github.com/mcginty/snow, tests/vectors/snow.txt. Only the cases for 25519, ChaChaPoly and BLAKE2s are kept, unchanged. Taken from the trial on 24 December 2026; the address wasn't checked online.",
+ "from": "snow's own test vectors: github.com/mcginty/snow, tests/vectors/snow.txt. Only the cases for 25519, ChaChaPoly and BLAKE2s are kept, unchanged. Taken from the trial on 24 December 2026; each case was compared with the file at that address the same day.",
  "vectors": [
   {
    "protocol_name": "Noise_N_25519_ChaChaPoly_BLAKE2s",

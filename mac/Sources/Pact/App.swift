@@ -40,9 +40,8 @@ import Hand
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let resources = trial?.resources ?? Bundle.main.resourceURL!
-    let home = ProcessInfo.processInfo.environment["PACT_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
     let node = Bundle.main.url(forAuxiliaryExecutable: "node") ?? resources.appending(path: "node")
-    keeper = Keeper(service: Service(node: node, folder: resources, home: home))
+    keeper = Keeper(service: Service(node: node, folder: resources, home: trial?.home))
 
     NSApp.mainMenu = Menus.main()
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

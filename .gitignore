@@ -4,6 +4,7 @@
 node_modules/
 .wrangler/
 dist/
+dist-portal/
 coverage/
 test-results/
 playwright-report/

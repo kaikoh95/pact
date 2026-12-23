@@ -49,6 +49,8 @@ iconutil -c icns "$stage/Pact.iconset" -o "$resources/Pact.icns"
 # codesign takes anything beside a binary for code, so the licences live here.
 cp "$(dirname "$node")/../LICENSE" "$resources/licences/Node-LICENSE.txt"
 cp "$here/THIRD-PARTY.md" "$resources/licences/THIRD-PARTY.md"
+cp "$repository/NOTICE.md" "$resources/licences/NOTICE.md"
+cp "$repository/site/public/assets/figtree-OFL.txt" "$resources/licences/figtree-OFL.txt"
 
 # The service starts from what was packed, or the build stops: a package left behind would only show later.
 said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" "$resources/service/src/main.ts" --app)" || true

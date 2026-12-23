@@ -109,7 +109,6 @@ export type Ai = {
   models?: string[]
   model?: string // the one chosen, or nothing for its own choice
   plan?: { used: number; until?: number } // how full it was when it last said, from 0 to 1, and when it starts again
-  billed?: boolean // each job is billed to a key, not taken from a plan
 }
 
 export type Switches = { see: boolean; click: boolean; mic?: boolean }
@@ -124,7 +123,11 @@ export type Me = {
   print: string // the passport's number, such as "7F3A 91C2 04BE"
   currency: string // the one they pay in
   mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
+  you: "mine" | "friend" | "second" // what this window may do
 }
+
+/** A phone or another computer that is paired with this Mac. here: it has a line open now. seen: when it last had one. */
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }
 export type Machine = {
@@ -174,6 +177,7 @@ export type Views = {
   likes: Like[]
   settings: Settings
   stage: Stage
+  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
@@ -201,13 +205,16 @@ export type Commands = {
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
+  code: [{ what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
+  pair: [{ id: string; yes: boolean }, void] // the words were the same
+  browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
 }
 
 // ---------- On the line ----------
 
 // It is a WebSocket at /line. A window's first message is hello, with the code from its address (#code=…) or the key it
 // got before. Without either, the service closes the line with 4401. It asks for nothing until it is welcome.
-export type Hello = { hello: { code: string } | { key: string } }
+export type Hello = { hello: { code: string } | { key: string } | { paired: true } } // paired: only believed on a sealed line
 export type Welcome = { welcome: { key: string } } // kept in this browser only
 
 export type Ask =

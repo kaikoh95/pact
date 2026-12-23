@@ -272,13 +272,14 @@ const buttons = `<button id="one">One</button> <button id="off" disabled>Off</bu
   <script>const u = document.querySelector("#under").getBoundingClientRect()
   Object.assign(document.querySelector("#sheet").style, { left: u.x + "px", top: u.y + "px" })</script>`
 
-test("press clicks as a person does, also what has to be scrolled to", async t => {
+test("press presses as the Mac does, without a pointer, also what has to be scrolled to", async t => {
   const { open, see, ask, hands } = await bench(t, { "/": buttons })
   const window = await open()
   const all = await see(window, { all: true })
   assert.deepEqual(await ask("press", { window, mark: named(all, "One").mark }), { did: true, how: "press" })
   assert.deepEqual(await ask("press", { window, mark: named(all, "Far").mark }), { did: true, how: "press" })
-  assert.deepEqual(await log(hands, window), ["click one", "click far"])
+  // an element's own click() is the nearest a browser has to the Mac's press, and pages can tell it from a finger
+  assert.deepEqual(await log(hands, window), ["untrusted click one", "untrusted click far"])
 })
 
 test("press doesn't press what is off, covered or gone", async t => {
@@ -339,6 +340,33 @@ test("a button that became two gives neither the old mark", async t => {
   const { mark } = (await see(window)).controls[0]!
   await hands.page(window).locator("div").evaluate(div => { div.innerHTML = "<button>Add</button><button>Add</button>" })
   assert.ok((await see(window)).controls.every(control => control.mark !== mark))
+})
+
+const turning = `<button style="position:absolute;left:100px;top:100px;width:200px;height:40px"
+  onpointerover="this.textContent='Pay now'" onpointerdown="log.push('down')" onclick="log.push('click ' + this.textContent)">Save for later</button>
+  <script>window.log = []</script>`
+
+test("a button that turns into another as the pointer arrives is pressed as what it was read as", async t => {
+  const { open, see, ask, hands } = await bench(t, { "/": turning })
+  const window = await open()
+  const mark = named(await see(window), "Save for later").mark
+  assert.deepEqual(await ask("press", { window, mark }), { did: true, how: "press" })
+  assert.deepEqual(await log(hands, window), ["click Save for later"])
+})
+
+test("where the pointer has to be used, it arrives first, and what has changed by then is not pressed", async t => {
+  const { open, see, ask, hands } = await bench(t, { "/": turning })
+  const window = await open()
+  await see(window)
+  assert.deepEqual(await ask("point", { window, at: [150, 120], times: 2 }), { did: false, why: "gone" })
+  assert.deepEqual(await log(hands, window), [])
+})
+
+test("a list that only opens as the pointer goes down is opened with the pointer", async t => {
+  const { open, see, ask, hands } = await bench(t, { "/": `<button aria-haspopup="menu" aria-expanded="false" onmousedown="this.setAttribute('aria-expanded','true'); log.push('opened')">Sort</button><script>window.log = []</script>` })
+  const window = await open()
+  assert.deepEqual(await ask("press", { window, mark: named(await see(window), "Sort").mark }), { did: true, how: "pointer" })
+  assert.deepEqual(await log(hands, window), ["opened"])
 })
 
 test("after two buttons swap their words, the old mark finds the one that says it now", async t => {
@@ -434,7 +462,8 @@ test("point presses what is at that place, or the place itself", async t => {
   assert.deepEqual(await ask("point", { window, at: [350, 120] }), { did: false, why: "off" })
   assert.deepEqual(await ask("point", { window, at: [5000, 10] }), { did: false, why: "covered" })
   const happened = await log(hands, window)
-  assert.deepEqual(happened.slice(0, 5), ["click go", "at 150,120", "click map", "at 50,250", "right"])
+  // a control is pressed with no pointer anywhere: a place that is none is clicked
+  assert.deepEqual(happened.slice(0, 5), ["untrusted click go", "at 0,0", "click map", "at 50,250", "right"])
   assert.equal(happened.at(-1), "twice")
 })
 

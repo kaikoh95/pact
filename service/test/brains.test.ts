@@ -443,7 +443,7 @@ test("Codex's look: signed in, with a key, signed out and not here", async t => 
   const s = codexIn(t)
   assert.deepEqual(await s.brain.look(), base)
   assert.ok(gone(s.seen()[0].pid), "nothing is left running")
-  assert.deepEqual(await codexIn(t, { PRETEND_ACCOUNT: "apiKey" }).brain.look(), { ...base, billed: true, note: "Signed in with an API key, so each job is billed to it." })
+  assert.deepEqual(await codexIn(t, { PRETEND_ACCOUNT: "apiKey" }).brain.look(), { ...base, note: "Signed in with an API key, so each job is billed to it." })
   assert.deepEqual(await codexIn(t, { PRETEND_ACCOUNT: "none" }).brain.look(), { ...base, state: "signed out", note: "Open Codex and sign in, then look again." })
   assert.deepEqual(await codex({ home: temp(t), file: join(temp(t), "nothing") }).look(), {
     id: "codex", name: "Codex", about: "Not on this Mac", state: "not here", local: false, get: "https://openai.com/codex",

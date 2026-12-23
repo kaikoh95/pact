@@ -71,9 +71,10 @@ export function claude() {
     const does = first(words)
     const { tools } = await rpc("tools/list")
     const names = tools.map((tool: any) => `mcp__pact__${tool.name}`)
+    // before it says so: from then on Pact takes the brief away
+    note({ prompted: statSync(promptFile, { throwIfNoEntry: false }) !== undefined })
     out({ type: "system", subtype: "init", tools: does === "own-tools" ? ["Bash", ...names] : does === "no-tools" ? [] : names,
       mcp_servers: [{ name: "pact", status: does === "no-server" ? "failed" : "connected" }, ...(does === "other-server" ? [{ name: "mail", status: "connected" }] : [])] })
-    note({ prompted: statSync(promptFile, { throwIfNoEntry: false }) !== undefined })
     const use = async (name: string, input: unknown) => {
       out({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: `mcp__pact__${name}`, input }] } })
       const got = await rpc("tools/call", { name, arguments: input })

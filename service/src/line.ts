@@ -1,8 +1,12 @@
-// The line to the windows: who is let in, what they watch and what they ask for.
+// The line to the windows: who is let in, what they watch and what they ask for. A window on the Mac comes over a
+// WebSocket. A paired browser comes over a sealed line, and is told and may ask only what reach.ts allows it.
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
+import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
 import type { Commands, Tell } from "./contract.ts"
+import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
+import { everything, type Reach } from "./reach.ts"
 import type { Views } from "./views.ts"
 
 /** A failure whose words are plain and safe to show to the person. */
@@ -15,6 +19,25 @@ export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Pro
 const MOST_SAID = 1024 * 1024 // no window has this much to say
 const MOST_UNREAD = 32 * 1024 * 1024 // beyond this a window is not reading, and gets the views again when it comes back
 const AT_ONCE = 50 // commands of one window under way
+
+/** What carries one window's words. The line sets the four that begin with "on"; whoever carries them calls them. */
+export type Wire = {
+  send(text: string): void
+  file?(data: Uint8Array): void // only where a file can't be fetched by its address
+  readonly behind: boolean // it hasn't taken what it was sent: views wait until it has
+  close(code: number): void
+  enter(hello: unknown): { key: string } | null
+  onmessage(text: string): void
+  onfile(data: Uint8Array): void
+  ondrain(): void
+  onclose(): void
+}
+
+/** The addresses of files anywhere in what a window is told. */
+function addresses(value: unknown, into: Set<string>) {
+  if (typeof value === "string") { if (value.startsWith("/file/")) into.add(value) }
+  else if (typeof value === "object" && value !== null) for (const one of Object.values(value)) addresses(one, into)
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -29,32 +52,52 @@ export function words(error: unknown): string {
   return "Something went wrong in Pact. Try again."
 }
 
-export function openLine(o: { server: Server; door: Door; views: Views; commands: Partial<Handlers> }): { close(): void; idle(): Promise<void> } {
+export function openLine(o: {
+  server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
+}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
-  function talk(ws: WebSocket) {
+  function talk(wire: Wire, reach: Reach) {
     const watching = new Map<string, () => void>()
-    let welcome = false, asked = 0
-    const late = setTimeout(() => ws.close(4401), 10_000)
-    const tell = (message: Tell | { welcome: { key: string } }) => {
-      if (ws.readyState !== ws.OPEN) return
-      if (ws.bufferedAmount > MOST_UNREAD) return ws.terminate()
-      ws.send(JSON.stringify(message))
+    const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
+    const shown = new Set<string>() // the files it has been told of
+    let welcome = false, asked = 0, gone = false
+    const late = setTimeout(() => wire.close(4401), 10_000)
+
+    const tell = (message: Tell | { welcome: { key: string } }) => { if (!gone) wire.send(JSON.stringify(message)) }
+
+    function show(message: Tell, value: unknown) {
+      if (!("view" in message)) return tell(message)
+      const name = message.view
+      if (wire.behind) return void stale.add(name)
+      const seen = reach.show(name, value)
+      let out = message
+      if (seen !== value) out = { view: name, v: message.v, all: seen }
+      else if (stale.has(name) && !("all" in message)) return
+      stale.delete(name)
+      if (wire.file) addresses("all" in out ? out.all : out.set, shown)
+      tell(out)
+    }
+
+    /** Watches one view, sending it whole if have is 0. */
+    function start(name: string, have: number) {
+      const old = watching.get(name)
+      // Join before leaving, so a live view isn't stopped and started in between.
+      watching.set(name, o.views.watch(name, have, (message, value) => show(message, value)))
+      old?.()
     }
 
     function watch(wanted: unknown) {
       if (!isRecord(wanted)) return false
       const all = Object.entries(wanted)
       if (all.length > 100 || !all.every(([name, v]) => name.length <= 100 && Number.isSafeInteger(v) && (v as number) >= 0)) return false
-      for (const [name, stop] of watching) if (!Object.hasOwn(wanted, name)) { stop(); watching.delete(name) }
+      for (const [name, stop] of watching) if (!Object.hasOwn(wanted, name)) { stop(); watching.delete(name); stale.delete(name) }
       for (const [name, v] of all as [string, number][]) {
-        const old = watching.get(name)
+        if (!reach.view(name)) { tell({ view: name, v: 1, all: null }); continue }
         // Already watched: all it has been sent is on its way, so it is sent again only if the window dropped it.
-        if (old && v !== 0) continue
-        // Join before leaving, so a live view isn't stopped and started in between.
-        watching.set(name, o.views.watch(name, v, message => tell(message)))
-        old?.()
+        if (watching.has(name) && v !== 0) continue
+        start(name, v)
       }
       return true
     }
@@ -63,6 +106,7 @@ export function openLine(o: { server: Server; door: Door; views: Views; commands
       const command = Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
+      if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: "You can do that only on your Mac." })
       if (asked >= AT_ONCE) return tell({ id, ok: false, why: "Pact is still busy with the last things you asked. Try again in a moment." })
       asked++
       try {
@@ -74,39 +118,84 @@ export function openLine(o: { server: Server; door: Door; views: Views; commands
       }
     }
 
-    ws.on("error", () => {}) // too much at once, or a broken line: it closes
-    ws.on("close", () => {
-      clearTimeout(late)
-      for (const stop of watching.values()) stop()
-      watching.clear()
-    })
-    ws.on("message", data => {
-      if (ws.readyState !== ws.OPEN) return
+    /** A fault here ends this window and nothing else. Its words could hold what was said, so only its kind is printed. */
+    function failed(error: unknown) {
+      console.error(`Pact: a window's message couldn't be used: ${error instanceof Error ? error.name : "unknown"}`)
+      try { wire.close(1011) } catch { /* gone already */ }
+    }
+    const under = (work: Promise<void>) => {
+      const safe = work.catch(failed)
+      busy.add(safe)
+      void safe.finally(() => busy.delete(safe))
+    }
+
+    function heard(text: string) {
       let message: unknown
-      try { message = JSON.parse(String(data)) } catch { /* not for us */ }
+      try { message = JSON.parse(text) } catch { /* not for us */ }
       if (!welcome) {
-        const let_in = isRecord(message) ? o.door.enter(message.hello) : null
-        if (!let_in) return ws.close(4401)
+        const let_in = isRecord(message) ? wire.enter(message.hello) : null
+        if (!let_in) return wire.close(4401)
         clearTimeout(late)
         welcome = true
         return tell({ welcome: let_in })
       }
-      if (!isRecord(message)) return ws.close(1008)
-      if (Object.hasOwn(message, "watch")) { if (!watch(message.watch)) ws.close(1008); return }
-      if (!Number.isSafeInteger(message.id) || typeof message.do !== "string") return ws.close(1008)
-      const work = ask(message.id as number, message.do, message.with)
-      busy.add(work)
-      void work.finally(() => busy.delete(work))
-    })
+      if (!isRecord(message)) return wire.close(1008)
+      if (Object.hasOwn(message, "watch")) { if (!watch(message.watch)) wire.close(1008); return }
+      if (!Number.isSafeInteger(message.id) || typeof message.do !== "string") return wire.close(1008)
+      under(ask(message.id as number, message.do, message.with))
+    }
+
+    wire.onmessage = text => { try { heard(text) } catch (error) { failed(error) } }
+    wire.onfile = data => {
+      try {
+        const wanted = welcome ? readFileAsk(data) : null
+        if (!wanted) return wire.close(1008)
+        wire.file?.(filePiece(wanted.id, shown.has(wanted.get) ? o.files?.piece(wanted.get, wanted.piece) : undefined))
+      } catch (error) { failed(error) }
+    }
+    wire.ondrain = () => {
+      try {
+        for (const name of [...stale]) {
+          if (wire.behind) return
+          if (watching.has(name)) start(name, 0)
+        }
+      } catch (error) { failed(error) }
+    }
+    wire.onclose = () => {
+      gone = true
+      clearTimeout(late)
+      for (const stop of watching.values()) stop()
+      watching.clear()
+    }
+  }
+
+  /** A window on the Mac. */
+  function local(ws: WebSocket) {
+    const wire: Wire = {
+      behind: false,
+      send(text) {
+        if (ws.readyState !== ws.OPEN) return
+        if (ws.bufferedAmount > MOST_UNREAD) return ws.terminate()
+        ws.send(text)
+      },
+      close: code => ws.close(code),
+      enter: hello => o.door.enter(hello),
+      onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
+    }
+    talk(wire, everything)
+    ws.on("error", () => {}) // too much at once, or a broken line: it closes
+    ws.on("close", () => wire.onclose())
+    ws.on("message", data => { if (ws.readyState === ws.OPEN) wire.onmessage(String(data)) })
   }
 
   o.server.on("upgrade", (request, socket, head) => {
     if (request.url !== "/line") return
     if (!ours(request)) { socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); return }
-    sockets.handleUpgrade(request, socket, head, talk)
+    sockets.handleUpgrade(request, socket, head, local)
   })
 
   return {
+    serve: talk,
     close() {
       for (const ws of sockets.clients) {
         const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for
