@@ -37,7 +37,8 @@ final class Server: @unchecked Sendable {
       @Sendable func receive() {
         connection.receiveMessage { data, context, _, error in
           let closing = (context?.protocolMetadata.first as? NWProtocolWebSocket.Metadata)?.opcode == .close
-          if let data, !data.isEmpty, !closing { hear.yield(data) }
+          let binary = (context?.protocolMetadata.first as? NWProtocolWebSocket.Metadata)?.opcode == .binary && data?.first != UInt8(ascii: "{")
+          if let data, !data.isEmpty, !closing { hear.yield(binary ? Data("{\"binary\":\(data.count)}".utf8) : data) }
           if error != nil || closing || context == nil { hear.finish() } else { receive() }
         }
       }

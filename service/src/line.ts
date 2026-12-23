@@ -8,6 +8,7 @@ import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
 import { everything, type Reach } from "./reach.ts"
 import type { Views } from "./views.ts"
+import type { Viewing } from "./viewing.ts"
 
 /** A failure whose words are plain and safe to show to the person. */
 export class Sorry extends Error {
@@ -24,6 +25,10 @@ const AT_ONCE = 50 // commands of one window under way
 export type Wire = {
   send(text: string): void
   file?(data: Uint8Array): void // only where a file can't be fetched by its address
+  picture?(piece: Uint8Array): void // of a live picture
+  signal?(text: string): void // about a direct line: only for a window that isn't on this Mac
+  onpicture?: (data: Buffer) => void
+  onsignal?: (text: string) => void
   readonly behind: boolean // it hasn't taken what it was sent: views wait until it has
   close(code: number): void
   enter(hello: unknown): { key: string } | null
@@ -54,11 +59,13 @@ export function words(error: unknown): string {
 
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
+  viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
 }): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
   function talk(wire: Wire, reach: Reach) {
+    const viewer = o.viewing?.(wire, reach)
     const watching = new Map<string, () => void>()
     const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
     const shown = new Set<string>() // the files it has been told of
@@ -105,7 +112,8 @@ export function openLine(o: {
     }
 
     async function ask(id: number, name: string, details: unknown) {
-      const command = Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
+      const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
+        : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
       if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: "You can do that only on your Mac." })
@@ -161,8 +169,11 @@ export function openLine(o: {
         })())
       } catch (error) { failed(error) }
     }
+    wire.onpicture = data => { try { if (welcome) viewer?.heard(data) } catch (error) { failed(error) } }
+    wire.onsignal = text => { try { if (welcome) viewer?.signal(text) } catch (error) { failed(error) } }
     wire.ondrain = () => {
       try {
+        viewer?.drained()
         for (const name of [...stale]) {
           if (wire.behind) return
           if (watching.has(name)) start(name, 0)
@@ -171,6 +182,7 @@ export function openLine(o: {
     }
     wire.onclose = () => {
       gone = true
+      viewer?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
       watching.clear()
@@ -186,6 +198,7 @@ export function openLine(o: {
         if (ws.bufferedAmount > MOST_UNREAD) return ws.terminate()
         ws.send(text)
       },
+      picture: piece => { if (ws.readyState === ws.OPEN) ws.send(piece) },
       close: code => ws.close(code),
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
@@ -193,7 +206,11 @@ export function openLine(o: {
     talk(wire, everything)
     ws.on("error", () => {}) // too much at once, or a broken line: it closes
     ws.on("close", () => wire.onclose())
-    ws.on("message", data => { if (ws.readyState === ws.OPEN) wire.onmessage(String(data)) })
+    ws.on("message", (data, binary) => {
+      if (ws.readyState !== ws.OPEN) return
+      if (binary) wire.onpicture?.(data as Buffer)
+      else wire.onmessage(String(data))
+    })
   }
 
   o.server.on("upgrade", (request, socket, head) => {

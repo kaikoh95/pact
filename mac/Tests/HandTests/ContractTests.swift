@@ -27,11 +27,14 @@ struct ContractTests {
     #"{"id":21,"do":"icon","with":{"bundle":"com.apple.Safari"}}"#,
     #"{"id":22,"do":"trash","with":{"files":["/x"]}}"#,
     #"{"id":23,"do":"reveal","with":{"file":"/x"}}"#,
+    #"{"id":24,"do":"live","with":{"window":null,"longest":1280,"rate":1000000,"blank":[]}}"#,
+    #"{"id":25,"do":"liveNext","with":{}}"#,
+    #"{"id":26,"do":"liveChange","with":{"fresh":true}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...23))
+    #expect(read.map(\.id) == Array(1...26))
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
     #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil)
     guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }

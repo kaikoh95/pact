@@ -8,6 +8,7 @@ import { Act, Button, Loading, Problem, Switch } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
+import { AT_THE_MAC, offered } from "./here.tsx"
 import { go } from "./router.tsx"
 import { AVATARS, SWITCHES, useAvatar } from "./settings.tsx"
 
@@ -173,7 +174,13 @@ function Switches({ me }: { me: Me }) {
             <b>{name}</b>
             <span className="note">{about}</span>
           </span>
-          <Switch label={name} on={me.switches[which]} onChange={() => void run(() => send("switch", { which }))} />
+          {offered("switch") ? (
+            <Switch label={name} on={me.switches[which]} onChange={() => void run(() => send("switch", { which }))} />
+          ) : (
+            <span>
+              <b>{me.switches[which] ? "On" : "Off"}</b> <span className="note">{AT_THE_MAC}</span>
+            </span>
+          )}
         </div>
       ))}
       <Face kind={me.avatar} mood="working" size={150} />

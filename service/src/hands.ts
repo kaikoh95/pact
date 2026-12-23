@@ -23,6 +23,7 @@ export type Hands = {
   readonly mac: { name: string; system: string } | undefined // as it said hello
   onTold(listen: (told: Told) => void): () => void
   onHere(listen: (here: boolean) => void): () => void
+  onPicture(listen: (picture: Buffer) => void): () => void // of the live window, as hand.ts lays it out
   /** Rejects with Away, TooLong, the hands' own words, or the signal's reason. One that ran out of time may still have happened. */
   ask<K extends keyof Do>(what: K, details: Do[K][0], o?: { signal?: AbortSignal; ms?: number }): Promise<Do[K][1]>
   close(): void
@@ -34,6 +35,7 @@ export function openHands(server: Server, secret: string): Hands {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: BIGGEST })
   const told = new Set<(told: Told) => void>()
   const presence = new Set<(here: boolean) => void>()
+  const pictures = new Set<(picture: Buffer) => void>()
   const waiting = new Map<number, Waiting>()
   const matches = sameSecret(secret)
   let pair: WebSocket | undefined, mac: Hands["mac"], last = 0
@@ -69,7 +71,8 @@ export function openHands(server: Server, secret: string): Hands {
         lose()
         for (const listen of presence) listen(false)
       })
-      ws.on("message", data => {
+      ws.on("message", (data, binary) => {
+        if (binary && pair === ws) return void pictures.forEach(one => one(data as Buffer))
         const big = (data as Buffer).length
         if (pair !== ws && big > 4096) return ws.close(4401)
         let message: any
@@ -95,6 +98,7 @@ export function openHands(server: Server, secret: string): Hands {
     get mac() { return mac },
     onTold: one => listen(told, one),
     onHere: one => listen(presence, one),
+    onPicture: one => listen(pictures, one),
     ask(what, details, o = {}) {
       return new Promise((resolve, reject) => {
         if (o.signal?.aborted) return reject(o.signal.reason)

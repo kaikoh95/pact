@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
 import { openBrowsers } from "./browsers.ts"
+import { cleanup } from "./direct.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -19,6 +20,7 @@ import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
 import { openJobs } from "./jobs.ts"
+import { openViewing } from "./viewing.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
 import { openLine, Sorry } from "./line.ts"
 import { openMachine } from "./machine.ts"
@@ -88,6 +90,7 @@ export async function start(o: {
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
+  direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
@@ -183,6 +186,7 @@ export async function start(o: {
     let address = ""
     const line = openLine({
       server, door, views, files,
+      viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
       commands: {
         ...browsers.handlers,
         ...settings.handlers,
@@ -219,6 +223,7 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         browsers.close()
+        cleanup() // the direct lines' own threads
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked
         hands.close() // whatever waits for them now fails, so what asked can finish

@@ -62,6 +62,19 @@ struct LineTests {
     #expect(await link.next()?["told"] as? String == "gone")
   }
 
+  @Test func aPictureGoesAsBytes() async throws {
+    let server = try await Server()
+    let hands = Hands(say: { _ in }, doing: { _ in Did.did(.press) })
+    let line = Line(to: server.address, secret: "s3cret", hands: hands, delays: [.zero])
+    let running = Task { await line.run() }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    _ = await link.next()
+    await hands.picture?(Data([1, 0, 0, 0, 0, 7]))
+    #expect(await link.next()?["binary"] as? Int == 6)
+  }
+
   @Test func aNumberIsAnsweredOnce() async throws {
     let server = try await Server()
     let log = Log()

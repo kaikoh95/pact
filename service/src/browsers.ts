@@ -32,12 +32,19 @@ export function openBrowsers(o: { home: string; at?: string; now(): number; view
     const wire: Wire = {
       send: text => sealed.send(0, text),
       file: data => sealed.send(1, data),
+      picture: piece => sealed.send(2, piece),
+      signal: text => sealed.send(3, text),
       get behind() { return sealed.behind },
       close: () => sealed.close(),
       enter: hello => Object(hello).paired === true ? { key: "" } : null, // the seal has already said who it is
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
-    sealed.onmessage = (kind, data) => { if (kind === 0) wire.onmessage(say(data)); else if (kind === 1) wire.onfile(data) }
+    sealed.onmessage = (kind, data) => {
+      if (kind === 0) wire.onmessage(say(data))
+      else if (kind === 1) wire.onfile(data)
+      else if (kind === 2) wire.onpicture?.(Buffer.from(data))
+      else if (kind === 3) wire.onsignal?.(say(data))
+    }
     sealed.ondrain = () => wire.ondrain()
     sealed.onclose = () => wire.onclose()
     return wire

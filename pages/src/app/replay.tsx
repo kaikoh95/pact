@@ -8,6 +8,7 @@ import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, length, size } from "../look/words.ts"
+import { offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
 import { Page } from "./page.tsx"
@@ -296,9 +297,11 @@ function Player({ job }: { job: Job }) {
             </p>
           </div>
           <div className="buttons">
-            <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
-              Show in folder
-            </Act>
+            {offered("show") && (
+              <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
+                Show in folder
+              </Act>
+            )}
             <Button onClick={() => setAsking(true)}>Delete…</Button>
           </div>
         </Card>

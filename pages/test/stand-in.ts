@@ -1,6 +1,10 @@
 // A small, real service for the pages: it serves the built pages with the landing site's security
 // headers, speaks the line as service/src/contract.ts says, and remembers each command.
 // By hand:  npx vite build pages && node pages/test/stand-in.ts [full|empty|setup|many|long]
+import type { Hands } from "../../service/src/hands.ts"
+import type { Wire } from "../../service/src/line.ts"
+import { everything } from "../../service/src/reach.ts"
+import { openViewing } from "../../service/src/viewing.ts"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
@@ -459,10 +463,17 @@ export function diff(from: unknown, to: unknown, path: (string | number)[] = [])
 }
 
 /** One window's line, however it arrives: a WebSocket from a window on the Mac, a sealed line from a paired browser. */
-type Peer = { send(text: string): void; close(code: number): void; terminate(): void; on(event: "message" | "close", listen: (data?: Uint8Array | string) => void): unknown }
+type Peer = {
+  send(text: string): void; close(code: number): void; terminate(): void
+  picture(piece: Uint8Array): void
+  signal?(text: string): void // about a direct line: a paired browser only
+  on(event: "message" | "close" | "picture" | "signal", listen: (data?: any, binary?: boolean) => void): unknown
+}
 
 /** portal: where paired browsers come from instead, through this meeting point. home: where its keys and theirs are kept. */
-export async function standIn(options: { scene?: Scene; port?: number; dist?: string; portal?: { at: string; home: string } } = {}) {
+export async function standIn(options: { scene?: Scene; port?: number; dist?: string; portal?: { at: string; home: string }; camera?: Hands } = {}) {
+  // The live picture is the service's own, fed by whatever hands it is given. Without any, the pages show their still.
+  const viewing = options.camera && openViewing({ hands: options.camera, jobs: { window: () => 7, onWindow: () => () => {}, onEnded: () => () => {} }, direct: { stun: [], bind: "127.0.0.1" } })
   const dist = options.dist ?? process.env.PACT_DIST ?? join(root, "pages/dist")
   const headers: Record<string, string> = {}
   for (const line of (await readFile(join(root, "site/public/_headers"), "utf8")).split("\n")) {
@@ -536,9 +547,14 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
 
   function meet(socket: Peer) {
     let welcome = false
+    const viewer = viewing?.({ behind: false, picture: (piece: Uint8Array) => socket.picture(piece), ...(socket.signal && { signal: (text: string) => socket.signal!(text) }) } as Wire, everything)
+    socket.on("picture", (data) => welcome && viewer?.heard(Buffer.from(data as Uint8Array)))
+    socket.on("signal", (text) => welcome && viewer?.signal(String(text)))
+    socket.on("close", () => viewer?.close())
     peers.add(socket)
     socket.on("close", () => (watching.delete(socket), peers.delete(socket)))
-    socket.on("message", (data) => {
+    socket.on("message", (data, binary) => {
+      if (binary) return void (welcome && viewer?.heard(data as Buffer))
       const message = JSON.parse(String(data)) as Ask | Hello
       if (!welcome) {
         if (silent) return
@@ -574,8 +590,11 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       }
       if (!("do" in message)) return
       const command = { do: message.do, with: message.with as Record<string, unknown> }
-      stand.commands.push(command)
+      // Watching a window live does nothing to anything, and comes and goes with the page: it is kept apart.
+      ;(command.do === "live" ? stand.lives : stand.commands).push(command)
       const reply = () => {
+        if (command.do === "live" && viewer)
+          return void viewer.live(command.with as { job: string; on: boolean }).then(() => tell(socket, { id: message.id, ok: true, got: null }), (error: Error) => tell(socket, { id: message.id, ok: false, why: error.message }))
         const why = failing.get(command.do)
         if (why) return tell(socket, { id: message.id, ok: false, why })
         const got = effects(store, command.do, command.with)
@@ -599,9 +618,11 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
   /** A paired browser's sealed line as a window's, with files in the pieces it asks for. */
   function sealedPeer(sealed: Sealed): Peer {
     const heard = new Map<string, ((data?: Uint8Array | string) => void)[]>()
-    const emit = (event: string, data?: string) => heard.get(event)?.forEach((listen) => listen(data))
+    const emit = (event: string, data?: string | Uint8Array) => heard.get(event)?.forEach((listen) => listen(data))
     sealed.onmessage = (kind, data) => {
       if (kind === 0) return emit("message", say(data))
+      if (kind === 2) return emit("picture", data)
+      if (kind === 3) return emit("signal", say(data))
       const wanted = kind === 1 ? readFileAsk(data) : null
       if (!wanted) return
       const name = wanted.get.slice("/file/".length)
@@ -624,6 +645,8 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     sealed.onclose = () => emit("close")
     return {
       send: (text) => sealed.send(0, text),
+      picture: (piece) => sealed.send(2, piece),
+      signal: (text) => sealed.send(3, text),
       close: () => sealed.close(),
       terminate: () => sealed.close(),
       on: (event, listen) => heard.set(event, [...(heard.get(event) ?? []), listen]),
@@ -642,7 +665,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     server = createServer((request, response) => void answer(request, response))
     server.on("upgrade", (request, socket, head) => {
       if (request.url !== "/line") return socket.destroy()
-      sockets.handleUpgrade(request, socket, head, (ws) => meet(ws as unknown as Peer))
+      sockets.handleUpgrade(request, socket, head, (ws) => meet(Object.assign(ws, { picture: (piece: Uint8Array) => ws.send(piece) }) as unknown as Peer))
     })
     await new Promise<void>((done) => server.listen(port, "127.0.0.1", done))
     port = (server.address() as { port: number }).port
@@ -664,6 +687,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     commands: [] as { do: string; with: Record<string, unknown> }[],
     hellos: [] as Hello["hello"][],
     watches: [] as Record<string, number>[],
+    lives: [] as { do: string; with: Record<string, unknown> }[],
     lost: new Set<string>(), // files that aren't there, for a paired browser
     fetched: [] as string[], // the file of every piece one has asked for
     ...store,

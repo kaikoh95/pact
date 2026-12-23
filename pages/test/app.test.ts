@@ -13,6 +13,7 @@ export type Via = {
 const via = (globalThis as { pactVia?: Via }).pactVia
 /** About the way in that only a window on the Mac has, or about its socket: the portal has tests of its own for these. */
 const onTheMac = { skip: via ? "about the Mac's own line" : false }
+const atTheMac = !via // elsewhere, what means something only at the Mac isn't offered
 /** What a window says it is when it comes back. */
 const AGAIN = via ? "paired" : "key"
 
@@ -349,6 +350,7 @@ describe("Now", () => {
     await button("Resume").click()
     await page.getByText(/Nothing runs until you resume/).waitFor({ state: "hidden" })
     await sees(/See the screen is off/)
+    if (!atTheMac) return assert.equal(await button("Turn it on").count(), 0)
     await button("Turn it on").click()
     await until(() => sent("switch").length === 1, "switch")
     assert.deepEqual(sent("switch"), [{ which: "see" }])
@@ -416,14 +418,14 @@ describe("one job", () => {
     await button("Take over").click()
     await sees("You’re in control")
     await button("Hand back").click()
-    await button("Show window").click()
+    if (atTheMac) await button("Show window").click()
     await button("Stop").click()
     await sees("Stopped")
     await button("Stop").waitFor({ state: "detached" })
     assert.deepEqual(stand.commands, [
       { do: "take", with: { job: "flights" } },
       { do: "back", with: { job: "flights" } },
-      { do: "show", with: { job: "flights", what: "window" } },
+      ...(atTheMac ? [{ do: "show", with: { job: "flights", what: "window" } }] : []),
       { do: "stop", with: { job: "flights" } },
     ])
   })
@@ -434,9 +436,11 @@ describe("one job", () => {
     await until(() => seen.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), "its picture")
     assert.ok(await seen.evaluate((box) => box.closest(".job-main")!.lastElementChild!.previousElementSibling === box), "above what was said")
     await seen.click()
-    await until(() => sent("show").length === 1, "show")
-    assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
-    assert.equal(await button("Show window").count(), 1, "said once to a screen reader, and reached once with Tab")
+    if (atTheMac) {
+      await until(() => sent("show").length === 1, "show")
+      assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
+    }
+    assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
     // an old picture would only be in the way of what they do themselves
     await button("Take over").click()
     await sees("You’re in control")
@@ -753,7 +757,7 @@ describe("Replay", () => {
     await until(() => page.evaluate(() => (window as any).spoken.includes("Added Lamp A, by Ember")), "spoken")
   })
 
-  test("keeps the recording on this Mac, and says where", async () => {
+  test("keeps the recording on this Mac, and says where", onTheMac, async () => {
     await open({ path: "/job/bought/replay" })
     await sees(/Recording on this Mac, 23 MB/)
     await button("Show in folder").click()
@@ -1030,7 +1034,7 @@ describe("Settings", () => {
     assert.deepEqual(sent("like"), [{ id: "l1", words: "Window seats" }, { id: "l2", words: null }, { words: "No nuts" }])
   })
 
-  test("keeps the way to this Mac, a copy of your data and Pact in a browser", async () => {
+  test("keeps the way to this Mac, a copy of your data and Pact in a browser", onTheMac, async () => {
     await open({ path: "/settings" })
     await button("Save a copy").click()
     await sees("Downloads/Pact copy")
@@ -1040,7 +1044,7 @@ describe("Settings", () => {
     await heading("Ana’s Mac")
   })
 
-  test("says which switch is off and opens the page again", async () => {
+  test("says which switch is off and opens the page again", onTheMac, async () => {
     await open({ path: "/settings", before: (stand) => stand.change("me", (me: any) => (me.switches.click = false)) })
     await region("Screen").getByRole("switch", { name: "Click and type", checked: false }).click()
     await region("Screen").getByRole("switch", { name: "Click and type", checked: true }).waitFor()
@@ -1200,7 +1204,7 @@ describe("an AI that isn't ready", () => {
 })
 
 describe("set-up", () => {
-  test("goes through the four steps", async () => {
+  test("goes through the four steps", onTheMac, async () => {
     await open({ scene: "setup", path: "/limits" })
     await heading("Pick your avatar")
     await page.getByRole("radio", { name: "Fern" }).click()
@@ -1688,7 +1692,7 @@ describe("states", () => {
         },
       ],
     ]
-    for (const [path, press] of presses) {
+    for (const [path, press] of presses.filter(([path]) => atTheMac || path !== "/job/bought/replay")) {
       await visit("/nowhere")
       await visit(path)
       await press()

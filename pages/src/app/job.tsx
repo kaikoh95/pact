@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
+import { Live } from "../live/live.tsx"
 import { send, useView } from "../line.ts"
+import { away } from "../wire.ts"
+import { offered } from "./here.tsx"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
@@ -37,7 +40,7 @@ function Controls({ job }: { job: Job }) {
       {job.look && (
         <Act onPress={() => send("look", {})}>Look again</Act>
       )}
-      {job.app && (
+      {job.app && offered("show") && (
         <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
           Show window
         </Act>
@@ -116,15 +119,16 @@ function Said({ job }: { job: Job }) {
   )
 }
 
-/** Its window after the last step. A press brings the window itself forward, as the button above does. */
+/** The window it works in, live. A press brings the window itself forward, as the button above does. */
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
-  if (!job.picture || job.control === "you" || ended(job.state)) return null
+  // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
+  if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
-    <div className="seen" onClick={() => void run(() => send("show", { job: job.id, what: "window" }))}>
-      <Picture address={job.picture} />
+    <>
+      <Live job={job.id} line={job.line} still={<Picture address={job.picture} />} onPress={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
-    </div>
+    </>
   )
 }
 
