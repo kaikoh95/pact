@@ -9,6 +9,24 @@ export const ART: Record<Kind, string[]> = {
 // Where scene.js stands each one in its round window of radius 100: the side of its picture, and where its feet are.
 export const NEST: Record<Kind, [size: number, floor: number]> = { fire: [204, 91], water: [194, 62], grass: [196, 90] }
 
+/** Frames a second while an avatar only works or waits. Every frame drawn costs the same, however little is on it. */
+export const CALM = 12
+
+/**
+ * Asks for the next frame, and gives the way to call it off. A calm one is asked of the browser only when it is nearly
+ * due: a frame asked for and not drawn costs about as much as one that is drawn.
+ */
+export function nextFrame(draw: FrameRequestCallback, calm: boolean): () => void {
+  let frame = 0
+  const ask = () => { frame = requestAnimationFrame(draw) }
+  // Short of a whole turn, so that the screen's next refresh after it is the one that is due.
+  const soon = calm ? setTimeout(ask, 1000 / CALM - 8) : (ask(), undefined)
+  return () => {
+    clearTimeout(soon)
+    cancelAnimationFrame(frame)
+  }
+}
+
 const root = () => document.documentElement
 export const dark = () => root().dataset.theme === "dark" || (root().dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
 export const still = () => root().dataset.still !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches
