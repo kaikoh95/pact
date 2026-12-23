@@ -1,5 +1,5 @@
 // A finished job played back, with the avatar drawn over the recording from each step's spot and second.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref, type VideoHTMLAttributes } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { plays, useFile, type NoFilm } from "../wire.ts"

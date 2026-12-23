@@ -8,6 +8,7 @@ const BEHIND = 30 // seconds of what was seen that are kept
 const AFTER = 60 // and of what lies ahead of where it plays, after a jump back
 const EARLY = 1 // the page starts a step this many seconds before it, when it passes over what lies between
 const PICTURES = 8 * 1024 * 1024 // as many first pictures as are kept
+const SMALL = 20 * 1024 // a first picture from the small copy is under this. Heavier ones wait behind the pieces
 
 type About = { type: string; seconds: number; keys: number[]; stamp: string }
 export type Film = { url: string; steps: number[]; failed?(why: NoFilm["why"]): void } // steps: the second of each, in this film
@@ -66,13 +67,13 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
     const soon = Array.from({ length: AHEAD }, (_, i) => now + 1 + i).find(missing)
     const ahead = range().find(([from, to]) => from <= video.currentTime + 0.1 && to > video.currentTime)
     if (soon !== undefined && !video.paused && (ahead?.[1] ?? 0) - video.currentTime < LOW) return want(soon)
-    if (pictured < PICTURES) {
-      const without = o.steps.map(pieceAt).filter((i) => !pictures.has(i)).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0]
-      if (without !== undefined) return { piece: without, picture: true }
-    }
-    if (soon !== undefined) return want(soon)
     const step = nextStep().find(missing)
-    return step === undefined ? undefined : want(step)
+    const without = pictured < PICTURES ? o.steps.map(pieceAt).filter((i) => !pictures.has(i)).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0] : undefined
+    const picture = without === undefined ? undefined : { piece: without, picture: true }
+    const pieces = soon ?? step
+    // Without a small copy every picture is a big one, and they would hold up what is about to be played.
+    if (picture && (pieces === undefined || pictured <= pictures.size * SMALL)) return picture
+    return pieces === undefined ? undefined : want(pieces)
   }
 
   // ---------- Handing it to the video ----------
@@ -146,7 +147,10 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
         return
       }
       // What has come of a piece can be shown before the rest is here.
-      await piece(o.url, want.piece, "full", { ...how, part: (bytes) => void (added = added.then(() => add(bytes))) })
+      const part = (bytes: Uint8Array<ArrayBuffer>) => void (added = added.then(() => add(bytes)))
+      if (want.piece === 0 && early) await early(part, stop.signal)
+      else await piece(o.url, want.piece, "full", { ...how, part })
+      early = undefined
       await added
       tried.add(want.piece)
       await trim()
@@ -225,6 +229,7 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
     if (!about) return
     tried.clear()
     const now = pieceAt(video.currentTime)
+    if (now !== 0 && job?.piece !== 0) early = undefined
     // What is no longer needed is dropped, so that what is needed doesn't wait behind it.
     if (job && !loaded(now) && (job.picture || job.piece < now || job.piece > now + AHEAD)) job.stop.abort()
     canvas.hidden = true
@@ -233,6 +238,23 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
   }
 
   // ---------- Opening ----------
+
+  /** The first piece is asked for along with what the film is, to save the way there and back. */
+  function begin() {
+    const come: Uint8Array<ArrayBuffer>[] = []
+    let give: ((bytes: Uint8Array<ArrayBuffer>) => void) | undefined
+    const stop = new AbortController()
+    over.signal.addEventListener("abort", () => stop.abort(), { signal: stop.signal })
+    const whole = piece(o.url, 0, "full", { signal: stop.signal, spare: () => video.hidden !== false, part: (bytes) => (give ? give(bytes) : void come.push(bytes)) })
+    whole.catch(() => {}) // it is looked at when the piece is wanted
+    return async (part: (bytes: Uint8Array<ArrayBuffer>) => void, unwanted: AbortSignal) => {
+      unwanted.addEventListener("abort", () => stop.abort())
+      come.forEach(part)
+      give = part
+      await whole
+    }
+  }
+  let early: ReturnType<typeof begin> | undefined = begin()
 
   on(video, "seeking", jumped)
   on(video, "seeked", arrived)
