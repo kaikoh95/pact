@@ -81,6 +81,7 @@ extension Acts {
     guard let hit = try await element(at: target.middle, of: target.window) else { return false }
     let above = chain(hit)
     if above.contains(target.element) { return true }
+    if inAnotherWindow(above, than: target.window) { return try await shownInItsOwnWindow(target) }
     let around = chain(target.element)
     if around.contains(hit) { return !surroundings.contains(hit.role ?? "") }
     // What is, or is part of, another control lies on this one.
@@ -89,6 +90,49 @@ extension Acts {
     if hit.role == "AXStaticText", let words = hit.frame, let frame = target.element.frame, around.count > 1,
        frame.insetBy(dx: -2, dy: -2).contains(words), above.contains(around[1]) { return true }
     return try await drawn(target, hit: hit, above: above)
+  }
+
+  /// Whether a hit is in another window of the same app, as when the person's own window lies over ours. The app
+  /// answers for what is in front, so then it says nothing about ours.
+  static func inAnotherWindow(_ above: [Element], than window: Seen) -> Bool {
+    guard let own = Windows.element(window).map(Element.init), let top = above.last, top.role == kAXWindowRole else { return false }
+    return top != own
+  }
+
+  /// Our window's own picture isn't covered: it shows the control's name at its place. One that draws no name, such as
+  /// a field or an icon, shows if our tree has nothing else over it.
+  private static func shownInItsOwnWindow(_ target: Target) async throws -> Bool {
+    let place = target.shown.offsetBy(dx: -target.window.frame.minX, dy: -target.window.frame.minY)
+    let words = try await Picture.words(target.window, at: Frame(x: place.minX, y: place.minY, w: place.width, h: place.height), around: 0)
+    if reads(words, as: target.name) { return true }
+    let nodes = try await Tree.read(target.window, all: false)
+    let around = chain(target.element)
+    let overlapped = nodes.contains { node in
+      Naming.hasRole(node.role ?? "") && node.frame.contains(target.middle) && !around.contains(node.element)
+        && !chain(node.element).contains(target.element)
+    }
+    return nothingOver(role: target.node.role ?? "", words: words, overlapped: overlapped, dialog: hasDialog(nodes, without: around, over: target.middle))
+  }
+
+  /// A sheet, a page's dialog, or one of the app's own that lies on the place. The app's bars, which Chromium also
+  /// calls dialogs, hold up nothing elsewhere.
+  static func hasDialog(_ nodes: [Node], without around: [Element], over place: CGPoint) -> Bool {
+    func inPage(_ node: Node) -> Bool {
+      var up = node.parent
+      while let at = up, nodes[at].role != "AXWebArea" { up = nodes[at].parent }
+      return up != nil
+    }
+    return nodes.contains { node in
+      (node.role == "AXSheet" || node.subrole?.contains("Dialog") == true && (inPage(node) || node.frame.contains(place)))
+        && !around.contains(node.element)
+    }
+  }
+
+  /// Controls whose name is a label beside them, or not written at all.
+  private static let nameless: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXSlider"]
+
+  static func nothingOver(role: String, words: String, overlapped: Bool, dialog: Bool) -> Bool {
+    !overlapped && !dialog && (nameless.contains(role) || words.filter { !$0.isWhitespace }.count <= 2)
   }
 
   /// Chromium can answer with words or a box that lie under the control, such as below an open menu: its guess takes no
