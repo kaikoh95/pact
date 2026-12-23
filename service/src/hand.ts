@@ -66,7 +66,7 @@ export type Do = {
   glance: [{ window: number; at: Frame }, { words: string }] // reads the picture itself there, to compare with what a control calls itself
   press: [{ window: number; mark: string }, Did]
   choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did] // from a list that opens, such as a country, by the option's exact words
-  point: [{ window: number; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did]
+  point: [{ window: number; mark?: string; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did] // mark: what should be there. If something else is, nothing is done: gone
   type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
   keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f". borrow, here and above: the person has said yes to taking their app's keyboard for a moment
   scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
