@@ -1,5 +1,24 @@
 # Third-party software
 
+## In the app
+
+| What | Version | Licence | Copyright |
+|---|---|---|---|
+| [ws](https://github.com/websockets/ws) | 8.23.4 | MIT | 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors |
+| [salty-crypto](https://git.leastfixedpoint.com/tonyg/typescript-salty-crypto) | 1.0.0-rc.4 | MIT | 2023-2025 Tony Garnock-Jones; parts ported from public-domain code, among it Andrew Moon's Poly1305-donna |
+| [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) | 2.5.0 | MIT | 2022 Paul Miller; 2016 Thomas Pornin |
+| [@noble/curves](https://github.com/paulmillr/noble-curves) | 2.5.2 | MIT | 2022 Paul Miller |
+| [@noble/hashes](https://github.com/paulmillr/noble-hashes) | 2.5.0 and 2.5.1 | MIT | 2022 Paul Miller |
+| [@scure/bip39](https://github.com/paulmillr/scure-bip39) | 2.5.0 | MIT | 2022 Patricio Palladino, Paul Miller |
+| [`react`](https://react.dev), in the pages | 19.3.1 | MIT | Meta Platforms, Inc. and affiliates |
+| `react-dom`, in the pages | 19.3.1 | MIT | Meta Platforms, Inc. and affiliates |
+| `scheduler`, in the pages | 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
+| [uqr](https://github.com/unjs/uqr), in the pages | 0.1.3 | MIT | Project Nayuki; 2023 Anthony Fu |
+
+Also in the pages: icon shapes from [Lucide](https://lucide.dev) (ISC, Lucide Contributors 2022; portions Cole Bemis
+2013-2022 as part of Feather, MIT), and the font [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License
+1.1, in `figtree-OFL.txt` beside this file, 2022 The Figtree Project Authors).
+
 ## Node.js
 
 The app carries a copy of Node.js, unchanged. Its licence (MIT, with those of the parts it includes) is in
@@ -30,4 +49,22 @@ LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE A
 EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Licence texts
+
+For each work above marked MIT, under its own copyright line, the MIT terms are those printed under Luma, from
+"Permission is hereby granted" to the end.
+
+For Lucide, ISC:
+
+```
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
 ```
