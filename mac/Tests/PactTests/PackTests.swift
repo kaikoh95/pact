@@ -29,6 +29,23 @@ struct PackTests {
     }.sorted()
   }
 
+  @Test func twoVersionsOfAPackageEachStayWithWhoeverNeedsThem() throws {
+    let repo = try repository()
+    let out = files.temporaryDirectory.appending(path: "pact-packed-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: repo); try? files.removeItem(at: out) }
+    let beside = "node_modules/.pnpm/older/node_modules"
+    try write(repo, "service/src/more.ts", #"import "older""#)
+    try write(repo, "node_modules/under/package.json", #"{"name":"under","version":"2"}"#)
+    try write(repo, "service/src/newer.ts", #"import "under""#)
+    try write(repo, "\(beside)/older/package.json", #"{"name":"older","dependencies":{"under":"1"}}"#)
+    try write(repo, "\(beside)/under/package.json", #"{"name":"under","version":"1"}"#)
+    try files.createSymbolicLink(at: repo.appending(path: "node_modules/older"), withDestinationURL: repo.appending(path: "\(beside)/older"))
+    #expect(try pack(repo, out) == 0)
+    let version = { (path: String) in try String(contentsOf: out.appending(path: path), encoding: .utf8) }
+    #expect(try version("node_modules/under/package.json").contains(#""version":"2""#))
+    #expect(try version("node_modules/older/node_modules/under/package.json").contains(#""version":"1""#))
+  }
+
   func repository() throws -> URL {
     let repo = files.temporaryDirectory.appending(path: "pact-repo-\(UUID().uuidString)")
     try write(repo, "service/src/main.ts", """

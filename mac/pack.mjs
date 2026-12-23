@@ -47,26 +47,26 @@ const wanted = []
 for (const code of ["service/src", "engine/src"]) {
   for (const path of readdirSync(join(out, code), { recursive: true })) {
     if (!/\.[cm]?[jt]s$/.test(path)) continue
-    for (const name of imports(readFileSync(join(out, code, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), needed: true })
+    for (const name of imports(readFileSync(join(out, code, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), needed: true, under: out })
   }
 }
 
-const taken = new Map()
+// One copy of each package at the top. Where another version of it is needed, that one goes inside whoever needs it.
+const top = new Map(), placed = new Set()
 while (wanted.length) {
-  const { name, from, needed } = wanted.shift()
+  const { name, from, needed, under } = wanted.shift()
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)
     continue
   }
-  if (taken.has(name)) {
-    if (taken.get(name) !== at) throw new Error(`Two versions of ${name} are needed, which this can't pack.`)
-    continue
-  }
-  taken.set(name, at)
+  if (!top.has(name)) top.set(name, at)
+  const to = join(top.get(name) === at ? out : under, "node_modules", name)
+  if (placed.has(to)) continue
+  placed.add(to)
   // .ts never runs from node_modules, so none of it is needed there.
-  copy(at, join(out, "node_modules", name), /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
+  copy(at, to, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
   const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"))
-  for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, needed: true })
-  for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, needed: false })
+  for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, needed: true, under: to })
+  for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, needed: false, under: to })
 }
