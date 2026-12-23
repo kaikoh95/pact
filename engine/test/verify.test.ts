@@ -10,15 +10,28 @@ import { action, gatekeeper, job, pact } from "./fixtures.test.ts"
 const log = job()
 log.checkpoint()
 const proof = { pact: 1, entries: log.entries } as const
+const noEnd = "Each entry is as it was signed. The record has no end, so later entries may be missing."
 
 test("a whole proof says so, and that nothing was kept to check it against", () => {
-  assert.deepEqual(verdict(proof), { ok: true, lines: ["4 entries. Nothing was changed.", "Not checked against a kept copy."] })
+  assert.deepEqual(verdict(proof), { ok: true, lines: [noEnd, "Not checked against a kept copy."] })
 })
 test("with a kept copy it says how far that vouches", () => {
   assert.deepEqual(verdict(proof, log.kept()).lines, ["4 entries. Nothing was changed.", "It matches your kept copy up to entry 3."])
   assert.deepEqual(verdict(proof, { ...log.kept(), checkpoints: [] }).lines,
-    ["4 entries. Nothing was changed.", "Your kept copy has its keys but no checkpoint of it, so it could have been rewritten."])
-  assert.equal(verdict({ pact: 1, entries: log.entries.slice(0, 1) }).lines[0], "1 entry. Nothing was changed.")
+    [noEnd, "Your kept copy has its keys but no checkpoint of it, so it could have been rewritten."])
+})
+test("a record that has its end says that nothing was changed", () => {
+  const ended = job()
+  ended.add(gatekeeper, { kind: "pact.closed", outcome: "done", result: "a".repeat(64) })
+  assert.equal(verdict({ pact: 1, entries: ended.entries }).lines[0], `${ended.entries.length} entries. Nothing was changed.`)
+  assert.equal(verdict({ pact: 1, entries: ended.entries.slice(0, -1) }).lines[0], noEnd)
+})
+test("anything that isn't signed is refused, in an entry and beside the entries", () => {
+  for (const [i, entry] of log.entries.entries()) {
+    const entries = log.entries.with(i, { ...entry, note: "paid $1 only" } as never)
+    assert.deepEqual(verdict({ pact: 1, entries }), { ok: false, lines: [`Entry ${i + 1} was changed after it was signed.`] })
+  }
+  assert.deepEqual(verdict({ ...proof, note: "checked by the bank" }), { ok: false, lines: ["This isn't a Pact proof."] })
 })
 test("each problem is one plain line that names the entry", () => {
   const said = (entries: unknown, kept?: unknown) => {
@@ -47,7 +60,7 @@ test("the command reads the files, prints what it found and ends with 1 if somet
     writeFileSync(cut, JSON.stringify({ pact: 1, entries: log.entries.slice(0, 2) }))
     writeFileSync(junk, "{ not json")
     const run = (...files: string[]) => spawnSync(process.execPath, ["engine/src/verify.ts", ...files], { encoding: "utf8", timeout: 10_000 })
-    assert.deepEqual([run(good).status, run(good).stdout], [0, "4 entries. Nothing was changed.\nNot checked against a kept copy.\n"])
+    assert.deepEqual([run(good).status, run(good).stdout], [0, `${noEnd}\nNot checked against a kept copy.\n`])
     assert.equal(run(good, kept).status, 0)
     assert.equal(run(cut, kept).status, 1)
     for (const args of [[junk], [join(folder, "none.json")], [good, junk], []]) assert.equal(run(...args).status, 1, args.join(" "))
