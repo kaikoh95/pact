@@ -20,6 +20,7 @@ export type Live = {
   back(): void
   fresh(): void // the browser can't show what comes next without a whole picture
   drained(): void // the line that was behind has room again
+  to(window: number): void // the same watcher, another window: the numbers go on
   stop(): void
 }
 export type Watch = {
@@ -166,6 +167,14 @@ function openCamera(hands: Hands, o: Watch): Camera {
         back: () => { if (v.way === "direct") move(v, "meeting", v.meeting) },
         fresh: () => { if (viewers.includes(v)) freshFor(v) },
         drained: () => { flush(v); ask() },
+        to(window) {
+          if (!viewers.includes(v)) return
+          viewers.push(...viewers.splice(viewers.indexOf(v), 1)) // whoever looked last says which window it is
+          v.window = window
+          v.waits = []
+          v.wants = true
+          point(window)
+        },
         stop() {
           const at = viewers.indexOf(v)
           if (at < 0) return

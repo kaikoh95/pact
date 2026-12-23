@@ -189,6 +189,7 @@ export type Commands = {
   take: [{ job: string }, void]
   back: [{ job: string; did?: Private }, void]
   stop: [{ job: string }, void]
+  live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   pause: [{ on: boolean }, void] // the passport: everything, at once
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
