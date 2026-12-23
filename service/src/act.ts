@@ -133,18 +133,22 @@ function everybody(sight: Sight): string[] {
   })
 }
 
-/** What is filled in or chosen on the whole page. A yes is to all of it. */
-const state = (sight: Sight) => sight.controls.filter(control => !privateField(control) && (control.on || control.value !== undefined && control.value !== ""))
+/**
+ * What a person or this job fills in or chooses, on the whole page. A yes is to all of it. Sliders, tabs and a browser's
+ * own bar move by themselves, so they don't count.
+ */
+const state = (sight: Sight) => sight.controls.filter(control => !privateField(control) &&
+  (control.role === "box" || control.role === "choice" ? control.on : (control.role === "menu" || control.role === "field" && !control.search) && !!control.value))
   .map(control => [control.role, control.name, control.value ?? "", !!control.on])
 
 const TICKED = new Set<Control["role"]>(["box", "choice", "item"])
-/** A control this job typed into or chose, on this page of this window. */
-const setKey = (window: number, url: string | undefined, mark: string) => `${window}\n${url ?? ""}\n${mark}`
+/** A control this job typed into or chose. A mark is never given twice in a window, whatever its address becomes. */
+const setKey = (window: number, mark: string) => `${window}\n${mark}`
 
 /** What this job typed and chose on the page, in reading order, in one line. A bare number is said with its name. */
 function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): string | undefined {
   const values = sight.controls.flatMap(control => {
-    if (!set?.has(setKey(sight.window.id, sight.window.url, control.mark)) || privateField(control) || not.includes(control) || TO.has(label(control)) || OTHERS.test(label(control))) return []
+    if (!set?.has(setKey(sight.window.id, control.mark)) || privateField(control) || not.includes(control) || TO.has(label(control)) || OTHERS.test(label(control))) return []
     const value = (TICKED.has(control.role) ? (control.on ? control.name : "") : control.value ?? "").replace(/\s+/g, " ").trim()
     if (!value) return []
     return [/^[\p{N}\p{P}\p{S} ]+$/u.test(value) && control.name ? `${control.name} ${value}` : value]
@@ -225,7 +229,7 @@ function recipient(sight: Sight): string | undefined {
 
 /** The fields whose words are the message: the long ones, where there are any. */
 function messageFields(sight: Sight): Control[] {
-  const fields = sight.controls.filter(control => control.role === "field" && control.value?.trim() && !TO.has(label(control)) && !privateField(control))
+  const fields = sight.controls.filter(control => control.role === "field" && !control.search && control.value?.trim() && !TO.has(label(control)) && !privateField(control))
   const long = fields.filter(control => control.many)
   return long.length ? long : fields
 }
@@ -858,8 +862,7 @@ export function openAct(floor: Floor) {
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
     if (!did.did && (did.why === "busy" || did.why === "away")) return { did: false, why: did.why }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
-    const page = job.sight?.window.id === window ? job.sight.window.url : undefined
-    if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, page, mark)))
+    if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, mark)))
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
   }
 

@@ -340,3 +340,49 @@ test("a double click on a thing that had to be scrolled into view goes to where 
   if (await s.asks(call)) return
   assert.deepEqual(s.hands.acts().findLast(one => one.do === "point")!.with.at, [100, 292])
 })
+
+test("what moves by itself on a page doesn't ask again, and what somebody fills in does", async t => {
+  const page = (): Page => ({ title: "Visit", url: SITE, words: [], controls: [
+    control("field", "Address and search", { value: SITE, search: true, at: [10, 0, 400, 20] }), control("slider", "Seek", { value: "0:00", at: [10, 30, 200, 10] }),
+    control("tab", "Photo 1", { on: true, at: [10, 50, 50, 20] }), control("tab", "Photo 2", { at: [70, 50, 50, 20] }),
+    control("box", "Send me reminders", { on: true, at: [10, 80, 20, 20] }), control("button", "Book appointment", { at: [10, 140, 160, 30] })] })
+  for (const ticks of [false, true]) {
+    const s = await job(t, { [SITE]: page })
+    // every look finds the page moved on
+    let turn = 0
+    s.hands.on("see", (_details, usual) => {
+      turn++
+      const [bar, slider, one, two, box] = s.page().controls
+      bar!.value = `${SITE}#${turn}`
+      slider!.value = `0:${turn}`
+      one!.on = turn % 2 === 0
+      two!.on = turn % 2 === 1
+      return usual()
+    })
+    const call = s.press('button "Book appointment"')
+    const q = (await s.asks(call))!
+    if (ticks) s.page().controls[4]!.on = false
+    await s.answer(q.id, true)
+    assert.equal(!!await s.asks(call), ticks, ticks ? "booked on a yes to another tick" : "asked again about what only moved")
+    assert.equal(s.hands.count("press"), ticks ? 0 : 1)
+  }
+})
+
+test("what was chosen stays filled in when the page changes its own address", async t => {
+  const s = await job(t, { [SITE]: booking })
+  s.hands.on("press", ({ mark }) => {
+    const hit = s.page().controls.find(one => one.mark === mark)
+    if (hit?.role === "choice") hit.on = true
+    s.page().window.url = `${SITE}day/4`
+    return { did: true, how: "press" }
+  })
+  await s.press('choice "Monday 4 January at 14:30"')
+  s.hands.on("type", ({ mark, words }) => {
+    s.page().controls.find(one => one.mark === mark)!.value = words
+    s.page().window.url = `${SITE}day/4/name`
+    return { did: true, how: "keys" }
+  })
+  await s.ai.call("type", { number: number(s.got, 'field "Your name"'), words: "Ana Tan", say: "Typing" })
+  const q = (await s.asks(s.press('button "Book appointment"')))!
+  assert.ok(q.lines.includes("Filled in: Monday 4 January at 14:30, Ana Tan"), q.lines.join(" | "))
+})
