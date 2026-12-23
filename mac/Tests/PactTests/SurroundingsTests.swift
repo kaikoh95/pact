@@ -21,6 +21,23 @@ struct SurroundingsTests {
   }
 }
 
+// `swift test` compiles as a released app does, without PACT_TRIAL.
+struct WhoeverStartsPactTests {
+  // Another program could start Pact with a folder it made ready, holding a key it knows, and use what the person
+  // allowed Pact to do.
+  @MainActor @Test func cannotChooseTheFolderTheRealAppKeepsItsThingsIn() {
+    let theirs = ["PACT_TRIAL": "1", "PACT_HOME": "/tmp/theirs", "HOME": "/tmp/theirs", "CFFIXED_USER_HOME": "/tmp/theirs"]
+    #expect(Trial.of(theirs) == nil)
+    let env = Surroundings.of(theirs, home: URL(fileURLWithPath: "/Users/x"), pactHome: nil)
+    #expect(env["PACT_HOME"] == nil && env["CFFIXED_USER_HOME"] == nil && env["HOME"] == "/Users/x")
+  }
+
+  @Test func theHomeFolderIsTheAccountsOwn() {
+    let entry = getpwuid(getuid())!
+    #expect(Surroundings.accountHome.path == String(cString: entry.pointee.pw_dir))
+  }
+}
+
 struct RestartsTests {
   @Test func triesAfterOneFiveAndFifteenSecondsThenGivesUp() {
     var restarts = Restarts()

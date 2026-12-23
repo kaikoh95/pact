@@ -29,23 +29,6 @@ struct PackTests {
     }.sorted()
   }
 
-  @Test func twoVersionsOfAPackageEachStayWithWhoeverNeedsThem() throws {
-    let repo = try repository()
-    let out = files.temporaryDirectory.appending(path: "pact-packed-\(UUID().uuidString)")
-    defer { try? files.removeItem(at: repo); try? files.removeItem(at: out) }
-    let beside = "node_modules/.pnpm/older/node_modules"
-    try write(repo, "service/src/more.ts", #"import "older""#)
-    try write(repo, "node_modules/under/package.json", #"{"name":"under","version":"2"}"#)
-    try write(repo, "service/src/newer.ts", #"import "under""#)
-    try write(repo, "\(beside)/older/package.json", #"{"name":"older","dependencies":{"under":"1"}}"#)
-    try write(repo, "\(beside)/under/package.json", #"{"name":"under","version":"1"}"#)
-    try files.createSymbolicLink(at: repo.appending(path: "node_modules/older"), withDestinationURL: repo.appending(path: "\(beside)/older"))
-    #expect(try pack(repo, out) == 0)
-    let version = { (path: String) in try String(contentsOf: out.appending(path: path), encoding: .utf8) }
-    #expect(try version("node_modules/under/package.json").contains(#""version":"2""#))
-    #expect(try version("node_modules/older/node_modules/under/package.json").contains(#""version":"1""#))
-  }
-
   func repository() throws -> URL {
     let repo = files.temporaryDirectory.appending(path: "pact-repo-\(UUID().uuidString)")
     try write(repo, "service/src/main.ts", """
@@ -97,5 +80,18 @@ struct PackTests {
     try write(repo, "pages/dist/stage.html")
     try write(repo, "engine/src/b.ts", #"import x from "not-installed""#)
     #expect(try pack(repo, repo.appending(path: "out2")) != 0)
+  }
+
+  // As @scure/bip39 and @noble/curves each pin a version of @noble/hashes of their own.
+  @Test func holdsBothWhereTwoVersionsOfAPackageAreNeeded() throws {
+    let repo = try repository(), out = repo.appending(path: "out")
+    let old = "node_modules/.pnpm/words/node_modules"
+    try write(repo, "\(old)/words/package.json", #"{"name":"words","dependencies":{"plain":"1"}}"#)
+    try write(repo, "\(old)/plain/package.json", #"{"name":"plain","version":"1"}"#)
+    try files.createSymbolicLink(at: repo.appending(path: "node_modules/words"), withDestinationURL: repo.appending(path: "\(old)/words"))
+    try write(repo, "engine/src/b.ts", #"import "words""#)
+    #expect(try pack(repo, out) == 0)
+    #expect(try String(contentsOf: out.appending(path: "node_modules/words/node_modules/plain/package.json"), encoding: .utf8).contains(#""version":"1""#))
+    #expect(try !String(contentsOf: out.appending(path: "node_modules/plain/package.json"), encoding: .utf8).contains("version"))
   }
 }

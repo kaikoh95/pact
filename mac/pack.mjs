@@ -47,26 +47,34 @@ const wanted = []
 for (const code of ["service/src", "engine/src"]) {
   for (const path of readdirSync(join(out, code), { recursive: true })) {
     if (!/\.[cm]?[jt]s$/.test(path)) continue
-    for (const name of imports(readFileSync(join(out, code, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), needed: true, under: out })
+    for (const name of imports(readFileSync(join(out, code, path), "utf8"))) wanted.push({ name, from: realpathSync(repository), to: out, needed: true })
   }
 }
 
-// One copy of each package at the top. Where another version of it is needed, that one goes inside whoever needs it.
-const top = new Map(), placed = new Set()
+const packed = new Map() // where a package was put -> where it came from
+/** What Node would find from a folder of the packed app. */
+function packedFor(name, to) {
+  for (let folder = to; ; folder = dirname(folder)) {
+    const from = packed.get(join(folder, "node_modules", name))
+    if (from || folder === out || folder === dirname(folder)) return from
+  }
+}
+
 while (wanted.length) {
-  const { name, from, needed, under } = wanted.shift()
+  const { name, from, to, needed } = wanted.shift()
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)
     continue
   }
-  if (!top.has(name)) top.set(name, at)
-  const to = join(top.get(name) === at ? out : under, "node_modules", name)
-  if (placed.has(to)) continue
-  placed.add(to)
+  const there = packedFor(name, to)
+  if (there === at) continue
+  // One version lies on top, where everybody finds it. Another goes under whoever needs it, as npm lays them out.
+  const place = join(there ? to : out, "node_modules", name)
+  packed.set(place, at)
   // .ts never runs from node_modules, so none of it is needed there.
-  copy(at, to, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
+  copy(at, place, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
   const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"))
-  for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, needed: true, under: to })
-  for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, needed: false, under: to })
+  for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, to: place, needed: true })
+  for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, to: place, needed: false })
 }

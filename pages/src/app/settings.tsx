@@ -7,7 +7,7 @@ import { Act, Button, Card, Chip, Loading, Problem, Switch } from "../look/butto
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
-import { day } from "../look/words.ts"
+import { day, percent, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Named } from "./passport.tsx"
@@ -44,6 +44,12 @@ export const AI_STATE: Record<Ai["state"], [string, "good" | "warm" | "soft"]> =
   "not here": ["Not here", "soft"],
 }
 
+function planned({ used, until }: NonNullable<Ai["plan"]>) {
+  const on = until === undefined ? undefined : day(until)
+  const again = on === "Today" ? `at ${time(until!)}` : on === "Tomorrow" ? "tomorrow" : on && `on ${on}`
+  return `${percent(used)} of your plan used${again ? `, starts again ${again}` : ""}`
+}
+
 /** Using an AI for the first time uses the person's account, so it is asked about once. */
 function AiRow({ ai }: { ai: Ai }) {
   const [asking, setAsking] = useState(false)
@@ -57,6 +63,7 @@ function AiRow({ ai }: { ai: Ai }) {
           <b>{ai.name}</b>
         </span>
         <span className="note">{ai.note ?? ai.about}</span>
+        {ai.plan && <span className="note">{planned(ai.plan)}</span>}
       </span>
       <span className="ai-side">
         <Chip tone={tone}>{state}</Chip>

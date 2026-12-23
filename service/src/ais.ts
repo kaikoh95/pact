@@ -54,7 +54,7 @@ export function openAis(o: {
       for (const one of all) {
         const now = seen.find(ai => ai.id === one.id)!
         const limited = one.until !== undefined && one.until > o.now() && !gone.has(now.state)
-        Object.assign(one, { name: now.name, about: now.about, local: now.local, note: now.note, billed: now.billed, get: now.get, models: now.models })
+        Object.assign(one, { name: now.name, about: now.about, local: now.local, note: now.note, get: now.get, models: now.models })
         one.there = limited ? "at its limit" : gone.has(now.state) ? now.state : "ready"
         if (!limited) delete one.until
       }
