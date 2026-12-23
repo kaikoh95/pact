@@ -7,8 +7,6 @@ import Testing
 @testable import Bench
 @testable import Hand
 
-let benchOn = ProcessInfo.processInfo.environment["PACT_BENCH"] == "1"
-
 /// One of our own programs, spoken to by lines. It ends when its input does.
 final class RigProcess: Sendable {
   private let process: Process
