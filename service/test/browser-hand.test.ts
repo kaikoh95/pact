@@ -89,6 +89,23 @@ test("only web addresses are opened", async t => {
   await assert.rejects(ask("open", { url: "file:///etc/hosts" }), /web address/)
 })
 
+test("while they type in another window, what needs the keyboard is busy until it is usable or borrowed", async t => {
+  const { at, ask, open, see, hands, told } = await bench(t, { "/": `<label>Message <input></label>` })
+  const window = await open("/")
+  const field = named(await see(window), "Message")
+  hands.busy(window)
+  const busy = { did: false, why: "busy" }
+  assert.deepEqual(await ask("type", { window, mark: field.mark, words: "Hi" }), busy)
+  assert.deepEqual(await ask("keys", { window, keys: "Return" }), busy)
+  assert.deepEqual(await ask("choose", { window, mark: field.mark, option: "Hi" }), busy)
+  await assert.rejects(ask("open", { url: at, window }), /^Sorry: busy$/)
+  assert.equal(await hands.page(window).locator("input").inputValue(), "", "nothing was done")
+  assert.equal((await ask("type", { window, mark: field.mark, words: "Hi", borrow: true })).did, true)
+  hands.usable(window)
+  await told("usable", news => news.window === window)
+  assert.equal((await ask("type", { window, mark: field.mark, words: " there" })).did, true)
+})
+
 // ---------- Seeing ----------
 
 const form = `<h1>Lamp A</h1>
