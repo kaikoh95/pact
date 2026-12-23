@@ -17,7 +17,7 @@ export type Language = {
   done: string
   stopped: string
   failed: string
-  rest: string // after the two sentences of a long answer that are read
+  rest: string; screen: string // after the two sentences of a long answer that are read
   sum(sum: Sum): string
   dot: string // in the name of a site
   dash: string

@@ -48,6 +48,6 @@ export const de: Language = {
   at: (sum, place, what) => `${sum} bei ${place} ${what === "pay" ? "bezahlen" : "buchen"}?`,
   orMore: sum => `${sum} oder mehr`,
   press: (button, on, word) => `Drücke auf deinem ${on === "mac" ? "Mac" : "Handy"} auf ${button}${word ? `, oder sag: yes, ${word}` : ""}.`,
-  done: "Fertig.", stopped: "Angehalten.", failed: "Das hat nicht geklappt.", rest: "Der Rest steht im Chat.",
+  done: "Fertig.", stopped: "Angehalten.", failed: "Das hat nicht geklappt.", rest: "Der Rest steht im Chat.", screen: "Der Rest steht auf deinem Bildschirm.",
   sum, dot: "Punkt", dash: "Bindestrich",
 }

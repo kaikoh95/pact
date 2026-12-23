@@ -109,6 +109,9 @@ test("sending says everybody it goes to, and a copy added after the yes is asked
   const call = s.press('button "Send"')
   const q = (await s.asks(call))!
   assert.deepEqual(q.lines.filter(line => /example/.test(line) && !line.startsWith("shop")), ["To mo@example.test", "Copy to ana@example.test"])
+  assert.deepEqual(q.parts!.to!.map(i => q.lines[i]), ["To mo@example.test", "Copy to ana@example.test"])
+  assert.equal(q.lines[q.parts!.place!], "shop.example")
+  assert.equal(q.parts!.sum, undefined)
   s.page().controls[2]!.value = "boss@example.test"
   await s.answer(q.id, true)
   assert.ok((await s.asks(call))?.lines.includes("Hidden copy to boss@example.test"))
@@ -191,6 +194,7 @@ test("a step that is only theirs says on which site, and an AI's words for it st
   const s = await job(t, { [SITE]: () => one("Next") })
   const q = (await s.asks(s.ai.call("hand_over", { what: "card", say: "Enter your card at PayPal" })))!
   assert.deepEqual([q.title, q.lines], ["Enter your card details", ["shop.example", "“Enter your card at PayPal”"]])
+  assert.deepEqual(q.parts, { place: 0, own: 1 })
 })
 
 test("signs that turn text round or can't be seen are taken out of what is shown", async t => {

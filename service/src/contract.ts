@@ -53,6 +53,19 @@ export type Step = {
 
 export type Message = { id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result" }
 
+/**
+ * What a question of a deed is made of, so that nothing has to read it back out of the sentences. A number is a line's
+ * place in lines. A question without this is Pact's own, or an AI's asked in words.
+ */
+export type Parts = {
+  sum?: string // as the title writes it, "$18.00"
+  orMore?: boolean // the sum is the least it can be
+  own?: number // the AI's own words
+  place?: number // the shop, the site or the app
+  to?: number[] // who it goes to
+  found?: number[] // what Pact found: a limit, what the page asks, that it was done before
+}
+
 /** Something that needs the person. It never blocks anything but its own job. */
 export type Question = {
   id: string
@@ -64,6 +77,7 @@ export type Question = {
   yes: string // "Pay", "Take over"
   no: string // "Not now"
   choices?: string[]
+  parts?: Parts
   ahead?: string // offered as a tick: "Don't ask again on this site today"
   private?: Private
   spot?: Box // it stands beside this

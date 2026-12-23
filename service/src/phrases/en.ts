@@ -49,6 +49,6 @@ export const en: Language = {
   at: (sum, place, what) => `${what === "pay" ? "Pay" : "Book for"} ${sum} at ${place}?`,
   orMore: sum => `${sum} or more`,
   press: (button, on, word) => `Press ${button} on your ${on === "mac" ? "Mac" : "phone"}${word ? `, or say: yes, ${word}` : ""}.`,
-  done: "Done.", stopped: "Stopped.", failed: "That didn't work.", rest: "The rest is in the chat.",
+  done: "Done.", stopped: "Stopped.", failed: "That didn't work.", rest: "The rest is in the chat.", screen: "The rest is on your screen.",
   sum, dot: "dot", dash: "dash",
 }

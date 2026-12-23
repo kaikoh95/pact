@@ -35,25 +35,30 @@ function spoken(text: string, words: Language, language: string, mine: string): 
     .replace(site, host => host.replaceAll("-", gap + words.dash + gap).replaceAll(".", gap + words.dot + gap))
 }
 
-/** What a title of a payment or a booking says, as act.ts writes it. */
-const priced = /^(Pay|Book for) (.+?)( or more)?\?$/
-/** The lines that Pact puts after the site's in a question of money. The site's is the last one before them. */
-const afterSite = /^(?:Over |Within |The page shows no total|Pact can't tell the amount|Pact already )/
-
-/** A question as it is read: its own title and lines, and how to answer it. */
+/**
+ * A question as it is read, and how to answer it. Answered with a press they are looking at it: the sum and the shop, who
+ * it goes to and what Pact found are said, and that there is more on the screen. Answered with a word, nobody may have
+ * looked, so everything on the card is read but the AI's own words.
+ */
 export function reading(q: Question, how: "press" | { word: string }, on: "mac" | "phone", language = "en", mine = "USD"): string {
   const words = inWords(language)
   const said = (text: string) => spoken(text, words, language, mine)
-  let title = said(q.title), lines = q.lines
-  const price = priced.exec(q.title)
-  const place = price ? lines.findLastIndex(line => !afterSite.test(line)) : -1
-  if (price && place >= 0) {
-    const sum = said(price[2]!)
-    title = words.at(price[3] ? words.orMore(sum) : sum, said(lines[place]!), price[1] === "Pay" ? "pay" : "book")
-    lines = lines.toSpliced(place, 1)
+  const { sum, orMore, own, place, to = [], found = [] } = q.parts ?? {}
+  const shop = sum !== undefined && place !== undefined ? q.lines[place] : undefined
+  let title = said(q.title)
+  if (shop !== undefined) {
+    const amount = said(sum!)
+    title = words.at(orMore ? words.orMore(amount) : amount, said(shop), q.yes === "Book" ? "book" : "pay")
   }
-  const parts = [title, ...lines.map(line => ended(said(line)))]
+  const pressed = how === "press" && q.parts !== undefined
+  const told = q.lines.map((_, i) => i).filter(i => {
+    if (i === place && shop !== undefined) return false
+    if (how !== "press") return i !== own
+    return !pressed || i === place || to.includes(i) || found.includes(i)
+  })
+  const parts = [title, ...told.map(i => ended(said(q.lines[i]!)))]
   if (q.choices?.length) parts.push(ended(q.choices.join(", ")))
+  if (pressed && q.lines.some((_, i) => !told.includes(i) && !(i === place && shop !== undefined))) parts.push(words.screen)
   if (q.kind !== "open") parts.push(words.press(q.yes, on, how === "press" ? undefined : how.word))
   return parts.join(unspaced(language) ? "" : " ")
 }
@@ -71,8 +76,8 @@ export function answerTo(what: "doing" | "price" | "why" | "left", job: Job, lan
     return ended(last ?? job.line)
   }
   if (what === "price") {
-    const price = job.questions.length === 1 ? priced.exec(question!.title) : null
-    return price ? ended(price[3] ? words.orMore(price[2]!) : price[2]!) : null
+    const price = job.questions.length === 1 ? question!.parts : undefined
+    return price?.sum ? ended(price.orMore ? words.orMore(price.sum) : price.sum) : null
   }
   if (what === "why") {
     const why = job.steps.findLast(step => step.why)?.why
@@ -173,7 +178,7 @@ function lampJob(): [number, Partial<Job>][] {
     did.push({ id: `${did.length + 1}`, words, ...(why && { why }), who: "pact", at: did.length, state: "done" })
     return { line: words, steps: [...did] }
   }
-  const pay: Question = { id: "q1", job: "j1", jobTitle: "Desk lamp", kind: "yes", title: "Pay $24.00?", lines: ["Paying", "lamps.example", "Within your $100.00 limit"], yes: "Pay", no: "Not now", at: 0 }
+  const pay: Question = { id: "q1", job: "j1", jobTitle: "Desk lamp", kind: "yes", title: "Pay $24.00?", lines: ["“Paying”", "lamps.example", "Within your $100.00 limit"], parts: { sum: "$24.00", own: 0, place: 1, found: [2] }, yes: "Pay", no: "Not now", at: 0 }
   return [
     [0, { plan: plan(0) }],
     [2, step("Comparing three lamps")],

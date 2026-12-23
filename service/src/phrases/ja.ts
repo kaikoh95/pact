@@ -50,6 +50,6 @@ export const ja: Language = {
   at: (sum, place, what) => `${place}で${sum}${what === "pay" ? "支払いますか" : "の予約をしますか"}？`,
   orMore: sum => `${sum}以上`,
   press: (button, on, word) => `${on === "mac" ? " Mac " : "スマートフォン"}で ${button} を押してください${word ? `。または「yes, ${word}」と言ってください` : ""}。`,
-  done: "終わりました。", stopped: "止めました。", failed: "うまくいきませんでした。", rest: "残りはチャットにあります。",
+  done: "終わりました。", stopped: "止めました。", failed: "うまくいきませんでした。", rest: "残りはチャットにあります。", screen: "残りは画面に表示されています。",
   sum, dot: "ドット", dash: "ハイフン",
 }

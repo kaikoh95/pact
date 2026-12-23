@@ -53,6 +53,6 @@ export const zh: Language = {
   at: (sum, place, what) => `在${place}${what === "pay" ? "支付" : "预订，价格"}${sum}？`,
   orMore: sum => `至少${sum}`,
   press: (button, on, word) => `请在${on === "mac" ? " Mac " : "手机"}上按 ${button}${word ? `，或者说：yes, ${word}` : ""}。`,
-  done: "完成了。", stopped: "已停止。", failed: "没有成功。", rest: "其余的在聊天里。",
+  done: "完成了。", stopped: "已停止。", failed: "没有成功。", rest: "其余的在聊天里。", screen: "其余内容在屏幕上。",
   sum, dot: "点", dash: "杠",
 }

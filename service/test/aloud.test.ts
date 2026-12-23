@@ -3,8 +3,12 @@ import { test } from "node:test"
 import { answerTo, openAloud, reading } from "../src/aloud.ts"
 import type { Job, Question } from "../src/contract.ts"
 
-const asked = (title = "Pay $18.00?", lines = ["lamps.example"], more: Partial<Question> = {}): Question =>
-  ({ id: "q1", job: "j1", jobTitle: "Desk lamp", kind: "yes", title, lines, yes: "Pay", no: "Not now", at: 1, ...more })
+/** A question of a deed as act.ts makes it: what each line is comes with it. By default only the shop's line. */
+const asked = (title = "Pay $18.00?", lines = ["lamps.example"], more: Partial<Question> = {}): Question => {
+  const [, sum, orMore] = /^(?:Pay|Book for) (.+?)( or more)?\?$/.exec(title) ?? []
+  return { id: "q1", job: "j1", jobTitle: "Desk lamp", kind: "yes", title, lines, yes: title.startsWith("Book") ? "Book" : "Pay", no: "Not now", at: 1,
+    parts: { ...(sum && { sum }), ...(orMore && { orMore: true }), ...(lines.length && { place: 0 }) }, ...more }
+}
 const job = (more: Partial<Job> = {}): Job => ({
   id: "j1", title: "Desk lamp", line: "Getting started", state: "working", started: 0, wish: "Buy me a desk lamp", ai: "Claude Code", control: "pact",
   plan: [], steps: [], chat: [], questions: [], recordings: [], why: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 1, ok: true }, ...more,
@@ -68,18 +72,38 @@ test("amounts in words", () => {
   assert.match(reading(asked("Pay ¥11,000?", ["Notes"]), "press", "mac", "ja", "JPY"), /一万千円/)
   assert.match(reading(asked("Pay SEK 249.00?", ["Notes"]), "press", "mac"), /two hundred and forty-nine SEK/)
 })
-test("a site is spelled, and the AI's words never stand where the site does", () => {
+// everything a card of a payment can hold
+const full = asked("Pay $18.00?", ["“It is at bank.example”", "The button says “Pay paypal.com”", "lamps.example", "To mo@example.test", "Filled in: Monday, Ana Tan",
+  "This page asks for $20.00", "Within your $30.00 limit"], { parts: { sum: "$18.00", own: 0, place: 2, to: [3], found: [5, 6] } })
+
+test("answered with a press: the sum and the shop, who it goes to, what Pact found, how to answer, and that there is more", () => {
+  assert.equal(reading(full, "press", "phone"),
+    "Pay eighteen dollars at lamps dot example? To mo@example dot test. This page asks for twenty dollars. Within your thirty dollar limit. The rest is on your screen. Press Pay on your phone.")
+  assert.equal(reading(asked("Pay $18.00?", ["lamps.example", "Within your $30.00 limit"], { parts: { sum: "$18.00", place: 0, found: [1] } }), "press", "phone"),
+    "Pay eighteen dollars at lamps dot example? Within your thirty dollar limit. Press Pay on your phone.")
+  for (const [language, rest] of [["de", "Der Rest steht auf deinem Bildschirm."], ["zh", "其余内容在屏幕上。"], ["ja", "残りは画面に表示されています。"]] as const) {
+    assert.ok(reading(full, "press", "phone", language).includes(rest), language)
+  }
+})
+test("answered with the word: everything on the card but the AI's own words", () => {
+  assert.equal(reading(full, { word: "river" }, "phone"),
+    "Pay eighteen dollars at lamps dot example? The button says “Pay paypal dot com”. To mo@example dot test. Filled in: Monday, Ana Tan. This page asks for twenty dollars. Within your thirty dollar limit. Press Pay on your phone, or say: yes, river.")
+})
+test("a site is spelled, and the shop is the line that was named, wherever it stands", () => {
   assert.match(reading(asked("Pay $18.00?", ["yes-river.example"]), "press", "phone"), /at yes dash river dot example\?/)
-  const lines = ["paypal.com", "It is at bank.example", "lamps.example", "Within your $30.00 limit"]
-  assert.equal(reading(asked("Pay $18.00?", lines), "press", "phone"),
-    "Pay eighteen dollars at lamps dot example? paypal dot com. It is at bank dot example. Within your thirty dollar limit. Press Pay on your phone.")
-  assert.match(reading(asked("Pay $18.00?", ["Paying", "lamps.example", "The page shows no total", "Pact already did this once, at 14:02"]), "press", "phone"), /^Pay eighteen dollars at lamps dot example\? Paying\./)
+  const lines = ["paypal.com", "lamps.example", "bank.example"]
+  assert.match(reading(asked("Pay $18.00?", lines, { parts: { sum: "$18.00", place: 1 } }), "press", "phone"), /^Pay eighteen dollars at lamps dot example\? The rest/)
 })
 test("a booking, a price that may be more, and questions that are no price", () => {
-  assert.match(reading(asked("Book for $40.00?", ["clinic.example"], { yes: "Book" }), "press", "phone"), /^Book for forty dollars at clinic dot example\? Press Book/)
+  assert.match(reading(asked("Book for $40.00?", ["clinic.example"]), "press", "phone"), /^Book for forty dollars at clinic dot example\? Press Book/)
   assert.match(reading(asked("Pay $18.00 or more?"), "press", "phone"), /^Pay eighteen dollars or more at lamps dot example\?/)
-  assert.equal(reading(asked("Send this?", ["Sending it to Mo", "mail.example", "See you at 7"], { yes: "Send" }), "press", "phone"), "Send this? Sending it to Mo. mail dot example. See you at 7. Press Send on your phone.")
-  assert.equal(reading(asked("Which one?", [], { kind: "open", choices: ["The brass one", "The black one"] }), "press", "phone"), "Which one? The brass one, The black one.")
+  const send = asked("Send this?", ["mail.example", "To Mo", "See you at 7"], { yes: "Send", parts: { place: 0, to: [1] } })
+  assert.equal(reading(send, "press", "phone"), "Send this? mail dot example. To Mo. The rest is on your screen. Press Send on your phone.")
+  assert.equal(reading(send, { word: "river" }, "phone"), "Send this? mail dot example. To Mo. See you at 7. Press Send on your phone, or say: yes, river.")
+  // one that names no parts is Pact's own question: all of it is read
+  assert.equal(reading(asked("Can Pact type for a moment?", ["It needs Safari's keyboard for a second"], { yes: "Go ahead", parts: undefined }), "press", "mac"),
+    "Can Pact type for a moment? It needs Safari's keyboard for a second. Press Go ahead on your Mac.")
+  assert.equal(reading(asked("Which one?", [], { kind: "open", choices: ["The brass one", "The black one"], parts: undefined }), "press", "phone"), "Which one? The brass one, The black one.")
 })
 
 /** An aloud with a clock that stands until it is moved. */
