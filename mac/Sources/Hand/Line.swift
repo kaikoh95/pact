@@ -32,9 +32,16 @@ public actor Line {
     self.delays = delays
   }
 
+  /// Never through a proxy: the service is on this Mac, and the secret is in the first message.
+  static func configuration() -> URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.connectionProxyDictionary = [:]
+    return configuration
+  }
+
   /// Keeps the line up until the task is cancelled.
   public func run() async {
-    let session = URLSession(configuration: .ephemeral)
+    let session = URLSession(configuration: Self.configuration())
     defer { session.invalidateAndCancel() }
     var tries = 0
     while !Task.isCancelled {

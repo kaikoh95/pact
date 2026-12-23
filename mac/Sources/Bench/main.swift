@@ -41,6 +41,11 @@ let signals = [SIGTERM, SIGINT].map { number in
   source.resume()
   return source
 }
+// Somebody who comes back gets their screen at once.
+let watch = DispatchSource.makeTimerSource(queue: .main)
+watch.schedule(deadline: .now() + 0.5, repeating: 0.5)
+watch.setEventHandler { MainActor.assumeIsolated { () -> Void in if !Presence.nobodyThere(Presence.readings()) { finish() } } }
+watch.resume()
 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { () -> Void in finish() } }
 
 if kind == "chromium" {
