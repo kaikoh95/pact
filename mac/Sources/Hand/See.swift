@@ -4,11 +4,14 @@ import CoreGraphics
 import Foundation
 
 enum See {
-  static func sight(_ ask: Ask.See, marks: Marks) async throws -> Sight {
+  /// `stream` waits by the window's own stream, and says no if it has none.
+  static func sight(_ ask: Ask.See, marks: Marks, stream: @Sendable (CGWindowID, Duration) async -> Bool = { _, _ in false }) async throws -> Sight {
     let seen = try Windows.find(ask.window)
     let hidden = try Private(ask.blank)
     _ = Picture.warm
-    if ask.settle > 0 { try await settle(seen, limit: .milliseconds(ask.settle)) }
+    if ask.settle > 0 {
+      try await settle(limit: .milliseconds(ask.settle), stream: { await stream(seen.id, $0) }, pictures: { try await settle(seen, limit: $0) })
+    }
     let all = ask.all ?? false
 
     var (nodes, controls) = try await look(seen, all: all)
@@ -87,6 +90,11 @@ enum See {
   }
 
   // MARK: - Waiting for it to stop changing
+
+  /// By the watched window's stream, or else by pictures of its own.
+  static func settle(limit: Duration, stream: (Duration) async -> Bool, pictures: (Duration) async throws -> Void) async throws {
+    if await !stream(limit) { try await pictures(limit) }
+  }
 
   /// Until nothing new came for 300 ms, or the time is up.
   static func settle(limit: Duration, now: () -> Duration, sleep: (Duration) async throws -> Void, take: () async throws -> Patches) async throws {

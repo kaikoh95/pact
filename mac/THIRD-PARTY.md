@@ -2,7 +2,10 @@
 
 ## Luma
 
-Parts of this app follow or adapt code from Luma, such as typing in chunks of at most 20 UTF-16 units.
+Parts of this app follow or adapt code from [Luma](https://github.com/kaikoh95/luma), such as typing in chunks of at most
+20 UTF-16 units, the order of starting and stopping a recording (`Sources/Hand/Recording.swift`) and the checks of the
+Mac's switches (`Sources/Hand/Switches.swift`).
+
 
 ```
 MIT License

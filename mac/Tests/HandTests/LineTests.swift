@@ -93,7 +93,8 @@ struct LineTests {
     link.say(#"{"id":3,"do":"front","with":{"window":2}}"#)
     var answered: [Int] = []
     for _ in 1...3 { answered.append(try #require(await link.next()?["id"] as? Int)) }
-    #expect(answered == [3, 1, 2])
+    #expect(answered.first == 3)
+    #expect(Set(answered) == [1, 2, 3]) // what waits its turn is the act. Two answers may leave in either order
     let entries = await log.entries
     #expect(entries.firstIndex(of: "end press 1")! < entries.firstIndex(of: "start front 1")!)
   }

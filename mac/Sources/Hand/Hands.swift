@@ -17,6 +17,8 @@ public actor Hands {
   private let marks = Marks()
   /// What the last request for each window leaves behind, for the next one to wait for.
   private var last: [Int: Task<Void, Never>] = [:]
+  // Task 5: watching, recording and the switches, made when first needed.
+  private var made: Watching?
 
   public init(say: @escaping @Sendable (Told) -> Void) {
     self.say = say
@@ -46,15 +48,35 @@ public actor Hands {
 
   /// Waits for what is under way.
   public func end() async {
-    for one in last.values { await one.value }
-    // Task 5: end the recordings and the watching here.
+    // Task 5: and finishes the recordings, without waiting for a request that hangs.
+    await Self.finish(waiting: Array(last.values), made)
+  }
+
+  // Task 5: back within 5 seconds, whatever hangs.
+  static func finish(waiting: [Task<Void, Never>], _ watching: Watching?) async {
+    await within(.milliseconds(4500)) {
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask { await watching?.end() }
+        group.addTask { for one in waiting { await one.value } }
+      }
+    }
+  }
+
+  // Task 5
+  var watching: Watching {
+    if let made { return made }
+    let one = Watching(say: say)
+    made = one
+    return one
   }
 
   private func done(_ request: Request) async throws -> Got {
     if let doing { return try await doing(request) }
     switch request {
     case .windows(let ask): return ["windows": Windows.list(bundle: ask.bundle)]
-    case .see(let ask): return try await See.sight(ask, marks: marks)
+    case .see(let ask):
+      let watching = made
+      return try await See.sight(ask, marks: marks) { await watching?.settle($0, most: $1) ?? false }
     case .glance(let ask): return try await See.glance(ask)
     case .still(let ask): return try await See.still(ask)
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
@@ -66,29 +88,29 @@ public actor Hands {
     case .front(let ask): return try await act { try Acts.front(ask) }
 
     // MARK: - Task 5: apps
-    case .apps: throw Self.notYet
+    case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
-    case .open: throw Self.notYet
+    case .open(let ask): return ["window": try await Opening.open(ask)]
     // MARK: - Task 5: watch
-    case .watch: throw Self.notYet
+    case .watch(let ask): await watching.watch(ask.windows); return Nothing()
     // MARK: - Task 5/6: stage
     case .stage: throw Self.notYet
     // MARK: - Task 5: record
-    case .record: throw Self.notYet
+    case .record(let ask): return ["started": try await watching.record(try Windows.find(ask.window), file: ask.file)]
     // MARK: - Task 5: recordNext
-    case .recordNext: throw Self.notYet
+    case .recordNext(let ask): try await watching.recordings.next(ask.file, try Windows.find(ask.window)); return Nothing()
     // MARK: - Task 5: recordEnd
-    case .recordEnd: throw Self.notYet
+    case .recordEnd(let ask): return try await watching.recordings.end(ask.file)
     // MARK: - Task 5: switches
-    case .switches: throw Self.notYet
+    case .switches: return await watching.switches.state()
     // MARK: - Task 5: openSwitch
-    case .openSwitch: throw Self.notYet
+    case .openSwitch(let ask): await watching.switches.open(ask.which); return Nothing()
     // MARK: - Task 5: icon
-    case .icon: throw Self.notYet
+    case .icon(let ask): return ["picture": try Opening.icon(bundle: ask.bundle).base64EncodedString()]
     // MARK: - Task 5: trash
-    case .trash: throw Self.notYet
+    case .trash(let ask): return ["bytes": try Opening.trash(ask.files)]
     // MARK: - Task 5: reveal
-    case .reveal: throw Self.notYet
+    case .reveal(let ask): try Opening.reveal(ask.file); return Nothing()
     }
   }
 
