@@ -21,7 +21,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
-  live: true,
+  live: true, touch: true, keys: true, enter: true,
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
   code: false, pair: false, // another browser of one's own is added at the Mac
 }

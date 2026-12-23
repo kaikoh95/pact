@@ -183,12 +183,18 @@ export type Views = {
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
+export type Finger = { tap: Spot; times?: 2 } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
+export type Spot = [x: number, y: number]
+
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
+  touch: [{ job: string; picture: number; finger: Finger }, void] // on the live picture of that number, while they are in control
+  keys: [{ job: string; back?: number; words?: string; key?: "Return" }, void] // what the phone's keyboard did
+  enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string; did?: Private }, void]
   stop: [{ job: string }, void]
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
