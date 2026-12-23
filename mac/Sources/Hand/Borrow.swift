@@ -81,7 +81,7 @@ enum Borrow {
 
   /// Puts the app that was in front back there, after ours took the front.
   static func bringBack(_ pid: pid_t) async {
-    NSRunningApplication(processIdentifier: pid)?.activate()
+    Running.app(pid)?.activate()
     for _ in 0..<50 where front() != pid { try? await Task.sleep(for: .milliseconds(20)) }
   }
 }
