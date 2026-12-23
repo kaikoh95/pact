@@ -479,6 +479,9 @@ test("every letter: check takes a room's record, and so does a Mac taking one en
   assert.deepEqual(check(r.entries), { ok: true, upTo: 0 })
   assert.deepEqual(check(r.entries, kept(r)), { ok: true, upTo: r.entries.length - 1 })
   assert.equal(verdict({ pact: 1, entries: r.entries }).lines[0], `${r.entries.length} entries. Nothing was changed.`)
+  // cut before the room was closed, it says that its end is missing
+  const open = r.entries.slice(0, r.entries.findIndex(e => e.event.body.kind === "room.closed"))
+  assert.match(verdict({ pact: 1, entries: open }).lines[0]!, /has no end/)
   const state = readRoom([])
   for (const entry of r.entries) assert.equal(take(state, entry, taking), null, `entry ${entry.n}`)
   assert.deepEqual(state, r.state)

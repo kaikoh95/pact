@@ -7,6 +7,7 @@ import os
 actor Watch {
   private let say: @Sendable (Told) -> Void
   private let recordings: Recordings
+  private let deeds = Deeds.shared
   private let make: MakeFrames
   private let loop = Loop()
   private let changes = Changes()
@@ -231,6 +232,20 @@ actor Watch {
     lookSoon()
   }
 
+  /// Whether a new window is news: it follows from an act of Pact's, and where the app is in front the person has
+  /// touched no key and no button since. In a browser only a real window is one, not a bubble of its own.
+  static func tells(sinceAct: Double?, front: Bool, sinceTheirs: Double, browser: Bool, subrole: String?) -> Bool {
+    guard let sinceAct, sinceAct <= 5, !front || sinceTheirs >= sinceAct else { return false }
+    return !browser || subrole == kAXStandardWindowSubrole
+  }
+
+  /// Seconds since the person's last key or click. What Pact posts to a process isn't counted.
+  private static func sinceTheirs() -> Double {
+    [CGEventSourceStateID.hidSystemState, .combinedSessionState].flatMap { table in
+      [CGEventType.keyDown, .leftMouseDown, .rightMouseDown].map { CGEventSource.secondsSinceLastEventType(table, eventType: $0) }
+    }.min() ?? 0
+  }
+
   /// A new window may take a moment to reach its size.
   private func opened(_ pid: pid_t) async {
     for wait in [100, 400, 1000] {
@@ -238,15 +253,23 @@ actor Watch {
       guard let app = apps[pid] else { return }
       let new = Screen.windows(of: pid).subtracting(app.known)
       var told = false
+      let browser = Windows.isBrowser(pid)
       for id in new {
+        if deeds.isOpening(pid) || deeds.wasMade(id) { continue }
         guard let window = try? Windows.describe(Int(id)) else { continue } // not on the screen yet
+        let subrole = Screen.window(id).flatMap(Windows.element).map(Element.init)?.get(kAXSubroleAttribute, as: String.self)
+        if browser, subrole == nil { continue } // not in the app's list yet
         // Another notification may have told it while we waited.
         guard apps[pid]?.known.insert(id).inserted == true else { continue }
+        guard Self.tells(sinceAct: deeds.since(pid), front: Borrow.isActive(pid), sinceTheirs: Self.sinceTheirs(),
+                         browser: browser, subrole: subrole) else { continue }
         told = true
         say(.opened(window: window))
       }
       if told { return }
     }
+    // What appeared while Pact was making a window stays no news.
+    if deeds.isOpening(pid) { apps[pid]?.known.formUnion(Screen.windows(of: pid)) }
   }
 
   private func follow(_ window: CGWindowID) {

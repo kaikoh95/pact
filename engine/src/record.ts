@@ -142,8 +142,10 @@ function follower<S, B extends Body | RoomBody>(state: S, may: (state: S, event:
   }
 }
 
+/** What an entry holds, all of it under its hash and signature but those two. Anything more was put there by someone. */
+const parts = "at,event,hash,n,prev,sig"
 const whole = (entry: Entry<Body | RoomBody>): boolean =>
-  entryShape(entry) && typeof entry.event.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
+  Object.keys(entry ?? {}).sort().join() === parts && entryShape(entry) && typeof entry.event.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
 
 /** The gate's key is in the first entry, and its kind says which rules hold.
  *  A kept copy of one's own has the last word on the key, on devices and on checkpoints. */

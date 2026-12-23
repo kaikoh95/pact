@@ -18,7 +18,7 @@ const wrong = {
 export function verdict(proof: unknown, kept?: unknown): { ok: boolean; lines: string[] } {
   const no = (line: string) => ({ ok: false, lines: [line] })
   const { pact, entries } = (proof ?? {}) as Partial<Proof>
-  if (pact !== 1 || !Array.isArray(entries)) return no("This isn't a Pact proof.")
+  if (pact !== 1 || !Array.isArray(entries) || Object.keys(proof as object).length !== 2) return no("This isn't a Pact proof.")
   const copy = kept as Partial<Kept> | undefined
   if (kept !== undefined && !(typeof copy?.gate === "string" && Array.isArray(copy.devices) && Array.isArray(copy.checkpoints))) {
     return no("The kept copy isn't one Pact made.")
@@ -29,7 +29,12 @@ export function verdict(proof: unknown, kept?: unknown): { ok: boolean; lines: s
     kept === undefined ? "Not checked against a kept copy."
     : found.upTo ? `It matches your kept copy up to entry ${found.upTo}.`
     : "Your kept copy has its keys but no checkpoint of it, so it could have been rewritten."
-  return { ok: true, lines: [`${entries.length} ${entries.length === 1 ? "entry" : "entries"}. Nothing was changed.`, against] }
+  // without its end or a kept copy, a record cut short reads like a whole one
+  const ended = found.upTo > 0 || entries.some(entry => ["pact.closed", "room.closed"].includes(entry.event.body.kind))
+  const said = ended
+    ? `${entries.length} ${entries.length === 1 ? "entry" : "entries"}. Nothing was changed.`
+    : "Each entry is as it was signed. The record has no end, so later entries may be missing."
+  return { ok: true, lines: [said, against] }
 }
 
 // ---------- Reading the files ----------
