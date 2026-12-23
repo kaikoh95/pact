@@ -122,7 +122,7 @@ export async function start(o: {
         `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
       response.setHeader("x-content-type-options", "nosniff")
       response.setHeader("referrer-policy", "no-referrer")
-      response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()")
+      response.setHeader("permissions-policy", "camera=(), microphone=(self), geolocation=()")
       try {
         if (!ours(request)) return void response.writeHead(403).end()
         if (!files.serve(request, response)) page(pages, request, response)
