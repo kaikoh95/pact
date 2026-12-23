@@ -42,6 +42,7 @@ import AppKit
     case "wide": if let screen = window.screen { window.setFrame(screen.visibleFrame, display: true) }
     case "light", "dark": NSApp.appearance = NSAppearance(named: word == "dark" ? .darkAqua : .aqua)
     case "go": app.main.go(rest)
+    case "unseen": app.hidePages(rest == "1") // as when the Mac is locked or its display sleeps
     case "snap": // the window's page as WebKit draws it, written to a file
       app.main.page?.view.takeSnapshot(with: nil) { image, _ in
         let png = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
