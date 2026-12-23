@@ -8,7 +8,7 @@ import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { gaps, RecipeSteps } from "./recipes.tsx"
+import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
@@ -127,9 +127,9 @@ function Holds({ draft }: { draft: Draft | null | undefined }) {
   if (draft.cannot) return <p>{draft.cannot}</p>
   return (
     <>
-      <p>{gaps(draft.about)}</p>
+      <p>{told(draft.about)}</p>
       <RecipeSteps steps={draft.steps} />
-      <p className="note">{draft.blanks.length ? `Asked each time: ${draft.blanks.map((blank) => (blank.private ? `${blank.ask} (you do this one)` : blank.ask)).join("; ")}` : "Nothing is asked each time."}</p>
+      <p className="note">{draft.blanks.length ? `Can change each time: ${draft.blanks.map((blank) => (blank.private ? `${blank.ask} (you do this one)` : blank.ask)).join("; ")}` : "Nothing is asked each time."}</p>
       {draft.needs.signedIn.length > 0 && <p className="note">Needs you signed in to {draft.needs.signedIn.join(", ")}</p>}
       {draft.note && <p className="note">{draft.note}</p>}
     </>

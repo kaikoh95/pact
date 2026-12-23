@@ -151,9 +151,9 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
             for (const kind of ["message", "question"] as const) for (const one of o.private.list(kind, item.id)) o.private.remove(kind, one.id)
             o.private.dropPrints(item.id) // steps stay, for Why? and Replay
           }
-          const job = what === "recordings" ? o.private.get("job", item.id) : undefined
+          const job = what === "recordings" || what === "history" ? o.private.get("job", item.id) : undefined
           if (job) {
-            const { recordings: _gone, ...rest } = job
+            const { [what === "history" ? "stood" : "recordings"]: _gone, ...rest } = job
             o.private.put("job", job.id, rest)
           }
         }

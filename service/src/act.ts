@@ -3,7 +3,7 @@
 import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
-import { kept } from "../../engine/src/recipe.ts"
+import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
@@ -62,6 +62,20 @@ export function matching(controls: Control[], find: Find): Control[] {
   if (exactly.length) return exactly
   const nearly = among(text => text.toLowerCase())
   return nearly.length === 1 ? nearly : []
+}
+
+const HIDDEN = "\ue000"
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+/** The controls a recipe's step means. Where the recipe left something out of a name, anything may stand there,
+ *  as long as the rest says something and only one control fits. */
+export function fitting(controls: Control[], find: Find): Control[] {
+  const parts = [find.name, find.near ?? ""].map(text => kept(text.replaceAll(LEFT_OUT, HIDDEN)))
+  if (!parts.join("").includes(HIDDEN)) return matching(controls, find)
+  if (find.nth !== undefined || !/[\p{L}\p{N}]/u.test(parts[0]!)) return []
+  const [name, near] = parts.map(text => new RegExp(`^${text.split(HIDDEN).map(escape).join("(?<![\\p{L}\\p{N}])\\S(?:.*\\S)?(?![\\p{L}\\p{N}])")}$`, "iu"))
+  const found = controls.filter(one => one.role === find.role && name!.test(kept(one.name)) && (find.near === undefined || near!.test(kept(one.near ?? ""))))
+  return found.length === 1 ? found : []
 }
 
 /** What Pact read about the thing for itself, right now. identity: the same for the same thing, and for nothing else. */
@@ -677,7 +691,7 @@ export function openAct(floor: Floor) {
         }
       } else {
         // nth counts on the whole page. Otherwise in what shows first: the whole page only if it isn't there
-        const among = (sight?: Sight) => sight ? matching(sight.controls, on) : []
+        const among = (sight?: Sight) => sight ? fitting(sight.controls, on) : []
         let sight: Sight | undefined = from, found = on.nth === undefined ? among(sight) : []
         if (!found.length) found = among(sight = await look(job, signal, { all: true }))
         control = on.nth === undefined ? (found.length === 1 ? found[0] : undefined) : found[on.nth]

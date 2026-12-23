@@ -17,13 +17,17 @@ const own: Record<Private, string> = {
   password: "You type your password", card: "You type your card details", code: "You type the code", check: "You show that you are a person",
 }
 
+/** What a recipe leaves out of a name on a page, such as the first name in "Hi Ana". The rest is what is looked for. */
+export const LEFT_OUT = "{…}"
+
 /** Words as a recipe keeps them: NFKC, one space, and braces of the page's own as brackets, or they would look like blanks. */
 export const kept = (text: string) => text.normalize("NFKC").replaceAll("{", "(").replaceAll("}", ")").replace(/\s+/g, " ").trim()
 
 // ---------- Taking things out of words ----------
 
-/** Something that must not be kept, how to find it and what to put there. */
-type Term = { pattern: string; put: (found: string) => string }
+/** Something that must not be kept, how to find it, and the blank for it. all: what stood there is the whole of it, not just a part. */
+type Term = { pattern: string; gives?: (found: string) => { blank: Blank; all: boolean } }
+type Given = ReturnType<NonNullable<Term["gives"]>> | undefined
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const alone = (pattern: string) => `(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\\p{N}])`
@@ -38,14 +42,14 @@ function written(value: string): string {
   return parts.join("").length < 5 && !unspaced.test(value) ? alone(pattern) : pattern
 }
 
-function without(terms: Term[]): (text: string) => string {
+function without(terms: Term[]): (text: string, put: (given: Given, found: string) => string) => string {
   const all = terms.length ? new RegExp(terms.map(t => `(${t.pattern})`).join("|"), "giu") : undefined
-  return text => {
+  return (text, put) => {
     // braces of the page's own would look like blanks
     const clean = text.normalize("NFKC").replaceAll("{", "(").replaceAll("}", ")")
     if (!all) return clean
     // one pass, so that nothing is ever taken out of a blank
-    return clean.replace(all, (found, ...groups) => terms[groups.findIndex(g => g !== undefined)]!.put(found))
+    return clean.replace(all, (found, ...groups) => put(terms[groups.findIndex(g => g !== undefined)]!.gives?.(found), found))
   }
 }
 
@@ -65,75 +69,115 @@ function siteNames(site: string): string[] {
 const everyday = new Set(("i ok pact mac monday tuesday wednesday thursday friday saturday sunday january february march april may june july " +
   "august september october november december").split(" "))
 
-/** Words with a capital that don't begin a sentence are taken to be names of people or companies. */
+const proper = /^\p{Lu}[\p{Ll}\p{M}]/u
+
+/** A capital that doesn't begin a sentence is taken to begin a name of somebody or something: Priya, Ana Tan, Lamp A. Each is one. */
 function namesIn(text: string): string[] {
   const names: string[] = []
   for (const sentence of text.split(/[.!?:\n]+\s*/)) {
-    const words = sentence.split(/[^\p{L}\p{M}'’-]+/u).filter(Boolean)
-    words.forEach((word, i) => {
+    let first = true, goesOn = false
+    // every other one is what lies between two words
+    for (const [i, word] of sentence.split(/([^\p{L}\p{M}\p{N}'’-]+)/u).entries()) {
+      if (i % 2) goesOn &&= word === " "
+      if (i % 2 || !word) continue
       const name = word.replace(/['’]s$/, "")
-      if (i > 0 && /^\p{Lu}[\p{Ll}\p{M}]/u.test(name) && !everyday.has(name.toLowerCase())) names.push(name)
-    })
+      const capital = /^\p{Lu}/u.test(name) && !everyday.has(name.toLowerCase())
+      const more = goesOn && capital
+      if (more) names.push(`${names.pop()} ${name}`)
+      else if (!first && capital && proper.test(name)) names.push(name)
+      goesOn = name === word && (more || !first && capital && proper.test(name))
+      first = false
+    }
   }
   return names
 }
 
 // ---------- Making one ----------
 
-export function recipeFrom(o: {
+type Making = {
   id: string; name: string; about: string; kind: Recipe["kind"]; person: string; job: string; at: number; plan: string[]; did: Did[]; wish?: string
-}): Recipe {
+}
+
+export const recipeFrom = (o: Making): Recipe => recipeWith(o).recipe
+
+/** The recipe, and what stood in each of its blanks this time. That is the person's, and no part of the recipe. */
+export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, string> } {
   const exact = o.kind === "exact"
   const blanks: Blank[] = []
   const known = new Map<string, Blank>()
   const used = new Set<Blank>()
-  const blank = (key: string, ask: string): Blank => {
+  const values: Record<string, string> = {}
+  const blank = (key: string, ask: string, value: string): Blank => {
     let found = known.get(key)
     if (!found) {
       found = { id: `b${blanks.length + 1}`, ask }
       blanks.push(found)
       known.set(key, found)
+      values[found.id] = value
     }
     return found
   }
   const place = (b: Blank) => (used.add(b), `{${b.id}}`)
 
   const sites = [...new Set(o.did.flatMap(d => (d.where.site ? siteNames(d.where.site) : [])))]
-  const names = [...new Set([...namesIn(o.wish ?? ""), ...(exact ? [] : [...o.plan, o.about].flatMap(namesIn))])]
+  const names = [...new Set([...namesIn(o.wish ?? ""), ...(exact ? [] : [o.about, ...o.plan].flatMap(namesIn))])]
     .filter(name => !sites.includes(name.toLowerCase()))
 
-  // what was typed or chosen
+  // what was typed or chosen, and at which step
   const valueOf = (d: Did) => d.typed ?? (d.act === "choose" && d.control?.role === "item" ? d.control.name : undefined)
   const key = (value: string) => `typed ${chunks(value).join(" ").toLowerCase() || value}`
-  const values: { value: string; private: boolean }[] = o.did.flatMap(d => {
+  const typed = o.did.flatMap((d, at) => {
     const value = valueOf(d)
-    return value?.trim() ? [{ value, private: d.yours !== undefined }] : []
+    return value?.trim() ? [{ value, at, private: d.yours !== undefined }] : []
   })
   // the last digits of a card show up again on their own
-  for (const v of [...values]) {
+  for (const v of [...typed]) {
     if (!v.private) continue
-    for (const part of chunks(v.value).filter(c => /^\d{4,}$/.test(c))) values.push({ value: part.slice(-4), private: true })
+    for (const part of chunks(v.value).filter(c => /^\d{4,}$/.test(c))) typed.push({ ...v, value: part.slice(-4) })
   }
-  const secret = new Set(values.filter(v => v.private).map(v => key(v.value)))
+  const secret = new Set(typed.filter(v => v.private).map(v => key(v.value)))
+  const typedBlank = (value: string) => blank(key(value), "What to fill in", value.trim())
+  const nameBlank = (name: string) => blank(`name ${name.toLowerCase()}`, "Who or what", name)
 
-  const gives = (value: string) => () => (secret.has(key(value)) ? "…" : place(blank(key(value), "What to fill in")))
-  values.sort((a, b) => b.value.length - a.value.length)
-  const terms: Term[] = values.map(v => ({ pattern: written(v.value), put: gives(v.value) }))
-  // then each telling word of them on its own, such as a first name or a flat number
+  // each telling word of them on its own, such as a first name or a flat number
   const sitesOwn = new Set(sites.flatMap(site => site.split(/[.-]/)))
-  const parts = values.flatMap(v =>
+  /** The page itself had used the word before it was typed, or their wish writes it small: Lamp in Lamp Street says nothing of anyone. */
+  const ordinary = (word: string, typedAt: number) => {
+    const same = new RegExp(alone(escape(word)), "iu"), small = word.toLowerCase()
+    return o.did.slice(0, typedAt).some(d => same.test(`${d.control?.name ?? ""} ${d.control?.near ?? ""}`))
+      || small !== word && new RegExp(alone(escape(small)), "u").test(o.wish ?? "")
+  }
+  const parts = typed.flatMap(v =>
     chunks(v.value)
-      .filter(word => word.length >= 3 && (/^\p{Lu}/u.test(word) || /\p{N}/u.test(word)) && !sitesOwn.has(word.toLowerCase()))
+      .filter(word => word.length >= 3 && (/^\p{Lu}/u.test(word) || /\p{N}/u.test(word)) && !sitesOwn.has(word.toLowerCase()) && !ordinary(word, v.at))
       .map(word => ({ word, of: v.value })),
   )
-  terms.push(...parts.map(p => ({ pattern: alone(escape(p.word)), put: gives(p.of) })))
+  // a name of a person has parts of its own too. One such as Lamp A hasn't
+  const nameParts = names.filter(name => name.includes(" ") && name.split(" ").every(word => proper.test(word)))
+    .flatMap(name => name.split(" ").filter(word => !sites.includes(word.toLowerCase())).map(word => ({ word, of: name })))
+
+  const whole: (Term & { long: number })[] = [
+    ...typed.map(v => ({ long: v.value.length, pattern: written(v.value), ...(!secret.has(key(v.value)) && { gives: () => ({ blank: typedBlank(v.value), all: true }) }) })),
+    ...names.map(name => ({ long: name.length, pattern: alone(escape(name)), gives: () => ({ blank: nameBlank(name), all: true }) })),
+  ].sort((a, b) => b.long - a.long)
+  const terms: Term[] = [
+    ...whole,
+    ...parts.map(p => ({ pattern: alone(escape(p.word)), ...(!secret.has(key(p.of)) && { gives: () => ({ blank: typedBlank(p.of), all: false }) }) })),
+    ...nameParts.map(p => ({ pattern: alone(escape(p.word)), gives: () => ({ blank: nameBlank(p.of), all: false }) })),
+  ]
   if (!exact) {
-    terms.push({ pattern: anAmount, put: found => place(blank(`amount ${found}`, "How much")) })
-    for (const site of sites) terms.push({ pattern: alone(escape(site)), put: () => place(blank(`site ${sites[0]}`, "Which site or shop")) })
-    terms.push({ pattern: anAddress, put: found => place(blank(`site ${found.toLowerCase()}`, "Which site or shop")) })
+    const site = (found: string) => ({ blank: blank(`site ${found}`, "Which site or shop", found), all: true })
+    terms.push({ pattern: anAmount, gives: found => ({ blank: blank(`amount ${found}`, "How much", found), all: true }) })
+    for (const name of sites) terms.push({ pattern: alone(escape(name)), gives: () => site(sites[0]!) })
+    terms.push({ pattern: anAddress, gives: found => site(found.toLowerCase()) })
   }
-  for (const name of names) terms.push({ pattern: alone(escape(name)), put: () => place(blank(`name ${name.toLowerCase()}`, "Who or which company")) })
-  const scrub = without(terms)
+
+  const take = without(terms)
+  const scrub = (text: string) => take(text, given => (given ? place(given.blank) : "…"))
+  /** Of a name on a page only what is known as a whole comes back. A part is left out, and the rest is enough to find it. */
+  const toFind = (text: string) => take(text, given => (given?.all ? place(given.blank) : LEFT_OUT))
+  const asLabel = (text: string) => take(text, () => "…").trim()
+
   const byHand = new Set(o.did.flatMap(d => (d.act !== "choose" && d.typed?.trim() ? [d.typed] : [])))
   const typedPatterns = [...[...byHand].map(written), ...parts.filter(p => byHand.has(p.of)).map(p => alone(escape(p.word)))]
   const holdsTyped = (text: string) => typedPatterns.some(pattern => new RegExp(pattern, "iu").test(text))
@@ -142,13 +186,12 @@ export function recipeFrom(o: {
   for (const d of o.did) {
     const value = valueOf(d)
     if (!value?.trim() || d.yours !== undefined || secret.has(key(value))) continue
-    const verb = d.act === "choose" ? "choose" : "type"
-    const field = d.control && d.control.role !== "item" && d.control.name ? ` in ${scrub(d.control.name)}` : ""
-    const b = blank(key(value), `What to ${verb}${field}`)
+    const field = d.control && d.control.role !== "item" ? asLabel(d.control.name) : ""
+    const b = blank(key(value), /[\p{L}\p{N}]/u.test(field) ? field : d.act === "choose" ? "What to choose" : "What to type", value.trim())
     if (exact) used.add(b)
     // a choice from the page's own list can be shown as an example. What was typed never is
     const named = names.some(name => new RegExp(alone(escape(name)), "iu").test(value))
-    if (verb === "choose" && !named && !holdsTyped(value)) b.like = value
+    if (d.act === "choose" && !named && !holdsTyped(value)) b.like = value
   }
 
   const name = scrub(o.name)
@@ -159,14 +202,14 @@ export function recipeFrom(o: {
     if (d.yours !== undefined) return [{ words: own[d.yours], yours: d.yours }]
     if (d.act === "look" || (d.act === "point" && !d.control)) return []
     const value = valueOf(d)
-    const url = d.url === undefined ? undefined : address(d.url, scrub)
-    const typedWords = value?.trim() && !secret.has(key(value)) ? place(blank(key(value), "What to fill in")) : undefined
+    const url = d.url === undefined ? undefined : address(d.url)
+    const typedWords = value?.trim() && !secret.has(key(value)) ? place(typedBlank(value)) : undefined
     const step: RecipeStep = {
       words: scrub(d.words),
       act: d.act === "point" ? "press" : d.act,
       where: { ...d.where },
       ...(url && { url }),
-      ...(d.control && !(d.act === "choose" && d.control.role === "item") && { find: find(d.control, scrub) }),
+      ...(d.control && !(d.act === "choose" && d.control.role === "item") && { find: find(d.control) }),
       ...(typedWords && { type: typedWords }),
       ...(d.keys && d.keys.length > 1 && { keys: d.keys }),
       meaning: d.meaning,
@@ -174,44 +217,56 @@ export function recipeFrom(o: {
     return [step]
   }
 
+  function find(control: NonNullable<Did["control"]>): NonNullable<RecipeStep["find"]> {
+    const near = control.near === undefined ? undefined : toFind(control.near)
+    const tells = near !== undefined && (!near.includes(LEFT_OUT) || /[\p{L}\p{N}]/u.test(near.replaceAll(LEFT_OUT, "")))
+    return { role: control.role, name: toFind(control.name), ...(tells && { near }), ...(control.nth !== undefined && { nth: control.nth }) }
+  }
+
+  /** A web address without its query, its fragment, anyone's name and password. It stops before the first code,
+   *  and before a part of which something was taken that filling it in wouldn't bring back as it was. */
+  function address(url: string): Words | undefined {
+    if (!URL.canParse(url)) return
+    const { protocol, host, pathname } = new URL(url)
+    if (protocol !== "https:" && protocol !== "http:") return
+    let path = pathname
+    try {
+      path = decodeURIComponent(pathname)
+    } catch {
+      // left as written
+    }
+    const kept: string[] = []
+    for (const segment of path.split("/")) {
+      let same = !looksLikeCode(segment)
+      const blanks: Blank[] = []
+      const words = take(segment, (given, found) => {
+        if (given?.all && values[given.blank.id] === found) return blanks.push(given.blank), `{${given.blank.id}}`
+        same = false
+        return ""
+      })
+      if (!same) break
+      for (const b of blanks) used.add(b)
+      kept.push(words)
+    }
+    return `${protocol}//${host}${kept.join("/")}`
+  }
+
   const signedIn = o.did.filter(d => d.where.site && (d.meaning === "sign_in" || d.yours === "password")).map(d => d.where.site!)
+  const kept = blanks.filter(b => used.has(b))
   return {
-    id: o.id,
-    version: 1,
-    name,
-    about,
-    kind: o.kind,
-    needs: { macs: 1, apps: [...new Set(o.did.map(d => d.where.app))], signedIn: [...new Set(signedIn)] },
-    blanks: blanks.filter(b => used.has(b)),
-    steps,
-    made: { by: o.person, at: o.at, from: o.job },
+    recipe: {
+      id: o.id,
+      version: 1,
+      name,
+      about,
+      kind: o.kind,
+      needs: { macs: 1, apps: [...new Set(o.did.map(d => d.where.app))], signedIn: [...new Set(signedIn)] },
+      blanks: kept,
+      steps,
+      made: { by: o.person, at: o.at, from: o.job },
+    },
+    stood: Object.fromEntries(kept.map(b => [b.id, values[b.id]!])),
   }
-}
-
-function find(control: NonNullable<Did["control"]>, scrub: (text: string) => string): NonNullable<RecipeStep["find"]> {
-  return {
-    role: control.role,
-    name: scrub(control.name),
-    ...(control.near !== undefined && { near: scrub(control.near) }),
-    ...(control.nth !== undefined && { nth: control.nth }),
-  }
-}
-
-/** A web address without its query, its fragment, anyone's name and password, or anything from the first code on. */
-function address(url: string, scrub: (text: string) => string): Words | undefined {
-  if (!URL.canParse(url)) return
-  const { protocol, host, pathname } = new URL(url)
-  if (protocol !== "https:" && protocol !== "http:") return
-  let path = pathname
-  try {
-    path = decodeURIComponent(pathname)
-  } catch {
-    // left as written
-  }
-  const segments = path.split("/")
-  const code = segments.findIndex(looksLikeCode)
-  if (code >= 0) segments.length = code
-  return `${protocol}//${host}${scrub(segments.join("/"))}`
 }
 
 /** A part of a path that is likely to be someone's own: an order, a session or a key to something. */

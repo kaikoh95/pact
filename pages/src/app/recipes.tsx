@@ -14,29 +14,28 @@ const needs = ({ needs }: RecipeLine) => `Needs ${needs.macs} ${needs.macs === 1
 const kind = (kind: RecipeLine["kind"]) => (kind === "exact" ? "Exact" : "Steps only")
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
 const record = ({ worked, failed }: RecipeLine) => (worked + failed === 0 ? "Not used yet" : `Worked ${times(worked)}${failed ? `, didn’t ${times(failed)}` : ""}`)
-/** What is filled in each time shows as a gap. */
-export const gaps = (words: string) => words.replace(/\{[^{}]*\}/g, "…")
+/** What is filled in each time, or a gap where it isn't known. */
+export const told = (words: string, filled: Record<string, string> = {}) => words.replace(/\{([^{}]*)\}/g, (_, blank: string) => (Object.hasOwn(filled, blank) && filled[blank]!.trim()) || "…")
 
-export function RecipeSteps({ steps }: { steps: Recipe["steps"] }) {
+export function RecipeSteps({ steps, filled }: { steps: Recipe["steps"]; filled?: Record<string, string> }) {
   return (
     <ol className="numbered">
       {steps.map((step, i) => (
         <li key={i}>
-          <span>
-            {gaps(step.words)}
-            {step.yours && <span className="note"> (you do this one)</span>}
-          </span>
+          <span>{told(step.words, filled)}</span>
         </li>
       ))}
     </ol>
   )
 }
 
-function Use({ recipe }: { recipe: Views[`recipe/${string}`] }) {
-  const [filled, setFilled] = useState<Record<string, string>>({})
+type Shown = Views[`recipe/${string}`]
+
+function Use({ recipe, filled, onFill }: { recipe: Shown; filled: Record<string, string>; onFill: (blank: string, words: string) => void }) {
   const { busy, why, run, say } = useAction()
   // Private blanks are never asked for here: the person does those while the job runs.
   const blanks = recipe.blanks.filter((blank) => !blank.private)
+  const known = blanks.length > 0 && blanks.every((blank) => recipe.last?.[blank.id]?.trim())
   function use(event: FormEvent) {
     event.preventDefault()
     const missing = blanks.find((blank) => !filled[blank.id]?.trim())
@@ -46,18 +45,30 @@ function Use({ recipe }: { recipe: Views[`recipe/${string}`] }) {
       go(`/job/${job}`)
     })
   }
+  const fields = blanks.map((blank) => {
+    const Field = recipe.last?.[blank.id]?.includes("\n") ? "textarea" : "input"
+    return (
+      <label key={blank.id} className="labelled">
+        {blank.ask}
+        <Field className="field" placeholder={blank.like ? `Such as ${blank.like}` : undefined} value={filled[blank.id] ?? ""} onChange={(event) => onFill(blank.id, event.target.value)} />
+      </label>
+    )
+  })
   return (
     <form className="use" onSubmit={use}>
-      {blanks.map((blank) => (
-        <label key={blank.id} className="labelled">
-          {blank.ask}
-          <input className="field" placeholder={blank.like ? `Such as ${blank.like}` : undefined} value={filled[blank.id] ?? ""} onChange={(event) => setFilled({ ...filled, [blank.id]: event.target.value })} />
-        </label>
-      ))}
+      {!known && fields}
       <Button submit look="go" busy={busy}>
         Use it
       </Button>
       <Problem why={why} />
+      {known && (
+        <details>
+          <summary>
+            Same details as last time <span className="link">Change</span>
+          </summary>
+          {fields}
+        </details>
+      )}
     </form>
   )
 }
@@ -114,35 +125,47 @@ function Remove({ recipe }: { recipe: RecipeLine }) {
 
 function One({ id }: { id: string }) {
   const recipe = useView(`recipe/${id}`)
+  const [changed, setChanged] = useState<Record<string, string>>({})
   if (recipe === undefined) return <Loading />
   if (recipe === null) return <p className="panel gel">That recipe isn’t here any more.</p>
+  const filled = { ...recipe.last, ...changed }
   return (
     <section className="panel gel recipe" aria-labelledby="recipe">
-      <div className="recipe-head">
-        <h2 id="recipe">{recipe.name}</h2>
-        <Chip tone="warm">{kind(recipe.kind)}</Chip>
+      <div>
+        <div className="recipe-head">
+          <h2 id="recipe">{recipe.name}</h2>
+          <Chip tone="warm">{kind(recipe.kind)}</Chip>
+        </div>
+        {recipe.about && <p className="note">{told(recipe.about, filled)}</p>}
+        <p className="note">{record(recipe)}</p>
+        <Use recipe={recipe} filled={filled} onFill={(blank, words) => setChanged({ ...changed, [blank]: words })} />
       </div>
-      {recipe.about && <p className="note">{gaps(recipe.about)}</p>}
-      <p className="note">{record(recipe)}</p>
-      <RecipeSteps steps={recipe.steps} />
-      <dl>
-        <dt>Inside</dt>
-        <dd>These steps and nothing else</dd>
-        <dt>Never inside</dt>
-        <dd>Passwords, cards or sign-ins</dd>
-        <dt>Runs on</dt>
-        <dd>The Mac of whoever uses it</dd>
-        {recipe.needs.signedIn.length > 0 && (
-          <>
-            <dt>Signed in to</dt>
-            <dd>{recipe.needs.signedIn.join(", ")}</dd>
-          </>
-        )}
-      </dl>
-      <Use recipe={recipe} />
-      <div className="row-links">
-        <Rename recipe={recipe} />
-        <Remove recipe={recipe} />
+      <RecipeSteps steps={recipe.steps} filled={filled} />
+      <div>
+        <dl>
+          <dt>Inside</dt>
+          <dd>These steps and nothing else</dd>
+          <dt>Never inside</dt>
+          <dd>Passwords, cards or sign-ins</dd>
+          {recipe.last && (
+            <>
+              <dt>Your details</dt>
+              <dd>Stay on your Mac, not in the recipe</dd>
+            </>
+          )}
+          <dt>Runs on</dt>
+          <dd>The Mac of whoever uses it</dd>
+          {recipe.needs.signedIn.length > 0 && (
+            <>
+              <dt>Signed in to</dt>
+              <dd>{recipe.needs.signedIn.join(", ")}</dd>
+            </>
+          )}
+        </dl>
+        <div className="row-links">
+          <Rename recipe={recipe} />
+          <Remove recipe={recipe} />
+        </div>
       </div>
     </section>
   )
@@ -161,7 +184,7 @@ export function Recipes({ picked }: { picked: string | undefined }) {
         </div>
       )}
       {recipes && recipes.length > 0 && (
-        <div className="recipes" data-picked={picked ? true : undefined}>
+        <div className="recipes" data-picked={picked ? true : undefined} data-few={recipes.length < 3 ? true : undefined}>
           <ul>
             {recipes.map((recipe) => (
               <Card as="li" key={recipe.id} className={recipe.id === shown ? "recipe-card picked" : "recipe-card"}>

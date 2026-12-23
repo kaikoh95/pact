@@ -592,6 +592,15 @@ const ready = () => until(() => page.locator("video").evaluate((v: HTMLVideoElem
 const seek = (at: number) => page.locator("video").evaluate((v: HTMLVideoElement, at) => (v.currentTime = at), at)
 
 describe("Replay", () => {
+  test("says what happens in words that fit, on a phone too", async () => {
+    await open({ path: "/job/bought/replay", width: 390, height: 820 })
+    const caption = page.locator(".caption")
+    await caption.waitFor()
+    const [whole, box, screen] = [await caption.evaluate((one) => one.scrollWidth <= one.clientWidth), await caption.boundingBox(), await page.locator(".screen").boundingBox()]
+    assert.ok(whole, "cut off")
+    assert.ok(box!.y > screen!.y + screen!.height / 2, "it leaves the top of the page to its title and the avatar")
+  })
+
   test("opens on just the steps, each saying who did it", async () => {
     await open({ path: "/job/bought/replay" })
     await heading("Desk lamp for the study")
@@ -740,6 +749,44 @@ describe("Recipes", () => {
     await until(() => sent("ask").length === 1, "ask")
     assert.deepEqual(sent("ask"), [{ words: "Book the dentist", recipe: "dentist", blanks: { when: "Friday" } }])
     await page.waitForURL(/\/job\/new/)
+  })
+
+  const lastTime = (when: string) => ({ path: "/recipes/dentist", before: (stand: StandIn) => stand.change("recipe/dentist", (recipe: any) => void (recipe.last = { when })) })
+
+  test("is one press with what you filled in last time", async () => {
+    await open(lastTime("Friday"))
+    const one = region("Book the dentist")
+    await one.getByText("Pick the first free time after Friday").waitFor()
+    assert.equal(await one.getByRole("textbox", { name: "After what day?" }).isVisible(), false)
+    await one.getByRole("button", { name: "Use it" }).click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Book the dentist", recipe: "dentist", blanks: { when: "Friday" } }])
+  })
+
+  test("lets you change what you filled in last time first", async () => {
+    await open(lastTime("Friday"))
+    const one = region("Book the dentist"), box = one.getByRole("textbox", { name: "After what day?" })
+    await one.getByText("Same details as last time").click()
+    assert.equal(await box.inputValue(), "Friday")
+    await box.fill("Monday")
+    await one.getByText("Pick the first free time after Monday").waitFor()
+    await box.fill("")
+    await one.getByRole("button", { name: "Use it" }).click()
+    await one.getByRole("alert").getByText(/After what day/).waitFor()
+    await box.fill("Monday")
+    await one.getByRole("button", { name: "Use it" }).click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Book the dentist", recipe: "dentist", blanks: { when: "Monday" } }])
+  })
+
+  test("keeps the lines of a longer text that was filled in", async () => {
+    await open(lastTime("Friday\nor Monday"))
+    const one = region("Book the dentist")
+    await one.getByText("Same details as last time").click()
+    assert.equal(await one.getByRole("textbox", { name: "After what day?" }).inputValue(), "Friday\nor Monday")
+    await one.getByRole("button", { name: "Use it" }).click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask")[0], { words: "Book the dentist", recipe: "dentist", blanks: { when: "Friday\nor Monday" } })
   })
 
   test("can be renamed, and removed after asking", async () => {
@@ -1646,14 +1693,29 @@ const saving = async (path: string, options: Parameters<typeof open>[0] = {}) =>
   return page.getByRole("dialog", { name: "Save as a recipe" })
 }
 
+describe("the side list", () => {
+  const current = async (path: string) => {
+    await open({ path })
+    await page.getByRole("navigation", { name: "Pages" }).locator('[aria-current="page"]').waitFor()
+    await page.getByRole("heading", { level: 1 }).waitFor()
+    return page.getByRole("navigation", { name: "Pages" }).locator('[aria-current="page"]').innerText()
+  }
+  test("has a job that is going under Now", async () => {
+    assert.equal(await current("/job/flights"), "Now")
+  })
+  test("has a job that has ended under History, its replay too", async () => {
+    assert.equal(await current("/job/bought/replay"), "History")
+  })
+})
+
 describe("a recipe before it is kept", () => {
   test("is shown whole for the kind chosen, with gaps, your own steps and what is asked each time", async () => {
     const dialog = await saving("/job/bought")
     const holds = dialog.getByRole("region", { name: "What it holds" })
     await holds.getByText("Find a desk lamp under …").waitFor()
     await holds.getByRole("listitem").filter({ hasText: "Look for lamps under …" }).waitFor()
-    await holds.getByRole("listitem").filter({ hasText: "Type your card" }).getByText("(you do this one)").waitFor()
-    await holds.getByText(/Asked each time: The most to pay/).waitFor()
+    assert.deepEqual(await holds.getByRole("listitem").allInnerTexts(), ["Look for lamps under …", "You type your card details", "Check the order"])
+    await holds.getByText(/Can change each time: The most to pay/).waitFor()
     await holds.getByText(/lamps\.example/).waitFor()
     await holds.getByText("The AI works out the clicks each time.").waitFor()
     assert.ok("draft/bought/steps" in stand.watches.at(-1)!)

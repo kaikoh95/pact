@@ -171,7 +171,7 @@ export type Views = {
   likes: Like[]
   settings: Settings
   stage: Stage
-} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe }
+} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */

@@ -218,7 +218,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .actor .face { width: 100% !important; height: 100% !important }
 .actor .face canvas { left: -25% !important; top: -25% !important; width: 150% !important; height: 150% !important }
 .actor.at-home { left: 45.5%; top: 1% }
-.caption { position: absolute; top: 8px; left: 8px; max-width: 40%; padding: 4px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 999px; font-size: .8125rem; font-weight: 650; color: var(--ink) }
+.caption { position: absolute; bottom: 8px; left: 8px; max-width: calc(100% - 16px); padding: 4px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 999px; font-size: .8125rem; font-weight: 650; color: var(--ink) }
 .transport { gap: 14px; padding: 14px 18px }
 .transport-top { display: flex; align-items: center; gap: 14px }
 .btn.round.big { width: 52px; height: 52px }
@@ -250,12 +250,23 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .recipe-card .chip { margin-top: 8px }
 .recipe-card.picked :is(.note, .chip.warm) { color: var(--on-warm) }
 .recipe-card.picked .chip.warm { background: var(--card) }
+.recipe > div { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .recipe-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px }
 .recipe-head h2 { font-size: 1.5rem; min-width: 0 }
+.recipe .numbered { padding: 6px 0 }
 .recipe dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 24px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .9375rem }
 .recipe dt { color: var(--soft) }
 .recipe dd { font-weight: 600 }
 .use { display: flex; flex-direction: column; gap: 10px }
+.use summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; min-height: 32px; color: var(--soft); font-size: .9375rem; cursor: pointer; list-style: none }
+.use summary::-webkit-details-marker { display: none }
+.use details .labelled { margin-top: 10px }
+/* One or two of them leave room beside them. */
+@media (min-width: 75em) {
+  .recipes[data-few] { grid-template-columns: 13rem minmax(0, 1fr) }
+  .recipes[data-few] .recipe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 16px 32px; padding: 26px 28px }
+  .recipes[data-few] .recipe .numbered { grid-area: 1 / 2 / 3 / 3 }
+}
 .inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100% }
 .inline .field { flex: 1 1 10rem; width: auto }
 .row-links { display: flex; flex-wrap: wrap; gap: 4px 20px }
