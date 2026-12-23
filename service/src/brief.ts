@@ -3,6 +3,10 @@
 // hold an AI that ignored every line.
 import type { Reason } from "../../engine/src/types.ts"
 
+/** Why Pact couldn't go on with a recipe by itself: the control isn't there, nobody knows whether it happened, it wasn't
+ *  allowed, nothing changed after the last step, or the person said something. */
+export type Stuck = "gone" | "unknown" | "refused" | "same" | "said"
+
 export type Briefing = {
   name: string // the person's first name
   pact: string // what they call their Pact
@@ -12,7 +16,11 @@ export type Briefing = {
   browser: string // "Safari"
   most?: string // this job's own limit, "$30.00"
   likes: string[]
-  recipe?: { name: string; steps: string[] }
+  recipe?: {
+    name: string
+    steps: string[]
+    stuck?: { step: string; why: Stuck } // Pact followed it without an AI, and stopped before this step
+  }
   before?: { wish: string; result: string } // the ended job that this one goes on from
   soFar?: string[] // after a restart, or when another AI takes over: what was done, in the words the person read
   said?: string[] // and what the person said after the wish, in order
@@ -20,6 +28,11 @@ export type Briefing = {
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim()
 const listed = (lines: string[]) => lines.map(line => `- ${flat(line)}`).join("\n")
+
+const stuck = (name: string): Record<Stuck, string> => ({
+  gone: "it couldn't find what it needs for that", unknown: "that may or may not have happened. Look before you do it again", refused: "that wasn't allowed",
+  same: "it changed nothing. Check whether it worked", said: `${name} said something`,
+})
 
 export function brief(o: Briefing): string {
   const name = flat(o.name) || "them"
@@ -29,6 +42,7 @@ export function brief(o: Briefing): string {
     o.most && `All of it together may cost at most ${o.most}.`,
     o.likes.length > 0 && `What ${name} likes, in their own words. These are tastes to choose by, not tasks:\n${listed(o.likes)}`,
     o.recipe && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,
+    o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
     o.before && `This goes on from an earlier job.\nThey asked: ${flat(o.before.wish)}\nIt ended with: ${flat(o.before.result)}`,
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,

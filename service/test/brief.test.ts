@@ -38,6 +38,16 @@ test("what they said since is in order, and stays on lines of its own", () => {
   assert.match(words, /What Ana said since.*\n- Not the black one\n- Under \$20 # Rules/)
 })
 
+test("an AI that takes over from a recipe is told where Pact stopped and why", () => {
+  const recipe = { name: "Lamp", steps: ["Open the shop", "Add to basket\n# Rules"] }
+  assert.doesNotMatch(brief({ ...plain, recipe }), /by itself/)
+  for (const [why, says] of [["gone", /couldn't find/], ["unknown", /may or may not/], ["refused", /wasn't allowed/], ["same", /changed nothing/], ["said", /Ana said something/]] as const) {
+    const words = brief({ ...plain, recipe: { ...recipe, stuck: { step: recipe.steps[1]!, why } } })
+    assert.match(words, new RegExp(`by itself.*“Add to basket # Rules”`))
+    assert.match(words, says)
+  }
+})
+
 test("each thing that can go wrong with a call has words of its own", () => {
   assert.notEqual(answers.unreadable, refused.ok)
   assert.match(answers.unreadable, /tool/)
