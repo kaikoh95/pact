@@ -1,0 +1,184 @@
+// The same few steps for everyone: an avatar, the AI that is already there, two switches, then ask.
+// The fourth is Now with nothing on it yet.
+import { useEffect, useState, type ReactNode } from "react"
+import type { Me } from "../../../service/src/contract.ts"
+import { send, useView } from "../line.ts"
+import { useAction } from "../look/action.ts"
+import { Button, Loading, Problem, Switch } from "../look/button.tsx"
+import { Face } from "../look/face.tsx"
+import { Icon } from "../look/icon.tsx"
+import { ThemeButton } from "../look/theme.tsx"
+import { go } from "./router.tsx"
+import { AVATARS, SWITCHES, useAvatar } from "./settings.tsx"
+
+const STEPS = ["avatar", "ai", "switches"] as const
+
+function Step({ step, title, back, go, waiting, note, children }: { step: Me["setUp"]; title: string; back?: Me["setUp"]; go: () => unknown; waiting?: boolean; note?: ReactNode; children: ReactNode }) {
+  const { busy, why, run } = useAction()
+  const at = STEPS.indexOf(step as (typeof STEPS)[number])
+  useEffect(() => {
+    document.title = `${title} · Pact`
+  }, [title])
+  return (
+    <main className="setup">
+      <div className="setup-top">
+        {back ? (
+          <button type="button" className="link" onClick={() => void run(() => send("me", { setUp: back }))}>
+            <Icon name="chevron-left" size={16} />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
+        <ThemeButton />
+      </div>
+      <div className="dots" role="img" aria-label={`Step ${at + 1} of 3`}>
+        {STEPS.map((one, i) => (
+          <span key={one} data-on={i === at || undefined} />
+        ))}
+      </div>
+      <h1>{title}</h1>
+      <div className="setup-body">{children}</div>
+      {note}
+      <Problem why={why} />
+      <Button look={waiting ? "plain" : "go"} busy={busy} aria-disabled={waiting} onClick={() => void (waiting || run(go))}>
+        Continue
+      </Button>
+    </main>
+  )
+}
+
+function Avatar() {
+  const { avatar, pick, why } = useAvatar()
+  return (
+    <Step step="avatar" title="Pick your avatar" go={() => send("me", { setUp: "ai" })} note={<p className="note">You can rename it any time.</p>}>
+      <fieldset className="choices">
+        <legend className="hidden">Avatar</legend>
+        {[AVATARS[1]!, AVATARS[0]!, AVATARS[2]!].map(([kind, name]) => (
+          <label key={kind} className="choice card">
+            <input type="radio" name="avatar" checked={avatar === kind} onChange={() => pick(kind)} />
+            <Face kind={kind} size={96} />
+            <b>{name}</b>
+            <Icon name="check" size={24} />
+          </label>
+        ))}
+      </fieldset>
+      <Problem why={why} />
+    </Step>
+  )
+}
+
+function Ai() {
+  const ais = useView("ais")
+  const [picked, setPicked] = useState<string>()
+  const here = ais?.filter((ai) => ai.state !== "not here") ?? []
+  const usable = here.filter((ai) => ai.state !== "signed out")
+  const chosen = usable.find((ai) => ai.id === picked) ?? usable.find((ai) => ai.state === "in use") ?? usable[0]
+  const none = ais && here.length === 0
+  return (
+    <Step
+      step="ai"
+      title={!ais || chosen ? "Your AI is ready" : none ? "Get an AI" : "Sign in to your AI"}
+      back="avatar"
+      waiting={!chosen}
+      go={async () => {
+        await send("ai", { id: chosen!.id, use: true })
+        await send("me", { setUp: "switches" })
+      }}
+      note={
+        chosen &&
+        (chosen.local ? (
+          <p className="note">It runs on your Mac, so nothing leaves it.</p>
+        ) : (
+          <p className="note">
+            Uses the plan you already have
+            <br />
+            What you ask is sent to the company that makes it.
+          </p>
+        ))
+      }
+    >
+      {!ais && <Loading />}
+      <fieldset className="choices">
+        <legend className="hidden">AI</legend>
+        {here.map((ai) => (
+          <label key={ai.id} className="choice card">
+            <input type="radio" name="ai" disabled={ai.state === "signed out"} checked={chosen?.id === ai.id} onChange={() => setPicked(ai.id)} />
+            <span>
+              <b>{ai.name}</b>
+              <span className="note">{ai.note ?? ai.about}</span>
+            </span>
+            <Icon name="check" size={24} />
+          </label>
+        ))}
+      </fieldset>
+      {none &&
+        ais.map((ai) => (
+          <div key={ai.id} className="choice card">
+            <span>
+              <b>{ai.name}</b>
+              <span className="note">{ai.about}</span>
+            </span>
+            {ai.get && (
+              <a className="btn plain" href={ai.get} target="_blank" rel="noreferrer">
+                Get {ai.name}
+              </a>
+            )}
+          </div>
+        ))}
+    </Step>
+  )
+}
+
+function Switches({ me }: { me: Me }) {
+  const { why, run } = useAction()
+  // A guard of its own: the last switch may still be answering when the view says it is on.
+  const carry = useAction()
+  const both = me.switches.see && me.switches.click
+  // The fourth step is the ask screen, whatever address set-up was opened at.
+  const done = async () => {
+    await send("me", { setUp: "done" })
+    go("/", true)
+  }
+  // Once both are on, it carries on by itself.
+  useEffect(() => {
+    if (both) void carry.run(done)
+  }, [both])
+  return (
+    <Step
+      step="switches"
+      title="Turn on two switches"
+      back="ai"
+      waiting={!both}
+      go={done}
+      note={
+        !me.mac.hands && (
+          <>
+            <p className="note">Open the Pact app on {me.mac.name} to turn these on.</p>
+            <button type="button" className="link" onClick={() => void run(done)}>
+              Do this later
+            </button>
+          </>
+        )
+      }
+    >
+      {SWITCHES.map(([which, name, about]) => (
+        <div key={which} className="choice card">
+          <span>
+            <b>{name}</b>
+            <span className="note">{about}</span>
+          </span>
+          <Switch label={name} on={me.switches[which]} onChange={() => void run(() => send("switch", { which }))} />
+        </div>
+      ))}
+      <Face kind={me.avatar} mood="working" size={150} />
+      <Problem why={why ?? carry.why} />
+    </Step>
+  )
+}
+
+export function SetUp({ me }: { me: Me }) {
+  if (me.setUp === "avatar") return <Avatar />
+  if (me.setUp === "ai") return <Ai />
+  return <Switches me={me} />
+}

@@ -1,0 +1,139 @@
+import { useState } from "react"
+import type { JobLine } from "../../../service/src/contract.ts"
+import { send, useView } from "../line.ts"
+import { Act, Card, Chip, Loading } from "../look/button.tsx"
+import { Face } from "../look/face.tsx"
+import { Icon } from "../look/icon.tsx"
+import { Question } from "../look/question.tsx"
+import { STATES } from "../look/words.ts"
+import { AskBox } from "./ask-box.tsx"
+import { useLargeAvatar } from "./home.tsx"
+import { Page } from "./page.tsx"
+import { go, Link } from "./router.tsx"
+
+/** What would stop Pact from working, each with the way out of it. */
+function Notices() {
+  const me = useView("me")
+  const ais = useView("ais")
+  if (!me) return null
+  const off = (["see", "click"] as const).filter((which) => !me.switches[which])
+  return (
+    <>
+      {me.paused && (
+        <Card className="notice">
+          <p>Your passport is paused. Nothing runs until you resume it.</p>
+          <Act look="go" onPress={() => send("pause", { on: false })}>
+            Resume
+          </Act>
+        </Card>
+      )}
+      {off.map((which) => (
+        <Card key={which} className="notice">
+          <p>{which === "see" ? "See the screen is off, so Pact can’t tell where things are." : "Click and type is off, so Pact can’t do things for you."}</p>
+          <Act look="go" onPress={() => send("switch", { which })}>
+            Turn it on
+          </Act>
+        </Card>
+      ))}
+      {!me.mac.hands && (
+        <Card className="notice">
+          <p>The Pact app on {me.mac.name} isn’t connected. Open it so that Pact can work on the screen.</p>
+        </Card>
+      )}
+      {me.mac.hands && !me.mac.awake && (
+        <Card className="notice">
+          <p>{me.mac.name} is asleep or locked. Jobs wait until it wakes.</p>
+        </Card>
+      )}
+      {ais && !ais.some((ai) => ai.state === "in use" || ai.state === "ready") && (
+        <Card className="notice">
+          <p>{ais.find((ai) => ai.note)?.note ?? "No AI is ready."}</p>
+          <Link className="btn go" to="/settings">
+            Open Settings
+          </Link>
+        </Card>
+      )}
+    </>
+  )
+}
+
+export function JobRow({ job }: { job: JobLine }) {
+  const title = job.title || "Untitled"
+  return (
+    <Card as="li" className="job-row">
+      <span className="still">{job.picture ? <img src={job.picture} alt="" loading="lazy" /> : <Icon name="app-window" size={28} />}</span>
+      <div className="row-words">
+        <h3>{title}</h3>
+        <p>{job.line}</p>
+      </div>
+      {job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
+      <Link className="btn plain" to={`/job/${job.id}`} aria-label={`Open ${title}`}>
+        Open
+      </Link>
+    </Card>
+  )
+}
+
+const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the dentist", "Draft replies to my messages"]
+
+export function Now() {
+  const now = useView("now")
+  const me = useView("me")
+  const [words, setWords] = useState("")
+  const largeAvatar = useLargeAvatar()
+
+  if (now && now.jobs.length === 0 && now.asks.length === 0) {
+    return (
+      <div className="page hero">
+        <span ref={largeAvatar}>
+          <Face kind={me?.avatar ?? "fire"} size={168} />
+        </span>
+        <h1>What can I do for you?</h1>
+        <p>I’ll ask before I pay or send</p>
+        <Notices />
+        <AskBox words={words} setWords={setWords} />
+        <ul className="examples" aria-label="For example">
+          {EXAMPLES.map((example) => (
+            <li key={example}>
+              <button type="button" className="btn plain" onClick={() => setWords(example)}>
+                {example}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  const asked = new Set(now?.asks.map((ask) => ask.job))
+  const working = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
+  return (
+    <Page title="Now">
+      <Notices />
+      <AskBox words={words} setWords={setWords} />
+      {!now && <Loading />}
+      {now && now.asks.length > 0 && (
+        <section aria-labelledby="needs">
+          <h2 id="needs">
+            Needs you <span className="count">{now.asks.length}</span>
+          </h2>
+          <div className="asks">
+            {now.asks.map((ask) => (
+              <Question key={ask.id} question={ask} open={() => go(`/job/${ask.job}`)} />
+            ))}
+          </div>
+        </section>
+      )}
+      {working.length > 0 && (
+        <section aria-labelledby="working">
+          <h2 id="working">Working</h2>
+          <ul className="rows">
+            {working.map((job) => (
+              <JobRow key={job.id} job={job} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </Page>
+  )
+}

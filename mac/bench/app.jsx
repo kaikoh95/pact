@@ -8,10 +8,10 @@ let wheel = 0; addEventListener("scroll", () => { clearTimeout(wheel); wheel = s
 globalThis.pact = { log }
 function App() {
   const [name, setName] = useState(""), [chat, setChat] = useState(""), [sent, setSent] = useState([]), [open, setOpen] = useState(false), [down, setDown] = useState(false), [tick, setTick] = useState(false), [swap, setSwap] = useState(false)
-  const [round, setRound] = useState(0), [modal, setModal] = useState(false)
+  const [round, setRound] = useState(0), [modal, setModal] = useState(false), [early, setEarly] = useState(false)
   globalThis.pact.swap = () => setSwap((s) => !s)
   return <main>
-    {p.get("moving") && <div id="top" style={{ height: 160 }} />}<h1>Lamp shop</h1>{p.get("tricks") && <div><button id="swap" onClick={() => setSwap(!swap)}>swap</button><button id="remount" onClick={() => setRound(round + 1)}>remount</button><button id="modal" onClick={() => setModal(!modal)}>modal</button><p key={round}><button id="keyed">Buy lamp</button></p>
+    {p.get("moving") && <div id="top" style={{ height: 160 }} />}<h1>Lamp shop</h1>{early && <div role="dialog" aria-label="Notice" style={{ position: "fixed", inset: "60px 0 0 0", background: "#ccc", zIndex: 99 }}><button id="inearly" style={{ marginTop: 300 }}>Understood</button></div>}{p.get("tricks") && <div><div style={{ position: "fixed", top: 0, right: 0, background: "#eee", zIndex: 50 }}><button id="help">Help</button></div><button id="half" style={{ position: "fixed", right: 0, bottom: -12, height: 30, zIndex: 50 }}>Half shown</button><button id="swap" onClick={() => setSwap(!swap)}>swap</button><button id="remount" onClick={() => setRound(round + 1)}>remount</button><button id="modal" onClick={() => setModal(!modal)}>modal</button><button id="early" onClick={() => setEarly(!early)}>early</button><p key={round}><button id="keyed">Buy lamp</button></p>
       {modal && <div style={{ position: "fixed", inset: "60px 0 0 0", background: "#ccc", zIndex: 99 }}><button id="inmodal">Agree</button></div>}
       <iframe title="Card form" src={"http://localhost:" + location.port + "/frame?me=" + me} width="300" height="60" /></div>}
     <div className="row">{swap ? <><button id="b">Cancel</button><button id="a">Pay $24.00</button></> : <><button id="a">Pay $24.00</button><button id="b">Cancel</button></>}

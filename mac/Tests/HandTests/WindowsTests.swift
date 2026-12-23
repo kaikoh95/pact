@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Hand
 
@@ -21,6 +22,15 @@ struct WindowsTests {
     ]
     #expect(Windows.listed(entries, apps: apps, own: 14, bundle: nil).map(\.id) == [9, 20]) // in their order
     #expect(Windows.listed(entries, apps: apps, own: 14, bundle: "com.apple.Safari").map(\.id) == [20])
+  }
+
+  /// Which window is in front comes from the window server alone: asking one window about itself never asks the others.
+  @Test func describingOneWindowNeverListsThemAll() throws {
+    let source = try String(contentsOf: URL(fileURLWithPath: #filePath).appendingPathComponent("../../../Sources/Hand/Windows.swift").standardized, encoding: .utf8)
+    let describe = try #require(source.components(separatedBy: "public static func describe(_ id: Int)").last?.components(separatedBy: "\n  }").first)
+    #expect(!describe.contains("list(bundle"))
+    let entries = [entry(1, layer: 25), entry(2, pid: 11), entry(3, pid: 13), entry(4)]
+    #expect(Windows.front(entries, apps: apps, own: 14) == 3)
   }
 
   @Test func orderIsNormalWindowsWithoutTheLayer() {

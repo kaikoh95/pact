@@ -5,7 +5,8 @@ import { basename, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { print, toHex } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Limits, Print, Recipe } from "../../engine/src/types.ts"
-import type { Ai, Like, Me, Message, Question, Settings, Step, Job } from "./contract.ts"
+import type { Briefing } from "./brief.ts"
+import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } from "./contract.ts"
 
 // Interfaces, so that running jobs and recipes can add their fields.
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
@@ -19,12 +20,18 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   cents?: number
   currency?: string
   result?: string
-  recording?: { file: string; seconds: number; bytes: number; ended?: "disk" | "sleep" | "turned off" }
+  /** The films of it, one after the other. One without seconds hasn't ended. */
+  recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
   offer?: boolean
   labels?: Job["labels"]
+  grant?: Id // the one its Pact holds
+  after?: Id // the ended job it goes on from
+  record?: boolean // whether this one is recorded
+  /** The recipe it uses. alone: no AI so far. blameless: how it goes says nothing about the recipe. */
+  follows?: { recipe: Id; name: string; exact: boolean; alone: boolean; steps: string[]; stuck?: NonNullable<Briefing["recipe"]>["stuck"]; blameless?: true }
 }
-export interface StepKept extends Step {}
+export interface StepKept extends Step { what?: string } // what: the same for the same thing done again
 export interface QuestionKept extends Question { answered?: { at: number; yes?: boolean; words?: string } }
 export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind }
 export interface PrintKept { salt: string; text?: string; bytes?: string } // bytes: base64

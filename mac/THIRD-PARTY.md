@@ -1,9 +1,11 @@
-# Code from others
+# Third-party software
 
 ## Luma
 
-The order of starting and stopping a recording (`Sources/Hand/Recording.swift`) and the checks of the Mac's switches
-(`Sources/Hand/Switches.swift`) follow [Luma](https://github.com/kaikoh95/luma).
+Parts of this app follow or adapt code from [Luma](https://github.com/kaikoh95/luma), such as typing in chunks of at most
+20 UTF-16 units, the order of starting and stopping a recording (`Sources/Hand/Recording.swift`) and the checks of the
+Mac's switches (`Sources/Hand/Switches.swift`).
+
 
 ```
 MIT License
@@ -25,3 +27,7 @@ EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Node.js
+
+The app carries a copy of Node.js, whose licence (MIT, with those of the parts it includes) is put beside the binary.

@@ -1,0 +1,57 @@
+/* The layer over another app. Nothing here dims, moves or covers the page beyond its own pieces. */
+html.stage, .stage body { height: 100%; overflow: hidden }
+.layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none }
+.layer > canvas { position: absolute; z-index: 9; pointer-events: none }
+.layer [data-own] { pointer-events: auto }
+.over { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; pointer-events: auto }
+
+/* Lightly see-through, and still readable over any page: no blur can be counted on over another app. */
+.layer .frost, .layer .ask {
+  background: linear-gradient(light-dark(rgba(255, 253, 252, .92), rgba(48, 39, 50, .92)), light-dark(rgba(255, 248, 245, .9), rgba(36, 29, 39, .92)));
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+}
+
+/* The circle and its line, over what Pact is about to use. */
+.held[data-away] .circle-line { opacity: .2 }
+.held[data-away] .home > * { pointer-events: none }
+/* Open, the list is what they are using, so in a short window it covers the bar. */
+.held .home:has(.circle-list) { z-index: 11 }
+
+.asked { position: absolute; z-index: 10; font-size: .9375rem; line-height: 1.35 }
+.asked .ask { max-height: var(--most); overflow: auto; overscroll-behavior: contain; padding: 14px 16px; border-radius: 22px }
+.asked .ask-title { font-size: 1.25rem }
+.asked .ask-buttons { padding-top: 10px }
+/* A low window has no room to spare: the card says the same in less of it. */
+@media (max-height: 520px) {
+  .asked .ask { padding: 9px 14px 11px; gap: 0; line-height: 1.3 }
+  .asked .ask-job { display: none }
+  .asked .ask-title { font-size: 1.0625rem }
+  .asked .ask-buttons { padding-top: 7px }
+  .asked .btn { min-height: 34px; padding-block: .25em }
+}
+.asked[data-behind] { opacity: .34; pointer-events: none !important }
+
+.bar { position: absolute; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 18px; border-radius: 30px; font-size: .875rem }
+.bar .doing { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bar .doing strong { font-size: 1rem; margin-right: 8px }
+.bar .doing span { color: var(--soft) }
+.bar form { flex: 0 1 260px; min-width: 120px }
+.bar .field { border-radius: 999px }
+.bar > .btn { flex: none }
+.bar > .problem { position: absolute; left: 18px; bottom: calc(100% + 4px); padding: 4px 10px; border-radius: 12px; background: var(--paper) }
+.bar.narrow { flex-wrap: wrap; align-content: center; row-gap: 6px; padding: 6px 8px; border-radius: 26px }
+.bar.narrow .doing { flex: 0 0 100%; padding: 0 8px; text-align: center }
+.bar.narrow form { flex: 1 1 0 }
+.bar.narrow > .btn { padding-inline: .9em }
+.bar.narrow:not(:has(form)) { justify-content: center }
+.bar.compact { justify-content: center; padding: 4px }
+
+.recording { position: absolute; right: 10px; top: 9px; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 13px; font-size: .75rem; font-weight: 650 }
+.recording i { width: 8px; height: 8px; border-radius: 50%; background: #e8362a }
+.recording[data-away] { opacity: .2 }
+
+.hand { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 201, 92, .75), rgba(255, 201, 92, .25) 55%, transparent); will-change: transform }
+.spare { position: absolute; object-fit: contain }
+.spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--fire); outline-offset: 4px }
+.spare-ring.water { outline-color: var(--water) }
+.spare-ring.grass { outline-color: var(--grass) }

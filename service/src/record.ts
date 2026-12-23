@@ -27,6 +27,9 @@ export type Ledger = {
   close(): void
 }
 
+// no month is longer than this, so what a dropped job paid before it can no longer count
+const SPENT_FOR = 62 * 24 * 60 * 60 * 1000
+
 type Log = { entries: Entry[]; state: State; checked?: { entries: number; ok: boolean; problem?: string } }
 
 function freeze<T>(value: T): T {
@@ -50,6 +53,12 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
     CREATE TABLE entries (log TEXT NOT NULL, n INTEGER NOT NULL, entry TEXT NOT NULL, PRIMARY KEY (log, n));
     CREATE TABLE own (log TEXT NOT NULL);
     CREATE TRIGGER entries_stay BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT, 'the record is only ever added to'); END`)
+  // what a dropped job paid: enough for the month's total, and nothing about what it was
+  db.exec("CREATE TABLE IF NOT EXISTS paid (at INTEGER NOT NULL, currency TEXT NOT NULL, cents INTEGER NOT NULL)")
+  const paidBefore = db.prepare("SELECT coalesce(sum(cents), 0) AS cents FROM paid WHERE currency = ? AND at >= ?")
+  const keepPaid = db.prepare("INSERT INTO paid (at, currency, cents) VALUES (?, ?, ?)")
+  const forgetPaid = db.prepare("DELETE FROM paid WHERE at < ?")
+  const remove = db.prepare("DELETE FROM entries WHERE log = ?")
   const rows = db.prepare("SELECT entry FROM entries WHERE log = ? ORDER BY n")
   const all = db.prepare("SELECT DISTINCT log FROM entries")
   const insert = db.prepare("INSERT INTO entries (log, n, entry) VALUES (?, ?, ?)")
@@ -113,6 +122,24 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
     return entry
   }
 
+  /** What a job has paid, or may have: everything allowed that didn't fail. */
+  function payments(id: Id) {
+    const { entries, state } = open(id)
+    return entries.flatMap(({ at, event: { body } }) => {
+      if (body.kind !== "action.decided" || body.outcome !== "allow") return []
+      const deed = state.deeds[body.action]!
+      return deed.action.money && deed.result !== "failed" ? [{ at, ...deed.action.money }] : []
+    })
+  }
+
+  function paidSince(id: Id, since: number) {
+    try {
+      return payments(id).filter(one => one.at >= since)
+    } catch {
+      return [] // a record that can't be read can still be forgotten
+    }
+  }
+
   const first = db.prepare("SELECT log FROM own").get() as { log: Id } | undefined
   const own = first?.log ?? newId()
   if (!first) {
@@ -143,14 +170,9 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
     entries: id => [...open(id).entries],
     checked: id => ({ ...checked(id) }),
     spent(currency, since) {
-      let cents = 0
+      let { cents } = paidBefore.get(currency, since) as { cents: number }
       for (const { log: id } of all.all() as { log: Id }[]) {
-        const { entries, state } = open(id)
-        for (const { at, event: { body } } of entries) {
-          if (at < since || body.kind !== "action.decided" || body.outcome !== "allow") continue
-          const deed = state.deeds[body.action]!
-          if (deed.action.money?.currency === currency && deed.result !== "failed") cents += deed.action.money.cents
-        }
+        for (const one of payments(id)) if (one.at >= since && one.currency === currency) cents += one.cents
       }
       return cents
     },
@@ -164,7 +186,18 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
       const next = { ...kept, checkpoints: kept.checkpoints.filter(point => point.log !== id) }
       writeSafe(path, JSON.stringify(next))
       kept = next
-      db.prepare("DELETE FROM entries WHERE log = ?").run(id)
+      const since = now() - SPENT_FOR
+      const paid = paidSince(id, since)
+      db.exec("BEGIN")
+      try {
+        for (const one of paid) keepPaid.run(one.at, one.currency, one.cents)
+        forgetPaid.run(since)
+        remove.run(id)
+        db.exec("COMMIT")
+      } catch (error) {
+        db.exec("ROLLBACK")
+        throw error
+      }
       logs.delete(id)
       for (const listen of listeners) listen(id)
     },

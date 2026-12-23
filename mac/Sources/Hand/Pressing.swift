@@ -1,0 +1,78 @@
+// press and point. AXPress first: it needs no pointer and no focus. The pointer only where there is no other way.
+import ApplicationServices
+
+extension Acts {
+  /// A list to choose from shows what is chosen; a button that opens a menu has no value. Pressing a list opens the
+  /// Mac's own menu, which brings the window up.
+  private static func isList(_ node: Node) -> Bool { node.role == "AXPopUpButton" && node.value?.isEmpty == false }
+  private static func isLink(_ element: Element) -> Bool { chain(element).contains { $0.role == "AXLink" } }
+  private static func isField(_ role: String?) -> Bool { role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" }
+
+  static func press(_ ask: Ask.Press, marks: Marks) async throws -> Did {
+    let target = try await target(ask.window, mark: ask.mark, marks: marks)
+    if isList(target.node) { return .not(.off) }
+    let pops = target.node.pops.map { !$0.isEmpty && $0 != "false" } ?? false
+    let opens = (pops || target.node.role == "AXMenuButton") && target.node.expanded != true
+    let before = opens ? try await pressable(target.window) : []
+    let did = try await press(target.element, role: target.node.role, at: target.middle, of: target.window)
+    // In WebKit a menu that opens on the pointer going down gets no such event from a press.
+    if did == .did(.press), opens, try await !opened(target, since: before), !isLink(target.element) {
+      return try await click(target.window, at: target.middle)
+    }
+    return did
+  }
+
+  private static func press(_ element: Element, role: String?, at middle: CGPoint, of window: Seen) async throws -> Did {
+    switch element.perform(kAXPressAction) {
+    case .success: return .did(.press)
+    case .actionUnsupported:
+      if isField(role) { return try await focus(element, of: window) ? .did(.press) : .not(.covered) }
+      return isLink(element) ? .not(.off) : try await click(window, at: middle)
+    default: return .not(.unsure) // it may have happened
+    }
+  }
+
+  /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
+  private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws -> Did {
+    guard Touch.hasPointer else { return .not(.notAllowed) }
+    try await Touch.click(window, at: at, times: times, right: right)
+    return .did(.pointer)
+  }
+
+  private static func pressable(_ window: Seen) async throws -> Set<Element> {
+    let nodes = try await Tree.read(window, all: false)
+    return Set(Naming.controls(nodes, in: window.frame).map { nodes[$0.node].element })
+  }
+
+  private static func opened(_ target: Target, since before: Set<Element>) async throws -> Bool {
+    for _ in 0..<6 {
+      try await Task.sleep(for: .milliseconds(50))
+      if target.element.get(kAXExpandedAttribute, as: Bool.self) == true { return true }
+      if try await !pressable(target.window).subtracting(before).isEmpty { return true }
+    }
+    return false
+  }
+
+  /// Presses what is there.
+  static func point(_ ask: Ask.Point) async throws -> Did {
+    let seen = try ready(ask.window)
+    guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
+    let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
+    guard seen.frame.contains(at), let hit = try await element(at: at, of: seen) else { return .not(.covered) }
+    let around = chain(hit)
+    // Another window of the same app may lie over this one.
+    guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
+    let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
+    let link = within.contains { $0.role == "AXLink" }
+    let times = ask.times ?? 1, right = ask.right ?? false
+    if times > 1 || right { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right) }
+    // The nearest control. Only a drawing or a map, which is none, gets the pointer at this very place.
+    for element in within {
+      guard let role = element.role, Naming.hasRole(role) else { continue }
+      if element.get(kAXEnabledAttribute, as: Bool.self) == false { return .not(.off) }
+      if role == "AXPopUpButton", element.get(kAXValueAttribute, as: String.self)?.isEmpty == false { return .not(.off) }
+      return try await press(element, role: role, at: at, of: seen)
+    }
+    return link ? .not(.unsure) : try await click(seen, at: at)
+  }
+}

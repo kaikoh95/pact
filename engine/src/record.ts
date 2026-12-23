@@ -22,17 +22,18 @@ type As = Signer["as"]
 /** Each kind of thing, and who may sign it. A kind that isn't here can't be written. */
 export const signers: Record<Body["kind"], readonly As[]> = {
   "pact.opened": ["person"], "passport.added": ["person"], "grant.given": ["person"], "grant.ended": ["person"],
-  "action.asked": ["pact"], "action.answered": ["person"], "action.decided": ["gate"], "action.done": ["gate"],
+  "action.asked": ["pact", "gate"], "action.answered": ["person"], "action.decided": ["gate"], "action.done": ["gate"],
   "question.asked": ["pact"], "question.answered": ["person"], "steer.given": ["person"],
-  "control.taken": ["person"], "control.returned": ["person"], "private.done": ["person"],
+  "control.taken": ["person", "guest"], "control.returned": ["person", "guest"], "private.done": ["person"],
   "passport.paused": ["person"], "passport.resumed": ["person"], "recording.kept": ["gate"],
   "checkpoint.signed": ["person", "gate"], "pact.closed": ["person", "gate"],
   "person.made": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "limits.set": ["person"], "recipe.signed": ["person"], "recipe.ended": ["person"],
+  "guest.added": ["person"], "guest.ended": ["person", "gate", "guest"], "touch.made": ["guest"], "action.seconded": ["guest"],
 }
 
 /** The keys a log has vouched for so far. */
-export type Keys = { members: Id[]; devices: Device[]; passports: Record<Id, { key: Hex }>; gate?: Hex }
+export type Keys = { members: Id[]; devices: Device[]; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex }>; gate?: Hex }
 
 /** The keys the first thing in a log brings with it, or nothing if it can't start one. */
 export function openingKeys(body: Body): Keys | undefined {
@@ -47,6 +48,8 @@ export function openingKeys(body: Body): Keys | undefined {
 function keyOf(keys: Keys, by: Signer): Hex | undefined {
   if (by.as === "gate") return keys.gate
   if (by.as === "pact") return Object.hasOwn(keys.passports, by.id) ? keys.passports[by.id]?.key : undefined
+  // ended or not: whether they may still do anything is the rules' question, not the signature's
+  if (by.as === "guest") return keys.guests && Object.hasOwn(keys.guests, by.id) ? keys.guests[by.id]?.key : undefined
   if (by.as === "person" && keys.members.includes(by.id)) return keys.devices.find(d => d?.id === by.device)?.key
 }
 
@@ -68,6 +71,7 @@ export function authentic(keys: Keys, event: Event): boolean {
 /** Takes up whatever keys an authentic body adds or removes. */
 export function learn(keys: Keys, body: Body): void {
   if (body.kind === "passport.added") keys.passports = { ...keys.passports, [body.passport.pact]: body.passport }
+  if (body.kind === "guest.added") keys.guests = { ...keys.guests, [body.guest.id]: body.guest }
   if (body.kind === "device.added") keys.devices = [...keys.devices, body.device]
   if (body.kind === "device.removed") keys.devices = keys.devices.filter(d => d?.id !== body.device)
 }
@@ -119,6 +123,8 @@ export function check(entries: Entry[], kept?: Kept): Checked {
       apply(state, entry)
       nonces.add(nonce)
       learn(keys, body)
+      // a phone that a trusted device brought in is trusted as well, however old the kept copy is
+      if (body.kind === "device.added") keptKeys.add(`${body.device.id} ${body.device.key}`)
       prev = entry.hash
     } catch {
       return bad("hash")

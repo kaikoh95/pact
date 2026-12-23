@@ -65,11 +65,13 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
   let last: ReturnType<typeof busy> | undefined
   const inside = (folder: string, path: string) => resolve(path).startsWith(resolve(folder) + sep)
 
+  /** A job's films that are there, and are Pact's own. */
+  const films = (job: JobKept) => (job.recordings ?? []).map(film => film.file).filter(file => inside(o.recordings, file) && size(file))
+
   function items(what: What): Item[] {
     if (what === "recordings") {
       return o.private.list("job").flatMap(job => {
-        const file = job.recording?.file
-        const bytes = file && ended(job) && inside(o.recordings, file) ? size(file) : 0
+        const bytes = ended(job) ? films(job).reduce((sum, file) => sum + size(file), 0) : 0
         return bytes ? [{ id: job.id, name: job.title, at: job.started, bytes }] : []
       })
     }
@@ -130,7 +132,7 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
       const files: string[] = []
       try {
         for (const item of chosen) {
-          if (what === "recordings") files.push(o.private.get("job", item.id)!.recording!.file)
+          if (what === "recordings") files.push(...films(o.private.get("job", item.id)!))
           else if (!exported) files.push(join(o.home, what, item.id))
           else {
             // What is in the database can't go to the Trash, so a copy of it does.
@@ -151,7 +153,7 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
           }
           const job = what === "recordings" ? o.private.get("job", item.id) : undefined
           if (job) {
-            const { recording: _gone, ...rest } = job
+            const { recordings: _gone, ...rest } = job
             o.private.put("job", job.id, rest)
           }
         }

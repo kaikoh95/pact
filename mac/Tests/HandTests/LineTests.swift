@@ -17,6 +17,11 @@ struct LineTests {
     return (line, Task { await line.run() })
   }
 
+  /// macOS lists a proxy for everything for ws://127.0.0.1 too, and the secret is in the first message.
+  @Test func neverThroughAProxy() {
+    #expect(Line.configuration().connectionProxyDictionary?.isEmpty == true)
+  }
+
   @Test func saysHelloAndAnswers() async throws {
     let server = try await Server()
     let (line, running) = joined(server) { request in
