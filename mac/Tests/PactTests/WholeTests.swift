@@ -13,6 +13,10 @@ struct WholeTests {
     try FileManager.default.copyItem(at: SignTests.mac.appending(path: "Info.plist"), to: contents.appending(path: "Info.plist"))
     for name in ["Pact", "node"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: contents.appending(path: "MacOS/\(name)")) }
     try "one".write(to: contents.appending(path: "Resources/service/main.ts"), atomically: true, encoding: .utf8)
+    // One kind of processor only, so that a changed byte is a byte of what is checked.
+    let node = contents.appending(path: "MacOS/node"), thin = contents.deletingLastPathComponent().deletingLastPathComponent().appending(path: "thin")
+    #expect(try SignTests.run("/usr/bin/lipo", ["-thin", "arm64e", node.path, "-output", thin.path]).0 == 0)
+    _ = try FileManager.default.replaceItemAt(node, withItemAt: thin)
     for path in [contents.appending(path: "MacOS/node"), app] { #expect(try SignTests.run("/usr/bin/codesign", ["--force", "--sign", "-", path.path]).0 == 0) }
     return app
   }
@@ -21,7 +25,7 @@ struct WholeTests {
     #expect(Whole.holds(try app()))
   }
 
-  @Test(arguments: ["a changed file", "a file more", "a file less", "another program inside"])
+  @Test(arguments: ["a changed file", "a file more", "a file less", "another program inside", "a byte of the program inside"])
   func doesNotHoldAfter(_ change: String) throws {
     let app = try app()
     let resources = app.appending(path: "Contents/Resources"), main = resources.appending(path: "service/main.ts")
@@ -29,6 +33,11 @@ struct WholeTests {
     case "a changed file": try "two".write(to: main, atomically: true, encoding: .utf8)
     case "a file more": try "x".write(to: resources.appending(path: "bufferutil.js"), atomically: true, encoding: .utf8)
     case "a file less": try FileManager.default.removeItem(at: main)
+    case "a byte of the program inside": // without signing it again
+      let node = app.appending(path: "Contents/MacOS/node")
+      var bytes = try Data(contentsOf: node)
+      bytes[4000] ^= 1 // in its code, not in the signature behind it
+      try bytes.write(to: node)
     default:
       let node = app.appending(path: "Contents/MacOS/node")
       try FileManager.default.removeItem(at: node)
