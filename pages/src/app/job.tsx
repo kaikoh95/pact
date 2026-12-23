@@ -108,6 +108,18 @@ function Said({ job }: { job: Job }) {
   )
 }
 
+/** Its window after the last step. A press brings the window itself forward, as the button above does. */
+function Seen({ job }: { job: Job }) {
+  const { why, run } = useAction()
+  if (!job.picture || job.control === "you" || ended(job.state)) return null
+  return (
+    <div className="seen" onClick={() => void run(() => send("show", { job: job.id, what: "window" }))}>
+      <img src={job.picture} alt="" />
+      <Problem why={why} />
+    </div>
+  )
+}
+
 /** Everything the recipe would hold, for the kind chosen, before any of it is kept. */
 function Holds({ draft }: { draft: Draft | null | undefined }) {
   if (draft === undefined) return <Loading />
@@ -295,6 +307,7 @@ function Body({ job }: { job: Job }) {
               <WhyList job={job} />
             </section>
           )}
+          <Seen job={job} />
           <Said job={job} />
         </div>
         <div className="job-side">

@@ -216,6 +216,7 @@ export function openTools(floor: Floor, actor: Actor) {
     if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, seen, signal)
     const held = await actor.ready(job, signal)
     if (held) return answer(job, held)
+    floor.reached(job, d.step)
     switch (tool) {
       case "plan": {
         job.kept.title = hideText(d.title).trim().slice(0, 60) || job.kept.title

@@ -546,7 +546,7 @@ export function openAct(floor: Floor) {
     if (window === undefined || !floor.free(job) || job.end) return
     const taken = job.taken.n
     try {
-      const { picture } = await floor.hands.ask("still", { window, longest: 480, blank: privateNames })
+      const { picture } = await floor.hands.ask("still", { window, longest: 1280, blank: privateNames })
       if (job.taken.n === taken && !job.end) floor.picture(job, picture)
     } catch { /* a list does without it */ }
   }

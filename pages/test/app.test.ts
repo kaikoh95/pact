@@ -402,6 +402,30 @@ describe("one job", () => {
     ])
   })
 
+  test("shows what its window looked like after the last step, and opens it from there", async () => {
+    await open({ path: "/job/flights" })
+    const seen = page.locator(".seen")
+    await until(() => seen.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), "its picture")
+    assert.ok(await seen.evaluate((box) => box.closest(".job-main")!.lastElementChild!.previousElementSibling === box), "above what was said")
+    await seen.click()
+    await until(() => sent("show").length === 1, "show")
+    assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
+    assert.equal(await button("Show window").count(), 1, "said once to a screen reader, and reached once with Tab")
+    // an old picture would only be in the way of what they do themselves
+    await button("Take over").click()
+    await sees("You’re in control")
+    assert.equal(await seen.count(), 0)
+  })
+
+  test("shows no window for a job that has none, or that has ended", async () => {
+    await open({ path: "/job/support" })
+    await heading("Northline support")
+    assert.equal(await page.locator(".seen").count(), 0)
+    await page.goto(stand.url("/job/bought"))
+    await heading("Desk lamp for the study")
+    assert.equal(await page.locator(".seen").count(), 0)
+  })
+
   test("says which private step you did when you hand back", async () => {
     await open({
       path: "/job/lamp",

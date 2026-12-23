@@ -747,11 +747,13 @@ function openFloor(o: Deps) {
       job.moved = ++ticks
       if (wanted.say !== undefined) job.say = wanted.say
       job.because = wanted.why
-      const at = wanted.step
-      if (at !== undefined && at <= job.kept.plan.length) {
-        job.kept.plan = job.kept.plan.map((step, i) => ({ ...step, state: i + 1 < at ? "done" : i + 1 === at ? "doing" : "next" }))
-      }
+      floor.reached(job, wanted.step)
       save(job)
+    },
+    /** Where in the plan it is. What follows saves it. */
+    reached(job: Going, at?: number) {
+      if (at === undefined || at > job.kept.plan.length) return
+      job.kept.plan = job.kept.plan.map((step, i) => ({ ...step, state: i + 1 < at ? "done" : i + 1 === at ? "doing" : "next" }))
     },
     spentOn(job: Going, money: Money) {
       job.kept.cents = (job.kept.cents ?? 0) + money.cents

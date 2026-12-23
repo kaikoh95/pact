@@ -92,10 +92,11 @@ export type Tool = { name: string; about: string; takes: Takes }
 
 const text = (description: string, more = {}) => ({ type: "string", description, ...more })
 const number = { type: "integer", minimum: 1, description: "Its number in the window as you last got it" }
+const step = { type: "integer", minimum: 1, description: "Which step of your plan this belongs to" }
 const telling = {
   say: text('What you are doing, in two to six words for them to read, such as "Adding Lamp B"'),
   why: text('One short reason, when you chose between things, such as "It\'s $6.00 cheaper"'),
-  step: { type: "integer", minimum: 1, description: "Which step of your plan this belongs to" },
+  step,
 }
 const tool = (name: string, about: string, properties: Record<string, object>, required: string[]): Tool =>
   ({ name, about, takes: { type: "object", properties, required, additionalProperties: false } })
@@ -131,13 +132,13 @@ export const tools = [
   tool("wait", "Wait for something that takes time, such as a queue, a reply or a download. You get the window when it is over.", {
     for: text('What for, in two to six words for them to read, such as "Waiting for Sam"'),
     minutes: { type: "number", minimum: 0.1, maximum: 720, description: "How long at most" },
-    until: text("Words that will be in the window when it is over"), during: text('Words that are in the window while it goes on, such as "in the queue"'),
+    until: text("Words that will be in the window when it is over"), during: text('Words that are in the window while it goes on, such as "in the queue"'), step,
   }, ["for", "minutes"]),
   tool("ask", "Ask them something that only they can answer.", {
-    question: text("One short question"), choices: { type: "array", items: { type: "string" }, maxItems: 6, description: "The answers to choose from, if there are any" },
+    question: text("One short question"), choices: { type: "array", items: { type: "string" }, maxItems: 6, description: "The answers to choose from, if there are any" }, step,
   }, ["question"]),
   tool("hand_over", "Let them do a step that is only theirs. You get the window back when they are done.", {
-    what: { type: "string", enum: ["password", "card", "code", "check", "other"] }, say: text('What they have to do, such as "Enter your card details"'),
+    what: { type: "string", enum: ["password", "card", "code", "check", "other"] }, say: text('What they have to do, such as "Enter your card details"'), step,
   }, ["what", "say"]),
   tool("remember", "Keep something they told you they like or always want, for the next time. Pact keeps it in their own words, and only if they said it.", {
     words: text('What they said, such as "I like brass better than black"'),
