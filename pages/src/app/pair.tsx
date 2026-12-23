@@ -1,0 +1,102 @@
+// Pairing a phone, on the Mac: the code to scan, then the three words that both screens have to show.
+import { useEffect, useState } from "react"
+import { encode } from "uqr"
+import { send } from "../line.ts"
+import { useAction } from "../look/action.ts"
+import { Button, Loading, Problem } from "../look/button.tsx"
+import { Dialog } from "./dialog.tsx"
+
+export type Asking = { id: string; name: string; words: string[] }
+
+/** A browser that waits for a yes. answered: told what was chosen. */
+export function Ask({ ask, answered }: { ask: Asking; answered?: (yes: boolean) => void }) {
+  const { busy, why, run } = useAction()
+  const answer = (yes: boolean) =>
+    void run(async () => {
+      await send("pair", { id: ask.id, yes })
+      answered?.(yes)
+    })
+  return (
+    <div className="pair-ask" role="group" aria-label={`Pair ${ask.name}?`}>
+      <p>
+        <b>{ask.name}</b> wants to pair. Does it show these three words?
+      </p>
+      <p className="words" role="status">
+        {ask.words.map((word, i) => (
+          <span key={i}>{word}</span>
+        ))}
+      </p>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button busy={busy} onClick={() => answer(false)}>
+          They don’t
+        </Button>
+        <Button look="go" busy={busy} onClick={() => answer(true)}>
+          They match
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** The code as a picture for a camera: dark on white in both themes, so that it can be read. */
+function Code({ text }: { text: string }) {
+  const { data, size } = encode(text, { border: 2 })
+  const squares = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("")
+  return (
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Code to scan with your phone’s camera" shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={squares} fill="#000" />
+    </svg>
+  )
+}
+
+const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
+
+export function Pair({ asks, onClose }: { asks: Asking[]; onClose: () => void }) {
+  const [code, setCode] = useState<{ code: string; until: number }>()
+  const [time, setTime] = useState(Date.now)
+  const [outcome, setOutcome] = useState<string>()
+  const { busy, why, run } = useAction()
+  const fresh = () =>
+    void run(async () => {
+      setOutcome(undefined)
+      setCode(await send("code", { what: "mine" }))
+      setTime(Date.now())
+    })
+  useEffect(fresh, [])
+  useEffect(() => {
+    const tick = setInterval(() => setTime(Date.now()), 1000)
+    return () => clearInterval(tick)
+  }, [])
+  const left = code ? Math.max(0, code.until - time) : 0
+  const ask = asks[0]
+  return (
+    <Dialog title="Pair a phone" onClose={onClose}>
+      {outcome ? (
+        <p role="status">{outcome}</p>
+      ) : ask ? (
+        <Ask ask={ask} answered={(yes) => setOutcome(yes ? `${ask.name} is paired.` : "Nothing was let in.")} />
+      ) : code && left ? (
+        <>
+          <p>Point your phone’s camera at this code. It opens {new URL(code.code).host}.</p>
+          <Code text={code.code} />
+          <p className="note centre">Works once, for {clock(left)} more.</p>
+        </>
+      ) : code ? (
+        <p role="status">That code has run out.</p>
+      ) : (
+        !why && <Loading />
+      )}
+      <Problem why={why} />
+      <div className="buttons end">
+        {(outcome !== undefined || why || (code && !left && !ask)) && (
+          <Button busy={busy} onClick={fresh}>
+            Show a new code
+          </Button>
+        )}
+        <Button onClick={onClose}>{outcome === undefined ? "Cancel" : "Done"}</Button>
+      </div>
+    </Dialog>
+  )
+}

@@ -249,6 +249,13 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
       { id: "l2", words: "Afternoon appointments", at: now - 5 * DAY },
     ] satisfies Like[],
     settings: { theme: "system", stillness: false, largerText: false, readAloud: false, record: true, offerRecipes: true } satisfies Settings,
+    browsers: {
+      list: [
+        { id: "phone", name: which === "long" ? LONG : "Safari on iPhone", what: "mine", here: true, seen: now },
+        { id: "work", name: "Chrome on Windows", what: "mine", here: false, seen: now - 3 * DAY },
+      ],
+      asks: [],
+    } satisfies Views["browsers"],
     stage: null,
   }
   // What a recipe would hold. Clicks can't be done again for a job where the person typed their card.
@@ -266,7 +273,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
   for (const [id, detail] of Object.entries(details)) views[`job/${id}`] = detail
 
   if (which === "empty" || which === "setup") {
-    Object.assign(views, { now: { jobs: [], asks: [] }, history: [], recipes: [], likes: [] })
+    Object.assign(views, { now: { jobs: [], asks: [] }, history: [], recipes: [], likes: [], browsers: { list: [], asks: [] } })
     for (const name of Object.keys(views)) if (name.includes("/")) delete views[name]
     const limits = views.limits as Views["limits"]
     Object.assign(limits, { off: [], free: [], stopped: [], usedCents: 0 })
@@ -407,6 +414,16 @@ function effects(store: Store, command: string, details: any): unknown {
       return { file: "Downloads/Pact copy" }
     case "door":
       return { address: "http://127.0.0.1:4180/#code=once" }
+    case "code":
+      return { code: `https://pact.example/#pair=${"A".repeat(86)}`, until: Date.now() + 120_000 }
+    case "pair":
+    case "browser":
+      return void store.change<NonNullable<Views["browsers"]>>("browsers", (browsers) => {
+        const ask = browsers.asks?.find((ask) => ask.id === details.id)
+        browsers.asks = (browsers.asks ?? []).filter((ask) => ask.id !== details.id)
+        if (command === "browser") browsers.list = browsers.list.filter((browser) => browser.id !== details.id)
+        else if (ask && details.yes) browsers.list.push({ id: ask.id, name: ask.name, what: "mine", here: true, seen: Date.now() })
+      })
   }
 }
 

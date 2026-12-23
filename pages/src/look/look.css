@@ -176,3 +176,6 @@ textarea.field { resize: vertical }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 :root[data-still] *, :root[data-still] ::before, :root[data-still] ::after { animation: none !important; transition: none !important }
+
+/* The three words that both screens show while a browser is paired: big enough to compare across a desk. */
+.words { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 1.75rem; font-weight: 800; line-height: 1.3 }

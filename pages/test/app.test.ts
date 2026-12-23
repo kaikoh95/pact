@@ -933,6 +933,77 @@ describe("This Mac", () => {
   })
 })
 
+describe("phones and browsers", () => {
+  const list = () => page.getByRole("region", { name: "Phones and browsers" })
+  const asking = (stand: StandIn) => stand.change("browsers", (browsers: any) => (browsers.asks = [{ id: "new", name: "Safari on iPad", words: ["maple", "river", "lantern"] }]))
+
+  test("are listed with when each was last here, and removed after asking", async () => {
+    await open({ path: "/mac" })
+    await list().getByRole("listitem").filter({ hasText: "Safari on iPhone" }).getByText("Here now").waitFor()
+    await list().getByRole("listitem").filter({ hasText: "Chrome on Windows" }).getByText(/^Last here /).waitFor()
+    await button("Remove Chrome on Windows").click()
+    await page.getByRole("dialog", { name: "Remove Chrome on Windows?" }).getByRole("button", { name: "Remove" }).click()
+    await list().getByRole("listitem").filter({ hasText: "Chrome on Windows" }).waitFor({ state: "detached" })
+    assert.deepEqual(sent("browser"), [{ id: "work", end: true }])
+  })
+
+  test("are paired by a code to scan, then three words that are the same on both screens", async () => {
+    await open({ path: "/mac" })
+    await button("Pair a phone").click()
+    const dialog = page.getByRole("dialog", { name: "Pair a phone" })
+    await dialog.getByRole("img", { name: /Code to scan/ }).waitFor()
+    await dialog.getByText(/It opens pact\.example/).waitFor()
+    await dialog.getByText(/Works once, for [12]:\d\d more/).waitFor()
+    assert.ok(!(await dialog.innerText()).includes("AAAA"), "the secret is in the picture only")
+    asking(stand)
+    await dialog.getByText("maple").waitFor()
+    await dialog.getByText("lantern").waitFor()
+    await dialog.getByRole("button", { name: "They match" }).click()
+    await dialog.getByText("Safari on iPad is paired.").waitFor()
+    assert.deepEqual(sent("pair"), [{ id: "new", yes: true }])
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await list().getByText("Safari on iPad").waitFor()
+  })
+
+  test("are turned away with one press, also when the code was asked for in another window", async () => {
+    await open({ path: "/mac", before: asking })
+    await list().getByText("river").waitFor()
+    await list().getByRole("button", { name: "They don’t" }).click()
+    await list().getByText("river").waitFor({ state: "detached" })
+    assert.deepEqual(sent("pair"), [{ id: "new", yes: false }])
+  })
+
+  test("get a new code when the old one has run out", async () => {
+    await open({ path: "/mac", before: (_stand, page) => page.clock.install() })
+    await button("Pair a phone").click()
+    await sees(/Works once/)
+    await page.clock.fastForward(121_000)
+    await sees("That code has run out.")
+    await button("Show a new code").click()
+    await until(() => sent("code").length === 2, "a new code")
+  })
+
+  test("are not offered where Pact was given no portal", async () => {
+    await open({ path: "/mac", before: (stand) => stand.set("browsers", null) })
+    await heading("Ana’s Mac")
+    await sees("What Pact keeps here")
+    assert.equal(await list().count(), 0)
+  })
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`fit and read at 390 in ${scheme}, pairing too`, async () => {
+      await open({ scene: "long", path: "/mac", scheme, width: 390, height: 844, motion: "reduce" })
+      await button("Pair a phone").click()
+      await sees(/Works once/)
+      assert.deepEqual([await spills(), await faint()], [[], []])
+      asking(stand)
+      await sees("maple")
+      assert.deepEqual([await spills(), await faint()], [[], []])
+      assert.deepEqual(await unnamed(), [])
+    })
+  }
+})
+
 describe("set-up", () => {
   test("goes through the four steps", async () => {
     await open({ scene: "setup", path: "/limits" })
