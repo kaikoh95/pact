@@ -15,12 +15,15 @@ public actor Line {
   private let delays: [Duration]
   private var socket: URLSessionWebSocketTask? // set once hello is said
   private var asked = Set<Int>()
+  private let alive: @Sendable () -> Bool
 
-  public init(to: URL, secret: String, hands: Hands) {
-    self.init(to: to, secret: secret, hands: hands, delays: Self.usualDelays)
+  /// `while`: whether the service is still there. Its port is anybody's once it has gone, so no new line is made then.
+  public init(to: URL, secret: String, hands: Hands, while alive: @escaping @Sendable () -> Bool = { true }) {
+    self.init(to: to, secret: secret, hands: hands, delays: Self.usualDelays, while: alive)
   }
 
-  init(to: URL, secret: String, hands: Hands, delays: [Duration]) {
+  init(to: URL, secret: String, hands: Hands, delays: [Duration], while alive: @escaping @Sendable () -> Bool = { true }) {
+    self.alive = alive
     var parts = URLComponents(url: to, resolvingAgainstBaseURL: false)!
     parts.scheme = "ws"
     parts.path = "/hand"
@@ -44,7 +47,7 @@ public actor Line {
     let session = URLSession(configuration: Self.configuration())
     defer { session.invalidateAndCancel() }
     var tries = 0
-    while !Task.isCancelled {
+    while !Task.isCancelled, alive() {
       let task = session.webSocketTask(with: url)
       task.maximumMessageSize = Self.biggest
       let began = ContinuousClock.now
@@ -68,6 +71,7 @@ public actor Line {
     await withTaskCancellationHandler {
       task.resume()
       do {
+        guard alive() else { return }
         try await task.send(.string(Self.text(Hello(secret: secret))!))
         socket = task
         asked = []

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react"
 import type { Kind, Private } from "../../../engine/src/types.ts"
 import { hear, inApp, tell } from "../bridge.ts"
+import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
 import { layer, HOME_MS, type Layer as Drawing, type Scene } from "../light/layer.ts"
 import { Circle, TaskList } from "../look/circle.tsx"
@@ -77,18 +78,7 @@ export function Layer() {
   }, [control])
   useEffect(() => happen({ asked: question?.id ?? null }), [question?.id])
 
-  // The app gives the layer the keyboard only while it is in one of its boxes.
-  useEffect(() => {
-    let typing = false
-    const check = () => {
-      const next = !!document.activeElement?.matches("input:not([type=checkbox]), textarea")
-      if (next !== typing) tell({ typing: (typing = next) })
-    }
-    const later = () => queueMicrotask(check)
-    addEventListener("focusin", later)
-    addEventListener("focusout", later)
-    return () => { removeEventListener("focusin", later); removeEventListener("focusout", later) }
-  }, [])
+  useEffect(() => watchTyping((typing) => tell({ typing })), [])
 
   // ---------- Where everything stands ----------
   const [lineRef, lineSize] = useSize<HTMLDivElement>({ w: 180, h: 30 })

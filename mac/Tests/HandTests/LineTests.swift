@@ -22,6 +22,13 @@ struct LineTests {
     #expect(Line.configuration().connectionProxyDictionary?.isEmpty == true)
   }
 
+  /// The port of a service that has ended is anybody's, and the secret is in the first message.
+  @Test(.timeLimit(.minutes(1))) func aServiceThatHasEndedIsNotConnectedTo() async throws {
+    let server = try await Server()
+    let line = Line(to: server.address, secret: "s3cret", hands: Hands(say: { _ in }), delays: [.zero], while: { false })
+    await line.run() // returns, without anybody asking it to stop
+  }
+
   @Test func saysHelloAndAnswers() async throws {
     let server = try await Server()
     let (line, running) = joined(server) { request in

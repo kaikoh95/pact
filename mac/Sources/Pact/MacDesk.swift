@@ -51,6 +51,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
   private let window: Seen
   private let send: (Seeing) -> Void
   private var observer: AXObserver?
+  private var asking: Asking?
   private var notices: [any NSObjectProtocol] = []
   private var unlisten: (() -> Void)?
   private var link: CADisplayLink?
@@ -62,7 +63,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
   init(_ window: Seen, send: @escaping (Seeing) -> Void) {
     (self.window, self.send) = (window, send)
     super.init()
-    listenToWindow()
+    asking = Asking { [weak self] in self?.listenToWindow() ?? true }
     for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
                  NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
       notices.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -78,24 +79,27 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
     unlisten = Desk.watching([.leftMouseDown, .leftMouseUp]) { [weak self] in self?.settle() }
   }
 
-  private func listenToWindow() {
-    guard let element = Windows.element(window) else { return }
+  /// False: the app didn't answer.
+  private func listenToWindow() -> Bool {
+    guard let element = Windows.element(window) else { return false }
     var made: AXObserver?
     let heard: AXObserverCallback = { _, _, name, context in
       let name = name as String
       MainActor.assumeIsolated { Unmanaged<Following>.fromOpaque(context!).takeUnretainedValue().heard(name) }
     }
-    guard AXObserverCreate(window.pid, heard, &made) == .success, let made else { return }
+    guard AXObserverCreate(window.pid, heard, &made) == .success, let made else { return false }
     let me = Unmanaged.passUnretained(self).toOpaque()
     for name in [kAXMovedNotification, kAXResizedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
                  kAXUIElementDestroyedNotification] {
-      AXObserverAddNotification(made, element, name as CFString, me)
+      if AXObserverAddNotification(made, element, name as CFString, me) == .cannotComplete { return false }
     }
     for name in [kAXMainWindowChangedNotification, kAXFocusedWindowChangedNotification] {
       AXObserverAddNotification(made, AXUIElementCreateApplication(window.pid), name as CFString, me)
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
     observer = made
+    send(.changed) // it may have moved before there was anybody to tell of it
+    return true
   }
 
   private func heard(_ name: String) {
@@ -141,6 +145,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
   }
 
   func stop() {
+    asking?.stop()
     exit?.cancel()
     looks?.cancel()
     link?.invalidate()
