@@ -51,6 +51,29 @@ function Code({ text }: { text: string }) {
   )
 }
 
+/** For a computer, which has no camera to point at the code. The link is the code: once, briefly, and the three words. */
+function CopyLink({ link }: { link: string }) {
+  const [copied, setCopied] = useState(false)
+  const { why, run } = useAction()
+  return (
+    <div className="copy-link">
+      <p>Pairing a computer? Copy the link and open it there.</p>
+      <Button
+        onClick={() =>
+          void run(async () => {
+            await navigator.clipboard.writeText(link).catch(() => Promise.reject(new Error("The link couldn’t be copied. Try again.")))
+            setCopied(true)
+          })
+        }
+      >
+        Copy link
+      </Button>
+      <p className="note" role="status">{copied ? "Copied" : ""}</p>
+      <Problem why={why} />
+    </div>
+  )
+}
+
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
 
 export function Pair({ asks, onClose }: { asks: Asking[]; onClose: () => void }) {
@@ -82,6 +105,7 @@ export function Pair({ asks, onClose }: { asks: Asking[]; onClose: () => void })
           <p>Point your phone’s camera at this code. It opens {new URL(code.code).host}.</p>
           <Code text={code.code} />
           <p className="note centre">Works once, for {clock(left)} more.</p>
+          <CopyLink key={code.code} link={code.code} />
         </>
       ) : code ? (
         <p role="status">That code has run out.</p>

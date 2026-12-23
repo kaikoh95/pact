@@ -380,3 +380,5 @@ label.choice { cursor: pointer }
 .rail .which-mac { align-self: flex-start; margin-right: auto }
 .rail .which-mac .menu-list { top: calc(100% + 8px); bottom: auto; left: 0; right: auto }
 @media (max-width: 61.99em) { .rail .which-mac { margin-left: 8px } }
+
+.copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }

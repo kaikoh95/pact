@@ -1059,6 +1059,17 @@ describe("phones and browsers", () => {
     assert.deepEqual(sent("pair"), [{ id: "new", yes: false }])
   })
 
+  test("can pair a computer, which has no camera, by copying the link", onTheMac, async () => {
+    await open({ path: "/mac" })
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void ((window as any).copied = text) } }))
+    await button("Pair a phone").click()
+    const dialog = page.getByRole("dialog", { name: "Pair a phone" })
+    await dialog.getByText("Pairing a computer? Copy the link and open it there.").waitFor()
+    await dialog.getByRole("button", { name: "Copy link" }).click()
+    await dialog.getByRole("status").filter({ hasText: "Copied" }).waitFor()
+    assert.match(await page.evaluate(() => (window as any).copied), /^https:\/\/[^#]+\/#pair=./)
+  })
+
   test("get a new code when the old one has run out", onTheMac, async () => {
     await open({ path: "/mac", before: (_stand, page) => page.clock.install() })
     await button("Pair a phone").click()
