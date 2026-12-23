@@ -18,6 +18,7 @@ struct Noticing {
   }
   private struct Same: Hashable { let window: CGWindowID; let how: Told.Touch }
   private var told: [Same: Duration] = [:]
+  private var wheelLookedUp: Duration?
 
   mutating func heard(_ kind: Kind, at: CGPoint, time: Duration, _ around: Around) -> Told? {
     let how: Told.Touch = switch kind { case .button: .click; case .key: .type; case .wheel: .scroll }
@@ -25,6 +26,10 @@ struct Noticing {
     func recent(_ window: CGWindowID) -> Bool { told[Same(window: window, how: how)].map { time - $0 < .milliseconds(500) } ?? false }
     // A wheel says a great deal. Nothing is looked up while there is nothing left to say.
     guard !around.watched.allSatisfy(recent) else { return nil }
+    if kind == .wheel {
+      if let last = wheelLookedUp, time - last < .milliseconds(250) { return nil }
+      wheelLookedUp = time
+    }
     let window: CGWindowID?
     if kind == .key {
       window = around.layer.hasKeyboard ? nil : around.typingIn()
