@@ -79,7 +79,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     })
   }
 
-  type File = { users: number; url?: string; size: number; loading?: boolean }
+  // gone: the Mac has no such file. Asking again at once would be asking without end.
+  type File = { users: number; url?: string; size: number; loading?: boolean; gone?: boolean }
   const files = new Map<string, File>()
   let loading = 0
 
@@ -88,11 +89,11 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     loading++
     try {
       const first = await ask(address, 0)
-      if (first.total === undefined) return
+      if (first.total === undefined) return void (file.gone = true)
       const parts = [first.bytes.slice()]
       for (let i = 1, had = first.bytes.length; had < first.total && file.users; i++) {
         const next = await ask(address, i)
-        if (next.total === undefined) return
+        if (next.total === undefined || !next.bytes.length) return void (file.gone = true) // or it got shorter
         parts.push(next.bytes.slice())
         had += next.bytes.length
       }
@@ -113,7 +114,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     if (!line) return
     for (const [address, file] of files) {
       if (loading >= AT_ONCE) return
-      if (file.users && !file.url && !file.loading) void load(address, file)
+      if (file.users && !file.url && !file.loading && !file.gone) void load(address, file)
     }
   }
 
@@ -121,6 +122,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     const file = files.get(address) ?? { users: 0, size: 0 }
     files.set(address, file)
     file.users++
+    file.gone = false // wanted anew
     pull()
     return () => {
       if (--file.users || file.url && file.size <= KEPT) return
@@ -158,6 +160,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       line = sealed
       // Until the page's line takes it over, its end is all there is to hear.
       sealed.onclose = () => { if (line === sealed) line = undefined }
+      for (const file of files.values()) file.gone = false // a new line: it may be there now
       again() // the page's line may be resting between two tries
       waiting()
       pull()

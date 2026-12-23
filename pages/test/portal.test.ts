@@ -108,7 +108,7 @@ describe("the portal", () => {
     const first = await open(t, `/#pair=${code}`, { paired: false })
     await first.heading("Check the three words")
     const second = await open(t, `/#pair=${code}`, { paired: false })
-    await second.sees(/used or is too old/)
+    await second.sees(/used or too old/)
   })
 
   test("says the Mac is away, keeps the last page marked as old, and comes back by itself", async t => {
@@ -121,6 +121,21 @@ describe("the portal", () => {
     await away.sees("Flights to Tokyo")
     await stand.up()
     await away.page.getByText(/can’t be reached/).waitFor({ state: "hidden" })
+  })
+
+  test("asks for a file that isn't there once, and shows it if it is there on a new line", async t => {
+    const stand = await standing(t)
+    stand.lost.add("sky")
+    const { page, sees } = await open(t, "/job/flights")
+    await sees("Flights to Tokyo")
+    while (!stand.fetched.includes("sky")) await new Promise((done) => setImmediate(done))
+    await new Promise((done) => setTimeout(done, 500)) // silence is what is measured
+    assert.equal(stand.fetched.filter((name) => name === "sky").length, 1)
+    stand.lost.clear()
+    await stand.down()
+    await stand.up()
+    await page.locator(".seen img").waitFor({ timeout: 8000 })
+    assert.equal(stand.fetched.filter((name) => name === "sky").length, 2)
   })
 
   test("says when the Mac is locked", async t => {
@@ -193,7 +208,7 @@ describe("the portal", () => {
     await page.getByRole("button", { name: "Which Mac: Studio Mac" }).click()
     await page.getByRole("menuitemradio", { name: "Ana’s Mac" }).click()
     await page.getByRole("button", { name: "Which Mac: Ana’s Mac" }).waitFor()
-    assert.ok(stand.hellos.length >= 2)
+    while (stand.hellos.length < 2) await new Promise((done) => setImmediate(done)) // back on the first Mac's line
   })
 
   test("answers with the strict headers, loads nothing from anywhere else, and has no inline script", async t => {

@@ -588,7 +588,10 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       if (kind === 0) return emit("message", say(data))
       const wanted = kind === 1 ? readFileAsk(data) : null
       if (!wanted) return
-      const found = file(wanted.get.slice("/file/".length))
+      const name = wanted.get.slice("/file/".length)
+      stand.fetched.push(name)
+      if (stand.lost.has(name)) return sealed.send(1, filePiece(wanted.id, undefined))
+      const found = file(name)
       const from = wanted.piece * FILE_PIECE
       sealed.send(1, filePiece(wanted.id, { total: found.body.length, type: found.type, bytes: found.body.subarray(from, from + FILE_PIECE) }))
     }
@@ -635,6 +638,8 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     commands: [] as { do: string; with: Record<string, unknown> }[],
     hellos: [] as Hello["hello"][],
     watches: [] as Record<string, number>[],
+    lost: new Set<string>(), // files that aren't there, for a paired browser
+    fetched: [] as string[], // the file of every piece one has asked for
     ...store,
     get address() {
       return options.portal?.at ?? `http://127.0.0.1:${port}`
