@@ -28,12 +28,12 @@ export type Local = {
   remove(): void
 }
 
-export async function startLocal(o: { main?: string; assets?: string } = {}): Promise<Local> {
+export async function startLocal(o: { main?: string; assets?: string; portal?: string } = {}): Promise<Local> { // portal: what it takes its own address to be
   const folder = mkdtempSync(join(tmpdir(), "pact-relay-")), port = await freePort(), at = `http://127.0.0.1:${port}`
   let output = ""
   const child = spawn(process.execPath, [
     tool, "dev", ...o.main ? [o.main] : [], "--local", "--config", join(relay, "wrangler.jsonc"), "--ip", "127.0.0.1", "--port", String(port),
-    "--inspector-port", "0", "--persist-to", join(folder, "state"), "--show-interactive-dev-session=false", "--var", `PORTAL:${at}`,
+    "--inspector-port", "0", "--persist-to", join(folder, "state"), "--show-interactive-dev-session=false", "--var", `PORTAL:${o.portal ?? at}`,
     "--assets", o.assets ?? placeholder,
   ], {
     cwd: folder,
