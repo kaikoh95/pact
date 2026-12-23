@@ -1,11 +1,15 @@
-# Parts from others
+# Code from others
 
-Node.js comes along inside the app, with its licence in `Contents/Resources/licences/`.
+## Node.js
+
+Node.js comes along inside the app as it is, with its licence in `Contents/Resources/licences/`.
 
 ## Luma
 
-Parts of the Mac app and its hands started from [Luma](https://github.com/kaikoh95/luma).
+Parts of the Mac app and its hands follow [Luma](https://github.com/kaikoh95/luma), among them the order of starting
+and stopping a recording (`Sources/Hand/Recording.swift`) and the checks of the Mac's switches (`Sources/Hand/Switches.swift`).
 
+```
 MIT License
 
 Copyright (c) 2026 Kai Koh and Luma contributors
@@ -24,3 +28,4 @@ LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE A
 EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
