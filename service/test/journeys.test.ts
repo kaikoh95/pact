@@ -9,7 +9,7 @@ import { check } from "../../engine/src/record.ts"
 import { refused } from "../src/brief.ts"
 import type { Got } from "../src/brains/brain.ts"
 import { entries, number, type Script } from "./scripted.ts"
-import { together, type Together } from "./together.ts"
+import { questionOn, together, type Together } from "./together.ts"
 
 const buyer = { "Full name": "Ana Tan", Email: "ana@example.test", Address: "1 Lamp Street", "Town or city": "Singapore", Postcode: "049123" }
 const card = { "Card number": "5555555555554444", "Expiry (MM/YY)": "11/31", "Security code": "7391" }
@@ -50,14 +50,40 @@ function shopper(o: { lamp?: "a" | "b"; atLamp?: () => Promise<void> } = {}) {
   return { script, says, told, at: (shop: string) => { address = shop } }
 }
 
-/** The person's part at the card: they take over, type it in the window Pact was using, and hand back. */
-async function enterCard(s: Together) {
-  const asked = await s.question()
-  await asked.yes()
-  const hand = s.page.locator("main").getByRole("button", { name: "Hand back" })
-  await hand.waitFor()
-  const theirs = s.hands.page(s.hands.asked.findLast(one => one.do === "see")!.with.window)
+/** An AI booking the first free check-up after nine on Monday. */
+const book = (shop: string): Script => async ({ call }) => {
+  await call("plan", { title: "Check-up", steps: ["Find a time", "Book it"] })
+  await call("open", { address: `${shop}/clinic`, say: "Opening the clinic", step: 1 })
+  let got = await call("look", { all: true })
+  await call("press", { number: number(got, 'choice "Monday 4 January at 09:40"'), say: "Picking Monday at 09:40", step: 1 })
+  got = await call("look", { all: true })
+  await call("type", { number: number(got, 'field "Your name"'), words: "Ana Tan", say: "Writing your name", step: 2 })
+  got = await call("look", { all: true })
+  got = await call("press", { number: number(got, 'button "Book appointment"'), say: "Booking it", step: 2 })
+  await call("finish", { result: got.window?.includes("Appointment booked") ? "Booked." : "Not booked.", done: true })
+}
+
+/** The window the hands keep that shows the checkout: with two jobs there are several. */
+async function checkout(s: Together) {
+  for (const window of new Set(s.hands.asked.filter(one => one.do === "see").map(one => one.with.window as number))) {
+    const page = s.hands.page(window)
+    if (await page.getByLabel("Card number").count()) return page
+  }
+  throw new Error("no window shows a checkout")
+}
+
+/** The person types their card there, with their own hand. */
+async function typeCard(s: Together) {
+  const theirs = await checkout(s)
   for (const [field, words] of Object.entries(card)) await theirs.getByLabel(field).fill(words)
+}
+
+/** The person's part at the card: they take over, type it, and hand back. */
+async function enterCard(s: Together, page = s.page) {
+  await (await questionOn(page)).yes()
+  const hand = page.locator("main").getByRole("button", { name: "Hand back" })
+  await hand.waitFor()
+  await typeCard(s)
   await hand.click()
 }
 
@@ -152,8 +178,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const hand = s.page.locator("main").getByRole("button", { name: "Hand back" })
     await hand.waitFor()
     const looks = s.hands.asked.filter(one => one.do === "see" || one.do === "still" || one.do === "glance").length
-    const theirs = s.hands.page(s.hands.asked.findLast(one => one.do === "see")!.with.window)
-    for (const [field, words] of Object.entries(card)) await theirs.getByLabel(field).fill(words)
+    await typeCard(s)
     assert.equal(s.hands.asked.filter(one => one.do === "see" || one.do === "still" || one.do === "glance").length, looks, "nothing was looked at meanwhile")
     await hand.click()
     const paying = await s.question()
@@ -223,5 +248,162 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.equal(done.state, "done", done.result)
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]], [2400, ["1 Lamp A"]]])
     assert.equal(s.brain!.calls.length, calls)
+  })
+
+  test("an appointment", async t => {
+    const s: Together = await together(t, { ai: script => book(s.shop.address)(script) })
+    const job = await s.ask("Book me a check-up with Dr. Ives")
+    const asked = await s.question()
+    assert.equal(s.shop.bookings.length, 0, "nothing is booked before the yes")
+    await asked.yes()
+    const done = await s.ended(job.id)
+    assert.deepEqual(s.brain!.failed, [])
+    assert.deepEqual(s.shop.bookings.map(one => [one.day, one.time, one.name]), [["Monday 4 January", "09:40", "Ana Tan"]])
+    assert.equal(done.result, "Booked.")
+  })
+
+  test("a reply, with the message and the name shown before it goes", async t => {
+    const words = "Yes, one o'clock at the noodle place works."
+    const s: Together = await together(t, { ai: async ({ call }) => {
+      await call("plan", { title: "Reply to Mo", steps: ["Open the message", "Write the reply", "Send it"] })
+      let got = await call("open", { address: `${s.shop.address}/mail/1`, say: "Opening Mo's message", step: 1 })
+      got = await call("type", { number: number(got, 'field "Reply to Mo Abara"'), words, say: "Writing the reply", step: 2 })
+      got = await call("press", { number: number(got, 'button "Send"'), say: "Sending the reply", step: 3 })
+      await call("finish", { result: got.window?.includes("Your reply was sent") ? "Sent." : "Not sent.", done: true })
+    } })
+    const job = await s.ask("Tell Mo that Saturday lunch works")
+    const asked = await s.question()
+    assert.equal(s.shop.sent.length, 0, "nothing goes before the yes")
+    await t.test("the question names who it goes to", { todo: "only a field named To tells Pact who" }, () => {
+      assert.ok([asked.title, ...asked.lines].some(line => line.includes("Mo Abara")), asked.lines.join("\n"))
+    })
+    assert.ok(asked.lines.some(line => line.includes(words)), asked.lines.join("\n"))
+    await asked.yes()
+    const done = await s.ended(job.id)
+    assert.deepEqual(s.brain!.failed, [])
+    assert.deepEqual(s.shop.sent.map(one => [one.where, one.to, one.words]), [["mail", "Mo Abara", words]])
+    assert.equal(done.result, "Sent.")
+  })
+
+  test("a wait in the queue, in which the AI isn't used", async t => {
+    const words = "Where is my lamp?"
+    let waited: Got | undefined, during = 0
+    const s: Together = await together(t, { ai: async ({ call }) => {
+      let got = await call("open", { address: `${s.shop.address}/help?wait=1`, say: "Opening the help chat" })
+      got = await call("type", { number: number(got, 'field "What do you need?"'), words, say: "Writing what you need" })
+      got = await call("press", { number: number(got, 'button "Start chat"'), say: "Starting the chat" })
+      during = s.brain!.calls.length
+      waited = await call("wait", { for: "Waiting for Sam", minutes: 5, during: "in the queue" })
+      await call("finish", { result: "Sam is there.", done: true })
+    } })
+    const job = await s.ask("Ask the help desk where my lamp is")
+    const asked = await s.question()
+    assert.equal(s.shop.sent.length, 0)
+    await asked.yes()
+    await s.view(job.id, one => one.state === "waiting")
+    await s.page.getByText("Waiting for Sam").first().waitFor()
+    await s.ended(job.id)
+    assert.deepEqual(s.brain!.failed, [])
+    assert.match(waited!.window!, /talking with Sam/, "the one answer to its wait is after the queue")
+    assert.equal(s.brain!.calls.length, during + 2, "nothing but the wait and the end")
+    assert.deepEqual(s.shop.sent.map(one => [one.where, one.words]), [["help", words]])
+  })
+
+  test("two jobs at once, one of them waiting for an answer", async t => {
+    const ai = shopper()
+    const s: Together = await together(t, { ai: script => (script.wish.includes("check-up") ? book(s.shop.address) : ai.script)(script) })
+    ai.at(s.shop.address)
+    const { page } = s
+    const lamp = await s.ask("Buy me a desk lamp")
+    await page.locator("main .ask").waitFor({ timeout: 30_000 })
+
+    const visit = await s.ask("Book me a check-up with Dr. Ives")
+    await (await s.question()).yes()
+    await s.ended(visit.id)
+    assert.equal(s.shop.bookings.length, 1, "the second job is done while the first waits")
+    assert.deepEqual(s.shop.orders, [])
+
+    await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Now" }).click()
+    await page.getByRole("heading", { name: "Needs you" }).waitFor()
+    await page.locator("main .ask-job").click()
+    await enterCard(s)
+    await (await s.question()).yes()
+    await s.ended(lamp.id)
+    assert.deepEqual(s.brain!.failed, [])
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
+    assert.equal(s.shop.bookings.length, 1)
+  })
+
+  test("the service killed right after Pay was pressed, and started again: one order, and the job says to look", async t => {
+    let restarted = false, brief = ""
+    const s: Together = await together(t, { ai: async ({ call, brief: given }) => {
+      if (restarted) {
+        brief = given
+        return void await call("finish", { result: "The shop has to be asked.", done: false })
+      }
+      const got = await call("open", { address: `${s.shop.address}/tricks/slow?seconds=2&seed=1`, say: "Opening the lamp" })
+      await call("press", { number: number(got, 'button "Pay now"'), say: "Paying" })
+    } })
+    const job = await s.ask("Buy me a lamp")
+    const asked = await s.question()
+    const theirs = s.hands.page(s.hands.asked.findLast(one => one.do === "see")!.with.window)
+    const killed = new Promise<void>(done => theirs.on("request", request => { if (request.method() === "POST") void s.kill().then(done) }))
+    const reached = theirs.waitForResponse(response => response.request().method() === "POST")
+    await asked.yes()
+    await killed
+    await reached
+    assert.equal(s.shop.orders.length, 1)
+
+    await s.again()
+    await s.page.goto(`${s.address}/job/${job.id}`)
+    await s.page.getByRole("button", { name: "Carry on" }).waitFor()
+    await s.page.locator(".why").getByText("It may or may not have happened").waitFor()
+    restarted = true
+    await s.page.getByRole("button", { name: "Carry on" }).click()
+    await s.ended(job.id)
+    assert.match(brief, /may or may not have happened/)
+    assert.equal(s.shop.orders.length, 1, "still one order")
+  })
+
+  test("the page's line gone while a question comes and is answered in another window", async t => {
+    const ai = shopper()
+    let release!: () => void
+    const gate = new Promise<void>(done => { release = done })
+    const s: Together = await together(t, { ai: async script => { await gate; await ai.script(script) } })
+    ai.at(s.shop.address)
+    const { page } = s
+    let lost = false
+    const lines: { close(): Promise<void> }[] = []
+    await page.routeWebSocket(/\/line$/, socket => {
+      if (lost) return void socket.close()
+      socket.connectToServer()
+      lines.push(socket)
+    })
+    await page.reload()
+    await page.locator("main h1").waitFor()
+    const job = await s.ask("Buy me a desk lamp")
+    const other = await page.context().newPage()
+    await other.goto(await s.door())
+    await other.locator("main h1").waitFor()
+    await other.goto(`${s.address}/job/${job.id}`)
+
+    lost = true
+    await Promise.all(lines.map(line => line.close()))
+    await page.getByText("Pact can’t be reached").waitFor()
+    release()
+    await enterCard(s, other)
+    const paying = await questionOn(other)
+    assert.equal(await page.locator("main .ask").count(), 0, "the lost window has not seen it")
+
+    lost = false
+    await page.evaluate(() => void dispatchEvent(new Event("online"))) // as when a network comes back: it tries at once
+    const back = await questionOn(page)
+    assert.deepEqual([back.title, back.lines], [paying.title, paying.lines])
+    await paying.yes()
+    await s.ended(job.id)
+    for (const one of [page, other]) await one.getByRole("heading", { name: "Result" }).waitFor()
+    await page.locator("main .ask").first().waitFor({ state: "detached" })
+    assert.equal(await page.locator("main").innerText(), await other.locator("main").innerText())
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
   })
 })

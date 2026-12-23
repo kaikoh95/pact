@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, type TestContext } from "node:test"
-import { chromium, type Browser } from "playwright"
+import { chromium, type Browser, type Page } from "playwright"
 import { openShop } from "../../shop/serve.ts"
 import type { Got } from "../src/brains/brain.ts"
 import type { Job } from "../src/contract.ts"
@@ -62,6 +62,21 @@ export type Question = {
   no(): Promise<void>
 }
 
+/** The next question a window shows, read from the page. */
+export async function questionOn(page: Page): Promise<Question> {
+  const next = page.locator("main .ask:not([data-seen])").first()
+  await next.waitFor({ timeout: 30_000 }) // a whole recipe can run before it asks
+  const card = (await next.elementHandle())!
+  await card.evaluate(element => element.setAttribute("data-seen", ""))
+  const buttons = await card.$$(".ask-buttons button")
+  return {
+    title: await card.$eval(".ask-title", element => element.textContent!),
+    lines: await card.$$eval(".ask-line", all => all.map(element => element.textContent!)),
+    yes: () => buttons.at(-1)!.click(),
+    no: () => buttons[0]!.click(),
+  }
+}
+
 /** o.fresh: nothing is set up yet, so the page opens on the first step of set-up. */
 export async function together(t: TestContext, o: { ai?: Script | Scripted; without?: "ai"; home?: string; fresh?: boolean } = {}) {
   assert.ok(existsSync(built), "build the pages first: npx vite build pages")
@@ -101,7 +116,12 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
     await side.ask("limits", { currency: "USD", oneCents: 10_000, monthCents: 50_000 })
     await side.ask("me", { setUp: "done" })
   }
-  await page.goto(await door())
+  /** The code in the address works once, so the page is waited for until it has been let in. */
+  const enter = async () => {
+    await page.goto(await door())
+    await page.locator("main h1").first().waitFor()
+  }
+  await enter()
 
   const view = (job: string, ready?: (job: Job) => unknown) => side.view(`job/${job}`, ready)
 
@@ -125,19 +145,7 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
       return view(new URL(page.url()).pathname.split("/")[2]!)
     },
     /** The next question the page shows that hasn't been taken from it yet. */
-    async question(): Promise<Question> {
-      const next = page.locator("main .ask:not([data-seen])").first()
-      await next.waitFor({ timeout: 30_000 }) // a whole recipe can run before it asks
-      const card = (await next.elementHandle())!
-      await card.evaluate(element => element.setAttribute("data-seen", ""))
-      const buttons = await card.$$(".ask-buttons button")
-      return {
-        title: await card.$eval(".ask-title", element => element.textContent!),
-        lines: await card.$$eval(".ask-line", all => all.map(element => element.textContent!)),
-        yes: () => buttons.at(-1)!.click(),
-        no: () => buttons[0]!.click(),
-      }
-    },
+    question: () => questionOn(page),
     ended: (job: string) => view(job, j => j.state === "done" || j.state === "stopped" || j.state === "failed"),
     kill: () => service.kill(),
     /** Started again over the same folder and port, as the app would. The Mac's windows went with the old hands. */
@@ -150,7 +158,7 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
       side = await openWindow(service.address, service.code)
       hands = await openHands({ line: service.address, secret, browser })
       await side.view("me", me => me.mac.hands)
-      await page.goto(await door())
+      await enter()
     },
   }
 }
