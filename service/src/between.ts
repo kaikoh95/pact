@@ -1,0 +1,84 @@
+// What two Macs say on a sealed line, and the check of it. A message that isn't exactly one of these ends the line.
+// The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
+import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
+import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, Seen } from "../../engine/src/types.ts"
+
+export type Mac = { id: Id; key: Hex; line: string; meet: string } // id and key: the device's. line: the key of its sealed lines. meet: its meeting point
+export type Card = { circle: Id; member: Id; v: number; name: string; avatar: Kind; pact: { id: Id; key: Hex; name: string; ai: string }; macs: Mac[]; phones: { id: Id; key: Hex }[]; practice?: true }
+export type List = { circle: Id; v: number; name: string; starter: Id; members: { id: Id; root: Hex }[] } // root: the key that signed their first card
+export type Signed<T> = { what: T; key: Hex; sig: Hex } // a card by a key of the card before it. A list by a Mac of the starter in the list before it
+export type Left = { circle: Id; member: Id }
+
+export type Between =
+  | { know: { list: number; cards: Record<Id, number>; rooms: Record<Id, Seen> } }
+  | { want: { list?: true; cards?: Id[]; room?: [log: Id, from: number] } }
+  | { lists: Signed<List>[] } | { cards: Signed<Card>[] } | { left: Signed<Left> }
+  | { event: Event } | { entry: Entry } | { refused: Id; why: string }
+  | { contents: { print: Print; salt: string; text: string } }
+  | { now: { room: Id; line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean } }
+  | { said: { room: Id; id: Id; words: string; at: number } }
+  | { recipe: Signed<object> } | { bring: { circle: string; code: string } }
+  | { shared: { room: Id; may: "watch" | "control" | null; until: number } } | { do: number; with: unknown } | { did: number; got: unknown }
+  // only between Macs of one person
+  | { hold: { id: Id; at: number; cents: number; currency: string } } | { held: Id; spentCents: number } | { spent: { id: Id; at: number; cents: number; currency: string; result: Result } } | { free: Id } | { limits: Limits; v: number }
+
+export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 passes
+export const NAME = 60
+const MACS = 10
+const WORDS = 4000
+
+const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
+const named: Check = v => upTo(NAME)(v) && v !== ""
+const few = (max: number, item: Check): Check => v => each(item)(v) && v.length <= max
+const b64 = (length: number): Check => v => typeof v === "string" && v.length === length && /^[\w-]+$/.test(v)
+const map = (item: Check): Check => v => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length <= 100 && Object.entries(v).every(([key, value]) => short(key) && item(value))
+const object: Check = v => typeof v === "object" && v !== null && !Array.isArray(v)
+const signed = (what: Check): Check => fields({ what, key: hex(64), sig: hex(128) })
+const money = { id: short, at: whole, cents: whole, currency: upTo(3) }
+
+const card = fields({
+  circle: short, member: short, v: whole, name: named, avatar: one("fire", "water", "grass"),
+  pact: fields({ id: short, key: hex(64), name: upTo(2 * NAME), ai: upTo(NAME) }),
+  macs: few(MACS, fields({ id: short, key: hex(64), line: b64(43), meet: b64(22) })),
+  phones: few(MACS, fields({ id: short, key: hex(64) })),
+  practice: maybe(v => v === true),
+})
+const list = fields({ circle: short, v: whole, name: named, starter: short, members: few(PEOPLE, fields({ id: short, root: hex(64) })) })
+const event: Check = fields({ log: short, nonce: short, by: signer(short), seen: maybe(fields({ n: whole, head: hex(64) })), body: object, sig: hex(128) })
+
+/** The fields of each, by the word it is called by. The first one is that word. */
+const said: Record<string, Record<string, Check>> = {
+  know: { know: fields({ list: whole, cards: map(whole), rooms: map(fields({ n: whole, head: hex(64) })) }) },
+  want: { want: v => fields({ list: maybe(x => x === true), cards: maybe(few(PEOPLE, short)), room: maybe(r => Array.isArray(r) && r.length === 2 && short(r[0]) && whole(r[1])) })(v) && Object.keys(v).length === 1 },
+  lists: { lists: few(100, signed(list)) },
+  cards: { cards: few(200, signed(card)) },
+  left: { left: signed(fields({ circle: short, member: short })) },
+  event: { event },
+  entry: { entry: v => entryShape(v) && event(v.event) },
+  refused: { refused: short, why: upTo(200) },
+  contents: { contents: fields({ print: hex(64), salt: upTo(64), text: str }) },
+  now: { now: fields({ room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool }) },
+  said: { said: fields({ room: short, id: short, words: upTo(WORDS), at: whole }) },
+  recipe: { recipe: signed(object) },
+  bring: { bring: fields({ circle: named, code: b64(86) }) },
+  shared: { shared: fields({ room: short, may: v => v === null || v === "watch" || v === "control", until: whole }) },
+  do: { do: whole, with: () => true },
+  did: { did: whole, got: () => true },
+}
+const ownOnly: Record<string, Record<string, Check>> = {
+  hold: { hold: fields(money) },
+  held: { held: short, spentCents: whole },
+  spent: { spent: fields({ ...money, result: one("done", "failed", "unknown") }) },
+  free: { free: short },
+  limits: { limits: object, v: whole },
+}
+
+/** The message, or null. own: the other Mac is one of the same person's. */
+export function readBetween(text: string, own: boolean): Between | null {
+  let message: unknown
+  try { message = JSON.parse(text) } catch { return null }
+  if (!object(message)) return null
+  const all = own ? { ...said, ...ownOnly } : said
+  const word = Object.keys(message as object).find(key => Object.hasOwn(all, key))
+  return word !== undefined && fields(all[word]!)(message) ? message as Between : null
+}
