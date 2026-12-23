@@ -170,6 +170,25 @@ test("an AI's words are one line, in quotation marks, straight under the title",
   assert.deepEqual(q.lines, ["“Removing the 'old' draft. You don't need it any more”", "shop.example"])
 })
 
+test("an AI's words that say no more than the title are left out, and its reason stays", async t => {
+  const first = async (name: string, say: string, words: string[] = [], why?: string) => {
+    const s = await job(t, { [SITE]: () => one(name, words) })
+    return (await s.asks(s.ai.call("press", { number: number(s.got, "button"), say, ...(why && { why }) })))!.lines[0]
+  }
+  const total = ["Order total", "$24.00"]
+  for (const plain of ["Paying", "Placing the order", "Paying $24.00"]) assert.equal(await first("Pay now", plain, total), "shop.example", plain)
+  assert.equal(await first("Reserve", "Booking the appointment"), "shop.example")
+  assert.equal(await first("Send", "Sending your reply"), "shop.example")
+  assert.equal(await first("Pay now", "Paying for Lamp B", total), "“Paying for Lamp B”")
+  assert.equal(await first("Pay now", "Paying $9.00", total), "“Paying $9.00”", "another amount than the page's is worth knowing")
+  assert.equal(await first("Pay now", "Paying", total, "It's the cheapest"), "“It's the cheapest”")
+})
+
+test("a button's own number is shown when the title doesn't have it", async t => {
+  const s = await job(t, { [SITE]: () => one("Book 14:30") })
+  assert.deepEqual((await s.asks(s.press("button")))!.lines, ["“Pressing it”", "The button says “Book 14:30”", "shop.example"])
+})
+
 test("on a page with a total, a press Pact doesn't understand says what the page asks for", async t => {
   const s = await job(t, { [SITE]: () => one("Let's go", ["Order total", "$900.00"]) })
   const q = (await s.asks(s.press("button")))!

@@ -157,19 +157,24 @@ function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): s
   return line.length > MOST_FILLED ? `${line.slice(0, MOST_FILLED - 1).join("")}…` : line.join("") || undefined
 }
 
-// Words a button may have beyond its title and still say no more than it.
+// Words that go without saying beside a title.
 const PLAIN = "now here this that the a an your my it today confirm please continue"
 const SAYS: Partial<Record<Meaning, string>> = {
-  pay: "pay buy place order purchase checkout complete", book: "book booking reserve appointment", send: "send message reply email mail",
-  delete: "delete remove", share: "share", sign_in: "sign log in",
+  pay: "pay paying buy buying place placing order ordering purchase purchasing check checking checkout out complete completing",
+  book: "book booking reserve reserving appointment", send: "send sending message reply replying email mail",
+  delete: "delete deleting remove removing", share: "share sharing", sign_in: "sign signing log logging in",
 }
-const spoken = (text: string) => text.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []
+const spoken = (text: string) => text.normalize("NFKC").toLowerCase().match(/\p{L}+|\p{N}+(?:[.,]\p{N}+)*/gu) ?? []
+
+/** Whether the title already says all of it. A number it doesn't have is always worth knowing. */
+function nothingNew(words: string, meaning: Meaning, title: string) {
+  const known = new Set(spoken(`${title} ${PLAIN} ${SAYS[meaning] ?? ""}`))
+  return spoken(words).every(word => known.has(word))
+}
 
 /** The button's own words, where they say more than the title does. */
 function itsWords(meaning: Meaning, title: string, control: Control | undefined): string | undefined {
-  if (!weighty.has(meaning) || !control || control.role === "field") return
-  const known = new Set(spoken(`${title} ${PLAIN} ${SAYS[meaning]}`))
-  if (spoken(control.name).every(word => known.has(word))) return
+  if (!weighty.has(meaning) || !control || control.role === "field" || nothingNew(control.name, meaning, title)) return
   return `The ${control.role === "link" ? "link" : "button"} says “${hideText(control.name).replace(/\s+/g, " ").slice(0, 60)}”`
 }
 
@@ -736,7 +741,7 @@ export function openAct(floor: Floor) {
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
     const lines = [
-      itsOwn(wanted.say, wanted.why), wanted.act !== "choose" && itsWords(meaning, title, control), place, ...reading.recipients ?? [], reading.field && `Typed in “${reading.field}”`,
+      itsOwn(nothingNew(wanted.say ?? "", meaning, title) ? undefined : wanted.say, wanted.why), wanted.act !== "choose" && itsWords(meaning, title, control), place, ...reading.recipients ?? [], reading.field && `Typed in “${reading.field}”`,
       reading.message, reading.more && `It goes on for ${reading.more} more letters. The rest is on the page.`, reading.filled && `Filled in: ${reading.filled}`,
       reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, reading.returns && "Pressing Return can pay here.",
       finding, before !== undefined && `Pact already did this once, at ${clock(before)}`,
