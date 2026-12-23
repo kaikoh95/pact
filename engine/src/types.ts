@@ -1,5 +1,5 @@
 // What gets signed and kept. Contents never appear here, only their fingerprints.
-// Each job is a Pact. For now it has one member. Circles add more of them, without changing what is written here.
+// Each job is a Pact with one member. A room is a record of its own, which several people write in.
 
 export type Id = string // 16 random bytes in base64url. Whoever calls the engine makes them
 export type Hex = string
@@ -100,10 +100,37 @@ export type OwnBody =
 
 export type Body = JobBody | OwnBody
 
-/** Signed by whoever did it, over the canonical form of everything but sig. */
-export type Event<B extends Body = Body> = { log: Id; nonce: Id; by: Signer; body: B; sig: Hex }
+// ---------- A room's record ----------
+
+/** The newest entry its writer had seen, so that nobody's signature can be moved into another story. */
+export type Seen = { n: number; head: Hex }
+export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id }
+/** until: when the room is over. join: until then, the first step waits for those who haven't said. */
+export type RoomTerms = {
+  goal: Print; members: { id: Id; devices: Device[] }[]; rule: Rule; opened: number; join: number; until: number
+  after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
+}
+/** own: the hash of action.asked in the asker's own record. */
+export type Step = { id: Id; meaning: Exclude<Weighty, "sign_in"> | "unsure"; where: Where; money?: Money; what: Print; own: Hex; until: number }
+
+export type RoomBody =
+  | { kind: "room.opened"; terms: RoomTerms; gate: Hex; pact: { id: Id; key: Hex } }
+  | { kind: "member.joined"; terms: Hex; pact: { id: Id; key: Hex } } // terms: the hash of entry 1
+  | { kind: "member.left"; member: Id; why: "left" | "removed" }
+  | { kind: "device.added"; device: Device }
+  | { kind: "step.asked"; step: Step }
+  | { kind: "step.answered"; step: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry that asked
+  | { kind: "step.ended"; step: Id; why: "changed" | "withdrawn" } // withdrawn covers every reason that is private
+  | { kind: "step.begun"; step: Id }
+  | { kind: "step.done"; step: Id; result: Result; evidence: Print }
+  | { kind: "step.checked"; step: Id; done: Hex; found: "right" | "wrong" }
+  | { kind: "checkpoint.signed"; n: number; head: Hex }
+  | { kind: "room.closed"; outcome: "done" | "stopped" | "failed" | "expired" }
+
+/** Signed by whoever did it, over the canonical form of everything but sig. seen: only in a room's record. */
+export type Event<B extends Body | RoomBody = Body> = { log: Id; nonce: Id; by: Signer; seen?: Seen; body: B; sig: Hex }
 /** Added by the service, which signs { n, prev, at, event }. hash is the SHA-256 of that same form. The first prev is 64 zeros. */
-export type Entry<B extends Body = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
+export type Entry<B extends Body | RoomBody = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
 
 /** What one person keeps on their own device, apart from the record, to catch it being rewritten. */
 export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[] }

@@ -1,5 +1,6 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
+import { bool, each, fields, id, maybe, one, str, whole, type Check } from "./shapes.ts"
 import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Terms } from "./types.ts"
 
 export type Deed = {
@@ -46,17 +47,6 @@ export function own<T>(record: Record<Id, T>, id: Id): T | undefined {
 }
 
 // ---------- Shapes ----------
-
-type Check = (value: any) => boolean
-const str: Check = v => typeof v === "string"
-const id: Check = v => typeof v === "string" && v !== "" && !(v in {})
-const whole: Check = v => Number.isSafeInteger(v) && v >= 0
-const bool: Check = v => typeof v === "boolean"
-const one = (...values: string[]): Check => v => values.includes(v)
-const maybe = (check: Check): Check => v => v === undefined || check(v)
-const each = (check: Check): Check => v => Array.isArray(v) && v.every(check)
-const fields = (shape: Record<string, Check>): Check => v =>
-  typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(shape).every(([key, check]) => check(v[key]))
 
 const money = fields({ cents: whole, currency: str })
 const device = fields({ id, name: str, key: str })
@@ -150,6 +140,7 @@ const stoppedBy = { person_in_control: "They took over after this was asked.", p
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function accepts(state: State, event: Event, now: number, vouched = false): string | null {
   if (!shaped(event)) return "This doesn't make sense."
+  if (event.seen !== undefined) return "Only a room's record names what was seen."
   const { by, body } = event
   if (state.status === "new") {
     const keys = openingKeys(body)
