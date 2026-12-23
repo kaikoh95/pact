@@ -110,14 +110,16 @@ function agreed(found: Found[]): Money | undefined {
   if (found.every(f => f.money && f.money.cents === first?.money?.cents && f.money.currency === first?.money?.currency)) return first?.money
 }
 
+/** What it costs, if the button or a total says so. */
 export function toPay(button: string, page: string[], mine: string): Money | undefined {
   const inButton = find(plain(button), mine)
   const total = totals(page, mine)
-  if (inButton.length) {
-    const amount = agreed(inButton)
-    // a button can't be trusted to say less than the page's own total
-    if (amount && total.every(t => t.money && t.money.currency === amount.currency && t.money.cents <= amount.cents)) return amount
-    return
-  }
-  return agreed(total.length ? total : page.flatMap(text => find(plain(text), mine)))
+  const amount = agreed(inButton.length ? inButton : total)
+  // a button can't be trusted to say less than the page's own total
+  if (amount && total.every(t => t.money && t.money.currency === amount.currency && t.money.cents <= amount.cents)) return amount
+}
+
+/** The one price on a page without a total. How many, delivery and tax may come on top. */
+export function atLeast(page: string[], mine: string): Money | undefined {
+  if (!totals(page, mine).length) return agreed(page.flatMap(text => find(plain(text), mine)))
 }

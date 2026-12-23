@@ -4,7 +4,7 @@ import { print } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
 import { kept } from "../../engine/src/recipe.ts"
-import { amounts, showsTotal, toPay, written } from "../../engine/src/money.ts"
+import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box } from "./contract.ts"
@@ -68,6 +68,7 @@ export function matching(controls: Control[], find: Find): Control[] {
 type Reading = {
   meaning: Meaning
   money?: Money
+  least?: Money // the page shows this price and no total
   to?: string
   message?: string
   where: Where
@@ -254,6 +255,44 @@ export function openAct(floor: Floor) {
     return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
+  // ---------- Reading what is drawn ----------
+
+  /**
+   * Where a control is once all of it shows in the window, scrolling to it if need be. Nothing if it can't be brought there.
+   * Scrolling a marked thing by nothing brings it into view, as every act on it does.
+   */
+  async function inView(job: Going, window: number, mark: string, signal: AbortSignal): Promise<Frame | undefined> {
+    const taken = job.taken.n
+    for (let tries = 0; ; tries++) {
+      const now = await look(job, signal)
+      if (!now || now.window.id !== window) return
+      const found = now.controls.find(one => one.mark === mark)
+      const [, , width, height] = now.window.frame
+      const [x, y, w, h] = found?.at ?? [0, 0, 0, 0]
+      if (found && x >= -1 && y >= -1 && x + w <= width + 1 && y + h <= height + 1) return found.at
+      if (tries === 2 || blocked(job, taken) || signal.aborted || job.taken.n !== taken) return
+      // one that shows in part is moved to the middle
+      const by: [number, number] = !found ? [0, 0] : [x < 0 || x + w > width ? (x + w / 2 - width / 2) / height : 0, y < 0 || y + h > height ? (y + h / 2 - height / 2) / height : 0]
+      await floor.hands.ask("scroll", { window, mark, by })
+    }
+  }
+
+  /** The words really drawn on a control, read where all of it shows. Nothing if it can't be shown, so they can't be read. */
+  async function drawnOn(job: Going, sight: Sight, control: Control | undefined, frame: Frame, signal: AbortSignal): Promise<{ words: string; at: Frame } | undefined> {
+    const window = sight.window.id
+    // only what shows can be read: an empty answer for what is off the screen says nothing about it
+    const read = async (at: Frame) => ({ words: hideText((await floor.hands.ask("glance", { window, at }, { signal })).words), at })
+    if (!control) return read(frame)
+    const [, , width, height] = sight.window.frame
+    const [x, y, w, h] = frame
+    if (x >= 0 && y >= 0 && x + w <= width && y + h <= height) {
+      const first = await read(frame)
+      if (first.words) return first
+    }
+    const there = await inView(job, window, control.mark, signal)
+    return there && read(there)
+  }
+
   // ---------- Judging ----------
 
   /** What it is, from what is there. control, page and frame come from the given sight. */
@@ -267,11 +306,16 @@ export function openAct(floor: Floor) {
       frame ??= [wanted.at[0] / scale - 60, wanted.at[1] / scale - 20, 120, 40]
     }
     let drawn = ""
-    const hidden = presses && !!frame && control?.role !== "field" && sight.controls.some(one => privateField(one) && overlaps(one.at, frame!))
+    let hidden = presses && !!frame && control?.role !== "field" && sight.controls.some(one => privateField(one) && overlaps(one.at, frame!))
     // only what is on a button and the like: what is typed in a field is not to be read, least of all a private one
     if (presses && frame && control?.role !== "field" && !hidden) {
       // if what is really shown can't be read, nothing is done
-      drawn = hideText((await floor.hands.ask("glance", { window: sight.window.id, at: frame }, { signal })).words)
+      const seen = await drawnOn(job, sight, control, frame, signal)
+      if (seen) {
+        drawn = seen.words
+        // the avatar, the question and the step are beside it where it is now
+        if (seen.at !== frame) job.spot = box(sight, frame = seen.at)
+      } else hidden = true
     }
     const words = sight.words
     const fields = sight.controls.filter(one => one.role === "field").map(one => `${one.name} ${one.near ?? ""}`)
@@ -295,12 +339,15 @@ export function openAct(floor: Floor) {
     // what can't be looked at is never taken for harmless on its name alone, which a page chooses
     if (hidden && (meaning === "harmless" || meaning === "look")) meaning = "unsure"
 
-    let money: Money | undefined, to: string | undefined, text: string | undefined
+    let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined
     const button = [control?.name, drawn].filter(Boolean).join(" ")
     const currency = floor.limits().currency
     if (meaning === "pay" || meaning === "book" && (showsTotal(words) || amounts([button], currency).length > 0)) {
       money = toPay(button, words, currency)
-      if (!money) meaning = "pay" // a price that can't be read is never allowed ahead
+      if (!money) {
+        meaning = "pay" // a price that can't be read is never allowed ahead
+        least = atLeast(words, currency)
+      }
     }
     if (meaning === "send") {
       to = recipient(sight)
@@ -313,7 +360,7 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     })
-    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(to && { to }), ...(text && { message: text }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { meaning, where, place, identity, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -391,11 +438,11 @@ export function openAct(floor: Floor) {
 
   function question(job: Going, wanted: Wanted, deed: Deed): Asking {
     const { reading } = deed
-    const { meaning, control, money, place } = reading
+    const { meaning, control, money, least, place } = reading
     const limits = floor.limits()
     const name = hideText(("option" in wanted ? wanted.option : control?.name || control?.near) ?? "").replace(/\s+/g, " ").slice(0, 60)
     const titles: Partial<Record<Meaning, [title: string, yes: string]>> = {
-      pay: [money ? `Pay ${written(money, limits.currency)}?` : "Pay?", "Pay"],
+      pay: [money ? `Pay ${written(money, limits.currency)}?` : least ? `Pay ${written(least, limits.currency)} or more?` : "Pay?", "Pay"],
       book: [money ? `Book for ${written(money, limits.currency)}?` : "Book this?", "Book"],
       send: ["Send this?", "Send"], delete: ["Delete this?", "Delete"], share: ["Share this?", "Share"], sign_in: ["Sign in?", "Sign in"],
     }
@@ -405,7 +452,7 @@ export function openAct(floor: Floor) {
     const before = job.did.get(print(reading.identity, ""))
     const finding = deed.reason === "over_month" ? "Over your limit for this month"
       : deed.reason === "over_limit" ? (money && money.cents <= limits.oneCents && job.most ? `Over this job's ${written(job.most, limits.currency)}` : "Over your limit for one thing")
-        : deed.reason === "amount_unclear" ? "Pact can't tell the amount"
+        : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
     const lines = [wanted.say, wanted.why, place, reading.message, finding, before && `Pact already did this once, at ${clock(before.at)}`]
@@ -453,8 +500,10 @@ export function openAct(floor: Floor) {
     const window = deed.reading.window!
     const mark = deed.reading.control?.mark
     const hands = floor.hands
+    // what was judged is what is pressed, also where only its place was named
+    const press = wanted.act === "press" || (wanted.act === "point" && mark !== undefined && wanted.times !== 2 && !wanted.right)
     const sent: Promise<Did> =
-      wanted.act === "press" ? hands.ask("press", { window, mark: mark! })
+      press ? hands.ask("press", { window, mark: mark! })
         : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option })
           : wanted.act === "point" ? hands.ask("point", {
             window, at: [wanted.at[0] / job.pictured!.scale, wanted.at[1] / job.pictured!.scale],

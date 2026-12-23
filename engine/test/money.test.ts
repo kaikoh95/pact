@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { amounts, toPay, written } from "../src/money.ts"
+import { amounts, atLeast, toPay, written } from "../src/money.ts"
 
 const of = (cents: number, currency: string) => ({ cents, currency })
 const reads: [string, number, string, string?][] = [
@@ -48,11 +48,12 @@ test("two different totals give nothing", () => {
   assert.equal(pay("Pay now", ["Total $24.00", "Total €24.00"]), undefined)
   assert.deepEqual(pay("Pay now", ["Total $24.00", "Order total $24.00"]), of(2400, "USD"))
 })
-test("else the only amount on the page, else nothing", () => {
-  assert.deepEqual(pay("Pay now", ["Lamp A", "$24.00", "$24.00"]), of(2400, "USD"))
-  assert.equal(pay("Pay now", ["$24.00", "$18.00"]), undefined)
-  assert.equal(pay("Pay now", ["Lamp A"]), undefined)
-  assert.equal(pay("Pay now", ["Order total", "$1.2k"]), undefined)
+test("a page's only price isn't what it costs, because how many, delivery and tax may come on top", () => {
+  assert.equal(pay("Buy now", ["Lamp A", "$24.00", "$24.00"]), undefined)
+  assert.deepEqual(atLeast(["Lamp A", "$24.00", "$24.00"], "USD"), of(2400, "USD"))
+  assert.equal(atLeast(["$24.00", "$18.00"], "USD"), undefined)
+  assert.equal(atLeast(["Lamp A"], "USD"), undefined)
+  assert.equal(atLeast(["Lamp A", "$24.00", "Order total", "$1.2k"], "USD"), undefined)
 })
 test("an amount that can't be read in the button or the total gives nothing", () => {
   assert.equal(pay("Pay $1.2k", ["$2.00"]), undefined)
@@ -64,7 +65,9 @@ test("a total that is there and can't be read is never replaced by some other am
   assert.equal(pay("Pay now", ["Delivery $4.00", "Total: 500.00"]), undefined)
   assert.equal(pay("Pay now", ["Delivery $4.00", "Amount due"]), undefined)
   assert.equal(pay("Pay $4.00", ["Order total", "500.00"]), undefined)
-  assert.deepEqual(pay("Pay now", ["Total", "Lamps", "$24.00"]), of(2400, "USD"))
+  // a heading that only says Total is none
+  assert.equal(pay("Pay now", ["Total", "Lamps", "$24.00"]), undefined)
+  assert.deepEqual(atLeast(["Total", "Lamps", "$24.00"], "USD"), of(2400, "USD"))
 })
 
 test("another currency is never written so that it could be taken for one's own", () => {
