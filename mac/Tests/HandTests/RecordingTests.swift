@@ -118,7 +118,7 @@ struct RecordingTests {
 
   @Test func aStreamThatWontStartLeavesNoFile() async throws {
     let (recording, _, file) = await recording("no.mp4", FakeFrames(.init(startFails: { _ in true })))
-    await #expect(throws: Sorry.self) { try await recording.start(shop) }
+    await #expect(throws: Sorry("No stream.")) { try await recording.start(shop) } // in the stream's own words
     #expect(!FileManager.default.fileExists(atPath: file.path))
   }
 

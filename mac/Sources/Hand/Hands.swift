@@ -93,7 +93,7 @@ public actor Hands {
     // MARK: - Task 5/6: stage
     case .stage: throw Self.notYet
     // MARK: - Task 5: record
-    case .record(let ask): return ["started": try await watching.recordings.start(try Windows.find(ask.window), file: ask.file)]
+    case .record(let ask): return ["started": try await watching.record(try Windows.find(ask.window), file: ask.file)]
     // MARK: - Task 5: recordNext
     case .recordNext(let ask): try await watching.recordings.next(ask.file, try Windows.find(ask.window)); return Nothing()
     // MARK: - Task 5: recordEnd

@@ -73,9 +73,10 @@ actor Recording {
     self.frames = frames
 
     let starting = turn { recording in await recording.open() }
-    guard await within(limits.patience * 3, { await starting.value }) == true else {
+    let opened = await within(limits.patience * 3) { await starting.value }
+    if opened == nil || opened! != nil {
       _ = await finish(nil)
-      throw Sorry("Your Mac couldn't start the recording.")
+      throw (opened ?? nil) ?? Sorry("Your Mac couldn't start the recording.")
     }
     watchTheDisk()
     let first = await within(limits.patience) { await movie.begun() }
@@ -148,12 +149,12 @@ actor Recording {
 
   private var wanted: Bool { !asleep && !away && ending == nil }
 
-  /// The first start. False if the stream won't.
-  private func open() async -> Bool {
-    guard wanted, let frames, let window else { return true }
-    do { try await frames.start(window) } catch { return false }
+  /// The first start. Gives why the stream won't, in words for the person.
+  private func open() async -> Sorry? {
+    guard wanted, let frames, let window else { return nil }
+    do { try await frames.start(window) } catch { return error as? Sorry ?? Sorry("Your Mac couldn't start the recording.") }
     running = true
-    return true
+    return nil
   }
 
   /// Brings the stream to what is wanted now.

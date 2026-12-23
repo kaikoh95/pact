@@ -30,6 +30,12 @@ final class Watching: Sendable {
     await watch.watch(windows)
   }
 
+  // Not before the watching has joined the recordings, or it wouldn't see their windows go.
+  func record(_ window: Seen, file: String) async throws -> Double {
+    await ready.value
+    return try await recordings.start(window, file: file)
+  }
+
   func settle(_ window: CGWindowID, quiet: Duration = .milliseconds(300), most: Duration) async -> Bool {
     await watch.settle(window, quiet: quiet, most: most)
   }
