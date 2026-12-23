@@ -122,8 +122,8 @@ describe("Replay in a paired browser", () => {
     const { page, stand } = await open(t, "/job/bought/replay")
     let release!: () => void
     const held = new Promise<void>((done) => (release = done))
-    stand.gate = (size) => (size === "full" ? held : undefined)
-    await until(() => asked(stand, / full /).length, "a piece")
+    stand.gate = (size) => (size === "small" ? held : undefined) // with all the other steps' pictures still to come
+    await until(() => asked(stand, / small /).length, "a picture")
     await page.getByRole("link", { name: "History" }).first().click()
     const had = stand.taken.length
     release()
