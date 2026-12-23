@@ -42,6 +42,18 @@ test("the portal's own files are at every other address, and a socket's address 
   assert.equal((await fetch(`${local.at}/line/${macKeys().meet}`)).status, 426)
 })
 
+test("the page about this Mac is a page, though a Mac's line starts the same way", async () => {
+  for (const address of ["/mac", "/mac?x=1"]) {
+    // as a browser opening it asks, and as anything else does
+    for (const headers of [{ "sec-fetch-mode": "navigate", accept: "text/html" }, {}] as Record<string, string>[]) {
+      const got = await fetch(`${local.at}${address}`, { headers })
+      assert.equal(got.status, 200, `${address} ${JSON.stringify(headers)}`)
+      assert.match(await got.text(), /<title>Pact/)
+    }
+  }
+  assert.equal((await fetch(`${local.at}/mac/${macKeys().meet}`)).status, 426)
+})
+
 test("nobody else can be the Mac", async () => {
   const keys = macKeys(), other = macKeys(), host = new URL(local.at).host, now = Date.now()
   const refused = {
