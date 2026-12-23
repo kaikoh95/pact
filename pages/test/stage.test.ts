@@ -624,6 +624,17 @@ describe("the layer", () => {
     await page.waitForSelector(".home[data-presence=solid]")
   })
 
+  test("a button beside a field keeps its word whole", async (t) => {
+    const question: Question = { id: "q2", job: "lamp", jobTitle: "Desk lamp", kind: "open", title: "Which colour do you want?", lines: [], choices: ["Cream", "Clay", "Ink"], yes: "Answer", no: "Not now", at: 1 }
+    const page = await layer(t, { stage: stageNow({ question }) })
+    const lines = await page.getByRole("button", { name: "Answer", exact: true }).evaluate((button) => {
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size
+    })
+    assert.equal(lines, 1)
+  })
+
   test("the line opens the list of tasks and steps, and Escape folds it", async (t) => {
     const page = await layer(t)
     const line = page.locator(".circle-line")

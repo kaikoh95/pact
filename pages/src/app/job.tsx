@@ -275,6 +275,7 @@ function Body({ job }: { job: Job }) {
       <span>With {job.ai}</span>
     </div>
   )
+  const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
     <Page wide title={job.title || "Untitled"} sub={sub} back={over ? { to: "/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
       {job.control === "you" && !over && (
@@ -282,7 +283,7 @@ function Body({ job }: { job: Job }) {
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
         </Card>
       )}
-      {job.offer && settings?.offerRecipes && !job.recipe && (
+      {offered && (
         <Card className="notice">
           <p>This has worked twice. Save it, and next time is quicker.</p>
           <Button look="go" onClick={() => setSaving(true)}>
@@ -319,7 +320,7 @@ function Body({ job }: { job: Job }) {
         <div className="job-side">
           <Plan plan={job.plan} />
           {over && <Kept job={job} />}
-          {over && !job.recipe && (
+          {over && !job.recipe && !offered && (
             <Button icon="layers" onClick={() => setSaving(true)} hidden={job.state !== "done"}>
               Save as a recipe
             </Button>
