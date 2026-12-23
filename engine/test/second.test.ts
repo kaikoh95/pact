@@ -56,6 +56,8 @@ test("1 to 3: a first entry gives a card's number and exactly what is on it, so 
   q.put("person", "ana", open(swapped))
   const real = { ...table, ben: { ...table.ben!, devices: [deviceOf("ben"), phoneOf("ben")] } }
   assert.equal(take(readRoom([]), q.entries[0]!, { now, cards: cardsFrom(real) }), "stranger")
+  // one missing before one that differs: what differs is what is said
+  assert.equal(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom({ ...tableOf(["chi"]), chi: { ...table.chi!, devices: [] } }) }), "stranger")
 })
 
 test("4: a Mac that is taken out takes the Pact's old key with it", () => {
@@ -102,9 +104,35 @@ test("5: the answers of a device that is taken out go with it, except a no, and 
   assert.equal(r.is(begun), "begun")
   assert.equal(r.is(refused), "no")
   assert.equal(r.is(mac), "yes")
+  // what has begun, or has its no, keeps the answers it had
+  assert.equal(r.state.steps[begun]!.answers.ben, true)
   r.answer("ben", waits, false)
   assert.equal(r.is(waits), "no")
   r.refused("person", "ben", answering(r, mac, false), /already/)
+})
+
+test("5: a no given by a device that is taken out stays, also while the step still waits", () => {
+  const r = withMore(["ana", "ben", "chi"], "ben", [phoneOf("ben")], { by: "most" })
+  const id = r.ask("ana")
+  r.put("person", "ben", answering(r, id, false), by("ben", "ben-phone", 70))
+  const late = r.ask("ana", { until: START + MIN })
+  r.put("person", "ben", answering(r, late, true), by("ben", "ben-phone", 70))
+  r.put("person", "ben", { kind: "device.removed", device: "ben-phone" }, { at: START + 2 * MIN })
+  assert.equal(r.state.steps[id]!.answers.ben, false)
+  r.now = START + 2 * MIN
+  r.refused("person", "ben", answering(r, id, true), /already/)
+  // and a question that ran out keeps what it was told
+  assert.equal(r.state.steps[late]!.answers.ben, true)
+})
+
+test("11: two people's openings are not one person's two stories", () => {
+  const second = keys(98)
+  const opened = (name: string, other: string, g: ReturnType<typeof keys>) => {
+    const t = terms(["ana", "ben", "chi"])
+    t.members.find(m => m.id === name)!.devices.push({ id: `${name}-phone`, name: "Phone", key: who(other).d.key })
+    return append(undefined, write("room1", `n-${name}`, { as: "person", id: name, device: `${name}-mac` }, open(t, g.key), who(name).d.secret), START, g.secret) as Entry<RoomBody>
+  }
+  assert.equal(forked(opened("ana", "ben", gate), opened("ben", "ana", second)), false)
 })
 
 test("6 to 8: going on only from the newest comings and goings, by the same rule, and by everyone's yes if the leader is gone", () => {
@@ -256,6 +284,11 @@ test("13: one step's part of a record can be checked alone, and leaving somethin
   assert.equal(checkStep(part.slice(1), [id]), "link")
   assert.equal(checkStep([part[0]!, part[1]!, part[1]!], [id]), "link")
   assert.equal(checkStep([], [id]), "missing")
+  assert.equal(checkStep(part, [id, "s9"]), "missing")
+  const elsewhere = append(part[0], write("room2", "zz", { as: "person", id: "ben", device: "ben-mac" }, part[1]!.event.body as RoomBody, who("ben").d.secret, { n: 1, head: part[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
+  assert.equal(checkStep([part[0]!, elsewhere], [id]), "link")
+  const unchained = append({ ...part[0]!, hash: "f".repeat(64) }, part[1]!.event, part[1]!.at, gate.secret) as Entry<RoomBody>
+  assert.equal(checkStep([part[0]!, unchained], [id]), "link")
   const forged = append(part[0], part[1]!.event, part[1]!.at, keys(97).secret) as Entry<RoomBody>
   assert.equal(checkStep([part[0]!, forged], [id]), "gate")
   const stranger = append(part[0], write("room1", "zz", { as: "person", id: "ben", device: "ben-mac" }, part[1]!.event.body as RoomBody, keys(97).secret, { n: 1, head: part[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
