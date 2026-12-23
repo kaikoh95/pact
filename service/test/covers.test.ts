@@ -3,7 +3,6 @@ import assert from "node:assert/strict"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { test, type TestContext } from "node:test"
-import { meaningOf } from "../../engine/src/meaning.ts"
 import type { Got } from "../src/brains/brain.ts"
 import { answers, refused } from "../src/brief.ts"
 import { control, folder, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
@@ -202,10 +201,7 @@ test("signs that turn text round or can't be seen are taken out of what is shown
   assert.doesNotMatch(JSON.stringify(view), /[\u200b\u202a-\u202e\u2066-\u2069]/)
 })
 
-// until the engine that reads Return this way is merged in (review line A2)
-const older = meaningOf({ act: "keys", keys: "Return", app: "com.apple.Safari", page: ["Order total", "$5.00"] }).meaning !== "pay"
-
-test("Return in a field on a page that asks for money says that it can pay", { todo: older }, async t => {
+test("Return in a field on a page that asks for money says that it can pay", async t => {
   const page = (): Page => ({ title: "Checkout", url: SITE, words: ["Order total", "$5.00"], controls: [control("field", "Gift note", { value: "For Sam", focused: true, at: [10, 10, 200, 30] })] })
   const s = await job(t, { [SITE]: page })
   const q = (await s.asks(s.ai.call("keys", { keys: "Return", say: "Sending it off" })))!

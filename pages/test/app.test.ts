@@ -65,6 +65,24 @@ const until = async (is: () => unknown, what: string) => {
 }
 const sent = (command: string) => stand.commands.filter((c) => c.do === command).map((c) => c.with)
 
+// WebKit leaves a large picture out of a frame rather than wait for it, which showed as "act" without its P.
+test("the logo is never on screen without its P", async () => {
+  await open({
+    before: async (_, page) => {
+      await page.route(/\/logo-[^/]*\.webp/, async (route) => { await new Promise((done) => setTimeout(done, 400)); await route.continue() })
+      await page.addInitScript(() => new MutationObserver((_, watch) => {
+        const letter = document.querySelector<HTMLImageElement>(".logo .p img")
+        if (!letter) return
+        ;(window as any).letter = letter.complete && letter.naturalWidth > 0
+        watch.disconnect()
+      }).observe(document, { childList: true, subtree: true }))
+    },
+  })
+  await page.locator(".logo").waitFor()
+  assert.equal(await page.evaluate(() => (window as any).letter), true, "it was there when the word was")
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".logo img")].map((i) => i.decoding)), ["sync", "sync", "sync"], "and is drawn in the same frame after a change of page")
+})
+
 describe("the line", () => {
   test("comes in with the code in its address, then keeps a key of its own", onTheMac, async () => {
     await open()

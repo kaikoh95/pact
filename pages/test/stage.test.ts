@@ -471,18 +471,34 @@ describe("in a browser", () => {
     }
   })
 
-  test("a moving avatar is drawn at most 30 times a second, and only while it can be seen", async (t) => {
+  test("a working avatar is drawn at a calm rate, and only while it can be seen", async (t) => {
     const page = await faces(t, [{ kind: "fire", mood: "working", size: 64 }])
     await page.waitForFunction(() => (window as any).seen.draws.size === 1, undefined, { polling: 100 })
     const [from] = await counts(page)
-    await wait(1000)
+    await wait(2000)
     const [to] = await counts(page)
-    assert.ok(to! - from! > 15 && to! - from! <= 31, `${to! - from!} draws in a second`)
+    const each = (to! - from!) / 2
+    assert.ok(each >= 9 && each <= 16, `${each} draws a second`)
+    // Every frame asked of the browser is one it draws: a loop that only looks at the time costs as much as one that draws.
+    const asked = await page.evaluate(() => (window as any).seen.frames as number)
+    await wait(1000)
+    assert.ok((await page.evaluate(() => (window as any).seen.frames as number)) - asked <= 16)
     await page.evaluate(() => { document.body.style.paddingTop = "3000px" })
     await wait(300)
     const gone = await page.evaluate(() => (window as any).seen.frames as number)
     await wait(600)
     assert.equal(await page.evaluate(() => (window as any).seen.frames), gone, "no frames at all while it is out of sight")
+  })
+
+  test("as it opens its eyes again it looks to each side at the full rate", async (t) => {
+    const page = await faces(t, [{ kind: "water", mood: "eyes shut", size: 64 }])
+    await page.waitForFunction(() => (window as any).seen.draws.size === 1, undefined, { polling: 100 })
+    await page.evaluate(() => (window as any).show([{ kind: "water", mood: "working", size: 64 }]))
+    await wait(100)
+    const [from] = await counts(page)
+    await wait(600)
+    const [to] = await counts(page)
+    assert.ok(to! - from! >= 14, `${to! - from!} draws in 0.6 s`)
   })
 
   test("with reduced motion it is drawn once", async (t) => {
@@ -607,6 +623,23 @@ describe("the layer", () => {
     const without = await page.screenshot({ omitBackground: true })
     assert.ok(shown.equals(without), "nothing of the drawing is on screen")
     for (const release of held) release()
+  })
+
+  test("beside its target it waits at a calm rate, and travels at the full one", async (t) => {
+    const page = await layer(t, { stage: out() })
+    const frames = () => page.evaluate(() => (window as any).seen.frames as number)
+    await page.waitForFunction(() => document.querySelector(".layer > canvas") !== null, undefined, { polling: 100 })
+    await wait(1500)
+    const from = await frames()
+    await wait(2000)
+    const each = (await frames() - from) / 2
+    assert.ok(each >= 9 && each <= 16, `${each} frames a second while it waits`)
+    page.stand.set("stage", out(2))
+    await wait(60)
+    const set = await frames()
+    await wait(350)
+    assert.ok(await frames() - set >= 14, `${await frames() - set} frames in 0.35 s on its way`)
+    assert.deepEqual(page.wrong, [])
   })
 
   test("it tells the app which areas take clicks, and again when they change", async (t) => {
@@ -836,7 +869,7 @@ describe("the layer", () => {
     }
   })
 
-  test("resting it uses no frames at all, and at work at most 30 a second", async (t) => {
+  test("resting it uses no frames at all, and at work only the calm rate", async (t) => {
     const frames = (page: Page) => page.evaluate(() => (window as any).seen.frames as number)
     const page = await layer(t, { stage: out() })
     await page.locator(".bar").waitFor()
@@ -844,7 +877,7 @@ describe("the layer", () => {
     let from = await frames(page)
     await wait(1000)
     const painted = (await frames(page)) - from
-    assert.ok(painted > 20 && painted <= 75, `${painted} frames asked for in a second at work`)
+    assert.ok(painted >= 9 && painted <= 16, `${painted} frames asked for in a second at work`)
     for (const stage of [stageNow({ avatar: { at: "home", mood: "resting" }, line: "", bar: null }), stageNow({ question: PAY, avatar: { at: "home", mood: "asking" } })]) {
       page.stand.set("stage", stage)
       await wait(stage.avatar.mood === "asking" ? 6500 : 900)

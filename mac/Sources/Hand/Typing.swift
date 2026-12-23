@@ -28,7 +28,11 @@ extension Acts {
         try held.pass()
         try await Touch.key(window.pid, 0, words: Array(String(letter).utf16))
         await Lists.shared.typed(in: element)
-      }, pause: { try await Task.sleep(for: .milliseconds(30)) })
+      }, pause: {
+        // A covered Chromium keeps the old value until the element is asked for its focus again (measured).
+        if !Borrow.isActive(window.pid) { element.set(kAXFocusedAttribute, kCFBooleanTrue) }
+        try await Task.sleep(for: .milliseconds(60))
+      })
     }
   }
 

@@ -631,3 +631,14 @@ test("what a recipe left out of a name may be anything, as long as only one thin
   // a page can't write it into a name of its own and be taken for something else
   assert.deepEqual(matching(page, { role: "button", name: "More {…} here" }).map(one => one.name), ["More {…} here"])
 })
+
+test("the name Pact knows them by is left out of a recipe, though nobody typed it", async t => {
+  const page = () => ({ ...front(), controls: [control("link", "Show Ana’s list", { at: [10, 100, 200, 30] })] })
+  const s = await service(t, { hands: shop({ [SHOP]: page }) })
+  const { job } = await s.window.ask("ask", { words: "Say hello" })
+  const got = await s.ai.call("open", { address: SHOP, say: "Opening the shop" })
+  await s.ai.call("press", { number: number(got, 'link "Show Ana’s list"'), say: "Opening the list" })
+  await s.ai.call("finish", { result: "Done.", done: true })
+  await s.view(job, j => j.state === "done")
+  assert.equal((await draft(s, job, "exact")).steps.at(-1)!.find!.name, "Show {…}’s list")
+})
