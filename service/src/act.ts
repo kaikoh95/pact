@@ -864,11 +864,12 @@ export function openAct(floor: Floor) {
   }
 
   /** Where to point: the same spot of the thing as in the picture, wherever the thing is by now. */
-  function place(job: Going, at: [number, number], { control }: Reading): [number, number] {
+  function place(job: Going, at: [number, number], reading: Reading): [number, number] {
+    const { control } = reading
     const [x, y] = [at[0] / job.pictured!.scale, at[1] / job.pictured!.scale]
     const then = control && job.sight?.controls.find(one => one.mark === control.mark)?.at
     if (!control || !then) return [x, y]
-    const [left, top, width, height] = control.at
+    const [left, top, width, height] = reading.at ?? control.at
     const within = (from: number, size: number, value: number) => Math.min(Math.max(value, from), from + size - 1)
     return [within(left, width, left + x - then[0]), within(top, height, top + y - then[1])]
   }

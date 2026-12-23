@@ -328,3 +328,15 @@ test("limits changed outside Pact are not used: it goes back to the signed ones 
   assert.ok(said.includes("Your limits had been changed outside Pact, so it went back to the ones you signed."), said.join(" | "))
   await s.window.ask("stop", { job })
 })
+
+test("a double click on a thing that had to be scrolled into view goes to where it then is", async t => {
+  const s = await job(t, { [SITE]: () => ({ title: "List", url: SITE, words: [], controls: [control("item", "Notes", { at: [10, 585, 200, 30] }), control("button", "Buy now", { at: [10, 885, 200, 30] })] }) })
+  s.hands.on("scroll", (_details, usual) => {
+    for (const one of s.page().controls) one.at = [one.at[0], one.at[1] - 300, one.at[2], one.at[3]]
+    return usual()
+  })
+  await s.ai.call("look", { picture: true })
+  const call = s.ai.call("point", { x: 100, y: 592, double: true, say: "Opening notes" })
+  if (await s.asks(call)) return
+  assert.deepEqual(s.hands.acts().findLast(one => one.do === "point")!.with.at, [100, 292])
+})
