@@ -14,7 +14,7 @@ enum Screen {
   static func window(_ id: CGWindowID) -> Seen? {
     guard let info = read(.optionIncludingWindow, id).first(where: { $0[kCGWindowNumber as String] as? CGWindowID == id }),
           let pid = info[kCGWindowOwnerPID as String] as? pid_t, let frame = frame(info) else { return nil }
-    return Seen(id: id, pid: pid, bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "", frame: frame)
+    return Seen(id: id, pid: pid, bundle: Running.app(pid)?.bundleIdentifier ?? "", frame: frame)
   }
 
   /// Where each window on the screen is.

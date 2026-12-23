@@ -107,7 +107,8 @@ export function Layer() {
   const shown = question && state.card === question.id ? question : undefined
   const card = shown ? cardAt(win, about, { w: 340, h: cardSize.h + 2 }, [disc, pill], floor) : null
   const held = useRef<Stand | null>(null)
-  const beside = target ? stand(win, target, [disc, pill, ...(place ? [place] : []), ...(card ? [card] : [])], held.current) : null
+  const beside = target ? stand(win, target, [disc, pill], held.current, [...(place ? [place] : []), ...(card ? [card] : [])]) : null
+  const outlined = stage?.avatar.used ? null : target
   held.current = beside
   const tie = beside && target ? tieAt(win, circle, beside, target, card ?? undefined) : null
   const returning = useReturning(!!beside)
@@ -132,11 +133,11 @@ export function Layer() {
     )
     return () => { gone = true; made?.end(); setDrawing(null) }
   }, [kind, known])
-  const scene: Scene = { window: stage?.window, win, circle, behind: !state.front, mood, at: beside, tie, target }
+  const scene: Scene = { window: stage?.window, win, circle, behind: !state.front, mood, at: beside, tie, target: outlined }
   const drawn = useRef("")
   useLayoutEffect(() => {
     if (!drawing || drawing === "cannot") return
-    const next = JSON.stringify([scene.window, win, circle, scene.behind, mood, beside?.box, target, tie?.to, tie?.path.length])
+    const next = JSON.stringify([scene.window, win, circle, scene.behind, mood, beside?.box, outlined, tie?.to, tie?.path.length])
     if (next === drawn.current) return
     drawn.current = next
     drawing.set(scene)
@@ -198,7 +199,7 @@ export function Layer() {
       {target && drawing === "cannot" && (
         <div aria-hidden="true">
           {beside && <img className="spare" src={stills[`../../../site/public/assets/${kind}.webp`]} alt="" style={at(beside.box)} />}
-          <span className="spare-ring" data-kind={kind} style={at(target)} />
+          {outlined && <span className="spare-ring" data-kind={kind} style={at(outlined)} />}
         </div>
       )}
     </main>

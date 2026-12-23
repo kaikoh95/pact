@@ -43,6 +43,7 @@ struct PackTests {
       """)
     try write(repo, "service/src/main.test.ts")
     try write(repo, "engine/src/a.ts", #"import "./b.ts""#)
+    try write(repo, "sealed/src/seal.ts")
     try write(repo, "pages/dist/index.html")
     try write(repo, "pages/dist/stage.html")
     try write(repo, "pages/dist/assets/app.js")
@@ -68,7 +69,7 @@ struct PackTests {
       "node_modules/later/package.json", "node_modules/plain/package.json", "node_modules/under/package.json",
       "package.json",
       "pages/dist/assets/app.js", "pages/dist/index.html", "pages/dist/stage.html",
-      "service/src/main.ts",
+      "sealed/src/seal.ts", "service/src/main.ts",
     ])
     #expect(try String(contentsOf: out.appending(path: "package.json"), encoding: .utf8).contains(#""type":"module""#))
   }

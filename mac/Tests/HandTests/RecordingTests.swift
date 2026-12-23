@@ -388,6 +388,23 @@ struct RecordingsTests {
     #expect(heard.news == [])
   }
 
+  /// Each picture once went two calls deeper than the one before it, and after a minute the stack was full.
+  @Test func laterPicturesArriveNoDeeperThanTheFirst() async throws {
+    let depths = OSAllocatedUnfairLock(initialState: [Int]())
+    let recordings = recordings(Heard()) { FakeFrames() }
+    await recordings.whenSeen { _, _ in
+      let deep = Thread.callStackReturnAddresses.count
+      depths.withLock { $0.append(deep) }
+    }
+    let file = scratch.file("long.mp4").path
+    _ = try await recordings.start(shop, file: file)
+    for _ in 0..<500 where depths.withLock({ $0.count }) < 40 { try await Task.sleep(for: .milliseconds(10)) }
+    _ = try await recordings.end(file)
+    let all = depths.withLock { $0 }
+    try #require(all.count >= 40)
+    #expect(all[39] < all[0] + 10)
+  }
+
   @Test func aRecordingThatEndsByItselfIsToldWithItsFile() async throws {
     let heard = Heard()
     let recordings = recordings(heard, { FakeFrames() }) { $0.gone = .milliseconds(100) }

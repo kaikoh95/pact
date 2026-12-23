@@ -26,5 +26,5 @@ export type Brain = {
   name: string
   local: boolean
   look(): Promise<Ai>
-  run(o: { job: Id; brief: string; wish: string; model?: string; use: Use; news(n: News): void }): Run
+  run(o: { job: Id; brief: string; person?: string; wish: string; model?: string; use: Use; news(n: News): void }): Run
 }

@@ -3,7 +3,7 @@ import { test } from "node:test"
 import type { Control, Sight } from "../src/hand.ts"
 import { clean, hide, privateField, privateNames } from "../src/private-fields.ts"
 
-const control = (name: string, more: Partial<Control> = {}): Control => ({ mark: name, role: "field", name, at: [0, 0, 10, 10], ...more })
+const control = (name: string, more: Partial<Control> = {}): Control => ({ mark: name, role: "field", name, at: [0, 0, 10, 10], after: 0, ...more })
 
 const named: [string, string[]][] = [
   ["password", ["Password", "Your PIN", "Contraseña", "Mot de passe", "Passwort", "Kennwort", "Parola d'accesso", "Senha", "Palavra-passe", "Wachtwoord",

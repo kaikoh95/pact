@@ -158,7 +158,7 @@ export type Stopped = { at: number; job: string; jobTitle: string; words: string
 export type Stage = {
   job: string
   window: number
-  avatar: { at: "home" | "out"; spot?: Box; mood: "resting" | "working" | "asking" | "eyes shut" | "pleased" }
+  avatar: { at: "home" | "out"; spot?: Box; used?: true; mood: "resting" | "working" | "asking" | "eyes shut" | "pleased" } // used: it has been pressed, so it isn't outlined any more
   line: string
   bar: { words: string; why?: string } | null
   control: "pact" | "you"

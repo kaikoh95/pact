@@ -75,7 +75,7 @@ struct ContractTests {
     #expect(try json(Told.touched(window: 3, how: .click)) == #"{"how":"click","told":"touched","window":3}"#)
     #expect(try json(Frame(x: 1, y: 2, w: 3, h: 4)) == "[1,2,3,4]")
     let control = Control(mark: "m", role: .button, name: "Buy", at: Frame(x: 1, y: 2, w: 3, h: 4))
-    #expect(try json(control) == #"{"at":[1,2,3,4],"mark":"m","name":"Buy","role":"button"}"#)
+    #expect(try json(control) == #"{"after":0,"at":[1,2,3,4],"mark":"m","name":"Buy","role":"button"}"#)
     let window = Window(id: 1, app: "A", bundle: "b", title: "t", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: true)
     #expect(!(try json(window)).contains("url"))
   }
