@@ -1,7 +1,7 @@
 // The only way anything touches the screen. An AI's choice goes in; plain code reads the window for itself,
 // asks the gate, and only then do the hands do it, once.
 import { print } from "../../engine/src/crypto.ts"
-import { decide } from "../../engine/src/gate.ts"
+import { decide, placeOff } from "../../engine/src/gate.ts"
 import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
@@ -121,6 +121,7 @@ type Reading = {
   receipted?: boolean // the window already said something had been bought or booked
   identity: string
   same: string
+  closed?: string // why nothing is done there, as the AI is told
 }
 
 /** Every field that says who a message goes to, as the question shows it. */
@@ -203,6 +204,7 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
 
 const SETTLE = 1500
 const PICTURE = 1568
+const OWN_APP = "io.kaikoh.pact"
 const MOST_MESSAGE = 4000
 const MOST_FILLED = 120
 
@@ -259,6 +261,7 @@ export const handWords: Record<Theirs, string> = {
 }
 
 export function openAct(floor: Floor) {
+  const changedAt = new WeakMap<Going, number>() // the changes a job's window had told of when its AI last got it
   const setHere = new WeakMap<Going, Set<string>>()
 
   /** Whether it has ended, is theirs or is paused: what a call waits out before it does anything. */
@@ -296,6 +299,23 @@ export function openAct(floor: Floor) {
     if (!job.end) floor.save(job)
   }
 
+  // ---------- Where no AI goes ----------
+
+  /** Why nothing of a place goes to an AI and nothing is done there: it is Pact's own, or they have it switched off. */
+  function closed(where: Where, address?: string): string | undefined {
+    if (where.app === OWN_APP || address !== undefined && floor.own(address)) return answers.ownPages
+    const off = placeOff(where, floor.limits())
+    return off && refused[off]
+  }
+
+  /** The sight as an AI may have it: of a closed place, only why it gets nothing. */
+  function shut(sight: Sight): Sight {
+    const why = closed(whereOf(sight).where, sight.window.url)
+    if (!why) return sight
+    const { picture: _, ...rest } = sight
+    return { ...rest, window: { ...sight.window, title: "" }, controls: [], words: [why], more: { up: false, down: false } }
+  }
+
   // ---------- Looking ----------
 
   /** The window now, never read while it is the person's, and thrown away if they took it while it was being read. */
@@ -308,7 +328,7 @@ export function openAct(floor: Floor) {
       try {
         const sight = await floor.hands.ask("see", { window, settle: SETTLE, blank: privateNames,
           ...(o.all && { all: true }), ...(o.picture && { picture: { longest: PICTURE, tags: true } }) }, { signal })
-        if (job.taken.n === taken && !theirs(job)) return clean(sight)
+        if (job.taken.n === taken && !theirs(job)) return shut(clean(sight))
       } catch (error) {
         if (signal.aborted) return
         if (isAway(error)) {
@@ -331,7 +351,7 @@ export function openAct(floor: Floor) {
     const taken = job.taken.n
     try {
       const sight = await floor.hands.ask("see", { window, settle: SETTLE, blank: privateNames }, { signal: job.cut.signal })
-      if (job.taken.n === taken && !theirs(job)) return clean(sight)
+      if (job.taken.n === taken && !theirs(job)) return shut(clean(sight))
     } catch { /* the receipt is written without it */ }
   }
 
@@ -380,6 +400,7 @@ export function openAct(floor: Floor) {
    * same window on the same page and most of it is as it was. Empty: nothing is.
    */
   function give(job: Going, sight: Sight, how: { all?: boolean; changes?: boolean; whole?: string } = {}): string {
+    changedAt.set(job, job.changed)
     job.sight = sight
     job.seenTaken = job.taken.n
     if (sight.picture) job.pictured = { window: sight.window.id, scale: sight.scale }
@@ -578,9 +599,10 @@ export function openAct(floor: Floor) {
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
       cents: money?.cents, currency: money?.currency, to, message: text, ...(sure && { page: print(JSON.stringify([everybody(sight), whole ?? "", state(sight)]), "page") }), nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     }
+    const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -928,6 +950,7 @@ export function openAct(floor: Floor) {
       // ---- nothing is waited for from here until the hands have it ----
       if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
       if (moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
+      if (reading.closed) return notDone("refused", reading.closed, await look(job, signal))
       if (job.declined.has(reading.same)) return notDone("no", refused.declined)
       let deed = ask(job, wanted, reading)
       newStep(job, wanted, deed, wanted.say ?? "Working on it")
@@ -988,6 +1011,13 @@ export function openAct(floor: Floor) {
     // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
     let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
     if (!from) return blocked(job, taken) ? interrupted(job, taken, signal) : notDone("gone", answers.nothingOpen)
+    // it may be another page by now, and what has no number goes to whatever is there
+    if (typeof on !== "object" && job.changed !== changedAt.get(job)) {
+      const now = await look(job, signal)
+      if (now && closed(whereOf(now).where, now.window.url)) from = now
+    }
+    const why = closed(whereOf(from).where, from.window.url)
+    if (why) return notDone("refused", why, from)
 
     // 3: the number, in the window it last got
     let control: Control | undefined
@@ -1100,8 +1130,10 @@ export function openAct(floor: Floor) {
     const { apps, browser } = await floor.hands.ask("apps", {}, { signal })
     const browsing = apps.find(app => app.bundle === browser || app.name === browser)
     const wish = wanted.app?.trim().toLowerCase()
+    if (address !== undefined && floor.own(address)) return notDone("refused", answers.ownPages)
     const app = address !== undefined ? browsing ?? { bundle: browser, name: browser }
       : apps.find(one => one.name.toLowerCase() === wish || one.bundle.toLowerCase() === wish) ?? apps.find(one => wish && one.name.toLowerCase().includes(wish))
+    if (app?.bundle === OWN_APP || wish === "pact" || wish === OWN_APP) return notDone("refused", answers.ownPages)
     if (!app) return notDone("gone", answers.noApp)
 
     let window: number | undefined

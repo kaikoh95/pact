@@ -92,6 +92,7 @@ type Deps = {
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
   onPause(listen: (on: boolean) => void): () => void
   recording?: (job: Id) => boolean // whether a film of it is running
+  own?: (address: string) => boolean // whether it is Pact's own
 }
 
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
@@ -773,6 +774,7 @@ function openFloor(o: Deps) {
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
+    own: (address: string) => o.own?.(address) ?? false,
     limits: () => store.get("limits", "limits")!,
     spent() {
       const month = new Date(now())

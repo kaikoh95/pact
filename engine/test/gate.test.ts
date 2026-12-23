@@ -240,3 +240,13 @@ for (const meaning of ["book", "send", "delete", "share", "sign_in"] as const) {
   test(`${meaning} asks`, () => is(asked(meaning), "ask", "needs_yes"))
 }
 test("a meaning nobody knows asks", () => is(asked("frobnicate" as never), "ask", "needs_yes"))
+
+// Staying out of messages is as if each app and site for them were switched off
+for (const [name, where] of [
+  ["the Mail app", { app: "com.apple.mail" }],
+  ["WhatsApp in a browser", { app: "com.apple.Safari", site: "web.whatsapp.com" }],
+] as const) {
+  test(`with messages never, nothing is done in ${name}, looking included`, () => is(asked("look", { where }), "refuse", "messages_off", { limits: { messages: "never" } }))
+  test(`otherwise ${name} may be looked at`, () => is(asked("look", { where }), "allow", "ok", { limits: { messages: "ask" } }))
+}
+test("with messages never, any other place may be looked at", () => is(asked("look", { where: { app: "com.apple.Safari", site: "shop.example" } }), "allow", "ok", { limits: { messages: "never" } }))

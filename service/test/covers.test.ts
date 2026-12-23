@@ -3,19 +3,20 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { meaningOf } from "../../engine/src/meaning.ts"
 import type { Got } from "../src/brains/brain.ts"
-import { refused } from "../src/brief.ts"
+import { answers, refused } from "../src/brief.ts"
 import { control, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
 
 const SITE = "https://shop.example/"
 
 /** A job with a puppet AI that has opened the first page. */
-async function job(t: TestContext, pages: Record<string, () => Page>, o: { limits?: object; address?: string; now?: () => number } = {}) {
+async function job(t: TestContext, pages: Record<string, () => Page>, o: { limits?: object; address?: string; now?: () => number; own?: (address: string) => void } = {}) {
   const ai = puppet()
   const hands = pretendHands(pages)
   // a question that is still open is taken away with its job, before the service closes
   let stop = async () => {}
   t.after(() => stop())
   const it = await pact(t, { brains: [ai.brain], hands, ...(o.now && { now: o.now }) })
+  o.own?.(it.service.address)
   await it.window.ask("limits", { currency: "USD", oneCents: 10_000, monthCents: 50_000, ...o.limits } as never)
   const { job } = await it.window.ask("ask", { words: "Buy me a desk lamp" })
   stop = async () => { await it.window.ask("stop", { job }).catch(() => {}) }
@@ -209,3 +210,54 @@ test("Return in a field on a page that asks for money says that it can pay", { t
   assert.equal(q.title, "Pay $5.00?")
   assert.ok(q.lines.includes("Pressing Return can pay here."), q.lines.join(" | "))
 })
+
+// ---------- What is theirs alone, and what is switched off ----------
+
+const page = (url: string, words: string[] = ["Balance $81,204.11"]): Page => ({ title: "My account", url, words, controls: [control("button", "Change the limit", { at: [10, 10, 100, 30] }), control("field", "Add a person", { at: [10, 50, 200, 30] })] })
+
+test("Pact's own pages can't be opened, under any name of this Mac or at the portal's address", async t => {
+  const ai = puppet(), hands = pretendHands({})
+  const s = await pact(t, { brains: [ai.brain], hands, portal: "https://portal.example" })
+  await s.window.ask("ask", { words: "Look around" })
+  const port = new URL(s.service.address).port
+  for (const address of [`${s.service.address}/#code=1`, `localhost:${port}/limits`, `http://127.1:${port}/`, `http://[::1]:${port}/`, `http://0.0.0.0:${port}/`, `http://pact.localhost.:${port}/`, "https://portal.example/jobs"]) {
+    assert.equal((await ai.call("open", { address, say: "Opening" })).words, answers.ownPages, address)
+  }
+  assert.equal((await ai.call("open", { app: "Pact", say: "Opening" })).words, answers.ownPages)
+  assert.equal(hands.count("open"), 0)
+})
+
+test("a window that turns out to be Pact's own gives the AI nothing, and nothing is pressed or typed there", async t => {
+  let own = ""
+  const s = await job(t, { [SITE]: () => page(own) }, { own: address => { own = `${address}/limits` } })
+  assert.equal(s.got.window?.includes("81,204"), false, s.got.window)
+  assert.match(s.got.window!, /This is Pact's own/)
+  assert.equal((await s.ai.call("type", { words: "Eve", say: "Adding" })).words, answers.ownPages)
+  assert.equal((await s.ai.call("keys", { keys: "Return", say: "Saving" })).words, answers.ownPages)
+  assert.equal((await s.ai.call("scroll", { to: "down", say: "Looking" })).words, answers.ownPages)
+  assert.equal(s.hands.acts().length, 0)
+})
+
+test("a window that went to Pact's own page since the AI looked is not typed into", async t => {
+  let here = ""
+  const s = await job(t, { [SITE]: () => page(SITE, []) }, { own: address => { here = address } })
+  const id = s.page().window.id
+  s.page().window.url = `${here}/limits`
+  s.hands.tell({ told: "changed", window: id })
+  await s.window.ask("settings", {})
+  assert.equal((await s.ai.call("keys", { keys: "Tab", say: "Moving" })).words, answers.ownPages)
+  assert.equal(s.hands.acts().length, 0)
+})
+
+for (const [name, limits, address, words] of [
+  ["a switched off site", { off: ["bank.example"] }, "https://bank.example/account", refused.switched_off],
+  ["a site for messages while Pact stays out of them", { messages: "never" }, "https://web.whatsapp.com/", refused.messages_off],
+] as const) {
+  test(`${name} is not read for the AI, however it got there`, async t => {
+    const s = await job(t, { "https://short.example/x": () => page(address) }, { limits, address: "https://short.example/x" })
+    assert.doesNotMatch(s.got.window ?? "", /81,204|Change the limit/, s.got.window)
+    assert.ok((s.got.window ?? s.got.words).includes(words), s.got.window)
+    assert.equal((await s.ai.call("keys", { keys: "Tab", say: "Moving" })).words, words)
+    assert.equal(s.hands.acts().length, 0)
+  })
+}
