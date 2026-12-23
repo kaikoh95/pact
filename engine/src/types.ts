@@ -109,15 +109,15 @@ export type Seen = { n: number; head: Hex }
 export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id }
 /** until: when the room is over. join: until then, the first step waits for those who haven't said. */
 export type RoomTerms = {
-  goal: Print; members: { id: Id; devices: Device[] }[]; rule: Rule; opened: number; join: number; until: number
+  goal: Print; members: { id: Id; devices: Device[]; pact: { id: Id; key: Hex } }[]; rule: Rule; opened: number; join: number; until: number
   after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
 }
 /** own: the hash of action.asked in the asker's own record. */
 export type Step = { id: Id; meaning: Exclude<Weighty, "sign_in"> | "unsure"; where: Where; money?: Money; what: Print; own: Hex; until: number }
 
 export type RoomBody =
-  | { kind: "room.opened"; terms: RoomTerms; gate: Hex; pact: { id: Id; key: Hex } }
-  | { kind: "member.joined"; terms: Hex; pact: { id: Id; key: Hex } } // terms: the hash of entry 1
+  | { kind: "room.opened"; terms: RoomTerms; gate: Hex } // the terms name everyone's keys, so that joining brings none
+  | { kind: "member.joined"; terms: Hex } // the hash of entry 1
   | { kind: "member.left"; member: Id; why: "left" | "removed" }
   | { kind: "device.added"; device: Device }
   | { kind: "step.asked"; step: Step }

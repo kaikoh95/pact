@@ -6,7 +6,9 @@ import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo,
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
-type Member = { devices: Device[]; pact?: { id: Id; key: Hex }; joined: boolean; left: boolean }
+type Member = { devices: Device[]; pact: { id: Id; key: Hex }; joined: boolean; left: boolean }
+/** What this Mac's own cards say about people: a first entry may not name anything else of them. */
+export type Cards = Record<Id, { devices: { id: Id; key: Hex }[]; pact: { id: Id; key: Hex } }>
 type Asked = {
   step: Step
   by: Id
@@ -49,7 +51,7 @@ const rule: Check = v =>
   // nothing but these, so that two leaders can't be written
   v?.by === "leader" ? fields({ by: str, leader: short })(v) : fields({ by: one("all", "most") })(v)
 const terms = fields({
-  goal: print, members: few(people, fields({ id: short, devices: each(device) })), rule, opened: whole, join: whole, until: whole,
+  goal: print, members: few(people, fields({ id: short, devices: each(device), pact })), rule, opened: whole, join: whole, until: whole,
   after: maybe(fields({ log: short, n: whole, head: print, still: few(people, short) })),
 })
 const step = fields({
@@ -58,8 +60,8 @@ const step = fields({
 })
 
 const shapes: Record<RoomBody["kind"], Record<string, Check>> = {
-  "room.opened": { terms, gate: print, pact },
-  "member.joined": { terms: print, pact },
+  "room.opened": { terms, gate: print },
+  "member.joined": { terms: print },
   "member.left": { member: short, why: one("left", "removed") },
   "device.added": { device },
   "step.asked": { step },
@@ -91,7 +93,7 @@ const keysOf = (state: RoomState): Keys => {
     members: members.map(([member]) => member),
     devices: [],
     of: Object.fromEntries(members.map(([member, m]) => [member, m.devices])),
-    passports: Object.fromEntries(members.flatMap(([, m]) => (m.pact ? [[m.pact.id, m.pact]] : []))),
+    passports: Object.fromEntries(members.map(([, m]) => [m.pact.id, m.pact])),
     gate: state.gate,
   }
 }
@@ -101,15 +103,14 @@ const inIt = (state: RoomState, member: Id): boolean => {
   return found !== undefined && found.joined && !found.left
 }
 
-const keyTaken = (state: RoomState, key: Hex) =>
-  key === state.gate || Object.values(state.members).some(m => m.pact?.key === key || m.devices.some(d => d.key === key))
-
 /** Why the terms can't open a room, or null. */
 function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, now: number): string | null {
   const { members, rule, until, after } = body.terms
   const ids = members.map(m => m.id)
   if (new Set(ids).size !== ids.length) return "Someone is named twice."
-  const keys = [body.gate, body.pact.key, ...members.flatMap(m => m.devices.map(d => d.key))]
+  if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
+  if (members.some(m => new Set(m.devices.map(d => d.id)).size !== m.devices.length)) return "A device is named twice."
+  const keys = [body.gate, ...members.flatMap(m => [m.pact.key, ...m.devices.map(d => d.key)])]
   if (new Set(keys).size !== keys.length) return "Two here have the same key."
   if (rule.by === "leader" && !ids.includes(rule.leader)) return "The leader isn't in it."
   if (after) {
@@ -142,7 +143,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The room's time is over."
 
   /** The member who signed: themselves, or whose Pact it was. */
-  const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact?.id === by.id)! : by.id
+  const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
 
   switch (body.kind) {
     case "room.opened":
@@ -151,9 +152,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       const member = state.members[signer]!
       if (member.left) return "They have left it."
       if (member.joined) return "They are already in."
-      if (body.terms !== state.heads[1]) return "They agreed to other terms."
-      if (Object.values(state.members).some(m => m.pact?.id === body.pact.id)) return "That Pact is already here."
-      return keyTaken(state, body.pact.key) ? "Someone here already has that key." : null
+      return body.terms === state.heads[1] ? null : "They agreed to other terms."
     }
     case "member.left": {
       const member = own(state.members, body.member)
@@ -166,7 +165,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       const member = state.members[signer]!
       if (member.left) return "That person isn't in it."
       if (member.devices.some(d => d.id === body.device.id)) return "That device is already here."
-      return keyTaken(state, body.device.key) ? "Someone here already has that key." : null
+      return member.devices.some(d => d.key === body.device.key) ? "That device is already here." : null
     }
     case "step.asked": {
       if (!inIt(state, signer)) return "That person isn't in it."
@@ -224,7 +223,7 @@ function voters(state: RoomState): Id[] {
 /** Takes an entry that acceptsRoom() allowed, or that check() vouched for. */
 export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
   const { by, body, nonce, log } = entry.event
-  const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact?.id === by.id)! : by.id
+  const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
   state.n = entry.n
   state.heads[entry.n] = entry.hash
   state.at = entry.at
@@ -232,11 +231,11 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
   switch (body.kind) {
     case "room.opened":
       Object.assign(state, { status: "open", log, terms: body.terms, gate: body.gate, opener: by.id })
-      for (const m of body.terms.members) state.members[m.id] = { devices: m.devices, joined: false, left: false }
-      Object.assign(state.members[by.id]!, { joined: true, pact: body.pact })
+      for (const m of body.terms.members) state.members[m.id] = { devices: m.devices, pact: m.pact, joined: false, left: false }
+      state.members[by.id]!.joined = true
       break
     case "member.joined":
-      Object.assign(state.members[signer]!, { joined: true, pact: body.pact })
+      state.members[signer]!.joined = true
       break
     case "member.left":
       // only what is still being asked ends: a no stays a no, and what has begun goes on
@@ -304,8 +303,16 @@ export function tally(state: RoomState, step: Id, now: number): { is: "waiting" 
 
 const ahead = 120_000 // how far another Mac's clock may run before this one
 
-/** The next entry, checked whole by a Mac that has all before it, and taken if nothing is wrong. now: only when it comes live. */
-export function take(state: RoomState, entry: Entry<RoomBody>, now?: number): Problem | "fork" | "time" | null {
+/** A first entry may name only people, devices and Pacts that are on this Mac's cards. A card may have more. */
+const known = (terms: RoomTerms, cards: Cards): boolean =>
+  terms.members.every(({ id: member, devices, pact }) => {
+    const card = own(cards, member)
+    return card !== undefined && card.pact.id === pact.id && card.pact.key === pact.key &&
+      devices.every(d => card.devices.some(theirs => theirs.id === d.id && theirs.key === d.key))
+  })
+
+/** The next entry, checked whole by a Mac that has all before it, and taken if nothing is wrong. */
+export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: { now: number; cards: Cards }): Problem | "fork" | "time" | "stranger" | null {
   try {
     if (!entryShape(entry)) return "hash"
     const { n, prev, at, event } = entry
@@ -316,9 +323,10 @@ export function take(state: RoomState, entry: Entry<RoomBody>, now?: number): Pr
     if (!keys?.gate || !signed(chained, entry.sig, keys.gate)) return "gate"
     if (!authentic(keys, event)) return "author"
     if (Object.hasOwn(state.nonces, event.nonce)) return "repeated"
-    if (now !== undefined && at > now + ahead) return "time"
+    if (at > now + ahead) return "time"
     const broken = acceptsRoom(state, event, at, true)
     if (broken !== null) return broken === unseen ? "fork" : broken === earlier ? "time" : "rule"
+    if (event.body.kind === "room.opened" && !known(event.body.terms, cards)) return "stranger"
     applyRoom(state, entry)
     return null
   } catch {

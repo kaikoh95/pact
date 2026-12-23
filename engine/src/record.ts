@@ -46,9 +46,10 @@ export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>
 
 /** The keys the first thing in a log brings with it, or nothing if it can't start one. */
 export function openingKeys(body: Body | RoomBody): Keys | undefined {
-  if (body?.kind === "room.opened" && Array.isArray(body.terms?.members) && typeof body.gate === "string" && body.pact) {
+  if (body?.kind === "room.opened" && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
     const of = Object.fromEntries(body.terms.members.map(m => [m.id, m.devices]))
-    return { members: Object.keys(of), devices: [], of, passports: { [body.pact.id]: { key: body.pact.key } }, gate: body.gate }
+    const passports = Object.fromEntries(body.terms.members.map(m => [m.pact.id, { key: m.pact.key }]))
+    return { members: Object.keys(of), devices: [], of, passports, gate: body.gate }
   }
   if (body?.kind === "pact.opened" && Array.isArray(body.devices) && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
     return { members: body.terms.members, devices: body.devices, passports: {}, gate: body.gate }
@@ -93,7 +94,6 @@ export function authentic(keys: Keys, event: Event<Body | RoomBody>): boolean {
 export function learn(keys: Keys, body: Body | RoomBody, by?: Signer): void {
   if (body.kind === "passport.added") keys.passports = { ...keys.passports, [body.passport.pact]: body.passport }
   if (body.kind === "guest.added") keys.guests = { ...keys.guests, [body.guest.id]: body.guest }
-  if (body.kind === "member.joined") keys.passports = { ...keys.passports, [body.pact.id]: { key: body.pact.key } }
   if (body.kind === "device.added") {
     if (keys.of === undefined) keys.devices = [...keys.devices, body.device]
     else if (by) keys.of = { ...keys.of, [by.id]: [...(keys.of[by.id] ?? []), body.device] }

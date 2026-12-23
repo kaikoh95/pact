@@ -6,7 +6,7 @@ import { acceptsRoom, forked, readRoom, take, tally, type RoomState } from "../s
 import { verdict } from "../src/verify.ts"
 import type { Entry, Event, RoomBody, RoomTerms, Rule, Step } from "../src/types.ts"
 import { gate, job, keys, other, person } from "./fixtures.test.ts"
-import { deviceOf, fingerprint, HOUR, JOIN, NAMES, opening, pactOf, Room, room, rows, START, step, terms, type Try, UNTIL, who } from "./rooms.fixtures.test.ts"
+import { deviceOf, fingerprint, HOUR, JOIN, NAMES, opening, Room, room, rows, START, step, taking, terms, type Try, UNTIL, who } from "./rooms.fixtures.test.ts"
 
 // ---------- Counting ----------
 
@@ -105,27 +105,23 @@ test("who may write: a room has to start with room.opened, once, by a person in 
 test("who may write: a room's terms name each person, device and key once, and leave time to open", () => {
   const bad = (body: RoomBody, pattern: RegExp, o: Try = {}) => new Room().refused("person", "ana", body, pattern, o)
   const base = terms(["ana", "ben"])
-  const open = (more: Partial<RoomTerms>, pact = pactOf("ana"), key = gate.key): RoomBody => ({ kind: "room.opened", terms: { ...base, ...more }, gate: key, pact })
+  const open = (more: Partial<RoomTerms>, key = gate.key): RoomBody => ({ kind: "room.opened", terms: { ...base, ...more }, gate: key })
+  const ben = base.members[1]!
   bad(open({ members: [base.members[0]!, base.members[0]!] }), /twice/)
-  bad(open({ members: [base.members[0]!, { id: "ben", devices: [{ ...deviceOf("ben"), key: who("ana").d.key }] }] }), /key/)
-  bad(open({ members: [base.members[0]!, { id: "ben", devices: [deviceOf("ben"), deviceOf("ben")] }] }), /key|twice/)
-  bad(open({}, { id: "ana-pact", key: who("ben").d.key }), /key/)
-  bad(open({}, pactOf("ana"), who("ben").d.key), /key/)
+  bad(open({ members: [base.members[0]!, { ...ben, devices: [{ ...deviceOf("ben"), key: who("ana").d.key }] }] }), /key/)
+  bad(open({ members: [base.members[0]!, { ...ben, devices: [deviceOf("ben"), deviceOf("ben")] }] }), /key|twice/)
+  bad(open({ members: [base.members[0]!, { ...ben, devices: [deviceOf("ben"), { ...deviceOf("ben"), key: keys(100).key }] }] }), /twice/)
+  bad(open({}, who("ben").d.key), /key/)
   bad(open({ until: START }), /over/)
 })
 test("who may write: joining names these terms, happens once, also late, and never after leaving", () => {
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
-  const joining = (name: string, more: Partial<Extract<RoomBody, { kind: "member.joined" }>> = {}): RoomBody =>
-    ({ kind: "member.joined", terms: r.state.heads[1]!, pact: pactOf(name), ...more })
-  r.refused("person", "ben", joining("ben", { terms: "0".repeat(64) }), /other terms/)
-  r.refused("person", "ben", joining("ben", { pact: { id: "ana-pact", key: who("ben").p.key } }), /already here/)
-  r.refused("person", "ben", joining("ben", { pact: { id: "ben-pact", key: who("ana").p.key } }), /key/)
-  r.refused("person", "ben", joining("ben", { pact: { id: "ben-pact", key: who("ben").d.key } }), /key/)
-  r.refused("person", "ben", joining("ben", { pact: { id: "ben-pact", key: gate.key } }), /key/)
-  r.put("person", "ben", joining("ben"), { at: JOIN + HOUR })
-  r.refused("person", "ben", joining("ben"), /already in/, { at: JOIN + HOUR })
+  const joining = (terms = r.state.heads[1]!): RoomBody => ({ kind: "member.joined", terms })
+  r.refused("person", "ben", joining("0".repeat(64)), /other terms/)
+  r.put("person", "ben", joining(), { at: JOIN + HOUR })
+  r.refused("person", "ben", joining(), /already in/, { at: JOIN + HOUR })
   r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" }, { at: JOIN + HOUR })
-  r.refused("person", "chi", joining("chi"), /left/, { at: JOIN + HOUR })
+  r.refused("person", "chi", joining(), /left/, { at: JOIN + HOUR })
 })
 test("who may write: leaving is one's own, removing is the opener's, each once", () => {
   const r = room(["ana", "ben", "chi", "dee"])
@@ -142,10 +138,10 @@ test("who may write: leaving is one's own, removing is the opener's, each once",
   r.leave("ana")
   r.refused("person", "ana", left("ben", "removed"), /opener/)
 })
-test("who may write: a device is the signer's own, with a key nobody has", () => {
+test("who may write: a device is the signer's own, with an id and a key they don't have yet", () => {
   const r = room()
   const added = (key: string, id = "ben-phone"): RoomBody => ({ kind: "device.added", device: { id, name: "Phone", key } })
-  for (const key of [who("ana").d.key, who("ben").d.key, who("ana").p.key, gate.key]) r.refused("person", "ben", added(key), /key/)
+  r.refused("person", "ben", added(who("ben").d.key), /already here/)
   r.refused("person", "ben", added(keys(100).key, "ben-mac"), /already here/)
   r.put("person", "ben", added(keys(100).key))
   assert.deepEqual(r.state.members.ben!.devices.map(d => d.id), ["ben-mac", "ben-phone"])
@@ -157,7 +153,7 @@ test("who may write: a step is asked by a joined member, once, with time left", 
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
   r.join("ben")
   const asked = (id: string, until = START + HOUR): RoomBody => ({ kind: "step.asked", step: step(id, { until }) })
-  r.refused("pact", "chi", asked("s1"), /signed/)
+  r.refused("pact", "chi", asked("s1"), /isn't in it/)
   r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" })
   r.refused("pact", "ana", asked("s1", START), /run out/)
   r.put("pact", "ana", asked("s1"))
@@ -260,7 +256,7 @@ test("who may write: after the close, only what tells how it ended", () => {
     if (how === "closed") r.put("person", "ana", { kind: "room.closed", outcome: "done" })
     const o = { at }
     const pattern = how === "closed" ? /closed/ : /over/
-    r.refused("person", "dee", { kind: "member.joined", terms: r.state.heads[1]!, pact: pactOf("dee") }, pattern, o)
+    r.refused("person", "dee", { kind: "member.joined", terms: r.state.heads[1]! }, pattern, o)
     r.refused("person", "ben", { kind: "member.left", member: "ben", why: "left" }, pattern, o)
     r.refused("person", "ben", { kind: "device.added", device: { id: "p", name: "Phone", key: keys(100).key } }, pattern, o)
     r.refused("pact", "ana", { kind: "step.asked", step: step("late", { until: UNTIL + HOUR }) }, pattern, o)
@@ -300,7 +296,7 @@ test("seen: missing, ahead or with another hash is a fork, and the gate names no
   for (const seen of [null, { n: n + 1, head }, { n, head: "0".repeat(64) }, { n: n - 1, head }, { n: 0, head: "0".repeat(64) }]) {
     const event = r.event("person", "ben", body, { seen })
     assert.match(acceptsRoom(r.state, event, r.now) ?? "(accepted)", /isn't in this record/, JSON.stringify(seen))
-    assert.equal(take(structuredClone(r.state), append(r.entries.at(-1), event, r.now, gate.secret)), "fork", JSON.stringify(seen))
+    assert.equal(take(structuredClone(r.state), append(r.entries.at(-1), event, r.now, gate.secret), taking), "fork", JSON.stringify(seen))
   }
   r.refused("gate", "ana", { kind: "room.closed", outcome: "expired" }, /gate/, { at: UNTIL, seen: r.head() })
   r.refused("person", "ben", body, /sense/, { seen: { n: "1" as never, head } })
@@ -487,7 +483,7 @@ test("every letter: check takes a room's record, and so does a Mac taking one en
   assert.deepEqual(check(r.entries, kept(r)), { ok: true, upTo: r.entries.length - 1 })
   assert.equal(verdict({ pact: 1, entries: r.entries }).lines[0], `${r.entries.length} entries. Nothing was changed.`)
   const state = readRoom([])
-  for (const entry of r.entries) assert.equal(take(state, entry), null, `entry ${entry.n}`)
+  for (const entry of r.entries) assert.equal(take(state, entry, taking), null, `entry ${entry.n}`)
   assert.deepEqual(state, r.state)
   assert.deepEqual(readRoom(r.entries), r.state)
 })
@@ -509,14 +505,14 @@ test("every letter: any one changed letter is found", () => {
       // take only writes to the state when it returns null, which is a miss
       let problem: string | null
       try {
-        problem = take(before, changed)
+        problem = take(before, changed, taking)
       } catch {
         problem = "threw"
       }
       assert.notEqual(problem, "threw", text.slice(i - 20, i + 20))
       if (problem === null) missed++
     }
-    assert.equal(take(before, entry), null)
+    assert.equal(take(before, entry, taking), null)
   }
   assert.ok(tries > 3000, `${tries} tries`)
   assert.equal(missed, 0, `${missed} of ${tries}`)
@@ -542,8 +538,8 @@ test("take names what is wrong, and writes nothing then", () => {
   const fine = r.event("person", "ben", { kind: "member.left", member: "ben", why: "left" })
   const good = forged(r, fine)
   const state = structuredClone(r.state)
-  const is = (entry: Entry<RoomBody>, problem: string, now?: number) => {
-    assert.equal(take(state, entry, now), problem)
+  const is = (entry: Entry<RoomBody>, problem: string, now = taking.now) => {
+    assert.equal(take(state, entry, { ...taking, now }), problem)
     assert.deepEqual(state, r.state)
   }
   is({ ...good, n: good.n + 1 }, "link")
@@ -557,15 +553,15 @@ test("take names what is wrong, and writes nothing then", () => {
   is(forged(r, fine, START - 1), "time")
   is(forged(r, fine, START + 121_000), "time", START)
   is(null as never, "hash")
-  assert.equal(take(state, forged(r, fine, START + 120_000), START), null)
+  assert.equal(take(state, forged(r, fine, START + 120_000), { ...taking, now: START }), null)
 })
 test("take: the first entry is room.opened, signed by the gate it names", () => {
   const r = room(["ana"])
-  assert.equal(take(readRoom([]), r.entries[0]!), null)
+  assert.equal(take(readRoom([]), r.entries[0]!, taking), null)
   const jobs = job().entries[0]!
-  assert.notEqual(take(readRoom([]), jobs as never), null)
+  assert.notEqual(take(readRoom([]), jobs as never, taking), null)
   const elsewhere = append(undefined, r.entries[0]!.event, START, other.secret)
-  assert.equal(take(readRoom([]), elsewhere), "gate")
+  assert.equal(take(readRoom([]), elsewhere, taking), "gate")
 })
 test("check: a room's record is held to the room's rules, and to a kept copy", () => {
   const r = room()
@@ -613,7 +609,7 @@ test("1,000 entries are checked in under 4 s, and the next one is taken in under
   const checked = performance.now() - from
   const state = readRoom(r.entries)
   from = performance.now()
-  assert.equal(take(state, last), null)
+  assert.equal(take(state, last, taking), null)
   const taken = performance.now() - from
   console.log(`${r.entries.length + 1} entries: checked in ${Math.round(checked)} ms, the next taken in ${taken.toFixed(2)} ms`)
   assert.ok(checked < 4000, `checked in ${checked} ms`)

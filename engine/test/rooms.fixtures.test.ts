@@ -18,10 +18,14 @@ export function who(name: string) {
 }
 export const deviceOf = (name: string) => ({ id: who(name).device, name: "Mac", key: who(name).d.key })
 export const pactOf = (name: string) => ({ id: who(name).pact, key: who(name).p.key })
+/** What a Mac's own cards say about these people. */
+export const cardsOf = (names: string[]) => Object.fromEntries(names.map(n => [n, { devices: [deviceOf(n)], pact: pactOf(n) }]))
+/** For a Mac that knows everyone here, catching up long after. */
+export const taking = { now: Number.MAX_SAFE_INTEGER, cards: cardsOf(NAMES) }
 export const signerOf = (as: "person" | "pact", name: string): Signer =>
   as === "person" ? { as, id: name, device: who(name).device } : { as, id: who(name).pact }
 export const terms = (names: string[], rule: Rule = { by: "all" }, more: Partial<RoomTerms> = {}): RoomTerms => ({
-  goal: fingerprint, members: names.map(n => ({ id: n, devices: [deviceOf(n)] })), rule, opened: START, join: JOIN, until: UNTIL, ...more,
+  goal: fingerprint, members: names.map(n => ({ id: n, devices: [deviceOf(n)], pact: pactOf(n) })), rule, opened: START, join: JOIN, until: UNTIL, ...more,
 })
 export const step = (id: string, more: Partial<Step> = {}): Step => ({
   id, meaning: "pay", where: { app: "com.apple.Safari", site: "lamps.example" }, money: { cents: 3100, currency: "USD" }, what: fingerprint,
@@ -64,7 +68,7 @@ export class Room {
   }
 
   join(name: string) {
-    return this.put("person", name, { kind: "member.joined", terms: this.state.heads[1]!, pact: pactOf(name) })
+    return this.put("person", name, { kind: "member.joined", terms: this.state.heads[1]! })
   }
   leave(by: string, member = by) {
     return this.put("person", by, { kind: "member.left", member, why: by === member ? "left" : "removed" })
@@ -89,7 +93,7 @@ export class Room {
 }
 
 export const opening = (names: string[], rule?: Rule, more?: Partial<RoomTerms>): RoomBody =>
-  ({ kind: "room.opened", terms: terms(names, rule, more), gate: gate.key, pact: pactOf(names[0]!) })
+  ({ kind: "room.opened", terms: terms(names, rule, more), gate: gate.key })
 
 /** A room that the first of them opened, and that all of them have joined unless told otherwise. */
 export function room(names = ["ana", "ben", "chi"], rule?: Rule, o: { wait?: boolean; after?: RoomTerms["after"] } = {}): Room {
@@ -104,7 +108,7 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
   "room.opened": () => ({ r: new Room(), as: "person", name: "ana", body: opening(["ana", "ben"]) }),
   "member.joined": () => {
     const r = room(["ana", "ben"], undefined, { wait: true })
-    return { r, as: "person", name: "ben", body: { kind: "member.joined", terms: r.state.heads[1]!, pact: pactOf("ben") } }
+    return { r, as: "person", name: "ben", body: { kind: "member.joined", terms: r.state.heads[1]! } }
   },
   "member.left": () => ({ r: room(), as: "person", name: "ben", body: { kind: "member.left", member: "ben", why: "left" } }),
   "device.added": () => ({ r: room(), as: "person", name: "ben", body: { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } } }),

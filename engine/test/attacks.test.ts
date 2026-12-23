@@ -4,15 +4,15 @@ import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
 import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
-import { acceptsRoom, readRoom, take } from "../src/room.ts"
-import type { Body, Entry, RoomBody } from "../src/types.ts"
+import { acceptsRoom, readRoom, take, type Cards } from "../src/room.ts"
+import type { Body, Entry, RoomBody, RoomTerms } from "../src/types.ts"
 import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
-import { Room, room, rows, START, step, type Try, who } from "./rooms.fixtures.test.ts"
+import { cardsOf, deviceOf, pactOf, Room, room, rows, START, step, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
 
 /** What a Mac says to each entry in turn, taking them as they come. */
-const follow = (entries: Entry<RoomBody>[], now?: number) => {
+const follow = (entries: Entry<RoomBody>[]) => {
   const state = readRoom([])
-  return entries.map(entry => take(state, entry, now))
+  return entries.map(entry => take(state, entry, taking))
 }
 const whole = (r: Room, entry: Entry<RoomBody>) => [...r.entries, entry]
 const checkpoint = (r: Room): RoomBody => ({ kind: "checkpoint.signed", n: 1, head: r.state.heads[1]! })
@@ -152,4 +152,55 @@ test("H2: no words anybody wrote are in a room's record, in any kind of entry", 
     kinds.add(kind)
   }
   assert.equal(kinds.size, Object.keys(rows).length)
+})
+
+// ---------- Whose keys these are ----------
+
+const four = ["ana", "ben", "chi", "dee"]
+
+test("C: the terms name every Pact, so nobody can take another's id or key before they join", () => {
+  const r = room(four, { by: "leader", leader: "dee" }, { wait: true })
+  r.join("ben")
+  // Dee's Pact key as a device of Ben's: it harms nobody
+  r.put("person", "ben", { kind: "device.added", device: { id: "x", name: "Phone", key: pactOf("dee").key } })
+  r.refused("person", "ben", { kind: "member.joined", terms: r.state.heads[1]!, pact: pactOf("dee") } as never, /sense/)
+  r.join("dee")
+  r.join("chi")
+  assert.equal(r.why("pact", "ana", { kind: "step.asked", step: step("s9") }), null)
+  assert.deepEqual(r.state.members.dee!.pact, pactOf("dee"))
+})
+test("C: in the first entry every key and Pact id is another's than every other", () => {
+  const open = (change: (t: RoomTerms) => void) => {
+    const t = terms(["ana", "ben"])
+    change(t)
+    return new Room().why("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }) ?? "(accepted)"
+  }
+  assert.equal(open(() => {}), "(accepted)")
+  assert.match(open(t => { t.members[1]!.pact.id = t.members[0]!.pact.id }), /Pact/)
+  assert.match(open(t => { t.members[1]!.pact.key = t.members[0]!.pact.key }), /key/)
+  assert.match(open(t => { t.members[1]!.pact.key = deviceOf("ana").key }), /key/)
+  assert.match(open(t => { t.members[1]!.pact.key = gate.key }), /key/)
+  assert.match(open(t => { t.members[1]!.devices = [deviceOf("ana")] }), /key/)
+})
+test("D: a first entry that names what isn't on a person's card here is from a stranger", () => {
+  const mine = keys(88)
+  const r = new Room()
+  const t = terms(["ana", "ben", "chi"])
+  t.members[1]!.devices = [{ id: "ben-mac", name: "Mac", key: mine.key }]
+  r.put("person", "ana", { kind: "room.opened", terms: t, gate: gate.key })
+  const first = r.entries[0]!
+  const taken = (cards: Cards) => take(readRoom([]), first, { now: START, cards })
+  assert.equal(taken(cardsOf(["ana", "ben", "chi"])), "stranger")
+
+  const fine = room()
+  const is = (cards: Cards) => take(readRoom([]), fine.entries[0]!, { now: START, cards })
+  const cards = cardsOf(["ana", "ben", "chi"])
+  assert.equal(is(cards), null)
+  // a card may have more than the entry lists
+  assert.equal(is({ ...cards, ben: { ...cards.ben!, devices: [...cards.ben!.devices, { id: "p", key: keys(100).key }] }, eli: cardsOf(["eli"]).eli! }), null)
+  assert.equal(is(cardsOf(["ana", "ben"])), "stranger")
+  assert.equal(is({ ...cards, ben: { ...cards.ben!, devices: [] } }), "stranger")
+  assert.equal(is({ ...cards, ben: { ...cards.ben!, devices: [{ ...deviceOf("ben"), id: "other" }] } }), "stranger")
+  assert.equal(is({ ...cards, ben: { ...cards.ben!, pact: { ...pactOf("ben"), key: mine.key } } }), "stranger")
+  assert.equal(is({ ...cards, ben: { ...cards.ben!, pact: { ...pactOf("ben"), id: "other" } } }), "stranger")
 })
