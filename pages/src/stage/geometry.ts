@@ -49,7 +49,9 @@ export function stand(win: Win, target: Rect, keep: Rect[], held?: Stand | null,
   const a = win.w < 500 ? 40 : 48, gap = 10
   const middle = { x: target.x + target.w / 2, y: target.y + target.h / 2 }
   const beside: Side[] = win.w - target.x - target.w >= target.x ? ["right", "left"] : ["left", "right"]
-  for (const side of [...beside, "below", "above"] as Side[]) {
+  // The words of a dot or a tick box are next to it.
+  const small = target.w <= 24 && target.h <= 24
+  for (const side of small ? (["below", "above", ...beside] as Side[]) : ([...beside, "below", "above"] as Side[])) {
     for (const along of [0, a / 2, -a / 2, a, -a]) {
       const level = side === "right" || side === "left"
       const x = level ? (side === "right" ? target.x + target.w + gap : target.x - gap - a) : clamp(middle.x - a / 2 + along, 2, win.w - a - 2)
@@ -105,6 +107,15 @@ export function cardAt(win: Win, target: Rect | undefined, size: { w: number; h:
     if (found) return found
   }
   return roomiest(win, { w, h }, [...own, ...keep]) ?? roomiest(win, { w, h }, own) ?? { x: 8, y: 8, w, h: SMALLEST.h }
+}
+
+/** A question about something on the page stands beside it. Any other stands under the circle, unless that is over what was just used. */
+export function askAt(win: Win, about: Rect | undefined, used: Rect | undefined, size: { w: number; h: number }, keep: Rect[], bar: Rect): Rect {
+  if (!about) {
+    const under = cardAt(win, undefined, size, keep, bar)
+    if (!used || !meets(under, grow(used, 8))) return under
+  }
+  return cardAt(win, about ?? used, size, keep, bar)
 }
 
 // The free rectangle that shows the most of a card of this size. Its edges are the window's and the blockers'.

@@ -10,7 +10,7 @@ import type { Question, Stage } from "../../service/src/contract.ts"
 import { spots, standIn, type StandIn } from "./stand-in.ts"
 import { lively, pose } from "../src/light/pose.ts"
 import { clickable, lineWords, look, presence, start, type Event as Happened } from "../src/stage/presence.ts"
-import { barAt, cardAt, circleAt, meets, pillAt, stand, targetAt, tieAt, yields, type Rect, before as cameFrom } from "../src/stage/geometry.ts"
+import { askAt, barAt, cardAt, circleAt, meets, pillAt, stand, targetAt, tieAt, yields, type Rect, before as cameFrom } from "../src/stage/geometry.ts"
 
 // ---------- The avatar in its round window: what each mood looks like ----------
 
@@ -122,6 +122,24 @@ test("it is never under the card or the bar, which don't turn see-through, but h
     const at = stand(win, t, keep, stand(win, t, keep), [card, bar])
     if (at) for (const piece of [card, bar]) assert.ok(!meets(at.box, piece), `${win.w}x${win.h} ${JSON.stringify({ t, at: at.box, piece })}`)
   }
+})
+
+test("beside a dot or a tick box it stands below, since the words of one are next to it", () => {
+  const win = WINDOWS[0]!, dot = { x: 640, y: 320, w: 13, h: 13 }
+  assert.equal(stand(win, dot, [])!.side, "below")
+  const low = { x: 640, y: win.h - 40, w: 13, h: 13 }
+  assert.equal(stand(win, low, [])!.side, "above")
+})
+
+test("a question that isn't about one thing on the page stands under the circle, unless that is over what was just used", () => {
+  const win = WINDOWS[0]!, circle = circleAt(win, false), pill = pillAt(win, circle, 200), keep = [disc(circle), pill], bar = barAt(win)
+  const size = { w: 340, h: 210 }, usual = askAt(win, undefined, undefined, size, keep, bar)
+  assert.deepEqual([usual.x + usual.w / 2, usual.y], [win.w / 2, pill.y + pill.h + 10])
+  assert.deepEqual(askAt(win, undefined, { x: 505, y: 520, w: 13, h: 13 }, size, keep, bar), usual)
+  const there = { x: 620, y: 200, w: 120, h: 40 }
+  assert.ok(!meets(askAt(win, undefined, there, size, keep, bar), grow(there, 5)))
+  const pay = { x: 95, y: 505, w: 112, h: 44 }
+  assert.deepEqual(askAt(win, pay, there, size, keep, bar), cardAt(win, pay, size, keep, bar))
 })
 
 test("the bar is along the bottom, and gets out of the way of a target there", () => {
@@ -453,18 +471,34 @@ describe("in a browser", () => {
     }
   })
 
-  test("a moving avatar is drawn at most 30 times a second, and only while it can be seen", async (t) => {
+  test("a working avatar is drawn at a calm rate, and only while it can be seen", async (t) => {
     const page = await faces(t, [{ kind: "fire", mood: "working", size: 64 }])
     await page.waitForFunction(() => (window as any).seen.draws.size === 1, undefined, { polling: 100 })
     const [from] = await counts(page)
-    await wait(1000)
+    await wait(2000)
     const [to] = await counts(page)
-    assert.ok(to! - from! > 15 && to! - from! <= 31, `${to! - from!} draws in a second`)
+    const each = (to! - from!) / 2
+    assert.ok(each >= 9 && each <= 16, `${each} draws a second`)
+    // Every frame asked of the browser is one it draws: a loop that only looks at the time costs as much as one that draws.
+    const asked = await page.evaluate(() => (window as any).seen.frames as number)
+    await wait(1000)
+    assert.ok((await page.evaluate(() => (window as any).seen.frames as number)) - asked <= 16)
     await page.evaluate(() => { document.body.style.paddingTop = "3000px" })
     await wait(300)
     const gone = await page.evaluate(() => (window as any).seen.frames as number)
     await wait(600)
     assert.equal(await page.evaluate(() => (window as any).seen.frames), gone, "no frames at all while it is out of sight")
+  })
+
+  test("as it opens its eyes again it looks to each side at the full rate", async (t) => {
+    const page = await faces(t, [{ kind: "water", mood: "eyes shut", size: 64 }])
+    await page.waitForFunction(() => (window as any).seen.draws.size === 1, undefined, { polling: 100 })
+    await page.evaluate(() => (window as any).show([{ kind: "water", mood: "working", size: 64 }]))
+    await wait(100)
+    const [from] = await counts(page)
+    await wait(600)
+    const [to] = await counts(page)
+    assert.ok(to! - from! >= 14, `${to! - from!} draws in 0.6 s`)
   })
 
   test("with reduced motion it is drawn once", async (t) => {
@@ -591,6 +625,23 @@ describe("the layer", () => {
     for (const release of held) release()
   })
 
+  test("beside its target it waits at a calm rate, and travels at the full one", async (t) => {
+    const page = await layer(t, { stage: out() })
+    const frames = () => page.evaluate(() => (window as any).seen.frames as number)
+    await page.waitForFunction(() => document.querySelector(".layer > canvas") !== null, undefined, { polling: 100 })
+    await wait(1500)
+    const from = await frames()
+    await wait(2000)
+    const each = (await frames() - from) / 2
+    assert.ok(each >= 9 && each <= 16, `${each} frames a second while it waits`)
+    page.stand.set("stage", out(2))
+    await wait(60)
+    const set = await frames()
+    await wait(350)
+    assert.ok(await frames() - set >= 14, `${await frames() - set} frames in 0.35 s on its way`)
+    assert.deepEqual(page.wrong, [])
+  })
+
   test("it tells the app which areas take clicks, and again when they change", async (t) => {
     const page = await layer(t)
     await page.getByRole("button", { name: "Comparing prices" }).waitFor()
@@ -622,6 +673,47 @@ describe("the layer", () => {
     await page.hear({ clicked: "page" })
     await page.hear({ clicked: "outside" })
     await page.waitForSelector(".home[data-presence=solid]")
+  })
+
+  test("a card is whole from the start, however much it holds, and so is the next one", async (t) => {
+    const page = await layer(t)
+    const ask = async (question: Question) => {
+      await page.evaluate((title) => {
+        (window as any).hides = new Promise((done) => {
+          const look = () => {
+            const card = document.querySelector(".asked .ask")
+            if (!card?.textContent!.includes(title)) return void requestAnimationFrame(look)
+            requestAnimationFrame(() => requestAnimationFrame(() => done(card.scrollHeight - card.clientHeight)))
+          }
+          look()
+        })
+      }, question.title)
+      page.stand.set("stage", stageNow({ question }))
+      assert.equal(await page.evaluate(() => (window as any).hides), 0, question.title)
+    }
+    const long: Question = { id: "q3", job: "lamp", jobTitle: "Reply to Mo", kind: "open", title: "Mo suggests Saturday lunch at one, not 7. What should I send?", lines: [], choices: ["Send “I’ll be there at 7” as it is", "I’ll be there at one", "Don’t send anything"], yes: "Answer", no: "Not now", at: 1 }
+    await ask(long)
+    await ask(PAY)
+    await ask({ ...long, id: "q4", title: "And who should come along?", lines: ["Ana, Ben and Chi are free then", "Dee can only come later"] })
+  })
+
+  test("asking for a name doesn't hide the time that was just chosen", async (t) => {
+    const dot: [number, number, number, number] = [505 / 1280, 379 / 800, 13 / 1280, 13 / 800]
+    const page = await layer(t, { stage: stageNow({ avatar: { at: "out", spot: dot, used: true, mood: "asking" }, question: { id: "q5", job: "lamp", jobTitle: "Dentist", kind: "open", title: "What name should I book the check-up under?", lines: [], yes: "Answer", no: "Not now", at: 1 } }) })
+    const card = (await page.locator(".asked .ask").boundingBox())!, line = (await page.locator(".circle-line").boundingBox())!
+    assert.ok(card.y > line.y + line.height && card.y < line.y + line.height + 20, JSON.stringify({ card, line }))
+    assert.ok(Math.abs(card.x + card.width / 2 - 640) < 2)
+  })
+
+  test("a button beside a field keeps its word whole", async (t) => {
+    const question: Question = { id: "q2", job: "lamp", jobTitle: "Desk lamp", kind: "open", title: "Which colour do you want?", lines: [], choices: ["Cream", "Clay", "Ink"], yes: "Answer", no: "Not now", at: 1 }
+    const page = await layer(t, { stage: stageNow({ question }) })
+    const lines = await page.getByRole("button", { name: "Answer", exact: true }).evaluate((button) => {
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size
+    })
+    assert.equal(lines, 1)
   })
 
   test("the line opens the list of tasks and steps, and Escape folds it", async (t) => {
@@ -777,7 +869,7 @@ describe("the layer", () => {
     }
   })
 
-  test("resting it uses no frames at all, and at work at most 30 a second", async (t) => {
+  test("resting it uses no frames at all, and at work only the calm rate", async (t) => {
     const frames = (page: Page) => page.evaluate(() => (window as any).seen.frames as number)
     const page = await layer(t, { stage: out() })
     await page.locator(".bar").waitFor()
@@ -785,7 +877,7 @@ describe("the layer", () => {
     let from = await frames(page)
     await wait(1000)
     const painted = (await frames(page)) - from
-    assert.ok(painted > 20 && painted <= 75, `${painted} frames asked for in a second at work`)
+    assert.ok(painted >= 9 && painted <= 16, `${painted} frames asked for in a second at work`)
     for (const stage of [stageNow({ avatar: { at: "home", mood: "resting" }, line: "", bar: null }), stageNow({ question: PAY, avatar: { at: "home", mood: "asking" } })]) {
       page.stand.set("stage", stage)
       await wait(stage.avatar.mood === "asking" ? 6500 : 900)

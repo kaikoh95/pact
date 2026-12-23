@@ -17,6 +17,13 @@ enum Screen {
     return Seen(id: id, pid: pid, bundle: Running.app(pid)?.bundleIdentifier ?? "", frame: frame)
   }
 
+  /// A window the server lists, on the screen or not. A closed one can still be among these.
+  static func away(_ id: CGWindowID) -> Seen? {
+    guard let info = read([.optionAll, .excludeDesktopElements], kCGNullWindowID).first(where: { $0[kCGWindowNumber as String] as? CGWindowID == id }),
+          info[kCGWindowLayer as String] as? Int == 0, let pid = info[kCGWindowOwnerPID as String] as? pid_t, let frame = frame(info) else { return nil }
+    return Seen(id: id, pid: pid, bundle: Running.app(pid)?.bundleIdentifier ?? "", frame: frame)
+  }
+
   /// Where each window on the screen is.
   static func frames() -> [CGWindowID: CGRect] {
     var all: [CGWindowID: CGRect] = [:]

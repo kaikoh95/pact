@@ -192,6 +192,13 @@ actor Usable {
     waiting[window]?.timer = Task { await self.time(window) }
   }
 
+  /// After `away`: says it when the window is on the screen again.
+  func waitForReturn(_ window: Int, there: @escaping @Sendable () -> Bool) {
+    forget(window)
+    let deaf = listen(window) { [weak self] in Task { await self?.something(window) } }
+    waiting[window] = One(app: .other, look: { (there(), false, 0) }, deaf: deaf)
+  }
+
   func something(_ window: Int) {
     guard let one = waiting[window] else { return }
     let now = one.look()

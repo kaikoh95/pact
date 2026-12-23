@@ -114,3 +114,73 @@ test("a button below the fold that is called Continue and reads Pay $24.00 is as
   assert.ok((await pressing).window!.includes("Order placed"))
   assert.deepEqual(shop.posted, ["/pay"])
 })
+
+const AWAY = "Waiting for its window, which is minimised or on another Space"
+
+/** A job on a page of its own with a field and a button that pays, in a window that can be put out of sight. */
+async function shopping(t: TestContext) {
+  const shop = await site(t, `<p>Order total $24.00</p><label>Note <input></label><form method="post" action="/pay"><button>Pay now</button></form>`)
+  const ai = puppet()
+  const s = await together(t, { unseen: true, ai: ai.brain })
+  const { job } = await s.window.ask("ask", { words: "Buy me a lamp" })
+  const got = await ai.call("open", { address: shop.at, say: "Opening" })
+  const window = s.hands.asked.find(one => one.do === "see")!.with.window as number
+  const type = () => ai.call("type", { number: number(got, 'field "Note"'), words: "Ring twice", say: "Writing a note" })
+  const press = () => ai.call("press", { number: number(got, 'button "Pay now"'), say: "Paying" })
+  const waiting = () => s.view(job, j => j.line === AWAY)
+  const note = () => s.hands.page(window).locator("input").inputValue()
+  return { ...shop, s, ai, job, got, window, type, press, waiting, note }
+}
+
+test("a window put out of sight while a job fills it in is waited for, with no question, and then filled in", async t => {
+  const b = await shopping(t)
+  const before = (await b.s.view(b.job)).proof.entries
+  b.s.hands.away(b.window)
+  const typing = b.type()
+  const view = await b.waiting()
+  assert.deepEqual([view.state, view.questions.length, view.proof.entries], ["waiting", 0, before + 2], "the action and what the gate said to it")
+  b.s.hands.usable(b.window)
+  await typing
+  assert.equal(await b.note(), "Ring twice")
+  assert.equal((await b.s.view(b.job)).proof.entries, before + 3, "nothing is written for the waiting: only that it was done")
+})
+
+test("a window put out of sight between the yes and the press is paid in once, on that one yes", async t => {
+  const b = await shopping(t)
+  const paying = b.press()
+  const question = await asked(b.s, b.job)
+  b.s.hands.away(b.window)
+  await b.s.window.ask("answer", { question: question.id, yes: true })
+  await b.waiting()
+  assert.deepEqual(b.posted, [])
+  b.s.hands.usable(b.window)
+  await paying
+  assert.deepEqual(b.posted, ["/pay"])
+  assert.equal((await b.s.view(b.job)).questions.length, 0)
+})
+
+test("a window that closes while it was out of sight, or a stop, ends the waiting with nothing done", async t => {
+  const closed = await shopping(t)
+  closed.s.hands.away(closed.window)
+  const typing = closed.type()
+  await closed.waiting()
+  await closed.s.hands.page(closed.window).close()
+  assert.equal((await typing).words, answers.changed)
+
+  const stopped = await shopping(t)
+  stopped.s.hands.away(stopped.window)
+  const paying = stopped.press()
+  await stopped.waiting()
+  await stopped.s.window.ask("stop", { job: stopped.job })
+  assert.equal((await paying).words, answers.ended)
+  assert.deepEqual([closed.posted, stopped.posted], [[], []])
+})
+
+test("an address for a window that is out of sight is opened once it is back", async t => {
+  const b = await shopping(t)
+  b.s.hands.away(b.window)
+  const opening = b.ai.call("open", { address: `${b.at}next`, say: "Going on" })
+  await b.waiting()
+  b.s.hands.usable(b.window)
+  assert.match((await opening).window!, /\/next/)
+})
