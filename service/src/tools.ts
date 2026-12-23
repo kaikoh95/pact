@@ -7,7 +7,7 @@ import type { Control, Sight } from "./hand.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
-import { clean, hide, hideText, privateField } from "./private-fields.ts"
+import { asksPrivate, clean, hide, hideText, privateField, visible } from "./private-fields.ts"
 import { title } from "./title.ts"
 
 export type { Got, Use } from "./brains/brain.ts"
@@ -212,8 +212,11 @@ export function openTools(floor: Floor, actor: Actor) {
   const after = (job: Going, acted: Acted) =>
     answer(job, acted, { changes: acted.how === "done" && (acted.words === undefined || acted.words === answers.same) })
 
+  /** An AI's words, as Pact keeps and shows them. */
+  const said = (words: string, most: number) => visible(hideText(words)).trim().slice(0, most)
+
   const telling = (d: Call) => ({
-    ...(d.say !== undefined && { say: hideText(d.say).trim().slice(0, 120) }), ...(d.why !== undefined && { why: hideText(d.why).trim().slice(0, 200) }),
+    ...(d.say !== undefined && { say: said(d.say, 120) }), ...(d.why !== undefined && { why: said(d.why, 200) }),
     ...(d.step !== undefined && { step: d.step as number }),
   })
 
@@ -257,7 +260,7 @@ export function openTools(floor: Floor, actor: Actor) {
     if (over(sight)) return answer(job, { words: answers.over, sight })
     let late = false
     const cancel = floor.later(d.minutes * 60_000, () => { late = true; floor.save(job) })
-    job.waiting = hideText(d.for).trim().slice(0, 120)
+    job.waiting = said(d.for, 120)
     floor.save(job)
     try {
       for (;;) {
@@ -279,7 +282,8 @@ export function openTools(floor: Floor, actor: Actor) {
 
   async function question(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
     const taken = job.taken.n
-    const title = hideText(d.question).trim().slice(0, 300)
+    const title = said(d.question, 300)
+    if (asksPrivate(title)) return { words: answers.private }
     const id = newId()
     floor.record.write(job.id, "pact", { kind: "question.asked", question: id, words: floor.store.keep(title, job.id) })
     const asked = floor.questions.ask(job.id, { kind: "open", title, lines: [], yes: "Answer", no: "Not now", ...(d.choices?.length && { choices: hide(d.choices) }) }, {
@@ -304,8 +308,8 @@ export function openTools(floor: Floor, actor: Actor) {
     floor.reached(job, d.step)
     switch (tool) {
       case "plan": {
-        job.kept.title = title(hideText(d.title).trim(), 60) || job.kept.title
-        job.kept.plan = hide(d.steps).map((words, i) => ({ words: words.trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
+        job.kept.title = title(visible(hideText(d.title)).trim(), 60) || job.kept.title
+        job.kept.plan = hide(d.steps).map((words, i) => ({ words: visible(words).trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
         floor.save(job)
         return { words: answers.planned }
       }
@@ -316,7 +320,7 @@ export function openTools(floor: Floor, actor: Actor) {
       }
       case "wait": return wait(job, d, signal)
       case "ask": return question(job, d, signal)
-      case "hand_over": return answer(job, await actor.handOver(job, d.what as Private | "other", hideText(d.say).trim().slice(0, 200), signal))
+      case "hand_over": return answer(job, await actor.handOver(job, d.what as Private | "other", said(d.say, 200), signal))
       case "remember": {
         const words = ownWords(hideText(d.words).slice(0, 500), [...job.filled, ...job.heard])?.slice(0, 500)
         if (!words) return { words: answers.notTheirs }
@@ -326,7 +330,7 @@ export function openTools(floor: Floor, actor: Actor) {
       }
       default:
         await job.picturing // its last picture
-        floor.end(job, d.done ? "done" : "failed", "gate", d.result)
+        floor.end(job, d.done ? "done" : "failed", "gate", d.result === undefined ? d.result : visible(d.result))
         return { words: answers.ended, ended: true }
     }
   }

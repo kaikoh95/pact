@@ -62,7 +62,8 @@ public struct Sight: Codable, Sendable {
 }
 
 public enum How: String, Codable, Sendable { case press, pointer, value, keys, scroll }
-public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure, busy } // busy: the person is using another window of this app
+public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure, busy, away }
+// busy: the person is using another window of this app. away: the window is minimised or on another Space.
 
 public enum Did: Codable, Equatable, Sendable {
   case did(How)

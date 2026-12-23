@@ -293,6 +293,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .lines li > span { min-width: 0 }
 .lines li > span > span { display: block }
 .lines .tick { flex: 1; min-height: 44px; font-size: 1rem }
+.lines .tick .names { display: block; font-weight: 400 }
 .lines .tick:has(:checked) { font-weight: 650 }
 .amount { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; padding: 0 6px; border-radius: 10px; font-variant-numeric: tabular-nums }
 .amount .icon { color: var(--soft) }

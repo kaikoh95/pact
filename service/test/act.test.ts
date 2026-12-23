@@ -218,7 +218,7 @@ test("8: a yes is signed, the page is read again, and the thing is done once", a
   })
   const call = s.press(s.got, 'button "Pay now"', "Paying")
   const question = await s.asked()
-  assert.deepEqual(question.lines, ["Paying", "shop.example", "Within your $100.00 limit"])
+  assert.deepEqual(question.lines, ["“Paying”", "shop.example", "Within your $100.00 limit"])
   assert.equal(question.title, "Pay $24.00?")
   assert.equal(question.ahead, undefined, "paying is never allowed ahead by a tick")
   assert.equal(s.hands.count("press"), 0)
@@ -1088,11 +1088,11 @@ test("a step that is theirs has Pact's own title, and what the AI said under it 
     last = question.id
     return [question.title, question.lines]
   }
-  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", []])
-  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", []])
-  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["Enter test card details only"]])
-  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["Sign in to Little Lamps"]])
-  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", []])
-  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["Tick the box"]])
+  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", ["shop.example"]])
+  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", ["shop.example"]])
+  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["shop.example", "“Enter test card details only”"]])
+  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["shop.example", "“Sign in to Little Lamps”"]])
+  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", ["shop.example"]])
+  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["shop.example", "“Tick the box”"]])
   assert.deepEqual(await asked("other", "Choose your photo"), ["Choose your photo", []])
 })

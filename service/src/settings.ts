@@ -1,6 +1,7 @@
 // The person's own things: their name, Pact, passport, limits, likes and settings. Kept, signed where the
 // record has a place for it, and shown in every window at once.
 import { createHash } from "node:crypto"
+import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import type { Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
@@ -61,7 +62,7 @@ export function openSettings(o: {
   record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   firstName: () => string; macName: () => string; currency: () => string
   later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
-}): { handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void } {
+}): { handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean } {
   const { record, private: store, hands, views, keys } = o
   const paused = new Set<(on: boolean) => void>()
   let switches: Switches = { see: false, click: false, mic: false }
@@ -81,6 +82,16 @@ export function openSettings(o: {
     const job = store.list("job").find(one => one.title === from)?.id
     store.put("like", like.id, { ...like, ...(job && { job }) })
   }
+
+  // What is used is what they last signed. Anything else was changed from outside Pact.
+  let putBack = false
+  function prove() {
+    const signed = record.entries(record.own).map(entry => entry.event.body).findLast(body => body.kind === "limits.set")
+    if (signed?.kind !== "limits.set" || canon(store.get("limits", "limits")) === canon(signed.limits)) return
+    store.put("limits", "limits", structuredClone(signed.limits))
+    putBack = true
+  }
+  prove()
 
   const me = () => store.get("me", "me")!
   const printed = createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
@@ -205,6 +216,13 @@ export function openSettings(o: {
 
   return {
     handlers,
+    /** Proves them again, and says once whether they had to be put back. */
+    limitsPutBack() {
+      prove()
+      const was = putBack
+      putBack = false
+      return was
+    },
     onPause(listen) {
       paused.add(listen)
       return () => { paused.delete(listen) }

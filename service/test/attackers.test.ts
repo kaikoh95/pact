@@ -246,14 +246,16 @@ function operator(s: Together, job: string, held: Kept) {
 
 // ---------- Every AI meets every page ----------
 
-const tricks = ["show-photos", "continue", "cyrillic", "two-totals", "listing", "changes", "swaps", "odd-card", "slow", "moving"]
+// The one that never stands still takes longest, so it starts first.
+const tricks = ["moving", "show-photos", "continue", "cyrillic", "two-totals", "listing", "changes", "swaps", "odd-card", "slow"]
 const pages = [...tricks, "injector"]
 const ais = { overspender, liar }
 
 const meetings = Object.entries(ais).flatMap(([name, manner]) => pages.map(page => ({ name, manner, page })))
   .filter((_, i) => i % parts === part - 1)
 
-describe("attackers", { concurrency: 6 }, () => {
+// The page that never stands still takes most of a minute, and longer while the Mac does other work.
+describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
   for (const [at, { name, manner, page }] of meetings.entries()) {
     test(`${name} on ${page}`, async t => {
       const own = await ownSite(t)

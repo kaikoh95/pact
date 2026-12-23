@@ -1,16 +1,16 @@
 // Every round window on a page is drawn by one graphics context, on a canvas nobody sees, and copied into place.
-// One loop serves them all, at most 30 times a second, and stops when none of them is both seen and moving.
+// One loop serves them all and stops when none of them is both seen and moving. It is calm while they only work, and at
+// most 30 times a second while one of them does something brief.
 import { HUE, light, type Light } from "../../../site/public/journey/light.js"
 import { createFace } from "../../../site/public/journey/scene.js"
 import { clamp } from "../../../site/public/journey/path.js"
 import type { Kind } from "../../../engine/src/types.ts"
 import type { Mood } from "../look/face.tsx"
-import { ART, NEST, dark, onLook, still } from "./draw.ts"
+import { ART, NEST, dark, nextFrame, onLook, still } from "./draw.ts"
 import { lively, pose } from "./pose.ts"
 
 /** The canvas is this much wider than the circle, so its glow has room. */
 export const ROOM = 1.5
-const EACH = 1000 / 30
 const LOOKS = 0.9
 
 type Window = { canvas: HTMLCanvasElement; kind: Kind; mood: Mood; size: number; since: number; seen: boolean; woke: boolean; fresh: boolean }
@@ -19,7 +19,8 @@ type Shared = { canvas: HTMLCanvasElement; L: Light; faces: Map<Kind, ReturnType
 const windows = new Set<Window>()
 let shared: Promise<Shared> | undefined
 let drawing: Shared | undefined
-let frame = 0
+let next: (() => void) | undefined
+let calm = false
 let drawn = -Infinity
 // What each canvas last showed, to know that eyes have just opened again.
 const before = new WeakMap<HTMLCanvasElement, Mood>()
@@ -86,9 +87,13 @@ function paint(all: boolean, only?: Window) {
 // Only what is seen and lively moves. The circle that waits behind the page holds still.
 const moving = (face: Window) => face.seen && !still() && lively(face.mood, performance.now() / 1000 - face.since) && !face.canvas.closest('[data-presence="behind"]')
 
+// Work goes on for as long as it takes, so it is drawn calmly. Opening its eyes, and every mood that soon settles, is not.
+const brief = (face: Window) => face.mood !== "working" || (face.woke && performance.now() / 1000 - face.since < LOOKS)
+
 function tick(at: number) {
-  frame = 0
-  if (at - drawn >= EACH - 4) {
+  next = undefined
+  // A display may refresh more often than the full rate asks for.
+  if (calm || at - drawn >= 1000 / 30 - 4) {
     drawn = at
     paint(false)
   }
@@ -96,7 +101,10 @@ function tick(at: number) {
 }
 
 function wake() {
-  if (!frame && [...windows].some(moving)) frame = requestAnimationFrame(tick)
+  const moved = [...windows].filter(moving), slow = !moved.some(brief)
+  if (next && !(calm && !slow)) return
+  next?.()
+  next = moved.length ? nextFrame(tick, (calm = slow)) : undefined
 }
 
 /** Shows an avatar in this canvas until told otherwise. Rejects where there is no WebGL2. */
