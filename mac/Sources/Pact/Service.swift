@@ -1,0 +1,161 @@
+// Starts Pact's service with Node, gives it the secret through its input, reads where it listens, and ends it.
+import Foundation
+import Hand
+import os
+
+struct Waits: Sendable { var ready = Duration.seconds(15), grace = Duration.seconds(2) }
+
+actor Service {
+  private static let log = Logger(subsystem: "io.kaikoh.pact", category: "service")
+  private static let running = "Pact is already running on this Mac." // the one sentence of the service's that the person is shown
+  private static let failed = Sorry("Pact couldn't start.")
+  private static let late = Sorry("Pact took too long to start.")
+
+  private let node, folder: URL
+  private let home: URL?
+  private let waits: Waits
+  private var onEnd: (@Sendable () -> Void)?
+
+  private var process: Process?
+  private var input: FileHandle?
+  private var ready = false
+  private var exitWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+  private var ending: Task<Void, Never>?
+
+  /// `folder` holds service/src/main.ts. `home` is PACT_HOME, when it isn't the usual folder.
+  init(node: URL, folder: URL, home: URL?, waits: Waits = Waits()) {
+    (self.node, self.folder, self.home, self.waits) = (node, folder, home, waits)
+  }
+
+  /// Called when it ends by itself, after it was ready.
+  func whenEnded(_ then: @escaping @Sendable () -> Void) { onEnd = then }
+
+  func start() async throws -> (address: URL, secret: String) {
+    await end()
+    ending = nil
+    let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+    process.executableURL = node
+    process.arguments = [folder.appending(path: "service/src/main.ts").path, "--app"]
+    process.currentDirectoryURL = folder
+    process.environment = Surroundings.of(ProcessInfo.processInfo.environment, home: FileManager.default.homeDirectoryForCurrentUser, pactHome: home)
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = errors
+    // A service that has gone must not end the app when it is written to.
+    _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+    process.terminationHandler = { [weak self] gone in Task { await self?.exited(gone) } }
+
+    let (events, event) = AsyncStream<Event>.makeStream()
+    let alreadyRunning = OSAllocatedUnfairLock(initialState: false)
+    do { try process.run() } catch { throw Self.failed }
+    self.process = process
+    self.input = input.fileHandleForWriting
+
+    Self.lines(of: output.fileHandleForReading) { line in
+      if let address = Self.address(in: line) { event.yield(.ready(address)) }
+    } end: { event.yield(.over) }
+    // What it says when something is wrong could hold what the person wrote, so the log keeps it to this Mac's owner.
+    Self.lines(of: errors.fileHandleForReading) { line in
+      if line == Self.running { alreadyRunning.withLock { $0 = true } }
+      Self.log.error("\(line, privacy: .private)")
+    } end: { event.yield(.saidAll) }
+
+    var numbers = SystemRandomNumberGenerator()
+    let secret = Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &numbers) }).base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    try? input.fileHandleForWriting.write(contentsOf: Data("{\"secret\":\"\(secret)\"}\n".utf8))
+
+    let timer = Task { [ready = waits.ready] in
+      try await Task.sleep(for: ready)
+      event.yield(.late)
+    }
+    defer { timer.cancel() }
+    var over = false, saidAll = false
+    var failure = Self.failed
+    reading: for await one in events {
+      switch one {
+      case .ready(let address):
+        guard let address else { break reading }
+        ready = true
+        return (address, secret)
+      // Both streams end with the process: wait for both, so that its last words are here.
+      case .over: over = true
+      case .saidAll: saidAll = true
+      case .late:
+        if !over { failure = Self.late }
+        break reading
+      }
+      if over && saidAll { break }
+    }
+    if alreadyRunning.withLock({ $0 }) { failure = Sorry(Self.running) }
+    await end()
+    throw failure
+  }
+
+  /// Closes its input, which it takes as the end. One that stays is terminated, and then killed.
+  func end() async {
+    if let ending { return await ending.value }
+    guard let process else { return }
+    ready = false
+    let ending = Task {
+      try? input?.close()
+      if await gone(process, within: waits.grace) { return }
+      process.terminate()
+      if await gone(process, within: waits.grace) { return }
+      kill(process.processIdentifier, SIGKILL)
+      _ = await gone(process, within: waits.grace)
+    }
+    self.ending = ending
+    await ending.value
+    if self.process === process { self.process = nil; input = nil }
+  }
+
+  private func gone(_ process: Process, within time: Duration) async -> Bool {
+    guard process.isRunning else { return true }
+    let id = UUID()
+    return await withCheckedContinuation { waiter in
+      exitWaiters[id] = waiter
+      Task {
+        try? await Task.sleep(for: time)
+        exitWaiters.removeValue(forKey: id)?.resume(returning: false)
+      }
+    }
+  }
+
+  private func exited(_ gone: Process) {
+    guard gone === process else { return }
+    for waiter in exitWaiters.values { waiter.resume(returning: true) }
+    exitWaiters = [:]
+    guard ready else { return }
+    ready = false
+    onEnd?()
+  }
+
+  private enum Event: Sendable { case ready(URL?), over, saidAll, late }
+
+  /// The address in a `{"ready":…}` line. Nil inside: it named somewhere that isn't this Mac, so the secret mustn't go there.
+  private static func address(in line: String) -> URL?? {
+    struct Ready: Decodable { struct Where: Decodable { let address: String }; let ready: Where }
+    guard let said = try? JSONDecoder().decode(Ready.self, from: Data(line.utf8)) else { return nil }
+    guard let url = URL(string: said.ready.address), url.scheme == "http", url.host() == "127.0.0.1", url.port != nil else { return .some(nil) }
+    return .some(url)
+  }
+
+  /// Reads until the end on a thread of its own, so that a full pipe never holds the service up.
+  private static func lines(of pipe: FileHandle, _ line: @escaping @Sendable (String) -> Void, end: @escaping @Sendable () -> Void) {
+    Thread.detachNewThread {
+      var rest = Data()
+      while true {
+        let read = pipe.availableData
+        if read.isEmpty { break }
+        rest += read
+        while let at = rest.firstIndex(of: 10) {
+          line(String(decoding: rest[rest.startIndex..<at], as: UTF8.self))
+          rest = Data(rest[rest.index(after: at)...])
+        }
+        if rest.count > 1_000_000 { rest = Data() }
+      }
+      end()
+    }
+  }
+}

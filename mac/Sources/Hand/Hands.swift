@@ -17,6 +17,8 @@ public actor Hands {
   private let marks = Marks()
   /// What the last request for each window leaves behind, for the next one to wait for.
   private var last: [Int: Task<Void, Never>] = [:]
+  /// Keeps the layer over a window, or takes it away. Only the app has one: see `onStage`.
+  private var stage: (@Sendable (Seen?) async -> Void)?
   // Task 5: watching, recording and the switches, made when first needed.
   private var made: Watching?
 
@@ -94,7 +96,9 @@ public actor Hands {
     // MARK: - Task 5: watch
     case .watch(let ask): await watching.watch(ask.windows); return Nothing()
     // MARK: - Task 5/6: stage
-    case .stage: throw Self.notYet
+    case .stage(let ask):
+      try await layer(over: ask.window)
+      return Nothing()
     // MARK: - Task 5: record
     case .record(let ask): return ["started": try await watching.record(try Windows.find(ask.window), file: ask.file)]
     // MARK: - Task 5: recordNext
@@ -121,4 +125,21 @@ public actor Hands {
   }
 
   private static let notYet = Sorry("Not in this version yet.")
+}
+
+// MARK: - Task 5/6: stage
+
+extension Hands {
+  /// The app says here how it is told which window the layer belongs over.
+  public func onStage(_ show: @escaping @Sendable (Seen?) async -> Void) { stage = show }
+
+  private func layer(over window: Int?) async throws {
+    guard let stage else { throw Self.notYet }
+    do {
+      await stage(try window.map(Windows.find))
+    } catch {
+      await stage(nil) // not over the one before
+      throw error
+    }
+  }
 }
