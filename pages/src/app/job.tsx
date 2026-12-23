@@ -7,7 +7,7 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
-import { day, ended, size, STATES, time } from "../look/words.ts"
+import { about, day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
@@ -251,6 +251,11 @@ function Kept({ job }: { job: Job }) {
         <p className="note">
           Recording on this Mac, {size(job.recordings.reduce((sum, film) => sum + film.bytes, 0))}
           {last.ended && `. ${STOPPED_EARLY[last.ended]}`}
+        </p>
+      )}
+      {job.used && (
+        <p className="note">
+          {job.ai} used about {about(job.used.in + job.used.out)} tokens
         </p>
       )}
       <Forget job={job} />

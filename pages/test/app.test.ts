@@ -1771,6 +1771,25 @@ const saving = async (path: string, options: Parameters<typeof open>[0] = {}) =>
   return page.getByRole("dialog", { name: "Save as a recipe" })
 }
 
+describe("what an AI used", () => {
+  test("is said beside a job that has ended", async () => {
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => void Object.assign(job, { ai: "Claude Code", used: { in: 97_386, out: 2_294, cached: 90_000 } })) })
+    await region("Afterwards").getByText("Claude Code used about 100,000 tokens").waitFor()
+  })
+  test("isn’t said where nothing was counted", async () => {
+    await open({ path: "/job/bought" })
+    await region("Afterwards").getByText(/Recording on this Mac/).waitFor()
+    assert.equal(await page.getByText(/tokens/).count(), 0)
+  })
+  test("shows how full the plan is, and when it starts again", async () => {
+    const at = new Date()
+    at.setHours(23, 59)
+    const plan = (until: number) => (stand: StandIn) => stand.change("ais", (ais: any) => void (ais.find((ai: any) => ai.id === "claude").plan = { used: 0.412, until }))
+    await open({ path: "/settings", before: plan(at.getTime()) })
+    await region("AI").getByText("41% of your plan used, starts again at 11:59 PM").waitFor()
+  })
+})
+
 describe("the side list", () => {
   const current = async (path: string) => {
     await open({ path })

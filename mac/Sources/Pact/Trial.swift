@@ -1,16 +1,20 @@
 // A way to try the built app without it ever coming to the front, only in a build made for that
 // (build.sh --trial) and only when PACT_TRIAL=1. It says what happens as lines of JSON, and takes
-// stop, close, open, quit and report on its input. A released app has none of this.
+// stop, close, open, quit and report on its input. A released app has none of this, and so keeps its things in the
+// usual folder whoever starts it.
 import AppKit
 
 @MainActor struct Trial {
   let resources: URL? // PACT_TRIAL_FOLDER: a stand-in for the app's Resources
+  let home: URL? // PACT_HOME: a data folder of its own
 
-  static var current: Trial? {
+  static var current: Trial? { of(ProcessInfo.processInfo.environment) }
+
+  static func of(_ env: [String: String]) -> Trial? {
     #if PACT_TRIAL
-    let env = ProcessInfo.processInfo.environment
     guard env["PACT_TRIAL"] == "1" else { return nil }
-    return Trial(resources: env["PACT_TRIAL_FOLDER"].map { URL(fileURLWithPath: $0) })
+    func path(_ name: String) -> URL? { env[name].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil } }
+    return Trial(resources: path("PACT_TRIAL_FOLDER"), home: path("PACT_HOME"))
     #else
     return nil
     #endif

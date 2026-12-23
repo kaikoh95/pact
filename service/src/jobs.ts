@@ -358,7 +358,12 @@ function openFloor(o: Deps) {
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
-        news: news => { if (current()) heard(job, chosen.brain, news) },
+        news: news => {
+          // counts are taken whenever they come
+          if (news.is === "used") return count(job.id, news)
+          if (news.is === "plan") return o.ais.heard(chosen.brain.id, news)
+          if (current()) heard(job, chosen.brain, news)
+        },
       })
     } catch (error) {
       console.error(`Pact couldn't start an AI: ${error instanceof Error ? error.name : "unknown"}`)
@@ -431,6 +436,24 @@ function openFloor(o: Deps) {
       cents !== undefined && `Paid ${written({ cents, currency: currency! }, store.get("limits", "limits")!.currency)}.`,
       quoted.length > 0 && `The window now shows: ${quoted.join(", ")}.`,
     ].filter(Boolean).join("\n\n"))
+  }
+
+  /** Adds what an AI used to what is kept of a job, which may have ended. It is no part of what is signed. */
+  function count(id: Id, news: Extract<News, { is: "used" }>) {
+    if (closing) return
+    keep(id, kept => {
+      kept.used = { in: (kept.used?.in ?? 0) + news.in, out: (kept.used?.out ?? 0) + news.out, cached: (kept.used?.cached ?? 0) + news.cached }
+    })
+  }
+
+  /** Changes what is kept of a job, also while it is going, and shows it. */
+  function keep(id: Id, change: (kept: JobKept) => void) {
+    const job = jobs.get(id)
+    const kept = job?.kept ?? store.get("job", id)
+    if (!kept) return
+    change(kept)
+    if (job && !closing) save(job)
+    else store.put("job", id, kept, id)
   }
 
   function heard(job: Going, brain: Brain, news: News) {
@@ -788,17 +811,11 @@ function openFloor(o: Deps) {
     handlers,
     act: actor.act,
     use: (job: Id): Use => use(job),
+    /** The processes of the AIs that are running, for This Mac. */
+    pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
     /** The window a job that hasn't ended is working in. */
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
-    /** Changes what is kept of a job, also while it is going, and shows it. */
-    keep(id: Id, change: (kept: JobKept) => void) {
-      const job = jobs.get(id)
-      const kept = job?.kept ?? store.get("job", id)
-      if (!kept) return
-      change(kept)
-      if (job && !closing) save(job)
-      else store.put("job", id, kept, id)
-    },
+    keep,
     /** What an ended job still had under way has finished. */
     async settled(job: Id) { await finishing.get(job)?.catch(() => {}) },
     /** Another window is now the one a job works in. */

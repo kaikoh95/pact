@@ -9,6 +9,11 @@ export type Use = (tool: string, details: unknown, signal: AbortSignal) => Promi
 
 /** quiet: it stopped by itself, with these last words. until: when it has room again, if it says. */
 export type News = { is: "limit"; until?: number } | { is: "signed out" } | { is: "quiet"; words?: string } | { is: "broken"; words: string }
+  // Counts, which change nothing about the job. used: since it last said so, and can come after the job has ended.
+  // in: all it was sent, of which cached had been sent before and cost less.
+  | { is: "used"; in: number; out: number; cached: number }
+  // how full the plan is, from 0 to 1, and when it starts again
+  | { is: "plan"; used: number; until?: number }
 
 export type Run = {
   tell(words: string): void // a new message, once it has stopped by itself
