@@ -1,0 +1,150 @@
+// An AI that runs on this Mac, in Ollama or LM Studio. They only answer, so the loop is Pact's: it can do nothing but
+// what Pact does for it.
+import { request } from "node:http"
+import type { Ai } from "../contract.ts"
+import { tools } from "../brief.ts"
+import type { Brain, News, Run } from "./brain.ts"
+
+type Server = { name: string; url: string }
+const SERVERS: Server[] = [{ name: "Ollama", url: "http://127.0.0.1:11434" }, { name: "LM Studio", url: "http://127.0.0.1:1234" }]
+
+const NAME = "AI on this Mac"
+const WINDOWS = 2 // a small model has little room
+const offered = tools.map(tool => ({ type: "function", function: { name: tool.name, description: tool.about, parameters: tool.takes } }))
+
+type Answer = { status: number; retry?: string; body: any }
+
+/** Without a time limit of its own: a model on a small Mac can think for a long while. */
+function send(url: string, signal: AbortSignal, body?: unknown): Promise<Answer> {
+  return new Promise((done, fail) => {
+    const sending = request(url, { method: body === undefined ? "GET" : "POST", signal, agent: false, headers: { "content-type": "application/json" } }, response => {
+      let text = ""
+      response.setEncoding("utf8").on("data", (part: string) => { text += part })
+      response.on("end", () => {
+        let read: unknown
+        try { read = JSON.parse(text) } catch { /* not in their form */ }
+        const retry = response.headers["retry-after"]
+        done({ status: response.statusCode!, ...(retry !== undefined && { retry }), body: read })
+      })
+      response.on("error", fail)
+    })
+    sending.on("error", fail)
+    sending.end(body === undefined ? undefined : JSON.stringify(body))
+  })
+}
+
+async function has(server: Server): Promise<string[] | undefined> {
+  try {
+    const { body } = await send(`${server.url}/v1/models`, AbortSignal.timeout(500))
+    const models = (body.data as { id: string }[]).map(one => one.id).filter(id => !/embed/i.test(id))
+    return models.length ? models : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** When there is room again, from the seconds or the date a server gave. */
+function when(retry: string | undefined): number | undefined {
+  if (retry === undefined) return
+  const at = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry)
+  return Number.isFinite(at) ? at : undefined
+}
+
+/** A message, and for an answer with a window, what stays of it once there are newer ones. */
+type Kept = { message: object; earlier?: object | null }
+
+/** The last windows whole. Before them only Pact's own words, and no picture. */
+function room(kept: Kept[]): object[] {
+  let windows = 0
+  const messages: object[] = []
+  for (const { message, earlier } of kept.toReversed()) {
+    const stale = earlier !== undefined && windows >= WINDOWS
+    if (earlier) windows++
+    const one = stale ? earlier : message
+    if (one) messages.push(one)
+  }
+  return messages.reverse()
+}
+
+export function local(o: { servers?: Server[] } = {}): Brain {
+  const servers = o.servers ?? SERVERS
+  const found = () => Promise.all(servers.map(async server => ({ ...server, models: await has(server) })))
+    .then(all => all.flatMap(one => one.models ? [{ ...one, models: one.models }] : []))
+
+  return {
+    id: "local", name: NAME, local: true,
+
+    async look(): Promise<Ai> {
+      const ai = { id: "local", name: NAME, local: true }
+      const here = await found()
+      if (!here.length) return { ...ai, about: "Not on this Mac", state: "not here", get: "https://ollama.com/download" }
+      return { ...ai, about: here.map(one => one.name).join(" and "), state: "ready", models: [...new Set(here.flatMap(one => one.models))] }
+    },
+
+    run({ brief, wish, model, use, news }) {
+      const cut = new AbortController()
+      const kept: Kept[] = [{ message: { role: "system", content: brief } }]
+      let server: Server & { models: string[] } | undefined
+      let queue: Promise<void> = Promise.resolve()
+
+      const report = (one: News) => { if (!cut.signal.aborted) news(one) }
+      const broken = (words: string) => report({ is: "broken", words })
+
+      /** Asks, does what is asked for, and asks again, until it answers with words. */
+      async function turn(words: string) {
+        kept.push({ message: { role: "user", content: words } })
+        if (!server) {
+          const here = await found()
+          server = model === undefined ? here[0] : here.find(one => one.models.includes(model))
+          if (!server) return broken(`Pact couldn't find that ${NAME}. Start Ollama or LM Studio, then carry on.`)
+        }
+        while (!cut.signal.aborted) {
+          let answer: Answer
+          try {
+            answer = await send(`${server.url}/v1/chat/completions`, cut.signal, { model: model ?? server.models[0], messages: room(kept), tools: offered, stream: false })
+          } catch {
+            return broken(`${server.name} closed by itself.`)
+          }
+          if (answer.status === 429) {
+            const until = when(answer.retry)
+            return report({ is: "limit", ...(until !== undefined && { until }) })
+          }
+          if (answer.status === 401 || answer.status === 403) return report({ is: "signed out" })
+          const used = answer.body?.usage
+          if (used) news({ is: "used", in: used.prompt_tokens ?? 0, out: used.completion_tokens ?? 0, cached: used.prompt_tokens_details?.cached_tokens ?? 0 })
+          const message = answer.body?.choices?.[0]?.message
+          if (answer.status !== 200 || !message) return broken(`${server.name} answered in a way Pact doesn't know.`)
+          const calls: { id: string; function: { name: string; arguments: string } }[] = message.tool_calls ?? []
+          if (!calls.length) return report({ is: "quiet", words: String(message.content ?? "") })
+          kept.push({ message: { role: "assistant", content: message.content ?? "", tool_calls: calls } })
+          const pictures: Kept[] = []
+          for (const call of calls) {
+            let details: unknown = null // Pact's tools say that they couldn't read it
+            try { details = JSON.parse(call.function.arguments || "{}") } catch { /* said by the tool */ }
+            if (cut.signal.aborted) return
+            const got = await use(call.function.name, details, cut.signal)
+            if (got.ended) return
+            const answered = (window?: string) => ({ role: "tool", tool_call_id: call.id, content: [got.words, window].filter(Boolean).join("\n\n") })
+            kept.push({ message: answered(got.window), ...(got.window !== undefined && { earlier: answered("An earlier window.") }) })
+            if (got.picture !== undefined) {
+              pictures.push({ message: { role: "user", content: [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${got.picture}` } }] }, earlier: null })
+            }
+          }
+          kept.push(...pictures) // after all the answers, which have to follow the calls directly
+        }
+      }
+
+      const take = (words: string) => {
+        queue = queue.then(() => turn(words)).catch(() => broken(`Pact couldn't go on with the ${NAME}.`))
+      }
+      take(wish)
+
+      const run: Run = {
+        tell(words) { if (!cut.signal.aborted) take(words) },
+        // What it asked for is cut through the signal. Nothing is waited for: a call can be a question of its own.
+        async stop() { cut.abort() },
+      }
+      return run
+    },
+  }
+}

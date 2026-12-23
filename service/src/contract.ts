@@ -95,6 +95,7 @@ export type Job = JobLine & {
   proof: { entries: number; ok: boolean; problem?: string }
   recipe?: string
   offer?: boolean // it has worked twice, so Pact offers to save it
+  used?: { in: number; out: number; cached: number } // tokens its AI counted. cached: the part of in that cost less
 }
 
 export type Ai = {
@@ -107,6 +108,8 @@ export type Ai = {
   get?: string // where to get one that is not here
   models?: string[]
   model?: string // the one chosen, or nothing for its own choice
+  plan?: { used: number; until?: number } // how full it was when it last said, from 0 to 1, and when it starts again
+  billed?: boolean // each job is billed to a key, not taken from a plan
 }
 
 export type Switches = { see: boolean; click: boolean; mic?: boolean }
