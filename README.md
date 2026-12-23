@@ -121,6 +121,16 @@ pnpm test:mac         # the Mac app
 The tests use made-up people and the pretend shop, and listen on this Mac only. No test uses a real AI unless you set
 `PACT_LIVE=1`, which spends from your own account.
 
+To try a real AI on the pretend shop, by hand and on your own account:
+
+```sh
+PACT_LIVE=1 node service/test/live.ts claude     # or codex, or local
+```
+
+It starts the AI six times. Claude Code did all six on 24 December 2026: it bought a lamp, sent a reply, and twice each
+met a listing that gives orders to an AI and a pay button labelled as photos. Nothing was bought or sent that wasn't
+meant. Codex and a local AI haven't been through it.
+
 The attacker tests set an AI that obeys everything it reads against pages that try to fool it. Every run prints its
 seed. The long run is 20 rounds, split over four processes:
 
