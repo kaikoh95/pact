@@ -1,6 +1,6 @@
 // A browser's side: pairing with a code, and a sealed line that comes back by itself when there is a reason to.
 // While the page is hidden it sends nothing of its own. It looks again when the page is shown or the network is back.
-import { b64, newKeys, passOf, printOf, readCode, say, seal, threeOf, unb64, type Keys, type Sealed } from "./seal.ts"
+import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
 /** What a browser keeps for one Mac. It has keys of its own for each. */
 export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string }
@@ -54,7 +54,7 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
         hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: about.sign })),
         put: packet => { if (!over) ws.send(packet as Uint8Array<ArrayBuffer>) },
         broken: () => stop(DROPPED),
-        ready(line, { hash }) {
+        ready(line, { words }) {
           line.onmessage = (_, data) => {
             let yes = false
             try { yes = JSON.parse(say(data)).paired === true } catch { /* not a yes */ }
@@ -63,7 +63,7 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
             done({ at, meet, mac: b64(c.mac), pass, me: { secret: b64(me.secret), public: b64(me.public) } })
             ws.close()
           }
-          o.words(threeOf(hash))
+          o.words(words!)
         },
       })
     }

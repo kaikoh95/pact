@@ -23,11 +23,12 @@ test("the pass, its fingerprint and the meeting point's name say nothing about e
   assert.equal(meetOf(newKeys().public).length, 16)
 })
 
-for (const pattern of ["XKpsk3", "KK"] as const) test(`${pattern}: both ends are ready with each other's key and the same hash, and talk both ways`, () => {
+for (const pattern of ["XKpsk3", "KK"] as const) test(`${pattern}: both ends are ready with each other's key and the same words, and talk both ways`, () => {
   const t = two({ pattern, hello: text.encode("hello from one side") })
   t.carry()
   assert.deepEqual(t.B.about!.them, t.keys[0].public)
-  assert.deepEqual(t.A.about!.hash, t.B.about!.hash)
+  assert.deepEqual(t.A.about!.words, t.B.about!.words)
+  assert.equal(t.A.about!.words?.length, pattern === "XKpsk3" ? 3 : undefined) // only a pairing is compared by eye
   assert.equal(word(t.B.about!.hello), pattern === "XKpsk3" ? "hello from one side" : "") // only a pairing says who it is
   t.A.line!.send(0, "up")
   t.B.line!.send(3, "down")

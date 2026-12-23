@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { WebSocket } from "ws"
-import { b64, meetOf, newKeys, passOf, printOf, say, seal, threeOf, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
+import { b64, meetOf, newKeys, passOf, printOf, say, seal, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
 import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -219,8 +219,8 @@ export function openPortal(o: {
 
   // ---------- Pairing ----------
 
-  function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; hash: Uint8Array }, visit: Visit) {
-    const id = newId(), words = threeOf(about.hash).map(i => wordlist[i]!)
+  function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: number[] }, visit: Visit) {
+    const id = newId(), words = about.words!.map(i => wordlist[i]!)
     const done = () => {
       const waiting = asks.get(id)
       if (!waiting) return false

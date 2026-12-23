@@ -14,7 +14,7 @@ import { WebSocket } from "ws"
 import { canon } from "../../engine/src/canon.ts"
 import { sign, signed } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Seen } from "../../engine/src/types.ts"
-import { b64, passOf, printOf, readCode, say, seal, threeOf, unb64, type Code, type Sealed } from "../../sealed/src/seal.ts"
+import { b64, passOf, printOf, readCode, say, seal, unb64, type Code, type Sealed } from "../../sealed/src/seal.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
@@ -446,9 +446,9 @@ export function openCircles(o: {
             hello: text.encode(JSON.stringify(draft)),
             put: packet => { if (!over && ws.readyState === 1) ws.send(packet) },
             broken: () => stop(NO_GOOD),
-            ready(line, { hash }) {
+            ready(line, about) {
               line.onmessage = (_, data) => told(line, data)
-              const words = threeOf(hash).map(i => wordlist[i]!)
+              const words = about.words!.map(i => wordlist[i]!)
               show({ words })
               answer(words)
             },

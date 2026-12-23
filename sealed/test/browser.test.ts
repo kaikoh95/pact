@@ -237,3 +237,15 @@ for (const then of ["away", "here"]) test(`a line that says ${then} in the middl
   await assert.rejects(p.done, /Ask your Mac for a new code/)
   assert.equal(p.w.last().closed, 1)
 })
+
+test("pairing shows the words that the Mac shows, once the Mac has said its last bytes, and ends with what is kept", async () => {
+  const p = pairing(), wire = (p.w.last().hear("here"), p.w.last())
+  let shown: number[] | undefined, line: Sealed | undefined, at = 0
+  const feed = seal({ pattern: "XKpsk3", role: "responder", me: mac, secret: new Uint8Array(16).fill(8), meet, put: packet => wire.hear(packet), broken() {}, ready: (l, about) => { line = l; shown = about.words } })
+  const take = () => { while (at < wire.sent.length) feed(wire.sent[at++] as Uint8Array) }
+  take()
+  assert.equal(shown!.length, 3)
+  assert.deepEqual(p.shown(), shown)
+  line!.send(0, JSON.stringify({ paired: true }))
+  assert.equal((await p.done).mac, b64(mac.public))
+})
