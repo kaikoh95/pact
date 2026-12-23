@@ -29,6 +29,23 @@ struct PackTests {
     }.sorted()
   }
 
+  /// A package asked for with require is brought along too, and so are the models, where there are any.
+  @Test func takesWhatIsRequiredAndTheModels() throws {
+    let repo = try repository(), out = repo.appending(path: "out")
+    try write(repo, "service/src/turns.ts", """
+      import { createRequire } from "node:module"
+      const { Vad } = createRequire(import.meta.url)("compiled") as { Vad: unknown }
+      const require = createRequire(import.meta.url)
+      require("asked-for")
+      """)
+    for name in ["compiled", "asked-for"] { try write(repo, "node_modules/\(name)/package.json", #"{"name":"\#(name)"}"#) }
+    try write(repo, "service/models/detector.onnx", "model")
+    #expect(try pack(repo, out) == 0)
+    let packed = all(out)
+    #expect(packed.contains("node_modules/compiled/package.json") && packed.contains("node_modules/asked-for/package.json"))
+    #expect(packed.contains("service/models/detector.onnx"))
+  }
+
   func repository() throws -> URL {
     let repo = files.temporaryDirectory.appending(path: "pact-repo-\(UUID().uuidString)")
     try write(repo, "service/src/main.ts", """

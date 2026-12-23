@@ -14,6 +14,11 @@
 | `react-dom`, in the pages | 19.3.1 | MIT | Meta Platforms, Inc. and affiliates |
 | `scheduler`, in the pages | 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
 | [uqr](https://github.com/unjs/uqr), in the pages | 0.1.3 | MIT | Project Nayuki; 2023 Anthony Fu |
+| [node-datachannel](https://github.com/murat-dogan/node-datachannel), with the direct line to a phone | 0.33.7 | MPL 2.0 | Murat Doğan and contributors |
+| `@node-datachannel/darwin-arm64`, its library for this Mac: libdatachannel with libjuice (MPL 2.0), usrsctp and libSRTP (BSD), plog (MIT) and OpenSSL (Apache 2.0) | 0.33.7 | MPL 2.0 | Paul-Louis Ageneau; the authors of each part |
+| [detect-libc](https://github.com/lovell/detect-libc) | 2.1.2 | Apache 2.0 | Lovell Fuller and others |
+| [sherpa-onnx-node](https://github.com/k2-fsa/sherpa-onnx), with the voice detector | 2.0.4 | Apache 2.0 | The sherpa-onnx authors |
+| `sherpa-onnx-darwin-arm64`, its library for this Mac, with ONNX Runtime (MIT, Microsoft) | 2.0.4 | Apache 2.0 | The sherpa-onnx authors |
 
 Also in the pages: icon shapes from [Lucide](https://lucide.dev) (ISC, Lucide Contributors 2022; portions Cole Bemis
 2013-2022 as part of Feather, MIT), and the font [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License
@@ -55,6 +60,9 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 For each work above marked MIT, under its own copyright line, the MIT terms are those printed under Luma, from
 "Permission is hereby granted" to the end.
+
+MPL 2.0 and Apache 2.0 are at <https://www.mozilla.org/MPL/2.0/> and <https://www.apache.org/licenses/LICENSE-2.0>. The
+source of the parts under the MPL is at the links above and at <https://github.com/paullouisageneau/libdatachannel>.
 
 For Lucide, ISC:
 

@@ -97,3 +97,9 @@ test("the packed app asks for no package it doesn't bring along, but for those t
   const surroundings = readFileSync(new URL("../../mac/Sources/Pact/Surroundings.swift", import.meta.url), "utf8")
   for (const off of ["WS_NO_BUFFER_UTIL", "WS_NO_UTF_8_VALIDATE"]) assert.ok(surroundings.includes(`env["${off}"] = "1"`), off)
 })
+
+test("every model the app takes along is named in mac/THIRD-PARTY.md", () => {
+  const models = join(packed(), "service/models")
+  const list = readFileSync(join(repository, "mac/THIRD-PARTY.md"), "utf8")
+  assert.deepEqual(existsSync(models) ? readdirSync(models).filter(name => !list.includes(name)) : [], [])
+})

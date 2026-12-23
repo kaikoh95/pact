@@ -28,7 +28,7 @@ struct SignTests {
   }
 
   @Test(.enabled(if: FileManager.default.fileExists(atPath: mac.appending(path: "dist/signing/made").path)))
-  func nodeIsSignedByUsAndMayOnlyCompileAsItRuns() throws {
+  func nodeIsSignedByUsWithOnlyWhatItCannotRunWithout() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "pact-sign-\(UUID().uuidString)")
     let app = folder.appending(path: "Pact.app"), programs = app.appending(path: "Contents/MacOS")
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
@@ -38,8 +38,46 @@ struct SignTests {
 
     #expect(try Self.run("/bin/bash", [Self.mac.appending(path: "sign.sh").path, app.path]).0 == 0)
     #expect(try Self.run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path]).0 == 0)
-    #expect(try Self.entitlements(programs.appending(path: "node")) == ["com.apple.security.cs.allow-jit"])
+    #expect(try Self.entitlements(programs.appending(path: "node")) == ["com.apple.security.cs.allow-jit", "com.apple.security.cs.disable-library-validation"])
     // Nothing yet: the microphone comes back with calls.
     #expect(try Self.entitlements(app) == [])
+  }
+
+  /// Node may load libraries that aren't Apple's. That mustn't let another program put one of its own in.
+  @Test(.enabled(if: FileManager.default.fileExists(atPath: mac.appending(path: "dist/signing/made").path)))
+  func aLibraryNamedInTheEnvironmentIsStillNotLoaded() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "pact-dyld-\(UUID().uuidString)")
+    let app = folder.appending(path: "Pact.app"), programs = app.appending(path: "Contents/MacOS")
+    try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.copyItem(at: Self.mac.appending(path: "Info.plist"), to: app.appending(path: "Contents/Info.plist"))
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: programs.appending(path: "Pact"))
+    let node = programs.appending(path: "node")
+    try FileManager.default.copyItem(at: StandIn.node.resolvingSymlinksInPath(), to: node)
+
+    let marker = folder.appending(path: "loaded"), source = folder.appending(path: "theirs.c"), library = folder.appending(path: "theirs.dylib")
+    try "#include <stdio.h>\n__attribute__((constructor)) static void in(void) { fclose(fopen(\"\(marker.path)\", \"w\")); }\n"
+      .write(to: source, atomically: true, encoding: .utf8)
+    #expect(try Self.run("/usr/bin/xcrun", ["clang", "-dynamiclib", "-o", library.path, source.path]).0 == 0)
+
+    func ran(_ program: URL) throws -> Bool {
+      try? FileManager.default.removeItem(at: marker)
+      let process = Process()
+      process.executableURL = program
+      process.arguments = ["-e", "0"]
+      process.environment = ["DYLD_INSERT_LIBRARIES": library.path]
+      try process.run()
+      process.waitUntilExit()
+      #expect(process.terminationStatus == 0)
+      return FileManager.default.fileExists(atPath: marker.path)
+    }
+    // The same Node signed the plain way does load it: the library and the way of asking work.
+    let plain = folder.appending(path: "plain-node")
+    try FileManager.default.copyItem(at: node, to: plain)
+    #expect(try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", plain.path]).0 == 0)
+    #expect(try ran(plain))
+
+    #expect(try Self.run("/bin/bash", [Self.mac.appending(path: "sign.sh").path, app.path]).0 == 0)
+    #expect(try !ran(node))
   }
 }
