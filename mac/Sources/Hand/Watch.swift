@@ -60,7 +60,7 @@ actor Watch {
     guard !ended else { return }
     var now: Set<CGWindowID> = []
     for id in Set(ids) {
-      if let number = CGWindowID(exactly: id), Screen.window(number) != nil { now.insert(number) } else { say(.gone(window: id)) }
+      if let number = CGWindowID(exactly: id), Windows.there(number) != nil { now.insert(number) } else { say(.gone(window: id)) }
     }
     let watching = now
     watched.withLock { $0 = watching }

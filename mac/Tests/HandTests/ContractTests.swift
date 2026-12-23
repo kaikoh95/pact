@@ -58,6 +58,7 @@ struct ContractTests {
     #expect(try json(Did.not(.gone, options: ["Peru"])) == #"{"did":false,"options":["Peru"],"why":"gone"}"#)
     #expect(try json(Did.did(.press)) == #"{"did":true,"how":"press"}"#)
     #expect(try json(Did.not(.busy)) == #"{"did":false,"why":"busy"}"#)
+    #expect(try json(Did.not(.away)) == #"{"did":false,"why":"away"}"#)
     #expect(try json(Told.usable(window: 3)) == #"{"told":"usable","window":3}"#)
     #expect(try JSONDecoder().decode(Told.self, from: Data(#"{"told":"usable","window":3}"#.utf8)) == .usable(window: 3))
     for line in [#"{"id":1,"do":"type","with":{"window":3,"words":"a","borrow":true}}"#, #"{"id":2,"do":"keys","with":{"window":3,"keys":"Tab","borrow":true}}"#,

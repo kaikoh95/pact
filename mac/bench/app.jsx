@@ -21,6 +21,7 @@ function App() {
     <p><label>Size <select id="size"><option>Small</option><option>Medium</option><option>Large</option></select></label>
     <select id="land" aria-label="Country"><option>Singapore</option><option>South Africa</option><option>South Korea</option><option>Spain</option><option>España 2</option><option>日本</option></select>
     <div id="custom" role="button" tabIndex={0} onClick={() => log({ type: "customClicked" })}>Custom</div>
+    {p.get("icon") && <button id="icon" aria-label="Favourite" style={{ width: 28, height: 24 }}><svg width="12" height="12" style={{ pointerEvents: "none" }}><circle cx="6" cy="6" r="5" /></svg></button>}
     <button id="menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>Sort</button>
     <button id="downmenu" aria-haspopup="menu" aria-expanded={down} onPointerDown={() => setDown(!down)} onKeyDown={(e) => { if (["Enter"," ","ArrowDown"].includes(e.key)) { e.preventDefault(); setDown(true) } }}>Filter</button></p>
     {open && <div role="menu"><div role="menuitem" id="mi" tabIndex={-1} onClick={() => { log({ type: "chose" }); setOpen(false) }}>Price</div></div>}

@@ -44,8 +44,11 @@ function webAddress(written: string): string | undefined {
   if (/^https?:\/\//i.test(url) && URL.canParse(url)) return url
 }
 
+const AWAY = "Waiting for its window, which is minimised or on another Space"
+const isAway = (error: unknown) => error instanceof Sorry && error.message === "away"
 const PATIENCE = 20_000 // how long it waits for their keyboard before it asks
-type Performed = { did: false; why: "busy" } | { result: Result; why?: Exclude<Extract<Did, { did: false }>["why"], "busy">; options?: string[] }
+type Waits = "busy" | "away" // nothing was done, and it can be once the window is usable
+type Performed = { did: false; why: Waits } | { result: Result; why?: Exclude<Extract<Did, { did: false }>["why"], Waits>; options?: string[] }
 const notDone = (why: Why, words: string, sight?: Sight): Acted => ({ how: "not done", why, words, ...(sight && { sight }) })
 
 /** What the gate refuses because of the person's own hands, not because of a rule. */
@@ -183,6 +186,26 @@ export function openAct(floor: Floor) {
     if (job.said.length) return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
+  // ---------- Waiting for a window ----------
+
+  /**
+   * Made before something is asked of a window, for the case that it has to be waited for. True once usable has been
+   * told since, the window has gone or another came in front, they took over, something was said, or the hands left.
+   */
+  function ends(job: Going): () => boolean {
+    const seen = job.usable, taken = job.taken.n, said = job.said.length, window = job.windows.at(-1)
+    return () => job.usable !== seen || !!job.end || job.taken.n !== taken || job.said.length > said || job.windows.at(-1) !== window || !floor.hands.here
+  }
+
+  /** The job waits with this line until `over`. */
+  async function holding(job: Going, line: string, signal: AbortSignal, over: () => boolean) {
+    job.held = line
+    floor.save(job)
+    await floor.until(job, over, signal)
+    job.held = undefined
+    if (!job.end) floor.save(job)
+  }
+
   // ---------- Looking ----------
 
   /** The window now, never read while it is the person's, and thrown away if they took it while it was being read. */
@@ -191,13 +214,18 @@ export function openAct(floor: Floor) {
       if (!await floor.until(job, () => !!job.end || floor.free(job), signal) || job.end) return
       const window = job.windows.at(-1)
       if (window === undefined) return
-      const taken = job.taken.n
+      const taken = job.taken.n, said = job.said.length, back = ends(job)
       try {
         const sight = await floor.hands.ask("see", { window, settle: SETTLE, blank: privateNames,
           ...(o.all && { all: true }), ...(o.picture && { picture: { longest: PICTURE, tags: true } }) }, { signal })
         if (job.taken.n === taken && !theirs(job)) return clean(sight)
       } catch (error) {
         if (signal.aborted) return
+        if (isAway(error)) {
+          await holding(job, AWAY, signal, back)
+          if (job.said.length > said) return // what they said goes first
+          continue
+        }
         // lost hands are waited for, and a window that closed is left behind. A slow one is still there
         if (!floor.hands.here || job.windows.at(-1) !== window || (error as Error).name === "Away") continue
         if (!(error instanceof Sorry) || error.name !== "Sorry") throw error
@@ -251,9 +279,10 @@ export function openAct(floor: Floor) {
     receipt(job, deed, result, first ? shown(first) : "")
     if (result === "done" && first) notice(job, deed, first)
     if (first) stay(job, deed.reading.control?.mark, first)
-    await still(job)
-    if (job.end || !see) return
-    return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done
+    const sight = job.end || !see ? undefined
+      : first && job.taken.n === job.seenTaken ? first : await look(job, signal).catch(() => undefined) // what was done stays done
+    still(job) // after the look, so that the look doesn't wait behind it
+    return sight
   }
 
   /**
@@ -460,15 +489,22 @@ export function openAct(floor: Floor) {
     return judge(job, wanted, whole, control, signal)
   }
 
-  /** Reads it, and once more if the hands were lost meanwhile and are back. */
+  /** Reads it, once more if the hands were lost meanwhile and are back, and again after its window was out of sight. */
   async function readAgain<T>(job: Going, taken: number, signal: AbortSignal, read: () => Promise<T>): Promise<T> {
-    try {
-      return await read()
-    } catch (error) {
-      if (!(error instanceof Sorry) || error.name !== "Away") throw error
-      await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
-      if (blocked(job, taken) || signal.aborted) throw error
-      return read()
+    for (let lost = false; ;) {
+      const back = ends(job)
+      try {
+        return await read()
+      } catch (error) {
+        if (isAway(error)) {
+          await holding(job, AWAY, signal, () => back() || blocked(job, taken))
+        } else {
+          if (lost || !(error instanceof Sorry) || error.name !== "Away") throw error
+          lost = true
+          await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
+        }
+        if (blocked(job, taken) || signal.aborted) throw error
+      }
     }
   }
 
@@ -591,8 +627,9 @@ export function openAct(floor: Floor) {
   // ---------- Their keyboard ----------
 
   /**
-   * Sends it, and while they are typing in another window of the app, waits and sends it again. After a while they are
-   * asked for the keyboard. `still` looks again after each wait, and says what to answer if it can't go on.
+   * Sends it, and while its window can't take it, waits and sends it again: it is out of sight, or they are typing in
+   * another window of the app, when after a while they are asked for the keyboard. `still` looks again after each
+   * wait, and says what to answer if it can't go on.
    */
   async function borrowing<T extends object>(job: Going, taken: number, signal: AbortSignal, app: string,
     send: (borrow: boolean) => Promise<T>, still: () => Promise<Acted | undefined>): Promise<{ got: T } | { stop: Acted }> {
@@ -600,28 +637,25 @@ export function openAct(floor: Floor) {
     let cancel: (() => void) | undefined
     try {
       for (;;) {
-        const seen = job.usable
+        const back = ends(job)
         const got = await send(borrow)
-        if (!("why" in got && got.why === "busy")) return { got }
-        cancel ??= floor.later(PATIENCE, () => { due = true; floor.wake(job) })
-        job.held = `Waiting until you're done typing in ${app}`
-        floor.save(job)
-        const over = () => job.usable !== seen || blocked(job, taken)
-        await floor.until(job, () => over() || (due && !borrow && !asked), signal)
-        if (!over() && !signal.aborted) {
-          asked = true
-          const yes = await mayBorrow(job, app, over, signal)
-          if (yes === false) {
-            job.held = undefined
-            floor.save(job)
-            return { stop: notDone("no", answers.notNow) }
+        const why = "why" in got ? got.why : undefined
+        if (why !== "busy" && why !== "away") return { got }
+        const over = () => back() || blocked(job, taken)
+        if (why === "away") await holding(job, AWAY, signal, over)
+        else {
+          cancel ??= floor.later(PATIENCE, () => { due = true; floor.wake(job) })
+          const line = `Waiting until you're done typing in ${app}`
+          await holding(job, line, signal, () => over() || (due && !borrow && !asked))
+          if (!over() && !signal.aborted) {
+            asked = true
+            const yes = await mayBorrow(job, app, over, signal)
+            if (yes === false) return { stop: notDone("no", answers.notNow) }
+            if (yes) borrow = true
+            // nothing they said, and nothing changed: the question was taken away, so it is only waited
+            else await holding(job, line, signal, over)
           }
-          if (yes) borrow = true
-          // nothing they said, and nothing changed: the question was taken away, so it is only waited
-          else await floor.until(job, over, signal)
         }
-        job.held = undefined
-        floor.save(job)
         const stop = await still()
         if (stop) return { stop }
       }
@@ -670,9 +704,9 @@ export function openAct(floor: Floor) {
     let did: Did
     // A lost line or no answer in time: it may have happened.
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
-    if (!did.did && did.why === "busy") return { did: false, why: "busy" }
+    if (!did.did && (did.why === "busy" || did.why === "away")) return { did: false, why: did.why }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
-    return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, "busy">, ...(did.options && { options: did.options }) }) }
+    return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
   }
 
   const by = ({ to, much = 0.8 }: Extract<Wanted, { act: "scroll" }>): [number, number] =>
@@ -694,13 +728,29 @@ export function openAct(floor: Floor) {
     }
   }
 
-  async function still(job: Going) {
+  /**
+   * A picture for the lists, taken beside whatever else is going on: one at a time for a job, so that they stay in
+   * their order, and one more if the window was used meanwhile.
+   */
+  function still(job: Going) {
+    job.stale = true
+    job.picturing ??= (async () => {
+      while (job.stale) {
+        job.stale = false
+        await picture(job)
+      }
+      job.picturing = undefined
+    })()
+  }
+
+  /** None while the window is theirs. One on its way when the job ends is still its last, unless they took it first. */
+  async function picture(job: Going) {
     const window = job.windows.at(-1)
-    if (window === undefined || !floor.free(job) || job.end) return
+    if (window === undefined || !floor.free(job) || job.end || floor.closing()) return
     const taken = job.taken.n
     try {
       const { picture } = await floor.hands.ask("still", { window, longest: 1280, blank: privateNames })
-      if (job.taken.n === taken && !job.end) floor.picture(job, picture)
+      if (!job.you && (job.endedAt ?? job.taken.n) === taken && !floor.closing()) floor.picture(job, picture)
     } catch { /* a list does without it */ }
   }
 
@@ -814,7 +864,7 @@ export function openAct(floor: Floor) {
     if (window === undefined) return notDone("gone", answers.nothingOpen)
     // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
     let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
-    if (!from) return notDone("gone", answers.nothingOpen)
+    if (!from) return blocked(job, taken) ? interrupted(job, taken, signal) : notDone("gone", answers.nothingOpen)
 
     // 3: the number, in the window it last got
     let control: Control | undefined
@@ -905,7 +955,7 @@ export function openAct(floor: Floor) {
       const mark = deed.reading.control?.mark
       const listed = options && sight?.controls.some(one => one.mark === mark) ? mark : undefined
       const words = listed ? answers.noOption : result === "unknown" ? answers.unknown
-        : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown, busy: answers.notNow }[why]
+        : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       // what the hands went by is shown as if the list had said it itself
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
@@ -961,10 +1011,15 @@ export function openAct(floor: Floor) {
       let result: Result = "done"
       try {
         // an address holds no page to read again: only whether it may still be done at all
-        // the hands say busy by failing, since there is no window to answer with
+        // the hands say busy or away by failing, since there is no window to answer with
         const open = (borrow: boolean) => floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
-          .catch((error: unknown) => { if (error instanceof Sorry && error.message === "busy") return { why: "busy" as const }; throw error })
+          .catch((error: unknown) => {
+            if (error instanceof Sorry && (error.message === "busy" || error.message === "away")) return { why: error.message }
+            throw error
+          })
+        const mine = window !== undefined && floor.owner(window) === job.id
         const sent = await borrowing(job, taken, signal, app.name, open, async () => {
+          if (mine && floor.owner(window!) !== job.id) return notDone("gone", answers.changed) // it closed meanwhile
           if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
           return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : undefined
         })

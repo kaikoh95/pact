@@ -11,7 +11,7 @@ import { Question } from "../look/question.tsx"
 import { useLook } from "../look/theme.tsx"
 import { useAreas } from "./areas.ts"
 import { Bar } from "./bar.tsx"
-import { barAt, cardAt, circleAt, pillAt, stand, targetAt, tieAt, yields, type Rect, type Stand } from "./geometry.ts"
+import { askAt, barAt, circleAt, pillAt, stand, targetAt, tieAt, yields, type Rect, type Stand } from "./geometry.ts"
 import { lineWords, look, presence, start } from "./presence.ts"
 import { useSize, useWindow } from "./use.ts"
 
@@ -94,6 +94,8 @@ export function Layer() {
   const [lineRef, lineSize] = useSize<HTMLDivElement>({ w: 180, h: 30 })
   const [cardRef, cardSize] = useSize<HTMLDivElement>({ w: 340, h: 200 })
   const measure = useCallback((home: HTMLDivElement | null) => lineRef(home?.querySelector<HTMLDivElement>(".circle-line") ?? null), [lineRef])
+  // The card itself, which knows how much it holds also where it is kept shorter than that.
+  const measureCard = useCallback((place: HTMLDivElement | null) => cardRef(place?.querySelector<HTMLDivElement>(".ask") ?? null), [cardRef])
 
   const mood: Mood = control === "you" ? "eyes shut" : stage?.avatar.mood ?? "resting"
   const resting = mood === "resting" && !question
@@ -105,7 +107,7 @@ export function Layer() {
   const place = stage?.bar ? barAt(win, target ?? about) : null
   const floor = place ?? { x: 0, y: win.h, w: win.w, h: 0, compact: false }
   const shown = question && state.card === question.id ? question : undefined
-  const card = shown ? cardAt(win, about, { w: 340, h: cardSize.h + 2 }, [disc, pill], floor) : null
+  const card = shown ? askAt(win, shown.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill], floor) : null
   const held = useRef<Stand | null>(null)
   const beside = target ? stand(win, target, [disc, pill], held.current, [...(place ? [place] : []), ...(card ? [card] : [])]) : null
   const outlined = stage?.avatar.used ? null : target
@@ -184,10 +186,8 @@ export function Layer() {
             </Circle>
           </div>
           {shown && card && (
-            <div className="asked" data-own data-behind={!state.front || undefined} inert={!state.front} style={{ left: card.x, top: card.y, width: card.w, "--most": `${card.h}px` } as CSSProperties}>
-              <div ref={cardRef}>
-                <Question key={shown.id} question={shown} level={2} />
-              </div>
+            <div key={shown.id} ref={measureCard} className="asked" data-own data-behind={!state.front || undefined} inert={!state.front} style={{ left: card.x, top: card.y, width: card.w, "--most": `${card.h}px` } as CSSProperties}>
+              <Question question={shown} level={2} />
             </div>
           )}
           {place && <Bar stage={stage} place={place} why={line === "coming back" ? "Pact can’t be reached just now." : undefined} onSteer={steer} onTake={take} onBack={back} />}
