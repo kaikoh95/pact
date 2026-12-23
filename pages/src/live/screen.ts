@@ -22,6 +22,7 @@ export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: 
           if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
             canvas.width = frame.displayWidth
             canvas.height = frame.displayHeight
+            canvas.style.setProperty("--shape", String(frame.displayWidth / frame.displayHeight))
           }
           context.drawImage(frame, 0, 0)
           frame.close()

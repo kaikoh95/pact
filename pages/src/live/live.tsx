@@ -9,6 +9,12 @@ import { screen } from "./screen.ts"
 const BEAT = 500
 const OLD = 2000 // without an answer for this long, what shows is not now
 
+/** A picture's own width over its height, for the page to give it that shape. */
+const shape = ({ target }: { target: EventTarget }) => {
+  const image = target as HTMLImageElement
+  if (image.naturalHeight) image.style.setProperty("--shape", String(image.naturalWidth / image.naturalHeight))
+}
+
 const visible = () => document.visibilityState === "visible"
 const watch = (changed: () => void) => {
   document.addEventListener("visibilitychange", changed)
@@ -72,7 +78,7 @@ export function Live({ job, line: words, still, onPress }: { job: string; line: 
 
   return (
     <div className="seen live">
-      <div className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} onClick={onPress}>
+      <div className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} onClick={onPress} onLoad={shape}>
         {!drawn && still}
         {/* For eyes only: a screen reader has the steps, which say what happens. */}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />

@@ -48,8 +48,8 @@ async function fresh(page: Page, under = 1000) {
     assert.ok(Date.now() < end, `the picture is ${now} ms old`)
   }
 }
-async function open(t: TestContext, options: Parameters<typeof standIn>[0]) {
-  const source = camera(program)
+async function open(t: TestContext, options: Parameters<typeof standIn>[0], shape?: Parameters<typeof camera>[1]) {
+  const source = camera(program, shape)
   const stand = await standIn({ ...options, camera: source.hands })
   const context = await browser.newContext({ viewport: { width: 440, height: 956 } })
   t.after(async () => { await context.close(); source.stop(); await stand.close() })
@@ -87,6 +87,35 @@ describe("the live picture", () => {
     await page.getByText("Seeing what was there a moment ago").waitFor({ state: "hidden" })
     await page.goto(stand.url("/history"))
     while (windows(source).at(-1) !== null) await new Promise((done) => setImmediate(done))
+  })
+
+  test("shows the whole of a wide and of a tall window in its own shape", async t => {
+    for (const [width, height] of [[1280, 400], [600, 1200]] as const) {
+      const { stand, page } = await open(t, {}, { width, height })
+      await page.goto(stand.url("/job/flights"))
+      // The box is the picture: nothing cut off and no bars beside it, so a press lands where it points.
+      const whole = async (what: string, natural: number) => {
+        const box = (await page.locator(`.live-screen ${what}`).boundingBox())!
+        assert.ok(Math.abs(box.width / box.height - natural) < 0.02, `${what}: ${box.width} × ${box.height}`)
+        assert.ok(box.height <= 956 * 0.7 + 1 && box.width <= 440, `${what}: ${box.width} × ${box.height}`)
+      }
+      await page.locator(".live-screen canvas").waitFor()
+      await whole("canvas", width / height)
+    }
+  })
+
+  test("shows the whole of the still picture too", async t => {
+    const stand = await standIn({})
+    const context = await browser.newContext({ viewport: { width: 440, height: 956 } })
+    t.after(async () => { await context.close(); await stand.close() })
+    const page = await context.newPage()
+    await page.goto(stand.url("/job/flights"))
+    const still = page.locator(".live-screen img")
+    await still.waitFor()
+    await page.waitForFunction(() => document.querySelector<HTMLImageElement>(".live-screen img")!.complete)
+    const natural = await still.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)
+    const box = (await still.boundingBox())!
+    assert.ok(Math.abs(box.width / box.height - natural) < 0.02, `${box.width} × ${box.height}, picture ${natural}`)
   })
 
   test("reaches a paired browser over the sealed line and then the direct one", async t => {
