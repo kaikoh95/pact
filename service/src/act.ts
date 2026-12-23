@@ -237,11 +237,20 @@ export function openAct(floor: Floor) {
   const boughtAt = (job: Going, at: Where) => Object.values(floor.record.state(job.id).deeds).some(({ action, result }) =>
     (action.meaning === "pay" || action.meaning === "book") && (result === "done" || result === "unknown") && (action.where.site ?? action.where.app) === (at.site ?? at.app))
 
+  /** The avatar stays beside what it used while that is there, wherever it is by now, and goes home when it isn't. */
+  function stay(job: Going, mark: string | undefined, sight: Sight) {
+    if (!job.spot || job.you) return
+    const there = mark !== undefined && sight.controls.find(one => one.mark === mark)
+    job.spot = there ? box(sight, there.at) : undefined
+    floor.save(job)
+  }
+
   /** What shows afterwards, with the receipt written first, whatever happens to the look that goes back. */
   async function after(job: Going, deed: Deed, result: Result, signal: AbortSignal, see: boolean): Promise<Sight | undefined> {
     const first = see ? await glimpse(job) : undefined
     receipt(job, deed, result, first ? shown(first) : "")
     if (result === "done" && first) notice(job, deed, first)
+    if (first) stay(job, deed.reading.control?.mark, first)
     await still(job)
     if (job.end || !see) return
     return first && job.taken.n === job.seenTaken ? first : look(job, signal).catch(() => undefined) // what was done stays done

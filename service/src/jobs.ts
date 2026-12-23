@@ -165,7 +165,9 @@ function openFloor(o: Deps) {
     return [{
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
       avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
-      bar: job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
+      bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
+        : question?.kind === "yours" ? { words: "Waiting for you" }
+        : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
     }]
   }
 
@@ -726,6 +728,8 @@ function openFloor(o: Deps) {
       if (what) record.write(job.id, "person", { kind: "private.done", what })
       record.write(job.id, "person", { kind: "control.returned" })
       job.you = false
+      job.say = "Having a look" // not what it did before they took over
+      delete job.because
       save(job)
     },
     async stop({ job }) {
