@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
 import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
-import { acceptsRoom, follows, late, readRoom, take, type Cards } from "../src/room.ts"
+import { acceptsRoom, follows, forked, late, readRoom, take, type Cards } from "../src/room.ts"
 import type { Body, Entry, RoomBody, RoomTerms } from "../src/types.ts"
 import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
 import { cardsOf, deviceOf, NAMES, pactOf, Room, room, rows, START, step, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
@@ -310,4 +310,40 @@ test("follows: a room of two ends, and after a room that itself followed, who co
   const second = room(["ben", "chi", "dee"], undefined, { wait: true, after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ben", "chi", "dee"] } })
   // chi and dee haven't joined, and count all the same
   assert.equal(follows(second.entries, terms(["ben", "chi", "dee"], undefined, { after: { log: "room1", ...second.head(), still: ["chi", "dee"] } })), true)
+})
+
+// ---------- Two stories from the first entry ----------
+
+/** The same opener opens "room1" behind a gate of their choosing. */
+function behind(g = gate, o: Try = {}, names = ["ana", "ben", "chi"]) {
+  const r = new Room()
+  const event = r.event("person", "ana", { kind: "room.opened", terms: terms(names), gate: g.key }, o)
+  return append(undefined, event, START, g.secret)
+}
+
+test("F: two openings of one room are two stories, though each names a gate of its own", () => {
+  const second = keys(98)
+  const a = behind(), b = behind(second, { nonce: "other" })
+  assert.equal(forked(a, b, gate.key), true)
+  assert.equal(forked(b, a, second.key), true)
+  // the same opening under one gate at two times is one too
+  assert.equal(forked(a, append(undefined, a.event, START + 1, gate.secret), gate.key), true)
+
+  assert.equal(forked(a, a, gate.key), false)
+  assert.equal(forked(a, behind(second, { log: "room2" }), gate.key), false)
+  // somebody else can't make one up: not by signing as the opener, nor with a gate that isn't the one named
+  assert.equal(forked(a, behind(second, { secret: who("eli").d.secret, nonce: "other" }), gate.key), false)
+  assert.equal(forked(a, append(undefined, b.event, START, keys(97).secret), gate.key), false)
+  assert.equal(forked(a, { ...b, at: b.at + 1 }, gate.key), false)
+  // nor can another person's opening of a room with the same name
+  const bens = new Room()
+  const theirs = append(undefined, bens.event("person", "ben", { kind: "room.opened", terms: terms(["ben", "ana"]), gate: second.key }), START, second.secret)
+  assert.equal(forked(a, theirs, gate.key), false)
+  // nor an entry signed with a key that the terms beside it call the opener's
+  const t = terms(["ana", "ben", "chi"])
+  t.members[0]!.devices = [{ id: "ana-mac", name: "Mac", key: keys(96).key }]
+  const mine = new Room()
+  const faked = append(undefined, mine.event("person", "ana", { kind: "room.opened", terms: t, gate: second.key }, { secret: keys(96).secret }), START, second.secret)
+  assert.equal(forked(a, faked, gate.key), false)
+  assert.equal(forked(faked, a, gate.key), false)
 })
