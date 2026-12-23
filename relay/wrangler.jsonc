@@ -1,0 +1,11 @@
+{
+  // The meeting point. PORTAL is its own address: a Mac signs for that host, and only that origin's pages may connect.
+  "name": "pact-portal",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": { "PORTAL": "https://pact.example.com" },
+  "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }],
+  "assets": { "directory": "./portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*"] },
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }]
+}

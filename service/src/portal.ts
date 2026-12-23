@@ -1,0 +1,406 @@
+// The Mac's side of the meeting point: who may come, pairing, and a sealed line for each browser that is there.
+// Nothing the meeting point says is trusted. It can only carry packets that it can't open, or not carry them.
+//
+// To look at it by hand, with a meeting point on this Mac only:  node service/src/portal.ts --try
+import { randomBytes } from "node:crypto"
+import { chmodSync, existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { wordlist } from "@scure/bip39/wordlists/english.js"
+import { WebSocket } from "ws"
+import { b64, meetOf, newKeys, passOf, printOf, say, seal, threeOf, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
+import { newId, writeSafe } from "./keys.ts"
+import { Sorry } from "./line.ts"
+
+export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+export type Asking = { id: string; name: string; words: string[] } // a browser that waits for the person's yes
+
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[] }
+type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; sealed?: Sealed; here?: boolean; ask?: string }
+
+const CODE_LASTS = 120_000
+const ASK_LASTS = 120_000
+const CODES = 5
+const LINES = 32
+const BROWSERS = 100 // as many as the meeting point keeps
+const MOST_SAID = 1024 * 1024 // as much as a window on the Mac may say at once
+const PING = 45_000
+const PATIENCE = 1500
+const ANSWERED = 10_000
+const AGAIN = [0, 1000, 2000, 5000, 15_000]
+const UNREACHED = "Pact can't reach its meeting point. Check that this Mac is online, then try again."
+
+function load(path: string): Saved {
+  if (!existsSync(path)) {
+    const me = newKeys()
+    const made: Saved = { me: { secret: b64(me.secret), public: b64(me.public) }, meet: b64(ed25519.utils.randomSecretKey()), browsers: [] }
+    writeSafe(path, JSON.stringify(made))
+    return made
+  }
+  chmodSync(path, 0o600)
+  try {
+    const saved = JSON.parse(readFileSync(path, "utf8")) as Saved
+    const key = (s: unknown) => typeof s === "string" && unb64(s).length === 32
+    if (![saved.me.secret, saved.me.public, saved.meet].every(key) || !saved.browsers.every(b => b.id && b.print && key(b.key))) throw new Error()
+    return saved
+  } catch {
+    // New keys in its place would be another Mac to every browser, so it is left as it is.
+    throw new Error("Pact's list of paired browsers can't be read. Restore portal.json in Pact's folder from a backup.")
+  }
+}
+
+/** What a browser says about itself while it pairs. Its name is shown to the person, so it can't reorder or swamp what is around it. */
+function aboutOf(hello: Uint8Array) {
+  const { print, name, sign } = JSON.parse(say(hello)) as { print?: unknown; name?: unknown; sign?: unknown }
+  if (typeof print !== "string" || !/^[\w-]{43}$/.test(print) || typeof name !== "string" || typeof sign !== "string" || !/^[0-9a-f]{0,130}$/i.test(sign)) throw new Error("not a browser")
+  const plain = [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
+  return { print, sign, name: plain || "A browser" }
+}
+
+export function openPortal(o: {
+  home: string
+  at: string // the portal's address
+  now(): number
+  later?(ms: number, done: () => void): () => void
+}) {
+  const path = join(o.home, "portal.json")
+  const saved = load(path)
+  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  const me: Keys = { secret: unb64(saved.me.secret), public: unb64(saved.me.public) }
+  const sign = unb64(saved.meet), signer = ed25519.getPublicKey(sign), meet = meetOf(signer)
+
+  const lines = new Map<number, Line>() // by the number the meeting point gave
+  const codes = new Map<string, { secret: Uint8Array; until: number; visit: Visit }>() // by the fingerprint of the pass
+  const known = new Map<string, (there: boolean) => void>() // codes the meeting point hasn't said it knows yet
+  const asks = new Map<string, Asking & { until: number; off(): void; keep(): Kept; answer(yes: boolean): void }>()
+  const changes = new Set<() => void>()
+  const listeners = new Set<(who: Browser, line: Sealed) => void>()
+  const ends = new Map<string, () => void>() // a friend's id → stops the clock on their visit
+
+  let ws: WebSocket | undefined, closed = false, tries = 0
+  let again: (() => void) | undefined, ping: (() => void) | undefined, patience: (() => void) | undefined
+
+  const changed = () => { for (const look of [...changes]) look() }
+  const reached = () => ws?.readyState === WebSocket.OPEN
+  const tell = (message: unknown) => { if (reached()) ws!.send(JSON.stringify(message)) }
+  const put = (n: number, packet: Uint8Array) => {
+    if (!reached()) return
+    const out = Buffer.alloc(4 + packet.length)
+    out.writeUInt32BE(n)
+    out.set(packet, 4)
+    ws!.send(out)
+  }
+
+  /** Writes down what is in memory. For what may wait until the next time: a full disk must not stop a line. */
+  function note() {
+    try { writeSafe(path, JSON.stringify(saved)) }
+    catch (error) { console.error(`Pact couldn't write down its paired browsers: ${error instanceof Error ? error.name : "unknown"}`) }
+  }
+
+  const listed = (b: Kept): Browser => ({
+    id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen,
+    ...b.what === "friend" && { job: b.job, may: b.may, until: b.until },
+  })
+
+  // ---------- Who may come ----------
+
+  const letIn = () => tell({ let: saved.browsers.map(b => b.print) })
+
+  /** Takes these off the list, tells the meeting point, and ends their lines. */
+  function remove(who: (b: Kept) => boolean) {
+    const gone = saved.browsers.filter(who)
+    if (!gone.length) return false
+    saved.browsers = saved.browsers.filter(b => !gone.includes(b))
+    letIn()
+    for (const b of gone) {
+      ends.get(b.id)?.()
+      ends.delete(b.id)
+      for (const [n, line] of lines) if (line.browser === b.id) shut(n)
+    }
+    changed()
+    return true
+  }
+
+  /** A friend's visit that is over is not remembered. */
+  function expire() {
+    if (remove(b => b.until !== undefined && b.until <= o.now())) note()
+  }
+
+  function watchClock(b: Kept) {
+    if (b.until !== undefined) ends.set(b.id, later(Math.max(0, b.until - o.now()), expire))
+  }
+
+  // ---------- Lines ----------
+
+  /** The line is gone at the meeting point already. */
+  function forget(n: number) {
+    const line = lines.get(n)
+    if (!line) return
+    lines.delete(n)
+    line.sealed?.close()
+  }
+  function shut(n: number) {
+    if (!lines.has(n)) return
+    tell({ close: n })
+    forget(n)
+  }
+
+  function came(n: number, print: string) {
+    forget(n)
+    expire()
+    if (lines.size >= LINES) return tell({ close: n })
+    const browser = saved.browsers.find(b => b.print === print)
+    const code = browser ? undefined : codes.get(print)
+    codes.delete(print)
+    if (!browser && !(code && o.now() <= code.until)) return tell({ close: n })
+
+    const line: Line = { print, browser: browser?.id, feed: () => {} }
+    lines.set(n, line)
+    const shared = {
+      me, meet, role: "responder" as const, most: MOST_SAID,
+      put: (packet: Uint8Array) => put(n, packet),
+      broken: () => { if (lines.get(n) === line) shut(n) },
+    }
+    line.feed = browser
+      ? seal({ ...shared, pattern: "KK", them: unb64(browser.key), who: print, ready: sealed => hand(line, browser, sealed) })
+      : seal({ ...shared, pattern: "XKpsk3", secret: code!.secret, ready: (sealed, about) => ask(n, line, sealed, about, code!.visit) })
+  }
+
+  /** A line to a paired browser, given to whoever serves it. */
+  function hand(line: Line, browser: Kept, sealed: Sealed) {
+    line.sealed = sealed
+    const theirs: Sealed = { send: sealed.send, close: sealed.close, onmessage: () => {}, onclose: () => {} }
+    sealed.onmessage = (kind, data) => {
+      // The first packet of a line can be an old one played again. One that opens after the Mac's answer can't be.
+      if (!line.here) {
+        line.here = true
+        browser.seen = o.now()
+        note()
+        changed()
+      }
+      theirs.onmessage(kind, data)
+    }
+    sealed.onclose = () => {
+      if (line.here) {
+        browser.seen = o.now()
+        if (saved.browsers.includes(browser)) note()
+        changed()
+      }
+      theirs.onclose()
+    }
+    for (const listen of [...listeners]) listen(listed(browser), theirs)
+  }
+
+  // ---------- Pairing ----------
+
+  function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; hash: Uint8Array }, visit: Visit) {
+    const { print, name, sign } = aboutOf(about.hello)
+    if (saved.browsers.some(b => b.print === print)) throw new Error("a pass that another browser has")
+    const id = newId(), key = b64(about.them)
+    line.sealed = sealed
+    line.ask = id
+    const done = () => {
+      const waiting = asks.get(id)
+      if (!waiting) return
+      asks.delete(id)
+      waiting.off()
+    }
+    sealed.onclose = () => {
+      if (!asks.has(id)) return
+      done()
+      changed()
+    }
+    asks.set(id, {
+      id, name, words: threeOf(about.hash).map(i => wordlist[i]!), until: o.now() + ASK_LASTS,
+      off: later(ASK_LASTS, () => answer(id, false)),
+      keep: () => ({
+        id, print, key, name, sign, what: visit.what, seen: o.now(),
+        ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
+      }),
+      answer(yes) {
+        done()
+        sealed.send(0, JSON.stringify({ paired: yes }))
+        if (!yes) shut(n)
+      },
+    })
+    changed()
+  }
+
+  function answer(id: string, yes: boolean) {
+    const waiting = asks.get(id)
+    if (!waiting) return // it left, or was answered in another window
+    if (!yes || o.now() > waiting.until) {
+      waiting.answer(false)
+      return changed()
+    }
+    const browser = waiting.keep()
+    try {
+      writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
+    } catch (error) {
+      waiting.answer(false) // what can't be written down isn't let in
+      changed()
+      throw error
+    }
+    saved.browsers.push(browser)
+    watchClock(browser)
+    letIn() // before the browser hears of it, so that it can come at once
+    waiting.answer(true)
+    changed()
+  }
+
+  // ---------- The meeting point ----------
+
+  function connect() {
+    again?.()
+    again = undefined
+    const url = new URL(`${o.at.replace(/^http/, "ws")}/mac/${b64(meet)}`), at = o.now()
+    const signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${url.host} ${b64(meet)} ${at}`), sign)
+    const socket = ws = new WebSocket(url, {
+      headers: { authorization: `Pact ${b64(signer)}.${at}.${b64(signature)}` }, perMessageDeflate: false, maxPayload: 128 * 1024, handshakeTimeout: 10_000,
+    })
+    socket.on("open", () => {
+      if (socket !== ws) return
+      letIn()
+      changed()
+    })
+    socket.on("message", (data: Buffer, binary) => {
+      if (socket !== ws) return
+      if (binary) {
+        if (data.length >= 4) lines.get(data.readUInt32BE(0))?.feed(new Uint8Array(data.subarray(4)))
+        return
+      }
+      const text = String(data)
+      if (text === "!") {
+        patience?.()
+        patience = undefined
+        return changed()
+      }
+      try {
+        heard(JSON.parse(text))
+      } catch {
+        console.error("Pact's meeting point said something that isn't understood.")
+      }
+    })
+    socket.on("error", () => {}) // "close" follows
+    socket.on("close", code => { if (socket === ws) lost(code) })
+  }
+
+  function heard(message: unknown) {
+    const m = Object(message) as { lines?: unknown; came?: unknown; print?: unknown; gone?: unknown; once?: unknown }
+    const number = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 0xffffffff
+    if (typeof m.once === "string") known.get(m.once)?.(true)
+    if (number(m.came) && typeof m.print === "string") came(m.came, m.print)
+    if (number(m.gone)) forget(m.gone)
+    if (Array.isArray(m.lines)) {
+      tries = 0
+      for (const [n, print] of m.lines.filter(Array.isArray)) if (number(n) && typeof print === "string") came(n, print)
+    }
+  }
+
+  function lost(code: number) {
+    ws = undefined
+    patience?.()
+    patience = undefined
+    for (const n of [...lines.keys()]) forget(n)
+    for (const answer of [...known.values()]) answer(false)
+    changed()
+    if (closed || code === 4409) return // another service with the same keys has taken its place
+    again = later(AGAIN[Math.min(tries++, AGAIN.length - 1)]!, connect)
+  }
+
+  function drop() {
+    const old = ws
+    if (!old) return
+    lost(1006)
+    old.terminate()
+  }
+
+  /** Whether the line to the meeting point still works. For when there is a reason to doubt it, such as the Mac waking. */
+  function check() {
+    if (closed) return
+    if (!ws) return connect()
+    if (!reached() || patience) return
+    ws.send("?")
+    patience = later(PATIENCE, () => {
+      patience = undefined
+      drop()
+    })
+  }
+
+  function look() {
+    ping = later(PING, () => {
+      if (ws) check() // one that was told to stay away stays away
+      look()
+    })
+  }
+
+  for (const b of saved.browsers) watchClock(b)
+  connect()
+  look()
+
+  return {
+    /** Shown only once the meeting point knows it, so that a quick scan never finds it closed. */
+    async code(visit: Visit): Promise<{ code: string; until: number }> {
+      expire()
+      if (saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
+      if (!reached()) throw new Sorry(UNREACHED)
+      const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + CODE_LASTS
+      codes.set(print, { secret, until, visit })
+      while (codes.size > CODES) codes.delete(codes.keys().next().value!)
+      const there = new Promise<boolean>(done => {
+        const off = later(ANSWERED, () => known.get(print)?.(false))
+        known.set(print, yes => {
+          known.delete(print)
+          off()
+          done(yes)
+        })
+      })
+      tell({ once: { print, until } })
+      if (!await there) {
+        codes.delete(print)
+        throw new Sorry(UNREACHED)
+      }
+      return { code: writeCode({ meet, mac: me.public, secret }), until }
+    },
+    answer,
+    end(id: string): void {
+      if (asks.has(id)) return answer(id, false)
+      if (remove(b => b.id === id)) writeSafe(path, JSON.stringify(saved)) // out already, even if this fails
+    },
+    list(): Browser[] {
+      expire()
+      return saved.browsers.map(listed)
+    },
+    asks: (): Asking[] => [...asks.values()].map(({ id, name, words }) => ({ id, name, words })),
+    onLine(listen: (who: Browser, line: Sealed) => void): () => void {
+      listeners.add(listen)
+      return () => listeners.delete(listen)
+    },
+    onChange(listen: () => void): () => void {
+      changes.add(listen)
+      return () => changes.delete(listen)
+    },
+    reached,
+    check,
+    close(): void {
+      if (closed) return
+      closed = true
+      again?.()
+      ping?.()
+      patience?.()
+      for (const off of ends.values()) off()
+      for (const n of [...lines.keys()]) forget(n)
+      for (const answer of [...known.values()]) answer(false)
+      const old = ws
+      ws = undefined
+      if (!old) return
+      if (old.readyState === WebSocket.OPEN) old.close(1001)
+      else old.terminate()
+    },
+  }
+}
+
+// Not awaited: the try imports this file, which would then wait for itself.
+if (import.meta.main && process.argv.includes("--try")) void import("../../relay/test/try.ts").then(it => it.run())
