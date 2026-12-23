@@ -102,7 +102,7 @@ test("after an action only what is new or reads differently is told, and what we
   const before = [head, "| Basket", "| Dome", "| $31", '8 button "Add"', '9 button "Old"', '10 field "Town"', "| Delivery", "| Free", '11 button "Pay"'].join("\n")
   const now = [head, "| Basket", "| Dome", "| $24", '8 button "Add"', '10 field "Town" = "Singapore"', "| Delivery", "| Free", '11 button "Pay"', '12 link "Undo"'].join("\n")
   // a line of words brings the line before it, to say where it is
-  assert.equal(difference(before, now), [head, "The same as before, except:", "| Dome", "| $24", '10 field "Town" = "Singapore"', '12 link "Undo"', "No longer there: 9"].join("\n"))
+  assert.equal(difference(before, now), [head, "The same as before, except:", "| Dome", "| $24", '10 field "Town" = "Singapore"', '12 link "Undo"', "No longer there: “$31”, 9"].join("\n"))
   assert.equal(difference(before, before), "")
   assert.equal(difference(before, [head, "More above.", ...before.split("\n").slice(1), "More below."].join("\n")),
     [head, "More above.", "The same as before, except:", "More below."].join("\n"))
@@ -110,6 +110,30 @@ test("after an action only what is new or reads differently is told, and what we
   assert.equal(difference(before, [head, "| Basket", "| Order placed", '13 link "Home"'].join("\n")), undefined)
   // lines that read the same are counted one by one
   assert.equal(difference([head, "| a", "| x", "| y"].join("\n"), [head, "| a", "| a", "| a", "| a"].join("\n")), undefined)
+})
+
+test("words that went are named too, and a line that only moved hasn't gone", () => {
+  const head = 'Window "Checkout" in Safari, at lamps.example'
+  const form = ['1 field "Name"', '2 field "Postcode"', '3 button "Pay"', '4 button "Help"', "| Delivery", "| Total $24", "| Free delivery", "| Cards only", "| Thanks"]
+  const to = (lines: string[]) => [head, ...lines].join("\n")
+  const after = (lines: string[]) => difference(to(form), to(lines))!.split("\n").at(-1)
+  // a warning, gone once the postcode is right
+  const warned = to([...form.slice(0, 2), "| Enter a full postcode", ...form.slice(2)])
+  assert.equal(difference(warned, to(form)), [head, "The same as before, except:", "No longer there: “Enter a full postcode”"].join("\n"))
+  // in the order they were in, numbers and words alike
+  assert.equal(after(form.filter(line => !/^2 |Delivery|Cards/.test(line))), "No longer there: 2, “Delivery”, “Cards only”")
+  // moved, not gone
+  assert.equal(difference(to(form), to([...form.slice(0, 4), ...form.slice(5), form[4]!]))!.includes("No longer"), false)
+  // one of two that read the same
+  assert.equal(difference(to([...form, "| Cards only"]), to(form))!.split("\n").at(-1), "No longer there: “Cards only”")
+  // a long one is cut
+  const long = "Loading ".repeat(30)
+  assert.equal(difference(to([...form, `| ${long}`]), to(form))!.split("\n").at(-1), `No longer there: “${long.slice(0, 100)}…”`)
+  // more than ten lines of words went: all of it is told
+  const many = (count: number) => Array.from({ length: count }, (_, i) => `| Offer ${i}`)
+  const kept = Array.from({ length: 30 }, (_, i) => `${i + 1} button "B${i}"`)
+  assert.ok(difference(to([...kept, ...many(10)]), to(kept))!.includes("“Offer 9”"))
+  assert.equal(difference(to([...kept, ...many(11)]), to(kept)), undefined)
 })
 
 test("a call has to have what its tool takes", () => {

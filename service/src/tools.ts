@@ -97,8 +97,9 @@ const MORE = new Set(["More above.", "More below."])
 
 /**
  * What to tell of a window that is mostly as it was: its first line, the lines that are new or read differently, each
- * line of words with the one before it to say where, and the numbers that went. Nothing to tell is an empty text.
- * Undefined: too much of it changed, so all of it is to be told.
+ * line of words with the one before it to say where, and the numbers and words that went: a warning that isn't there any
+ * more would otherwise be believed to be. Nothing to tell is an empty text. Undefined: too much of it changed, or more
+ * than ten lines of words went, so all of it is to be told.
  */
 export function difference(before: string, now: string): string | undefined {
   if (before === now) return ""
@@ -122,9 +123,22 @@ export function difference(before: string, now: string): string | undefined {
     }
   }
   if (same < 0.6 * Math.max(had, have)) return
-  const numbers = (lines: string[]) => lines.flatMap(line => /^(\d+) /.exec(line)?.[1] ?? [])
-  const still = new Set(numbers(is))
-  const gone = numbers(was).filter(number => !still.has(number))
+  const number = (line: string) => /^(\d+) /.exec(line)?.[1]
+  const still = new Set(is.map(number))
+  const gone: string[] = []
+  let words = 0
+  for (const line of was.slice(1)) {
+    const had = number(line)
+    if (had) {
+      if (!still.has(had)) gone.push(had)
+    } else if (line.startsWith("| ") && left.get(line)) { // none of these was matched by a line of now
+      left.set(line, left.get(line)! - 1)
+      words++
+      const text = line.slice(2)
+      gone.push(`“${text.length > 100 ? `${text.slice(0, 100)}…` : text}”`)
+    }
+  }
+  if (words > 10) return
   return [
     is[0]!, ...(is.includes("More above.") ? ["More above."] : []), "The same as before, except:",
     ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer there: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),

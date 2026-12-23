@@ -40,7 +40,8 @@ function remember(calls: { got: Got }[], got: Got) {
   if (got.window === undefined) return void known.set(got, before)
   const lines = numbered(got.window)
   if (!got.window.includes("\nThe same as before, except:")) return void known.set(got, lines)
-  const gone = /\nNo longer there: ([\d, ]+)/.exec(got.window)?.[1]!.split(", ") ?? []
+  const went = /\nNo longer there: (.*)/.exec(got.window)?.[1] ?? ""
+  const gone: string[] = went.replace(/“[^”]*”/g, "").match(/\d+/g) ?? []
   const told = new Set(lines.map(line => line.split(" ")[0]!))
   known.set(got, [...before.filter(line => !told.has(line.split(" ")[0]!) && !gone.includes(line.split(" ")[0]!)), ...lines])
 }

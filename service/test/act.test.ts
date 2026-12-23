@@ -676,7 +676,7 @@ test("after an action on the same page only what changed is given, and look give
   })
   const add = number(s.got, 'button "Add to basket"'), note = number(s.got, 'field "Search"')
   const got = await s.ai.call("press", { number: add, say: "Adding" })
-  assert.equal(got.window, ['Window "Basket" in Safari, at shop.example/lamp', "The same as before, except:", "| One", "| Added"].join("\n"))
+  assert.equal(got.window, ['Window "Basket" in Safari, at shop.example/lamp', "The same as before, except:", "| One", "| Added", "No longer there: “Two”"].join("\n"))
   const same = await s.ai.call("press", { number: add, say: "Adding" })
   assert.deepEqual([same.words, same.window], [answers.same, undefined])
   // typed, and Return: told once, against what it was last given
