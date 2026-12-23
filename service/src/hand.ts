@@ -66,7 +66,7 @@ export type Do = {
   choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did] // from a list that opens, such as a country, by the option's exact words
   point: [{ window: number; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did]
   type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
-  keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f"
+  keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f". borrow, here and above: the person has said yes to taking their app's keyboard for a moment
   scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
   front: [{ window: number }, Did]
   watch: [{ windows: number[] }, void] // every window a job is using. It takes the place of the last list. The news below is about these
@@ -90,7 +90,7 @@ export type Told =
   | { told: "front"; window: number | null } // which watched window came in front of every other one, or that none of them is any more
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
-  | { told: "usable"; window: number } // after busy: it can be typed in now without taking the keyboard from them. Said once
+  | { told: "usable"; window: number } // once, after busy: keys can go to this window now
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
 

@@ -62,7 +62,7 @@ public struct Sight: Codable, Sendable {
 }
 
 public enum How: String, Codable, Sendable { case press, pointer, value, keys, scroll }
-public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure }
+public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure, busy } // busy: the person is using another window of this app
 
 public enum Did: Codable, Equatable, Sendable {
   case did(How)
@@ -103,8 +103,9 @@ public enum Told: Codable, Equatable, Sendable {
   case opened(window: Window)
   case awake(awake: Bool, locked: Bool)
   case recordingEnded(file: String, why: Ended)
+  case usable(window: Int) // said once after busy: keys can go to this window now
 
-  private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded }
+  private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded, usable }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
 
   private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why }
@@ -120,6 +121,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .opened: self = .opened(window: try read(.window))
     case .awake: self = .awake(awake: try read(.awake), locked: try read(.locked))
     case .recordingEnded: self = .recordingEnded(file: try read(.file), why: try read(.why))
+    case .usable: self = .usable(window: try read(.window))
     }
   }
   public func encode(to encoder: any Encoder) throws {
@@ -133,6 +135,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .changed(let window): try write(.changed); try values.encode(window, forKey: .window)
     case .front(let window): try write(.front); try values.encode(window, forKey: .window) // null is part of the news
     case .gone(let window): try write(.gone); try values.encode(window, forKey: .window)
+    case .usable(let window): try write(.usable); try values.encode(window, forKey: .window)
     case .opened(let window): try write(.opened); try values.encode(window, forKey: .window)
     case .awake(let awake, let locked):
       try write(.awake); try values.encode(awake, forKey: .awake); try values.encode(locked, forKey: .locked)
@@ -146,17 +149,17 @@ public enum Told: Codable, Equatable, Sendable {
 public enum Ask {
   public struct Windows: Decodable, Sendable { public var bundle: String? }
   public struct Nothing: Decodable, Sendable {}
-  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int? }
+  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var borrow: Bool? } // borrow: the person has said yes to taking the keyboard of their app
   public struct See: Decodable, Sendable {
     public struct Wanted: Decodable, Sendable { public var longest: Int; public var tags: Bool }
     public var window: Int; public var picture: Wanted?; public var blank: [String]; public var settle: Int; public var all: Bool?
   }
   public struct Glance: Decodable, Sendable { public var window: Int; public var at: Frame }
   public struct Press: Decodable, Sendable { public var window: Int; public var mark: String }
-  public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String }
+  public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String; public var borrow: Bool? }
   public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var right: Bool? }
-  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear: Bool? }
-  public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String }
+  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear, borrow: Bool? }
+  public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String; public var borrow: Bool? }
   public struct Scroll: Decodable, Sendable { public var window: Int; public var mark: String?; public var by: [Double] }
   public struct OneWindow: Decodable, Sendable { public var window: Int }
   public struct Watch: Decodable, Sendable { public var windows: [Int] }

@@ -246,6 +246,14 @@ test("the short line brings the layer back, and so does a click outside the wind
   assert.equal(presence(behind, { clicked: "outside" }).front, true)
 })
 
+test("handing back brings the layer to the front again, with what it asks then", () => {
+  const theirs = after_({ asked: "q1" }, { tookOver: true }, { asked: null })
+  assert.equal(presence(theirs, { handedBack: true }).front, true)
+  assert.equal(presence(presence(theirs, { handedBack: true }), { asked: "q2" }).card, "q2")
+  assert.equal(presence(presence(theirs, { asked: "q2" }), { handedBack: true }).card, "q2", "whichever comes first")
+  assert.equal(presence(start, { handedBack: true }).list, false, "coming back is not opening the list")
+})
+
 test("its line and its circle open the list, and another click, a click elsewhere or Escape fold it", () => {
   assert.equal(after_({ line: true }).list, true)
   assert.equal(after_({ circle: true }).list, true)
@@ -690,6 +698,21 @@ describe("the layer", () => {
     page.stand.fail("stop", "That job has already ended.")
     await bar.getByRole("button", { name: "Stop" }).click()
     await bar.getByRole("alert").getByText("That job has already ended.").waitFor()
+  })
+
+  test("what it asks after they handed back is there at once, with nothing to press first", async (t) => {
+    const yours = stageNow({ control: "you", avatar: { at: "home", mood: "eyes shut" } })
+    const page = await layer(t, { stage: yours })
+    await page.waitForSelector(".home[data-presence=behind]")
+    page.stand.set("stage", stageNow({ question: PAY }))
+    await page.locator(".asked:not([data-behind])").getByRole("button", { name: "Pay" }).waitFor()
+    // Also when its window was away for a moment in between.
+    page.stand.set("stage", yours)
+    await page.waitForSelector(".home[data-presence=behind]")
+    page.stand.set("stage", null)
+    await page.locator(".home").waitFor({ state: "detached" })
+    page.stand.set("stage", stageNow({ question: PAY }))
+    await page.locator(".asked:not([data-behind])").getByRole("button", { name: "Pay" }).waitFor()
   })
 
   test("resting, it says Ask Pact and opens a box", async (t) => {

@@ -57,6 +57,20 @@ struct ContractTests {
     #expect(try json(Did.not(.notAllowed)) == #"{"did":false,"why":"not allowed"}"#)
     #expect(try json(Did.not(.gone, options: ["Peru"])) == #"{"did":false,"options":["Peru"],"why":"gone"}"#)
     #expect(try json(Did.did(.press)) == #"{"did":true,"how":"press"}"#)
+    #expect(try json(Did.not(.busy)) == #"{"did":false,"why":"busy"}"#)
+    #expect(try json(Told.usable(window: 3)) == #"{"told":"usable","window":3}"#)
+    #expect(try JSONDecoder().decode(Told.self, from: Data(#"{"told":"usable","window":3}"#.utf8)) == .usable(window: 3))
+    for line in [#"{"id":1,"do":"type","with":{"window":3,"words":"a","borrow":true}}"#, #"{"id":2,"do":"keys","with":{"window":3,"keys":"Tab","borrow":true}}"#,
+                 #"{"id":3,"do":"choose","with":{"window":3,"mark":"a","option":"b","borrow":true}}"#, #"{"id":4,"do":"open","with":{"url":"http://a/","window":3,"borrow":true}}"#] {
+      let asked: Bool? = switch try Request.read(Data(line.utf8)).1 {
+      case .type(let ask): ask.borrow
+      case .keys(let ask): ask.borrow
+      case .choose(let ask): ask.borrow
+      case .open(let ask): ask.borrow
+      default: nil
+      }
+      #expect(asked == true, "\(line)")
+    }
     #expect(try json(Told.front(window: nil)) == #"{"told":"front","window":null}"#)
     #expect(try json(Told.touched(window: 3, how: .click)) == #"{"how":"click","told":"touched","window":3}"#)
     #expect(try json(Frame(x: 1, y: 2, w: 3, h: 4)) == "[1,2,3,4]")
