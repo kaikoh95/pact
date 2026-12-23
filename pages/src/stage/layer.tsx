@@ -69,7 +69,12 @@ export function Layer() {
       removeEventListener("pointermove", moved)
     }
   }, [])
-  useEffect(() => { if (control === "you") happen({ tookOver: true }) }, [control])
+  const last = useRef(control) // kept while the window is away, and with it the stage
+  useEffect(() => {
+    if (control === "you") happen({ tookOver: true })
+    else if (control && last.current === "you") happen({ handedBack: true })
+    if (control) last.current = control
+  }, [control])
   useEffect(() => happen({ asked: question?.id ?? null }), [question?.id])
 
   // The app gives the layer the keyboard only while it is in one of its boxes.

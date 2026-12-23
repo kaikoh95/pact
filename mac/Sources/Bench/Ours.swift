@@ -3,7 +3,7 @@ import AppKit
 import WebKit
 
 @MainActor enum Ours {
-  static func start(url: String?, at place: CGRect) {
+  static func start(url: String?, at place: CGRect, second: Bool = false) {
     let screen = NSScreen.screens[0].frame.height
     let frame = NSRect(x: place.minX, y: screen - place.maxY, width: place.width, height: place.height)
     let window = NSWindow(contentRect: frame, styleMask: url == nil ? [.borderless] : [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -27,7 +27,8 @@ import WebKit
       window.orderFrontRegardless()
     }
     endings.append { window.close() }
-    report(["pid": Int(getpid()), "window": window.windowNumber])
+    report(second ? ["second": window.windowNumber] : ["pid": Int(getpid()), "window": window.windowNumber])
+    if second { return }
 
     listen { line in
       guard let line else { finish() }
@@ -42,6 +43,10 @@ import WebKit
         window.setFrame(new, display: true)
       case "js":
         web?.evaluateJavaScript(parts[1]) { value, error in report(["js": "\(value ?? "-")", "failed": error != nil]) }
+      // Another window of the same app, behind: second <url> <x> <y>
+      case "second":
+        let asked = parts[1].split(separator: " ").map(String.init)
+        start(url: asked[0], at: CGRect(x: Double(asked[1])!, y: Double(asked[2])!, width: place.width, height: place.height), second: true)
       case "back": window.orderBack(nil)
       case "top": window.orderFrontRegardless()
       default: finish()
