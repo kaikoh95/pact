@@ -2,9 +2,9 @@
 import { clamp, curve, mix, soft } from "./path.js";
 
 // Seconds at which each step starts. The story stops at HOLD until the visitor answers, and later times count from there.
-export const HOLD = 21.4, STEPS = [0, 3.9, 6.5, 9.8, 16.2, 19.4, HOLD + .1, HOLD + 4.2, HOLD + 7.5], END = HOLD + 13.6;
-export const ASK = 5, STOPPING = 2;
-const STILL = [2.9, 5.7, 8.9, 13.9, 19.1, HOLD, HOLD + 3.9, HOLD + 7.2, END];
+export const HOLD = 25.1, STEPS = [0, 3.9, 6.5, 9.8, 14.6, 19.9, 23.1, HOLD + .1, HOLD + 4.2, HOLD + 7.5], END = HOLD + 13.6;
+export const ASK = 6, STOPPING = 2;
+const STILL = [2.9, 5.7, 8.9, 13.9, 18.3, 22.8, HOLD, HOLD + 3.9, HOLD + 7.2, END];
 
 export const fresh = () => ({ t: 0, answer: null, after: 0 });
 export const tick = (s, dt) => (s.answer === false ? { ...s, after: s.after + dt } : { ...s, t: Math.min(s.t + dt, s.answer ? END : HOLD) });
@@ -17,7 +17,7 @@ export const still = (i) => STILL[i];
 
 // The world, in its own units: x, y, width and height.
 export const BOX = {
-  person: [30, 577, 324, 435], avatar: [497, 475, 406, 525], orbs: [952, 542, 166, 446], mac: [1190, 496, 799, 489],
+  person: [30, 577, 324, 435], avatar: [497, 475, 406, 525], orbs: [952, 542, 166, 446], mac: [1190, 496, 799, 489], card: [1366, 615, 476, 330],
   ben: [1995, 640, 330, 360], ana: [2305, 640, 330, 360], gate: [2695, 340, 190, 640], home: [2830, 467, 762, 568], step: [3090, 790, 210, 140],
 };
 
@@ -31,8 +31,9 @@ const FRAMES = [
   { move: [2.9, 4.6], wide: [130, 430, 1060, 640], tall: [430, 440, 540, 610] },
   { move: [6.1, 7.9], wide: [470, 430, 1160, 640], tall: [830, 480, 620, 560] },
   { move: [8.9, 10.4], wide: [1130, 430, 920, 620], tall: [1180, 450, 820, 580] },
-  { move: [15.3, 17.1], wide: [1850, 370, 1020, 700], tall: [1975, 370, 680, 690] },
-  { move: [19.1, 20.8], wide: [2230, 310, 1080, 740], tall: [2510, 310, 560, 720] },
+  { move: [14.3, 15.9], wide: [1186, 474, 808, 518], tall: [1352, 484, 492, 508] },
+  { move: [19.0, 20.8], wide: [1850, 370, 1020, 700], tall: [1975, 370, 680, 690] },
+  { move: [22.8, 24.5], wide: [2230, 310, 1080, 740], tall: [2510, 310, 560, 720] },
   { move: [HOLD + .9, HOLD + 2.5], wide: [2600, 320, 1080, 770], tall: [2760, 400, 860, 690] },
   { move: [HOLD + 3.9, HOLD + 5.4], wide: [2790, 440, 830, 640], tall: [2900, 580, 600, 490] },
   { move: [HOLD + 7.5, HOLD + 9.5], along: [HOLD + 8.15, HOLD + 11.35], wide: [10, 300, 3600, 960], tall: [10, 440, 930, 800] },

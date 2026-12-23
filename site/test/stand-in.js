@@ -1,13 +1,14 @@
 // Takes the drawing's place in tests: same contract, short timers, three plain circles.
-const ASK = 5
-const LAST = 8
+const ASK = 6
+const LAST = 9
 
-export async function createJourney(canvas, { slots, safe, dark, still, onStep, onProgress, onAsk, onEnd }) {
+export async function createJourney(canvas, { circle, slots, safe, dark, still, onStep, onProgress, onAsk, onEnd }) {
   const mode = window.standIn ?? {}
   if (mode.fail) throw new Error("stand-in: no drawing")
   if (mode.hang) await new Promise(done => { window.releaseDrawing = done })
 
   const calls = window.calls = []
+  window.circle = circle
   const pen = canvas.getContext("2d")
   const tick = mode.tick ?? 150
   let index = 0, asked = false, said = false, paused = false, timer = 0, started = false
@@ -64,7 +65,8 @@ export async function createJourney(canvas, { slots, safe, dark, still, onStep, 
   draw()
   return {
     look: kind => note("look", kind),
-    start(kind) { note("start", kind); said = false; asked = false; started = true; enter(0) },
+    mood: what => note("mood", what),
+    start(kind, name) { note("start", kind, name); said = false; asked = false; started = true; enter(0) },
     intro() { note("intro"); clearTimeout(timer); paused = false; started = false; draw() },
     play() { note("play"); paused = false; wait() },
     pause() { note("pause"); paused = true; clearTimeout(timer) },

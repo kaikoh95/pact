@@ -5,8 +5,8 @@ import { ASK, BOX, END, HOLD, RETURN, STEPS, asking, camera, fresh, jump, outcom
 
 const run = (state, seconds) => { for (let i = 0; i < seconds * 60; i++) state = tick(state, 1 / 60); return state; };
 
-test("there are nine steps, each with time of its own", () => {
-  assert.equal(STEPS.length, 9);
+test("there are ten steps, each with time of its own", () => {
+  assert.equal(STEPS.length, 10);
   STEPS.forEach((from, i) => assert.ok((STEPS[i + 1] ?? END) - from >= 2, `step ${i + 1} is too short to read`));
 });
 
@@ -14,7 +14,7 @@ test("a time belongs to the step that has started", () => {
   assert.equal(stepAt(0), 0);
   assert.equal(stepAt(STEPS[3] - .01), 2);
   assert.equal(stepAt(STEPS[3]), 3);
-  assert.equal(stepAt(END), 8);
+  assert.equal(stepAt(END), 9);
   assert.equal(progress(STEPS[2]), 0);
   assert.equal(progress(END), 1);
 });
@@ -42,20 +42,20 @@ test("not now ends it there, with nothing ordered", () => {
 });
 
 test("nobody can skip past the question without a yes", () => {
-  for (const i of [6, 7, 8]) assert.equal(stepAt(jump(fresh(), i).t), ASK);
-  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 8).t), 8);
+  for (const i of [7, 8, 9]) assert.equal(stepAt(jump(fresh(), i).t), ASK);
+  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 9).t), 9);
   assert.equal(stepAt(jump({ ...fresh(), answer: true }, 2).t), 2);
 });
 
-test("each still picture shows its own step, and the sixth shows the question", () => {
+test("each still picture shows its own step, and the seventh shows the question", () => {
   STEPS.forEach((_, i) => assert.equal(stepAt(still(i)), i));
   assert.equal(asking({ ...fresh(), t: still(ASK) }), true);
 });
 
 const screens = [[320, 568], [390, 844], [430, 932], [820, 1180], [1024, 768], [1440, 900], [1920, 1080], [2560, 1080]];
-const subjects = [["person"], ["avatar"], ["orbs"], ["mac"], ["ben", "ana"], ["gate"], ["home"], ["step"], ["person"]];
+const subjects = [["person"], ["avatar"], ["orbs"], ["mac"], ["card"], ["ben", "ana"], ["gate"], ["home"], ["step"], ["person"]];
 test("what a step is about is in clear view on every screen", () => {
-  for (const [w, h] of screens) for (let i = 0; i < 9; i++) {
+  for (const [w, h] of screens) for (let i = 0; i < 10; i++) {
     const safe = { top: 72, right: 16, bottom: Math.min(250, h * .36), left: 16 }, c = camera(still(i), { w, h }, safe);
     for (const name of subjects[i]) {
       const [x, y, bw, bh] = BOX[name], left = (x - c.x) * c.zoom + w / 2, top = (y - c.y) * c.zoom + h / 2;
@@ -75,6 +75,13 @@ test("the view never jumps while the story plays", () => {
 
 // Screens, and how much of the bottom the words really take up on each.
 const rooms = [[320, 620, 337], [390, 844, 310], [430, 932, 310], [820, 1180, 289], [844, 620, 290], [1024, 768, 224], [1280, 720, 229], [1440, 900, 231], [1920, 1080, 231], [2560, 1080, 231]];
+test("the laptop's base stays clear of the words while the card is entered", () => {
+  for (const [w, h, bottom] of rooms) for (const t of [16, still(4), 18.9]) {
+    const c = camera(t, { w, h }, { top: 72, right: 0, bottom, left: 0 }), over = (BOX.mac[1] + BOX.mac[3] - c.y) * c.zoom + h / 2 - (h - bottom);
+    assert.ok(over <= 1, `it reaches ${Math.round(over)} pixels into the words at ${w} by ${h}`);
+  }
+});
+
 const LAG = 1 / 8;   // the view follows the camera this far behind
 test("the light that comes back stays in view and never runs through the words", () => {
   for (const [w, h, bottom] of rooms) for (let t = RETURN.t + .1; t <= END; t += 1 / 30) {

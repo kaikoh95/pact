@@ -6,10 +6,11 @@ precision highp float;
 uniform vec4 cam;    // the world point in the middle, pixels per unit, screen pixels per pixel
 uniform vec2 size;   // the canvas in pixels
 uniform vec3 cut;    // keeps only what is right (1) or left (-1) of an x. 0 keeps everything. The last number fades in, or out if negative, over that far
+                     // Each pixel belongs to one side or the other, so two halves of one stream meet without a seam
 uniform float night; // 1 on the dark theme
 float kept(vec2 at) {
   if (cut.y == 0.) return 1.;
-  float d = (at.x - cut.x) * cut.y, crisp = smoothstep(-1., 1., d * cam.z * cam.w);
+  float d = (at.x - cut.x) * cut.y, crisp = step(0., d);
   return cut.z > 0. ? smoothstep(0., cut.z, d) : cut.z < 0. ? crisp * smoothstep(-cut.z, 0., d) : crisp;
 }
 `;
@@ -32,7 +33,7 @@ uniform vec4 box; in vec2 corner; out vec2 at;
 void main() { at = box.xy + corner * box.zw; gl_Position = place(at); }`;
 
 const AVATAR_F = `${HEAD}${NOISE}
-uniform sampler2D art; uniform mat3 into; uniform float t, kind, blink, sway, heat, alpha, seed, ball;
+uniform sampler2D art; uniform mat3 into; uniform float t, kind, blink, wow, sway, heat, alpha, seed, ball; uniform vec2 held;
 uniform vec4 eyes; uniform vec4 clip; uniform vec3 hue;
 in vec2 at; out vec4 ink;
 float bell(vec2 d, float r) { return exp(-dot(d, d) / (r * r)); }
@@ -71,8 +72,13 @@ vec2 grassBend(vec2 p) {
   return p;
 }
 vec2 eye(vec2 p, vec2 c, float open) {
-  vec2 d = p - c; float near = 1. - smoothstep(31., 45., length(d)), curve = (1. - open) * d.x * d.x * .009;
-  return c + mix(d, vec2(d.x, clamp((d.y + curve) / open, -33., 33.)), near);
+  vec2 d = p - c; float big = 1. + .5 * wow, near = 1. - smoothstep(31. * big, 45. * big, length(d)), curve = (1. - open) * d.x * d.x * .009;
+  return c + mix(d, vec2(d.x, clamp((d.y + curve) / open, -33. * big, 33. * big)) / big, near);
+}
+// Skin where an eye or the smile was: the colours just above and below it, blended.
+vec4 healed(vec4 skin, vec2 q, vec2 c, vec2 r, float k) {
+  vec4 bare = mix(texture(art, vec2(q.x, c.y - r.y) / 1024.), texture(art, vec2(q.x, c.y + r.y) / 1024.), smoothstep(-r.y, r.y, q.y - c.y));
+  return mix(skin, bare, k * (1. - smoothstep(.72, 1., length((q - c) / r))));
 }
 void main() {
   vec2 raw = (into * vec3(at, 1.)).xy, p = kind < .5 ? fireBend(raw) : kind < 1.5 ? waterBend(raw) : grassBend(raw), b = p;
@@ -80,6 +86,12 @@ void main() {
   p = eye(eye(p, eyes.xy, open), eyes.zw, open);
   vec2 lid = abs(b.x - eyes.x) < abs(b.x - eyes.z) ? b - eyes.xy : b - eyes.zw, inside = step(vec2(2.), p) * step(p, vec2(1022.));
   vec4 skin = texture(art, clamp(p, 0., 1024.) / 1024.) * inside.x * inside.y;
+  if (blink > .5) { float shut = smoothstep(.5, .85, blink); skin = healed(healed(skin, b, eyes.xy, vec2(46.), shut), b, eyes.zw, vec2(46.), shut); }
+  if (wow > .01) {
+    vec2 m = (eyes.xy + eyes.zw) * .5 + vec2(0., 42.), d = b - m - vec2(0., 12.); skin = healed(skin, b, m, vec2(58., 34.), smoothstep(0., .4, wow));
+    float o = length(d / (vec2(24., 33.) * (.35 + .65 * wow))) - 1.;
+    skin = over(paint(mix(vec3(.40, .07, .05), vec3(.96, .40, .36), smoothstep(-2., 34., d.y)), (1. - smoothstep(-.07, .07, o)) * smoothstep(0., .25, wow) * skin.a), skin);
+  }
   // A slow light moves inside the body.
   float inner = sin(b.x * .013 + 1.7 * sin(b.y * .010 + t * 2.1)) * sin(b.y * .015 + t * 3.6 + 1.4 * sin(b.x * .011 - t)), lit = .16 * smoothstep(.2, 1., inner);
   vec3 warm = kind < .5 ? vec3(.85, .60, .16) : kind < 1.5 ? vec3(.75, .45, .1) : vec3(.6, .35, .7);
@@ -91,9 +103,10 @@ void main() {
   skin.rgb = mix(skin.rgb, hue * skin.a, heat);
   vec4 c = skin;
   if (ball > .01) {
-    vec2 d = b - vec2(506.5, 722. + 5. * sin(t * 3.)); float r = 46. + 3. * sin(t * 5.), l = length(d) / r, swirl = .5 + .5 * sin(2. * atan(d.y, d.x) + 5. * (1. - l) - t * 5.);
-    c = over(paint(mix(AMBER, PALE, .55), ball * .55 * exp(-max(length(d) - r, 0.) / 34.) * smoothstep(220., 60., length(d))), c);
-    c = over(paint(mix(mix(vec3(1., .80, .48), PALE, swirl), vec3(1., .99, .93), smoothstep(.9, .1, l)), ball * (1. - smoothstep(r - 1.6, r + 1.6, length(d)))), c);
+    vec2 d = b - held - vec2(0., 5. * sin(t * 3.)); float r = 46. + 3. * sin(t * 5.), l = length(d) / r, swirl = .5 + .5 * sin(2. * atan(d.y, d.x) + 5. * (1. - l) - t * 5.);
+    vec3 glow = kind < .5 ? mix(AMBER, PALE, .55) : kind < 1.5 ? vec3(.72, .94, 1.) : vec3(.91, 1., .66), core = kind < .5 ? vec3(1., .80, .48) : kind < 1.5 ? vec3(.52, .84, 1.) : vec3(.80, .97, .46);
+    c = over(paint(glow, ball * .55 * exp(-max(length(d) - r, 0.) / 34.) * smoothstep(220., 60., length(d))), c);
+    c = over(paint(mix(mix(core, mix(vec3(1.), glow, .25), swirl), vec3(1., .99, .95), smoothstep(.9, .1, l)), ball * (1. - smoothstep(r - 1.6, r + 1.6, length(d)))), c);
   }
   if (clip.w > .5) c *= 1. - smoothstep(clip.z - 1., clip.z + .4, distance(at, clip.xy));
   ink = c * alpha * kept(at);
@@ -104,7 +117,7 @@ const RIBBON_V = `${HEAD}${PLACE}
 in vec2 spot; in vec3 run; out vec2 at; out vec3 along;
 void main() { at = spot; along = run; gl_Position = place(spot); }`;
 const RIBBON_F = `${HEAD}${NOISE}
-uniform float t, kind, alpha, reach, wide; uniform vec2 ends; in vec2 at; in vec3 along; out vec4 ink;
+uniform float t, kind, alpha, reach, wide; uniform vec2 ends; uniform vec3 tint; in vec2 at; in vec3 along; out vec4 ink;
 float capsule(vec2 q, float w) { float o = max(q.x - ends.y, ends.x - q.x); return o > 0. ? length(vec2(o, q.y)) - w : abs(q.y) - w; }
 void main() {
   float u = along.x, v = along.y, w = max(along.z, .01), px = 1.2 / (cam.z * cam.w), off = max(capsule(vec2(u, v), w), 0.);
@@ -153,6 +166,9 @@ void main() {
     float d = capsule(vec2(u, v), w), q = clamp(-d / w, 0., 1.), f = noise(vec2(U * .03 - t * 7., V * .08));
     vec3 col = mix(vec3(.96, .64, .07), vec3(1., .82, .30), smoothstep(.05, .5, q)); col = mix(col, vec3(1., .97, .80), smoothstep(.45, .95, q + .3 * (f - .5)));
     c = over(paint(col, 1. - smoothstep(-px - .4, px + .4, d)), paint(vec3(1., .78, .25), .46 * glow));
+  } else if (kind > 4.5) {                           // a thin, quiet line in an avatar's own colour, with a slow light moving along it
+    float thin = max(w, 1.1 / cam.z), d = max(abs(v) - thin, max(ends.x - u, u - ends.y)), run = .5 + .5 * sin(u * .03 - t * 4.);
+    c = over(paint(mix(tint, vec3(1.), (.30 + .45 * run) * (1. - .7 * abs(v) / thin)), .95 * (1. - smoothstep(-px, px, d))), paint(tint, .40 * exp(-max(d, 0.) / 5.)));
   } else {                                           // clear: checked by someone else
     float d = capsule(vec2(u, v + w * .22 * sin(U * .02 - t * 6.)), w), q = clamp(-d / w, 0., 1.), k = v / w; vec3 tint = rainbow(k * .32 + U * .0022 - t * .35);
     vec3 col = mix(mix(vec3(.74, .78, .93), vec3(.80, .84, .95), night), vec3(1.), smoothstep(.0, .42, q)); col = mix(col, mix(vec3(1.), tint, .38), smoothstep(.75, .15, q) * .9);
@@ -192,29 +208,29 @@ void main() {
     float r = geo.z, q = l / r; vec2 k = d / r; float sw = noise(k * 1.15 + vec2(t * .45, -t * .36) + geo.x) * .75 + .25 * noise(k * 2.6 - vec2(t * .3, t * .5));
     c = paint(mix(vec3(.60, .44, .42), vec3(0.), night), .20 * exp(-pow(max(length(d - vec2(0., r * .22)) - r * .86, 0.) / (r * .34), 1.3)));
     c = over(paint(tint, a0 * .55 * exp(-max(l - r, 0.) / (r * .42))), c);
-    vec3 cold = mix(mix(vec3(1., .99, .985), vec3(.88, .85, .89), smoothstep(.1, 1., q)), mix(vec3(.44, .39, .47), vec3(.26, .22, .30), smoothstep(.1, 1., q)), night);
-    vec3 warm = mix(mix(tint, vec3(1.), .16), vec3(1., .985, .95), smoothstep(.35, 1.15, sw * .75 + .78 * (1. - q)));
-    vec3 col = mix(cold, warm, a0 * smoothstep(1.12, .55, q));
-    col = mix(col, vec3(1.), .55 * smoothstep(.86, .97, q) * smoothstep(1.02, .97, q) + .80 * exp(-dot((k - vec2(-.34, -.46)) * vec2(3.4, 5.2), (k - vec2(-.34, -.46)) * vec2(3.4, 5.2))));
-    c = over(paint(col, .94 * (1. - smoothstep(-px, px, l - r))), c) * a1;
+    vec3 cold = mix(vec3(1., .985, .98), vec3(.40, .35, .44), night), warm = mix(vec3(1., .99, .97), mix(tint, vec3(1.), .12), smoothstep(.58, 1.02, q + .22 * (sw - .5)));
+    c = over(paint(mix(cold, warm, a0), mix(mix(.42, .30, night), .92, a0) * (1. - smoothstep(-px, px, l - r))), c) * a1;
   } else if (mode < 6.5) {                           // a clear bubble. a1 = strength
-    float r = geo.z * (1. + .012 * sin(atan(d.y, d.x) * 3. + t * 2.6)), q = l / r; vec2 k = d / r; vec3 hue = rainbow(q * .55 + .22 * fbm(k * 1.4 + vec2(t * .2, -t * .26)) + atan(d.y, d.x) * .12 + t * .05);
+    float r = geo.z * (1. + .012 * sin(atan(d.y, d.x) * 3. + t * 2.6)), q = l / r; vec2 k = d / r; vec3 hue = rainbow(q * .55 + .22 * fbm(k * 1.4 + vec2(t * .2, -t * .26)) + atan(d.y, d.x) / 6.2832 + t * .05);
     float edge = 1. - smoothstep(-px, px, l - r), shell = .07 + .20 * smoothstep(.45, .92, q) + .50 * smoothstep(.86, 1., q);
     c = over(paint(mix(mix(vec3(1.), hue, .55), mix(vec3(.66, .62, .82), hue, .4), (1. - night) * smoothstep(.9, 1., q) * .7), shell * edge), paint(vec3(.74, .70, .92), .18 * exp(-max(l - r, 0.) / (r * .16)) * (1. - edge)));
     c = over(paint(vec3(1.), .85 * edge * exp(-pow((l - r * .80) / (r * .050), 2.)) * smoothstep(.55, .0, abs(atan(d.y, d.x) + 2.3))), c);
     c = over(paint(vec3(1.), .50 * edge * exp(-pow((l - r * .84) / (r * .035), 2.)) * smoothstep(.36, .0, abs(atan(d.y, d.x) - .85))), c) * a1;
   } else if (mode < 7.5) {                           // the tall ring and its skin. a0 = open, a1 = strength, a2 = how hard it is pressed at "touch"
-    float e = oval(d, geo.zw), ang = atan(d.y / geo.w, d.x / geo.z), q = length(d / geo.zw), hit = length((d - touch) * vec2(1.9, 1.)), tube = 10.;
+    float e = oval(d, geo.zw), ang = atan(d.y / geo.w, d.x / geo.z), q = length(d / geo.zw), hit = length((d - touch) * vec2(1.9, 1.)), tube = max(16., 5.5 / cam.z);
     float wave = a2 * sin(hit * .13 - t * 6.) * exp(-hit / 120.), film = fbm(d / geo.zw * vec2(.9, 1.7) + vec2(t * .10, -t * .15) + wave * .22);
     vec3 hue = rainbow(film * 1.25 + q * .30 + wave * .16 + t * .03);
-    float hole = a0 * 1.5, gone = smoothstep(hole - .16, hole + .02, hit / geo.w), skin = (mix(.22, .14, night) + .24 * smoothstep(.5, 1., q) + .40 * max(wave, 0.)) * mix(gone, 1., step(a0, .001));
-    c = paint(mix(mix(vec3(1.), vec3(.80, .78, .93), (1. - night) * .5), hue, .36), skin * (1. - smoothstep(-px, px, e)));
+    float hole = a0 * 1.5, gone = smoothstep(hole - .16, hole + .02, hit / geo.w), skin = (mix(.22, .14, night) + .24 * smoothstep(.5, 1., q) + .40 * max(wave, 0.)) * max(mix(gone, 1., step(a0, .001)), .95 * smoothstep(.62, 1., q));
+    float left = smoothstep(.60, 1., q) * step(.001, a0) * (1. - gone);   // what stays round the edge once it is open
+    c = paint(mix(mix(vec3(1.), vec3(.80, .78, .93), (1. - night) * .5), hue, .36 + .30 * left), (skin + .30 * left) * (1. - smoothstep(-px, px, e)));
     c = over(paint(tint, .75 * step(.001, a0) * (1. - a0) * exp(-pow((hit / geo.w - hole) / .035, 2.)) * step(e, 0.)), c);
     float across = clamp(e / tube, -1., 1.), solid = 1. - smoothstep(tube - px, tube + px, abs(e)), flow = .5 + .5 * sin(ang * 3. - t * 1.3);
     c = over(paint(mix(vec3(.80, .76, .95), tint, .3), .30 * exp(-max(abs(e) - tube, 0.) / 15.) * (1. - solid)), c);
-    vec3 glass = mix(mix(vec3(.80, .77, .90), vec3(.62, .58, .76), night), rainbow(ang * .32 + across * .22 - t * .06), .30);
-    glass = mix(glass, vec3(1.), .92 * exp(-pow((across + .38) / .24, 2.)) * (.55 + .45 * flow) + .60 * exp(-pow((across - .62) / .16, 2.)));
-    c = over(paint(glass, solid * .93), c) * a1;
+    // Thick clear glass: see-through in the middle, darker where it curves away, with one bright light along it.
+    float edge = smoothstep(.45, 1., abs(across)); vec3 glass = mix(mix(vec3(.93, .91, .98), vec3(.50, .47, .62), night), rainbow(ang / 3.1416 + across * .22 - t * .06), .20 + .16 * edge);
+    glass = mix(glass, mix(vec3(.60, .55, .76), vec3(.86, .84, .98), night), .55 * exp(-pow((abs(across) - .80) / .13, 2.)));
+    float shine = min(.95 * exp(-pow((across + .36) / .17, 2.)) * (.45 + .55 * flow) + .60 * exp(-pow((across - .46) / .10, 2.)) * (1. - flow) + .90 * smoothstep(.90, .97, abs(across)), 1.);
+    c = over(paint(mix(glass, vec3(1.), shine), solid * mix(.62 + .30 * edge, .97, shine)), c) * a1;
   } else {                                           // a small glossy bead. a1 = strength
     float r = geo.z, q = l / r; vec2 k = d / r;
     c = paint(tint, .45 * exp(-max(l - r, 0.) / (r * .7)));
@@ -252,11 +268,15 @@ void main() {
   ink = c * a;
 }`;
 
-export const KIND = { fire: 0, water: 1, grass: 2, gold: 3, clear: 4 };
+export const KIND = { fire: 0, water: 1, grass: 2, gold: 3, clear: 4, line: 5 };
 export const HUE = { fire: [1, .36, .22], water: [.16, .58, 1], grass: [.45, .78, .2], gold: [.97, .70, .16], clear: [.70, .75, .95] };
-const EYES = { fire: [386, 530.5, 637.5, 532], "fire-working": [395, 561, 627.5, 561.5], "fire-reach": [342, 504, 541.5, 548], water: [389.5, 572, 634, 571.5], grass: [418, 405, 606, 405] };
-const FOOT = { fire: [505, 935], "fire-working": [505, 937], "fire-reach": [520, 932], water: [503, 883], grass: [505, 941] };
-const PICTURES = ["person", "mac", "screen", "lamp", "parcel", "home", "recipe"];
+// Where each picture has its eyes and feet. Covered eyes have no place, so nothing tries to blink there.
+const AWAY = [-900, -900, -900, -900];
+const EYES = { fire: [386, 530.5, 637.5, 532], "fire-working": [395, 561, 627.5, 561.5], "fire-reach": [342, 504, 541.5, 548], water: [389.5, 572, 634, 571.5], grass: [418, 405, 606, 405], "fire-hide": AWAY, "water-hide": AWAY, "grass-hide": AWAY };
+const FOOT = { fire: [505, 935], "fire-working": [505, 937], "fire-reach": [520, 932], water: [503, 883], grass: [505, 941], "fire-hide": [504.5, 938], "water-hide": [503.5, 886], "grass-hide": [504, 943] };
+// Where each one holds the light it is working on: the fire one in its hands, the others in the belly.
+const HELD = { fire: [506.5, 722], water: [503, 742], grass: [505, 733] };
+const PICTURES = ["person", "mac", "shop", "checkout", "search", "lamp", "parcel", "home", "recipe"];
 
 // Gives the graphics chip its memory back. The canvas can't be drawn on again.
 export const free = (canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -307,14 +327,14 @@ export async function light(canvas) {
     use(programs.shape, { mode, geo, box: [geo[0], geo[1], ...reach], t: now, a0: o.a0 ?? 0, a1: o.a1 ?? 1, a2: o.a2 ?? 0, tint: o.tint ?? HUE.clear, touch: o.touch ?? [0, 0], cut: o.cut }); drawQuad(programs.shape);
   };
 
-  // A small frosted label. Its picture is made once for each theme.
-  const label = (words, tick) => {
-    const key = `${dark}${tick}${words}`; if (labels.has(key)) return labels.get(key);
+  // A small frosted label, or bare letters in a colour of their own. Its picture is made once for each theme.
+  const label = (words, tick, bare) => {
+    const key = `${dark}${tick}${bare}${words}`; if (labels.has(key)) return labels.get(key);
     const c = document.createElement("canvas"), g = c.getContext("2d"), h = 96, font = "600 45px Figtree, system-ui, sans-serif", pad = 40, mark = tick ? 54 : 0;
     g.font = font; c.width = Math.ceil(g.measureText(words).width) + pad * 2 + mark; c.height = h; g.font = font;
-    g.beginPath(); g.roundRect(3, 3, c.width - 6, h - 6, h / 2 - 3); const fill = g.createLinearGradient(0, 0, 0, h); fill.addColorStop(0, dark ? "#3a2f3d" : "#fffdfc"); fill.addColorStop(1, dark ? "#2a2230" : "#fff5f0");
-    g.fillStyle = fill; g.fill(); g.lineWidth = 3; g.strokeStyle = dark ? "rgba(255,255,255,.2)" : "rgba(214,160,136,.42)"; g.stroke();
-    g.fillStyle = g.strokeStyle = dark ? "#f6eeec" : "#2b2524"; g.textBaseline = "middle"; g.fillText(words, pad + mark, h / 2 + 3);
+    if (!bare) { g.beginPath(); g.roundRect(3, 3, c.width - 6, h - 6, h / 2 - 3); const fill = g.createLinearGradient(0, 0, 0, h); fill.addColorStop(0, dark ? "#3a2f3d" : "#fffdfc"); fill.addColorStop(1, dark ? "#2a2230" : "#fff5f0");
+    g.fillStyle = fill; g.fill(); g.lineWidth = 3; g.strokeStyle = dark ? "rgba(255,255,255,.2)" : "rgba(214,160,136,.42)"; g.stroke(); }
+    g.fillStyle = bare ? `rgb(${bare.map((v) => v * 255)})` : dark ? "#f6eeec" : "#2b2524"; g.textBaseline = "middle"; g.fillText(words, pad + mark, h / 2 + 3);
     if (tick) { g.lineWidth = 7; g.lineCap = g.lineJoin = "round"; g.strokeStyle = dark ? "#8fe28a" : "#1c7f33"; g.beginPath(); g.moveTo(pad - 2, 50); g.lineTo(pad + 11, 63); g.lineTo(pad + 36, 34); g.stroke(); }
     const made = { texture: texture(c), wide: c.width / h }; labels.set(key, made); return made;
   };
@@ -328,11 +348,12 @@ export async function light(canvas) {
     // Says whether the canvas changed, because a change empties it.
     resize(w, h, ratio) { size = { w, h }; scale = ratio; const W = Math.round(w * ratio), H = Math.round(h * ratio), same = canvas.width === W && canvas.height === H; if (!same) { canvas.width = W; canvas.height = H; } return !same; },
     begin(t, camera, night) { now = t; cam = camera; dark = night; gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); },
+    clear() { gl.clear(gl.COLOR_BUFFER_BIT); },
 
     // size is the side of the square picture. x, y is the middle of the feet.
     avatar(kind, x, y, size, o = {}) {
       if ((o.alpha ?? 1) < .004 || size < .5) return;
-      const name = kind === "fire" && o.pose ? `fire-${o.pose}` : kind, k = size / 1024, [fx, fy] = FOOT[name];
+      const posed = `${kind}-${o.pose}`, name = FOOT[posed] ? posed : kind, k = size / 1024, [fx, fy] = FOOT[name];
       const sx = k * (o.sx ?? 1), sy = k * (o.sy ?? 1), a = o.lean ?? 0, c = Math.cos(a), s = Math.sin(a), along = o.along ?? 0, ca = Math.cos(along), sa = Math.sin(along), pull = o.pull ?? 1, thin = 1 / Math.sqrt(pull);
       // world to picture: undo the stretch along the path, then the lean, then the scale. The stretch is about the body's middle.
       const midY = -.42 * size * (o.sy ?? 1), ox = x - s * midY, oy = y + c * midY, r = size * .95 * Math.max(pull, 1); if (!seen(ox, oy, r, r)) return;
@@ -340,7 +361,7 @@ export async function light(canvas) {
       const m = [(c * un[0] + s * un[2]) / sx, (c * un[1] + s * un[3]) / sx, (-s * un[0] + c * un[2]) / sy, (-s * un[1] + c * un[3]) / sy];
       const into = [m[0], m[2], 0, m[1], m[3], 0, fx - (m[0] * ox + m[1] * oy), fy - .42 * 1024 - (m[2] * ox + m[3] * oy), 1];
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, art[name]);
-      use(programs.avatar, { into, box: [ox, oy, r, r], t: now + (o.seed ?? 0) * 3.7, kind: KIND[kind], blink: o.blink ?? 0, sway: o.sway ?? 1, heat: o.heat ?? 0, alpha: o.alpha ?? 1, seed: o.seed ?? 0, ball: o.ball ?? 0, eyes: EYES[name], clip: o.clip ? [...o.clip, 1] : [0, 0, 0, 0], hue: HUE[kind], cut: o.cut });
+      use(programs.avatar, { into, box: [ox, oy, r, r], t: now + (o.seed ?? 0) * 3.7, kind: KIND[kind], blink: o.blink ?? 0, wow: o.wow ?? 0, sway: o.sway ?? 1, heat: o.heat ?? 0, alpha: o.alpha ?? 1, seed: o.seed ?? 0, ball: o.ball ?? 0, held: HELD[kind], eyes: EYES[name], clip: o.clip ? [...o.clip, 1] : [0, 0, 0, 0], hue: HUE[kind], cut: o.cut });
       gl.uniform1i(programs.avatar.at.art, 0); drawQuad(programs.avatar);
     },
 
@@ -365,7 +386,7 @@ export async function light(canvas) {
         strip = { key, data, edge, count: (n + 1) * 2 }; strips.set(path, strip);
       }
       const [x0, y0, x1, y1] = strip.edge; if (!seen((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2)) return;
-      const p = programs.ribbon; use(p, { t: now, kind: KIND[kind], wide, alpha: o.alpha ?? 1, reach, ends: [a, b], cut: o.cut });
+      const [tint, line] = kind.split("-"), p = programs.ribbon; use(p, { t: now, kind: KIND[line ?? tint], tint: HUE[tint], wide, alpha: o.alpha ?? 1, reach, ends: [a, b], cut: o.cut });
       gl.bindBuffer(gl.ARRAY_BUFFER, loose); gl.bufferData(gl.ARRAY_BUFFER, strip.data, gl.DYNAMIC_DRAW); feed(p, "spot", 2, 20, 0); feed(p, "run", 3, 20, 8); gl.drawArrays(gl.TRIANGLE_STRIP, 0, strip.count); gl.drawArrays(gl.TRIANGLE_STRIP, strip.count, strip.count);
     },
     motes(list) { // [x, y, radius, alpha, kind, age, angle]
@@ -373,7 +394,7 @@ export async function light(canvas) {
       use(p, {}); gl.bindBuffer(gl.ARRAY_BUFFER, loose); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); feed(p, "spot", 4, 32, 0); feed(p, "look", 4, 32, 16); gl.drawArrays(gl.POINTS, 0, list.length);
     },
     picture: (name, x, y, w, h, o = {}) => picture(art[name], x, y, w, h, o),
-    label: (words, x, y, h, o = {}) => { const l = label(words, o.tick ?? false); picture(l.texture, x, y, h * l.wide * (o.s ?? 1), h * (o.s ?? 1), o); },
+    label: (words, x, y, h, o = {}) => { const l = label(words, o.tick ?? false, o.bare); picture(l.texture, x, y, h * l.wide * (o.s ?? 1), h * (o.s ?? 1), o); },
     labelWidth: (words, tick = false) => label(words, tick).wide,
     homeBack: (x, y, r, lit, tint, a = 1) => shape(0, [x, y, r, 0], [r * 1.9, r * 1.9], { a0: lit, a1: a, tint }),
     homeFront: (x, y, r, tint, a = 1) => shape(1, [x, y, r, 0], [r * 1.2, r * 1.2], { a1: a, tint }),

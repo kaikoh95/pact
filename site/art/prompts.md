@@ -2,7 +2,9 @@
 
 Drawn with OpenAI's `gpt-image-2.6-sunburst` through its image edits API: `quality="high"`, `background="transparent"`, with `docs/concepts/pact-journey-01.png` as the reference picture. The avatars were made the same way, and their prompts sit beside them in `docs/concepts/`.
 
-The full-size originals are here. The site uses smaller copies in `public/assets/`. The shop on the Mac's screen is a page of its own, `screen.html`, saved by `node art/draw.mjs`.
+The full-size originals are here. The site uses smaller copies in `public/assets/`. The shop and the checkout on the Mac's screen are pages of their own in `screen.html`, saved by `node art/draw.mjs`, which also makes the small copies of the logo and both icons.
+
+The avatars covering their eyes are in `docs/concepts/` (`fire-hide`, `water-hide` and `grass-hide`, each with its prompt), and the P is in `docs/concepts/logo.prompt.md`.
 
 ## Person
 
@@ -40,6 +42,18 @@ Only the little house and garden at the far right of the reference picture, on t
 
 One small thick card made of smooth cream clay with very rounded corners, standing upright and turned very slightly to the left. Pressed into its front are three glossy round pebbles in one straight vertical column, coral red at the top, sky blue in the middle and leaf green at the bottom, each followed on its right by one plain short embossed line. A small ribbon bookmark of golden clay hangs over its top edge. The whole card is in the frame with a margin.
 
-## Added to every one
+## Magnifying glass
+
+`search.webp`, 1024 by 1024
+
+One small magnifying glass on its own, like the one in the bubble of the reference picture but without the bubble: a big round lens of clear, almost empty glass with one soft white highlight, a thick smooth cream clay rim around it, and a short chunky handle of warm honey-coloured wood pointing down to the right. Seen exactly from the front, simple and bold so it is easy to recognise when very small. The whole magnifying glass is in the frame with a margin.
+
+## Added to every one above
 
 Same soft clay and gel style, colours and gentle studio light as the reference picture: plush, smooth, tactile, friendly, high-end 3D render. Completely transparent background. No ground, no cast shadow, no glow around it, no text, letters, numbers, logos or symbols.
+
+## Full stop of the logo
+
+`dot.webp`, with the P as the reference picture and nothing added
+
+Using the letter in the reference picture only for its material: draw one single small ball, a perfect circle seen exactly from the front, made of exactly the same smooth glowing gel as the letter, with the same soft light edge, the same gentle inner glow and the same soft highlights. It is warm clear gold, like honey with sunlight in it: bright golden yellow in the middle, a slightly deeper amber gold towards the lower edge, never orange or brown. It is the full stop of a logo and must stay clear when it is tiny. No face, no letter, no other shapes. Centred, filling most of the square with a small even margin on all sides. Completely transparent background. No ground, no shadow, no glow outside the ball, no text.

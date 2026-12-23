@@ -1,6 +1,9 @@
-// Static files only. No script and no routes until it goes online.
+// Static files, and a small Worker that takes the email form. No routes until it goes online,
+// and SUPABASE_URL and SUPABASE_KEY (the publishable one) have to be set before it does.
 {
   "name": "pact-site",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
+  "main": "./worker.js",
+  "assets": { "directory": "./public" },
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }]
 }

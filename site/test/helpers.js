@@ -52,7 +52,7 @@ export async function state(page, name, { ready = false } = {}) {
   await page.locator(`${loaded}#stage[data-state="${name}"]`).waitFor({ state: "attached" })
 }
 
-export const pick = (page, name = "Fire") => page.getByRole("button", { name, exact: true }).click()
+export const pick = (page, name = "Ember") => page.getByRole("button", { name, exact: true }).click()
 export const button = (page, name) => page.getByRole("button", { name, exact: true })
 export const calls = (page, name) => page.evaluate(wanted => window.calls.filter(call => call[0] === wanted).map(call => call[1]), name)
 // The page hears of a change to the system's settings a frame later.

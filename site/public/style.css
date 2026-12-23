@@ -44,39 +44,78 @@ fieldset { border: 0; min-width: 0 }
 .btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 20px -8px rgba(240, 160, 20, .7) }
 
 /* ---------- Header, lying over the stage. Its middle 120px stays empty. ---------- */
-header { position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(max-content, 1fr); align-items: center; padding: 14px clamp(10px, 3vw, 36px); pointer-events: none }
+header { position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr); align-items: center; padding: 14px clamp(10px, 3vw, 36px); pointer-events: none }
 header > * { pointer-events: auto }
 .brand { justify-self: start; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
-/* The logo is the P of the word. */
+/* The logo is the P of the word. Its eyes and its full stop are pictures of their own, so that they can move. */
 .word { display: inline-flex; align-items: baseline; gap: .02em }
-.word img { width: auto; height: .87em; translate: 0 .045em }
-#theme { grid-column: 3; justify-self: end; display: flex }
-#theme label { position: relative; display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 999px; font-size: .9375rem; font-weight: 600; color: var(--soft); cursor: pointer }
-#theme input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
-#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-#theme span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-#theme label:has(:checked) { color: var(--ink); background: light-dark(rgba(90, 60, 50, .09), rgba(255, 235, 225, .13)) }
-#theme label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -1px }
-@media (min-width: 45em) {
-  #theme span { position: static; width: auto; height: auto; clip-path: none; padding: 0 .85em }
-  #theme svg { display: none }
+.p { position: relative; height: .87em; aspect-ratio: 723 / 922; translate: 0 .045em }
+.p img { position: absolute }
+.p img:first-child { position: static; display: block; width: 100%; height: 100% }
+.shut { left: 27.66%; top: 21.69%; width: 56.71%; height: auto; opacity: 0; animation: blink 6s linear infinite }
+.stop { left: 59.47%; top: 76.14%; width: 30.43%; height: auto; transform-origin: 50% 100%; animation: hop 6s 2s infinite }
+.act { display: inline-block }
+@keyframes blink { 0%, 61.9% { opacity: 0 } 62%, 64.5% { opacity: 1 } 64.6%, 100% { opacity: 0 } }
+/* No higher than a quarter of itself, or it hits the bowl of the P. */
+@keyframes hop {
+  0%, 30% { translate: 0; scale: 1; animation-timing-function: ease-out }
+  33.5% { translate: 0 -26%; scale: .96 1.05; animation-timing-function: ease-in }
+  37% { translate: 0; scale: 1 }
+  38.5% { translate: 0; scale: 1.14 .84 }
+  41%, 100% { translate: 0; scale: 1 }
 }
-/* Too narrow for three 44px targets beside a 120px gap: the gap gives way. */
-@media (max-width: 385px) { header { grid-template-columns: minmax(0, 1fr) 0 max-content } }
-html:not(.js) #theme { display: none }
+/* The end: the P stands in the middle, its full stop drops in, then it makes room for the rest of its name. */
+#done .p { animation: aside .75s .95s cubic-bezier(.65, 0, .3, 1) backwards }
+#done .act { animation: out .75s .95s cubic-bezier(.65, 0, .3, 1) backwards }
+#done .stop { animation: drop .5s .45s backwards, hop 6s 2s infinite }
+@keyframes aside { from { translate: .68em .045em } }
+@keyframes out { from { translate: -50% 0; clip-path: inset(-20% 0 -20% 100%) } to { clip-path: inset(-20% 0 -20% 0) } }
+@keyframes drop {
+  0% { translate: 0 -400%; opacity: 0; animation-timing-function: ease-in }
+  20% { opacity: 1 }
+  60% { translate: 0; scale: 1; animation-timing-function: ease-out }
+  72% { scale: 1.14 .84 }
+  80% { translate: 0 -22%; scale: 1; animation-timing-function: ease-in }
+  100% { translate: 0 }
+}
+:root:has(#stage.paused) .word * { animation-play-state: paused }
+
+/* One round button at the edge of the page, and a small menu under it. */
+.appearance { grid-column: 3; justify-self: end; position: relative }
+.appearance button { display: flex; align-items: center; gap: .6875rem; font-size: .875rem; font-weight: 650; touch-action: manipulation }
+.appearance .appearance-trigger { justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--glow) }
+.appearance-trigger:is(:hover, [aria-expanded="true"]) { border-color: var(--soft) }
+.appearance svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none }
+.appearance-trigger span { display: none }
+:root[data-theme="light"] .mode-light,
+:root[data-theme="dark"] .mode-dark,
+:root:not([data-theme]) .mode-light { display: block }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .mode-light { display: none }
+  :root:not([data-theme]) .mode-dark { display: block }
+}
+#appearance-menu { position: absolute; top: calc(100% + .5625rem); right: 0; width: min(9.875rem, 100vw - 20px); max-height: calc(100dvh - 90px); overflow: auto; padding: .375rem; border: 1px solid var(--line); border-radius: 1.1875rem; background: var(--glow); box-shadow: 0 14px 32px light-dark(rgba(120, 66, 44, .12), rgba(0, 0, 0, .33)) }
+#appearance-menu button { width: 100%; min-height: 2.75rem; padding: 0 .75rem; border-radius: .8125rem }
+#appearance-menu [aria-checked="true"] { background: light-dark(rgba(90, 60, 50, .09), rgba(255, 235, 225, .13)) }
+#appearance-menu button:hover { background: light-dark(rgba(90, 60, 50, .05), rgba(255, 235, 225, .07)) }
+#appearance-menu svg:last-child { margin-left: auto }
+#appearance-menu [aria-checked="false"] svg:last-child { visibility: hidden }
+.appearance button:focus-visible { outline-width: 2px }
+#appearance-menu button:focus-visible { outline-offset: -2px }
+#appearance-menu:not([hidden]) { animation: reveal .15s ease-out }
+@keyframes reveal { from { opacity: 0; translate: 0 -5px } }
+html:not(.js) .appearance { display: none }
 
 /* The avatar's round window. It floats over the page, see-through so the words behind it can be read, and turns solid when pointed at.
    In the app it is the other way round, and it sits on the window's top edge. */
 #home { position: fixed; z-index: 3; top: 12px; left: 50%; opacity: .5; width: clamp(76px, 7vw, 100px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); transform-origin: 50% 0; transition: opacity .25s, scale .55s cubic-bezier(.3, 1.5, .5, 1) }
+/* It leaves with a quick shrink and fade, and only then stops being drawn. */
+#home[hidden] { opacity: 0; scale: .2; pointer-events: none; transition: opacity .25s ease-in, scale .25s ease-in, display .25s allow-discrete }
 #home::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px light-dark(#fff, rgba(255, 255, 255, .5)), inset 0 -8px 16px light-dark(rgba(200, 120, 90, .16), rgba(0, 0, 0, .3)) }
 #home { box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)) }
-#home img { position: absolute; left: 50%; bottom: -8.5%; width: 117%; height: auto; translate: -50% 0; transform-origin: 50% 91%; animation: rest 3.4s ease-in-out infinite }
-#home[data-kind="water"] img { bottom: -14.5% }
-@keyframes rest { 50% { scale: 1.025 .965 } }
 @starting-style { #home { opacity: 0; scale: .2 } }
-#home:is(:hover, :focus-visible, :active) { opacity: 1 }
+#home:not([hidden]):is(:hover, :focus-visible, :active, .climbing) { opacity: 1 }
 @media (prefers-reduced-transparency: reduce) { #home { opacity: 1 } }
-:root:has(#stage.paused) #home img { animation-play-state: paused }
 
 /* ---------- Stage ---------- */
 #stage { position: relative; display: grid; grid-template: "main" 1fr "bar" auto / minmax(0, 1fr); min-height: clamp(620px, 100svh, 1200px) }
@@ -87,6 +126,7 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #intro > p { max-width: 34em; margin-top: clamp(10px, 2svh, 22px); color: var(--soft); font-size: clamp(1.0625rem, .95rem + .4vw, 1.3rem) }
 #picks { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1080px; margin-top: clamp(8px, 2svh, 28px) }
 #picks legend { width: 100%; text-align: center; font-size: 1rem; font-weight: 600; color: var(--soft) }
+#picks small { display: inline-block; margin-left: .35em; font-size: inherit; font-weight: 400 }
 #picks > div { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 20px); min-height: 170px; padding-top: 4px }
 #picks button { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-bottom: 10px; border-radius: 32px; -webkit-tap-highlight-color: transparent }
 #picks button:focus-visible { outline-offset: -3px }
@@ -95,7 +135,7 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 /* On a tall screen the avatars stand close under "Pick your Pact", with the spare room shared above and below. */
 @media (max-aspect-ratio: 1) {
   #picks { flex: none; margin-block: auto; padding-top: 14px }
-  #picks > div { flex: none; height: calc(38vw + 92px); padding-top: 0 }
+  #picks > div { flex: none; height: min(38vw + 92px, max(170px, 100svh - 470px)); padding-top: 0 }
 }
 
 #words { grid-area: main; align-self: end; display: grid; justify-items: center; min-width: 0; padding: max(76px, 4.75rem) 16px 6px; text-align: center; visibility: hidden; position: relative; pointer-events: none }
@@ -112,8 +152,9 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #ask .btn { flex: 1 1 10rem }
 #end #done h2 { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
 
-#bar { grid-area: bar; position: relative; display: grid; justify-items: center; align-content: end; row-gap: 6px; min-width: 0; padding: 0 12px 14px }
-#dots { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: min(100%, 34rem); visibility: hidden }
+/* Narrow: the steps, the two middle buttons, then the preview line beside Home and Pause. */
+#bar { grid-area: bar; position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; align-items: center; gap: 8px 12px; min-width: 0; padding: 0 12px 14px }
+#dots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: min(100%, 34rem); margin-inline: calc((100% - min(100%, 34rem)) / 2); visibility: hidden }
 #dots button { display: grid; align-items: center; height: 44px; padding: 0 2px; border-radius: 10px }
 #dots button:focus-visible { outline-offset: -2px }
 #dots i { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: light-dark(rgba(90, 60, 50, .58), rgba(255, 235, 225, .42)); transition: height .2s }
@@ -121,15 +162,23 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #dots button:hover:not(:disabled) i, #dots [aria-current] i { height: 10px; border-radius: 5px }
 #dots [aria-current] i { box-shadow: inset 0 0 0 1.5px var(--ink) }
 #dots button:disabled i { opacity: .45 }
-#controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: 48px }
-#controls .btn { min-width: 6.5rem }
+#mid, #controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px }
+#mid { flex-basis: 100%; column-gap: 12px }
+#controls { min-height: 48px }
+:is(#mid, #controls) .btn { min-width: 6.5rem }
 #controls svg { width: 14px; height: 14px }
-.preview { font-size: .875rem; color: var(--soft); text-align: center }
-@media (min-width: 64em) {
-  #bar { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem) minmax(0, 1fr); align-items: center; column-gap: 20px; padding: 0 clamp(16px, 3vw, 36px) 22px }
-  #dots { grid-area: 1 / 2 }
-  #controls { grid-area: 1 / 3; justify-self: end }
-  .preview { grid-area: 1 / 1; justify-self: start; text-align: left }
+.preview { flex: 1 1 6.5em; font-size: .875rem; color: var(--soft); text-align: center }
+@media (max-width: 27em) {
+  #mid, #controls { column-gap: 6px }
+  :is(#mid, #controls) .btn { min-width: 0; padding-inline: .8em; gap: .35em }
+}
+/* Wide: one row, with the middle in the middle of the page whatever stands beside it. */
+@media (min-width: 60em) {
+  #bar { display: grid; grid-template-columns: minmax(15.5rem, 1fr) minmax(0, 34rem) minmax(15.5rem, 1fr); grid-template-rows: auto minmax(48px, auto); column-gap: 20px; row-gap: 6px; padding: 0 clamp(16px, 3vw, 36px) 22px }
+  .preview { grid-area: 2 / 1; justify-self: start; text-align: left }
+  #dots, #mid { grid-area: 2 / 2 }
+  #dots { margin: 0; width: 100% }
+  #controls { grid-area: 2 / 3; justify-self: end }
 }
 
 /* ---------- What each state shows ---------- */
@@ -140,7 +189,11 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #stage:not([data-state="done"], [data-state="stopped"]) #end,
 #stage:not([data-state="done"]) #done,
 #stage:not([data-state="stopped"]) #stopped,
-#stage:not([data-state="plain"]) #plain { display: none }
+#stage:not([data-state="plain"]) #plain,
+#stage:not([data-state="telling"], [data-state="asking"]) #restart,
+#stage:not([data-state="done"], [data-state="stopped"]) :is(#again, #other),
+#stage:is([data-state="done"], [data-state="stopped"]) #dots,
+#stage:not([data-state="done"], [data-state="stopped"]) #mid { display: none }
 #stage:is([data-state="telling"], [data-state="asking"]) #dots { visibility: visible }
 
 .when-paused, .paused .when-playing, #back, #next { display: none }
@@ -148,7 +201,10 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 .paused svg.when-paused { display: block }
 @media (prefers-reduced-motion: reduce) {
   #pause { display: none }
+  #stage:is([data-state="telling"], [data-state="asking"]) #mid { display: flex }
   #stage:is([data-state="telling"], [data-state="asking"]) :is(#back, #next) { display: inline-flex }
+  /* Back and Next take the middle of the row, so the steps move up. */
+  #stage:is([data-state="telling"], [data-state="asking"]) #dots { grid-row: 1 }
   #stage[data-state="asking"] #next { visibility: hidden }
   /* The canvas keeps its short fade from one still picture to the next. */
   *:not(canvas), *::before { transition: none !important; animation: none !important }
@@ -159,12 +215,12 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
   .btn.go { border: 3px solid ButtonText }
   #dots i { border: 1px solid CanvasText }
   #dots i::after { forced-color-adjust: none; background: CanvasText }
-  #theme label:has(:checked) { outline: 2px solid CanvasText; outline-offset: -4px }
+  #appearance-menu [aria-checked="true"]:not(:focus-visible) { outline: 2px solid CanvasText; outline-offset: -4px }
 }
 
 /* The plain version: no drawing, so the story is a picture and a list. */
 #stage[data-state="plain"] { display: block; min-height: 0 }
-#stage[data-state="plain"] :is(canvas, #picks, #words, #dots, #controls) { display: none }
+#stage[data-state="plain"] :is(canvas, #picks, #words, #dots, #mid, #controls) { display: none }
 #stage[data-state="plain"] #intro { padding-bottom: 0 }
 #plain { display: grid; justify-items: center; gap: clamp(28px, 5vw, 56px); padding: clamp(24px, 4vw, 48px) 16px }
 #plain img { display: block; width: min(100%, 1120px); height: auto; aspect-ratio: 2048 / 860; object-fit: cover; object-position: 50% 72%; border-radius: 28px }
@@ -183,7 +239,7 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 /* ---------- Film and what comes next ---------- */
 /* At least a full screen, so the journey can always scroll out of view. */
 #after { min-height: 100lvh }
-#film, #soon { display: grid; justify-items: center; text-align: center; padding: clamp(72px, 11vw, 160px) 16px 0 }
+#film, #soon { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: clamp(72px, 11vw, 160px) 16px 0 }
 #film > h2, #soon h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
 #film > p, #soon p { max-width: 42em; margin-top: 14px; color: var(--soft) }
 #film > p:empty { margin: 0 }
@@ -202,4 +258,19 @@ summary::-webkit-details-marker { display: none }
 summary::after { content: ""; width: .45em; height: .45em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -.12em }
 details[open] summary::after { rotate: 225deg; translate: 0 .1em }
 details p { margin-top: 8px; color: var(--soft); text-align: left }
-#soon { padding-block: clamp(110px, 16vw, 220px) }
+#facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 36px 56px; width: min(100%, 60rem); margin-inline: auto; padding: clamp(96px, 13vw, 180px) 16px 0; text-align: center }
+#facts h2 { font-size: clamp(1.25rem, .6rem + 1.5vw, 1.75rem); font-weight: 720; letter-spacing: -.02em; line-height: 1.2 }
+#facts p { max-width: 24em; margin: 8px auto 0; color: var(--soft) }
+#soon { padding-block: clamp(96px, 13vw, 180px) clamp(110px, 16vw, 220px) }
+#interest { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: min(100%, 30rem); margin-top: 28px }
+#interest label { margin-bottom: 6px; font-size: 1rem; font-weight: 600 }
+#interest div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100% }
+#email { flex: 1 1 14rem; min-width: 0; min-height: 48px; padding: .5em 1.3em; border: 1.5px solid light-dark(#8d7a74, #83757f); border-radius: 999px; font: inherit; font-size: 1rem; color: var(--ink); background: var(--glow) }
+#email[aria-invalid] { border: 2.5px solid light-dark(#a8321f, #ff9a85) }
+#soon #interest p { font-size: .875rem }
+#soon #interest [role="status"] { font-size: 1rem; color: var(--ink) }
+#soon #interest [role="status"]:empty { margin: 0 }
+#thanks { display: none; font-weight: 600 }
+#soon #thanks { color: var(--ink) }
+#thanks:is(:target, .shown) { display: block }
+#soon:has(#thanks:target) #interest { display: none }

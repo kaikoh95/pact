@@ -3,13 +3,13 @@ import assert from "node:assert/strict"
 import { button, open, pick, site, state } from "./helpers.js"
 
 const dot = (page, n) => page.locator("#dots button").nth(n - 1)
-const picture = page => page.locator("canvas").screenshot()
+const picture = page => page.locator("#stage canvas").screenshot()
 const frames = page => page.evaluate(() => window.frames_)
 const rest = (page, ms = 400) => page.waitForTimeout(ms)
 const current = page => page.evaluate(() => [...document.querySelectorAll("#dots button")].findIndex(dot => dot.ariaCurrent === "step") + 1)
 const now = page => page.locator("#stage").getAttribute("data-state")
 const lose = (page, back) => page.evaluate(back => {
-  const chip = document.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context")
+  const chip = document.querySelector("#stage canvas").getContext("webgl2").getExtension("WEBGL_lose_context")
   chip.loseContext()
   if (back) setTimeout(() => chip.restoreContext(), 200)
 }, back)
@@ -27,13 +27,13 @@ async function counted(t, options) {
 
 async function toQuestion(page) {
   await pick(page)
-  await dot(page, 6).click()
+  await dot(page, 7).click()
   await state(page, "asking")
 }
 
 // How much red, blue and green light the middle of the stage holds.
 async function colours(page) {
-  const picture = (await page.locator("canvas").screenshot()).toString("base64"), reader = await page.context().browser().newPage()
+  const picture = (await page.locator("#stage canvas").screenshot()).toString("base64"), reader = await page.context().browser().newPage()
   const found = await reader.evaluate(async picture => {
     const image = new Image(); image.src = `data:image/png;base64,${picture}`; await image.decode()
     const pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0)
@@ -50,25 +50,161 @@ async function colours(page) {
   return found
 }
 
+// The largest difference between two pictures in any colour, out of 255.
+async function apart(page, ...shots) {
+  const reader = await page.context().browser().newPage()
+  const most = await reader.evaluate(async shots => {
+    const [a, b] = await Promise.all(shots.map(async shot => {
+      const image = new Image(); image.src = `data:image/png;base64,${shot}`; await image.decode()
+      const pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0)
+      return pen.getImageData(0, 0, image.width, image.height).data
+    }))
+    return a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0)
+  }, shots.map(shot => shot.toString("base64")))
+  await reader.close()
+  return most
+}
+
+// How strong the strongest colour is in a part of the page, out of 255. The page itself stays under 20.
+async function vivid(page, clip) {
+  const picture = (await page.screenshot({ clip })).toString("base64"), reader = await page.context().browser().newPage()
+  const most = await reader.evaluate(async picture => {
+    const image = new Image(); image.src = `data:image/png;base64,${picture}`; await image.decode()
+    const pen = new OffscreenCanvas(image.width, image.height).getContext("2d"); pen.drawImage(image, 0, 0)
+    const { data } = pen.getImageData(0, 0, image.width, image.height)
+    let most = 0
+    for (let i = 0; i < data.length; i += 4) most = Math.max(most, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]))
+    return most
+  }, picture)
+  await reader.close()
+  return most
+}
+
+// A drawing of its own on an empty page, 600 by 500, with a small round canvas for the avatar at the top of the page.
+async function alone(t, { still = false, kind = "fire" } = {}) {
+  const page = await counted(t)
+  await page.evaluate(async ({ still, kind }) => {
+    const { createJourney } = await import("/journey/journey.js"), [canvas, circle] = [[600, 500], [80, 80]].map(([w, h]) => {
+      const made = document.createElement("canvas")
+      Object.assign(made.style, { position: "fixed", left: "0", top: "0", width: `${w}px`, height: `${h}px` })
+      return made
+    })
+    document.body.replaceChildren(canvas, circle)
+    const box = x => new DOMRect(x, 100, 180, 380), quiet = () => {}
+    window.told_ = 0
+    window.move_ = top => { canvas.style.top = `${top}px` }
+    window.journey_ = await createJourney(canvas, { circle, slots: () => ({ water: box(0), fire: box(200), grass: box(400) }), safe: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), dark: false, still, onStep: quiet, onProgress: () => window.told_++, onAsk: quiet, onEnd: quiet, onFail: quiet })
+    // How much of the round canvas is filled, how much of the avatar the round window would cut off, and the most any colour changed since the last look, out of 255.
+    let before = null
+    window.look_ = () => {
+      const all = circle.getContext("2d").getImageData(0, 0, circle.width, circle.height).data, filled = all.filter((value, i) => i % 4 === 3 && value > 200).length / (all.length / 4)
+      const moved = before ? all.reduce((most, value, i) => Math.max(most, Math.abs(value - before[i])), 0) : 255
+      before = all
+      const half = circle.width / 2, cut = all.filter((value, i) => i % 4 === 3 && value > 120 && Math.hypot(((i - 3) / 4) % circle.width + .5 - half, Math.floor((i - 3) / 4 / circle.width) + .5 - half) > half * .97).length / (all.length / 4)
+      return { filled, moved, cut }
+    }
+    window.journey_.start(kind, "Name")
+  }, { still, kind })
+  await rest(page)
+  return page
+}
+const mood = (page, what) => page.evaluate(what => window.journey_.mood(what), what)
+const seen = page => page.evaluate(() => window.look_())
+const place = (page, top) => page.evaluate(top => window.move_(top), top)
+
 describe("the real drawing", { concurrency: 5 }, () => {
   site({ standIn: false })
+
+  test("the avatar in the page's circle is alive for as long as it shows", async t => {
+    const page = await alone(t)
+    await place(page, -2000)
+    await rest(page, 200)
+    const moves = async () => { const before = await frames(page); await rest(page); return (await frames(page)) - before }
+    assert.equal(await moves(), 0, "nothing shows, nothing is drawn")
+    await mood(page, "calm")
+    await rest(page, 200)
+    const { filled } = await seen(page)
+    assert.ok(filled > .15 && filled < .9, `it fills ${filled}`)
+    await rest(page, 300)
+    assert.ok((await seen(page)).moved > 20, "it moves")
+    assert.ok(await moves() > 5)
+    await page.evaluate(() => window.journey_.pause())
+    await rest(page, 100)
+    assert.equal(await moves(), 0, "Pause stops it")
+    await page.evaluate(() => window.journey_.play())
+    await mood(page, null)
+    await rest(page, 100)
+    assert.equal(await moves(), 0, "gone again")
+  })
+
+  test("each of the three fits inside its round window", async t => {
+    for (const kind of ["water", "fire", "grass"]) {
+      const page = await alone(t, { still: true, kind })
+      for (const what of ["calm", "surprised"]) {
+        await mood(page, what)
+        await rest(page, 100)
+        const { filled, cut } = await seen(page)
+        assert.ok(filled > .15, `${kind} ${what} fills ${filled}`)
+        assert.ok(cut < .004, `${kind} ${what} loses ${(cut * 100).toFixed(1)}% at the edge`)
+      }
+    }
+  })
+
+  test("the three keep clear of the sides of a narrow screen", async t => {
+    for (const [width, height] of [[320, 640], [390, 844], [820, 1180]]) {
+      const page = await counted(t, { width, height, reducedMotion: "reduce" }), { y, height: tall } = await page.locator("#picks > div").boundingBox()
+      for (const x of [0, width - 8]) {
+        const strong = await vivid(page, { x, y, width: 8, height: tall })
+        assert.ok(strong < 60, `an avatar reaches the ${x ? "right" : "left"} side at ${width}: ${strong}`)
+      }
+    }
+  })
+
+  test("it is drawn beside the journey without disturbing it", async t => {
+    const page = await alone(t, { still: true })
+    const picture = () => page.screenshot({ clip: { x: 100, y: 100, width: 480, height: 380 } })
+    const before = await picture()
+    await mood(page, "calm")
+    await rest(page, 200)
+    assert.ok(await apart(page, before, await picture()) <= 2, "the journey looks the same")
+    await seen(page)
+    await rest(page, 300)
+    assert.ok((await seen(page)).moved <= 2, "it keeps still with reduced motion")
+    await mood(page, "surprised")
+    await rest(page, 200)
+    assert.ok((await seen(page)).moved > 60, "but it still looks up")
+    assert.ok(await apart(page, before, await picture()) <= 2, "and the same again")
+  })
+
+  test("the journey waits while most of it is scrolled away", async t => {
+    const page = await alone(t), told = async () => { const before = await page.evaluate(() => window.told_); await rest(page); return (await page.evaluate(() => window.told_)) - before }
+    assert.ok(await told() > 5, "playing")
+    await place(page, -400)
+    await rest(page, 100)
+    assert.equal(await told(), 0, "a fifth of it is left in view")
+    await mood(page, "calm")
+    assert.equal(await told(), 0, "the circle doesn't carry it on")
+    await place(page, 0)
+    await rest(page, 100)
+    assert.ok(await told() > 5, "carries on")
+  })
 
   test("waits at the question, and a yes carries it to the end", async t => {
     const page = await counted(t)
     await pick(page)
     await state(page, "telling")
-    await dot(page, 6).click()
+    await dot(page, 7).click()
     await state(page, "asking")
     await rest(page)
     await state(page, "asking")
     await button(page, "Yes, order it").click()
     await state(page, "telling")
-    assert.equal(await dot(page, 7).getAttribute("aria-current"), "step")
-    await dot(page, 9).click()
+    assert.equal(await dot(page, 8).getAttribute("aria-current"), "step")
+    await dot(page, 10).click()
     await page.locator('#stage[data-state="done"]').waitFor({ timeout: 12000 })
     await button(page, "Pick another Pact").click()
     await state(page, "intro")
-    await pick(page, "Water")
+    await pick(page, "Dew")
     await state(page, "telling")
     await rest(page)
     assert.equal(await dot(page, 1).getAttribute("aria-current"), "step")
@@ -78,7 +214,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
   test("a no stops it where it is", async t => {
     const page = await counted(t)
     await pick(page)
-    await dot(page, 6).click()
+    await dot(page, 7).click()
     await state(page, "asking")
     await button(page, "Not now").click()
     await state(page, "stopped")
@@ -111,7 +247,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await pick(page)
     await rest(page)
     const seen = [await picture(page)]
-    for (let n = 2; n <= 6; n++) {
+    for (let n = 2; n <= 7; n++) {
       await button(page, "Next").click()
       await rest(page)
       seen.push(await picture(page))
@@ -119,15 +255,15 @@ describe("the real drawing", { concurrency: 5 }, () => {
       await rest(page, 200)
       assert.equal(await frames(page), before, `step ${n} keeps still`)
     }
-    assert.equal(new Set(seen.map(shot => shot.toString("base64"))).size, 6, "every step looks different")
+    assert.equal(new Set(seen.map(shot => shot.toString("base64"))).size, 7, "every step looks different")
     await state(page, "asking")
     await button(page, "Not now").click()
     await state(page, "stopped")
     assert.deepEqual(page.problems, [])
   })
 
-  for (const [name, kind] of [["Fire", "fire"], ["Water", "water"], ["Grass", "grass"]]) {
-    test(`${name.toLowerCase()} fills the journey with its own colour`, async t => {
+  for (const [name, kind] of [["Ember", "fire"], ["Dew", "water"], ["Fern", "grass"]]) {
+    test(`${name} fills the journey with its own colour`, async t => {
       const page = await counted(t, { reducedMotion: "reduce" })
       await pick(page, name)
       await dot(page, 3).click()
@@ -190,8 +326,8 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await toQuestion(page)
     await button(page, "Yes, order it").click()
     await rest(page)
-    assert.equal(await current(page), 7)
-    for (const n of [6, 5]) {
+    assert.equal(await current(page), 8)
+    for (const n of [7, 6]) {
       await button(page, "Back").click()
       await rest(page)
       assert.equal(await current(page), n)
@@ -204,7 +340,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await toQuestion(page)
     await button(page, "Yes, order it").click()
     await button(page, "Pause").click()
-    for (const n of [6, 9]) {
+    for (const n of [7, 10]) {
       await dot(page, n).click()
       await rest(page)
       assert.equal(await current(page), n)
@@ -219,14 +355,14 @@ describe("the real drawing", { concurrency: 5 }, () => {
     const press = async (...buttons) => { await page.evaluate(all => all.forEach(one => document.querySelector(one).click()), buttons); await rest(page) }
     await press('#picks [data-kind="fire"]', step(3))
     assert.equal(await current(page), 3)
-    await press(step(6), "#yes")
-    assert.equal(await current(page), 7)
+    await press(step(7), "#yes")
+    assert.equal(await current(page), 8)
     assert.equal(await now(page), "telling")
-    await press(step(9))
+    await press(step(10))
     await press("#next")
     assert.equal(await now(page), "done")
-    await press("#again", step(5), "#next")
-    assert.equal(await current(page), 6)
+    await press("#again", step(6), "#next")
+    assert.equal(await current(page), 7)
     assert.equal(await now(page), "asking", "a new run asks again")
   })
 
@@ -247,7 +383,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await pick(page)
     await rest(page)
     const seen = await page.evaluate(() => new Promise(done => {
-      const canvas = document.querySelector("canvas"), seen = [], end = performance.now() + 450
+      const canvas = document.querySelector("#stage canvas"), seen = [], end = performance.now() + 450
       const look = () => { seen.push(Number(getComputedStyle(canvas).opacity)); if (performance.now() < end) requestAnimationFrame(look); else done(seen) }
       document.querySelector("#next").click()
       look()
@@ -261,7 +397,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await rest(page)
     // This watcher is told of the new size after the drawing's own, in the same frame.
     const drawn = page.evaluate(() => new Promise(done => {
-      const canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2")
+      const canvas = document.querySelector("#stage canvas"), gl = canvas.getContext("webgl2")
       let told = 0
       new ResizeObserver(() => {
         if (!told++) return

@@ -1,5 +1,6 @@
+import { menu } from "./menu.js"
+
 const LIMIT = 8000
-const LAST = 8
 
 const $ = selector => document.querySelector(selector)
 const root = document.documentElement
@@ -15,7 +16,10 @@ const pauseButton = $("#pause")
 const steps = [...$("#steps").children].map(item => ({
   title: item.querySelector("b").textContent,
   line: item.querySelector("span").textContent,
+  asks: "ask" in item.dataset,
 }))
+const last = steps.length - 1
+const askAt = steps.findIndex(step => step.asks)
 
 const stillWanted = matchMedia("(prefers-reduced-motion: reduce)")
 const darkWanted = matchMedia("(prefers-color-scheme: dark)")
@@ -68,7 +72,7 @@ function buildSteps() {
     const button = document.createElement("button")
     button.type = "button"
     button.append(document.createElement("i"))
-    button.setAttribute("aria-label", dots.dataset.name.replace("{n}", i + 1).replace("{title}", title))
+    button.setAttribute("aria-label", dots.dataset.name.replace("{n}", i + 1).replace("{all}", steps.length).replace("{title}", title))
     button.addEventListener("click", () => journey.goTo(i))
     dots.append(button)
   })
@@ -95,7 +99,7 @@ function setStep(next) {
 const setProgress = k => dots.children[index].style.setProperty("--k", k)
 
 function lockSteps() {
-  ;[...dots.children].forEach((dot, i) => { dot.disabled = i > 5 && !agreed })
+  ;[...dots.children].forEach((dot, i) => { dot.disabled = i > askAt && !agreed })
 }
 
 // ---------- The drawing ----------
@@ -134,7 +138,7 @@ const events = {
   onFail(error) {
     console.warn("The drawing stopped.", error)
     journey = kind = null
-    home.hidden = true
+    leave()
     show("plain")
   },
 }
@@ -142,7 +146,7 @@ const events = {
 async function load(canvas) {
   const { createJourney } = await import("./journey/journey.js")
   const slots = () => Object.fromEntries(["water", "fire", "grass"].map(name => [name, pickButton(name).getBoundingClientRect()]))
-  return createJourney(canvas, { slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
+  return createJourney(canvas, { circle: home.firstElementChild, slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
 }
 
 // A drawing that arrives after the limit is thrown away.
@@ -189,7 +193,7 @@ function begin(picked) {
   lockSteps()
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
-  journey.start(kind)
+  journey.start(kind, pickButton(kind).textContent.trim())
   resume()
   show("telling")
   focusWords()
@@ -224,8 +228,9 @@ $("#yes").addEventListener("click", () => answer(true))
 $("#no").addEventListener("click", () => answer(false))
 $("#again").addEventListener("click", () => begin(kind))
 $("#other").addEventListener("click", pickAnother)
+$("#restart").addEventListener("click", pickAnother)
 back.addEventListener("click", () => journey.goTo(index - 1))
-$("#next").addEventListener("click", () => (index === LAST ? show("done") : journey.goTo(index + 1)))
+$("#next").addEventListener("click", () => (index === last ? show("done") : journey.goTo(index + 1)))
 
 pauseButton.addEventListener("click", () => {
   setPaused(!paused)
@@ -245,33 +250,128 @@ stillWanted.addEventListener("change", () => {
 // ---------- The avatar's round window ----------
 
 // Once the journey's last line has gone past the top, the picked avatar rests there and leads back.
+// The drawing fills it, and is told how it feels: null when it is out of sight.
 const home = $("#home")
+const passed = () => $(".preview").getBoundingClientRect().bottom <= 0
+let feeling = null
+let pointed = false
+let climbing = false
+let calming = 0
+let leaving = 0
+let watching = 0
+
+function feel(what) {
+  if (what !== feeling) journey?.mood(feeling = what)
+}
+
+function startle() {
+  clearTimeout(calming)
+  feel("surprised")
+}
+
+// It takes a moment to get over it.
+function settle() {
+  clearTimeout(calming)
+  calming = setTimeout(() => {
+    if (!home.hidden && !climbing && !pointed && !home.matches(":focus-visible")) feel("calm")
+  }, 900)
+}
+
+function stopClimbing() {
+  climbing = false
+  home.classList.remove("climbing")
+  clearTimeout(leaving)
+  cancelAnimationFrame(watching)
+}
+
+function appear() {
+  home.hidden = false
+  if (!pointed && !climbing) feel("calm")
+}
+
+async function leave() {
+  stopClimbing()
+  clearTimeout(calming)
+  pointed = false
+  home.hidden = true
+  // The drawing carries on until the shrink and fade are over.
+  await Promise.allSettled(home.getAnimations().map(animation => animation.finished))
+  if (home.hidden) feel(null)
+}
+
+// The page has stopped scrolling. Half way it stays, and at the top it holds its face before it goes.
+function arrived() {
+  if (passed()) {
+    stopClimbing()
+    settle()
+  } else leaving = setTimeout(() => {
+    if (!passed()) return leave()
+    stopClimbing()
+    settle()
+  }, 700)
+}
+
+// It has stopped once it stays in one place for twelve frames. Not every browser says so itself.
+function whenStill(then) {
+  let y = scrollY
+  let frames = 0
+  const look = () => {
+    frames = scrollY === y ? frames + 1 : 0
+    y = scrollY
+    if (frames < 12) watching = requestAnimationFrame(look)
+    else then()
+  }
+  watching = requestAnimationFrame(look)
+}
 
 new IntersectionObserver(([entry]) => {
-  if (kind) home.firstElementChild.src = `assets/${kind}.webp`
-  home.dataset.kind = kind ?? ""
-  home.hidden = !kind || entry.intersectionRatio < 1
+  if (climbing) return
+  if (kind && entry.intersectionRatio >= 1) appear()
+  else if (!home.hidden) leave()
 }, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe($(".preview"))
 
+home.addEventListener("pointerenter", () => { pointed = true; startle() })
+home.addEventListener("pointerleave", () => { pointed = false; settle() })
+home.addEventListener("focus", () => { if (home.matches(":focus-visible")) startle() })
+home.addEventListener("blur", settle)
+
 home.addEventListener("click", () => {
+  stopClimbing()
+  climbing = true
+  home.classList.add("climbing")
+  startle()
   scrollTo({ top: 0, behavior: stillWanted.matches ? "auto" : "smooth" })
   if (stage.dataset.state === "intro") pickButton(kind).focus({ preventScroll: true })
   else focusWords()
+  whenStill(arrived)
 })
 
 // ---------- Theme, kept for this visit only ----------
+
+const picker = $(".appearance")
+const trigger = picker.querySelector(".appearance-trigger")
+const choices = [...picker.querySelectorAll("[data-mode]")]
 
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme
   else root.dataset.theme = theme
   journey?.setDark(isDark())
+  // The button shows what is on screen, so its name says what was chosen.
+  const chosen = choices.find(choice => choice.dataset.mode === theme).textContent.trim()
+  trigger.title = theme === "system" ? `Appearance: ${chosen}, ${isDark() ? "dark" : "light"} now` : `Appearance: ${chosen}`
+  trigger.setAttribute("aria-label", trigger.title)
 }
 
-$("#theme").addEventListener("change", event => {
-  theme = event.target.value
+function choose(mode) {
+  theme = mode
+  for (const choice of choices) choice.setAttribute("aria-checked", String(choice.dataset.mode === mode))
   applyTheme()
-})
+}
+
+menu(picker, () => choices.findIndex(choice => choice.dataset.mode === theme))
+for (const choice of choices) choice.addEventListener("click", () => choose(choice.dataset.mode))
 darkWanted.addEventListener("change", applyTheme)
+applyTheme()
 
 // ---------- Film ----------
 
@@ -282,7 +382,7 @@ const news = $("#film [role=status]")
 roll.addEventListener("click", () => {
   const large = video.clientWidth * devicePixelRatio > 1400
   news.textContent = ""
-  video.src = large ? "assets/film.mp4" : "assets/film-small.mp4"
+  video.src = large ? "assets/pact.mp4" : "assets/pact-small.mp4"
   video.controls = true
   video.focus()
   roll.hidden = true
@@ -298,6 +398,64 @@ video.addEventListener("error", () => {
   roll.hidden = false
   news.textContent = news.dataset.failed
   if (held) roll.focus()
+})
+
+// The film rests while nobody can see it, unless it has a window of its own.
+let inView = true
+let resting = false
+
+function watched() {
+  const seen = document.pictureInPictureElement === video || (inView && !document.hidden)
+  if (!seen && !video.paused) {
+    resting = true
+    video.pause()
+  } else if (seen && resting) {
+    resting = false
+    video.play().catch(error => console.warn("The film did not carry on by itself.", error))
+  }
+}
+
+new IntersectionObserver(([entry]) => {
+  inView = entry.isIntersecting
+  watched()
+}).observe(video)
+document.addEventListener("visibilitychange", watched)
+// Closing the small window stops the film just after it says it has left.
+video.addEventListener("leavepictureinpicture", () => setTimeout(watched))
+
+// ---------- Email ----------
+
+const form = $("#interest")
+const email = $("#email")
+const said = form.querySelector("[role=status]")
+const thanks = $("#thanks")
+let sending = false
+
+form.addEventListener("submit", async event => {
+  event.preventDefault()
+  if (sending) return
+  sending = true
+  said.textContent = ""
+  let status = 0
+  try {
+    status = (await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), signal: AbortSignal.timeout(15000) })).status
+  } catch (error) {
+    console.warn("The email could not be sent.", error)
+  }
+  sending = false
+  if (status === 204) {
+    form.hidden = true
+    thanks.classList.add("shown")
+    thanks.focus()
+  } else if (status === 400) {
+    email.setAttribute("aria-invalid", "true")
+    said.textContent = said.dataset.wrong
+  } else said.textContent = said.dataset.failed
+})
+
+email.addEventListener("input", () => {
+  email.removeAttribute("aria-invalid")
+  said.textContent = ""
 })
 
 root.dataset.started = ""

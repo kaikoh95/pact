@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import { extname, join, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import worker from "./worker.js"
 
 const root = fileURLToPath(new URL("public", import.meta.url))
 const standInFile = fileURLToPath(new URL("test/stand-in.js", import.meta.url))
@@ -28,6 +29,17 @@ function fileFor(path, standIn) {
   return file.startsWith(root + sep) && path !== "/_headers" ? file : null
 }
 
+// As on Cloudflare, what matches no file goes to the Worker.
+async function pass(request, response) {
+  const origin = `http://127.0.0.1:${request.socket.localPort}`
+  // A stand-in for the list: it takes each email and keeps nothing.
+  if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest") return response.writeHead(204).end()
+  const bare = request.method === "GET" || request.method === "HEAD"
+  const env = { SUPABASE_URL: origin, SUPABASE_KEY: "local", LIMIT: { limit: async () => ({ success: true }) } }
+  const reply = await worker.fetch(new Request(new URL(request.url, origin), { method: request.method, headers: request.headers, ...(!bare && { body: request, duplex: "half" }) }), env)
+  response.writeHead(reply.status, Object.fromEntries(reply.headers)).end(Buffer.from(await reply.arrayBuffer()))
+}
+
 async function answer(request, response, { rules, standIn }) {
   let path, file, info
   try {
@@ -35,8 +47,15 @@ async function answer(request, response, { rules, standIn }) {
     file = fileFor(path, standIn)
     info = file && await stat(file)
   } catch {}
+  if (file && !info?.isFile()) return pass(request, response).catch(() => response.writeHead(500).end())
   for (const rule of rules) if (rule.match.test(path)) for (const [name, value] of rule.headers) response.setHeader(name, value)
-  if (!info?.isFile()) return response.writeHead(404, { "content-type": types[".txt"] }).end("Not found")
+  if (!file) return response.writeHead(404, { "content-type": types[".txt"] }).end("Not found")
+
+  // As on Cloudflare: a browser keeps each file, but asks whether there is a newer one before it uses it.
+  const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`
+  response.setHeader("cache-control", "public, max-age=0, must-revalidate")
+  response.setHeader("etag", tag)
+  if (request.headers["if-none-match"] === tag) return response.writeHead(304).end()
 
   response.setHeader("content-type", types[extname(file)] ?? "application/octet-stream")
   response.setHeader("content-length", info.size)

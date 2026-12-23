@@ -1,0 +1,47 @@
+// The page is plain files, and Cloudflare sends those without running this.
+// All this does is take an email from the form and add it to the list. It keeps nothing itself.
+const WHOLE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+async function add(email, env) {
+  try {
+    const answer = await fetch(new URL("/rest/v1/rpc/pact_interest", env.SUPABASE_URL), {
+      method: "POST",
+      headers: { apikey: env.SUPABASE_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ p_email: email }),
+      signal: AbortSignal.timeout(8000),
+    })
+    return answer.ok
+  } catch {
+    return false
+  }
+}
+
+// The status that says how it went.
+async function interest(request, env) {
+  if (request.method !== "POST") return 405
+  if ((request.headers.get("sec-fetch-site") ?? "same-origin") !== "same-origin") return 403
+  const text = await request.text()
+  if (text.length > 4096) return 413
+
+  const form = new URLSearchParams(text)
+  const email = (form.get("email") ?? "").trim()
+  // Nobody can see this box, so only a robot fills it in.
+  if (form.get("website")) return 204
+  if (email.length > 254 || !WHOLE.test(email)) return 400
+
+  const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })
+  if (!success) return 429
+  return await add(email, env) ? 204 : 503
+}
+
+export default {
+  async fetch(request, env) {
+    if (new URL(request.url).pathname !== "/interest") return new Response("Not found", { status: 404 })
+    const status = await interest(request, env)
+    const headers = { "cache-control": "no-store", ...(status === 405 && { allow: "POST" }) }
+    // Without scripts the browser shows whatever comes back, so it goes to the page's own thank you.
+    if (request.headers.get("sec-fetch-mode") !== "navigate") return new Response(null, { status, headers })
+    if (status === 204) return new Response(null, { status: 303, headers: { ...headers, location: "/#thanks" } })
+    return new Response("That didn’t go through. Please go back and try again.", { status, headers: { ...headers, "content-type": "text/plain; charset=utf-8" } })
+  },
+}

@@ -12,6 +12,11 @@ const page = (x, y) => [SCREEN[0] + x * SCREEN[2] / 1600, SCREEN[1] + y * SCREEN
 // The small avatar's home on the Mac's screen: its top is exactly on the shop window's top edge.
 const WINDOW_TOP = 46, ROUND = 82, [CX, CY] = page(800, WINDOW_TOP + ROUND), R = ROUND * UNIT;
 const add = (i) => [90 + i * 507.33, 812, 268, 74], beside = (i) => page(add(i)[0] + 352, 894);
+// The checkout that follows the shop: its three boxes, and where and when each digit goes in.
+const PANEL = [...page(800, 232), 580 * UNIT, 706 * UNIT], FIELDS = [[836, 470, 508], [836, 632, 242], [1102, 632, 242]].map(([x, y, w]) => [...page(x, y), w * UNIT, 84 * UNIT]);
+const DIGITS = [
+  ...Array.from({ length: 16 }, (_, i) => [877 + 25 * i + 17 * Math.floor(i / 4), 512, 16.35 + i * .07]), ...[0, 1, 2, 3].map((i) => [881 + 27 * i + 24 * (i > 1), 674, 17.55 + i * .083]), ...[0, 1, 2].map((i) => [1147 + 27 * i, 674, 17.95 + i * .1]),
+].map(([x, y, t]) => [...page(x, y), t]);
 
 // Water sits low and wide, so it is drawn smaller and its light is lower down than the others'.
 export const SHARE = { fire: 1, water: .917, grass: 1 };
@@ -31,7 +36,7 @@ const BRAID = [
   joining(2400, 2.2, 2.4, [2160, 880], [2150, 770], [2164, 660], [2214, 562], [2300, 502]),
   joining(2716, 1.3, 4.4, [2470, 880], [2464, 780], [2476, 696], [2518, 634], [2586, 606], [2652, 612]),
 ];
-const REST = 2724, THROUGH = curve([REST, 634], [2790, 650], [2880, 652], [2968, 680]), RIDE = curve(page(800, 456), [1730, 640], [1880, 604], ...ROAD.slice(1, 6), [REST, 634]);
+const REST = 2724, THROUGH = curve([REST, 634], [2790, 650], [2880, 652], [2968, 680]), RIDE = curve(page(896, 328), [1730, 640], [1880, 604], ...ROAD.slice(1, 6), [REST, 634]);
 const PEBBLES = [["fire", 182.5], ["water", 281], ["grass", 378]].map(([kind, y]) => [kind, CARD[0] - 50 * CARD[2] / 512, CARD[1] + (y - 256) * CARD[2] / 512]);
 
 const RISE = { fire: .40, water: .29, grass: .42 }, WHITE = [1, 1, 1];
@@ -80,7 +85,7 @@ function traveller(kind, moves) {
 // Paths for travellers run through the middle of the body, so a place given by its feet is lifted by this much.
 const chest = (kind, [x, y], size) => [x, y - size * RISE[kind]];
 
-export function createScene(L, own, slots) {
+export function createScene(L, own, slots, called) {
   const Y = HOLD, visit = [3340, 952], BIG = 650 * SHARE[own], BELLY = BELLIES[own], WISH = wishTo(BELLY), STREAMS = streamsFrom(BELLY);
   const [ben, ana] = ["water", "fire", "grass"].filter((k) => k !== own), mid = (kind, feet, size) => chest(kind, feet, size);
   const small = R * 2.34, out = 246 * UNIT, circle = [CX, CY + R * .97 - small * RISE[own]], spot = (i) => mid(own, beside(i), out);
@@ -88,12 +93,26 @@ export function createScene(L, own, slots) {
   const near = start && Math.hypot(start[0] - HOME[0], start[1] - HOME[1]) < 200;
   const self = start && !near && traveller(own, [{ t: 0, T: .9, path: curve(mid(own, start, start.size), [mix(start[0], HOME[0], .5), start[1] - start.size * .62], mid(own, HOME, BIG)), size: BIG, from: start.size, wide: 26, motes: 60 }]);
   const gone = start ? [ben, ana].map((kind) => traveller(kind, leave(kind))) : [];
-  const onScreen = traveller(own, [
-    { t: 10.5, T: .55, from: small, path: curve(circle, page(985, 200), page(1240, 330), page(1420, 600), spot(2)), size: out, pose: "reach", leaving: "working" },
+  // Its ways out from the round window keep to the gaps between the lamps, so neither it nor its line runs over a word.
+  const big = 640 * UNIT * SHARE[own], desk = mid(own, page(530, 930), big), toDesk = [page(690, 214), page(590, 330), page(540, 480)];
+  const ways = [curve(circle, page(905, 206), page(1180, 228), page(1440, 234), page(1566, 330), page(1572, 620), page(1540, 780), spot(2)), curve(circle, page(930, 212), page(1036, 290), page(1054, 430), page(1054, 680), page(1030, 790), spot(1)), curve(circle, ...toDesk, desk)];
+  const trips = [
+    { t: 10.5, T: .62, from: small, path: ways[0], size: out, pose: "reach", leaving: "working" },
     { t: 12.85, T: .5, path: curve(spot(2), page(1330, 936), page(1190, 940), page(1050, 916), spot(1)), size: out, pose: "reach", leaving: "reach" },
-    { t: 14.55, T: .55, path: curve(spot(1), page(1040, 770), page(1053, 430), page(960, 214), circle), size: small, leaving: "reach", gone: true },
-  ]);
-  const friends = [[ben, BEN, 16.1, [[2860, 250], [2600, 330], [2300, 560]]], [ana, ANA, 16.4, [[3000, 330], [2800, 380], [2580, 620]]]].map(([kind, at, t, way]) => [kind, at, traveller(kind, [{ t, T: .8, path: curve(...way, mid(kind, at, FRIEND)), size: FRIEND, born: true, wide: 22, motes: 60 }])]);
+    { t: 14.5, T: .55, path: curve(spot(1), page(860, 750), page(690, 690), desk), size: big, leaving: "reach" },
+    { t: 19.15, T: .52, path: curve(desk, ...toDesk.toReversed(), circle), size: small, gone: true },
+  ], onScreen = traveller(own, trips);
+  // The line follows the back of the avatar when it leaves, swings across with it from one place to the next, and is drawn in again as it comes home.
+  function tie(t) {
+    const i = trips.findLastIndex((trip) => t >= trip.t); if (i < 0) return;
+    const { t: from, T, path } = trips[i], p = (t - from) / T, gone = p < .36 ? .14 * smooth(p / .36) : mix(.14, 1, smooth((p - .36) / .64)), before = ways[i - 1], after = ways[i];
+    // From the edge of the round window to a distance along the way.
+    const line = (way, to) => { let from = R * .5; while (from < to && Math.hypot(...way.at(from).slice(0, 2).map((v, j) => v - [CX, CY][j])) < R) from += 1; if (to > from) L.ribbon(way, from, to, `${own}-line`, 1.5, { even: 1 }); };
+    if (!before) return line(after, after.length * gone); if (!after) return line(before, before.length * (1 - smooth(p * .98 + .02))); if (p >= 1) return line(after, after.length);
+    const dots = Array.from({ length: 15 }, (_, n) => { const [a, b] = [before, after].map((way) => way.at(way.length * n / 14)); return [mix(a[0], b[0], gone), mix(a[1], b[1], gone)]; }), end = path.at(path.length * gone), pull = [0, 1].map((j) => end[j] - dots[14][j]);
+    const swung = curve(...dots.map((dot, n) => dot.map((v, j) => v + pull[j] * (n / 14) ** 3))); line(swung, swung.length);
+  }
+  const friends = [[ben, BEN, 19.8, [[2860, 250], [2600, 330], [2300, 560]]], [ana, ANA, 20.1, [[3000, 330], [2800, 380], [2580, 620]]]].map(([kind, at, t, way]) => [kind, at, traveller(kind, [{ t, T: .8, path: curve(...way, mid(kind, at, FRIEND)), size: FRIEND, born: true, wide: 22, motes: 60 }])]);
   // Ana's Pact sends a small one of itself to look at the parcel, the way yours works on the Mac's screen.
   const visitor = traveller(ana, [{ t: Y + 4.1, T: .95, path: curve([2480, 820], [2600, 730], [2790, 650], [2990, 660], [3200, 770], mid(ana, visit, 236)), size: 236, born: true, wide: 18, motes: 60 }]);
   const hue = HUE[own], kinds = [own, ben, ana];
@@ -121,29 +140,50 @@ export function createScene(L, own, slots) {
     L.pool(HOME[0], 1002, 300, 34, .34 * (1 - .4 * up / 60) * (self ? soft(t, .5, 1) : 1), hue); cast(HOME[0], 1000, 210, 15, (1 - up / 90) * (self ? soft(t, .5, 1) : 1), dark);
     if (self && t < 1.5) { self(L, t, { blink: shut }); return; }
     const x = mix(near ? start[0] : HOME[0], HOME[0], arrive), y = mix(near ? start[1] : HOME[1], HOME[1], arrive) - up, o = { sx: 1 + squash, sy: 1 - squash, blink: shut, sway: 1 - .55 * asleep, seed: .6, heat: flare };
-    L.avatar(own, x, y, size, working ? { ...o, pose: "working", ball: work } : o);
-    if (own !== "fire") { L.pool(BELLY[0], BELLY[1] - up, 118, 104, .62 * work, mix3(HUE.gold, WHITE, .25)); L.bead(BELLY[0], BELLY[1] - up + 4 * Math.sin(now * 3), 27 * pop(work * .9), mix3(HUE.gold, hue, .25), work); }
+    L.avatar(own, x, y, size, working ? { ...o, pose: "working", ball: work } : own === "fire" ? o : { ...o, ball: work });
     if (hit > 0 && hit < .9) L.ripple(BELLY[0], BELLY[1], 60 + 560 * (1 - Math.exp(-2.6 * hit)), .34 * (1 - soft(hit, .1, .9)), 34, hue);
     L.motes(burst(BELLY[0], BELLY[1] - 40, "gold", hit, 26, 260));
   }
 
   function machines(t, now, there) {
     STREAMS.forEach((path, i) => stream(path, t, 6.35 + i * .13, 1.75, own, 13));
-    ORBS.forEach(([x, y], i) => { const lit = soft(t, 7.0 + i * .14, 7.45 + i * .14); L.orb(x, y + 3 * Math.sin(now * 1.3 + i * 2), 58 * (1 + .05 * swell(t, 7.0 + i * .14, 7.2 + i * .14, 7.3 + i * .14, 7.8)), lit * (.86 + .14 * Math.sin(now * 2.2 + i * 2.1)), hue, there); });
+    // Its AI looks, picks and gets it sent. Each part wakes with a bounce when its light arrives, then keeps itself busy.
+    ORBS.forEach(([x, y], i) => {
+      const s = t - 7.0 - i * .14, lit = soft(s, 0, .45), hop = s > 0 ? Math.exp(-4.2 * s) * Math.sin(13 * s) : 0, r = 60 * (1 + .10 * hop), by = y + 3 * Math.sin(now * 1.3 + i * 2), size = 92 * (1 + .34 * hop), a = there * (.62 + .38 * lit);
+      const round = now * 2.4, tap = Math.max(0, Math.sin(now * 2.1)) ** 6, [dx, dy, lean] = [[5 * Math.cos(round), 4 * Math.sin(round), .10 * Math.cos(round)], [0, 0, .03 * Math.sin(now * 1.7)], [0, -7 * tap, .07 * tap * Math.sin(now * 19)]][i];
+      L.orb(x, by, r, lit * (.88 + .12 * Math.sin(now * 2.2 + i * 2.1)), hue, there); if (i === 1) L.pool(x - 12, by - 6, 44, 40, .55 * lit * there, [1, .86, .56]);
+      L.picture(["search", "lamp", "parcel"][i], x + dx * lit, by + 2 + dy * lit - 26 * Math.max(hop, 0), size, size, { alpha: a, lean: lean * lit }); L.bubble(x, by, r, there);
+      if (s > 0 && s < .8) L.ripple(x, by, 60 + 70 * (1 - Math.exp(-4 * s)), .5 * (1 - s / .8), 7, hue);
+    });
   }
 
   function mac(t, now, there, dark) {
     const on = soft(t, 7.9, 8.7), [x, y] = [CX, CY];
     L.pool(MAC[0], 728, 620, 400, .30 * on, mix3(hue, WHITE, dark ? 0 : .35)); cast(MAC[0], 990, 440, 17, there, dark);
     L.picture("mac", ...MAC, { alpha: there, dim: dark ? .9 : 1 }); const glass = [SCREEN[0] + SCREEN[2] / 2, SCREEN[1] + SCREEN[3] / 2, SCREEN[2], SCREEN[3]];
-    if (dark && on < 1) L.picture("screen", ...glass, { alpha: there * .9, corner: 11, wash: [.17, .14, .18, 1] }); L.picture("screen", ...glass, { alpha: there * on, corner: 11, dim: .55 + .45 * on });
-    if (on < .02) return;
+    if (dark && on < 1) L.picture("shop", ...glass, { alpha: there * .9, corner: 11, wash: [.17, .14, .18, 1] }); const paying = soft(t, 14.35, 14.75);
+    if (paying < 1) L.picture("shop", ...glass, { alpha: there * on, corner: 11, dim: .55 + .45 * on }); L.picture("checkout", ...glass, { alpha: there * paying, corner: 11 });
+    if (on < .02) return; card(t); tie(t);
     const ring = (i, a, b) => { const [bx, by] = page(add(i)[0], add(i)[1]); L.ring(bx, by, add(i)[2] * UNIT, add(i)[3] * UNIT, 37 * UNIT, soft(t, a, a + .32), swell(t, a, a + .2, b, b + .25), hue); };
-    ring(2, 11.15, 12.7); ring(1, 13.45, 14.6);
+    ring(2, 11.2, 12.7); ring(1, 13.45, 14.2);
     const press = t - 14.02; if (press > 0 && press < .7) { const [bx, by] = page(add(1)[0] + 134, add(1)[1] + 37); L.ripple(bx, by, 14 + 120 * (1 - Math.exp(-4 * press)), .55 * (1 - press / .7), 6, hue); }
-    const open = soft(t, 8.3, 8.8), away = swell(t, 10.6, 10.9, 14.95, 15.1); L.homeBack(x, y, R, away, hue, open);
-    const wake = pop(t - 8.85), back = pop(t - 14.98); if (t < 10.5 || t > 14.98) L.avatar(own, x, y + R * .97, small * (t < 10.5 ? wake : back), { clip: [x, y, R - .5], pose: "working", ball: .9, blink: blink(now, 2), seed: 2 });
-    L.homeFront(x, y, R, hue, open); if (t > 10.4) onScreen(L, t, { blink: blink(now, 3), seed: 3 });
+    const open = soft(t, 8.3, 8.8), away = swell(t, 10.6, 10.9, 19.5, 19.65); L.homeBack(x, y, R, away, hue, open);
+    const wake = pop(t - 8.85), back = pop(t - 19.58); if (t < 10.5 || t > 19.58) L.avatar(own, x, y + R * .97, small * (t < 10.5 ? wake : back), { clip: [x, y, R - .5], pose: "working", ball: .9, blink: blink(now, 2), seed: 2 });
+    // It shuts its eyes and up come its hands. They stay there until the person is done.
+    L.homeFront(x, y, R, hue, open); const hiding = t > 15.78 && t < 18.58, s = t - (t < 17 ? 15.78 : 18.58), wob = s > 0 && s < .7 ? .09 * Math.exp(-7 * s) * Math.sin(20 * s) : 0;
+    if (t > 10.4) onScreen(L, t, { seed: 3, blink: Math.max(blink(now, 3), swell(t, 15.62, 15.76, 15.8, 15.9), swell(t, 18.5, 18.57, 18.62, 18.8)), lean: -.07 * swell(t, 15.7, 16.1, 18.5, 18.8), ...(wob && { sx: 1 + wob, sy: 1 - wob }), ...(hiding && { pose: "hide" }) });
+  }
+  // The person's own part: a gold ring on the box in use, and a bead of gold for each digit.
+  function card(t) {
+    if (t < 16) return;
+    FIELDS.forEach(([x, y, w, h], i) => { const [a, b] = [[16.2, 17.45], [17.45, 17.88], [17.88, 18.4]][i]; L.ring(x + 4, y + 4, w - 8, h - 8, 24 * UNIT - 4, 1, swell(t, a, a + .14, b, b + .2), HUE.gold); });
+    L.ring(...PANEL, 30 * UNIT, soft(t, 18.3, 18.75), swell(t, 18.3, 18.4, 18.9, 19.3), HUE.gold);
+    for (const [x, y, from] of DIGITS) if (t >= from) L.bead(x, y, 3.7 * pop((t - from) * 1.6), HUE.gold);
+  }
+  function typing(t, view) {
+    const p = (t - 15.85) / .5; if (p <= 0 || p >= 1.3) return;
+    const low = [view.x + view.word[0] / view.zoom, view.y + view.word[1] / view.zoom], [x, y, w, h] = FIELDS[0], path = curve(low, [mix(low[0], x, .3), mix(low[1], y, .45)], [x + w * .3, y + h + 26], [x + w * .1, y + h / 2]);
+    L.ribbon(path, smooth((p - .22) / .98) * path.length, smooth(p) * path.length, "gold", 8 * (1 - soft(p, 1, 1.3)), { alpha: soft(p, 0, .1), drop: p < .5 }); L.motes(pieces({ t: 15.85, T: .5, path, motes: 24 }, "gold", t, 8));
   }
 
   // The person's nudge: a gold drop turns the avatar to the cheaper lamp.
@@ -156,9 +196,9 @@ export function createScene(L, own, slots) {
   }
 
   // The lamp in its bubble. It leaves the screen, rides the stream and waits at the skin.
-  const ride = (t) => { const k = smooth((t - 14.75) / 6.1); return RIDE.at(RIDE.length * k); };
+  const ride = (t) => { const k = smooth((t - 19.05) / 5.5); return RIDE.at(RIDE.length * k); };
   function parcel(t, now, fade) {
-    const born = t - 14.2, s = t - Y; if (born <= 0 || s > 2.35) return null;
+    const born = t - 18.5, s = t - Y; if (born <= 0 || s > 2.35) return null;
     const [x, y] = s < .95 ? ride(t) : THROUGH.at(THROUGH.length * smooth((s - .95) / 1.25)), bob = 5 * Math.sin(now * 1.9), r = 66 * Math.min(1.04, pop(born * .8)) * fade, a = 1 - soft(s, 2.12, 2.3);
     return { x, y: y + bob, draw(cut) { L.pool(x, y + bob, 74, 74, .32 * a * fade, [1, .82, .5]); L.picture("lamp", x, y + bob, r * 1.95, r * 1.95, { alpha: a * fade, cut, lean: .05 * Math.sin(now * 1.4) }); L.bubble(x, y + bob, r * (1 + .5 * soft(s, 2.1, 2.3)), a * fade, { cut }); } };
   }
@@ -168,13 +208,13 @@ export function createScene(L, own, slots) {
     const on = smooth((t - Y - 1) / 1.9), clear = soft(t, Y + 6.1, Y + 7.1), cut = [GATE[0], side]; if (side > 0 && on <= 0) return;
     BRAID.forEach((path, i) => {
       const held = alongX(path, Math.min(x, REST) - 34), limit = mix(held, path.length, on), past = side > 0 ? clear : 0;
-      stream(path, t, [15.4, 17.9, 18.5][i], [4.6, 2.4, 2][i], kinds[i], 12, { limit, alpha: fade * (1 - past), cut, even: soft(t, 20, 21.2) });
+      stream(path, t, [19.1, 21.6, 22.2][i], [4.6, 2.4, 2][i], kinds[i], 12, { limit, alpha: fade * (1 - past), cut, even: soft(t, 23.7, 24.9) });
       if (past > 0) { L.ribbon(path, 0, path.length, kinds[i], 12, { even: 1, alpha: past, cut: [GATE[0], 1, -150] }); L.ribbon(path, 0, path.length, "clear", 11, { even: 1, alpha: past, cut: [GATE[0], 1, 150] }); }
     });
   }
 
   function gate(t, now, x, y, there, fade) {
-    const press = soft(t, 20.2, 20.75) * (.45 + .55 * Math.exp(-2.4 * Math.max(0, t - 20.75)) + .1 * Math.sin(now * 2)) * (1 - soft(t, Y + 1, Y + 1.8)) * fade;
+    const press = soft(t, 23.9, 24.45) * (.45 + .55 * Math.exp(-2.4 * Math.max(0, t - 24.45)) + .1 * Math.sin(now * 2)) * (1 - soft(t, Y + 1, Y + 1.8)) * fade;
     L.gate(...GATE, soft(t, Y + .72, Y + 1.7), press, [Math.min(x, GATE[0]) - GATE[0] + 40, y - GATE[1]], t > Y + .5 ? HUE.gold : HUE.clear, there);
     const s = t - Y - .72; if (s > 0 && s < 1) L.ripple(GATE[0], GATE[1], 30 + 360 * (1 - Math.exp(-3 * s)), .5 * (1 - s), 9, HUE.gold);
   }
@@ -219,8 +259,9 @@ export function createScene(L, own, slots) {
       const inside = clamp((view.half - Math.abs(x - view.x)) * view.zoom / 30), half = h * L.labelWidth(words, o.tick) / 2 + 12 / view.zoom;
       L.label(words, clamp(x, view.x - view.half + half, view.x + view.half - half), y, h, { alpha: alpha * fade * inside, ...o });
     };
-    name("Your Pact", HOME[0], under, last);
-    name("Ben’s Pact", BEN[0], under, Math.max(swell(t, 17, 17.4, 19.1, 19.6), last)); name("Ana’s Pact", ANA[0], under, Math.max(swell(t, 17.3, 17.7, 19.1, 19.6), last));
+    if (called) name(called, HOME[0], under, swell(t, 1.2, 1.6, 8.9, 9.6)); name(called ? `${called}, your Pact` : "Your Pact", HOME[0], under, last);
+    name("Your AI", ORBS[0][0] + 17, under, Math.max(swell(t, 7.5, 7.9, 9, 9.6), last));
+    name("Ben’s Pact", BEN[0], under, Math.max(swell(t, 20.7, 21.1, 22.8, 23.3), last)); name("Ana’s Pact", ANA[0], under, Math.max(swell(t, 21, 21.4, 22.8, 23.3), last));
     name("You said yes", GATE[0], GATE[1] - GATE[3] - 14 - h / 2, last);
     const check = soft(s, 6.2, 6.6), o = { tick: true, s: .6 + .4 * pop((s - 6.2) * 1.4) }; name("Checked by Ana’s Pact", 3404, 738 - h / 2, check * (1 - soft(s, 8.2, 8.8)), o); name("Checked by Ana’s Pact", STEP[0] + 40, 446 - h / 2, last, { tick: true });
   }
@@ -232,8 +273,8 @@ export function createScene(L, own, slots) {
       gone.forEach((go) => t < 2.5 && go(L, t));
       world(t, now, there, dark); braid(t, x, fade, 1); if (lamp && lamp.x > GATE[0] - 90) lamp.draw([GATE[0], 1]); doorstep(t); visitor(L, t, { blink: blink(now, 5), seed: 5, lean: -.05 });
       gate(t, now, x, y, there, fade); braid(t, x, fade, -1);
-      friends.forEach(([kind, at, go], i) => { const here = soft(t, 16.7 + i * .3, 17.2 + i * .3) * fade; L.pool(at[0], 1002, 200, 24, .32 * here, HUE[kind]); cast(at[0], 1000, 140, 11, here, dark); go(L, t, { blink: blink(now, 4 + i), seed: 4 + i, ...(fade < 1 && { alpha: fade }) }); });
-      person(t, dark, there); avatar(t, now, dark, asleep); wish(t); machines(t, now, there); mac(t, now, there, dark); nudge(t, view);
+      friends.forEach(([kind, at, go], i) => { const here = soft(t, 20.4 + i * .3, 20.9 + i * .3) * fade; L.pool(at[0], 1002, 200, 24, .32 * here, HUE[kind]); cast(at[0], 1000, 140, 11, here, dark); go(L, t, { blink: blink(now, 4 + i), seed: 4 + i, ...(fade < 1 && { alpha: fade }) }); });
+      person(t, dark, there); avatar(t, now, dark, asleep); wish(t); machines(t, now, there); mac(t, now, there, dark); nudge(t, view); typing(t, view);
       if (lamp) lamp.draw([GATE[0], -1]); yes(t, view); homecoming(t, now); names(t, view, fade);
     },
   };
@@ -251,6 +292,30 @@ export function createCast(L) {
         const near = soft(s, .6 + i * .13, 1.1 + i * .13); L.pool(x, y + 2, size * .46, size * .05, (.30 + .25 * up) * near, HUE[kind]); L.pool(x, y, size * .32, size * .022, (dark ? .5 : .18) * near, dark ? [0, 0, 0] : [.45, .27, .22]);
         if (s < 1.9 + i * .13) made[kind].go(L, s, { blink: blink(now, i * 2.3), seed: i * 1.3 });
         else L.avatar(kind, x, y - size * .035 * up * Math.abs(Math.sin(now * 5)), size * (1 + .05 * up), { blink: blink(now, i * 2.3), seed: i * 1.3, sx: 1 + .015 * up * Math.sin(now * 10), sy: 1 - .015 * up * Math.sin(now * 10) });
+      }
+    },
+  };
+}
+
+// The avatar in the page's own round window, which is 200 units across with its middle at 0, 0. "calm" takes turns: it works, rests, dozes off and wakes up. "surprised" lasts for as long as it is startled.
+// "s" is how long it has felt that way, and "since" how long ago it was last startled.
+const ROUND_TRIP = 21, STILL_AT = [3, 2.4];
+// How big each one is in there, how far down it stands, and the clear space beside its head where sleepy letters rise.
+const NEST = { fire: [204, 91, [60, -26], [64, -68]], water: [194, 62, [-6, -38], [14, -76]], grass: [196, 90, [50, -18], [66, -62]] };
+export function createFace(L, kind) {
+  const [size, floor, low, high] = NEST[kind], hue = HUE[kind], fire = kind === "fire";
+  return {
+    draw(mood, s, now, still, since = 1e9, dark = false) {
+      if (still) [s, now, since] = [STILL_AT[0], STILL_AT[1], 1e9];
+      const startled = mood === "surprised", at = s % ROUND_TRIP, asleep = startled ? 0 : swell(at, 12, 12.9, 17.4, 17.7), work = startled ? 0 : 1 - soft(at, 7.3, 7.6) + soft(at, 20.7, 21);
+      const up = startled && !still ? Math.sin(Math.PI * clamp(s / .42)) * 20 : 0, land = startled ? s - .42 : at - 17.6, wob = !still && land > 0 && land < .8 ? .09 * Math.exp(-7 * land) * Math.sin(20 * land) : 0, crouch = startled && !still ? .06 * swell(s, .05, .2, .2, .42) : 0;
+      const breath = .02 * asleep * Math.sin(now * 1.7), wow = startled ? (still ? 1 : Math.min(pop(s * 1.4), 1.1)) : 1 - soft(since, .05, .35);
+      L.pool(0, floor + 1, size * .3, 8, .34 * (1 - up / 40), hue);
+      L.avatar(kind, 0, floor - up, size, { seed: 7, wow, blink: startled ? 0 : Math.max(still ? 0 : blink(now, 6), asleep), sway: 1 - .6 * asleep, lean: .06 * asleep, sx: 1 + wob - crouch - breath, sy: 1 - wob + crouch + breath, ...(work > (fire ? .5 : .02) && { pose: "working", ball: fire ? .9 : .9 * work }) });
+      // Small sleepy letters drift up beside its head.
+      if (asleep > .5) for (const from of [0, .5]) {
+        const z = (now * .42 + from) % 1;
+        L.label("z", mix(low[0], high[0], z) + 3 * Math.sin(now * 2 + from * 6), mix(low[1], high[1], z), 44 + 40 * z, { bare: dark ? mix3(hue, WHITE, .62) : hue.map((v) => v * .62), alpha: Math.sin(Math.PI * z) * smooth((asleep - .5) * 2) });
       }
     },
   };
