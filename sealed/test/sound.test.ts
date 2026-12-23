@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Handshake, noble } from "../src/noise.ts"
-import { PIECE, WINDOW, newKeys, say, seal, type Kind, type Sealed } from "../src/seal.ts"
+import { PIECE, SMALLEST, WINDOW, newKeys, say, seal, type Kind, type Sealed } from "../src/seal.ts"
 import { meet, two } from "./two.ts"
 
 const MORE = 128
@@ -98,4 +98,28 @@ test("the sender chooses how big its pieces are, at any time, and the other end 
   line.piece = 1_000_000
   assert.equal(line.piece, PIECE)
   assert.equal(t.B.broken, 0)
+})
+
+test("a sound that was waiting when the pieces got smaller doesn't end the line", () => {
+  const t = two()
+  t.carry()
+  const line = t.A.line!, got: [number, number][] = []
+  t.B.line!.onmessage = (kind, data) => got.push([kind, data.length])
+  line.send(2, new Uint8Array(WINDOW + 200_000)) // the window is full, and half a picture waits
+  line.send(4, new Uint8Array(20_000))
+  line.piece = SMALLEST
+  t.carry()
+  assert.deepEqual([got, t.B.broken], [[[2, WINDOW + 200_000], [4, 20_000]], 0])
+})
+
+test("sound no bigger than the smallest piece goes ahead, whatever the pieces are", () => {
+  const t = two()
+  t.carry()
+  const line = t.A.line!, got: number[] = []
+  t.B.line!.onmessage = (kind) => got.push(kind)
+  line.send(2, new Uint8Array(WINDOW + 200_000))
+  line.send(4, new Uint8Array(SMALLEST))
+  line.piece = SMALLEST
+  t.carry()
+  assert.deepEqual(got, [4, 2])
 })

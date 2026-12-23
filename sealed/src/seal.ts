@@ -122,8 +122,9 @@ export function seal(o: {
       if (dead || !state) return
       const all = typeof data === "string" ? text.encode(data) : data.slice()
       if (queued > MOST_WAITING) return end()
-      // Short sound goes ahead of all but the sound said before it.
-      const short = kind === SOUND && all.length <= size
+      // Short sound goes ahead of all but the sound said before it. Short is what no later size of piece can split,
+      // as a sound in two pieces in the middle of another message would end the line.
+      const short = kind === SOUND && all.length <= SMALLEST
       waiting.splice(short ? waiting.findLastIndex(one => one.kind === SOUND) + 1 : waiting.length, 0, { kind, all, at: 0 })
       queued += all.length
       pump()
