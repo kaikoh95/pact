@@ -34,6 +34,40 @@ struct WatchTests {
     #expect(!changes.saw(1, picture(10), at: at(3))) // from the start again
   }
 
+  /// macOS draws its "being shared" sign over the window's top left corner, a moment after the stream starts.
+  /// These are the patches it changed in a window 640 by 472 on this Mac.
+  @Test func theSharingSignIsNotAChange() {
+    let changes = Changes()
+    changes.watch([1])
+    changes.shape(1, CGSize(width: 640, height: 472))
+    func with(_ patches: [Int]) -> Patches {
+      var all = picture(100)
+      for one in patches { all[one] = 121 }
+      return all
+    }
+    let sign = (0...1).flatMap { row in (5...10).map { row * 64 + $0 } }
+    _ = changes.saw(1, with([]), at: at(0))
+    _ = changes.saw(1, with(sign), at: at(1))
+    #expect(!changes.saw(1, nil, at: at(3)))
+    // A letter beside it, and below it, still counts.
+    for (start, place) in [(4.0, 14), (8.0, 4 * 64 + 6)] {
+      _ = changes.saw(1, with([place]), at: at(start))
+      #expect(changes.saw(1, nil, at: at(start + 1)), "\(place)")
+    }
+  }
+
+  /// A recording's stream makes slightly other patches than the one that only watched.
+  @Test func anotherStreamStartsFromWhatItShows() {
+    let changes = Changes()
+    changes.watch([1])
+    _ = changes.saw(1, picture(10), at: at(0))
+    changes.restart(1)
+    _ = changes.saw(1, picture(90), at: at(1))
+    #expect(!changes.saw(1, nil, at: at(3)))
+    _ = changes.saw(1, picture(30), at: at(4))
+    #expect(changes.saw(1, nil, at: at(5)))
+  }
+
   @Test func settlingGoesByWhenSomethingNewLastCame() {
     let changes = Changes()
     changes.watch([1])

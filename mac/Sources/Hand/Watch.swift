@@ -16,6 +16,8 @@ actor Watch {
 
   private var streams: [CGWindowID: any Frames] = [:]
   private var restarts: [CGWindowID: Int] = [:]
+  /// The windows whose pictures come from a recording.
+  private var showingRecording: Set<CGWindowID> = []
   private var apps: [pid_t: App] = [:]
   private var front = FrontNews()
   private var pace = Pace(gap: .milliseconds(250))
@@ -130,8 +132,13 @@ actor Watch {
     let watching = watched.withLock { $0 }, recorded = await recordings.windows()
     for (id, stream) in streams where !watching.contains(id) || recorded.contains(id) {
       streams[id] = nil
+      changes.restart(id)
       await within(.seconds(1)) { await stream.stop() }
     }
+    // A recording that ended leaves its window to a stream of its own.
+    for id in showingRecording.subtracting(recorded) { changes.restart(id) }
+    showingRecording = recorded
+    for id in watching { if let window = Screen.window(id) { changes.shape(id, window.frame.size) } }
     for id in watching.subtracting(recorded) where streams[id] == nil {
       guard let window = Screen.window(id) else { continue }
       let changes = changes, began = began, say = say
@@ -247,6 +254,7 @@ actor Watch {
   private func followNow(_ id: CGWindowID) async {
     pace.began(id, at: ContinuousClock.now - began)
     guard let window = Screen.window(id) else { return }
+    changes.shape(id, window.frame.size)
     if let stream = streams[id] { await within(.seconds(1)) { try? await stream.aim(window) } }
     await recordings.follow(window)
   }
