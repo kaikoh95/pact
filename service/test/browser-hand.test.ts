@@ -649,7 +649,12 @@ test("recording leaves a real film, trash keeps to a folder of the test's own", 
 })
 
 test("looking while the page is being replaced still answers", async t => {
-  const { open, see, ask } = await bench(t, { "/": `<button>One</button><p>words</p><script>setTimeout(() => location.reload(), 15)</script>` })
+  // Replaced after 10 to 175 ms, by turns: a page that always goes before a busy Mac has read it could never be answered for.
+  const { open, see, ask } = await bench(t, { "/": `<button>One</button><p>words</p><script>
+    const n = Number(sessionStorage.n ?? 0)
+    sessionStorage.n = n + 1
+    setTimeout(() => location.reload(), 10 + n % 12 * 15)
+  </script>` })
   const window = await open()
   for (let i = 0; i < 12; i++) {
     await see(window, i % 2 ? { picture: { longest: 300, tags: true } } : {})
