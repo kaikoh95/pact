@@ -539,7 +539,7 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded, blanks }: Commands["ask"][0], following?: Following): Id {
+  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
     const me = store.get("me", "me")!
@@ -563,11 +563,12 @@ function openFloor(o: Deps) {
     if (following) {
       const steps = following.steps.map(step => step.words)
       kept.recipe = following.recipe
+      kept.stood = { [following.recipe]: following.filled }
       kept.follows = { recipe: following.recipe, name: following.name, exact: following.exact, alone: following.exact, steps }
       kept.plan = following.steps.map((step, i) => ({ words: step.words, state: i ? "next" : "doing", who: step.yours ? "you" : "pact" }))
     }
     const job = going(id, kept, grant, most)
-    if (following) job.filled = Object.values(blanks ?? {}).filter(value => typeof value === "string")
+    if (following) job.filled = Object.values(following.filled)
     save(job)
     if (following?.exact) {
       job.queue = replay(job, following).catch((error: unknown) => {

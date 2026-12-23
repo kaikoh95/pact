@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { alike, fill, kept, recipeFrom } from "../src/recipe.ts"
+import { alike, fill, kept, recipeFrom, recipeWith } from "../src/recipe.ts"
 
 type Did = Parameters<typeof recipeFrom>[0]["did"][number]
 const where = { app: "com.apple.Safari", site: "lumen.example" }
@@ -73,7 +73,7 @@ test("signing in is something the recipe needs", () => {
 test("what was chosen from a list becomes a blank, with the choice as its example", () => {
   const choose = did({ act: "choose", words: "Choose Singapore", control: { role: "field", name: "Country" }, typed: "Singapore" })
   const recipe = recipeFrom(about("exact", { did: [choose] }))
-  assert.deepEqual(recipe.blanks, [{ id: "b1", ask: "What to choose in Country", like: "Singapore" }])
+  assert.deepEqual(recipe.blanks, [{ id: "b1", ask: "Country", like: "Singapore" }])
   assert.deepEqual(recipe.steps[0], { words: "Choose {b1}", act: "choose", where, find: { role: "field", name: "Country" }, type: "{b1}", meaning: "harmless" })
 })
 test("a choice that was also typed has no example", () => {
@@ -89,6 +89,65 @@ test("very short typed things are only taken where they stand alone", () => {
 test("what goes into a recipe can be signed", async () => {
   const { canon } = await import("../src/canon.ts")
   for (const kind of ["steps", "exact"] as const) assert.doesNotThrow(() => canon(recipeFrom(about(kind))))
+})
+
+test("what stood in each blank is given beside the recipe, never in it, and never a card", () => {
+  for (const kind of ["exact", "steps"] as const) {
+    const { recipe, stood } = recipeWith(about(kind))
+    assert.deepEqual(recipe, recipeFrom(about(kind)))
+    assert.deepEqual(Object.keys(stood).sort(), recipe.blanks.map(blank => blank.id).sort())
+    assert.doesNotMatch(JSON.stringify(stood), /4242/)
+  }
+  const { recipe, stood } = recipeWith(about("exact"))
+  assert.deepEqual(recipe.blanks.map(blank => [blank.ask, stood[blank.id]]), [["Search", "desk lamp"], ["Name", "Ana Tan"]])
+  assert.equal(fill(recipe.steps[1]!.words, stood), "Search for desk lamp")
+  const steps = recipeWith(about("steps"))
+  assert.equal(fill(steps.recipe.steps[1]!.words, steps.stood), "Buy it for Ana Tan at $24.00")
+})
+test("a name of several words is one blank, and a part of it means the same one", () => {
+  const { recipe, stood } = recipeWith(about("steps", { name: "A lamp", about: "Buy me Lamp A in green for Ana Maria Tan", plan: ["Find Lamp A", "Compare it with Lamp B", "Maria gets the link"], did: [] }))
+  assert.deepEqual(recipe.blanks.map(blank => [blank.ask, stood[blank.id]]), [["Who or what", "Lamp A"], ["Who or what", "Ana Maria Tan"], ["Who or what", "Lamp B"]])
+  assert.equal(recipe.about, "Buy me {b1} in green for {b2}")
+  assert.deepEqual(recipe.steps.map(step => step.words), ["Find {b1}", "Compare it with {b3}", "{b2} gets the link"])
+})
+test("what begins a name and what goes on with it", () => {
+  const found = (plan: string) => { const { recipe, stood } = recipeWith(about("steps", { name: "x", about: "", plan: [plan], did: [] })); return recipe.blanks.map(blank => stood[blank.id]) }
+  assert.deepEqual(found("Ask Priya's friend Ben Ong, then Mia"), ["Priya", "Ben Ong", "Mia"])
+  assert.deepEqual(found("Find Galaxy S25 Ultra and Room B12, not 24 of them"), ["Galaxy S25 Ultra", "Room B12"])
+  assert.deepEqual(found("Book it on Monday for Ana, I think. Then Ben pays"), ["Ana", "Ben"])
+  assert.deepEqual(found("Buy the A and the USB cable"), [])
+  assert.deepEqual(found("Tell “Zoe” about O’Neill"), ["Zoe"])
+})
+const press1 = (name: string, words = "Press it", near?: string) => did({ act: "press", words, control: { role: "button", name, ...(near && { near }) } })
+test("a word that the page itself used before it was typed is not a part of what was typed", () => {
+  const recipe = recipeFrom(about("exact", { wish: "a desk lamp", about: "a desk lamp", did: [
+    press1("Lamp A", "Opening Lamp A"), did({ act: "type", typed: "1 Lamp Street", words: "Filling in address", control: { role: "field", name: "Address" } }),
+    press1("Deliver to 1 Lamp Street"), press1("Lamp shop help"),
+  ] }))
+  assert.deepEqual(recipe.steps.map(step => [step.words, step.find!.name]), [["Opening Lamp A", "Lamp A"], ["Filling in address", "Address"], ["Press it", "Deliver to {b1}"], ["Press it", "Lamp shop help"]])
+})
+test("a word that their wish writes small is an ordinary word, not a part of what was typed", () => {
+  const { recipe, stood } = recipeWith(about("exact", { name: "Desk lamp", wish: "Buy me a desk lamp for under $30", about: "Buy me a desk lamp for under $30", did: [
+    did({ act: "type", typed: "1 Lamp Street", words: "Filling in address", control: { role: "field", name: "Address" } }), press1("Lamp A", "Opening Lamp A"), press1("Deliver to 1 lamp street"),
+  ] }))
+  assert.equal(recipe.about, "Buy me a desk lamp for under $30")
+  assert.deepEqual(recipe.steps.map(step => [step.words, step.find!.name]), [["Filling in address", "Address"], ["Opening Lamp A", "Lamp A"], ["Press it", "Deliver to {b1}"]])
+  assert.deepEqual(stood, { b1: "1 Lamp Street" })
+})
+test("a part of what was typed is left out of what to find, so that the rest is looked for", () => {
+  const recipe = recipeFrom(about("exact", { did: [
+    did({ act: "type", typed: "Ana Tan", words: "Say who" }), press1("Deliver to Ana", "Greeting Ana", "Ana's friends"), press1("Next", "Going on", "Tan"),
+    did({ act: "type", typed: "4242 4242 4242 4242", yours: "card" }), press1("Pay with •••• 4242"),
+  ] }))
+  assert.deepEqual(recipe.steps.map(step => step.find && [step.words, step.find.name, step.find.near]),
+    [undefined, ["Greeting {b1}", "Deliver to {…}", "{…}'s friends"], ["Going on", "Next", undefined], undefined, ["Press it", "Pay with •••• {…}", undefined]])
+})
+test("an address stops before a part that a value can't bring back as it was", () => {
+  const typed = did({ act: "type", typed: "Desk lamp" })
+  const at = (path: string) => { const { recipe, stood } = recipeWith(about("exact", { did: [typed, did({ act: "open", url: `https://lumen.example${path}` })] })); return [recipe.steps[1]!.url, fill(recipe.steps[1]!.url!, stood)] }
+  assert.deepEqual(at("/find/Desk%20lamp/all"), ["https://lumen.example/find/{b1}/all", "https://lumen.example/find/Desk lamp/all"])
+  assert.equal(at("/find/desk-lamp/all")[0], "https://lumen.example/find")
+  assert.equal(at("/Desk/all")[0], "https://lumen.example")
 })
 
 test("fill puts the values in", () => {

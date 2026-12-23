@@ -5,6 +5,7 @@ import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { ThemeButton, useLook } from "../look/theme.tsx"
+import { ended } from "../look/words.ts"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -29,7 +30,11 @@ const PLACES: [string, string, IconName][] = [
 ]
 
 function Rail({ path }: { path: string }) {
-  const section = path.startsWith("/job/") ? "/" : path === "/mac" ? "/settings" : `/${path.split("/")[1]}`
+  const now = useView("now")
+  const [, first, id] = path.split("/")
+  // A job is found under Now while it goes on, and under History once it has ended.
+  const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
+  const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : `/${first}`
   return (
     <header className="rail">
       <Link to="/" className="brand">
