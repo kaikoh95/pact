@@ -5,8 +5,14 @@ import AppKit
 @MainActor enum Chromium {
   private static var application: URL {
     if let given = ProcessInfo.processInfo.environment["PACT_CHROMIUM"] { return URL(fileURLWithPath: given) }
-    return FileManager.default.homeDirectoryForCurrentUser
-      .appending(path: "Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/Google Chrome for Testing.app")
+    let builds = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/ms-playwright")
+    let newest = newest((try? FileManager.default.contentsOfDirectory(atPath: builds.path)) ?? []) ?? "chromium"
+    return builds.appending(path: "\(newest)/chrome-mac-arm64/Google Chrome for Testing.app")
+  }
+
+  nonisolated static func newest(_ folders: [String]) -> String? {
+    func number(_ name: String) -> Int? { name.hasPrefix("chromium-") ? Int(name.dropFirst("chromium-".count)) : nil }
+    return folders.filter { number($0) != nil }.max { number($0)! < number($1)! }
   }
 
   static func start(url: String, at place: CGRect) {

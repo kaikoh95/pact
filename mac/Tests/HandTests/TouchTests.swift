@@ -2,6 +2,12 @@ import Testing
 @testable import Hand
 
 struct TouchTests {
+  /// A Chromium that is behind drops an event that carries more than one unit (measured), even half of a pair goes.
+  @Test func oneUnitAtATimeWhereMoreIsDropped() {
+    #expect(Touch.parts("ab😎", oneAtATime: true) == [[97], [98], [0xD83D], [0xDE0E]])
+    #expect(Touch.parts("ab😎", oneAtATime: false) == [[97, 98, 0xD83D, 0xDE0E]])
+  }
+
   @Test func chunks() {
     let family = "👨‍👩‍👧‍👦" // 11 units
     let parts = Touch.chunks(String(repeating: "a", count: 19) + family)

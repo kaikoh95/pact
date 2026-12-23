@@ -18,14 +18,18 @@ extension Acts {
 
   static func choose(_ ask: Ask.Choose, marks: Marks) async throws -> Did {
     let target = try await target(ask.window, mark: ask.mark, marks: marks, typing: true)
-    let element = target.element
-    guard try await focus(element, of: target.window) else { return .not(.covered) }
+    let element = target.element, window = target.window
     try await Lists.shared.waitFor(element)
-    let did = try await choose(ask.option, value: { value(element) ?? "" }, press: { letter in
-      try await Touch.type(String(letter), to: target.window.pid)
-      await Lists.shared.typed(in: element)
-    }, pause: { try await Task.sleep(for: .milliseconds(30)) })
-    return did
+    return try await withKeys(window, asked: ask.borrow ?? false) { gate in
+      guard try await focus(element, of: window) else { return .not(.covered) }
+      var held = gate
+      defer { gate = held }
+      return try await choose(ask.option, value: { value(element) ?? "" }, press: { letter in
+        try held.pass()
+        try await Touch.key(window.pid, 0, words: Array(String(letter).utf16))
+        await Lists.shared.typed(in: element)
+      }, pause: { try await Task.sleep(for: .milliseconds(30)) })
+    }
   }
 
   /// Chromium changes a rich field's value without telling the page, and its rich and plain fields of several lines
@@ -39,9 +43,14 @@ extension Acts {
 
   /// A field's value reaches the accessibility tree a little after the field, more so in a covered window.
   private static func readBack(_ words: String, in element: Element, before: String) async throws -> Bool {
-    for _ in 0..<20 {
+    var pid: pid_t = 0
+    AXUIElementGetPid(element.ref, &pid)
+    for attempt in 0..<20 {
       try await Task.sleep(for: .milliseconds(30))
       if arrived(words, now: value(element) ?? "", before: before) { return true }
+      // A covered Chromium leaves its tree as it was until something is asked of the element (measured: not within
+      // 6 s, and 55 ms after its focus was set again). Never while the person is in the app.
+      if attempt % 5 == 4, !Borrow.isActive(pid) { element.set(kAXFocusedAttribute, kCFBooleanTrue) }
     }
     return false
   }
@@ -69,52 +78,70 @@ extension Acts {
     let old = value(element) ?? ""
     let new = clear ? ask.words : old + ask.words
     let rich = isRich(element, role: target.node.role)
-    guard try await focus(element, of: window) else { return .not(.covered) }
-    if !rich, element.set(kAXValueAttribute, new as CFString) == .success {
-      if try await readBack(new, in: element, before: "") { return .did(.value) }
+    // A value names its element, so it can't land anywhere else, and the window needn't have the keyboard. WebKit
+    // only takes it in an element that has its page's focus.
+    if !rich {
+      element.set(kAXFocusedAttribute, kCFBooleanTrue)
+      if element.set(kAXValueAttribute, new as CFString) == .success, try await readBack(new, in: element, before: "") { return .did(.value) }
     }
     // Keys. A plain field gets all of it anew; a rich one keeps what it has unless it is to be cleared.
     let replace = clear || !rich
-    if replace { try await clearByKeys(window.pid) } else { try await Touch.key(window.pid, 125, .maskCommand) }
-    let words = replace ? new : ask.words
-    try await Touch.type(words, to: window.pid)
-    return try await readBack(words, in: element, before: replace ? "" : old) ? .did(.keys) : .not(.unsure)
+    let words = replace ? new : ask.words, before = replace ? "" : old
+    do {
+      return try await withKeys(window, asked: ask.borrow ?? false) { gate in
+        guard try await focus(element, of: window) else { return .not(.covered) }
+        if replace { try await clearByKeys(window.pid, &gate) } else { try gate.pass(); try await Touch.key(window.pid, 125, .maskCommand) }
+        try await Touch.type(words, to: window.pid, oneAtATime: Touch.oneAtATime(window)) { try gate.pass() }
+        return try await readBack(words, in: element, before: before) ? .did(.keys) : .not(.unsure)
+      }
+    } catch Refused.no(.not(.unsure, _)) {
+      // Stopped half way, and the window before has its keyboard again. It may all have arrived.
+      return try await readBack(words, in: element, before: before) ? .did(.keys) : .not(.unsure)
+    }
   }
 
   private static func typeWhereTheCaretIs(_ ask: Ask.Type_) async throws -> Did {
     let seen = try ready(ask.window)
-    guard isFocused(seen) else { return .not(.covered) }
-    let element = try await focused(in: seen)
-    if let element, isSecret(element) { return .not(.secret) }
-    let old = element.flatMap(value) ?? ""
-    if ask.clear == true { try await clearByKeys(seen.pid) }
-    try await Touch.type(ask.words, to: seen.pid)
-    guard let element else { return .not(.unsure) } // nowhere to read it back from
-    return try await readBack(ask.words, in: element, before: ask.clear == true ? "" : old) ? .did(.keys) : .not(.unsure)
+    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+      let element = try await focused(in: seen)
+      if let element, isSecret(element) { return .not(.secret) }
+      let old = element.flatMap(value) ?? ""
+      if ask.clear == true { try await clearByKeys(seen.pid, &gate) }
+      try await Touch.type(ask.words, to: seen.pid, oneAtATime: Touch.oneAtATime(seen)) { try gate.pass() }
+      guard let element else { return .not(.unsure) } // nowhere to read it back from
+      return try await readBack(ask.words, in: element, before: ask.clear == true ? "" : old) ? .did(.keys) : .not(.unsure)
+    }
   }
 
   /// ⌘A doesn't arrive behind.
-  private static func selectAll(_ pid: pid_t) async throws {
+  private static func selectAll(_ pid: pid_t, _ gate: inout Gate) async throws {
+    try gate.pass()
     try await Touch.key(pid, 125, .maskCommand)
+    try gate.pass()
     try await Touch.key(pid, 126, [.maskCommand, .maskShift])
   }
-  private static func clearByKeys(_ pid: pid_t) async throws {
-    try await selectAll(pid)
+  private static func clearByKeys(_ pid: pid_t, _ gate: inout Gate) async throws {
+    try await selectAll(pid, &gate)
+    try gate.pass()
     try await Touch.key(pid, 51)
   }
 
   static func keys(_ ask: Ask.Keys) async throws -> Did {
     let shortcut = try Shortcut(ask.keys)
     let seen = try ready(ask.window)
-    guard isFocused(seen) else { return .not(.covered) }
-    if changes(shortcut), let element = try await focused(in: seen), isSecret(element) { return .not(.secret) }
-    switch shortcut {
-    case .selectAll: try await selectAll(seen.pid)
-    case .menu(let letter, let shift): return Menu.press(seen.pid, letter, shift: shift)
-    case .key(let code, let flags):
-      // A single character goes with its own words, so that it is right on any keyboard.
-      try await Touch.key(seen.pid, code, flags, words: ask.keys.count == 1 ? Array(ask.keys.utf16) : nil)
+    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+      if changes(shortcut), let element = try await focused(in: seen), isSecret(element) { return .not(.secret) }
+      switch shortcut {
+      case .selectAll: try await selectAll(seen.pid, &gate)
+      case .menu(let letter, let shift):
+        try gate.pass()
+        return Menu.press(seen.pid, letter, shift: shift)
+      case .key(let code, let flags):
+        // A single character goes with its own words, so that it is right on any keyboard.
+        try gate.pass()
+        try await Touch.key(seen.pid, code, flags, words: ask.keys.count == 1 ? Array(ask.keys.utf16) : nil)
+      }
+      return .did(.keys)
     }
-    return .did(.keys)
   }
 }
