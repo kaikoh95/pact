@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { curve, smooth, soft } from "../public/journey/path.js";
-import { ASK, BOX, END, HOLD, RETURN, STEPS, asking, camera, fresh, jump, outcome, progress, stepAt, tick, still } from "../public/journey/story.js";
+import { ASK, BOX, END, HOLD, RETURN, STEPS, asking, camera, fresh, jump, left, move, outcome, progress, stepAt, tick, still } from "../public/journey/story.js";
 
 const run = (state, seconds) => { for (let i = 0; i < seconds * 60; i++) state = tick(state, 1 / 60); return state; };
 
@@ -45,6 +45,38 @@ test("nobody can skip past the question without a yes", () => {
   for (const i of [7, 8, 9]) assert.equal(stepAt(jump(fresh(), i).t), ASK);
   assert.equal(stepAt(jump({ ...fresh(), answer: true }, 9).t), 9);
   assert.equal(stepAt(jump({ ...fresh(), answer: true }, 2).t), 2);
+});
+
+test("it can be moved by steps, however long each one takes to watch", () => {
+  const two = move(fresh(), 2);
+  assert.equal(two.t, STEPS[2]);
+  assert.equal(move(two, .5).t, (STEPS[2] + STEPS[3]) / 2);
+  assert.equal(move(two, -1).t, STEPS[1]);
+  assert.equal(move(two, -5).t, 0);
+});
+
+test("moving it stops at the question and at the end, exactly", () => {
+  const asked = move(fresh(), 40);
+  assert.equal(asked.t, HOLD);
+  assert.equal(asking(asked), true);
+  assert.equal(left(asked), 0);
+  const done = move({ ...asked, answer: true }, 40);
+  assert.equal(done.t, END);
+  assert.equal(outcome(done), "done");
+  assert.equal(left(done), 0);
+  for (const by of [.1, 1, 3.7]) assert.ok(Math.abs(left(fresh()) - left(move(fresh(), by)) - by) < 1e-9, `${by} fewer to go`);
+});
+
+test("going back keeps a yes and takes back a no", () => {
+  const yes = move({ ...fresh(), t: STEPS[8], answer: true }, -4);
+  assert.equal(yes.answer, true);
+  assert.equal(yes.t, STEPS[4]);
+  const no = { ...fresh(), t: HOLD, answer: false, after: 3 };
+  assert.deepEqual(move(no, 1), no, "there is nothing after a no");
+  const back = move(no, -.5);
+  assert.equal(back.answer, null);
+  assert.equal(outcome(back), null);
+  assert.ok(back.t < HOLD && stepAt(back.t) === ASK);
 });
 
 test("each still picture shows its own step, and the seventh shows the question", () => {

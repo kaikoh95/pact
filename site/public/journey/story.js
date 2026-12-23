@@ -13,6 +13,18 @@ export const asking = (s) => s.answer === null && s.t >= HOLD;
 export const outcome = (s) => (s.answer === false ? (s.after >= STOPPING ? "stopped" : null) : s.t >= END ? "done" : null);
 export const stepAt = (t) => STEPS.findLastIndex((from) => t >= from);
 export const progress = (t) => { const i = stepAt(t); return clamp((t - STEPS[i]) / ((STEPS[i + 1] ?? END) - STEPS[i])); };
+
+// The same story counted in steps, for someone who scrolls through it. Every step is then equally long.
+const place = (t) => stepAt(t) + progress(t), stop = (s) => (s.answer ? END : HOLD);
+const timeAt = (p) => { const i = Math.min(Math.floor(p), STEPS.length - 1); return mix(STEPS[i], STEPS[i + 1] ?? END, p - i); };
+// How many steps are behind it, and how many are left before it stops.
+export const gone = (s) => place(s.t);
+export const left = (s) => (s.answer === false ? 0 : place(stop(s)) - gone(s));
+// On or back by a number of steps. Going back takes back a "not now", never a yes.
+export function move(s, by) {
+  if (s.answer === false) { if (by >= 0) return s; s = { ...fresh(), t: HOLD }; }
+  const to = gone(s) + by; return { ...s, t: to >= place(stop(s)) ? stop(s) : timeAt(Math.max(0, to)) };
+}
 export const still = (i) => STILL[i];
 
 // The world, in its own units: x, y, width and height.

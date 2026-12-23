@@ -29,6 +29,15 @@ const still = page => page.evaluate(() => new Promise(done => {
   look()
 }))
 const PAST = () => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })
+// Turns the wheel by so many pixels, a little at a time, and waits until the page has come to rest.
+async function scroll(page, by, { rest = true } = {}) {
+  for (let left = Math.abs(by); left > 0; left -= 100) await page.mouse.wheel(0, Math.sign(by) * Math.min(left, 100))
+  await still(page)
+  if (rest) await page.waitForTimeout(220)
+}
+// Whether the first screen is where it was, with nothing of the page below it to be seen.
+const stays = page => page.evaluate(() => document.querySelector("#stage").getBoundingClientRect().top === 0 && document.querySelector("#after").getBoundingClientRect().top >= innerHeight)
+const EACH = 360   // pixels for each step
 const scheme = page => page.evaluate(() => [document.documentElement.dataset.theme ?? "system", getComputedStyle(document.body).color])
 const light = "rgb(43, 37, 36)"
 const dark = "rgb(246, 238, 236)"
@@ -529,6 +538,245 @@ describe("page", { concurrency: 6 }, () => {
     await page.getByText("Thanks! We’ll tell you when Pact is out.").waitFor()
   })
 
+  test("the first scroll picks a Pact by chance and starts the journey, and the page stays where it is", async t => {
+    for (const [chance, kind, name] of [[0, "water", "Dew"], [.5, "fire", "Ember"], [.99, "grass", "Fern"]]) {
+      const page = await open(t, { standIn: SLOW, before: `Math.random = () => ${chance}` })
+      await page.mouse.move(700, 500)
+      await scroll(page, 10)
+      assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro", "a small slip isn't a scroll")
+      await scroll(page, 500)
+      assert.deepEqual(await page.evaluate(() => window.calls.filter(call => call[0] === "start")), [["start", kind, name]])
+      await state(page, "telling")
+      assert.ok(await dot(page, 1).getAttribute("aria-current"), "that scroll only picks, so nothing of the journey is missed")
+      assert.ok(await stays(page))
+      assert.equal(await top(page, ".brand"), await page.evaluate(() => { scrollTo({ top: 0, behavior: "instant" }); return Math.round(document.querySelector(".brand").getBoundingClientRect().top) }), "the logo and the theme button stay too")
+      assert.equal(await shown(round(page)), false)
+      assert.deepEqual(page.problems, [])
+    }
+  })
+
+  test("scrolling on moves the journey faster, and scrolling back takes it back", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    const at = () => page.evaluate(() => [...document.querySelectorAll("#dots button")].findIndex(dot => dot.ariaCurrent === "step") + 1)
+    assert.equal(await at(), 1)
+    await scroll(page, EACH + 4)
+    assert.equal(await at(), 2)
+    await scroll(page, EACH * 3)
+    assert.equal(await at(), 5)
+    await scroll(page, -EACH * 2)
+    assert.equal(await at(), 3)
+    assert.ok(await stays(page))
+    assert.deepEqual(await calls(page, "goTo"), [], "one smooth stretch, not a jump")
+  })
+
+  test("it plays on by itself from wherever the scrolling stopped", async t => {
+    const page = await open(t, { standIn: { tick: 300 }, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    await scroll(page, EACH * 2)
+    await state(page, "asking")
+    assert.ok(await stays(page))
+  })
+
+  test("scrolling never says yes: the question stops it, and lets go after one more screen", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    await scroll(page, EACH * 6)
+    await state(page, "asking")
+    await scroll(page, 500)
+    assert.ok(await stays(page), "it waits")
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "asking")
+    await scroll(page, 900)
+    assert.equal(await stays(page), false, "nobody is held there")
+    assert.deepEqual(await calls(page, "answer"), [])
+    // Back up, the question is still there to be answered.
+    await scroll(page, -700)
+    await state(page, "asking")
+    assert.ok(await stays(page))
+    await button(page, "Yes, order it").click()
+    await state(page, "telling")
+    await scroll(page, EACH * 3 + 10)
+    await state(page, "done")
+    assert.ok(await stays(page), "the end is seen before the page moves on")
+    await scroll(page, 300)
+    assert.equal(await stays(page), false)
+    assert.deepEqual(await calls(page, "answer"), [true])
+  })
+
+  test("once the journey has ended by itself, the next scroll goes straight on", async t => {
+    for (const answer of ["Yes, order it", "Not now"]) {
+      const page = await open(t, { standIn: QUICK })
+      await toQuestion(page)
+      await button(page, answer).click()
+      await state(page, answer === "Not now" ? "stopped" : "done")
+      await page.waitForTimeout(250)
+      await page.mouse.move(700, 500)
+      await scroll(page, 300)
+      assert.ok(Math.abs(await top(page, "#stage") + 300) <= 1, `after "${answer}" the page is at ${await top(page, "#stage")}`)
+    }
+  })
+
+  test("scrolling back from the end goes back into the journey, and a no can be thought over", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    await scroll(page, EACH * 6)
+    await button(page, "Not now").click()
+    await state(page, "stopped")
+    await scroll(page, -EACH)
+    await state(page, "telling")
+    await scroll(page, EACH + 4)
+    await state(page, "asking")
+    await button(page, "Yes, order it").click()
+    await scroll(page, EACH * 3 + 4)
+    await state(page, "done")
+    await scroll(page, -EACH * 1.5)
+    await state(page, "telling")
+    assert.ok(await dot(page, 9).getAttribute("aria-current"))
+  })
+
+  test("while it is paused, or with reduced motion, scrolling goes one still picture at a time", async t => {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      const page = await open(t, { standIn: SLOW, width: 1000, height: 800, reducedMotion })
+      if (reducedMotion !== "reduce") await button(page, "Pause").click()
+      await page.mouse.move(500, 400)
+      await scroll(page, 200)
+      await state(page, "telling")
+      if (reducedMotion !== "reduce") assert.ok(await shown(button(page, "Play")), "a scroll doesn't undo the pause")
+      for (let i = 0; i < 3; i++) await scroll(page, EACH / 3 + 1)
+      assert.ok(await dot(page, 2).getAttribute("aria-current"), "small scrolls add up")
+      await scroll(page, EACH * 5)
+      await state(page, "asking")
+      await scroll(page, -EACH - 4)
+      assert.ok(await dot(page, 6).getAttribute("aria-current"))
+      assert.deepEqual(await calls(page, "push"), [])
+      await scroll(page, EACH + 8)
+      await button(page, "Yes, order it").click()
+      if (reducedMotion !== "reduce") await button(page, "Pause").click()
+      await scroll(page, EACH * 3 + 4)
+      await state(page, "done")
+      await scroll(page, -EACH - 4)
+      await state(page, "telling")
+      assert.ok(await dot(page, 10).getAttribute("aria-current"))
+      assert.ok(await stays(page))
+    }
+  })
+
+  test("scrolling back on the first still picture isn't held against anyone", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800, reducedMotion: "reduce" })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    await scroll(page, EACH * 3 + 4)
+    await dot(page, 1).click()
+    await scroll(page, -EACH * 2.7)
+    await scroll(page, EACH + 4)
+    assert.ok(await dot(page, 2).getAttribute("aria-current"))
+  })
+
+  test("a leap to somewhere else on the page picks nothing and moves nothing", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro")
+    assert.deepEqual(await calls(page, "start"), [])
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    await pick(page)
+    await page.evaluate(PAST)
+    await page.waitForTimeout(250)
+    assert.deepEqual(await calls(page, "push"), [])
+    // The same with the keyboard, and with the circle's list.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    await round(page).click()
+    await place(page, "FAQs").click()
+    await still(page)
+    assert.ok(await dot(page, 1).evaluate(el => el.ariaCurrent === "step"))
+    assert.deepEqual(await calls(page, "push"), [])
+  })
+
+  test("the page below never moves under someone who is reading it", async t => {
+    const page = await open(t, { standIn: { tick: 120 }, width: 1000, height: 800 })
+    await pick(page)
+    await page.evaluate(() => { const film = document.querySelector("#film"); scrollTo({ top: film.getBoundingClientRect().top + scrollY - 500, behavior: "instant" }) })
+    const before = await top(page, "#film h2")
+    await state(page, "asking")
+    await page.waitForTimeout(300)
+    assert.equal(await top(page, "#film h2"), before)
+  })
+
+  test("someone who scrolls before the drawing is there gets their Pact as soon as it is", async t => {
+    const page = await open(t, { standIn: { hang: true, ...SLOW }, ready: false })
+    await page.waitForFunction(() => window.releaseDrawing)
+    await page.mouse.move(700, 500)
+    await scroll(page, 600)
+    assert.ok(await stays(page))
+    await page.evaluate(() => window.releaseDrawing())
+    await state(page, "telling", { ready: true })
+    assert.equal((await calls(page, "start")).length, 1)
+    // If it never comes, the plain version starts at its beginning.
+    const plain = await open(t, { standIn: { hang: true }, ready: false, clock: true })
+    await plain.waitForFunction(() => window.releaseDrawing)
+    await plain.mouse.move(700, 500)
+    await plain.mouse.wheel(0, 600)
+    await plain.waitForFunction(() => scrollY > 500)
+    await plain.clock.runFor(9000)
+    await state(plain, "plain", { ready: true })
+    assert.equal(await plain.evaluate(() => scrollY), 0)
+  })
+
+  test("a first screen that doesn't fit, such as with very large text, scrolls as usual", async t => {
+    const page = await open(t, { standIn: SLOW, width: 360, height: 520, before: () => document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "32px" }) })
+    await page.mouse.move(180, 260)
+    await scroll(page, 300)
+    assert.equal(await top(page, "#stage"), -300)
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro")
+  })
+
+  test("starting over starts at the top of the page again, wherever the scrolling had got to", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    for (const name of ["Home", "Play it again", "Pick another Pact"]) {
+      await scroll(page, 200)
+      await scroll(page, EACH * 5)
+      if (name !== "Home") {
+        await scroll(page, EACH + 4)
+        await button(page, "Yes, order it").click()
+        await scroll(page, EACH * 3 + 4)
+        await state(page, "done")
+      }
+      assert.ok(await page.evaluate(() => scrollY) > 1000)
+      await button(page, name).click()
+      await state(page, name === "Play it again" ? "telling" : "intro")
+      assert.equal(await page.evaluate(() => scrollY), 0)
+      assert.ok(await stays(page))
+      if (name === "Play it again") await button(page, "Home").click()
+    }
+  })
+
+  test("Home from further down the page glides up without a jump first", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await page.mouse.move(500, 400)
+    await scroll(page, 200)
+    await scroll(page, EACH * 6)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.waitForTimeout(700)
+    await page.evaluate(() => {
+      window.seen = []
+      const look = () => { window.seen.push(document.querySelector("#film").getBoundingClientRect().top); requestAnimationFrame(look) }
+      look()
+    })
+    await round(page).click()
+    await place(page, "Home").click()
+    await state(page, "intro")
+    await page.waitForFunction(() => scrollY === 0)
+    const seen = await page.evaluate(() => window.seen), most = Math.max(...seen.slice(1).map((y, i) => y - seen[i]))
+    assert.ok(seen.every((y, i) => !i || y >= seen[i - 1] - 1), "only ever upwards")
+    assert.ok(most < 400, `the largest step was ${most}`)
+  })
+
   test("a phone scrolls far enough for the avatar to appear too", async t => {
     for (const [width, height] of [[390, 844], [430, 932], [820, 1180]]) {
       const page = await open(t, { standIn: SLOW, width, height })
@@ -545,7 +793,10 @@ describe("page", { concurrency: 6 }, () => {
     await pick(page, "Fern")
     assert.equal(await shown(round(page)), false)
     const before = await tall()
-    const past = extra => page.evaluate(extra => scrollTo(0, scrollY + document.querySelector(".preview").getBoundingClientRect().bottom + extra), extra)
+    const past = extra => page.evaluate(extra => {
+      const line = document.querySelector(".preview").getBoundingClientRect().bottom - document.querySelector("#stage").getBoundingClientRect().top
+      scrollTo({ top: document.querySelector("#after").getBoundingClientRect().top + scrollY - document.querySelector("#stage").offsetHeight + line + extra, behavior: "instant" })
+    }, extra)
     await past(-4)
     await page.waitForTimeout(150)
     assert.equal(await shown(round(page)), false, "it never covers the journey's own words")
@@ -566,7 +817,7 @@ describe("page", { concurrency: 6 }, () => {
     }
   })
 
-  test("someone who scrolls past without picking meets one of the three by chance", async t => {
+  test("someone who leaps past without picking meets one of the three by chance", async t => {
     for (const [chance, kind] of [[0, "water"], [.5, "fire"], [.99, "grass"]]) {
       const page = await open(t, { standIn: SLOW, before: `Math.random = () => ${chance}` })
       await page.evaluate(PAST)

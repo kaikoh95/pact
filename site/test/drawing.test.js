@@ -231,6 +231,34 @@ describe("the real drawing", { concurrency: 5 }, () => {
     assert.deepEqual(page.problems, [])
   })
 
+  test("a scroll carries it along in one smooth stretch, stops it at the question, and can take it back", async t => {
+    const page = await open(t, { width: 900, height: 700 })
+    await page.evaluate(() => {
+      window.passed = [1]
+      new MutationObserver(() => {
+        const at = [...document.querySelectorAll("#dots button")].findIndex(dot => dot.ariaCurrent === "step") + 1
+        if (at && at !== window.passed.at(-1)) window.passed.push(at)
+      }).observe(document.querySelector("#dots"), { subtree: true, attributes: true, attributeFilter: ["aria-current"] })
+    })
+    await page.mouse.move(450, 350)
+    await page.mouse.wheel(0, 200)
+    await state(page, "telling")
+    await rest(page, 500)
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 100)
+    await rest(page, 1000)
+    assert.equal(await current(page), 4)
+    for (let i = 0; i < 14; i++) await page.mouse.wheel(0, 100)
+    await state(page, "asking")
+    assert.deepEqual(await page.evaluate(() => window.passed), [1, 2, 3, 4, 5, 6, 7], "it passes through every step")
+    await rest(page, 700)
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100)
+    await rest(page, 900)
+    assert.equal(await now(page), "telling")
+    assert.equal(await current(page), 6)
+    assert.equal(await page.locator("#stage").evaluate(el => el.getBoundingClientRect().top), 0)
+    assert.deepEqual(page.problems, [])
+  })
+
   test("a no stops it where it is", async t => {
     const page = await counted(t)
     await pick(page)

@@ -39,9 +39,11 @@ const isDark = () => theme === "dark" || (theme === "system" && darkWanted.match
 const pickButton = name => $(`#picks [data-kind="${name}"]`)
 
 function show(state) {
+  if (state === "plain") startOver()
   stage.dataset.state = state
   keepFocus()
   fit()
+  reach(state)
 }
 
 const focusWords = () => (words.checkVisibility() ? words : $("#plain")).focus({ preventScroll: true })
@@ -139,7 +141,7 @@ const events = {
     if (open) show("asking")
     else if (stage.dataset.state === "asking") show("telling")
   },
-  onEnd: show,
+  onEnd: state => show(state ?? "telling"),
   onFail(error) {
     console.warn("The drawing stopped.", error)
     journey = kind = null
@@ -169,10 +171,12 @@ function within(limit, promise) {
 async function open() {
   root.classList.add("loading")
   stage.dataset.state = "intro"
+  stretch()
   try {
     journey = await within(LIMIT, load($("#stage canvas")))
     fit()
     appear()
+    if (owed > SLIP) begin(someone())
   } catch (error) {
     console.warn("The drawing could not start.", error)
     show("plain")
@@ -195,16 +199,24 @@ function resume() {
   journey.play()
 }
 
+// Whoever hasn't picked one gets one of the three by chance.
+const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]
+
 function begin(picked) {
   kind = picked
   agreed = false
+  owed = 0
   lockSteps()
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
   journey.start(kind, pickButton(kind).textContent.trim())
   if (!round.hidden) feel(feeling)
-  resume()
   show("telling")
+}
+
+function press(picked) {
+  resume()
+  begin(picked)
   focusWords()
 }
 
@@ -217,6 +229,7 @@ function answer(yes) {
 }
 
 function pickAnother(options) {
+  startOver()
   setPaused(false)
   journey.intro()
   show("intro")
@@ -226,7 +239,7 @@ function pickAnother(options) {
 for (const button of document.querySelectorAll("#picks button")) {
   const name = button.dataset.kind
   const look = value => journey?.look(value)
-  button.addEventListener("click", () => begin(name))
+  button.addEventListener("click", () => press(name))
   button.addEventListener("pointerenter", () => look(name))
   button.addEventListener("focus", () => look(name))
   button.addEventListener("pointerleave", () => look(null))
@@ -235,7 +248,10 @@ for (const button of document.querySelectorAll("#picks button")) {
 
 $("#yes").addEventListener("click", () => answer(true))
 $("#no").addEventListener("click", () => answer(false))
-$("#again").addEventListener("click", () => begin(kind))
+$("#again").addEventListener("click", () => {
+  startOver()
+  press(kind)
+})
 $("#other").addEventListener("click", () => pickAnother())
 $("#restart").addEventListener("click", () => pickAnother())
 back.addEventListener("click", () => journey.goTo(index - 1))
@@ -255,6 +271,118 @@ stillWanted.addEventListener("change", () => {
   keepFocus()
   fit()
 })
+
+// ---------- Scrolling through the journey ----------
+
+// A scroll moves the journey along, or back. The first screen stays where it is until there is nothing left to scroll through.
+// The browser scrolls as it always does. The page is only longer, and this follows along.
+const EACH = 360   // pixels for each step, on every screen, because a flick is as long on a small one
+const WAIT = 900   // pixels that a question holds it for
+const SLIP = .08   // of a step: less than this isn't a scroll yet
+const REST = 150   // milliseconds without scrolling: it has stopped
+const LONG = 1200   // milliseconds: a scroll that goes on for longer than this counts again
+let at = Math.max(0, scrollY)
+let run = 0   // how far down the page the first screen stays where it is
+let owed = 0   // steps scrolled that haven't moved anything yet
+let stopping = 0
+let landed = 0
+let nudged = false
+
+// Paused, or with reduced motion, it goes from one still picture to the next.
+const stepwise = () => paused || stillWanted.matches
+const left = () => (stepwise() ? (agreed ? steps.length : askAt) - index - owed : journey.left())
+
+// How much further it can be scrolled before the first screen goes along. A question holds it for a while, and is never answered by scrolling.
+function ahead(fresh) {
+  if (stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1) return 0   // enlarged text, or the plain version: it has to move to be read
+  switch (stage.dataset.state) {
+    case "intro": return (askAt + 1) * EACH + WAIT
+    case "telling": return left() * EACH + WAIT
+    case "asking": return fresh ? WAIT : Math.min(run - at, WAIT)
+    default: return 0
+  }
+}
+
+function hold(until) {
+  run = until
+  document.body.style.setProperty("--run", `${run}px`)
+}
+
+// Nothing ever moves under someone who is reading further down.
+function stretch(fresh = true) {
+  if (!gliding && at <= run) hold(at + ahead(fresh))
+}
+
+// A scroll that gets to the question or to the end stops there, and what is left of it is let go.
+function reach(state) {
+  if (!stopping) stretch()
+  else if (state !== "telling") landed = performance.now()
+  if (state !== "telling") owed = 0
+}
+
+function rest() {
+  const fresh = landed > 0
+  clearTimeout(stopping)
+  stopping = landed = 0
+  nudged = false
+  stretch(fresh)
+}
+
+// The way that was scrolled while the first screen stayed put is taken back. That can't be seen.
+function startOver() {
+  clearTimeout(stopping)
+  stopping = landed = owed = 0
+  const top = at - Math.min(at, run)
+  hold(0)
+  if (top !== at) scrollTo({ top: at = top, behavior: "instant" })
+}
+
+function nudge() {
+  if (!nudged && !stillWanted.matches) $("#ask").animate([{ scale: 1 }, { scale: 1.03 }, { scale: 1 }], { duration: 350, easing: "ease-in-out" })
+  nudged = true
+}
+
+function go(by) {
+  const state = stage.dataset.state
+  if (state === "asking" && by > 0) return nudge()
+  if (!stepwise()) return journey.push(by)
+  const from = { done: steps.length, stopped: askAt + 1 }[state] ?? index
+  owed = from ? owed + by : Math.max(0, owed + by)
+  const whole = Math.trunc(owed)
+  const to = Math.min(Math.max(from + whole, 0), agreed ? steps.length : Math.max(from, askAt))
+  owed = to === from + whole ? owed - whole : 0
+  if (to === from) return
+  if (from > index) show("telling")
+  if (index !== Math.min(to, last) || from > index) journey.goTo(Math.min(to, last))
+  if (to > last) show("done")
+}
+
+addEventListener("scroll", () => {
+  const to = Math.max(0, scrollY)
+  if (Math.abs(to - at) < 1) return
+  // A leap to somewhere else on the page isn't scrolling through it.
+  if (gliding || Math.abs(to - at) > innerHeight) {
+    at = to
+    return
+  }
+  if (!stopping) stretch(false)   // what has played by itself needn't be scrolled through any more
+  const by = (Math.min(to, run) - Math.min(at, run)) / EACH
+  if (at > run && to <= run) landed = performance.now()
+  at = to
+  clearTimeout(stopping)
+  stopping = setTimeout(rest, REST)
+  if (landed) {
+    if (performance.now() - landed < LONG) return
+    landed = 0
+    stretch()
+  }
+  if (!by) return
+  if (stage.dataset.state !== "intro") return go(by)
+  owed = Math.max(0, owed + by)
+  if (owed <= SLIP || !journey) return
+  begin(someone())
+  landed = performance.now()
+}, { passive: true })
 
 // ---------- The avatar's round window ----------
 
@@ -287,8 +415,7 @@ const use = target => round.classList.toggle("behind", !round.contains(target))
 
 function appear() {
   if (!journey || !round.hidden || $(".preview").getBoundingClientRect().bottom > 0) return
-  // Someone who hasn't picked one meets one of the three by chance.
-  kind ??= KINDS[Math.floor(Math.random() * KINDS.length)]
+  kind = someone()
   round.hidden = false
   arrived = performance.now()
   use(circle)
@@ -332,12 +459,16 @@ function glide(target) {
   gliding = true
   round.classList.add("gliding")
   startle()
+  // It sets off at once, however much of the journey was still to be scrolled through.
+  if (target === stage) startOver()
+  else if (at < run) hold(at)
   if (target === stage) scrollTo({ top: 0, behavior })
   else target.scrollIntoView({ block: "start", behavior })
   whenStill(() => {
     gliding = false
     round.classList.remove("gliding")
     settle()
+    stretch()
   })
 }
 
@@ -493,7 +624,10 @@ root.dataset.started = ""
 root.classList.add("js")
 buildSteps()
 setStep(0)
-new ResizeObserver(fit).observe(stage)
+new ResizeObserver(() => {
+  fit()
+  if (!stopping) stretch(false)
+}).observe(stage)
 new ResizeObserver(fit).observe(words)
 new ResizeObserver(fit).observe(intro.querySelector("p"))
 open()

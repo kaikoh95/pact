@@ -18,9 +18,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0 }
 /* Wherever the page glides to, it stops just under the round window. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bottom); scroll-padding-top: calc(var(--ring) + 28px) }
-body { position: relative; isolation: isolate; font: 1.125rem/1.5 Figtree, system-ui, sans-serif; color: var(--ink); background: linear-gradient(var(--top), var(--bottom) 100svh); -webkit-font-smoothing: antialiased; overflow-wrap: break-word }
-/* The wide, soft light behind the avatars. It fades out well inside its own box, so it has no edge. */
-body::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: clamp(720px, 124svh, 1500px); background: radial-gradient(closest-side, var(--glow) 15%, color-mix(in srgb, var(--glow) 55%, transparent) 55%, transparent); pointer-events: none }
+body { position: relative; font: 1.125rem/1.5 Figtree, system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; overflow-wrap: break-word }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
 button:disabled { cursor: default }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
@@ -50,8 +48,13 @@ fieldset { border: 0; min-width: 0 }
 :is(.btn, #picks span).gel { box-shadow: 0 0 0 1px light-dark(rgba(150, 100, 80, .24), rgba(0, 0, 0, .35)), 0 2px 4px light-dark(rgba(120, 66, 44, .08), rgba(0, 0, 0, .3)), 0 14px 30px -16px light-dark(rgba(120, 66, 44, .45), rgba(0, 0, 0, .7)), inset 0 0 18px light-dark(rgba(255, 226, 212, .6), rgba(255, 215, 235, .05)) }
 .btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 20px -8px rgba(240, 160, 20, .7) }
 
-/* ---------- Header, lying over the stage. Its middle 120px stays empty. ---------- */
-header { position: absolute; z-index: 4; inset: 0 0 auto; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr); align-items: center; padding: 14px var(--edge); pointer-events: none }
+/* The first screen, with the header lying over it, stays where it is while the journey is scrolled through. The page is longer by that much, which main.js sets. */
+.held::after { content: ""; display: block; height: var(--run, 0px) }
+.held > * { position: sticky; top: 0 }
+body > .held { position: absolute; z-index: 4; inset: 0 0 auto; pointer-events: none }
+
+/* ---------- Header. Its middle 120px stays empty. ---------- */
+header { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr); align-items: center; padding: 14px var(--edge) }
 header > * { pointer-events: auto }
 .brand { justify-self: start; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
 /* The logo is the P of the word. Its eyes and its full stop are pictures of their own, so that they can move. */
@@ -136,7 +139,9 @@ html:not(.js) .appearance { display: none }
 
 /* ---------- Stage ---------- */
 /* The stage is the whole first screen, also what shows behind a phone's own bars, and its buttons stay above those. It only grows when enlarged text needs it. */
-#stage { position: relative; display: grid; grid-template: "main" 1fr "bar" auto / minmax(0, 1fr); min-height: 100lvh; padding-bottom: calc(100lvh - 100svh) }
+#stage { display: grid; grid-template: "main" 1fr "bar" auto / minmax(0, 1fr); min-height: 100lvh; padding-bottom: calc(100lvh - 100svh); background: linear-gradient(var(--top), var(--bottom) 100svh) }
+/* The wide, soft light behind the avatars. It reaches a little further down than the stage and fades out inside its own box, so it has no edge. */
+#stage::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: clamp(720px, 124svh, 1500px); background: radial-gradient(closest-side, var(--glow) 15%, color-mix(in srgb, var(--glow) 55%, transparent) 55%, transparent); pointer-events: none }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #intro { grid-area: main; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: max(var(--ring) + 28px, 5.25rem) 16px 8px; text-align: center }
 h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12svh), 6rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
@@ -275,8 +280,8 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 .loading #stage #controls { display: flex; visibility: hidden }
 
 /* ---------- Film and what comes next ---------- */
-/* At least a full screen, so the journey can always scroll out of view. */
-#after { min-height: 100lvh }
+/* At least a full screen, so the journey can always scroll out of view. It lies over the end of the stage's light. */
+#after { position: relative; min-height: 100lvh }
 #film, #soon { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: clamp(104px, 11vw, 160px) 16px 0 }
 #after h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
 #film > p, #soon p { max-width: 42em; margin-top: 14px; color: var(--soft) }

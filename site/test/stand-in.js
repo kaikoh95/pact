@@ -11,7 +11,7 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
   window.circle = circle
   const pen = canvas.getContext("2d")
   const tick = mode.tick ?? 150
-  let index = 0, asked = false, said = false, paused = false, timer = 0, started = false
+  let index = 0, part = 0, asked = false, said = false, ended = false, paused = false, timer = 0, started = false
 
   const note = (...call) => calls.push(call)
 
@@ -42,10 +42,16 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
     onAsk(open)
   }
 
+  function end(how) {
+    ended = !!how
+    onEnd(how)
+  }
+
   function enter(next) {
     clearTimeout(timer)
     if (asked) ask(false)
     index = next
+    part = 0
     onStep(index)
     onProgress(still ? 1 : 0.5)
     if (index === ASK && !said) return ask(true)
@@ -57,7 +63,7 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
     if (still || paused || asked) return
     timer = setTimeout(() => {
       onProgress(1)
-      if (index === LAST) onEnd("done")
+      if (index === LAST) end("done")
       else enter(index + 1)
     }, tick)
   }
@@ -66,17 +72,31 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
   return {
     look: kind => note("look", kind),
     mood: (what, name) => note("mood", what, name),
-    start(kind, name) { note("start", kind, name); said = false; asked = false; started = true; enter(0) },
-    intro() { note("intro"); clearTimeout(timer); paused = false; started = false; draw() },
+    start(kind, name) { note("start", kind, name); said = asked = ended = false; started = true; enter(0) },
+    intro() { note("intro"); clearTimeout(timer); paused = said = asked = ended = false; index = part = 0; started = false; draw() },
     play() { note("play"); paused = false; wait() },
     pause() { note("pause"); paused = true; clearTimeout(timer) },
-    goTo(next) { note("goTo", next); enter(next) },
+    goTo(next) { note("goTo", next); ended = false; enter(next) },
+    push(steps) {
+      note("push", steps)
+      const from = ended && said ? LAST + 1 : index + part
+      const to = Math.min(Math.max(from + steps, 0), said ? LAST + 1 : ASK)
+      const next = Math.min(Math.floor(to + 1e-6), LAST)
+      if (ended) end(null)
+      if (next !== index) enter(next)
+      part = to - next
+      if (to > LAST + 1 - 1e-6) {
+        clearTimeout(timer)
+        end("done")
+      }
+    },
+    left: () => ended ? 0 : (said ? LAST + 1 : ASK) - index - part,
     answer(yes) {
       note("answer", yes)
       said = yes
       ask(false)
       if (yes) enter(ASK + 1)
-      else onEnd("stopped")
+      else end("stopped")
     },
     setDark(value) { dark = value; note("setDark", value) },
     setStill(value) { still = value; note("setStill", value); wait() },

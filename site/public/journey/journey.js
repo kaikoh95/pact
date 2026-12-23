@@ -2,16 +2,17 @@
 import { free, light } from "./light.js";
 import { clamp, mix, soft } from "./path.js";
 import { createCast, createFace, createScene, SHARE } from "./scene.js";
-import { ASK, asking, camera, fresh, HOLD, jump, outcome, progress, stepAt, still as stillAt, STOPPING, tick } from "./story.js";
+import { ASK, asking, camera, fresh, gone, HOLD, jump, left, move, outcome, progress, stepAt, still as stillAt, STOPPING, tick } from "./story.js";
 
 const NAME_SPACE = 70, CALM = 2.4;   // room for the name under an avatar, and the one moment used for still pictures
 const PIXELS = 4.6e6, SHARPEST = 2, PATIENCE = 4000;   // how sharp, and how long to wait for a graphics chip that dropped out
+const FASTEST = 6;   // steps a second, however hard someone scrolls
 const ENOUGH = .3, AWAKE = 17.8;   // the story waits while less of it than this is in view, and where in its turns the avatar in the circle is once it has calmed down
 
 export async function createJourney(canvas, options) {
   const { circle, slots, safe, onStep, onProgress, onAsk, onEnd, onFail } = options, pen = circle?.getContext("2d");
   let { dark, still } = options, L, cast, scene = null;
-  let mode = "intro", kind = null, called, story = fresh(), since = 0, now = 0, view = null, step = 0, filled = -1, open = false, ended = false;
+  let mode = "intro", kind = null, called, story = fresh(), pushed = 0, since = 0, now = 0, view = null, step = 0, filled = -1, open = false, ended = false;
   let paused = false, inView = true, showing = true, mood = null, own = null, felt = 0, startled = -1e9, face = null, frame = 0, last = 0, limit = SHARPEST, ready = false, lost = false, over = false, turn = 0, wait = 0;
   const look = { water: 0, fire: 0, grass: 0 }; let looked = null;
 
@@ -57,7 +58,14 @@ export async function createJourney(canvas, options) {
     if (at !== step || filled < 0) { step = at; filled = -1; onStep(at); }
     if (part !== filled && (part === 1 || Math.abs(part - filled) > .004)) { filled = part; onProgress(part); }
     if (asking(story) !== open) { open = asking(story); onAsk(open); }
-    const end = story.answer !== false && (still || paused) ? null : outcome(story); if (end && !ended) { ended = true; onEnd(end); }
+    const how = outcome(story), end = story.answer !== false && (still || paused) ? null : how;
+    if (end && !ended) { ended = true; onEnd(end); } else if (!how && ended) { ended = false; onEnd(null); }
+  }
+
+  // The story follows a scroll within a moment, so even a hard swipe looks like one fast, smooth stretch of it.
+  function follow(dt) {
+    if (!pushed) return; const most = FASTEST * dt, by = Math.abs(pushed) < .003 ? pushed : clamp(pushed * (1 - Math.exp(-dt * 9)), -most, most);
+    story = move(story, by); pushed = (by > 0 ? left(story) : story.t) ? pushed - by : 0;
   }
 
   // Drawing gets less sharp before it gets slow. If that doesn't help, the wait was somewhere else and it goes back.
@@ -77,7 +85,7 @@ export async function createJourney(canvas, options) {
     frame = 0; if (!moving()) return; const gap = last ? (time - last) / 1000 : 1 / 60, dt = Math.min(gap, .05); last = time; now += dt; since += dt;
     for (const name in look) look[name] = mix(look[name], looked === name ? 1 : 0, 1 - Math.exp(-dt * 10));
     drawFace();
-    if (!turn && inView) { if (mode === "telling") story = tick(story, dt); draw(dt); report(); keepPace(gap); } else if (showing) draw(0);
+    if (!turn && inView) { if (mode === "telling") { story = tick(story, dt); follow(dt); } draw(dt); report(); keepPace(gap); } else if (showing) draw(0);
     wake();
   }
   function wake() { if (!frame && moving()) frame = requestAnimationFrame(loop); }
@@ -93,17 +101,17 @@ export async function createJourney(canvas, options) {
 
   function begin(name, words) {
     const first = mode === "intro" && !still ? waiting() : null;
-    kind = name; mode = "telling"; story = { ...fresh(), t: still ? stillAt(0) : 0 }; step = 0; filled = -1; open = ended = false; looked = null; scene = createScene(L, kind, first?.places, called = words);
+    kind = name; mode = "telling"; story = { ...fresh(), t: still ? stillAt(0) : 0 }; pushed = step = 0; filled = -1; open = ended = false; looked = null; scene = createScene(L, kind, first?.places, called = words);
     if (first) { clearTimeout(turn); turn = 0; canvas.style.opacity = "1"; refresh(); } else fade();
     report();
   }
   function goTo(index) {
     if (mode !== "telling") return;
-    const from = story.answer === false ? fresh() : story; step = from.answer ? index : Math.min(index, ASK); filled = -1;
+    const from = story.answer === false ? fresh() : story; step = from.answer ? index : Math.min(index, ASK); filled = -1; pushed = 0;
     story = still || paused ? { ...from, t: stillAt(step), after: 0 } : jump(from, step); ended = false; fade(); report();
   }
   function answer(yes) {
-    if (!asking(story)) return; story = { ...story, answer: yes };
+    if (!asking(story)) return; story = { ...story, answer: yes }; pushed = 0;
     if (!still) { report(); refresh(); } else if (yes) goTo(ASK + 1); else { story.after = STOPPING; fade(); report(); }
   }
   function setStill(on) {
@@ -142,7 +150,10 @@ export async function createJourney(canvas, options) {
       refresh();
     },
     start: begin, goTo, answer, setStill, destroy,
-    intro() { paused = false; mode = "intro"; since = 0; scene = null; fade(); },
+    // Moves it on or back by a number of steps, smoothly, and says how many are left before it stops.
+    push(steps) { if (mode !== "telling") return; pushed = clamp(pushed + steps, -gone(story), left(story)); wake(); },
+    left: () => Math.max(0, left(story) - pushed),
+    intro() { paused = false; mode = "intro"; story = fresh(); pushed = since = 0; scene = null; fade(); },
     play() { paused = false; refresh(); },
     pause() { paused = true; },
     setDark(on) { dark = on; refresh(); },
