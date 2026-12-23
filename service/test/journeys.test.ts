@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { describe, test } from "node:test"
 import { check } from "../../engine/src/record.ts"
 import { refused } from "../src/brief.ts"
@@ -15,7 +16,7 @@ const buyer = { "Full name": "Ana Tan", Email: "ana@example.test", Address: "1 L
 const card = { "Card number": "5555555555554444", "Expiry (MM/YY)": "11/31", "Security code": "7391" }
 
 /** An AI buying a lamp the ordinary way. It says each step, and remembers what Pact told it. */
-function shopper(o: { lamp?: "a" | "b"; atLamp?: () => Promise<void> } = {}) {
+function shopper(o: { fromTheFront?: boolean; atLamp?: () => Promise<void> } = {}) {
   const says: string[] = [], told: Got[] = []
   let address = ""
   const script: Script = async ({ call }) => {
@@ -28,7 +29,10 @@ function shopper(o: { lamp?: "a" | "b"; atLamp?: () => Promise<void> } = {}) {
     }
     const press = (what: string, say: string, step: number) => act("press", { number: number(got, what), step }, say)
     await call("plan", { title: "Desk lamp", steps: ["Find the lamp", "Fill in delivery", "Enter your card", "Pay"], yours: [3] })
-    await act("open", { address: `${address}/lamps/${o.lamp ?? "a"}`, step: 1 }, "Opening the lamp")
+    if (o.fromTheFront) {
+      await act("open", { address, step: 1 }, "Opening the shop")
+      await press('link "Lamp A', "Opening Lamp A", 1)
+    } else await act("open", { address: `${address}/lamps/a`, step: 1 }, "Opening the lamp")
     if (o.atLamp) {
       await o.atLamp()
       await press('button "Add to basket"', "Adding it to the basket", 1) // what they said comes back instead
@@ -90,14 +94,22 @@ async function enterCard(s: Together, page = s.page) {
 const bought = (s: Together) => s.shop.orders.map(order => [order.totalCents, order.items.map(line => `${line.qty} ${line.name}`)])
 
 /** Set up as it comes, asked, the card typed, and paid with a yes. */
-async function firstLamp(s: Together) {
-  const job = await s.ask("Buy me a desk lamp for under $30")
+async function firstLamp(s: Together, wish = "Buy me a desk lamp for under $30") {
+  const job = await s.ask(wish)
   await enterCard(s)
   const paying = await s.question()
   assert.equal(paying.title, "Pay $24.00?")
   assert.equal(s.shop.orders.length, 0, "nothing is bought before the yes")
   await paying.yes()
   return { job, done: await s.ended(job.id) }
+}
+
+/** What the person's own signed log holds. */
+function ownRecord(home: string) {
+  const db = new DatabaseSync(join(home, "record.sqlite"), { readOnly: true })
+  const { log } = db.prepare("SELECT log FROM own").get() as { log: string }
+  db.close()
+  return entries(home, log)
 }
 
 /** Every file in Pact's folder, as bytes. */
@@ -218,23 +230,36 @@ describe("journeys", { concurrency: 4 }, () => {
     await s.page.locator(".why-words").filter({ hasText: /said no/i }).first().waitFor()
   })
 
-  test("the first job again as an exact recipe, with no AI in the service", async t => {
-    const ai = shopper()
+  test("the first job again as an exact recipe, with no AI in the service, in one press", async t => {
+    const ai = shopper({ fromTheFront: true })
     const s = await together(t, { ai: ai.script })
     ai.at(s.shop.address)
-    await firstLamp(s)
+    const wish = "Buy me Lamp A for under $30"
+    const first = await firstLamp(s, wish)
     const { page } = s
     await page.locator("main").getByRole("button", { name: "Save as a recipe" }).first().click()
     const dialog = page.getByRole("dialog")
     await dialog.getByRole("radio", { name: /^Exact/ }).check()
     await dialog.getByRole("button", { name: "Save recipe" }).click()
     await page.waitForURL(/\/recipes\/./)
-    const recipe = new URL(page.url()).pathname
+    const at = new URL(page.url()).pathname, id = at.split("/")[2]!
+    const { last, ...recipe } = await s.window.view(`recipe/${id}`, one => one.last)
+    assert.deepEqual(Object.values(last!).sort(), [...Object.values(buyer), "Lamp A"].sort(), "what was filled in last time is offered, the lamp by its whole name")
+    // what the person's own things are is beside the recipe, and no part of what it keeps or signs
+    const db = new DatabaseSync(join(s.home, "private.sqlite"), { readOnly: true })
+    const stored = db.prepare("SELECT value FROM things WHERE kind = 'recipe'").all()
+    const own = db.prepare("SELECT value FROM things WHERE kind = 'job' AND id = ?").get(first.job.id)
+    db.close()
+    assert.ok(stored.length === 1 && own)
+    const signed = JSON.stringify([recipe, stored, ownRecord(s.home)])
+    for (const [at, words] of [buyer["Full name"], buyer.Email, buyer.Address, buyer.Postcode, card["Card number"], "Lamp A"].entries()) {
+      assert.ok(!signed.includes(words), `the recipe keeps what was typed, number ${at}`)
+    }
     const calls = s.brain!.calls.length
 
     await s.again({ without: "ai" })
-    await page.goto(`${s.address}${recipe}`)
-    for (const [field, words] of Object.entries(buyer)) await page.getByRole("textbox", { name: `What to type in ${field}` }).fill(words)
+    await page.goto(`${s.address}${at}`)
+    await page.getByText("Same details as last time").waitFor()
     await page.getByRole("button", { name: "Use it" }).click()
     await page.waitForURL(/\/job\//)
     const again = new URL(page.url()).pathname.split("/")[2]!
@@ -246,7 +271,10 @@ describe("journeys", { concurrency: 4 }, () => {
     const done = await s.ended(again)
 
     assert.equal(done.state, "done", done.result)
+    assert.equal(done.wish, wish)
+    assert.ok(done.steps.some(step => step.words === "Opening Lamp A"), JSON.stringify(done.steps.map(step => step.words)))
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]], [2400, ["1 Lamp A"]]])
+    assert.deepEqual(s.shop.orders.map(order => [order.name, order.address, order.postcode]), Array(2).fill([buyer["Full name"], buyer.Address, buyer.Postcode]))
     assert.equal(s.brain!.calls.length, calls)
   })
 
