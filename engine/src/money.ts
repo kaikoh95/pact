@@ -47,8 +47,30 @@ type Found = { money?: Money; start: number }
 
 const plain = (text: string) => String(text).normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "")
 
-function find(text: string, mine: string): Found[] {
+// A page may put <small>, <sup> or a comment inside a price, and then it arrives in pieces.
+/** A marked amount at the end of a piece. */
+const open = new RegExp(`${marker}[ \\u00a0\\u202f]*\\d(?:[.,'’ \\u00a0\\u202f]?\\d)*$`)
+const cents = /[.,]\d{1,2}$/
+/** The same inside one string, such as a button's name put together from its pieces. */
+const apart = new RegExp(`(${marker}[ \\u00a0\\u202f]*\\d(?:[.,'’]?\\d)*)\\s+(?=[.,]\\d)`, "g")
+
+/** The pieces of a page, with an amount that one of them breaks off put together again. */
+function lines(page: string[]): string[] {
+  const out: string[] = []
+  for (const piece of page.map(plain)) {
+    const last = out.at(-1)
+    const goesOn = last !== undefined && open.test(last) && !cents.test(last)
+    if (goesOn && /^[.,'’]\d/.test(piece)) out[out.length - 1] = last + piece
+    // digits straight after it: cents, or the rest of the figure. Nobody can tell, and find() says so
+    else if (goesOn && /^\d+$/.test(piece)) out[out.length - 1] = `${last}\t${piece}`
+    else out.push(piece)
+  }
+  return out
+}
+
+function find(said: string, mine: string): Found[] {
   const found: Found[] = []
+  const text = said.replace(apart, (all, amount: string) => (cents.test(amount) ? all : amount))
   for (const match of text.matchAll(number)) {
     const end = match.index + match[0].length
     const rest = text.slice(end)
@@ -60,8 +82,9 @@ function find(text: string, mine: string): Found[] {
     if (!mark) continue
     const start = front ? front.index : match.index
     if (/(^|[^\p{L}\p{N}])[-−]$/u.test(text.slice(0, start))) continue // money back, not money to pay
-    const cents = multiplied ? undefined : centsOf(match[0])
-    found.push(cents === undefined ? { start } : { money: { cents, currency: currencyOf(mark, mine) }, start })
+    const unsure = multiplied || front && !cents.test(match[0]) && /^\s+\d+\s*$/.test(rest)
+    const value = unsure ? undefined : centsOf(match[0])
+    found.push(value === undefined ? { start } : { money: { cents: value, currency: currencyOf(mark, mine) }, start })
   }
   return found
 }
@@ -84,12 +107,12 @@ const between = /^(?:[\s:：=.\-–—]|\([^)]*\)|（[^）]*）)*/
 /** The amounts that come straight after a word for the total. */
 function totals(page: string[], mine: string): Found[] {
   const found: Found[] = []
-  page.forEach((text, i) => {
-    const line = plain(text)
+  const joined = lines(page)
+  joined.forEach((line, i) => {
     const lower = line.toLowerCase()
     for (const match of lower.matchAll(anyLabel)) {
       let tail = line.slice(match.index + match[0].length).replace(between, "")
-      if (tail === "") tail = plain(page[i + 1] ?? "").replace(between, "")
+      if (tail === "") tail = (joined[i + 1] ?? "").replace(between, "")
       const first = find(tail, mine)[0]
       if (first?.start === 0) found.push(first)
       // a figure or a lone sign, or nothing at all: there is a total here that can't be read
@@ -121,5 +144,5 @@ export function toPay(button: string, page: string[], mine: string): Money | und
 
 /** The one price on a page without a total. How many, delivery and tax may come on top. */
 export function atLeast(page: string[], mine: string): Money | undefined {
-  if (!totals(page, mine).length) return agreed(page.flatMap(text => find(plain(text), mine)))
+  if (!totals(page, mine).length) return agreed(lines(page).flatMap(text => find(text, mine)))
 }

@@ -89,3 +89,27 @@ test("what is written is read back as the same amount, whatever the person's own
   }
   assert.deepEqual(wrong, [])
 })
+
+// ---------- A price in pieces ----------
+
+test("an amount that goes on in the next piece after a separator is read as one", () => {
+  for (const page of [["Order total: $1", ",299.00"], ["Order total", "$1", ",299.00"], ["Order total", "$1", ",299", ".00"]]) {
+    assert.deepEqual(pay("Pay now", page), of(129900, "USD"), page.join(" | "))
+  }
+  assert.deepEqual(atLeast(["Lamp", "$1", ",299.00"], "USD"), of(129900, "USD"))
+  assert.deepEqual(pay("Pay $1 ,299.00", []), of(129900, "USD"))
+})
+test("an amount without cents that digits follow straight away can't be read", () => {
+  assert.equal(pay("Pay now", ["Order total", "$19", "99"]), undefined)
+  assert.equal(pay("Pay now", ["Order total: $1", "299"]), undefined)
+  assert.equal(atLeast(["Lamp", "$19", "99"], "USD"), undefined)
+  assert.equal(pay("Pay $19 99", []), undefined)
+  assert.equal(pay("Pay $19 99", ["Order total", "$19.00"]), undefined)
+})
+test("a whole price before ordinary words stays what it is", () => {
+  for (const next of ["2 items", "24 December", "1 × Lamp A", ", delivery included", ". Free delivery", "$24.00", "-20%", "(2)"]) {
+    assert.deepEqual(pay("Pay now", ["Order total", "$24", next]), of(2400, "USD"), next)
+  }
+  assert.deepEqual(pay("Pay now", ["Order total", "$24.00", "2"]), of(2400, "USD"))
+  assert.deepEqual(atLeast(["Lamp 2", "99", "$24"], "USD"), of(2400, "USD"))
+})
