@@ -1,8 +1,20 @@
 // The app's pages in a real browser, against the stand-in service. Build the pages first.
 import assert from "node:assert/strict"
 import { after, afterEach, before, describe, test } from "node:test"
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright"
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "playwright"
 import { standIn, type StandIn } from "./stand-in.ts"
+
+/** How portal.test.ts runs these same tests again, from a browser that isn't on the Mac. */
+export type Via = {
+  size: { width: number; height: number }
+  stand(scene: NonNullable<Parameters<typeof standIn>[0]>["scene"]): Promise<StandIn>
+  context: BrowserContextOptions // already paired
+}
+const via = (globalThis as { pactVia?: Via }).pactVia
+/** About the way in that only a window on the Mac has, or about its socket: the portal has tests of its own for these. */
+const onTheMac = { skip: via ? "about the Mac's own line" : false }
+/** What a window says it is when it comes back. */
+const AGAIN = via ? "paired" : "key"
 
 let browser: Browser
 let stand: StandIn
@@ -24,8 +36,9 @@ type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends 
 
 /** A new service and a new browser profile, with the page open and welcomed. */
 async function open(options: Open = {}) {
-  stand = await standIn({ scene: options.scene ?? "full" })
-  context = await browser.newContext({ viewport: { width: options.width ?? 1280, height: options.height ?? 800 }, colorScheme: options.scheme ?? "light", reducedMotion: options.motion ?? "no-preference", locale: "en-US" })
+  stand = await (via?.stand(options.scene ?? "full") ?? standIn({ scene: options.scene ?? "full" }))
+  const size = via?.size ?? { width: 1280, height: 800 }
+  context = await browser.newContext({ ...via?.context, viewport: { width: options.width ?? size.width, height: options.height ?? size.height }, colorScheme: options.scheme ?? "light", reducedMotion: options.motion ?? "no-preference", locale: "en-US" })
   page = await context.newPage()
   page.setDefaultTimeout(4000)
   page.on("pageerror", (error) => troubles.push(String(error)))
@@ -50,7 +63,7 @@ const until = async (is: () => unknown, what: string) => {
 const sent = (command: string) => stand.commands.filter((c) => c.do === command).map((c) => c.with)
 
 describe("the line", () => {
-  test("comes in with the code in its address, then keeps a key of its own", async () => {
+  test("comes in with the code in its address, then keeps a key of its own", onTheMac, async () => {
     await open()
     await sees("Flights to Tokyo")
     assert.ok("code" in stand.hellos[0]!)
@@ -60,7 +73,7 @@ describe("the line", () => {
     assert.ok("key" in stand.hellos[1]!)
   })
 
-  test("has taken the code out of its address before anything else can read it there", async () => {
+  test("has taken the code out of its address before anything else can read it there", onTheMac, async () => {
     // The Mac app clears the address as soon as the page is loaded, so by then the code has to be taken.
     for (const path of ["/", "/stage"]) {
       await open({
@@ -112,7 +125,7 @@ describe("the line", () => {
     await sees("Changed while away")
     await page.getByText(/can’t be reached/).waitFor({ state: "hidden" })
     assert.ok(stand.watches.at(-1)!.now! > 0, "it said which version it had")
-    assert.ok("key" in stand.hellos.at(-1)!)
+    assert.ok(AGAIN in stand.hellos.at(-1)!)
   })
 
   test("after a restart, gets the whole view again", async () => {
@@ -123,7 +136,7 @@ describe("the line", () => {
     await sees("Back after a restart")
   })
 
-  test("tries at once, then after 1, 2, 5 and at most 15 seconds, and straight away when online or shown again", async () => {
+  test("tries at once, then after 1, 2, 5 and at most 15 seconds, and straight away when online or shown again", onTheMac, async () => {
     await open({
       before: async (_stand, page) => {
         await page.clock.install()
@@ -165,7 +178,7 @@ describe("the line", () => {
     await until(async () => (await tries()) === count + 2, "a try when shown")
   })
 
-  test("once shut out, says how to come back and stops trying", async () => {
+  test("once shut out, says how to come back and stops trying", onTheMac, async () => {
     await open()
     await sees("Flights to Tokyo")
     stand.shutOut()
@@ -305,15 +318,7 @@ describe("Now", () => {
   })
 
   test("says it is loading until the view arrives", async () => {
-    await open({
-      before: (_stand, page) =>
-        page.addInitScript(() => {
-          const send = WebSocket.prototype.send
-          WebSocket.prototype.send = function (data) {
-            if (!String(data).includes('"watch"')) send.call(this, data)
-          }
-        }),
-    })
+    await open({ before: (stand) => stand.withhold(() => true) })
     await page.getByRole("status").getByText("Loading").first().waitFor()
   })
 
@@ -364,7 +369,7 @@ describe("one job", () => {
 
   test("says how it ended once", async () => {
     await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.line = "Done")) })
-    await heading(/.+/)
+    await page.getByText("Done", { exact: true }).first().waitFor()
     assert.equal(await page.getByText("Done", { exact: true }).count(), 1)
   })
 
@@ -517,7 +522,7 @@ describe("History", () => {
   })
 
   test("answers Why? beside the list for the one picked, with Replay and Save proof", async () => {
-    await open({ path: "/history" })
+    await open({ path: "/history", width: 1280 })
     const why = region("Why?")
     await why.getByText("Desk lamp for the study").waitFor()
     await why.getByText("Pact placed one order").waitFor()
@@ -690,7 +695,7 @@ describe("Replay", () => {
 
 describe("Recipes", () => {
   test("shows each with its kind and what it needs, and one beside them", async () => {
-    await open({ path: "/recipes" })
+    await open({ path: "/recipes", width: 1280 })
     await heading("Recipes")
     const card = page.getByRole("listitem").filter({ hasText: "Lesson to notes" }).first()
     await card.getByText("Steps only").waitFor()
@@ -947,7 +952,7 @@ describe("phones and browsers", () => {
     assert.deepEqual(sent("browser"), [{ id: "work", end: true }])
   })
 
-  test("are paired by a code to scan, then three words that are the same on both screens", async () => {
+  test("are paired by a code to scan, then three words that are the same on both screens", onTheMac, async () => {
     await open({ path: "/mac" })
     await button("Pair a phone").click()
     const dialog = page.getByRole("dialog", { name: "Pair a phone" })
@@ -973,7 +978,7 @@ describe("phones and browsers", () => {
     assert.deepEqual(sent("pair"), [{ id: "new", yes: false }])
   })
 
-  test("get a new code when the old one has run out", async () => {
+  test("get a new code when the old one has run out", onTheMac, async () => {
     await open({ path: "/mac", before: (_stand, page) => page.clock.install() })
     await button("Pair a phone").click()
     await sees(/Works once/)
@@ -991,7 +996,7 @@ describe("phones and browsers", () => {
   })
 
   for (const scheme of ["light", "dark"] as const) {
-    test(`fit and read at 390 in ${scheme}, pairing too`, async () => {
+    test(`fit and read at 390 in ${scheme}, pairing too`, onTheMac, async () => {
       await open({ scene: "long", path: "/mac", scheme, width: 390, height: 844, motion: "reduce" })
       await button("Pair a phone").click()
       await sees(/Works once/)
@@ -1106,7 +1111,7 @@ const presence = () => page.locator(".home").getAttribute("data-presence")
 
 describe("the circle over the window", () => {
   test("lies at the top centre, its top on the window’s top edge, and moves nothing", async () => {
-    await open()
+    await open({ width: 1280, height: 800 })
     await heading("Now")
     const box = (await circle().boundingBox())!
     assert.equal(box.y, 0)
@@ -1438,17 +1443,7 @@ describe("states", () => {
   })
 
   test("every page says it is loading while its views are on the way", async () => {
-    await open({
-      before: (_stand, page) =>
-        page.addInitScript(() => {
-          const send = WebSocket.prototype.send
-          WebSocket.prototype.send = function (data) {
-            const message = JSON.parse(String(data))
-            if (message.watch) message.watch = Object.fromEntries(Object.entries(message.watch).filter(([name]) => name === "me" || name === "settings"))
-            send.call(this, JSON.stringify(message))
-          }
-        }),
-    })
+    await open({ before: (stand) => stand.withhold((name) => name !== "me" && name !== "settings") })
     await heading("Now")
     // The passport needs only what is already here.
     for (const [path] of PAGES.filter(([path]) => path !== "/passport")) {
@@ -1522,7 +1517,8 @@ describe("states", () => {
 
 describe("fitting", () => {
   test("a very long title and a very long name leave the job page readable", async () => {
-    await open({ scene: "long", path: "/job/lamp" })
+    await open({ scene: "long", path: "/job/lamp", width: 1280 })
+    await page.locator(".plan-words").first().waitFor()
     const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
     assert.ok(title.height <= 200, `the title is ${title.height} tall`)
     const words = (await page.locator(".plan-words").first().boundingBox())!
@@ -1601,7 +1597,7 @@ describe("the row under the circle", () => {
   })
 
   test("has the page’s buttons on its right", async () => {
-    await open({ path: "/job/flights" })
+    await open({ path: "/job/flights", width: 1280 })
     const stop = (await button("Stop").boundingBox())!
     const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
     assert.ok(stop.x > 640 && stop.y < 110, `Stop is at ${stop.x}, ${stop.y}`)
@@ -1710,17 +1706,7 @@ describe("a recipe before it is kept", () => {
   })
 
   test("waits for the draft before it can be saved", async () => {
-    const dialog = await saving("/job/bought", {
-      before: (_stand, page) =>
-        page.addInitScript(() => {
-          const send = WebSocket.prototype.send
-          WebSocket.prototype.send = function (data) {
-            const message = JSON.parse(String(data))
-            if (message.watch) message.watch = Object.fromEntries(Object.entries(message.watch).filter(([name]) => !name.startsWith("draft/")))
-            send.call(this, JSON.stringify(message))
-          }
-        }),
-    })
+    const dialog = await saving("/job/bought", { before: (stand) => stand.withhold((name) => name.startsWith("draft/")) })
     await dialog.getByRole("status").getByText("Loading").waitFor()
     assert.equal(await dialog.getByRole("button", { name: "Save recipe" }).getAttribute("aria-disabled"), "true")
   })

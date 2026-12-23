@@ -106,7 +106,8 @@ function Notes() {
 }
 
 function WhichMac({ macs, chosen }: { macs: Paired[]; chosen: Paired }) {
-  const known = names()
+  const me = useView("me")
+  const known = { ...names(), ...(me && { [chosen.meet]: me.mac.name }) }
   const items = macs.map((mac, i) => ({ id: mac.meet, label: known[mac.meet] ?? `Mac ${i + 1}`, checked: mac.meet === chosen.meet }))
   return (
     <Menu
