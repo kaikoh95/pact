@@ -159,7 +159,7 @@ export const answers = {
   covered: "Something covers that, so nothing was done. Here is the window now.",
   off: "That can't be used right now. Something may have to be filled in first.",
   notAllowed: "The Mac doesn't let Pact do that here. Try another way, or hand over.",
-  noOption: (option: string) => `“${flat(option)}” is not one of its options, so nothing was done.`,
+  noOption: "That is not one of its options, so nothing was done. The ones Pact saw are in the window's list.",
   private: "That is for them to fill in. Use hand_over.",
   steered: (words: string) => `They said: ${words}\nNothing was done. Decide again with that in mind.`,
   answered: (words: string) => `They answered: ${words}`,
@@ -170,7 +170,7 @@ export const answers = {
   timeUp: "The time is up.",
   same: "Done, but the window looks the same as before.",
   unknown: "This may or may not have happened. Look closely at the window before you do anything else. Don't do it again unless you can see that it didn't happen.",
-  otherWindow: (title: string) => `Another window opened, “${flat(title)}”. You are in it now.`,
+  otherWindow: "Another window opened, and you are in it now.",
   windowClosed: "That window closed. You are back in the one before.",
   goOn: "You stopped, but the job isn't finished. Go on with it, or end it with finish.",
 }

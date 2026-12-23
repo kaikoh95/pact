@@ -27,7 +27,7 @@ export type Control = {
   on?: boolean // ticked or chosen
   off?: boolean // can't be used now
   focused?: boolean
-  options?: string[] // what a list that opens has to offer, where that can be read
+  options?: string[] // what a list that opens has to offer, where that can be read. Web pages don't say before it opens
   secret?: boolean // the Mac itself says that it is a password field
   search?: boolean // a search field or an address bar
   many?: boolean // a field with several lines, such as a message
@@ -44,7 +44,8 @@ export type Sight = {
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
-  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure" } // unsure: it may have happened. Never try again blindly
+  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure"; options?: string[] }
+  // unsure: it may have happened. Never try again blindly. options: what choose went by when it didn't find the one it was given
 
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }]
@@ -63,7 +64,7 @@ export type Do = {
   front: [{ window: number }, Did]
   watch: [{ windows: number[] }, void] // every window a job is using. It takes the place of the last list. The news below is about these
   stage: [{ window: number | null }, void] // keep the layer over it
-  record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with the window's sound. Jobs at the same time each have a file of their own
+  record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with its app's sound. Jobs at the same time each have a file of their own
   recordNext: [{ file: string; window: number }, void] // the same recording goes on in another window
   recordEnd: [{ file: string }, { seconds: number; bytes: number }]
   switches: [Record<string, never>, { see: boolean; click: boolean; mic: boolean }]
@@ -83,7 +84,7 @@ export type Told =
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
   | { told: "awake"; awake: boolean; locked: boolean }
-  | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" }
+  | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
 
 // ---------- On the line ----------
 
