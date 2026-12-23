@@ -46,6 +46,23 @@ struct ActsTests {
     #expect(!Acts.arrived("Kim", now: "Kim", before: "Kim")) // it was there already, and nothing was added
   }
 
+  @Test func drawnWordsThatAreTheName() {
+    #expect(Acts.reads("Price", as: "Price"))
+    #expect(Acts.reads("  add  to\ncart ", as: "Add to cart"))
+    #expect(Acts.reads("ＳＯＲＴ", as: "Sort")) // NFKC
+    #expect(!Acts.reads("Press Send to continue", as: "Send"))
+    #expect(!Acts.reads("Dismiss", as: "Send"))
+    #expect(!Acts.reads("", as: ""))
+    #expect(!Acts.reads("", as: "Star"))
+  }
+
+  @Test func onlyAMenuGetsASecondTry() {
+    for pops in ["menu", "true", "listbox"] { #expect(Acts.opensMenu(role: "AXButton", pops: pops, expanded: false), "\(pops)") }
+    for pops in ["dialog", "grid", "tree", "false", "", "other", nil] { #expect(!Acts.opensMenu(role: "AXButton", pops: pops, expanded: nil), "\(pops ?? "nil")") }
+    #expect(Acts.opensMenu(role: "AXMenuButton", pops: nil, expanded: nil))
+    #expect(!Acts.opensMenu(role: "AXMenuButton", pops: "menu", expanded: true))
+  }
+
   @Test func inAPasswordFieldOnlyTheKeysThatLeaveIt() throws {
     for words in ["Return", "Tab", "shift+Tab", "Escape", "cmd+Return"] { #expect(try !Acts.changes(Shortcut(words)), "\(words)") }
     for words in ["x", "shift+x", "Space", "Backspace", "Delete", "cmd+a", "cmd+v", "ArrowUp"] { #expect(try Acts.changes(Shortcut(words)), "\(words)") }

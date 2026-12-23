@@ -6,8 +6,8 @@ import Testing
 extension OnScreen {
   struct ActTests {
     /// Behind the person's windows, or also under an opaque one of ours.
-    func on(_ engine: Engine, covered: Bool, _ work: (inout Asking) async throws -> Void) async throws {
-      try await Stage.with(engine) { stage in
+    func on(_ engine: Engine, covered: Bool, query: String = "n=300&tricks=1", _ work: (inout Asking) async throws -> Void) async throws {
+      try await Stage.with(engine, query) { stage in
         var asking = Asking(stage)
         try await asking.see()
         let cover = covered ? try await stage.cover() : nil
@@ -28,11 +28,7 @@ extension OnScreen {
         try await page.see()
         let price = try await page.act("press", "Price")
         let chose = try await page.events().filter { $0["type"] as? String == "chose" }.count
-        // Where the open menu lies over words of the page, Chromium's hit test answers with those words, however often
-        // it is asked. Saying `covered` presses nothing, so it errs on the safe side.
-        withKnownIssue("Chromium calls a menu item over text covered") {
-          #expect(price == .did(.press) && chose == 1, "\(which): \(price)")
-        } when: { engine == .chromium }
+        #expect(price == .did(.press) && chose == 1, "\(which): \(price)")
 
         let down = try await page.act("press", "Filter")
         var events = try await page.events()
@@ -119,6 +115,44 @@ extension OnScreen {
         #expect(try await scrolled() == 0)
         let further = try await page.act("scroll", nil, ["by": [0, -1]])
         #expect(further == .not(.off), "\(further) at the very top")
+      }
+    }
+
+    /// A menu that is open over text is pressed, once. Chromium's hit test can answer with the text underneath.
+    @Test(arguments: Engine.allCases, [false, true])
+    func menusOverText(_ engine: Engine, covered: Bool) async throws {
+      try await on(engine, covered: covered, query: "over=1") { page in
+        let which = "\(engine)\(covered ? " covered" : "")"
+        for (name, id) in [("Price", "ov-button"), ("Rating", "ov-link"), ("Newest", "ov-menuitem"), ("Latest", "ov-deep")] {
+          let clock = ContinuousClock(), began = clock.now
+          let did = try await page.act("press", name)
+          print("\(which) \(name): \(did) in \(clock.now - began)")
+          let clicks = page.count("click", id, in: try await page.events())
+          #expect(did == .did(.press) && clicks == 1, "\(which) \(name): \(did), \(clicks) clicks")
+        }
+        // Under a plain picture, and under a dialog whose words hold the name while another control lies on the point.
+        for name in ["Buy", "Send"] {
+          let did = try await page.act("press", name)
+          #expect(did == .not(.covered), "\(which) \(name): \(did)")
+        }
+        let events = try await page.events()
+        for id in ["pictured", "under", "dismiss"] { #expect(page.count("click", id, in: events) == 0, "\(which) \(id)") }
+        // An item without words. Chromium's answer for it is right by the second ask, so it is pressed like any other;
+        // where no name is drawn at a control's place, the reading says nothing, as for "Buy" above.
+        let star = try await page.act("press", "★")
+        let clicks = page.count("click", "ov-icon", in: try await page.events())
+        #expect(star == .did(.press) && clicks == 1, "\(which) ★: \(star), \(clicks) clicks")
+      }
+    }
+
+    /// Only a menu is worth a second try: a button that opens anything else may only be slow, and pressing it twice could pay twice.
+    @Test(arguments: Engine.allCases)
+    func aSlowDialogIsPressedOnce(_ engine: Engine) async throws {
+      try await on(engine, covered: false, query: "over=1") { page in
+        #expect(try await page.act("press", "Pay") == .did(.press))
+        try await Task.sleep(for: .milliseconds(1200))
+        let events = try await page.events()
+        #expect(page.count("click", "pay", in: events) == 1, "\(engine): \(page.count("click", "pay", in: events)) clicks")
       }
     }
 

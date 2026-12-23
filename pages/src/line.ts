@@ -109,7 +109,6 @@ function connect() {
 
 function start() {
   if (socket || waiting !== undefined || state === "shut out") return
-  takeCode()
   connect()
 }
 
@@ -117,6 +116,7 @@ const now = () => {
   if (waiting !== undefined) connect()
 }
 if (typeof window !== "undefined") {
+  takeCode() // before the page is loaded: the Mac app clears the address then
   addEventListener("online", now)
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && now())
   addEventListener("hashchange", () => {

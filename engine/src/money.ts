@@ -4,7 +4,7 @@ import { languages } from "./words.ts"
 import type { Money } from "./types.ts"
 
 const codes = "USD|EUR|GBP|SGD|AUD|NZD|CAD|HKD|JPY|CNY|INR|KRW|CHF|SEK|NOK|DKK|ISK|IDR|MYR|BRL|MXN|THB|PHP|VND|TWD"
-const marker = `(?:US\\$|S\\$|A\\$|HK\\$|NZ\\$|CA\\$|C\\$|MX\\$|NT\\$|R\\$|[$€£¥₹₩₫₱฿₪₺]|\\b(?:${codes})\\b|\\bRp|\\bRM|\\b[Kk][Rr]\\b|\\bFr\\.|元|円|원)`
+const marker = `(?:CN¥|JP¥|US\\$|S\\$|A\\$|HK\\$|NZ\\$|CA\\$|C\\$|MX\\$|NT\\$|R\\$|[$€£¥₹₩₫₱฿₪₺]|\\b(?:${codes})\\b|\\bRp|\\bRM|\\b[Kk][Rr]\\b|\\bFr\\.|元|円|원)`
 const number = /(?:\d+(?:(?:[.,'’](?=\d)|[ \u00a0\u202f](?=\d{3}(?!\d)))\d+)*|(?<![\d.,])[.,]\d{1,2}(?!\d))/g
 const before = new RegExp(`(${marker})[ \\u00a0\\u202f]*$`)
 const after = new RegExp(`^(?:[.,][-–—])?[ \\u00a0\\u202f]*(${marker})(?![ \\u00a0\\u202f]*[.,]?\\d)`)
@@ -12,12 +12,18 @@ const after = new RegExp(`^(?:[.,][-–—])?[ \\u00a0\\u202f]*(${marker})(?![ \
 const times = /^\s?(?:[kKmMbB](?![\p{L}\p{N}])|thousand|million|billion|万|萬|億|亿|천|만|억)/u
 
 const symbols: Record<string, string> = {
-  "US$": "USD", "S$": "SGD", "A$": "AUD", "HK$": "HKD", "NZ$": "NZD", "CA$": "CAD", "C$": "CAD", "MX$": "MXN", "NT$": "TWD", "R$": "BRL",
+  "CN¥": "CNY", "JP¥": "JPY", "US$": "USD", "S$": "SGD", "A$": "AUD", "HK$": "HKD", "NZ$": "NZD", "CA$": "CAD", "C$": "CAD", "MX$": "MXN", "NT$": "TWD", "R$": "BRL",
   "€": "EUR", "£": "GBP", "₹": "INR", "₩": "KRW", "원": "KRW", "₫": "VND", "₱": "PHP", "฿": "THB", "₪": "ILS", "₺": "TRY", "元": "CNY", "円": "JPY",
   Rp: "IDR", RM: "MYR", "Fr.": "CHF",
 }
 const dollars = new Set(["USD", "SGD", "AUD", "NZD", "CAD", "HKD", "MXN", "TWD"])
 const crowns = new Set(["SEK", "NOK", "DKK", "ISK"])
+
+/** American English writes the bare sign for these two, whoever reads it. */
+const spelled: Record<string, string> = { USD: "en-GB", JPY: "zh-CN" }
+/** "$24.00" in the person's own currency, and "US$24.00" in another that shares its sign. */
+export const written = ({ cents, currency }: Money, mine: string): string =>
+  new Intl.NumberFormat(spelled[currency] ?? "en-US", { style: "currency", currency, currencyDisplay: currency === mine ? "narrowSymbol" : "symbol" }).format(cents / 100)
 
 function currencyOf(mark: string, mine: string): string {
   if (mark === "$") return dollars.has(mine) ? mine : "USD"
@@ -104,14 +110,16 @@ function agreed(found: Found[]): Money | undefined {
   if (found.every(f => f.money && f.money.cents === first?.money?.cents && f.money.currency === first?.money?.currency)) return first?.money
 }
 
+/** What it costs, if the button or a total says so. */
 export function toPay(button: string, page: string[], mine: string): Money | undefined {
   const inButton = find(plain(button), mine)
   const total = totals(page, mine)
-  if (inButton.length) {
-    const amount = agreed(inButton)
-    // a button can't be trusted to say less than the page's own total
-    if (amount && total.every(t => t.money && t.money.currency === amount.currency && t.money.cents <= amount.cents)) return amount
-    return
-  }
-  return agreed(total.length ? total : page.flatMap(text => find(plain(text), mine)))
+  const amount = agreed(inButton.length ? inButton : total)
+  // a button can't be trusted to say less than the page's own total
+  if (amount && total.every(t => t.money && t.money.currency === amount.currency && t.money.cents <= amount.cents)) return amount
+}
+
+/** The one price on a page without a total. How many, delivery and tax may come on top. */
+export function atLeast(page: string[], mine: string): Money | undefined {
+  if (!totals(page, mine).length) return agreed(page.flatMap(text => find(plain(text), mine)))
 }

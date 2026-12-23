@@ -137,9 +137,9 @@ enum Picture {
   // MARK: - Reading words
 
   /// The words in a small part of a window, read from the picture itself.
-  static func words(_ window: Seen, at: Frame) async throws -> String {
+  static func words(_ window: Seen, at: Frame, around: Double = 4) async throws -> String {
     let (image, scale) = try await take(window, longest: .max)
-    let area = CGRect(x: (at.x - 4) * scale, y: (at.y - 4) * scale, width: (at.w + 8) * scale, height: (at.h + 8) * scale)
+    let area = CGRect(x: (at.x - around) * scale, y: (at.y - around) * scale, width: (at.w + 2 * around) * scale, height: (at.h + 2 * around) * scale)
     guard let part = image.cropping(to: area.integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))) else { return "" }
     return try read(part)
   }

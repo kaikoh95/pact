@@ -91,7 +91,7 @@ export function openSettings(o: {
 
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
-    return { ...rest, paused: stopped, switches, print: printed, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
+    return { ...rest, paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse())
@@ -132,6 +132,7 @@ export function openSettings(o: {
     },
     async limits(details) {
       setLimits({ ...store.get("limits", "limits")!, ...checked(details, limitsShape) })
+      if (details.currency !== undefined) views.changed("me")
     },
     async like(details) {
       const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })

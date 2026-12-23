@@ -95,6 +95,10 @@ function Inside({ away }: { away: boolean }) {
   const path = usePath()
   useLook()
   const me = useView("me") // held for as long as the window is open
+  const avatar = me?.avatar
+  useEffect(() => {
+    if (avatar) document.documentElement.dataset.kind = avatar
+  }, [avatar])
   useEffect(() => {
     if (!inApp) return
     document.documentElement.toggleAttribute("data-app", true)

@@ -6,7 +6,9 @@ import ApplicationServices
 struct Target {
   let window: Seen
   let node: Node
-  let middle: CGPoint // of what shows of it, on the screen
+  let name: String // as the list of controls had it
+  let shown: CGRect // what shows of it, on the screen
+  var middle: CGPoint { CGPoint(x: shown.midX, y: shown.midY) }
   var element: Element { node.element }
 }
 
@@ -30,7 +32,7 @@ extension Acts {
       if typing, node.subrole == "AXSecureTextField" || node.subrole == Node.unread { throw Refused.no(.not(.secret)) }
       let shown = visible(node.element, in: seen)
       if shown.width >= 2, shown.height >= 2 {
-        let target = Target(window: seen, node: node, middle: CGPoint(x: shown.midX, y: shown.midY))
+        let target = Target(window: seen, node: node, name: await marks.kept(mark, window: window)?.was.name ?? "", shown: shown)
         guard try await onTop(target) else { throw Refused.no(.not(.covered)) }
         return target
       }
@@ -81,9 +83,31 @@ extension Acts {
     if above.contains(target.element) { return true }
     let around = chain(target.element)
     if around.contains(hit) { return !surroundings.contains(hit.role ?? "") }
+    // What is, or is part of, another control lies on this one.
+    if above.contains(where: { !around.contains($0) && Naming.hasRole($0.role ?? "") }) { return false }
     // WebKit answers with the words of a label, which lie beside their tick box rather than inside it.
-    guard hit.role == "AXStaticText", let words = hit.frame, let frame = target.element.frame, around.count > 1 else { return false }
-    return frame.insetBy(dx: -2, dy: -2).contains(words) && above.contains(around[1])
+    if hit.role == "AXStaticText", let words = hit.frame, let frame = target.element.frame, around.count > 1,
+       frame.insetBy(dx: -2, dy: -2).contains(words), above.contains(around[1]) { return true }
+    return try await drawn(target, hit: hit, above: above)
+  }
+
+  /// Chromium can answer with words or a box that lie under the control, such as below an open menu: its guess takes no
+  /// account of what is painted over what. Then what is drawn decides: the control's name at its place means that it is
+  /// on top. Never where the answer is, or is part of, another control, or lies in another window.
+  private static func drawn(_ target: Target, hit: Element, above: [Element]) async throws -> Bool {
+    guard hit.role == "AXStaticText" || hit.role == "AXGroup",
+          let window = Windows.element(target.window).map(Element.init), above.contains(window) else { return false }
+    let place = target.shown.offsetBy(dx: -target.window.frame.minX, dy: -target.window.frame.minY)
+    let words = try await Picture.words(target.window, at: Frame(x: place.minX, y: place.minY, w: place.width, h: place.height), around: 0)
+    return reads(words, as: target.name)
+  }
+
+  /// The words are the name, however they are spaced and cased. Words that only hold it somewhere are not.
+  static func reads(_ words: String, as name: String) -> Bool {
+    func plain(_ text: String) -> String {
+      text.precomposedStringWithCompatibilityMapping.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    return !plain(name).isEmpty && plain(words) == plain(name)
   }
 
   /// Keys go to the app's own focused window, so that has to be this one.

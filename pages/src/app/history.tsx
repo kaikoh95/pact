@@ -1,17 +1,18 @@
 import { useState } from "react"
+import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { day, money, STATES } from "../look/words.ts"
+import { day, STATES } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { Link } from "./router.tsx"
 import { WhyList } from "./why.tsx"
 
-const when = (job: JobLine) => {
+const when = (job: JobLine, currency: string) => {
   const parts = [day(job.ended ?? job.started)]
-  if (job.cents !== undefined && job.currency) parts.push(money(job.cents, job.currency))
+  if (job.cents !== undefined && job.currency) parts.push(written({ cents: job.cents, currency: job.currency }, currency))
   if (job.state !== "done") parts.push(STATES[job.state])
   return parts.join(", ")
 }
@@ -44,6 +45,7 @@ function Picked({ id }: { id: string }) {
 
 export function History({ picked }: { picked: string | undefined }) {
   const history = useView("history")
+  const me = useView("me")
   const [search, setSearch] = useState("")
   const wanted = search.trim().toLocaleLowerCase()
   const found = history?.filter((job) => job.title.toLocaleLowerCase().includes(wanted))
@@ -82,7 +84,7 @@ export function History({ picked }: { picked: string | undefined }) {
                     </span>
                     <span className="row-words">
                       <b>{job.title || "Untitled"}</b>
-                      <span>{when(job)}</span>
+                      <span>{when(job, me?.currency ?? "")}</span>
                     </span>
                   </Link>
                 </li>

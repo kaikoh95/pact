@@ -3,6 +3,7 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
+import { written } from "../../engine/src/money.ts"
 import type { Id, Limits, Money, Private as Theirs, Result } from "../../engine/src/types.ts"
 import { openAct, type Wanted } from "./act.ts"
 import type { Ais } from "./ais.ts"
@@ -376,7 +377,7 @@ function openFloor(o: Deps) {
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: store.list("like").map(like => like.words),
-      ...(job.most && { most: new Intl.NumberFormat("en-US", { style: "currency", currency: job.most.currency, currencyDisplay: "narrowSymbol" }).format(job.most.cents / 100) }),
+      ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
       ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }) } }),
@@ -427,7 +428,7 @@ function openFloor(o: Deps) {
     const quoted = result.shows.map(inQuotes)
     end(job, "done", "gate", [
       `Done, as “${following.name}” says.`,
-      cents !== undefined && `Paid ${new Intl.NumberFormat("en-US", { style: "currency", currency: currency!, currencyDisplay: "narrowSymbol" }).format(cents / 100)}.`,
+      cents !== undefined && `Paid ${written({ cents, currency: currency! }, store.get("limits", "limits")!.currency)}.`,
       quoted.length > 0 && `The window now shows: ${quoted.join(", ")}.`,
     ].filter(Boolean).join("\n\n"))
   }
@@ -567,7 +568,6 @@ function openFloor(o: Deps) {
     }
     const job = going(id, kept, grant, most)
     if (following) job.filled = Object.values(blanks ?? {}).filter(value => typeof value === "string")
-    say(job, wish, "you")
     save(job)
     if (following?.exact) {
       job.queue = replay(job, following).catch((error: unknown) => {

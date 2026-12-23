@@ -119,6 +119,7 @@ export type Me = {
   switches: Switches
   paused: boolean
   print: string // the passport's number, such as "7F3A 91C2 04BE"
+  currency: string // the one they pay in
   mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
 }
 

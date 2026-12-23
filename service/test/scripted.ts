@@ -226,7 +226,7 @@ function patch(view: any, set: Patch): any {
   return view
 }
 
-async function openWindow(address: string, code: string) {
+export async function openWindow(address: string, code: string) {
   const socket = new WebSocket(address.replace("http", "ws") + "/line", { headers: { origin: address } })
   const views: Record<string, any> = {}
   const changed = new Set<() => void>()

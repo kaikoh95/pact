@@ -60,6 +60,21 @@ describe("the line", () => {
     assert.ok("key" in stand.hellos[1]!)
   })
 
+  test("has taken the code out of its address before anything else can read it there", async () => {
+    // The Mac app clears the address as soon as the page is loaded, so by then the code has to be taken.
+    for (const path of ["/", "/stage"]) {
+      await open({
+        path,
+        before: (_, page) => page.addInitScript(() => {
+          document.addEventListener("DOMContentLoaded", () => { (window as any).left = location.hash; history.replaceState(null, "", location.pathname) })
+        }),
+      })
+      assert.equal(await page.evaluate(() => (window as any).left), "", path)
+      await until(() => stand.hellos.length === 1 && "code" in stand.hellos[0]!, `${path} comes in with its code`)
+      if (path === "/") { await context.close(); await stand.close() }
+    }
+  })
+
   test("is one line, asking for the views on screen", async () => {
     await open()
     await sees("Flights to Tokyo")
@@ -328,9 +343,41 @@ describe("one job", () => {
     assert.deepEqual(sent("answer"), [{ question: "q-pay", yes: true }])
   })
 
+  test("marks who does each step in the avatar's own colour", async () => {
+    const dot = (who: string) => page.locator(`.plan .who[data-who="${who}"]`).first().evaluate((one) => getComputedStyle(one, "::before").backgroundColor)
+    for (const [avatar, colour] of [["water", "rgb(47, 139, 255)"], ["grass", "rgb(79, 157, 44)"], ["fire", "rgb(244, 81, 47)"]]) {
+      await open({ path: "/job/lamp", before: (stand) => stand.change("me", (me: any) => (me.avatar = avatar)) })
+      await heading("Desk lamp")
+      assert.deepEqual([await dot("pact"), await dot("you")], [colour, "rgb(243, 168, 26)"], avatar)
+      if (avatar !== "fire") { await context.close(); await stand.close() }
+    }
+  })
+
+  test("gives its title the focus without a frame around it, as it can't be pressed", async () => {
+    await open()
+    await page.getByRole("textbox", { name: "What would you like done?" }).fill("Find me a kettle")
+    await page.keyboard.press("Enter")
+    await page.waitForURL(/\/job\//)
+    await until(() => page.evaluate(() => document.activeElement?.tagName === "H1"), "the title has the focus")
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none")
+  })
+
+  test("says how it ended once", async () => {
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.line = "Done")) })
+    await heading(/.+/)
+    assert.equal(await page.getByText("Done", { exact: true }).count(), 1)
+  })
+
+  test("writes an amount in the person's own currency as they would, and another so that it can't be mistaken", async () => {
+    await open({ path: "/job/bought", before: (stand) => { stand.change("me", (me: any) => (me.currency = "NZD")); stand.change("job/bought", (job: any) => Object.assign(job, { cents: 2400, currency: "NZD" })) } })
+    await sees(/, \$24\.00$/)
+    stand.change("job/bought", (job: any) => (job.currency = "USD"))
+    await sees(/, US\$24\.00$/)
+  })
+
   test("takes what you tell it", async () => {
     await open({ path: "/job/lamp" })
-    const box = page.getByRole("textbox", { name: "Tell it something" })
+    const box = page.getByRole("textbox", { name: "Tell Pact something" })
     await box.fill("The cheaper one")
     await box.press("Enter")
     await region("What was said").getByText("The cheaper one").waitFor()
@@ -345,7 +392,7 @@ describe("one job", () => {
     await button("Hand back").click()
     await button("Show window").click()
     await button("Stop").click()
-    await sees("Stopped by you")
+    await sees("Stopped")
     await button("Stop").waitFor({ state: "detached" })
     assert.deepEqual(stand.commands, [
       { do: "take", with: { job: "flights" } },
@@ -854,7 +901,13 @@ describe("This Mac", () => {
     await processor.getByText("34%").first().waitFor()
     await processor.getByText("12%").waitFor()
     await region("Storage").getByText("200 GB free").waitFor()
-    await region("Memory").getByText("Of 17.2 GB").waitFor()
+    await region("Storage").getByText("312 GB").waitFor()
+    await region("Storage").getByText("10.2 GB").waitFor()
+    await region("Memory").getByText("Of 16 GB").waitFor() // as About This Mac counts it
+    await region("Memory").getByText("11.2 GB").first().waitFor()
+    await region("Memory").getByText("2 GB", { exact: true }).waitFor()
+    const filled = await region("Memory").locator(".meter > span").evaluateAll((bars) => bars.map((bar) => Math.round(bar.getBoundingClientRect().width / bar.parentElement!.getBoundingClientRect().width * 100)))
+    assert.deepEqual(filled, [70, 12])
     stand.change("machine", (machine: any) => (machine.gpu = null))
     await region("Graphics").getByText(/doesn’t say/).waitFor()
   })
@@ -1007,11 +1060,15 @@ describe("the circle over the window", () => {
     await line("Paused").waitFor()
   })
 
-  test("is empty while the avatar is out, and keeps its line", async () => {
-    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [], asks: [] }) })
+  test("shows the avatar at work also while it is out in another window, with the line from there", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [{ id: "flights", title: "Flights", line: "Shopping", state: "working", started: 1 }], asks: [] }) })
     stand.set("stage", { job: "flights", window: 1, avatar: { at: "out", mood: "working" }, line: "Adding Lamp A", bar: null, control: "pact", recording: true })
     await line("Adding Lamp A").waitFor()
-    assert.equal(await circle().getAttribute("data-out"), "true")
+    assert.equal(await circle().getAttribute("data-out"), null, "an empty circle here would only look broken")
+    // and before the job list says so
+    stand.set("now", { jobs: [], asks: [] })
+    await line("Adding Lamp A").waitFor()
+    assert.deepEqual([await circle().getAttribute("data-out"), await page.locator(".home").getAttribute("data-small")], [null, null])
   })
 
   test("goes see-through over the page, behind after a click into it, and comes back by its line", async () => {
@@ -1373,7 +1430,7 @@ describe("states", () => {
     await button("Take over").dblclick()
     await button("Stop").dblclick()
     release.forEach((now) => now())
-    await sees("Stopped by you")
+    await sees("Stopped")
     assert.deepEqual(stand.commands.map((c) => c.do), ["take", "stop"])
     await visit("/settings")
     const again = stand.hold("saveCopy")

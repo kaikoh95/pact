@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react"
+import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
-import { day, ended, money, size, STATES, time } from "../look/words.ts"
+import { day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { gaps, RecipeSteps } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
@@ -84,7 +85,7 @@ function Said({ job }: { job: Job }) {
   return (
     <section aria-labelledby="said">
       <h2 id="said">What was said</h2>
-      {job.chat.length === 0 && <p className="note">Tell it something at any time, such as “the cheaper one”.</p>}
+      {job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
       <ol className="chat">
         {job.chat.map((message: Message) => (
           <li key={message.id} data-from={message.from}>
@@ -96,7 +97,7 @@ function Said({ job }: { job: Job }) {
       </ol>
       {open && (
         <form className="say gel" onSubmit={say}>
-          <input aria-label="Tell it something" placeholder="Tell it something" value={words} onChange={(event) => setWords(event.target.value)} />
+          <input aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />
           <Button submit look="go" className="round" busy={busy} aria-label="Send">
             <Icon name="arrow-up" />
           </Button>
@@ -252,7 +253,7 @@ function Body({ job }: { job: Job }) {
   const sub = (
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
-      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${money(job.cents, job.currency)}` : ""}` : job.line}</span>
+      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
       <span>With {job.ai}</span>
     </div>
   )
@@ -263,7 +264,6 @@ function Body({ job }: { job: Job }) {
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
         </Card>
       )}
-      {over && job.line && <p className="note">{job.line}</p>}
       {job.offer && settings?.offerRecipes && !job.recipe && (
         <Card className="notice">
           <p>This has worked twice. Save it, and next time is quicker.</p>

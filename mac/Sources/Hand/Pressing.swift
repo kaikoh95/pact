@@ -8,11 +8,16 @@ extension Acts {
   private static func isLink(_ element: Element) -> Bool { chain(element).contains { $0.role == "AXLink" } }
   private static func isField(_ role: String?) -> Bool { role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" }
 
+  /// Whether a press should have opened a menu, so that one that opened nothing is worth a second try. Never for a
+  /// dialog or anything else: that may only be slow, and a second press could pay twice.
+  static func opensMenu(role: String?, pops: String?, expanded: Bool?) -> Bool {
+    (["menu", "true", "listbox"].contains(pops ?? "") || role == "AXMenuButton") && expanded != true
+  }
+
   static func press(_ ask: Ask.Press, marks: Marks) async throws -> Did {
     let target = try await target(ask.window, mark: ask.mark, marks: marks)
     if isList(target.node) { return .not(.off) }
-    let pops = target.node.pops.map { !$0.isEmpty && $0 != "false" } ?? false
-    let opens = (pops || target.node.role == "AXMenuButton") && target.node.expanded != true
+    let opens = opensMenu(role: target.node.role, pops: target.node.pops, expanded: target.node.expanded)
     let before = opens ? try await pressable(target.window) : []
     let did = try await press(target.element, role: target.node.role, at: target.middle, of: target.window)
     // In WebKit a menu that opens on the pointer going down gets no such event from a press.

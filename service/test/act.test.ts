@@ -396,6 +396,8 @@ test("a place in the picture can be clicked, and needs a yes when Pact can't tel
   const got = await s.ai.call("look", { picture: true })
   assert.equal(got.picture, "cGljdHVyZQ==")
   await s.ai.call("point", { x: 50, y: 95, say: "Adding it" })
+  assert.deepEqual([s.hands.count("point"), s.hands.count("press")], [1, 1], "what was judged is what is pressed, not whatever is at that place by then")
+  await s.ai.call("point", { x: 50, y: 95, right: true, say: "Opening its menu" })
   assert.equal(s.hands.count("point"), 2)
 })
 
@@ -582,4 +584,57 @@ test("a recipe finds things by their kind and name, with no AI and no window giv
   assert.equal(s.hands.count("press"), 1)
   await s.jobs.handlers.stop({ job })
   assert.deepEqual([windows, ends], [[1], ["stopped"]])
+})
+
+const far = (y: number) => (): Page => ({ title: "Order", words: ["One lamp"], controls: [control("button", "Continue", { at: [10, y, 120, 30] })] })
+/** A page longer than its window: what is off it is only in a whole-page look, and scrolling to it moves it on. */
+function long(s: Awaited<ReturnType<typeof shopping>>, moves: boolean) {
+  s.hands.on("see", ({ all }, usual) => { const sight = usual(); return all ? sight : { ...sight, controls: sight.controls.filter(one => one.at[1] < 600) } })
+  s.hands.on("glance", ({ at }) => ({ words: at[1] + at[3] <= 600 ? "Pay $24.00" : "" }))
+  s.hands.on("scroll", ({ mark, by }, usual) => {
+    const button = [...s.hands.windows.values()][0]!.controls.find(one => one.mark === mark)!
+    if (moves) button.at = [button.at[0], by[1] ? button.at[1] - by[1] * 600 : 500, button.at[2], button.at[3]]
+    return usual()
+  })
+}
+
+for (const [where, y] of [["below the fold", 1800], ["half below the fold", 585]] as const) {
+  test(`6: a button ${where} is brought into view before what is drawn on it is read`, async t => {
+    const s = await shopping(t, { pages: { [SHOP]: far(y) } })
+    long(s, true)
+    const got = await s.ai.call("look", { all: true })
+    const call = s.press(got, 'button "Continue"')
+    const question = await s.asked()
+    assert.equal(question.title, "Pay $24.00?")
+    assert.ok(question.spot![1] >= 0 && question.spot![1] + question.spot![3] <= 1, `beside the button as it is now: ${question.spot}`)
+    await s.window.ask("answer", { question: question.id, yes: false })
+    assert.equal((await call).words, refused.declined)
+    assert.equal(s.hands.count("press"), 0)
+  })
+}
+
+test("6: a price without a total is the least it can cost, so it is asked about whatever they allow ahead", async t => {
+  const s = await shopping(t, { limits: { freeCents: 5_000 } })
+  const page = [...s.hands.windows.values()][0]!
+  page.controls[1]!.value = "3"
+  page.words = ["Lamp A", "$24.00 each"]
+  const call = s.press(await s.ai.call("look"), 'button "Pay now"')
+  const question = await s.asked()
+  assert.deepEqual([question.title, question.lines.at(-1)], ["Pay $24.00 or more?", "The page shows no total"])
+  await s.window.ask("answer", { question: question.id, yes: true })
+  assert.equal((await call).words.startsWith("Done"), true)
+  assert.equal((await s.view(j => j.steps.at(-1)!.state === "done")).cents, undefined, "what it cost isn't known, so nothing is claimed")
+})
+
+test("6: a button that can't be brought into view can't be read, so its name never makes it harmless", async t => {
+  const s = await shopping(t, { pages: { [SHOP]: far(1800) } })
+  long(s, false)
+  const got = await s.ai.call("look", { all: true })
+  const call = s.press(got, 'button "Continue"')
+  const question = await s.asked()
+  assert.equal(question.title, "Press “Continue”?")
+  assert.equal(question.ahead, undefined)
+  await s.window.ask("answer", { question: question.id, yes: false })
+  await call
+  assert.equal(s.hands.count("press"), 0)
 })
