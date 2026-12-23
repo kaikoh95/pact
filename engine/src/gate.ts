@@ -2,7 +2,7 @@
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Limits, Outcome, Reason, Where } from "./types.ts"
 
-export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number }, now: number): { outcome: Outcome; reason: Reason } {
+export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null }, now: number): { outcome: Outcome; reason: Reason } {
   const allow = (reason: Reason) => ({ outcome: "allow" as const, reason })
   const ask = (reason: Reason) => ({ outcome: "ask" as const, reason })
   const refuse = (reason: Reason) => ({ outcome: "refuse" as const, reason })
@@ -29,6 +29,12 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
     if (limits.messages === "draft") return refuse("drafts_only")
   }
 
+  // The room is asked first, before any limit. Their own yes may already be there, and counts only once the room's is.
+  if (deed.action.step !== undefined) {
+    if (deed.heard === undefined) return ask("needs_group")
+    if (!deed.heard) return refuse("declined")
+  }
+
   // Anything with a price is paying, whatever else it also is.
   const pays = meaning === "pay" || deed.action.money !== undefined
   const trouble = pays ? money(state, deed, mine) : undefined
@@ -38,7 +44,8 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
 
   if (deed.answer) {
     if (deed.answer !== "over") {
-      if (trouble && trouble !== "amount_unclear") return ask(trouble)
+      // where the question said that the amount or the month's total isn't known, a plain yes is to that
+      if (trouble && trouble !== "amount_unclear" && trouble !== "month_unknown") return ask(trouble)
       // a plain yes to "over your limit" isn't a yes to going over it, even if the limit has been raised since
       if (deed.reason === "over_limit" || deed.reason === "over_month") return ask(deed.reason)
       // a job's limit in the price's own money still counts when the person's limits are in another
@@ -61,10 +68,12 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   }
 }
 
-function money(state: State, deed: Deed, { limits, spentCents }: { limits: Limits; spentCents: number }): "amount_unclear" | "over_limit" | "over_month" | undefined {
+/** spentCents: null when the month's total isn't known. */
+function money(state: State, deed: Deed, { limits, spentCents }: { limits: Limits; spentCents: number | null }): "amount_unclear" | "over_limit" | "month_unknown" | "over_month" | undefined {
   const price = deed.action.money
   if (!price || !amount(price.cents) || price.currency !== limits.currency) return "amount_unclear"
   if (!(price.cents <= limits.oneCents) || overJob(state, deed)) return "over_limit"
+  if (spentCents === null) return "month_unknown"
   if (!amount(spentCents) || !(spentCents + price.cents <= limits.monthCents)) return "over_month"
 }
 

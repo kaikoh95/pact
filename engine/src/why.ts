@@ -8,6 +8,7 @@ type Words = {
   said(print: string): string | undefined
   guest?(id: string): string | undefined // what the owner calls them
   device?(id: string): string | undefined // the owner's name for it. A job's record only says what kind it is
+  room?(step: string): { yes: number; of: number } | undefined // how the room counted. A job's record only says yes or no
 }
 
 const kinds: Record<Meaning, string> = {
@@ -24,7 +25,8 @@ const reasons: Record<Reason, string> = {
   messages_off: "you don't let Pact send messages", switched_off: "you have switched it off there", person_in_control: "you took over",
   paused: "you paused Pact", no_grant: "it had no permission for this", expired: "the job had run out of time", closed: "the job had ended",
   already_decided: "it had already been decided", unproven: "the record wasn't signed up to that point",
-  needs_second: "someone you trust has to say yes as well",
+  needs_second: "someone you trust has to say yes as well", needs_group: "the room has to say yes as well",
+  month_unknown: "Pact couldn't reach your main Mac",
 }
 const clock = (at: number) => {
   const time = new Date(at)
@@ -42,11 +44,14 @@ export function why(entries: Entry[], words: Words): Why[] {
   )
   for (const body of bodies) if (body.kind === "action.decided" && body.outcome !== "allow") told.add(body.action)
   // whose finger each friend's action was
-  const toucher = new Map(entries.flatMap(({ event: { by, body } }) => (body.kind === "touch.made" ? [[body.touch, by.id] as const] : [])))
-  const fingers = new Map(bodies.flatMap(b => (b.kind === "action.asked" && b.action.touch !== undefined ? [[b.action.id, toucher.get(b.action.touch) ?? ""] as const] : [])))
+  const toucher = new Map(entries.flatMap(({ event: { by, body } }) => (body.kind === "touch.made" ? [[body.touch, { id: by.id, pact: by.as === "guest" && by.pact }] as const] : [])))
+  const fingers = new Map(bodies.flatMap(b => (b.kind === "action.asked" && b.action.touch !== undefined ? [[b.action.id, toucher.get(b.action.touch) ?? { id: "", pact: false }] as const] : [])))
+  // the actions that the room said no to
+  const roomNo = new Set(bodies.flatMap(b => (b.kind === "step.heard" && !b.yes ? [b.action] : [])))
   // a friend has a grant; the one asked for a second yes has none, and didn't visit
   const friends = new Set(bodies.flatMap(b => (b.kind === "grant.given" ? [b.grant.to] : [])))
   const name = (id: string) => words.guest?.(id) ?? "A friend"
+  const whose = (finger: { id: string; pact?: boolean }) => (finger.pact ? `${name(finger.id)}'s Pact` : name(finger.id))
   const here = new Map<string, number>() // since when
 
   const lines: Why[] = []
@@ -71,7 +76,7 @@ export function why(entries: Entry[], words: Words): Why[] {
         const finger = fingers.get(body.action.id)
         if (finger !== undefined) {
           const does = words.deed(body.action.id)?.does
-          line("other", `${name(finger)} went to press ${does === undefined ? "something" : `“${does}”`}`)
+          line("other", `${whose(finger)} went to press ${does === undefined ? "something" : `“${does}”`}`)
           break
         }
         const deed = words.deed(body.action.id)
@@ -88,7 +93,10 @@ export function why(entries: Entry[], words: Words): Why[] {
         } else if (body.outcome === "allow") {
           const reason = answered.get(body.action) ? "you said yes" : (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
-        } else line("gate", `Not allowed, because ${reasons[body.reason] ?? "it may not"}`)
+        } else {
+          const reason = body.reason === "declined" && roomNo.has(body.action) ? "the room said no" : (reasons[body.reason] ?? "it may not")
+          line("gate", `Not allowed, because ${reason}`)
+        }
         break
       }
       case "action.answered": {
@@ -97,12 +105,17 @@ export function why(entries: Entry[], words: Words): Why[] {
         line("you", body.yes ? "You said yes" : "You said no", device && `On ${device}`)
         break
       }
+      case "step.heard": {
+        const count = body.yes ? words.room?.(body.step) : undefined
+        line("other", `The room said ${body.yes ? "yes" : "no"}${count ? `, ${count.yes} of ${count.of}` : ""}`)
+        break
+      }
       case "action.done": {
         acted = true
         const does = words.deed(body.action)?.does
         const finger = fingers.get(body.action)
         if (finger !== undefined) {
-          const pressed = `${name(finger)} pressed ${does === undefined ? "something" : `“${does}”`}`
+          const pressed = `${whose(finger)} pressed ${does === undefined ? "something" : `“${does}”`}`
           line("other", body.result === "done" ? pressed : `${pressed}, and ${body.result === "failed" ? "it didn't work" : "it may or may not have happened"}`)
           break
         }

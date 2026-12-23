@@ -31,6 +31,7 @@ export const signers: Record<Body["kind"], readonly As[]> = {
   "person.made": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "limits.set": ["person"], "recipe.signed": ["person"], "recipe.ended": ["person"],
   "guest.added": ["person"], "guest.ended": ["person", "gate", "guest"], "touch.made": ["guest"], "action.seconded": ["guest"],
+  "step.heard": ["gate"],
 }
 /** The same for a room's record. */
 export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
@@ -40,7 +41,7 @@ export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
 }
 
 /** The keys a log has vouched for so far. of: in a room each member has devices of their own, and `devices` is empty. */
-export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex }>; gate?: Hex }
+export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex; pact?: Hex }>; gate?: Hex }
 
 /** The keys the first thing in a log brings with it, or nothing if it can't start one. */
 export function openingKeys(body: Body | RoomBody): Keys | undefined {
@@ -60,7 +61,10 @@ function keyOf(keys: Keys, by: Signer): Hex | undefined {
   if (by.as === "gate") return keys.gate
   if (by.as === "pact") return Object.hasOwn(keys.passports, by.id) ? keys.passports[by.id]?.key : undefined
   // ended or not: whether they may still do anything is the rules' question, not the signature's
-  if (by.as === "guest") return keys.guests && Object.hasOwn(keys.guests, by.id) ? keys.guests[by.id]?.key : undefined
+  if (by.as === "guest") {
+    const guest = keys.guests && Object.hasOwn(keys.guests, by.id) ? keys.guests[by.id] : undefined
+    return by.pact ? guest?.pact : guest?.key
+  }
   if (by.as !== "person" || !keys.members.includes(by.id)) return
   const theirs = keys.of === undefined ? keys.devices : Object.hasOwn(keys.of, by.id) ? keys.of[by.id] : undefined
   return theirs?.find(d => d?.id === by.device)?.key
@@ -73,6 +77,8 @@ export function authentic(keys: Keys, event: Event<Body | RoomBody>): boolean {
     const { by, body } = event
     const table: Record<string, readonly As[]> = keys.of === undefined ? signers : roomSigners
     const allowed = Object.hasOwn(table, body.kind) ? table[body.kind]! : []
+    // a friend's Pact only has hands: it can't take control, leave, or say a yes
+    if (by.as === "guest" && by.pact !== undefined && (by.pact !== true || body.kind !== "touch.made")) return false
     const key = allowed.includes(by.as) ? keyOf(keys, by) : undefined
     if (key === undefined || !signed(unsigned, sig, key)) return false
     // a passport brings a new key, so only its own person may bring it

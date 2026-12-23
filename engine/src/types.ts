@@ -18,10 +18,10 @@ export type Signer =
   | { as: "person"; id: Id; device: Id }
   | { as: "pact"; id: Id }
   | { as: "gate"; id: Id }
-  | { as: "guest"; id: Id } // a friend, or the one who gives the second yes
+  | { as: "guest"; id: Id; pact?: true } // a friend, or the one who gives the second yes. pact: the friend's own Pact
 
 export type Device = { id: Id; name: string; key: Hex }
-export type Guest = { id: Id; key: Hex; may: "watch" | "control"; until: number } // no name: it is private
+export type Guest = { id: Id; key: Hex; may: "watch" | "control"; until: number; pact?: Hex } // no name: it is private. pact: their Pact's key, only with control
 export type Passport = { pact: Id; person: Id; key: Hex; avatar: Kind; ai: string } // ai: what it says it uses
 
 export type Money = { cents: number; currency: string } // whole cents, and three letters such as USD
@@ -48,13 +48,14 @@ export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "ta
 export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
 export type Where = { app: string; site?: string } // bundle id, and host name in a browser
 /** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
-export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id } // touch: a friend's finger, not the Pact's
+export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id; step?: Id } // touch: a friend's finger, not the Pact's. step: it waits for the room's yes to this
 
 export type Outcome = "allow" | "ask" | "refuse"
 export type Reason =
   | "ok" | "allowed_ahead" | "needs_yes" | "unsure" | "over_limit" | "over_month" | "amount_unclear"
   | "declined" | "drafts_only" | "messages_off" | "switched_off"
   | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven" | "needs_second"
+  | "needs_group" | "month_unknown"
 
 export type Result = "done" | "failed" | "unknown"
 export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
@@ -79,6 +80,7 @@ export type JobBody =
   | { kind: "guest.ended"; guest: Id; why: "time" | "owner" | "left" }
   | { kind: "touch.made"; touch: Id; what: Print } // signed by the friend's browser: which touch, where, in which picture
   | { kind: "action.seconded"; action: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry they said yes to
+  | { kind: "step.heard"; action: Id; step: Id; yes: boolean; seen: Seen } // signed by the gate: what the room said, and where in its record
   | { kind: "private.done"; what: Private }
   | { kind: "passport.paused" }
   | { kind: "passport.resumed" }
