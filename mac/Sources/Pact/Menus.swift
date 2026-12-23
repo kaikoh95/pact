@@ -1,0 +1,44 @@
+// The menus. Without the Edit and Window menus, ⌘C, ⌘V and ⌘W don't work in a web view.
+import AppKit
+
+@MainActor enum Menus {
+  private static func item(_ title: String, _ action: Selector, _ key: String = "", _ target: AnyObject? = nil) -> NSMenuItem {
+    let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+    item.target = target
+    return item
+  }
+  private static func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+    let menu = NSMenu(title: title)
+    items.forEach(menu.addItem)
+    return menu
+  }
+
+  static func main() -> NSMenu {
+    let others = item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h")
+    others.keyEquivalentModifierMask = [.command, .option]
+    let parts = [
+      menu("Pact", [item("About Pact", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+                    item("Hide Pact", #selector(NSApplication.hide(_:)), "h"), others,
+                    item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
+                    item("Quit Pact", #selector(NSApplication.terminate(_:)), "q")]),
+      menu("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
+                    item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
+                    item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")]),
+      menu("Window", [item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:))),
+                      item("Close", #selector(NSWindow.performClose(_:)), "w")]),
+    ]
+    let bar = NSMenu()
+    for part in parts {
+      let holder = NSMenuItem()
+      holder.submenu = part
+      bar.addItem(holder)
+    }
+    return bar
+  }
+
+  /// Under Pact's mark in the menu bar.
+  static func bar(target: AnyObject?, open: Selector, stop: Selector) -> NSMenu {
+    menu("Pact", [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
+                  item("Quit Pact", #selector(NSApplication.terminate(_:)))])
+  }
+}

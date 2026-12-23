@@ -1,0 +1,70 @@
+#!/bin/bash
+# mac/build.sh [--trial]: builds and signs mac/dist/Pact.app. Run pnpm build first.
+# --trial builds mac/dist/trial/Pact.app, which can be tried without ever coming to the front (see Sources/Pact/Trial.swift).
+# The new app is made beside the old one and swapped in at the very end.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+repository="$(dirname "$here")"
+
+out="$here/dist"
+swift_flags=(--package-path "$here" -c release --product Pact)
+case "${1:-}" in
+  "") ;;
+  --trial) out="$here/dist/trial"; swift_flags+=(--scratch-path "$here/.build/trial" -Xswiftc -DPACT_TRIAL) ;;
+  *) echo "Usage: mac/build.sh [--trial]" >&2; exit 2 ;;
+esac
+
+# Node comes along as it is, so it must not lean on libraries that stay behind.
+node=""
+while IFS= read -r candidate; do
+  [[ -x "$candidate" ]] || continue
+  [[ "$("$candidate" -p 'process.versions.node.split(".")[0]')" == 25 ]] || continue
+  real="$("$candidate" -p 'process.execPath')"
+  if otool -L "$real" | tail -n +2 | grep -Eqv '^[[:space:]]+/(usr/lib|System)/'; then continue; fi
+  [[ -s "$(dirname "$real")/../LICENSE" ]] || continue
+  node="$real"
+  break
+done < <(if [[ -n "${PACT_NODE:-}" ]]; then echo "$PACT_NODE"; else type -ap node; fi)
+[[ -n "$node" ]] || { echo "No Node 25 that uses only the Mac's own libraries and has its LICENSE. Set PACT_NODE to one from nodejs.org." >&2; exit 1; }
+
+stage="$out/.build"
+rm -rf "$stage"
+app="$stage/Pact.app"
+contents="$app/Contents"
+resources="$contents/Resources"
+mkdir -p "$contents/MacOS" "$resources/licences" "$stage/Pact.iconset" "$stage/home"
+
+swift build "${swift_flags[@]}"
+cp "$(swift build "${swift_flags[@]}" --show-bin-path)/Pact" "$contents/MacOS/Pact"
+cp -X "$node" "$contents/MacOS/node"
+cp "$here/Info.plist" "$contents/Info.plist"
+
+for points in 16 32 128 256 512; do
+  sips -z $points $points "$here/icon.png" --out "$stage/Pact.iconset/icon_${points}x$points.png" >/dev/null
+  sips -z $((points * 2)) $((points * 2)) "$here/icon.png" --out "$stage/Pact.iconset/icon_${points}x$points@2x.png" >/dev/null
+done
+iconutil -c icns "$stage/Pact.iconset" -o "$resources/Pact.icns"
+
+"$node" "$here/pack.mjs" "$repository" "$resources"
+# codesign takes anything beside a binary for code, so the licences live here.
+cp "$(dirname "$node")/../LICENSE" "$resources/licences/Node-LICENSE.txt"
+cp "$here/THIRD-PARTY.md" "$resources/licences/THIRD-PARTY.md"
+
+# The service starts from what was packed, or the build stops: a package left behind would only show later.
+said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" "$resources/service/src/main.ts" --app)" || true
+[[ "$said" == *'"ready"'* ]] || { echo "The packed service doesn't start." >&2; exit 1; }
+
+"$here/sign.sh" "$app"
+
+# macOS goes by the app's requirement: a new app has to meet the old one's, or the permissions are lost.
+if [[ -d "$out/Pact.app" ]]; then
+  requirement="$(codesign -d -r- "$out/Pact.app" 2>/dev/null | sed -n 's/^designated => //p')"
+  if [[ -z "$requirement" ]] || ! codesign --verify -R="$requirement" "$app"; then
+    echo "The new app doesn't meet the old one's requirement, so macOS would ask for its permissions again. The old app stays; the new one is at $app." >&2
+    exit 1
+  fi
+  mv "$out/Pact.app" "$stage/old.app"
+fi
+mv "$app" "$out/Pact.app"
+rm -rf "$stage"
+echo "$out/Pact.app"

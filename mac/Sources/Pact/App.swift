@@ -1,0 +1,151 @@
+// Starting, the menu bar and quitting. The app starts the service, shows its two pages and runs the hands.
+// It decides nothing about what is allowed.
+import AppKit
+import Hand
+
+@main struct Pact {
+  @MainActor static func main() {
+    let app = NSApplication.shared
+    let delegate = App(Trial.current)
+    app.delegate = delegate
+    app.setActivationPolicy(delegate.quiet ? .accessory : .regular)
+    app.run()
+    withExtendedLifetime(delegate) {}
+  }
+}
+
+@MainActor final class App: NSObject, NSApplicationDelegate {
+  let quiet: Bool // tried: never activates, never takes the keyboard, opens nothing outside
+  private let trial: Trial?
+  private var keeper: Keeper!
+  private(set) var main: MainWindow!
+  private(set) var stage: Stage?
+  private var panel: Panel?
+  private var status: NSStatusItem?
+  private let hands: Hands
+  private let news: AsyncStream<Told>
+  private var link: (line: Line, task: Task<Void, Never>)?
+  private var quitting = false
+  private var switching: Switching!
+  private var steps: Task<Void, Never>?
+  private var awake: (any NSObjectProtocol)?
+
+  init(_ trial: Trial?) {
+    self.trial = trial
+    quiet = trial != nil
+    let (news, say) = AsyncStream<Told>.makeStream()
+    self.news = news
+    hands = Hands(say: { say.yield($0) })
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    let resources = trial?.resources ?? Bundle.main.resourceURL!
+    let home = ProcessInfo.processInfo.environment["PACT_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+    let node = Bundle.main.url(forAuxiliaryExecutable: "node") ?? resources.appending(path: "node")
+    keeper = Keeper(service: Service(node: node, folder: resources, home: home))
+
+    NSApp.mainMenu = Menus.main()
+    let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let mark = NSApp.applicationIconImage.copy() as! NSImage
+    mark.size = NSSize(width: 18, height: 18)
+    mark.accessibilityDescription = "Pact"
+    status.button?.image = mark
+    status.menu = Menus.bar(target: self, open: #selector(openPact), stop: #selector(stopEverything))
+    self.status = status
+
+    main = MainWindow(quiet: quiet, mark: NSApp.applicationIconImage) { [weak self] in self?.keeper.start() }
+    main.shown = { [weak self] in self?.trial?.say(["shown": true]) }
+    switching = Switching { [hands] in await hands.lookAtSwitches() }
+    main.cameForward = { [weak self] in self?.switching.cameForward() }
+    main.showsChanged = { [weak self] in self?.switching.windowShows = $0 }
+    main.show()
+
+    keeper.changed = { [weak self] in self?.show($0) }
+    Task {
+      await hands.onStage { [weak self] window in await self?.keep(over: window) }
+      keeper.start()
+    }
+    Task { for await one in news { await link?.line.tell(one) } }
+    trial?.begin(self)
+  }
+
+  private func show(_ state: Keeper.State) {
+    link?.task.cancel()
+    link = nil
+    steps?.cancel()
+    switching.step = nil
+    if let awake { ProcessInfo.processInfo.endActivity(awake) }
+    awake = nil
+    stage?.over(nil)
+    stage = nil
+    panel = nil
+    let again = { [weak self] in _ = self?.keeper.start() }
+    switch state {
+    case .starting: main.down(nil, again: again)
+    case .sorry(let words, let button):
+      main.down((words, button), again: again)
+      trial?.say(["sorry": words])
+    case .up(let address, let secret):
+      let open: (URL) -> Void = { [quiet] in if !quiet { NSWorkspace.shared.open($0) } }
+      main.up(Page(.window, address: address, secret: secret, open: open))
+      layer(Page(.stage, address: address, secret: secret, open: open))
+      let line = Line(to: address, secret: secret, hands: hands)
+      link = (line, Task { await line.run() })
+      steps = Task { [switching] in
+        for await step in OwnLine(address: address, secret: secret).steps() { switching?.step = step }
+      }
+      // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
+      awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
+    }
+  }
+
+  private func layer(_ page: Page) {
+    let panel = Panel.make()
+    let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet) { [weak self] address in
+      self?.main.bringForward()
+      self?.main.go(address)
+    }
+    (self.stage, self.panel) = (stage, panel)
+  }
+
+  private func keep(over window: Seen?) { stage?.over(window) }
+
+  @objc func openPact() { main.bringForward() }
+
+  @objc func stopEverything() {
+    Task { await keeper.stopEverything() }
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    main.bringForward()
+    return false
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if quitting { return .terminateLater }
+    quitting = true
+    Task {
+      if case .up(let address, let secret) = keeper.state, await OwnLine(address: address, secret: secret).jobRuns() != false, !quiet, !reallyQuit() {
+        quitting = false
+        return NSApp.reply(toApplicationShouldTerminate: false)
+      }
+      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
+      link?.task.cancel()
+      await keeper.end()
+      NSApp.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
+  }
+
+  private func reallyQuit() -> Bool {
+    let ask = NSAlert()
+    ask.messageText = "Pact is still working on a job."
+    ask.informativeText = "Quitting stops it."
+    ask.addButton(withTitle: "Keep working")
+    ask.addButton(withTitle: "Quit Pact")
+    NSApp.activate()
+    return ask.runModal() == .alertSecondButtonReturn
+  }
+}

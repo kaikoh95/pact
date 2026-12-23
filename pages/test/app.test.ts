@@ -407,6 +407,30 @@ describe("one job", () => {
     ])
   })
 
+  test("shows what its window looked like after the last step, and opens it from there", async () => {
+    await open({ path: "/job/flights" })
+    const seen = page.locator(".seen")
+    await until(() => seen.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), "its picture")
+    assert.ok(await seen.evaluate((box) => box.closest(".job-main")!.lastElementChild!.previousElementSibling === box), "above what was said")
+    await seen.click()
+    await until(() => sent("show").length === 1, "show")
+    assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
+    assert.equal(await button("Show window").count(), 1, "said once to a screen reader, and reached once with Tab")
+    // an old picture would only be in the way of what they do themselves
+    await button("Take over").click()
+    await sees("You’re in control")
+    assert.equal(await seen.count(), 0)
+  })
+
+  test("shows no window for a job that has none, or that has ended", async () => {
+    await open({ path: "/job/support" })
+    await heading("Northline support")
+    assert.equal(await page.locator(".seen").count(), 0)
+    await page.goto(stand.url("/job/bought"))
+    await heading("Desk lamp for the study")
+    assert.equal(await page.locator(".seen").count(), 0)
+  })
+
   test("says which private step you did when you hand back", async () => {
     await open({
       path: "/job/lamp",
@@ -838,7 +862,17 @@ describe("Settings", () => {
     await dialog.getByRole("button", { name: "Use Codex" }).click()
     await ai.getByRole("listitem").filter({ hasText: "Codex" }).getByText("In use").waitFor()
     assert.deepEqual(sent("ai"), [{ id: "codex", use: true }])
-    await ai.getByRole("combobox", { name: "Claude Code model" }).count()
+  })
+
+  test("chooses which one an AI uses, in a list that looks like Pact's other fields", async () => {
+    await open({ path: "/settings", before: (stand) => stand.change("ais", (ais: any) => Object.assign(ais[0], { state: "in use", models: ["small", "large"] })) })
+    const list = region("AI").getByRole("combobox", { name: "Claude Code model" })
+    await list.waitFor()
+    assert.equal(await list.evaluate((box) => getComputedStyle(box).appearance), "none")
+    assert.equal(await list.locator("xpath=..").locator("svg").count(), 1, "an arrow of its own")
+    await list.selectOption("large")
+    await until(() => sent("ai").length === 1, "ai")
+    assert.deepEqual(sent("ai"), [{ id: "claude", use: true, model: "large" }])
   })
 
   test("changes the avatar and its name", async () => {
@@ -1242,6 +1276,15 @@ describe("inside the Mac app", () => {
     await line("2 need you").click()
     await page.mouse.click(400, 400)
     assert.deepEqual(await page.evaluate(() => (window as any).posted), [{ drag: true }])
+  })
+
+  test("lets nothing scroll under the window's three buttons on a narrow window", async () => {
+    await open({ before: inApp, path: "/settings", width: 480, height: 600 })
+    await heading("Settings")
+    for (const down of [90, 180, 270]) {
+      await page.evaluate((down) => scrollTo(0, down), down)
+      assert.deepEqual(await page.evaluate(() => [14, 34, 54].map((x) => document.elementFromPoint(x, 14)?.tagName)), ["MAIN", "MAIN", "MAIN"], `after ${down}`)
+    }
   })
 })
 

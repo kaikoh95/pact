@@ -295,6 +295,22 @@ test("an app's icon is asked for once, kept, and shown with the job, which never
   await s.window.view("now", view => view.jobs.find(one => one.id === mailing.id)?.app?.icon)
 })
 
+test("a step that is theirs, a question and a wait show where in the plan it is", async t => {
+  const s = await going(t)
+  await s.ai.call("plan", { title: "Desk lamp", steps: ["Compare lamps", "Enter your card", "Wait for the seller"], yours: [2] })
+  const at = (n: number) => (job: Job) => job.plan.findIndex(step => step.state === "doing") === n - 1
+  const handing = s.ai.call("hand_over", { what: "card", say: "Enter your card details", step: 2 })
+  await s.view(at(2))
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: false })
+  await handing
+  const asking = s.ai.call("ask", { question: "Which colour?", step: 1 })
+  await s.view(at(1))
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: false })
+  await asking
+  void s.ai.call("wait", { for: "Waiting for the seller", minutes: 5, step: 3 })
+  await s.view(at(3))
+})
+
 test("the plan, a question in words and finishing show in the job", async t => {
   const s = await going(t)
   assert.equal((await s.ai.call("plan", { title: "Desk lamp", steps: ["Compare lamps", "Enter your card", "Pay"], yours: [2] })).words, answers.planned)
