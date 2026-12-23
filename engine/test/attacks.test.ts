@@ -461,12 +461,17 @@ test("J: only a Mac takes a device out, and only another one of its own person",
   r.leave("ben")
   r.refused("person", "ben", removed("d0"), /isn't in it/)
 })
-test("J: a phone can't make itself a Mac", () => {
+test("J: only a Mac adds a device, so a lost phone can't add one or use up the twenty", () => {
   const r = phoned()
-  const mac: RoomBody = { kind: "device.added", device: { id: "m2", name: "Mac", key: keys(121).key } }
-  r.refused("person", "ben", mac, /only a Mac/i, fromPhone)
-  r.put("person", "ben", mac)
-  r.put("person", "ben", another(2), fromPhone)
+  for (const name of ["Mac", "Phone"] as const) {
+    const body: RoomBody = { kind: "device.added", device: { id: "d9", name, key: keys(121).key } }
+    r.refused("person", "ben", body, /only a Mac/i, fromPhone)
+    r.refused("pact", "ben", body, /signed/)
+    r.refused("gate", "ben", body, /signed/)
+    r.refused("person", "ben", body, /signed/, { by: { as: "guest", id: "ben" }, secret: who("ben").d.secret })
+  }
+  assert.equal(r.state.members.ben!.added, 1)
+  r.put("person", "ben", another(2))
 })
 test("SIZE: a person adds twenty devices in all, gone ones too", () => {
   const r = room()

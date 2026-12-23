@@ -192,8 +192,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (member.left) return "That person isn't in it."
       if (member.devices.length >= atOnce) return "A person has at most ten devices."
       if (member.added >= inAll) return "No more devices can be added here."
-      // or a lost phone would call a key of its own a Mac, and take the real one out with it
-      if (body.device.name === "Mac" && !fromMac()) return "Only a Mac adds a Mac."
+      // pairing happens at the Mac. A lost phone can then neither add keys of its own nor use up what may be added
+      if (!fromMac()) return "Only a Mac adds a device."
       if (member.devices.some(d => d.id === body.device.id)) return "That device is already here."
       return member.devices.some(d => d.key === body.device.key) ? "That device is already here." : null
     }
