@@ -163,7 +163,9 @@ extension Acts {
   /// Gives an element the focus, which changes neither the front app nor the person's keyboard. False if keys wouldn't reach it.
   static func focus(_ element: Element, of window: Seen) async throws -> Bool {
     element.set(kAXFocusedAttribute, kCFBooleanTrue)
-    for _ in 0..<10 {
+    for attempt in 0..<10 {
+      // A covered Chromium doesn't say that it has the focus until it is asked for it again (measured).
+      if attempt % 3 == 2 { element.set(kAXFocusedAttribute, kCFBooleanTrue) }
       let app = Element.app(window.pid)
       let has = element.get(kAXFocusedAttribute, as: Bool.self) == true || app.element(kAXFocusedUIElementAttribute).map { chain($0).contains(element) } == true
       if has && isFocused(window) { return true }
