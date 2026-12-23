@@ -133,7 +133,8 @@ export type RoomBody =
 
 /** Signed by whoever did it, over the canonical form of everything but sig. seen: only in a room's record. */
 export type Event<B extends Body | RoomBody = Body> = { log: Id; nonce: Id; by: Signer; seen?: Seen; body: B; sig: Hex }
-/** Added by the service, which signs { n, prev, at, event }. hash is the SHA-256 of that same form. The first prev is 64 zeros. */
+/** Added by the service, which signs { n, prev, at, event }, or in a room's record { n, prev, step, rest }, where rest
+ *  is the hash of { at, event }. hash is the SHA-256 of the same form. The first prev is 64 zeros. */
 export type Entry<B extends Body | RoomBody = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
 
 /** What one person keeps on their own device, apart from the record, to catch it being rewritten. */

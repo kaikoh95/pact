@@ -7,7 +7,11 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   const ask = (reason: Reason) => ({ outcome: "ask" as const, reason })
   const refuse = (reason: Reason) => ({ outcome: "refuse" as const, reason })
   /** Nothing weighty goes ahead until the record up to here is signed. */
-  const proven = (reason: Reason) => (state.sealed ? allow(reason) : refuse("unproven"))
+  const proven = (reason: Reason) => {
+    // asked whether the unknown total is all right, and not answered: the rules allow nothing before it is, known since or not
+    if (state.deeds[action]!.reason === "month_unknown" && !state.deeds[action]!.knewUnknown) return ask("month_unknown")
+    return state.sealed ? allow(reason) : refuse("unproven")
+  }
 
   if (state.status === "closed") return refuse("closed")
   if (state.terms && now >= state.terms.until) return refuse("expired")

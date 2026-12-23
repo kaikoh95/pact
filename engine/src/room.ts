@@ -2,7 +2,7 @@
 // One Mac puts the entries in order. It can't decide anything: nobody writes the group's answer, every Mac counts it.
 import { canon } from "./canon.ts"
 import { hash, signed } from "./crypto.ts"
-import { authentic, openingKeys, type Keys, type Problem } from "./record.ts"
+import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
 import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
@@ -20,6 +20,7 @@ export type Cards = (member: Id, card: number) => { devices: Device[]; pact: { i
 type Asked = {
   step: Step
   by: Id
+  key: Hex // their Pact's, which signed it
   hash: Hex // of the whole entry that asked, which an answer names
   voters: Id[] // who counts, fixed when it was asked
   answers: Record<Id, boolean>
@@ -65,8 +66,8 @@ const terms = fields({
   after: maybe(fields({ log: short, n: whole, head: print, still: few(people, short) })),
 })
 // a place is a bundle id and a host, so that no address or sentence gets in
-const app: Check = v => typeof v === "string" && /^[A-Za-z0-9.-]{1,255}$/.test(v)
-const site: Check = v => typeof v === "string" && v.length <= 255 && /^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(v)
+const app: Check = v => typeof v === "string" && /^[\w.-]{1,255}$/.test(v)
+const site: Check = v => typeof v === "string" && v.length <= 255 && /^([\w.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(v)
 const step = fields({
   id: short, meaning: one("pay", "book", "send", "delete", "share", "unsure"), where: fields({ app, site: maybe(site) }),
   money: maybe(fields({ cents: whole, currency: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) })), what: print, own: print, until: whole,
@@ -137,9 +138,11 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
   if (members.some(m => m.devices.length > atOnce)) return "A person has at most ten devices."
   if (members.some(m => !m.devices.some(d => d.name === "Mac"))) return "Everyone needs a Mac."
-  if (members.some(m => new Set(m.devices.map(d => d.id)).size !== m.devices.length)) return "A device is named twice."
   const keys = [body.gate, ...members.flatMap(m => [m.pact.key, ...m.devices.map(d => d.key)])]
   if (new Set(keys).size !== keys.length) return "Two here have the same key."
+  // one name for one device, also between two people, so that taking one out means one
+  const devices = members.flatMap(m => m.devices.map(d => d.id))
+  if (new Set(devices).size !== devices.length) return "A device is named twice."
   if (rule.by === "leader" && !ids.includes(rule.leader)) return "The leader isn't in it."
   if (after) {
     if (after.still.length < 2 || new Set(after.still).size !== after.still.length || after.still.some(m => !ids.includes(m))) {
@@ -154,13 +157,12 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   return join < until ? null : "It has to end after that."
 }
 
-/** Why it can't be written, or null. vouched: the caller has just checked who signed it.
- *  part: the state is of a part of a record, so what another entry said is compared only where that entry is there. */
-export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number, vouched = false, part = false): string | null {
+/** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
+export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number, vouched = false): string | null {
   if (!shaped(event) || !whole(at)) return "This doesn't make sense."
   const { by, body, seen } = event
-  /** Whether entry n has this hash, as far as can be told here. */
-  const names = (n: number, head: Hex) => state.heads[n] === head || (part && n <= state.n && state.heads[n] === undefined)
+  /** Whether entry n has this hash. */
+  const names = (n: number, head: Hex) => state.heads[n] === head
   if (state.status === "new") {
     if (body.kind !== "room.opened") return "A room has to be opened first."
     if (!vouched && !authentic(openingKeys(body)!, event)) return "It is not signed by someone who may write it."
@@ -208,7 +210,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (member.added >= inAll) return "No more devices can be added here."
       // pairing happens at the Mac. A lost phone can then neither add keys of its own nor use up what may be added
       if (!fromMac()) return "Only a Mac adds a device."
-      if (member.devices.some(d => d.id === body.device.id)) return "That device is already here."
+      if (Object.values(state.members).some(m => m.devices.some(d => d.id === body.device.id))) return "That device is already here."
       return member.devices.some(d => d.key === body.device.key) ? "That device is already here." : null
     }
     case "device.removed": {
@@ -221,7 +223,9 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (out.name !== "Mac") return body.pact === undefined ? null : "Their Pact keeps its key."
       // a lost Mac had their Pact's key too
       if (body.pact === undefined) return "A Mac that is taken out needs a new key for their Pact."
-      return keyHeld(state, body.pact) ? "Two here have the same key." : null
+      // only their own and the gate's: or anyone could take the key first, and the lost Mac would stay
+      const theirs = [state.gate, member.pact.key, ...member.devices.map(d => d.key)]
+      return theirs.includes(body.pact) ? "Two here have the same key." : null
     }
     case "step.asked": {
       if (!inIt(state, signer)) return "That person isn't in it."
@@ -230,7 +234,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (rule.by === "leader" && !inIt(state, rule.leader)) return "The leader isn't here."
       if (at < join && Object.values(state.members).some(m => !m.joined && !m.left)) return "Someone may still come."
       const mine = Object.entries(state.steps).filter(([, one]) => one.by === signer)
-      if (mine.length >= asks) return "They have asked as often as one person can here."
+      // a lost Mac can't have used up what their new key may ask
+      if (mine.filter(([, one]) => one.key === state.members[signer]!.pact.key).length >= asks) return "They have asked as often as one person can here."
       if (mine.filter(([one]) => ["waiting", "yes"].includes(tally(state, one, at).is)).length >= open) return "They have as many questions open as one person can."
       if (canon(body.without) !== canon(without(state))) return "That doesn't say who isn't asked."
       // nobody is the whole group
@@ -273,8 +278,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     case "checkpoint.signed": {
       if (!inIt(state, signer)) return "That person isn't in it."
       const { signed: last } = state.members[signer]!
-      // of a part, what came since may be among what isn't shown
-      if (!part && last !== undefined && last > state.news) return "There is nothing new to sign."
+      if (last !== undefined && last > state.news) return "There is nothing new to sign."
       return body.n >= 1 && names(body.n, body.head) ? null : "A checkpoint has to name an entry that is there."
     }
     case "room.closed":
@@ -297,9 +301,6 @@ export function without(state: RoomState): Id[] {
   const counted = voters(state)
   return state.terms.members.map(m => m.id).filter(m => !counted.includes(m))
 }
-
-const keyHeld = (state: RoomState, key: Hex): boolean =>
-  key === state.gate || Object.values(state.members).some(m => m.pact.key === key || m.devices.some(d => d.key === key))
 
 /** Whether these terms go on from this room as they say: from an entry that is there, after which nobody came or left,
  *  counting whoever counted then without the one whose Mac kept the order, and by the same rule. Where the leader isn't
@@ -363,7 +364,7 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
       break
     }
     case "step.asked":
-      state.steps[body.step.id] = { step: body.step, by: signer, hash: entry.hash, voters: voters(state), answers: {}, from: {}, begun: false, checks: {} }
+      state.steps[body.step.id] = { step: body.step, by: signer, key: state.members[signer]!.pact.key, hash: entry.hash, voters: voters(state), answers: {}, from: {}, begun: false, checks: {} }
       break
     case "step.answered":
       state.steps[body.step]!.answers[signer] = body.yes
@@ -393,8 +394,18 @@ export function readRoom(entries: Entry<RoomBody>[]): RoomState {
   return state
 }
 
-/** Where a step stands. Only "yes" lets it begin, and no answer is never one. of: how many count. */
-export function tally(state: RoomState, step: Id, now: number): { is: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | Result; yes: number; need: number; of: number } {
+/** The devices in this room that their person's newest card here no longer has, such as a lost Mac in a room that was
+ *  opened with an older card. newest: what is on that card, or nothing if this Mac has none. */
+export function gone(state: RoomState, newest: (member: Id) => Device[] | undefined): Id[] {
+  return Object.entries(state.members).flatMap(([member, m]) => {
+    const has = newest(member)
+    return has ? m.devices.filter(d => !has.some(one => one.id === d.id && one.key === d.key)).map(d => d.id) : []
+  })
+}
+
+/** Where a step stands. Only "yes" lets it begin, and no answer is never one. of: how many count.
+ *  without: devices whose yes isn't counted, from gone(). A no stays a no, as when a device is taken out. */
+export function tally(state: RoomState, step: Id, now: number, without: Id[] = []): { is: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | Result; yes: number; need: number; of: number } {
   // the newest entry has happened, so it is at least that late here too
   now = Math.max(now, state.at)
   const asked = own(state.steps, step)
@@ -403,7 +414,7 @@ export function tally(state: RoomState, step: Id, now: number): { is: "waiting" 
   const counted = rule.by === "leader" ? [rule.leader] : asked.voters
   const of = counted.length
   const need = rule.by === "all" ? of : rule.by === "most" ? Math.floor(of / 2) + 1 : 1
-  const yes = counted.filter(m => own(asked.answers, m) === true).length
+  const yes = counted.filter(m => own(asked.answers, m) === true && !(without.length && without.includes(own(asked.from, m)!))).length
   const no = counted.filter(m => own(asked.answers, m) === false).length
   const is =
     asked.done ? asked.done.result
@@ -418,31 +429,63 @@ export function tally(state: RoomState, step: Id, now: number): { is: "waiting" 
 
 // ---------- A part, for a proof ----------
 
-/** A part of a room's record: the first entry and all that doesn't belong to other steps than these, in their order.
- *  Each entry is checked by its own signatures and by the rules, and against the one before where that one is there.
- *  Whoever leaves a yes out gets no yes, and a question says who it asked, so leaving out who came in doesn't help.
- *  missing: how many entries up to the last one aren't shown. */
-export function checkStep(entries: Entry<RoomBody>[], steps: Id[]): { state: RoomState; missing: number } | Problem {
+/** Another step's entry in a part: what its place in the chain takes, and nothing of what it says. */
+export type Hidden = { n: number; step: Id; rest: Hex }
+const hiddenShape = fields({ n: whole, step: short, rest: print })
+
+/** The part of a record that tells these steps: every entry that belongs to one of them or to none, and of the others
+ *  only their place. It ends with the last whole entry. */
+export function partOf(entries: Entry<RoomBody>[], steps: Id[]): (Entry<RoomBody> | Hidden)[] {
+  const part = entries.map(entry => {
+    const step = stepOf(entry.event)
+    return step === null || steps.includes(step) ? entry : { n: entry.n, step, rest: hash({ at: entry.at, event: entry.event }) }
+  })
+  return part.slice(0, part.findLastIndex(entry => "event" in entry) + 1)
+}
+
+/** A part of a record. The whole chain is rebuilt, so that nothing can be left out of the middle, and what is hidden
+ *  belongs to other steps than these. Each whole entry is checked by its signatures and by the rules.
+ *  missing: how many entries are hidden.
+ *  The end can be cut off, and the Mac that keeps the order made the chain. confirmed: who else signed a checkpoint
+ *  that covers the beginning of all these steps. With nobody there, only that Mac says that the group agreed. */
+export function checkStep(entries: (Entry<RoomBody> | Hidden)[], steps: Id[]): { state: RoomState; missing: number; confirmed: Id[] } | Problem {
   try {
     const state = empty()
-    let keys: Keys | undefined, last: Entry<RoomBody> | undefined
+    let keys: Keys | undefined, missing = 0, whole = true
+    const begun: Record<Id, number> = {}
+    const signedFor: [Id, number][] = []
     for (const entry of structuredClone(entries)) {
+      const head = state.heads[state.n]!
+      if (!("event" in entry)) {
+        if (!hiddenShape(entry)) return "hash"
+        if (!keys || entry.n !== state.n + 1) return "link"
+        if (steps.includes(entry.step)) return "rule"
+        state.heads[entry.n] = hash({ n: entry.n, prev: head, step: entry.step, rest: entry.rest })
+        state.n = state.news = entry.n
+        missing++
+        whole = false
+        continue
+      }
       if (!entryShape(entry)) return "hash"
       const { n, prev, at, event } = entry
-      if (last ? n <= last.n || event.log !== state.log : n !== 1) return "link"
-      if (n === (last?.n ?? 0) + 1 && prev !== (last?.hash ?? state.heads[0])) return "link"
-      const chained = { n, prev, at, event }
+      if (n !== state.n + 1 || prev !== head || (keys && event.log !== state.log)) return "link"
+      const chained = chainOf(entry, true)
       if (hash(chained) !== entry.hash) return "hash"
-      keys = last ? keysOf(state) : openingKeys(event.body)
+      keys = keys ? keysOf(state) : openingKeys(event.body)
       if (!keys?.gate || !signed(chained, entry.sig, keys.gate)) return "gate"
       if (!authentic(keys, event)) return "author"
-      // the rules read the number that came before, as it is in the whole record
-      if (last) state.n = n - 1
-      if (acceptsRoom(state, event, at, true, true) !== null) return "rule"
+      if (acceptsRoom(state, event, at, true) !== null) return "rule"
       applyRoom(state, entry)
-      last = entry
+      whole = true
+      if (event.body.kind === "step.begun") begun[event.body.step] = n
+      if (event.body.kind === "checkpoint.signed") signedFor.push([event.by.id, event.body.n])
     }
-    return last && steps.every(step => own(state.steps, step)) ? { state, missing: last.n - entries.length } : "missing"
+    // what comes after the last whole entry hangs on nothing
+    if (!whole) return "link"
+    if (!keys || !steps.every(step => own(state.steps, step))) return "missing"
+    const from = Math.max(...steps.map(step => own(begun, step) ?? Infinity))
+    const confirmed = [...new Set(signedFor.filter(([who, n]) => n >= from && who !== state.opener).map(([who]) => who))]
+    return { state, missing, confirmed }
   } catch {
     return "hash"
   }
@@ -459,26 +502,26 @@ export function late(entry: Entry<RoomBody>, now: number): number {
 }
 
 /** A first entry has to give exactly what is on each person's card of that number. Or the card is asked for, if it
- *  isn't here: whatever differs from one that is says more. */
-function known(terms: RoomTerms, cards: Cards): "stranger" | { card: Id } | null {
+ *  isn't here: whatever differs from one that is says more, and says whose. */
+function known(terms: RoomTerms, cards: Cards): { stranger: Id } | { card: Id } | null {
   let missing: Id | undefined
   for (const { id: member, card, devices, pact } of terms.members) {
     const theirs = cards(member, card)
     if (!theirs) { missing ??= member; continue }
     const same = theirs.pact.id === pact.id && theirs.pact.key === pact.key && theirs.devices.length === devices.length &&
       devices.every(d => theirs.devices.some(one => one.id === d.id && one.key === d.key && one.name === d.name))
-    if (!same) return "stranger"
+    if (!same) return { stranger: member }
   }
   return missing === undefined ? null : { card: missing }
 }
 
 /** The next entry, checked whole by a Mac that has all before it, and taken if nothing is wrong. */
-export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: { now: number; cards: Cards }): Problem | "fork" | "time" | "stranger" | { card: Id } | null {
+export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: { now: number; cards: Cards }): Problem | "fork" | "time" | { stranger: Id } | { card: Id } | null {
   try {
     if (!entryShape(entry)) return "hash"
     const { n, prev, at, event } = entry
     if (n !== state.n + 1 || prev !== state.heads[state.n] || (state.log !== undefined && event.log !== state.log)) return "link"
-    const chained = { n, prev, at, event }
+    const chained = chainOf(entry, true)
     if (hash(chained) !== entry.hash) return "hash"
     const keys = state.status === "new" ? openingKeys(event.body) : keysOf(state)
     if (!keys?.gate || !signed(chained, entry.sig, keys.gate)) return "gate"
@@ -500,26 +543,30 @@ export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: {
 
 /** Two entries at one place, both signed by the Mac that keeps the order: it told two stories. Anyone can check this.
  *  Two openings of one room need no gate from outside: each is signed by the gate it names, and both by devices of one
- *  person, each of which the other opening names too. Else anyone could put somebody's key beside one of their own.
+ *  person, each of which the other opening names too, or a card of theirs does. Else anyone could put somebody's key
+ *  beside one of their own.
  *  A later entry doesn't carry the gate's key, so it has to be given. */
-export function forked(a: Entry<RoomBody>, b: Entry<RoomBody>, gate?: Hex): boolean {
-  const real = ({ n, prev, at, event, hash: print, sig }: Entry<RoomBody>, key: Hex) => {
-    const chained = { n, prev, at, event }
-    return hash(chained) === print && signed(chained, sig, key)
+export function forked(a: Entry<RoomBody>, b: Entry<RoomBody>, gate?: Hex, cards?: Cards): boolean {
+  const real = (entry: Entry<RoomBody>, key: Hex) => {
+    const chained = chainOf(entry, true)
+    return hash(chained) === entry.hash && signed(chained, entry.sig, key)
   }
   /** What the person who signed an opening is named with in it, and the key they signed with. */
   const opener = ({ event }: Entry<RoomBody>) => {
     const { by, body, sig, ...unsigned } = event
     if (by.as !== "person" || body.kind !== "room.opened") return
-    const devices = body.terms.members.find(m => m.id === by.id)!.devices
+    const { devices, card } = body.terms.members.find(m => m.id === by.id)!
     const key = devices.find(d => d.id === by.device)!.key
-    return signed({ by, body, ...unsigned }, sig, key) ? { id: by.id, key, keys: devices.map(d => d.key), gate: body.gate } : undefined
+    return signed({ by, body, ...unsigned }, sig, key) ? { id: by.id, key, card, keys: devices.map(d => d.key), gate: body.gate } : undefined
   }
   try {
     if (a.n !== b.n || a.event.log !== b.event.log || a.hash === b.hash) return false
     if (a.n !== 1) return gate !== undefined && real(a, gate) && real(b, gate)
     const one = opener(a), two = opener(b)
-    return !!one && !!two && one.id === two.id && one.keys.includes(two.key) && two.keys.includes(one.key) && real(a, one.gate) && real(b, two.gate)
+    if (!one || !two || one.id !== two.id) return false
+    // or on a card with one of the two numbers, which this Mac has because they signed it
+    const theirs = [one.card, two.card].flatMap(n => cards?.(one.id, n)?.devices.map(d => d.key) ?? [])
+    return [...one.keys, ...theirs].includes(two.key) && [...two.keys, ...theirs].includes(one.key) && real(a, one.gate) && real(b, two.gate)
   } catch {
     return false
   }

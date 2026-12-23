@@ -13,9 +13,27 @@ export function write<B extends Body | RoomBody>(log: Id, nonce: Id, by: Signer,
 
 const start = "0".repeat(64)
 
+/** The step of a room's record that an event belongs to, or null. */
+export function stepOf(event: Event<Body | RoomBody>): Id | null {
+  const body = event?.body as { kind?: unknown; step?: unknown } | undefined
+  if (typeof body?.kind !== "string" || !body.kind.startsWith("step.")) return null
+  const step = body.kind === "step.asked" ? (body.step as { id?: unknown } | undefined)?.id : body.step
+  return typeof step === "string" ? step : null
+}
+
+type Place = { n: number; prev: Hex; at: number; event: Event<Body | RoomBody> }
+/** What an entry's hash and the gate's signature are over. In a room's record the step it belongs to stands beside a
+ *  hash of the rest, so that a part of the record can leave the rest out and still have every place in the chain.
+ *  The step is always worked out from the event, never taken from whoever sends it. */
+export const chainOf = ({ n, prev, at, event }: Place, room: boolean) =>
+  room ? { n, prev, step: stepOf(event), rest: hash({ at, event }) } : { n, prev, at, event }
+
 export function append<B extends Body | RoomBody = Body>(last: Entry<B> | undefined, event: Event<B>, at: number, gateSecret: Hex): Entry<B> {
-  const chained = { n: last ? last.n + 1 : 1, prev: last ? last.hash : start, at, event }
-  return { ...chained, hash: hash(chained), sig: sign(chained, gateSecret) }
+  const next = { n: last ? last.n + 1 : 1, prev: last ? last.hash : start, at, event }
+  // a room's chain is known by how its last entry was hashed
+  const room = last ? last.hash === hash(chainOf(last, true)) : event.body?.kind === "room.opened"
+  const chained = chainOf(next, room)
+  return { ...next, hash: hash(chained), sig: sign(chained, gateSecret) }
 }
 
 // ---------- Who may write what, and with which key ----------
@@ -138,7 +156,8 @@ export function check(entries: Entry<Body | RoomBody>[], kept?: Kept): Checked {
   let keys: Keys | undefined
   let prev = start
   let upTo = 0
-  const rules = entries[0]?.event?.body?.kind === "room.opened" ? follower(readRoom([]), acceptsRoom, applyRoom) : follower(read([]), accepts, apply)
+  const room = entries[0]?.event?.body?.kind === "room.opened"
+  const rules = room ? follower(readRoom([]), acceptsRoom, applyRoom) : follower(read([]), accepts, apply)
   for (let i = 0; i < entries.length; i++) {
     const n = i + 1
     const entry = entries[i]!
@@ -146,7 +165,7 @@ export function check(entries: Entry<Body | RoomBody>[], kept?: Kept): Checked {
     try {
       if (!whole(entry)) return bad("hash")
       if (entry.n !== n || entry.prev !== prev || entry.event.log !== log) return bad("link")
-      const chained = { n: entry.n, prev: entry.prev, at: entry.at, event: entry.event }
+      const chained = chainOf(entry, room)
       if (hash(chained) !== entry.hash) return bad("hash")
       const { by, body, nonce } = entry.event
       if (i === 0) {

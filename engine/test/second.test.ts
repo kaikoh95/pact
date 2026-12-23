@@ -2,7 +2,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { append, check, write } from "../src/record.ts"
-import { acceptsRoom, applyRoom, checkStep, follows, forked, readRoom, take, tally } from "../src/room.ts"
+import { acceptsRoom, applyRoom, checkStep, follows, forked, partOf, readRoom, take, tally } from "../src/room.ts"
 import type { Entry, Event, RoomBody, RoomTerms, Signer } from "../src/types.ts"
 import { gate, keys } from "./fixtures.test.ts"
 import { cardsFrom, deviceOf, JOIN, opening, pactOf, Room, room, START, step, tableOf, terms, who } from "./rooms.fixtures.test.ts"
@@ -40,7 +40,7 @@ test("1 to 3: a first entry gives a card's number and exactly what is on it, so 
   assert.deepEqual(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom(table) }), { card: "ben" })
   const cards = (devices: NonNullable<typeof table.ben>["devices"]) => (member: string, card: number) => member === "ben" ? card === 2 ? { ...table.ben!, devices } : undefined : table[member]
   assert.equal(take(readRoom([]), r.entries[0]!, { now, cards: cards(table.ben!.devices) }), null)
-  assert.equal(take(readRoom([]), r.entries[0]!, { now, cards: cards([...table.ben!.devices, phoneOf("ben")]) }), "stranger")
+  assert.deepEqual(take(readRoom([]), r.entries[0]!, { now, cards: cards([...table.ben!.devices, phoneOf("ben")]) }), { stranger: "ben" })
 
   const none = terms(["ana", "ben", "chi"])
   none.members[2]!.devices = []
@@ -55,9 +55,9 @@ test("1 to 3: a first entry gives a card's number and exactly what is on it, so 
   const q = new Room()
   q.put("person", "ana", open(swapped))
   const real = { ...table, ben: { ...table.ben!, devices: [deviceOf("ben"), phoneOf("ben")] } }
-  assert.equal(take(readRoom([]), q.entries[0]!, { now, cards: cardsFrom(real) }), "stranger")
+  assert.deepEqual(take(readRoom([]), q.entries[0]!, { now, cards: cardsFrom(real) }), { stranger: "ben" })
   // one missing before one that differs: what differs is what is said
-  assert.equal(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom({ ...tableOf(["chi"]), chi: { ...table.chi!, devices: [] } }) }), "stranger")
+  assert.deepEqual(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom({ ...tableOf(["chi"]), chi: { ...table.chi!, devices: [] } }) }), { stranger: "chi" })
 })
 
 test("4: a Mac that is taken out takes the Pact's old key with it", () => {
@@ -66,7 +66,8 @@ test("4: a Mac that is taken out takes the Pact's old key with it", () => {
   const lost = (pact?: string, device = "ben-mac2"): RoomBody => ({ kind: "device.removed", device, ...pact !== undefined && { pact } })
   r.refused("person", "ben", lost(), /new key/)
   r.refused("person", "ben", lost(next.key, "ben-phone"), /keeps its key/)
-  for (const taken of [pactOf("ben").key, pactOf("ana").key, gate.key, deviceOf("ana").key, deviceOf("ben").key]) r.refused("person", "ben", lost(taken), /same key/)
+  // their own and the gate's are in the way. Another's isn't: they could take the key first, and the lost Mac would stay
+  for (const taken of [pactOf("ben").key, gate.key, deviceOf("ben").key]) r.refused("person", "ben", lost(taken), /same key/)
   r.put("person", "ben", lost(next.key))
   const s1 = "s1"
   r.refused("pact", "ben", r.asking(step(s1)), /signed/)
@@ -249,11 +250,7 @@ test("13: one step's part of a record can be checked alone, and leaving somethin
   r.answer("chi", id, true)
   r.begin("ana", id)
   r.done("ana", id)
-  const other = (entry: Entry<RoomBody>) => {
-    const body = entry.event.body
-    return body.kind === "step.asked" ? body.step.id === "s1" : "step" in body && body.step === "s1"
-  }
-  const part = r.entries.filter(e => !other(e))
+  const part = partOf(r.entries, [id])
   const got = checkStep(part, [id])
   assert.ok(typeof got === "object")
   assert.equal(got.missing, 2)
@@ -261,37 +258,36 @@ test("13: one step's part of a record can be checked alone, and leaving somethin
   assert.equal(tally(got.state, id, r.now).yes, 3)
   const whole = checkStep(r.entries, [id])
   assert.ok(typeof whole === "object" && whole.missing === 0)
-  // a yes left out
-  const upTo = part.slice(0, part.findIndex(e => e.event.body.kind === "step.begun"))
-  const short = checkStep(upTo.filter(e => !(e.event.body.kind === "step.answered" && e.event.by.id === "chi")), [id])
+  // a yes left out of the middle breaks the chain, and cut off with all after it, it isn't a yes
+  const without = (e: (typeof part)[number]) => !("event" in e && e.event.body.kind === "step.answered" && e.event.by.id === "chi")
+  assert.equal(checkStep(part.filter(without), [id]), "link")
+  const short = checkStep(part.slice(0, part.findIndex(e => !without(e))), [id])
   assert.ok(typeof short === "object")
   assert.equal(tally(short.state, id, r.now).is, "waiting")
-  // and with it left out nothing can have begun
-  assert.equal(checkStep(part.filter(e => !(e.event.body.kind === "step.answered" && e.event.by.id === "chi")), [id]), "rule")
 
-  // Dee's joining and Dee's no left out: the question said Dee was asked
+  // Dee's joining and Dee's no left out
   const d = room(["ana", "ben", "chi", "dee"])
   const s = d.ask("ana")
   for (const name of ["ana", "ben", "chi"]) d.answer(name, s, true)
   d.answer("dee", s, false)
-  assert.equal(checkStep(d.entries.filter(e => e.event.by.id !== "dee"), [s]), "rule")
+  assert.equal(checkStep(d.entries.filter(e => e.event.by.id !== "dee"), [s]), "link")
 
   // what a part can't be
-  const changed = structuredClone(part)
+  const changed = structuredClone(part) as Entry<RoomBody>[]
+  const whole0 = part as Entry<RoomBody>[]
   changed[1]!.at += 1
   assert.equal(checkStep(changed, [id]), "hash")
-  assert.equal(checkStep([part[0]!, part[2]!, part[1]!], [id]), "link")
-  assert.equal(checkStep(part.slice(1), [id]), "link")
-  assert.equal(checkStep([part[0]!, part[1]!, part[1]!], [id]), "link")
+  assert.equal(checkStep([whole0[0]!, whole0[2]!, whole0[1]!], [id]), "link")
+  assert.equal(checkStep(whole0.slice(1), [id]), "link")
+  assert.equal(checkStep([whole0[0]!, whole0[1]!, whole0[1]!], [id]), "link")
   assert.equal(checkStep([], [id]), "missing")
   assert.equal(checkStep(part, [id, "s9"]), "missing")
-  const elsewhere = append(part[0], write("room2", "zz", { as: "person", id: "ben", device: "ben-mac" }, part[1]!.event.body as RoomBody, who("ben").d.secret, { n: 1, head: part[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
-  assert.equal(checkStep([part[0]!, elsewhere], [id]), "link")
-  const unchained = append({ ...part[0]!, hash: "f".repeat(64) }, part[1]!.event, part[1]!.at, gate.secret) as Entry<RoomBody>
-  assert.equal(checkStep([part[0]!, unchained], [id]), "link")
-  const forged = append(part[0], part[1]!.event, part[1]!.at, keys(97).secret) as Entry<RoomBody>
-  assert.equal(checkStep([part[0]!, forged], [id]), "gate")
-  const stranger = append(part[0], write("room1", "zz", { as: "person", id: "ben", device: "ben-mac" }, part[1]!.event.body as RoomBody, keys(97).secret, { n: 1, head: part[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
-  assert.equal(checkStep([part[0]!, stranger], [id]), "author")
+  const elsewhere = append(whole0[0]!, write("room2", "zz", { as: "person", id: "ben", device: "ben-mac" }, whole0[1]!.event.body as RoomBody, who("ben").d.secret, { n: 1, head: whole0[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
+  assert.equal(checkStep([whole0[0]!, elsewhere], [id]), "link")
+  assert.equal(checkStep([whole0[0]!, { ...whole0[1]!, prev: "f".repeat(64) }], [id]), "link")
+  const forged = append(whole0[0]!, whole0[1]!.event, whole0[1]!.at, keys(97).secret) as Entry<RoomBody>
+  assert.equal(checkStep([whole0[0]!, forged], [id]), "gate")
+  const stranger = append(whole0[0]!, write("room1", "zz", { as: "person", id: "ben", device: "ben-mac" }, whole0[1]!.event.body as RoomBody, keys(97).secret, { n: 1, head: whole0[0]!.hash }) as Event<RoomBody>, START, gate.secret) as Entry<RoomBody>
+  assert.equal(checkStep([whole0[0]!, stranger], [id]), "author")
 })
 

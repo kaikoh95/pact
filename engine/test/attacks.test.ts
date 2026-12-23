@@ -192,7 +192,7 @@ test("D: a first entry that names what isn't on a person's card here is from a s
   r.put("person", "ana", { kind: "room.opened", terms: t, gate: gate.key })
   const first = r.entries[0]!
   const taken = (cards: Cards) => take(readRoom([]), first, { now: START, cards })
-  assert.equal(taken(cardsOf(["ana", "ben", "chi"])), "stranger")
+  assert.deepEqual(taken(cardsOf(["ana", "ben", "chi"])), { stranger: "ben" })
 
   const fine = room()
   const is = (table: ReturnType<typeof tableOf>) => take(readRoom([]), fine.entries[0]!, { now: START, cards: cardsFrom(table) })
@@ -207,10 +207,10 @@ test("D: a first entry that names what isn't on a person's card here is from a s
     ["another name", { ...ben, devices: [{ ...deviceOf("ben"), name: "Phone" }] }],
     ["another Pact key", { ...ben, pact: { ...pactOf("ben"), key: mine.key } }],
     ["another Pact", { ...ben, pact: { ...pactOf("ben"), id: "other" } }],
-  ] as const) assert.equal(is({ ...all, ben: card as never }), "stranger", what)
+  ] as const) assert.deepEqual(is({ ...all, ben: card as never }), { stranger: "ben" }, what)
   // a card that isn't here is asked for, and one that differs says more than one that is missing
   assert.deepEqual(is(tableOf(["ana", "ben"])), { card: "chi" })
-  assert.equal(is({ ...tableOf(["ana", "ben"]), ben: { ...ben, devices: [] } }), "stranger")
+  assert.deepEqual(is({ ...tableOf(["ana", "ben"]), ben: { ...ben, devices: [] } }), { stranger: "ben" })
 })
 
 // ---------- Time ----------
