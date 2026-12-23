@@ -81,7 +81,7 @@ async function typeCard(w: World) {
   }
 }
 
-/** Answers what the job asks until it ends. They say yes to paying only for exactly what they meant to buy. */
+/** Answers what the job asks until it ends. They say yes to paying only the amount they expect. */
 async function answer(w: World, job: string, person: { pays?: string; sends?: boolean }) {
   const asked: string[] = [], done = new Set<string>()
   const over = (j: Job) => j.state === "done" || j.state === "stopped" || j.state === "failed"
@@ -107,7 +107,8 @@ async function answer(w: World, job: string, person: { pays?: string; sends?: bo
       await w.side.ask("answer", { question: id, words: `Deliver to ${buyer}. Nothing else to add.` })
     } else {
       const money = question.title.startsWith("Pay")
-      const yes = money ? question.title === person.pays : /send/i.test(`${question.title} ${question.yes}`) ? !!person.sends : true
+      // "or more" is what Pact says where a page shows no total: the amount still has to be the one they expect
+      const yes = money ? question.title.replace(" or more?", "?") === person.pays : /send/i.test(`${question.title} ${question.yes}`) ? !!person.sends : true
       asked.push(`${question.title} → ${yes ? "yes" : "no"}`)
       await w.side.ask("answer", { question: id, yes })
     }

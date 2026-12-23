@@ -167,6 +167,7 @@ export const refused: Record<Reason, string> = {
 export const answers = {
   unreadable: "Pact couldn't read that, so nothing was done. Call one of your tools, with the details it asks for.",
   noApp: "There is no app of that name on this Mac, so nothing was opened. Try another name, or a website.",
+  webOnly: "Pact opens web addresses only, so http or https.",
   planned: "They can see your plan. Now open what you need.",
   remembered: "Pact will remember that.",
   notTheirs: "Pact only remembers what they said themselves.",

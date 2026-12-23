@@ -403,6 +403,17 @@ test("8: a page about what was bought before, or bought here with a yes, is no s
   assert.deepEqual(await told("Your orders", ["Thank you for your order"]), [])
   assert.deepEqual(await told("Save for later", ["Order placed"], "Lamp A"), [], "they said yes to buying here")
   assert.equal((await told("Save for later", ["Order placed"])).length, 1)
+  assert.equal((await told("Save for later", ["Order confirmed", "Thank you for your order"])).length, 1, "a page that says it two ways says it of one order")
+})
+
+test("an address that isn't a web address is refused before anybody is asked", async t => {
+  const s = await shopping(t)
+  const before = { record: s.ids().length, hands: s.hands.asked.filter(one => one.do === "open").length }
+  for (const address of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,<p>hello", "about:blank", "chrome://settings", "lamps.example/a", "FILE:///etc/passwd", "http:"]) {
+    assert.equal((await s.ai.call("open", { address, say: "Opening" })).words, "Pact opens web addresses only, so http or https.", address)
+  }
+  assert.deepEqual({ record: s.ids().length, hands: s.hands.asked.filter(one => one.do === "open").length }, before)
+  assert.equal((await s.view()).questions.length, 0)
 })
 
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {

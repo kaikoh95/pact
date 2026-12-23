@@ -206,7 +206,7 @@ export function openAct(floor: Floor) {
 
   /**
    * A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. Said only
-   * when it is nearly sure: one such line, after a button that isn't about what was bought before, at a place where
+   * when it is nearly sure: no such line twice, after a button that isn't about what was bought before, at a place where
    * they haven't said yes to buying anything.
    */
   function notice(job: Going, { reading }: Deed, sight: Sight) {
@@ -215,7 +215,8 @@ export function openAct(floor: Floor) {
     if (aboutPast(control?.name ?? "") || boughtAt(job, where)) return
     const inPage = receiptsOn(sight.words)
     const lines = inPage.length ? inPage : receiptsOn([sight.window.title])
-    if (lines.length !== 1) return
+    // the same line again and again is a list of orders
+    if (!lines.length || new Set(lines.map(line => line.trim().toLowerCase())).size < lines.length) return
     const what = hideText(control?.name ?? "").replace(/\s+/g, " ").slice(0, 60)
     floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(lines[0]!.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
   }
@@ -792,6 +793,8 @@ export function openAct(floor: Floor) {
   // ---------- Opening ----------
 
   async function open(job: Going, wanted: Extract<Wanted, { act: "open" }>, signal: AbortSignal): Promise<Acted> {
+    // nothing else is ever opened, so there is nothing to ask them
+    if (wanted.address !== undefined && !(/^https?:\/\//i.test(wanted.address) && URL.canParse(wanted.address))) return notDone("refused", answers.webOnly)
     const taken = job.taken.n
     if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
     if (blocked(job, taken)) return interrupted(job, taken, signal)
