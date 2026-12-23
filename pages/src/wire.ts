@@ -10,7 +10,11 @@ export type Wire = {
   onmessage: ((text: string) => void) | null
   onclose: ((why: { code: number }) => void) | null
   close(): void
+  // The live picture: its pieces come in, and what is said about them goes back over the line each came by.
+  picture(message: Uint8Array, over: Over): void
+  onpicture: ((piece: Uint8Array, over: Over) => void) | null
 }
+export type Over = "line" | "direct"
 
 export type Way = {
   away: boolean // a browser that is not on the Mac
@@ -26,13 +30,15 @@ const mac: Way = {
   away: false,
   open() {
     const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/line`)
-    const wire: Wire = { send: (text) => socket.send(text), quick: (text) => socket.send(text), onopen: null, onmessage: null, onclose: null, close: () => socket.close() }
+    socket.binaryType = "arraybuffer"
+    const wire: Wire = { send: (text) => socket.send(text), quick: (text) => socket.send(text), picture: (message) => socket.readyState === 1 && socket.send(message as Uint8Array<ArrayBuffer>), onpicture: null, onopen: null, onmessage: null, onclose: null, close: () => socket.close() }
     // A line that opens and then says nothing is as good as lost.
     const patience = setTimeout(() => socket.close(), 10_000)
     socket.onopen = () => wire.onopen?.()
     socket.onmessage = (event) => {
       clearTimeout(patience)
-      wire.onmessage?.(String(event.data))
+      if (typeof event.data === "string") wire.onmessage?.(event.data)
+      else wire.onpicture?.(new Uint8Array(event.data), "line")
     }
     socket.onclose = (event) => {
       clearTimeout(patience)
