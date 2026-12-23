@@ -1,8 +1,8 @@
 // A finished job played back, with the avatar drawn over the recording from each step's spot and second.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref, type VideoHTMLAttributes } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
-import { useFile } from "../wire.ts"
+import { plays, useFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
@@ -15,6 +15,11 @@ import { Page } from "./page.tsx"
 type Timed = Step & { second: number }
 const BEFORE = 1
 const AFTER = 3
+const UNPLAYED = {
+  gone: "The recording isn’t on your Mac any more. It may have been moved or deleted.",
+  changed: "The recording changed on your Mac. Open this page again to play it.",
+  broken: "The recording can’t be played here.",
+}
 const WHY_EARLY = { disk: "It stopped early: the disk was nearly full.", sleep: "It stopped early: the Mac went to sleep.", "turned off": "It was turned off part way.", cut: "Pact was closed part way." }
 
 /** The avatar stands to the right of the spot, or to its left where there is no room, and never on it. */
@@ -55,13 +60,13 @@ function useFilms(films: Recording[], passing: (now: number) => number | undefin
   const pending = useRef<{ second: number; play: boolean }>(null)
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [broken, setBroken] = useState<string[]>([])
+  const [broken, setBroken] = useState<Record<string, NoFilm["why"]>>({})
   const [shape, setShape] = useState(16 / 10)
 
   const total = films.reduce((sum, film) => sum + film.seconds, 0)
   const player = () => videos.current.get(current.current)
   const now = () => (films[current.current]?.from ?? 0) + (player()?.currentTime ?? 0)
-  const failed = (url: string) => setBroken((urls) => [...urls, url])
+  const failed = (url: string, why: NoFilm["why"] = "broken") => setBroken((all) => ({ [url]: why, ...all }))
   const play = () => void player()?.play().catch(() => failed(films[current.current]!.url))
 
   function goTo(second: number, start = player() ? !player()!.paused : false) {
@@ -112,13 +117,37 @@ function useFilms(films: Recording[], passing: (now: number) => number | undefin
     onError: () => failed(films[index]!.url),
   })
 
-  return { film, at, playing, total, shape, broken: broken.includes(films[film]?.url ?? ""), now, goTo, play, player, videoFor }
+  return { film, at, playing, total, shape, broken: broken[films[film]?.url ?? ""], failed, now, goTo, play, player, videoFor }
 }
 
-function Film({ url, still, ...rest }: { url: string; still?: string | undefined } & VideoHTMLAttributes<HTMLVideoElement> & { ref?: Ref<HTMLVideoElement> }) {
-  const src = useFile(url)
+type Filmed = { url: string; still?: string | undefined; steps: number[]; failed(why: NoFilm["why"]): void }
+
+/** One film. Where it can't be played from its address, a player brings it in pieces and draws over it. */
+function Film({ url, still, steps, failed, ref, ...rest }: Filmed & VideoHTMLAttributes<HTMLVideoElement> & { ref: (video: HTMLVideoElement | null) => void }) {
+  const play = plays()
+  const src = useFile(play ? undefined : url)
   const poster = useFile(still)
-  return <video {...rest} data-file={url} src={src} poster={poster} />
+  const video = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const player = play?.(video.current!, canvas.current!, { url, steps, failed })
+    return () => player?.close()
+  }, [url])
+  return (
+    <>
+      <video
+        {...rest}
+        data-file={url}
+        src={src}
+        poster={poster}
+        ref={(element) => {
+          video.current = element
+          ref(element)
+        }}
+      />
+      {play && <canvas ref={canvas} className="still" hidden />}
+    </>
+  )
 }
 
 function Player({ job }: { job: Job }) {
@@ -141,7 +170,7 @@ function Player({ job }: { job: Job }) {
     const next = steps.find((step) => step.second - BEFORE > now)
     return next ? next.second - BEFORE : Infinity
   }
-  const { film, at, playing, total, shape, broken, now, goTo, play, player, videoFor } = useFilms(films, passing)
+  const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films, passing)
 
   const shown = recorded ? steps : job.steps.map((step, i): Timed => ({ ...step, second: i }))
   const index = recorded ? Math.max(0, shown.findLastIndex((step) => step.second - BEFORE <= at)) : chosen
@@ -201,7 +230,18 @@ function Player({ job }: { job: Job }) {
       {recorded ? (
         <div className="screen card" style={{ aspectRatio: shape, maxWidth: `calc(62dvh * ${shape})` }}>
           {films.slice(film, film + 2).map((one, ahead) => (
-            <Film key={one.url} {...videoFor(film + ahead)} hidden={ahead > 0} url={one.url} still={film + ahead === 0 ? job.picture : undefined} preload="auto" playsInline onClick={toggle} />
+            <Film
+              key={one.url}
+              {...videoFor(film + ahead)}
+              hidden={ahead > 0}
+              url={one.url}
+              still={film + ahead === 0 ? job.picture : undefined}
+              steps={steps.filter((step) => step.second >= one.from && step.second < one.from + one.seconds).map((step) => step.second - one.from)}
+              failed={(why) => failed(one.url, why)}
+              preload="auto"
+              playsInline
+              onClick={toggle}
+            />
           ))}
           {step && <Drawn step={step} />}
         </div>
@@ -213,7 +253,7 @@ function Player({ job }: { job: Job }) {
       {broken && (
         <p className="problem" role="alert">
           <Icon name="triangle-alert" size={18} />
-          <span>The recording can’t be played here.</span>
+          <span>{UNPLAYED[broken]}</span>
         </p>
       )}
       <div className="transport panel gel">

@@ -213,6 +213,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .segment input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px }
 .screen { position: relative; align-self: center; width: 100%; overflow: hidden; background: #fff }
 .screen video { display: block; width: 100%; height: 100%; object-fit: cover }
+.screen canvas.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
 .spot { position: absolute; border-radius: 999px; box-shadow: 0 0 0 2px var(--hue), 0 0 16px 3px color-mix(in srgb, var(--hue) 70%, transparent) }
 .actor { position: absolute; width: 9%; aspect-ratio: 1; pointer-events: none; transition: left .4s, top .4s }
 .actor .face { width: 100% !important; height: 100% !important }
