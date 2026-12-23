@@ -77,8 +77,9 @@ export async function questionOn(page: Page): Promise<Question> {
   }
 }
 
-/** o.fresh: nothing is set up yet, so the page opens on the first step of set-up. */
-export async function together(t: TestContext, o: { ai?: Script | Scripted; without?: "ai"; home?: string; fresh?: boolean } = {}) {
+/** o.fresh: nothing is set up yet, so the page opens on the first step of set-up.
+ *  o.unseen: no window of the person's is open, where the page is not what is being tried. */
+export async function together(t: TestContext, o: { ai?: Script | Scripted; without?: "ai"; home?: string; fresh?: boolean; unseen?: boolean } = {}) {
   assert.ok(existsSync(built), "build the pages first: npx vite build pages")
   const browser = await (launched ??= chromium.launch({ headless: true }))
   const home = o.home ?? mkdtempSync(join(tmpdir(), "pact-together-"))
@@ -87,6 +88,7 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
   const config = (port: number): Config => ({ home, port, secret, ai: brain && { id: brain.id, name: brain.name, local: brain.local } })
 
   let service = await serve(config(0), brain)
+  const used = service.code // the code the first window came in with: it works no more
   let side = await openWindow(service.address, service.code) // for setting up and for reading; the person uses the page
   let hands = await openHands({ line: service.address, secret, browser })
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" })
@@ -118,6 +120,7 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
   }
   /** The code in the address works once, so the page is waited for until it has been let in. */
   const enter = async () => {
+    if (o.unseen) return
     await page.goto(await door())
     await page.locator("main h1").first().waitFor()
   }
@@ -126,7 +129,7 @@ export async function together(t: TestContext, o: { ai?: Script | Scripted; with
   const view = (job: string, ready?: (job: Job) => unknown) => side.view(`job/${job}`, ready)
 
   return {
-    shop, page, home, view, door, brain,
+    shop, page, home, view, door, brain, used, secret,
     get hands() { return hands },
     get window() { return side },
     get address() { return service.address },
