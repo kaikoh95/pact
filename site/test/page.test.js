@@ -235,7 +235,17 @@ describe("page", { concurrency: 6 }, () => {
     assert.deepEqual(await calls(page, "start"), ["grass", "grass", "water"], "the same drawing carries on")
   })
 
-  test("once the journey is out of view, the avatar rests at the very top and leads back", async t => {
+  test("a phone scrolls far enough for the avatar to appear too", async t => {
+    for (const [width, height] of [[390, 844], [430, 932], [820, 1180]]) {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await pick(page, "Water")
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+      await page.waitForTimeout(300)
+      assert.ok(await shown(button(page, "Back to the journey")), `it never appears at ${width} by ${height}`)
+    }
+  })
+
+  test("once the journey is out of view, the avatar floats near the top, lets the words through and leads back", async t => {
     const page = await open(t, { standIn: SLOW })
     const home = button(page, "Back to the journey"), tall = () => page.evaluate(() => document.documentElement.scrollHeight)
     await page.locator("#soon").scrollIntoViewIfNeeded()
@@ -252,14 +262,20 @@ describe("page", { concurrency: 6 }, () => {
     await past(1)
     await home.waitFor()
     await page.waitForTimeout(700)
-    const box = await home.boundingBox()
-    assert.equal(box.y, 0, "its top is the window's top edge")
+    const box = await home.boundingBox(), solid = async () => { await page.waitForTimeout(400); return home.evaluate(el => Number(getComputedStyle(el).opacity)) }
+    assert.equal(box.y, 12, "a small gap above it")
     assert.ok(Math.abs(box.x + box.width / 2 - 720) < 1 && Math.abs(box.width - box.height) < 1 && box.width >= 44, JSON.stringify(box))
     assert.equal(await tall(), before, "the page makes no room for it")
     assert.match(await home.locator("img").getAttribute("src"), /grass/)
+    assert.ok(await solid() <= 0.6, "see-through, so the words behind it can be read")
     await home.hover()
-    await page.waitForTimeout(400)
-    assert.ok(await home.evaluate(el => Number(getComputedStyle(el).opacity)) < 0.6, "see-through under the pointer")
+    assert.equal(await solid(), 1, "solid under the pointer")
+    await page.mouse.move(5, 400)
+    assert.ok(await solid() <= 0.6)
+    await page.evaluate(() => document.querySelector("#theme :checked").focus({ preventScroll: true }))
+    await page.keyboard.press("Tab")
+    assert.equal(await focused(page), "home")
+    assert.equal(await solid(), 1, "solid when the keyboard reaches it")
     await home.click()
     await page.waitForFunction(() => scrollY === 0)
     await home.waitFor({ state: "hidden" })

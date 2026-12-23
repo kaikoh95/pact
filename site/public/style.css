@@ -65,15 +65,17 @@ header > * { pointer-events: auto }
 @media (max-width: 385px) { header { grid-template-columns: minmax(0, 1fr) 0 max-content } }
 html:not(.js) #theme { display: none }
 
-/* The avatar's round window. Its top is the browser window's own top edge. It lies over the page and thins out under the pointer. */
-#home { position: fixed; z-index: 3; top: 0; left: 50%; width: clamp(76px, 7vw, 100px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); transform-origin: 50% 0; transition: opacity .25s, scale .55s cubic-bezier(.3, 1.5, .5, 1) }
+/* The avatar's round window. It floats over the page, see-through so the words behind it can be read, and turns solid when pointed at.
+   In the app it is the other way round, and it sits on the window's top edge. */
+#home { position: fixed; z-index: 3; top: 12px; left: 50%; opacity: .5; width: clamp(76px, 7vw, 100px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); transform-origin: 50% 0; transition: opacity .25s, scale .55s cubic-bezier(.3, 1.5, .5, 1) }
 #home::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px light-dark(#fff, rgba(255, 255, 255, .5)), inset 0 -8px 16px light-dark(rgba(200, 120, 90, .16), rgba(0, 0, 0, .3)) }
 #home { box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)) }
 #home img { position: absolute; left: 50%; bottom: -8.5%; width: 117%; height: auto; translate: -50% 0; transform-origin: 50% 91%; animation: rest 3.4s ease-in-out infinite }
 #home[data-kind="water"] img { bottom: -14.5% }
 @keyframes rest { 50% { scale: 1.025 .965 } }
 @starting-style { #home { opacity: 0; scale: .2 } }
-@media (hover: hover) { #home:hover { opacity: .38 } }
+#home:is(:hover, :focus-visible, :active) { opacity: 1 }
+@media (prefers-reduced-transparency: reduce) { #home { opacity: 1 } }
 :root:has(#stage.paused) #home img { animation-play-state: paused }
 
 /* ---------- Stage ---------- */
@@ -179,6 +181,8 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 .loading #stage #controls { display: flex; visibility: hidden }
 
 /* ---------- Film and what comes next ---------- */
+/* At least a full screen, so the journey can always scroll out of view. */
+#after { min-height: 100lvh }
 #film, #soon { display: grid; justify-items: center; text-align: center; padding: clamp(72px, 11vw, 160px) 16px 0 }
 #film > h2, #soon h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
 #film > p, #soon p { max-width: 42em; margin-top: 14px; color: var(--soft) }
