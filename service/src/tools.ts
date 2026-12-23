@@ -98,13 +98,24 @@ type Call = Record<string, any>
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu
 const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 
-/** Only what the person said: a word of four letters or more starts like one of theirs, or two signs in a row are theirs. */
-function theirWords(words: string, said: string[]): boolean {
-  const starts = new Set(said.flatMap(worded).filter(word => word.length >= 4).map(word => word.slice(0, 4)))
-  const signs = said.join("\n").normalize("NFKC")
-  const spaced = words.normalize("NFKC").replace(unspaced, " ")
-  if (worded(spaced).some(word => word.length >= 4 && starts.has(word.slice(0, 4)))) return true
-  return (words.normalize("NFKC").match(unspaced) ?? []).some(run => [...run].slice(1).some((sign, i) => signs.includes([...run][i] + sign)))
+/** Where a sentence or a part of one ends. A stop or a comma inside a number or an address ends nothing. */
+const PART = /[;!?\n\r。，；！？、]+|[.,:](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[.,:]/u
+
+/**
+ * The part of what the person said that is closest to what an AI passed on, in their words, never its own: a page can
+ * lead an AI to say anything. It shares a word of four letters or more, or two signs in a row, or there is none.
+ */
+function ownWords(passed: string, said: string[]): string | undefined {
+  const spaced = (text: string) => worded(text.normalize("NFKC").replace(unspaced, " ")).filter(word => word.length >= 4).map(word => word.slice(0, 4))
+  const starts = new Set(spaced(passed))
+  const pairs = new Set((passed.normalize("NFKC").match(unspaced) ?? []).flatMap(run => [...run].slice(1).map((sign, i) => [...run][i] + sign)))
+  let best: string | undefined, most = 0
+  for (const part of said.flatMap(words => words.split(PART)).map(part => part.trim())) {
+    const signs = part.normalize("NFKC")
+    const shares = new Set(spaced(part).filter(start => starts.has(start))).size + [...pairs].filter(pair => signs.includes(pair)).length
+    if (shares && shares >= most) [best, most] = [part, shares] // the latest counts most
+  }
+  return best
 }
 
 export function openTools(floor: Floor, actor: Actor) {
@@ -137,7 +148,7 @@ export function openTools(floor: Floor, actor: Actor) {
 
   /** Typing and Return are two actions, and each goes through the gate. */
   async function action(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
-    if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: refused.ok }
+    if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
     const first = await actor.act(job.id, wanted(tool, d, seen), signal)
     const got = answer(job, first)
     if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return got
@@ -221,8 +232,8 @@ export function openTools(floor: Floor, actor: Actor) {
       case "ask": return question(job, d, signal)
       case "hand_over": return answer(job, await actor.handOver(job, d.what as Private | "other", hideText(d.say).trim().slice(0, 200), signal))
       case "remember": {
-        const words = hideText(d.words).trim().slice(0, 500)
-        if (!words || !theirWords(words, job.heard)) return { words: answers.notTheirs }
+        const words = ownWords(hideText(d.words).slice(0, 500), job.heard)?.slice(0, 500)
+        if (!words) return { words: answers.notTheirs }
         const id = newId()
         floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title })
         return { words: answers.remembered }
@@ -236,14 +247,14 @@ export function openTools(floor: Floor, actor: Actor) {
   return (id: Id): Use => (tool, details, signal) => {
     const job = floor.job(id)
     if (!job || job.end) return Promise.resolve({ words: answers.ended, ended: true })
-    if (!fits(tool, details)) return Promise.resolve({ words: refused.ok })
+    if (!fits(tool, details)) return Promise.resolve({ words: answers.unreadable })
     const seen = job.given // the window its numbers come from, as it was when it called
     const either = AbortSignal.any([signal, job.cut.signal])
     // calls for one job go one after the other
     const work = job.queue.then(() => run(job, tool, details as Call, seen, either)).catch((error: unknown): Got => {
       if (job.end || either.aborted) return { words: answers.ended, ended: true }
       console.error(`Pact: a tool failed: ${error instanceof Error ? error.name : "unknown"}`)
-      return { words: error instanceof Sorry && error.name === "Sorry" ? answers.notAllowed : refused.unproven }
+      return { words: error instanceof Sorry ? answers.notAllowed : refused.unproven }
     })
     job.queue = work
     return work

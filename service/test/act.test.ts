@@ -48,7 +48,13 @@ async function bare(t: TestContext, pages: Record<string, () => Page>) {
   const here = new Promise<void>(done => { handsLine.onHere(is => { if (is) done() }) })
   await hands.connect(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
   await here
-  return { jobs, hands }
+  /** The id of the question that stands, once one does. */
+  const question = (job: string) => new Promise<string>(resolve => {
+    const look = () => { const one = store.list("question", job).find(q => !q.answered); if (one) { off(); resolve(one.id) } }
+    const off = store.onChange(look)
+    look()
+  })
+  return { jobs, hands, question }
 }
 
 const SHOP = "https://shop.example/lamp"
@@ -82,7 +88,7 @@ test("opening gives the window back as text, and the job shows the step in the p
   assert.deepEqual([job.steps[0]!.words, job.steps[0]!.who, job.steps[0]!.site], ["Opening the shop", "pact", "shop.example"])
   assert.equal(job.state, "working")
   assert.ok(job.picture, "a still of its window")
-  assert.deepEqual(job.app, { name: "Safari" })
+  assert.equal(job.app!.name, "Safari")
   assert.deepEqual(job.proof, { entries: entries(s.home, s.job).length, ok: true })
   assert.deepEqual(s.ids(), ["pact.opened", "passport.added", "grant.given", "action.asked", "action.decided", "action.done"])
 })
@@ -92,8 +98,10 @@ test("a call that doesn't fit its tool does nothing, and nothing can be done bef
   const s = await pact(t, { brains: [ai.brain] })
   await s.window.ask("ask", { words: "a lamp" })
   assert.equal((await ai.call("press", { number: 1, say: "x" })).words, answers.nothingOpen)
-  assert.equal((await ai.call("press", { number: "1" })).words, refused.ok)
-  assert.equal((await ai.call("erase", {})).words, refused.ok)
+  assert.equal((await ai.call("press", { number: "1" })).words, answers.unreadable)
+  assert.equal((await ai.call("erase", {})).words, answers.unreadable)
+  assert.equal((await ai.call("open", { address: SHOP, app: "Mail", say: "Both" })).words, answers.unreadable)
+  assert.equal((await ai.call("open", { say: "Neither" })).words, answers.unreadable)
   assert.equal(s.hands.acts().length, 0)
 })
 
@@ -447,6 +455,117 @@ test("4: what is in a private field is never read off the screen, also when the 
   await s.hands.heard("press")
   await call
   assert.equal(s.hands.count("glance"), 0)
+})
+
+test("opening an app nobody has says so", async t => {
+  const ai = puppet()
+  const s = await pact(t, { brains: [ai.brain] })
+  await s.window.ask("ask", { words: "a lamp" })
+  assert.equal((await ai.call("open", { app: "Lamp Studio", say: "Opening it" })).words, answers.noApp)
+  assert.equal(s.hands.count("open"), 0)
+})
+
+test("3: a button that a private field lies over can't be looked at, so its name alone never makes it harmless", async t => {
+  const trick = (): Page => ({ title: "Lamp", words: ["Lamp A"],
+    controls: [control("button", "Show photos", { at: [10, 80, 120, 30] }), control("field", "Password", { at: [100, 90, 80, 30] })] })
+  const s = await shopping(t, { pages: { [SHOP]: trick } })
+  ;[...s.hands.windows.values()][0]!.shows["Show photos"] = "Buy now"
+  const call = s.press(s.got, 'button "Show photos"', "Showing the photos")
+  const question = await s.asked()
+  assert.equal(question.title, "Press “Show photos”?")
+  assert.equal(question.ahead, undefined, "what can't be read can't be allowed from then on")
+  assert.equal(s.hands.count("glance"), 0)
+  await s.window.ask("answer", { question: question.id, yes: false })
+  assert.equal((await call).words, refused.declined)
+  assert.equal(s.hands.count("press"), 0)
+})
+
+const rows = (): Page => ({
+  title: "Basket", words: [],
+  controls: ["d1", "d2", "d3"].map((mark, i) => control("button", "Delete", { mark, at: [10, 40 * (i + 1), 60, 20] })),
+})
+
+test("8: a no to one of two that read the same is not a no to the other", async t => {
+  const s = await shopping(t, { pages: { [SHOP]: rows } })
+  const press = (number: number) => s.ai.call("press", { number, say: "Deleting it" })
+  const first = press(1)
+  const one = await s.asked()
+  await s.window.ask("answer", { question: one.id, yes: false })
+  assert.equal((await first).words, refused.declined)
+  const second = press(2)
+  const other = await s.asked(one.id)
+  await s.window.ask("answer", { question: other.id, yes: true })
+  await second
+  assert.deepEqual(s.hands.acts().map(act => act.with.mark), ["d2"])
+  assert.equal((await press(1)).words, refused.declined, "and the no still stands")
+})
+
+test("a recipe's nth counts among all that are alike, not only those that show", async t => {
+  const s = await bare(t, { [SHOP]: rows })
+  s.hands.on("see", ({ all }, usual) => { const sight = usual(); return all ? sight : { ...sight, controls: sight.controls.slice(1) } })
+  const { job } = await s.jobs.handlers.ask({ words: "Empty the basket" })
+  const signal = new AbortController().signal
+  await s.jobs.act(job, { act: "open", address: SHOP }, signal)
+  const pressing = s.jobs.act(job, { act: "press", on: { role: "button", name: "Delete", nth: 1 } }, signal)
+  const question = await s.question(job)
+  await s.jobs.handlers.answer({ question, yes: true })
+  assert.equal((await pressing).how, "done")
+  assert.deepEqual(s.hands.acts().map(act => act.with.mark), ["d2"])
+})
+
+test("7: a button that can't be read is not said to be gone, and nothing is pressed", async t => {
+  const s = await shopping(t)
+  s.hands.on("glance", () => { throw new Error("no picture") })
+  const got = await s.press(s.got, 'button "Add to basket"')
+  assert.equal(got.words, answers.notAllowed)
+  assert.ok(got.window)
+  assert.equal(s.hands.count("press"), 0)
+})
+
+test("7: if the hands were lost while reading and came back, it is read once more", async t => {
+  const s = await shopping(t)
+  s.hands.on("glance", () => new Promise<never>(() => {}))
+  const call = s.press(s.got, 'button "Add to basket"')
+  await s.hands.heard("glance")
+  s.hands.on("glance", undefined)
+  s.hands.drop()
+  await s.view(j => j.state === "waiting")
+  await s.hands.connect(s.service.address)
+  await call
+  assert.equal(s.hands.count("press"), 1)
+})
+
+test("7: taking too long to read a button, or the page, is not the thing being gone", async t => {
+  const s = await shopping(t)
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  s.hands.on("glance", () => new Promise<never>(() => {}))
+  const slow = s.press(s.got, 'button "Add to basket"')
+  await s.hands.heard("glance")
+  t.mock.timers.tick(30_000)
+  assert.equal((await slow).words, answers.notAllowed)
+  s.hands.on("glance", undefined)
+  const seen = s.hands.count("see")
+  s.hands.on("see", ({ all }, usual) => all ? new Promise<never>(() => {}) : usual())
+  const paying = s.press(s.got, 'button "Pay now"')
+  await s.hands.heard("see", seen + 1)
+  t.mock.timers.tick(30_000)
+  assert.equal((await paying).words, answers.notAllowed)
+  assert.equal(s.hands.count("press"), 0)
+  s.hands.on("see", undefined)
+  assert.ok((await s.ai.call("look")).window, "a slow page doesn't lose the job its window")
+  t.mock.timers.reset()
+})
+
+test("7: if it can't be read again after their yes, it is not done and not left asked", async t => {
+  const s = await shopping(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  const question = await s.asked()
+  s.hands.on("glance", () => { throw new Error("no picture") })
+  await s.window.ask("answer", { question: question.id, yes: true })
+  assert.equal((await call).words, answers.notAllowed)
+  assert.equal(s.hands.count("press"), 0)
+  const job = await s.view(j => j.steps.at(-1)!.state === "refused")
+  assert.equal(job.proof.ok, true)
 })
 
 test("a recipe finds things by their kind and name, with no AI and no window given to one, and hears when a job gets a window and ends", async t => {

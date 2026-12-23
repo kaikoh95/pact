@@ -1,6 +1,6 @@
 // The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
 // and the AI that works on each.
-import { rmSync, writeFileSync } from "node:fs"
+import { existsSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import type { Id, Limits, Money, Private as Theirs, Result } from "../../engine/src/types.ts"
@@ -178,6 +178,34 @@ function openFloor(o: Deps) {
     for (const job of jobs.values()) wake(job)
   }
 
+  const icons = new Map<string, Promise<string | undefined>>() // by app: asked for once
+
+  /** The app's icon on the job, from the file kept for it or as soon as the hands have sent it. No job waits for it. */
+  function giveIcon(job: Going, bundle: string) {
+    const app = job.kept.app!
+    const file = join(o.home, "files", `icon-${print(bundle, "icon").slice(0, 16)}`)
+    const kept = [`${file}.png`, `${file}.jpg`].find(path => existsSync(path))
+    if (kept) return void (app.icon = kept)
+    let coming = icons.get(bundle)
+    if (!coming) {
+      coming = hands.ask("icon", { bundle }).then(({ picture }) => {
+        const bytes = Buffer.from(picture, "base64")
+        const path = `${file}.${bytes[0] === 0x89 ? "png" : "jpg"}`
+        writeFileSync(path, bytes, { mode: 0o600 })
+        return path
+      }).catch(() => { icons.delete(bundle); return undefined }) // asked again the next time
+      icons.set(bundle, coming)
+    }
+    void coming.then(path => {
+      if (!path || closing || job.kept.app !== app) return
+      const now = store.get("job", job.id)
+      if (!now) return
+      app.icon = path
+      if (job.end) store.put("job", job.id, { ...now, app }, job.id)
+      else save(job)
+    })
+  }
+
   function claim(job: Going, window: Window): boolean {
     const has = owners.get(window.id)
     if ((has !== undefined && has !== job.id) || job.end) return false
@@ -186,6 +214,7 @@ function openFloor(o: Deps) {
     job.bundles.set(window.id, window.bundle)
     job.windows = [...job.windows.filter(id => id !== window.id), window.id]
     job.kept.app = { name: window.app }
+    giveIcon(job, window.bundle)
     windows()
     save(job)
     if (first) for (const listen of windowed) listen(job.id, window.id)
@@ -310,9 +339,11 @@ function openFloor(o: Deps) {
       // it has seen nothing yet
       delete job.sight
       job.seenTaken = job.taken.n
+      const told = brief(briefing(job, browser))
+      job.said = [] // it is all in the brief
       job.run = chosen.brain.run({
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
-        brief: brief(briefing(job, browser)),
+        brief: told,
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
         news: news => { if (current()) heard(job, chosen.brain, news) },
       })
@@ -336,6 +367,7 @@ function openFloor(o: Deps) {
       ...(job.most && { most: new Intl.NumberFormat("en-US", { style: "currency", currency: job.most.currency, currencyDisplay: "narrowSymbol" }).format(job.most.cents / 100) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
+      ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
     }
   }
 
@@ -485,7 +517,7 @@ function openFloor(o: Deps) {
     if (!grant) throw new Error("no grant")
     const job = going(kept.id, kept, grant.id, grant.most)
     job.you = state.control === "person"
-    job.heard.push(...store.list("message", job.id).filter(message => message.from === "you").map(message => message.words))
+    job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
     job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
     for (const step of store.list("step", job.id)) {
       const deed = state.deeds[step.id]
