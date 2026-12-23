@@ -21,6 +21,8 @@ final class Scratch: Sendable {
 /// What a file holds, read through to the end.
 struct Film {
   var soundEnds = 0.0
+  /// The second at which the first light picture is shown.
+  var lightAt: Double?
   var seconds = 0.0, pictures = 0, size = CGSize.zero, soundTracks = 0
   static func read(_ file: URL) async throws -> Film {
     let asset = AVURLAsset(url: file)
@@ -44,7 +46,15 @@ struct Film {
     let output = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
     reader.add(output)
     #expect(reader.startReading())
-    while let one = output.copyNextSampleBuffer() { film.pictures += CMSampleBufferGetImageBuffer(one) == nil ? 0 : 1 }
+    while let one = output.copyNextSampleBuffer() {
+      guard let picture = CMSampleBufferGetImageBuffer(one) else { continue }
+      film.pictures += 1
+      CVPixelBufferLockBaseAddress(picture, .readOnly)
+      let row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+      let middle = CVPixelBufferGetBaseAddressOfPlane(picture, 0)!.load(fromByteOffset: 400 * row + 640, as: UInt8.self)
+      CVPixelBufferUnlockBaseAddress(picture, .readOnly)
+      if middle > 190, film.lightAt == nil { film.lightAt = CMSampleBufferGetPresentationTimeStamp(one).seconds }
+    }
     #expect(reader.status == .completed)
     return film
   }
@@ -82,7 +92,7 @@ struct RecordingTests {
     let got = try await recording.end()
     let film = try await Film.read(file)
     #expect(got.seconds > 1 && got.seconds < 1.8 && abs(film.seconds - got.seconds) < 0.3)
-    #expect(got.bytes == (try Data(contentsOf: file).count))
+    #expect(got.bytes == (try Data(contentsOf: file).count) && got.gaps == [])
     #expect(film.size == CGSize(width: 1280, height: 800) && film.soundTracks == 1 && film.pictures >= 10)
     #expect(frames.log.last == "stop")
     #expect(ends.all == []) // only an end of its own is news
@@ -134,6 +144,57 @@ struct RecordingTests {
     _ = try await Film.read(file)
   }
 
+  /// The second in the file of a moment, as the service works it out.
+  func second(of moment: Double, started: Double, _ gaps: [[Double]]) -> Double {
+    (moment - started - gaps.filter { $0[1] <= moment }.reduce(0) { $0 + $1[1] - $1[0] }) / 1000
+  }
+  func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+  @Test func theEndSaysWhatWasLeftOutSoThatEveryMomentCanBeFound() async throws {
+    let frames = FakeFrames()
+    let (recording, _, file) = await recording("gaps.mp4", frames)
+    let started = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(500))
+    let slept = now()
+    await recording.pause()
+    try await Task.sleep(for: .seconds(1))
+    let woke = now()
+    await recording.resume()
+    try await Task.sleep(for: .milliseconds(500))
+    let moment = now()
+    frames.turnLight()
+    try await Task.sleep(for: .milliseconds(500))
+    let got = try await recording.end()
+    let gap = try #require(got.gaps.first)
+    #expect(got.gaps.count == 1 && abs(gap[0] - slept) < 100 && abs(gap[1] - woke) < 100)
+    let film = try await Film.read(file)
+    let found = try #require(film.lightAt)
+    #expect(abs(second(of: moment, started: started, got.gaps) - found) < 0.2)
+    #expect(try await recording.end() == got)
+  }
+
+  /// A Mac that sleeps without saying so first: the streams' clock stands still while the time of day goes on.
+  @Test func aSleepThatWasNeverToldIsAGapToo() async throws {
+    let jumped = OSAllocatedUnfairLock(initialState: 0.0)
+    let wall: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 + jumped.withLock { $0 } }
+    let frames = FakeFrames()
+    let (recording, _, file) = await recording("night.mp4", frames) { $0.wall = wall }
+    let started = try await recording.start(shop)
+    try await Task.sleep(for: .milliseconds(700))
+    jumped.withLock { $0 = 3_600_000 }
+    try await Task.sleep(for: .milliseconds(700))
+    let moment = wall()
+    frames.turnLight()
+    try await Task.sleep(for: .milliseconds(500))
+    let got = try await recording.end()
+    #expect(got.gaps.count == 1)
+    let gap = try #require(got.gaps.first)
+    #expect(abs(gap[1] - gap[0] - 3_600_000) < 100)
+    let film = try await Film.read(file)
+    #expect(film.seconds < 3)
+    #expect(abs(second(of: moment, started: started, got.gaps) - (try #require(film.lightAt))) < 0.2)
+  }
+
   @Test func aSecondEndGivesTheSameAnswer() async throws {
     let frames = FakeFrames()
     let (recording, _, _) = await recording("twice.mp4", frames)
@@ -179,9 +240,12 @@ struct RecordingTests {
     let (recording, ends, file) = await recording("gone.mp4", FakeFrames()) { $0.gone = .milliseconds(1500) }
     _ = try await recording.start(shop)
     try await Task.sleep(for: .milliseconds(500))
+    let went = now()
     await recording.gone()
     try await until { ends.all == ["gone"] }
     let got = try await recording.end()
+    // The wait for another window isn't in the file.
+    #expect(got.gaps.count == 1 && abs((got.gaps.first?[0] ?? 0) - went) < 200 && (got.gaps.first?[1] ?? 0) - went > 1400)
     #expect(got.seconds > 0.3 && got.seconds < 1) // up to when the window went
     #expect(try await Film.read(file).seconds < 1)
     await #expect(throws: Sorry.self) { try await recording.next(other) }
@@ -249,11 +313,12 @@ struct RecordingTests {
     #expect(!FileManager.default.fileExists(atPath: file.path))
   }
 
-  @Test func fullMeansUnderTwoGigabytesOrAFiftiethOfTwenty() {
-    #expect(Recording.tooFull(free: 1_900_000_000, total: 10_000_000_000))
-    #expect(!Recording.tooFull(free: 2_100_000_000, total: 10_000_000_000))
-    #expect(Recording.tooFull(free: 22_000_000_000, total: 460_000_000_000))
-    #expect(!Recording.tooFull(free: 24_000_000_000, total: 460_000_000_000))
+  /// A twentieth of the disk, but at least 2 GB and at most 10.
+  @Test(arguments: [(10, 2.0), (100, 5.0), (460, 10.0), (2000, 10.0)])
+  func nearlyFull(disk: Int, limit: Double) {
+    let total = Int64(disk) * 1_000_000_000, at = Int64(limit * 1_000_000_000)
+    #expect(Recording.tooFull(free: at - 100_000_000, total: total))
+    #expect(!Recording.tooFull(free: at + 100_000_000, total: total))
   }
 
   @Test func aStreamThatHangsHoldsNothingUp() async throws {

@@ -28,6 +28,11 @@ struct HandsTests {
     await hands.end()
   }
 
+  @Test func theEndOfARecordingSaysItsGaps() throws {
+    let words = try JSONEncoder.sorted.encode(Recorded(seconds: 2, bytes: 3, gaps: [[10, 20]]))
+    #expect(String(decoding: words, as: UTF8.self) == #"{"bytes":3,"gaps":[[10,20]],"seconds":2}"#)
+  }
+
   /// The limit is 5 seconds, with the usual patience: a request that never ends and streams that never stop.
   @Test func endingComesBackAndFinishesTheRecordingWhateverHangs() async throws {
     let watching = Watching(frames: { profile, sink, stopped in FakeFrames(.init(stopHangs: true)).make(profile, sink, stopped) },

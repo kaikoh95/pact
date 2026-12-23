@@ -58,7 +58,7 @@ actor Recordings {
     await changed()
   }
 
-  func end(_ file: String) async throws -> (seconds: Double, bytes: Int) {
+  func end(_ file: String) async throws -> Recorded {
     guard let recording = all[file] else { throw Self.unknown }
     let got = try await recording.end()
     await over(file)

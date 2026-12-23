@@ -1,6 +1,12 @@
 // The .mp4 of one recording, written as it goes in pieces of two seconds, so that a crash loses at most the last one.
 import AVFoundation
 
+/// What `recordEnd` answers. `gaps`: each time that isn't in the file, from and to, in Unix milliseconds.
+struct Recorded: Encodable, Equatable, Sendable {
+  var seconds: Double, bytes: Int
+  var gaps: [[Double]] = []
+}
+
 final class Movie: @unchecked Sendable {
   private let queue = DispatchQueue(label: "pact.movie")
   private let file: URL
@@ -8,6 +14,8 @@ final class Movie: @unchecked Sendable {
   private let video, audio: AVAssetWriterInput
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor
   private let failed: @Sendable () -> Void
+  /// The time of day in Unix milliseconds. The streams' clock stands still while the Mac sleeps; this one doesn't.
+  private let wall: @Sendable () -> Double
 
   // Only on the queue.
   private var last: CVPixelBuffer?
@@ -15,8 +23,11 @@ final class Movie: @unchecked Sendable {
   private var began: CMTime?
   private var held = false, over = false
   /// Time the Mac slept is left out of the file: since when it sleeps, and how much has been left out.
-  private var sleptFrom: CMTime?
+  private var sleptFrom: (host: CMTime, wall: Double)?
   private var left = CMTime.zero
+  private var gaps: [[Double]] = []
+  /// When the two clocks were last compared, and how far apart they were.
+  private var looked: (wall: Double, apart: Double)?
   /// Where the sound in the file ends.
   private var soundEnds: CMTime?
   private var startedAt: Double?
@@ -25,13 +36,27 @@ final class Movie: @unchecked Sendable {
 
   private static func now() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
+  /// A time of day that went ahead of the streams' clock is a sleep nobody told us of.
+  private func compareClocks() {
+    guard began != nil, sleptFrom == nil, let before = looked else { return }
+    let time = wall(), apart = time - Self.now().seconds * 1000
+    if apart - before.apart > 500 { gaps.append([before.wall, before.wall + apart - before.apart]) }
+    looked = (time, apart)
+  }
+
+  private func clocksFromHere() {
+    let time = wall()
+    looked = (time, time - Self.now().seconds * 1000)
+  }
+
   /// Refuses a file that is there already.
-  init(file: URL, failed: @escaping @Sendable () -> Void) throws {
+  init(file: URL, wall: @escaping @Sendable () -> Double, failed: @escaping @Sendable () -> Void) throws {
     let folder = file.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     Self.clearLeftovers(of: file)
     guard !FileManager.default.fileExists(atPath: file.path) else { throw Sorry("There is already a file where that recording would go.") }
     self.file = file
+    self.wall = wall
     self.failed = failed
     writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
     writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
@@ -64,6 +89,7 @@ final class Movie: @unchecked Sendable {
 
   func take(_ sample: Sample) {
     queue.async { [self] in
+      compareClocks()
       guard !over, !held, sleptFrom == nil else { return }
       switch sample {
       case .picture(let buffer, let at): append(buffer, at: at - left)
@@ -93,16 +119,20 @@ final class Movie: @unchecked Sendable {
   func sleeping(_ on: Bool) {
     queue.async { [self] in
       if on {
-        sleptFrom = sleptFrom ?? Self.now()
+        compareClocks() // this may come only after the sleep it announces
+        sleptFrom = sleptFrom ?? (Self.now(), wall())
       } else if let from = sleptFrom {
-        left = left + (Self.now() - from)
+        left = left + (Self.now() - from.host)
         sleptFrom = nil
+        if began != nil { gaps.append([from.wall, wall()]) }
+        clocksFromHere()
       }
     }
   }
 
   /// The same picture again, so that a still page has its length and the pieces go on.
   private func repeatStill() {
+    compareClocks()
     let now = Self.now() - left
     if !over, !held, sleptFrom == nil, let last, (now - lastAt).seconds > 0.9 { append(last, at: now) }
   }
@@ -163,7 +193,8 @@ final class Movie: @unchecked Sendable {
     if began == nil {
       began = at
       writer.startSession(atSourceTime: at)
-      startedAt = (Date().timeIntervalSince1970 - (Self.now() - at).seconds) * 1000 // nothing left out yet
+      startedAt = wall() - (Self.now() - at).seconds * 1000 // nothing left out yet
+      clocksFromHere()
       answerWaiting()
     }
     guard adaptor.append(buffer, withPresentationTime: at) else { return check() }
@@ -176,24 +207,31 @@ final class Movie: @unchecked Sendable {
   }
 
   /// Finishes the file. `toNow`: the last picture holds until now.
-  func finish(toNow: Bool) async -> (seconds: Double, bytes: Int) {
-    await withCheckedContinuation { (done: CheckedContinuation<(seconds: Double, bytes: Int), Never>) in
+  func finish(toNow: Bool) async -> Recorded {
+    await withCheckedContinuation { (done: CheckedContinuation<Recorded, Never>) in
       queue.async { [self] in
+        compareClocks()
         if toNow, !held, sleptFrom == nil, let last { append(last, at: Self.now() - left) }
         over = true
         again?.cancel()
         answerWaiting()
         guard let began else {
           writer.cancelWriting()
-          return done.resume(returning: (0, 0))
+          return done.resume(returning: Recorded(seconds: 0, bytes: 0))
         }
-        let seconds = (lastAt - began).seconds
+        // What came after the end of the file, for a sleep or a window that never came back.
+        if let from = sleptFrom {
+          gaps.append([from.wall, wall()])
+        } else if !toNow {
+          gaps.append([wall() - (Self.now() - left - lastAt).seconds * 1000, wall()])
+        }
+        let seconds = (lastAt - began).seconds, gaps = gaps
         video.markAsFinished()
         audio.markAsFinished()
         let file = file
         writer.finishWriting {
           Self.clearLeftovers(of: file)
-          done.resume(returning: (seconds, Self.size(of: file)))
+          done.resume(returning: Recorded(seconds: seconds, bytes: Self.size(of: file), gaps: gaps))
         }
       }
     }

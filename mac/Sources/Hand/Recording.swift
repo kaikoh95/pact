@@ -15,6 +15,8 @@ actor Recording {
     /// How long a stream gets to stop, and the file to be finished. Both together stay under 5 seconds.
     var patience = Duration.seconds(2)
     var room: @Sendable (URL) -> (free: Int64, total: Int64)? = Limits.disk
+    /// The time of day in Unix milliseconds.
+    var wall: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }
 
     static func disk(_ folder: URL) -> (free: Int64, total: Int64)? {
       let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
@@ -23,7 +25,8 @@ actor Recording {
     }
   }
 
-  static func tooFull(free: Int64, total: Int64) -> Bool { free < 2_000_000_000 || free < total / 20 }
+  /// A twentieth of the disk, but at least 2 GB and at most 10.
+  static func tooFull(free: Int64, total: Int64) -> Bool { free < max(2_000_000_000, min(total / 20, 10_000_000_000)) }
 
   private let file: URL
   private let limits: Limits
@@ -40,7 +43,7 @@ actor Recording {
   private var running = false, asleep = false, away = false
   /// Starting, aiming and stopping the stream happen one after another, in the order asked.
   private var turns: Task<Void, Never>?
-  private var ending: Task<(seconds: Double, bytes: Int), Never>?
+  private var ending: Task<Recorded, Never>?
   private var goneTimer, diskTimer: Task<Void, Never>?
 
   /// `seen` gets what goes into the file, with the window it is of, so that no second stream is needed to watch it.
@@ -60,7 +63,7 @@ actor Recording {
     if let room = limits.room(folderThatIsThere()), Self.tooFull(free: room.free, total: room.total) {
       throw Sorry("There isn't enough free space on this Mac to record.")
     }
-    let movie = try Movie(file: file) { [weak self] in Task { await self?.finish("disk") } }
+    let movie = try Movie(file: file, wall: limits.wall) { [weak self] in Task { await self?.finish("disk") } }
     self.movie = movie
     self.window = window
     let showing = showing, seen = seen
@@ -80,7 +83,7 @@ actor Recording {
     }
     watchTheDisk()
     let first = await within(limits.patience) { await movie.begun() }
-    return (first ?? nil) ?? Date().timeIntervalSince1970 * 1000
+    return (first ?? nil) ?? limits.wall()
   }
 
   /// The same recording goes on in another window.
@@ -130,7 +133,7 @@ actor Recording {
   }
 
   /// A second end gives the answer of the first.
-  func end() async throws -> (seconds: Double, bytes: Int) {
+  func end() async throws -> Recorded {
     guard movie != nil else { throw Sorry("That recording never started.") }
     return await finish(nil)
   }
@@ -201,14 +204,14 @@ actor Recording {
 
   // MARK: - Ending
 
-  private func finish(_ why: String?) async -> (seconds: Double, bytes: Int) {
+  private func finish(_ why: String?) async -> Recorded {
     if let ending { return await ending.value }
     let turns = turns, frames = frames, movie = movie!, limits = limits, file = file
     let toNow = !away, expected = !away && !asleep
     goneTimer?.cancel()
     diskTimer?.cancel()
     running = false
-    let task = Task { () -> (seconds: Double, bytes: Int) in
+    let task = Task { () -> Recorded in
       // If this gives up, it still goes on by itself: a stream that starts late is stopped all the same.
       await within(limits.patience) {
         await turns?.value
@@ -217,7 +220,7 @@ actor Recording {
         await frames?.stop()
       }
       // A file that can't be finished in time still has all but its last piece.
-      return await within(limits.patience) { await movie.finish(toNow: toNow) } ?? (0, Movie.size(of: file))
+      return await within(limits.patience) { await movie.finish(toNow: toNow) } ?? Recorded(seconds: 0, bytes: Movie.size(of: file))
     }
     ending = task
     let got = await task.value

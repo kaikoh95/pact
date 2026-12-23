@@ -12,6 +12,9 @@ final class FakeFrames: Frames, @unchecked Sendable {
   }
   private let state = OSAllocatedUnfairLock(initialState: (log: [String](), starts: 0, pictures: 0))
   private var script = Script()
+  private let light = OSAllocatedUnfairLock(initialState: false)
+  /// The pictures turn light from now on, to find this moment in a file.
+  func turnLight() { light.withLock { $0 = true } }
   private var sink: Sink = { _ in }
   private var stopped: @Sendable () -> Void = {}
   private var running: Task<Void, Never>?
@@ -41,14 +44,14 @@ final class FakeFrames: Frames, @unchecked Sendable {
     if script.startFails(number) { throw Sorry("No stream.") }
     note("started \(window.id)")
     let sink = sink, once = script.onlyOnePicture
-    running = Task { [state] in
+    running = Task { [state, light] in
       var made = 0
       while !Task.isCancelled {
         let now = CMClockGetTime(CMClockGetHostTimeClock())
         if !once || made == 0 {
           made += 1
           state.withLock { $0.pictures += 1 }
-          sink(.picture(Self.picture(made), now))
+          sink(.picture(Self.picture(made, light: light.withLock { $0 }), now))
         } else {
           sink(.nothing)
         }
@@ -65,14 +68,14 @@ final class FakeFrames: Frames, @unchecked Sendable {
   }
 
   /// A grey picture with a block that moves.
-  static func picture(_ number: Int) -> CVPixelBuffer {
+  static func picture(_ number: Int, light: Bool = false) -> CVPixelBuffer {
     var made: CVPixelBuffer?
     CVPixelBufferCreate(nil, 1280, 800, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &made)
     let buffer = made!
     CVPixelBufferLockBaseAddress(buffer, [])
     for plane in 0...1 {
       let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!
-      memset(base, 128, CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane))
+      memset(base, plane == 0 && light ? 235 : 128, CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane))
     }
     let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!
     for y in 100..<200 { memset(base + y * row + (number * 40) % 1100, 235, 100) }

@@ -97,7 +97,7 @@ public actor Hands {
     // MARK: - Task 5: recordNext
     case .recordNext(let ask): try await watching.recordings.next(ask.file, try Windows.find(ask.window)); return Nothing()
     // MARK: - Task 5: recordEnd
-    case .recordEnd(let ask): return Recorded(try await watching.recordings.end(ask.file))
+    case .recordEnd(let ask): return try await watching.recordings.end(ask.file)
     // MARK: - Task 5: switches
     case .switches: return await watching.switches.state()
     // MARK: - Task 5: openSwitch

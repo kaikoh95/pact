@@ -55,11 +55,6 @@ private final class Heard: @unchecked Sendable {
   init(_ token: any NSObjectProtocol) { self.token = token }
 }
 
-struct Recorded: Encodable, Sendable {
-  let seconds: Double, bytes: Int
-  init(_ got: (seconds: Double, bytes: Int)) { (seconds, bytes) = got }
-}
-
 struct Apps: Encodable, Sendable {
   let apps: [Opening.App], browser: String
   init(_ found: (apps: [Opening.App], browser: String)) { (apps, browser) = found }
