@@ -419,7 +419,7 @@ export function openRooms(o: {
     const after = r.state.terms!.after
     if (after) {
       const old = live.get(after.log)
-      if (!old || !follows(old.entries, r.state.terms!)) throw new Sorry("That room doesn’t go on from the one you have.")
+      if (!old || !follows(old.entries, r.state.terms!)) throw new Sorry(`${nameOf(r, keeper(r))}’s room doesn’t go on from the one you have.`)
       if (old.kept.went && old.kept.went !== r.kept.id) throw new Sorry("You went on in another room.")
       if (!keeping(old) && circle(old)!.mesh.here(keeper(old))) throw new Sorry(`${nameOf(old, keeper(old))} is here.`)
       old.kept.went = r.kept.id
