@@ -15,7 +15,7 @@ final class Site: @unchecked Sendable {
     listener = try NWListener(using: parameters)
     listener.newConnectionHandler = { [weak self] connection in
       connection.start(queue: .global())
-      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
         let first = String(decoding: data ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline).first ?? ""
         self?.lock.withLock { self?.asked.append(String(first)) }
         let answer = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)"
