@@ -94,4 +94,14 @@ struct PackTests {
     #expect(try String(contentsOf: out.appending(path: "node_modules/words/node_modules/plain/package.json"), encoding: .utf8).contains(#""version":"1""#))
     #expect(try !String(contentsOf: out.appending(path: "node_modules/plain/package.json"), encoding: .utf8).contains("version"))
   }
+
+  // What the service shares with the pages and the relay lies beside it, with packages of its own.
+  @Test func holdsTheSealedLineAndWhatItImports() throws {
+    let repo = try repository(), out = repo.appending(path: "out")
+    try write(repo, "sealed/src/seal.ts", #"import "noise""#)
+    try write(repo, "node_modules/noise/package.json", #"{"name":"noise"}"#)
+    #expect(try pack(repo, out) == 0)
+    #expect(all(out).contains("sealed/src/seal.ts"))
+    #expect(all(out).contains("node_modules/noise/package.json"))
+  }
 }
