@@ -9,7 +9,8 @@ type Env = {
   ASSETS?: { fetch(request: Request): Promise<Response> }
   LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }
 }
-type Line = { n: number; print: string; once: boolean; seq: number; shut?: true } // seq: which line came first
+// seq: which line came first. waits: came with a code while the Mac was away, and until when that code is good
+type Line = { n: number; print: string; once: boolean; seq: number; shut?: true; waits?: number }
 
 const LINES = 32 // of one Mac
 const PACKET = 65_535 // the longest a Noise message can be
@@ -60,6 +61,7 @@ export class Meeting extends DurableObject<Env> {
     const pair = new WebSocketPair()
     if (side === "mac") {
       for (const old of this.#macs()) old.close(4409, "another took its place")
+      this.#give()
       this.ctx.acceptWebSocket(pair[1], ["mac"])
       pair[1].serializeAttachment({ mac: true })
       const here = this.#lines()
@@ -76,14 +78,42 @@ export class Meeting extends DurableObject<Env> {
     // Whoever never agrees to a close stays connected. So one pass may have only so many shut and still there.
     const shut = this.ctx.getWebSockets("line").filter(ws => ws.readyState !== OPEN && (this.#about(ws) as Line).print === print).length
     if (shut >= LINES || lines.length >= LINES && !this.#makeRoom(lines, print)) return refuse(429)
-    const once = row.until !== null
-    if (once) this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", print) // a code works once
+    // A code works once, and is used when its Mac has it. People open an invitation while the other Mac sleeps.
+    const once = row.until !== null, waits = once && !this.#macs().length ? row.until! : undefined
+    if (once && waits === undefined) this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", print)
     const n = crypto.getRandomValues(new Uint32Array(1))[0]!
     this.ctx.acceptWebSocket(pair[1], ["line", String(n)])
-    pair[1].serializeAttachment({ n, print, once, seq: Math.max(0, ...lines.map(line => line.seq)) + 1 } satisfies Line)
+    pair[1].serializeAttachment({ n, print, once, seq: Math.max(0, ...lines.map(line => line.seq)) + 1, ...waits !== undefined && { waits } } satisfies Line)
+    if (waits !== undefined) this.#alarm()
     this.#tell({ came: n, print })
     pair[1].send(this.#macs().length ? "here" : "away")
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "pact.1" } })
+  }
+
+  #waiting() {
+    return this.#lines().map(ws => ({ ws, line: this.#about(ws) as Line })).filter(one => one.line.waits !== undefined).sort((a, b) => a.line.seq - b.line.seq)
+  }
+
+  /** The Mac has come. Of those who waited with one code the first gets it, unless its time is over. */
+  #give() {
+    for (const { ws, line } of this.#waiting()) {
+      const { waits, ...there } = line
+      const row = this.ctx.storage.sql.exec<{ until: number }>("SELECT until FROM passes WHERE print = ?", line.print).toArray()[0]
+      if (!row || row.until <= Date.now()) { this.#shut(ws, 4403); continue }
+      this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", line.print)
+      ws.serializeAttachment(there)
+    }
+  }
+
+  /** A code ends at its own time, also for one who waits with it. */
+  #alarm() {
+    const ends = this.#waiting().map(one => one.line.waits!)
+    if (ends.length) void this.ctx.storage.setAlarm(Math.min(...ends))
+  }
+
+  alarm() {
+    for (const { ws, line } of this.#waiting()) if (line.waits! <= Date.now()) this.#shut(ws, 4403)
+    this.#alarm()
   }
 
   /**
