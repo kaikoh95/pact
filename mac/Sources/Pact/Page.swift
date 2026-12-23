@@ -85,6 +85,12 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
 final class PageView: WKWebView {
   private(set) var pressed: NSEvent?
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  /// Moves are heard also while Pact isn't active: the layer has to know when the pointer has left an area.
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    for one in trackingAreas where one.owner === self && one.userInfo?["pact"] != nil { removeTrackingArea(one) }
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: ["pact": true]))
+  }
   override func mouseDown(with event: NSEvent) {
     pressed = event
     super.mouseDown(with: event)
