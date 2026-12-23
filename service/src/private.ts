@@ -23,8 +23,11 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   recipe?: string
   offer?: boolean
   labels?: Job["labels"]
+  grant?: Id // the one its Pact holds
+  after?: Id // the ended job it goes on from
+  record?: boolean // whether this one is recorded
 }
-export interface StepKept extends Step {}
+export interface StepKept extends Step { what?: string } // what: the same for the same thing done again
 export interface QuestionKept extends Question { answered?: { at: number; yes?: boolean; words?: string } }
 export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind }
 export interface PrintKept { salt: string; text?: string; bytes?: string } // bytes: base64

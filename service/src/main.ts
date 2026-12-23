@@ -10,8 +10,11 @@ import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
+import { openAis } from "./ais.ts"
+import type { Brain } from "./brains/brain.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
+import { openJobs } from "./jobs.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
 import { openLine } from "./line.ts"
 import { openMachine } from "./machine.ts"
@@ -72,8 +75,12 @@ function page(pages: string, request: IncomingMessage, response: ServerResponse)
   }).end(request.method === "HEAD" ? undefined : contents)
 }
 
-export async function start(o: { home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number }): Promise<{ address: string; code: string; close(): Promise<void> }> {
+export async function start(o: {
+  home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
+  brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
+}): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
+  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const home = o.home
   const recordings = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
   const pages = o.pages ?? fileURLToPath(new URL("../../pages/dist/", import.meta.url))
@@ -138,11 +145,23 @@ export async function start(o: { home: string; port?: number; secret?: string; n
       return () => { stopped = true; clearTimeout(timer) }
     })
 
+    const ais = openAis({ brains: o.brains ?? [], private: store, now, later })
+    closing.push(() => ais.close())
+    views.provide("ais", () => ais.list())
+    const jobs = openJobs({
+      home, record, private: store, hands, views, keys, now, later, ais,
+      looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
+      allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
+      onPause: settings.onPause,
+    })
+
     let address = ""
     const line = openLine({
       server, door, views,
       commands: {
         ...settings.handlers,
+        ...jobs.handlers,
+        ...ais.handlers,
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
       },
@@ -169,10 +188,11 @@ export async function start(o: { home: string; port?: number; secret?: string; n
       code: door.code(),
       close: () => closed ??= (async () => {
         line.close()
+        jobs.close() // nothing new starts, and what only reads or waits is let go
         hands.close() // whatever waits for them now fails, so what asked can finish
         // Every write under way is finished before the databases close. Nothing is waited for longer than this.
         let late: NodeJS.Timeout | undefined
-        await Promise.race([line.idle(), new Promise<void>(done => { late = setTimeout(done, 3000) })])
+        await Promise.race([Promise.all([line.idle(), jobs.idle()]), new Promise<void>(done => { late = setTimeout(done, 3000) })])
         clearTimeout(late)
         server.closeAllConnections()
         await new Promise<void>(done => server.close(() => done()))

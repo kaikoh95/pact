@@ -56,6 +56,7 @@ export type Views = {
   watch(name: string, have: number, send: Send): () => void
   /** Without a name, everything. */
   changed(name?: string): void
+  watched(name: string): boolean // whether a window is looking at it now
   close(): void
 }
 
@@ -136,6 +137,7 @@ export function openViews(): Views {
         if (view.watchers.size && (name === undefined || at === name || (name.endsWith("/") && at.startsWith(name)))) mark(at)
       }
     },
+    watched: name => !!open.get(name)?.watchers.size,
     close() {
       closed = true
       for (const view of open.values()) view.stop?.()

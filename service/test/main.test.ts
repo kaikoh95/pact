@@ -104,7 +104,7 @@ test("the code from start lets one window in, which sees the person and can chan
   b.say({ id: 1, do: "me", with: { name: "Ana" } })
   const patch = await a.hear()
   assert.deepEqual([patch.view, patch.set], ["me", [[["name"], "Ana"]]])
-  a.say({ id: 2, do: "ask", with: { words: "a lamp" } })
+  a.say({ id: 2, do: "forget", with: { job: "x" } })
   assert.deepEqual(await a.hear(), { id: 2, ok: false, why: "Not in this version yet" })
   a.say({ id: 3, do: "door", with: {} })
   const { got } = await a.hear()

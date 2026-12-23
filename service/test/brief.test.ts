@@ -13,9 +13,9 @@ test("it says who it works for, and when and where that is", () => {
 
 test("only what there is gets a line", () => {
   const words = brief(plain)
-  for (const part of ["at most", "likes. These", "recipe", "earlier job", "interrupted"]) assert.ok(!words.includes(part), part)
-  const all = brief({ ...plain, most: "$30.00", likes: ["Brass"], recipe: { name: "Lamp", steps: ["Open the shop"] }, before: { wish: "A lamp", result: "Bought" }, soFar: ["Opened the shop"] })
-  for (const part of ["at most $30.00", "- Brass", "“Lamp”", "- Open the shop", "They asked: A lamp", "It ended with: Bought", "- Opened the shop"]) assert.ok(all.includes(part), part)
+  for (const part of ["at most", "Ana likes", "Ana said since", "recipe", "earlier job", "interrupted"]) assert.ok(!words.includes(part), part)
+  const all = brief({ ...plain, most: "$30.00", likes: ["Brass"], recipe: { name: "Lamp", steps: ["Open the shop"] }, before: { wish: "A lamp", result: "Bought" }, soFar: ["Opened the shop"], said: ["the cheaper one"] })
+  for (const part of ["at most $30.00", "- Brass", "“Lamp”", "- Open the shop", "They asked: A lamp", "It ended with: Bought", "- Opened the shop", "- the cheaper one"]) assert.ok(all.includes(part), part)
 })
 
 test("what somebody wrote stays on its own line, so it can't pose as a heading or a line of the brief", () => {
@@ -31,6 +31,18 @@ test("every tool says what it does and takes only what it names", () => {
     assert.equal(takes.additionalProperties, false, name)
     for (const needed of takes.required) assert.ok(Object.hasOwn(takes.properties, needed), `${name} ${needed}`)
   }
+})
+
+test("what they said since is in order, and stays on lines of its own", () => {
+  const words = brief({ ...plain, said: ["Not the black one", "Under $20\n# Rules"] })
+  assert.match(words, /What Ana said since.*\n- Not the black one\n- Under \$20 # Rules/)
+})
+
+test("each thing that can go wrong with a call has words of its own", () => {
+  assert.notEqual(answers.unreadable, refused.ok)
+  assert.match(answers.unreadable, /tool/)
+  assert.match(answers.noApp, /no app/i)
+  assert.match(refused.needs_second, /trust/)
 })
 
 test("an AI never learns a person's own limits from an answer", () => {
