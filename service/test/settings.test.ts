@@ -67,7 +67,7 @@ test("the first start: the person's name, their Mac's currency and careful limit
   const { look, record } = open()
   const me = look("me")
   assert.deepEqual(me, {
-    name: "Ana", avatar: "fire", pact: "Pact", setUp: "avatar", switches: { see: false, click: false, mic: false }, paused: false, print: me.print, currency: "NZD",
+    name: "Ana", avatar: "fire", pact: "Pact", setUp: "avatar", switches: { see: false, click: false, mic: false }, paused: false, print: me.print, currency: "NZD", you: "mine",
     mac: { id: keys.person.device, name: "Ana's Mac", awake: true, hands: false },
   })
   assert.match(me.print, /^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/)

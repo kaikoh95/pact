@@ -2,6 +2,7 @@
 // and after a gap comes back by itself and asks only for what it missed.
 import { useEffect, useSyncExternalStore } from "react"
 import type { Commands, Patch, Tell, Views } from "../../service/src/contract.ts"
+import { away, hello as given, openWire, type Wire } from "./wire.ts"
 
 export type Line = "open" | "coming back" | "shut out"
 
@@ -9,8 +10,9 @@ const WAITS = [0, 1000, 2000, 5000, 15000]
 const NOT_SENT = "Pact can’t be reached just now, so nothing was sent."
 const NOT_ANSWERED = "The line dropped before Pact answered. Check what happened before you try again."
 const KEY = "pact.key"
+const SLOW = 5000 // how long a command may go unanswered before the portal says so
 
-let socket: WebSocket | undefined
+let socket: Wire | undefined
 let welcomed = false
 let state: Line = "open"
 let tries = 0
@@ -21,7 +23,7 @@ let last = 0
 
 const views = new Map<string, { data: unknown; v: number }>()
 const wanted = new Map<string, number>() // how many parts of the page show each view
-const pending = new Map<number, { message: string; sent: boolean; resolve(got: unknown): void; reject(why: Error): void }>()
+const pending = new Map<number, { message: string; sent: boolean; late?: boolean; resolve(got: unknown): void; reject(why: Error): void }>()
 const listeners = new Set<() => void>()
 
 const changed = () => listeners.forEach((listener) => listener())
@@ -55,20 +57,17 @@ function takeCode() {
 function connect() {
   clearTimeout(waiting)
   waiting = undefined
-  const hello = code ? { code } : key() ? { key: key()! } : undefined
+  const hello = given() ?? (code ? { code } : key() ? { key: key()! } : undefined)
   if (!hello) return become("shut out")
-  const line = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/line`)
+  const line = openWire()
   socket = line
-  // A line that opens and then says nothing is as good as lost.
-  const patience = setTimeout(() => line.close(), 10_000)
   line.onopen = () => line.send(JSON.stringify({ hello }))
-  line.onmessage = (event) => {
+  line.onmessage = (text) => {
     if (socket !== line) return
-    const message = JSON.parse(String(event.data)) as Tell | { welcome: { key: string } }
+    const message = JSON.parse(text) as Tell | { welcome: { key: string } }
     if ("welcome" in message) {
-      clearTimeout(patience)
       try {
-        localStorage.setItem(KEY, message.welcome.key)
+        if (message.welcome.key) localStorage.setItem(KEY, message.welcome.key)
       } catch {
         // Without storage the next visit needs a new code.
       }
@@ -87,13 +86,13 @@ function connect() {
     heard(message)
   }
   line.onclose = (event) => {
-    clearTimeout(patience)
     if (socket !== line) return
     socket = undefined
     welcomed = false
     // Never sent again by itself: it may already have happened.
     for (const command of pending.values()) command.reject(new Error(command.sent ? NOT_ANSWERED : NOT_SENT))
     pending.clear()
+    changed()
     if (event.code === 4401) {
       // A used code, in a browser that already has a key.
       if ("code" in hello && key()) {
@@ -115,10 +114,15 @@ function start() {
 const now = () => {
   if (waiting !== undefined) connect()
 }
+/** There is a reason to try at once: the way to the Mac has just come back. */
+export const again = now
 if (typeof window !== "undefined") {
   takeCode() // before the page is loaded: the Mac app clears the address then
   addEventListener("online", now)
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && now())
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") now()
+    watch()
+  })
   addEventListener("hashchange", () => {
     if (!takeCode()) return
     state = "open"
@@ -145,6 +149,7 @@ function heard(message: Tell) {
   if ("id" in message) {
     const command = pending.get(message.id)
     pending.delete(message.id)
+    if (command?.late) changed()
     if (message.ok) command?.resolve(message.got)
     else command?.reject(new Error(message.why))
     return
@@ -161,10 +166,12 @@ function watch() {
   queueMicrotask(() => {
     for (const name of views.keys()) if (!wanted.has(name)) views.delete(name)
     if (!welcomed) return
-    const names = [...wanted.keys()].sort().join("\n")
+    // Away from the Mac nothing is watched while the page is hidden, so that nothing is worked out for nobody.
+    const showing = away() && document.visibilityState === "hidden" ? [] : [...wanted.keys()]
+    const names = showing.sort().join("\n")
     if (names === asked) return
     asked = names
-    socket!.send(JSON.stringify({ watch: Object.fromEntries([...wanted.keys()].map((name) => [name, views.get(name)?.v ?? 0])) }))
+    socket!.send(JSON.stringify({ watch: Object.fromEntries(showing.map((name) => [name, views.get(name)?.v ?? 0])) }))
   })
 }
 
@@ -193,8 +200,19 @@ export function send<K extends keyof Commands>(command: K, details: Commands[K][
     const sending = { message: JSON.stringify({ id, do: command, with: details }), sent: welcomed, resolve: resolve as (got: unknown) => void, reject }
     pending.set(id, sending)
     if (welcomed) socket!.send(sending.message)
+    if (away()) {
+      setTimeout(() => {
+        const still = pending.get(id)
+        if (!still) return
+        still.late = true
+        changed()
+      }, SLOW)
+    }
   })
 }
+
+/** Whether something asked for has had no answer for a while. */
+export const useSlow = () => useSyncExternalStore(subscribe, () => [...pending.values()].some((command) => command.late))
 
 export function useLine(): Line {
   useEffect(start, [])
