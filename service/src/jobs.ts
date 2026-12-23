@@ -58,6 +58,7 @@ export type Going = {
   usable: number // how often a window it waited for has become usable again
   borrow?: boolean // they said Pact may take the keyboard for a moment, for the rest of this job
   spot?: Box
+  used?: boolean // what is there has been pressed
   say?: string
   because?: string
   moved: number
@@ -164,7 +165,7 @@ function openFloor(o: Deps) {
     const question = questions.of(job.id)
     return [{
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
-      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
+      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
       bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
         : question?.kind === "yours" ? { words: "Waiting for you" }
         : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },

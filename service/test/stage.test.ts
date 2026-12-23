@@ -45,7 +45,7 @@ async function adding(t: TestContext) {
   const { job } = await s.window.ask("ask", { words: "a" })
   const got = await ai.call("open", { address: "https://a.example", say: "Opening A" })
   await s.window.view("stage", stage => stage)
-  return { s, ai, hands, job, page: hands.windows.get(1)!, add: () => ai.call("press", { number: number(got, 'button "Add to basket"'), say: "Adding it", why: "It's cheaper" }) }
+  return { s, ai, hands, job, got, page: hands.windows.get(1)!, add: () => ai.call("press", { number: number(got, 'button "Add to basket"'), say: "Adding it", why: "It's cheaper" }) }
 }
 
 test("the avatar stays beside what it used while that is there, wherever it is by then, and goes home when it isn't", async t => {
@@ -57,6 +57,23 @@ test("the avatar stays beside what it used while that is there, wherever it is b
   await add()
   const gone = await s.window.view("stage", stage => stage?.avatar.at === "home")
   assert.deepEqual([gone.avatar.spot, gone.avatar.mood], [undefined, "working"])
+})
+
+test("what was pressed isn't outlined any more, as soon as the hands have pressed it", async t => {
+  const { s, hands, add, ai, got } = await adding(t)
+  assert.equal((await s.window.view("stage")).avatar.used, undefined)
+  let look = () => {}
+  hands.on("see", async (_, usual) => { if (hands.count("press")) await new Promise<void>(done => { look = done }); return usual() })
+  const call = add()
+  const pressed = await s.window.view("stage", stage => stage?.avatar.used)
+  assert.deepEqual([pressed.avatar.at, pressed.avatar.spot], ["out", [0.1, 0.1, 0.2, 0.05]], "before anything is read again")
+  hands.on("see", undefined)
+  look()
+  await call
+  assert.equal((await s.window.view("stage")).avatar.used, true, "nor when it is still there afterwards")
+  void ai.call("press", { number: number(got, 'button "Help"'), say: "Asking for help" })
+  const next = await s.window.view("stage", stage => stage?.bar?.words === "Asking for help")
+  assert.equal(next.avatar.used, undefined)
 })
 
 test("the bar says whose turn it is, and what Pact does once they have handed back", async t => {

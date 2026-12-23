@@ -289,6 +289,7 @@ export function openAct(floor: Floor) {
     const forget = () => floor.store.remove("step", step)
     record("doing")
     job.spot = spot
+    job.used = false
     job.handing = what
     const asking: Asking = { kind: "yours", title: words, lines: more ? [said] : [], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
@@ -856,6 +857,7 @@ export function openAct(floor: Floor) {
 
     // 5: the avatar goes there. Which one of several it is counts on the whole page, so what scrolls is read meanwhile
     job.spot = control && box(from, control.at)
+    job.used = false
     floor.moved(job, wanted)
     const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
     const mark = control?.mark
@@ -891,6 +893,11 @@ export function openAct(floor: Floor) {
       if ("stop" in sent) return abandoned(job, deed, sent.stop)
       const { result, why, options } = sent.got as Exclude<Performed, { did: false }>
       if (why === "locked") floor.locked()
+      // the outline is for before a press. By now the page may be another one
+      if (result !== "failed" && (wanted.act === "press" || wanted.act === "point" || wanted.act === "keys")) {
+        job.used = true
+        floor.save(job)
+      }
       const sight = await after(job, deed, result, signal, true)
       // 11
       if (job.end) return { how: result === "failed" ? "not done" : result, words: answers.ended }
