@@ -52,10 +52,13 @@ export type Going = {
   browser?: number
   sight?: Sight // as the AI was last given it
   text?: string
-  given: number // grows with each window given: numbers belong to one of them
+  knows?: { window: number; page?: string; text: string; all: boolean } // what the AI was last given of a window, as text
   pictured?: { window: number; scale: number }
   changed: number // what its window shows changed
+  usable: number // how often a window it waited for has become usable again
+  borrow?: boolean // they said Pact may take the keyboard for a moment, for the rest of this job
   spot?: Box
+  used?: boolean // what is there has been pressed
   say?: string
   because?: string
   moved: number
@@ -162,8 +165,10 @@ function openFloor(o: Deps) {
     const question = questions.of(job.id)
     return [{
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
-      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
-      bar: job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
+      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
+      bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
+        : question?.kind === "yours" ? { words: "Waiting for you" }
+        : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
     }]
   }
 
@@ -351,12 +356,14 @@ function openFloor(o: Deps) {
       const tools = use(job.id)
       // it has seen nothing yet
       delete job.sight
+      delete job.knows
       job.seenTaken = job.taken.n
       const told = brief(briefing(job, browser))
       job.said = [] // it is all in the brief
       job.run = chosen.brain.run({
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
+        person: store.get("me", "me")!.name,
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
         news: news => {
           // counts are taken whenever they come
@@ -524,6 +531,13 @@ function openFloor(o: Deps) {
         job.changed++
         wake(job)
       }
+    } else if (news.told === "usable") {
+      // a window that has only just been asked for has no job yet: every waiting job tries again
+      const owner = jobs.get(owners.get(news.window) ?? "")
+      for (const job of owner ? [owner] : jobs.values()) {
+        job.usable++
+        wake(job)
+      }
     } else if (news.told === "front") stage.front(news.window)
     else if (news.told === "gone") gone(news.window)
     else if (news.told === "opened") opened(news.window)
@@ -555,7 +569,7 @@ function openFloor(o: Deps) {
   function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
     const job: Going = {
       id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
-      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), given: 0, changed: 0, moved: ++ticks, skip: [], nudged: false,
+      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
@@ -715,6 +729,8 @@ function openFloor(o: Deps) {
       if (what) record.write(job.id, "person", { kind: "private.done", what })
       record.write(job.id, "person", { kind: "control.returned" })
       job.you = false
+      job.say = "Having a look" // not what it did before they took over
+      delete job.because
       save(job)
     },
     async stop({ job }) {
@@ -749,7 +765,7 @@ function openFloor(o: Deps) {
   // ---------- What acting needs ----------
 
   const floor = {
-    record, store, hands, now, questions, stage, later: o.later, free, save, until, take, end, claim, gone,
+    record, store, hands, now, questions, stage, later: o.later, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     limits: () => store.get("limits", "limits")!,
@@ -789,8 +805,9 @@ function openFloor(o: Deps) {
       const file = join(o.home, "files", `job-${print(job.id, "still").slice(0, 16)}-${++ticks}-${now()}.jpg`)
       try {
         writeFileSync(file, Buffer.from(base64, "base64"), { mode: 0o600 })
-        if (job.kept.picture) rmSync(job.kept.picture, { force: true })
+        if (job.kept.older) rmSync(job.kept.older, { force: true })
       } catch { return }
+      job.kept.older = job.kept.picture
       job.kept.picture = file
       save(job)
     },

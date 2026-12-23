@@ -69,8 +69,7 @@ struct PackTests {
       "node_modules/later/package.json", "node_modules/plain/package.json", "node_modules/under/package.json",
       "package.json",
       "pages/dist/assets/app.js", "pages/dist/index.html", "pages/dist/stage.html",
-      "sealed/src/seal.ts",
-      "service/src/main.ts",
+      "sealed/src/seal.ts", "service/src/main.ts",
     ])
     #expect(try String(contentsOf: out.appending(path: "package.json"), encoding: .utf8).contains(#""type":"module""#))
   }

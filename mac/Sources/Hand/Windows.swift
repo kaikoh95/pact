@@ -13,7 +13,11 @@ public enum Windows {
 
   /// What the window server says about one window.
   struct Entry { var id: CGWindowID, pid: pid_t, layer: Int, alpha: Double, frame: CGRect, title: String }
-  struct App { var bundle: String, name: String, regular: Bool }
+  struct App {
+    var bundle: String, name: String, regular: Bool
+    init(bundle: String, name: String, regular: Bool) { (self.bundle, self.name, self.regular) = (bundle, name, regular) }
+    init(_ app: NSRunningApplication) { self.init(bundle: app.bundleIdentifier ?? "", name: app.localizedName ?? "", regular: app.activationPolicy == .regular) }
+  }
 
   /// Front to back.
   public static func list(bundle: String?) -> [Window] {
@@ -24,7 +28,7 @@ public enum Windows {
 
   private static func apps(of entries: [Entry]) -> [pid_t: App] {
     var apps: [pid_t: App] = [:]
-    for pid in Set(entries.map(\.pid)) { apps[pid] = app(pid) }
+    for pid in Set(entries.map(\.pid)) { apps[pid] = Running.once(pid).map(App.init) }
     return apps
   }
 
@@ -104,14 +108,10 @@ public enum Windows {
   // MARK: - Asking the Mac
 
   static func isBrowser(_ pid: pid_t) -> Bool {
-    NSRunningApplication(processIdentifier: pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
+    Running.app(pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
   }
 
-  private static func app(_ pid: pid_t) -> App? {
-    NSRunningApplication(processIdentifier: pid).map {
-      App(bundle: $0.bundleIdentifier ?? "", name: $0.localizedName ?? "", regular: $0.activationPolicy == .regular)
-    }
-  }
+  private static func app(_ pid: pid_t) -> App? { Running.app(pid).map(App.init) }
 
   private static func entries(_ options: CGWindowListOption, _ window: CGWindowID) -> [Entry] {
     let all = CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []

@@ -38,9 +38,12 @@ const RING = 5
 /** A piece of Pact's own this close to the target turns see-through and lets the avatar by. */
 export const yields = (piece: Rect, target: Rect) => meets(piece, grow(target, 56))
 
-/** Where the avatar stops: just beside the target, on the side with more room. Null if nowhere is free. */
-export function stand(win: Win, target: Rect, keep: Rect[], held?: Stand | null): Stand | null {
-  const theirs = keep.filter((piece) => !yields(piece, target))
+/**
+ * Where the avatar stops: just beside the target, on the side with more room. Null if nowhere is free.
+ * keep: the circle and its line, which can turn see-through for it. solid: the card and the bar, which can't.
+ */
+export function stand(win: Win, target: Rect, keep: Rect[], held?: Stand | null, solid: Rect[] = []): Stand | null {
+  const theirs = [...keep.filter((piece) => !yields(piece, target)), ...solid]
   const free = (box: Rect) => within(box, win, 2) && !meets(box, grow(target, RING)) && !theirs.some((other) => meets(box, other))
   if (held && apart(held.box, target) <= 80 && free(held.box)) return held
   const a = win.w < 500 ? 40 : 48, gap = 10

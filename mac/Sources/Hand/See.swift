@@ -16,19 +16,23 @@ enum See {
 
     var (nodes, controls) = try await look(seen, all: all)
     var picture: String?, scale = 1.0
+    var drawn: (taken: Taken, shows: [Bool], tags: Bool)?
     if let wanted = ask.picture {
       let visible = all ? try await look(seen, all: false).1 : controls
       if let taken = try await blanked(seen, visible: visible, hidden: hidden, longest: wanted.longest) {
         if !all { (nodes, controls) = (taken.nodes, taken.controls) }
-        // In the order of the list, so that a number is a place in it.
         let shown = Set(taken.controls.map { taken.nodes[$0.node].element })
-        let tags = wanted.tags ? tags(controls.map(\.control.at), shows: controls.map { shown.contains(nodes[$0.node].element) }) : []
-        picture = Picture.jpeg(Picture.draw(taken.image, scale: taken.scale, tags: tags, black: taken.black)).base64EncodedString()
+        drawn = (taken, controls.map { shown.contains(nodes[$0.node].element) }, wanted.tags)
         scale = taken.scale
       }
     }
 
     let names = await marks.keep(controls, nodes: nodes, window: ask.window, all: all)
+    // the picture has the numbers of the list, so it is drawn once they are given
+    if let (taken, shows, wanted) = drawn {
+      let tagged = wanted ? Array(zip(names, tags(controls.map(\.control.at), shows: shows))).map { (number: $0, at: $1) } : []
+      picture = Picture.jpeg(Picture.draw(taken.image, scale: taken.scale, tags: tagged, black: taken.black)).base64EncodedString()
+    }
     let listed = zip(controls, names).map { named, mark in
       var control = named.control
       control.mark = mark

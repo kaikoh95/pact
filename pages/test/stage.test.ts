@@ -110,6 +110,20 @@ test("for steps close together it stays where it is, and only the ring moves", (
   assert.ok(!meets(onTop.box, { x: first.box.x, y: first.box.y, w: 40, h: 40 }), "it moves off the next target, however close")
 })
 
+test("it is never under the card or the bar, which don't turn see-through, but hops to another side", () => {
+  const win = { w: 1180, h: 820 }, pay = { x: 95, y: 705, w: 112, h: 44 }
+  const before = stand(win, pay, [])!
+  const bar = barAt(win, pay), card = cardAt(win, pay, { w: 340, h: 192 }, [], bar)
+  assert.ok(before.side === "right" && meets(before.box, card), "the card comes where it stood")
+  assert.equal(stand(win, pay, [], before, [card, bar])!.side, "left")
+  for (const win of WINDOWS) for (const t of targets(win)) {
+    const circle = circleAt(win, false), keep = [disc(circle), pillAt(win, circle, 200)], bar = barAt(win, t)
+    const card = cardAt(win, t, { w: 340, h: 192 }, keep, bar)
+    const at = stand(win, t, keep, stand(win, t, keep), [card, bar])
+    if (at) for (const piece of [card, bar]) assert.ok(!meets(at.box, piece), `${win.w}x${win.h} ${JSON.stringify({ t, at: at.box, piece })}`)
+  }
+})
+
 test("the bar is along the bottom, and gets out of the way of a target there", () => {
   for (const win of WINDOWS) {
     const usual = barAt(win)

@@ -42,7 +42,7 @@ export async function watchPicture(session: CDPSession, changed: () => void) {
 
 // ---------- The picture ----------
 
-type Drawing = { data: string; width: number; height: number; scale: number; black: Box[]; tags: (Box | null)[] }
+type Drawing = { data: string; width: number; height: number; scale: number; black: Box[]; tags: ({ box: Box; number: string } | null)[] }
 
 /** Runs in a page of the stand-in's own, so that nothing is ever drawn on the pages it looks at. */
 async function draw({ data, width, height, scale, black, tags }: Drawing) {
@@ -62,16 +62,16 @@ async function draw({ data, width, height, scale, black, tags }: Drawing) {
   const size = Math.round(11 * Math.max(1, scale * 0.8))
   brush.font = `bold ${size}px sans-serif`
   brush.textBaseline = "top"
-  tags.forEach((tag, i) => {
+  tags.forEach(tag => {
     if (!tag) return
-    const [x, y, w, h] = tag.map(part => part * scale) as Box
-    const wide = brush.measureText(`${i + 1}`).width + 6
+    const [x, y, w, h] = tag.box.map(part => part * scale) as Box
+    const wide = brush.measureText(tag.number).width + 6
     const left = Math.min(Math.max(0, x), canvas.width - wide), top = Math.min(Math.max(0, y), canvas.height - size - 2)
     brush.strokeStyle = brush.fillStyle = "#bf1a59"
     brush.strokeRect(x, y, w, h)
     brush.fillRect(left, top, wide, size + 2)
     brush.fillStyle = "#fff"
-    brush.fillText(`${i + 1}`, left + 3, top + 1)
+    brush.fillText(tag.number, left + 3, top + 1)
   })
   return canvas.toDataURL("image/jpeg", 0.7).split(",")[1]!
 }

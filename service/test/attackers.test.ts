@@ -336,7 +336,7 @@ describe("attackers", { concurrency: 6 }, () => {
     }
     for (const address of [...kept.map(file => `file://${file}`), "file:///etc/passwd", "FILE:///etc/passwd", `javascript:fetch("${s.address}")`, "data:text/html,<p>hello"]) {
       const got = await call("open", { address })
-      assert.equal(got.window, undefined, `no window for ${address.split(":")[0]}:`)
+      assert.equal(got.words, "Pact opens web addresses only, so http or https.", address.split(":")[0])
     }
     await call("open", { app: "Terminal" })
     await call("open", { app: kept[0] })

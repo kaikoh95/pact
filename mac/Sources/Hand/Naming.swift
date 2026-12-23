@@ -28,8 +28,14 @@ enum Naming {
     return Naming.join([node.title ?? "", node.about ?? ""]).isEmpty
   }
 
-  /// In reading order. With `all`, also what has to be scrolled to.
-  static func controls(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [Named] {
+  static func controls(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [Named] { read(nodes, in: window, all: all).controls }
+
+  /// What can be read that isn't part of a control. What is typed in a field is part of it.
+  static func words(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [String] { read(nodes, in: window, all: all).words }
+
+  /// The controls and the words as one is read after the other: each control says how many words come before it.
+  /// With `all`, also what has to be scrolled to.
+  static func read(_ nodes: [Node], in window: CGRect, all: Bool = false) -> (controls: [Named], words: [String]) {
     let tree = Read(nodes, window)
     var found: [Named] = []
     for (index, node) in nodes.enumerated() {
@@ -64,14 +70,44 @@ enum Naming {
     for index in found.indices where found[index].control.name.isEmpty || count[found[index].control.name]! > 1 {
       if !found[index].beside.isEmpty { found[index].control.near = found[index].beside }
     }
-    return inReadingOrder(found, in: window) { nodes[$0.node].frame }
+    let shown = tree.texts.filter { all || tree.shows($0.node) }
+    var controls: [Named] = [], words: [String] = []
+    for item in together(found.map { (node: $0.node, item: Listed.control($0)) } + shown.map { (node: $0.node, item: Listed.words($0.words)) }, nodes, window) {
+      switch item {
+      case .control(var one):
+        one.control.after = words.count
+        controls.append(one)
+      case .words(let one): words.append(one)
+      }
+    }
+    return (controls, words)
   }
 
-  /// What can be read that isn't part of a control. What is typed in a field is part of it.
-  static func words(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [String] {
-    let tree = Read(nodes, window)
-    let shown = tree.texts.filter { all || tree.shows($0.node) }
-    return inReadingOrder(shown, in: window) { nodes[$0.node].frame }.map(\.words)
+  private enum Listed { case control(Named), words(String) }
+
+  /// What belongs together stays together: at each level of the tree, what is in it is put into reading order by the
+  /// boxes around what is listed of it. So a card is read whole, then the next one.
+  private static func together<T>(_ listed: [(node: Int, item: T)], _ nodes: [Node], _ window: CGRect) -> [T] {
+    var own: [Int: T] = [:], inside: [Int: [Int]] = [:], reached = Set<Int>(), box: [Int: (real: CGRect?, any: CGRect)] = [:]
+    for (node, item) in listed.sorted(by: { $0.node < $1.node }) {
+      own[node] = item
+      let frame = nodes[node].frame
+      var at: Int? = node
+      while let here = at {
+        var known = box[here] ?? (nil, frame)
+        known.any = known.any.union(frame)
+        // What is squeezed against an edge has lost its place, so it says nothing about where the rest is.
+        if frame.height > 1 { known.real = known.real?.union(frame) ?? frame }
+        box[here] = known
+        if reached.insert(here).inserted { inside[nodes[here].parent ?? -1, default: []].append(here) }
+        at = nodes[here].parent
+      }
+    }
+    func read(_ group: Int) -> [T] {
+      let parts = inReadingOrder((inside[group] ?? []).sorted(), in: window) { box[$0]!.real ?? box[$0]!.any }
+      return (own[group].map { [$0] } ?? []) + parts.flatMap(read)
+    }
+    return (inside[-1] ?? []).flatMap(read)
   }
 
   static func more(_ nodes: [Node], in window: CGRect) -> More {

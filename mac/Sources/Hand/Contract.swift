@@ -36,6 +36,7 @@ public struct Control: Codable, Equatable, Sendable {
   public var name: String
   public var value: String?
   public var at: Frame
+  public var after = 0
   public var on, off, focused: Bool?
   public var options: [String]?
   public var secret, search, many, opens: Bool?
