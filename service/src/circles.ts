@@ -16,7 +16,7 @@ import { sign, signed } from "../../engine/src/crypto.ts"
 import type { Id, Kind } from "../../engine/src/types.ts"
 import { b64, passOf, printOf, readCode, say, seal, threeOf, unb64, type Code, type Sealed } from "../../sealed/src/seal.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Signed } from "./between.ts"
-import type { Circle } from "./contract.ts"
+import type { Circle, Joining } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { openMesh, type Mesh, type Peer } from "./mesh.ts"
@@ -36,11 +36,11 @@ export type CircleKept = {
 }
 
 const LASTS = 24 * 3_600_000 // how long an invitation works
-const ANSWER = 15_000 // how long someone who opens an invitation waits for the other Mac
+const AGAIN = [0, 1000, 2000, 5000, 15_000] // between tries to reach the meeting point of an invitation
+const PING = 45_000
 const SOON = 2000 // how long a last word is waited with
 const NO_PORTAL = "Circles need Pact's meeting point, and this Mac was given none."
 const NO_GOOD = "That invitation didn’t work. It may be used or too old. Ask for a new one."
-const AWAY = "Their Mac is away. Ask for a new invitation when it is on and online."
 const TWO = "Two different versions came in with one number. Pact kept the one it had."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
@@ -122,7 +122,7 @@ export function openCircles(o: {
   const at = o.at && new URL(o.at).origin
   const live = new Map<Id, Live>()
   const listeners = new Set<(circle: Id) => void>()
-  const joining = new Set<() => void>() // gives up an invitation that was opened
+  const joining = new Map<Id, Joining & { give(): void }>() // the invitations opened here that aren't through
   let closed = false
 
   const changed = (id: Id) => { for (const listen of [...listeners]) listen(id) }
@@ -325,8 +325,9 @@ export function openCircles(o: {
     }
   }
 
-  /** On the Mac of the one who comes in. Resolves with the three words; the rest happens once the other side says yes. */
-  async function comeIn(code: Code, given: { name: string; avatar: Kind }): Promise<{ words: string[] }> {
+  /** On the Mac of the one who comes in. Resolves with the three words, or without them if the other Mac is away: then
+   *  it waits for as long as the invitation can be good, and the words are in the view "joining" once it has come. */
+  async function comeIn(link: string, code: Code, given: { name: string; avatar: Kind }): Promise<{ id: Id; words?: string[] }> {
     const folder = makeFolder()
     const keys = openKeys(folder, "Mac")
     let c: Live | undefined
@@ -338,35 +339,56 @@ export function openCircles(o: {
       macs: [{ id: keys.person.device, key: keys.person.key, line: own.line, meet: own.meet }], phones: [],
     }
     const me = { secret: unb64(own.me.secret), public: unb64(own.me.public) }
-    const socket = new WebSocket(`${at!.replace(/^http/, "ws")}/line/${b64(code.meet)}`, ["pact.1", passOf(code.secret)], { origin: at, perMessageDeflate: false })
+    // whose Mac it is, if someone sent the invitation along
+    const from = [...live.values()].find(one => one.kept.brought?.code === link)?.kept.brought?.by
+    const waiting = `Waiting for ${from ? `${from}’s` : "the other"} Mac. It goes on by itself when it’s there.`
+    const id = newId()
 
     return new Promise((done, fail) => {
-      let feed: ((packet: Uint8Array) => void) | undefined, over = false, words: string[] | undefined
+      let socket: WebSocket | undefined, again: (() => void) | undefined, ping: (() => void) | undefined
+      let over = false, answered = false, tries = 0
       let circle: Id | undefined, list: Signed<List> | undefined
       const cards: Signed<Card>[] = []
-      const stop = (why: string) => {
+      const answer = (words?: string[]) => {
+        if (answered) return
+        answered = true
+        done({ id, ...words && { words } })
+      }
+      const show = (now: Omit<Joining, "id">) => {
+        joining.set(id, { id, ...now, give: () => stop() })
+        changed("")
+      }
+      /** why: it came to nothing. Without it there is nothing to say: it is through, or whoever opened it stopped. */
+      const stop = (why?: string) => {
         if (over) return
         over = true
         off()
-        joining.delete(give)
-        socket.close()
+        again?.()
+        ping?.()
+        socket?.close()
         if (!c) {
           portal.close()
           rmSync(folder, { recursive: true, force: true })
         }
-        fail(new Sorry(why)) // nothing, if the words are out already
+        // said to whoever is still being answered, and else shown until they close it
+        if (why && !answered) {
+          answered = true
+          joining.delete(id)
+          fail(new Sorry(why))
+        } else if (why) joining.set(id, { id, note: why, give: () => {} })
+        else joining.delete(id)
+        changed("")
       }
-      const give = () => stop(NO_GOOD)
-      joining.add(give)
-      let off = later(ANSWER, () => stop(AWAY))
+      const off = later(LASTS, () => stop(NO_GOOD))
+      show({})
 
       function told(line: Sealed, data: Uint8Array) {
         const raw = say(data)
         o.heard?.(raw)
         if (!circle) {
-          const answer = Object(JSON.parse(raw)) as { paired?: unknown; circle?: unknown }
-          if (answer.paired !== true || typeof answer.circle !== "string") return stop(NO_GOOD)
-          circle = answer.circle
+          const said = Object(JSON.parse(raw)) as { paired?: unknown; circle?: unknown }
+          if (said.paired !== true || typeof said.circle !== "string") return stop(NO_GOOD)
+          circle = said.circle
           return line.send(0, JSON.stringify({ cards: [signedBy("card", { ...draft, circle, v: 1 }, keys)] }))
         }
         const said = readBetween(raw, false)
@@ -385,31 +407,60 @@ export function openCircles(o: {
         reach(c)
         settle(c)
         announce(c)
-        stop(NO_GOOD)
+        stop()
       }
 
-      socket.on("message", (data: Buffer, binary) => {
-        if (over) return
-        if (binary) return feed?.(new Uint8Array(data))
-        const said = String(data)
-        if (feed) return stop(NO_GOOD) // the other Mac went, or came back with new keys
-        if (said !== "here") return
-        feed = seal({
-          pattern: "XKpsk3", role: "initiator", me, them: code.mac, secret: code.secret, meet: code.meet,
-          hello: text.encode(JSON.stringify(draft)),
-          put: packet => { if (!over && socket.readyState === 1) socket.send(packet) },
-          broken: () => stop(NO_GOOD),
-          ready(line, { hash }) {
-            line.onmessage = (_, data) => told(line, data)
-            words = threeOf(hash).map(i => wordlist[i]!)
-            off()
-            off = later(LASTS, give)
-            done({ words })
-          },
+      function connect() {
+        let feed: ((packet: Uint8Array) => void) | undefined, heard = true
+        const ws = socket = new WebSocket(`${at!.replace(/^http/, "ws")}/line/${b64(code.meet)}`, ["pact.1", passOf(code.secret)], { origin: at, perMessageDeflate: false })
+        // a line that waits for hours can be gone without a word
+        const look = () => {
+          ping = later(PING, () => {
+            if (!heard) return ws.terminate()
+            heard = false
+            if (ws.readyState === 1) ws.send("?")
+            look()
+          })
+        }
+        look()
+        ws.on("message", (data: Buffer, binary) => {
+          if (over) return
+          heard = true
+          if (binary) return feed?.(new Uint8Array(data))
+          const said = String(data)
+          if (said === "!") return
+          if (feed) return stop(NO_GOOD) // the other Mac went, or came back with new keys
+          tries = 0
+          if (said === "away") {
+            show({ waiting })
+            return answer()
+          }
+          if (said !== "here") return
+          feed = seal({
+            pattern: "XKpsk3", role: "initiator", me, them: code.mac, secret: code.secret, meet: code.meet,
+            hello: text.encode(JSON.stringify(draft)),
+            put: packet => { if (!over && ws.readyState === 1) ws.send(packet) },
+            broken: () => stop(NO_GOOD),
+            ready(line, { hash }) {
+              line.onmessage = (_, data) => told(line, data)
+              const words = threeOf(hash).map(i => wordlist[i]!)
+              show({ words })
+              answer(words)
+            },
+          })
         })
-      })
-      socket.on("error", () => {}) // "close" follows
-      socket.on("close", () => stop(NO_GOOD))
+        ws.on("error", () => {}) // "close" follows
+        ws.on("close", closedWith => {
+          if (over || ws !== socket) return
+          ping?.()
+          // used, too old, taken back or said no to. Anything else is the way there, and is tried again
+          if (closedWith === 4401 || closedWith === 4403 || feed) return stop(NO_GOOD)
+          show({ waiting })
+          answer()
+          again = later(AGAIN[Math.min(tries++, AGAIN.length - 1)]!, connect)
+        })
+      }
+      connect()
     })
   }
 
@@ -438,7 +489,7 @@ export function openCircles(o: {
     return found.id
   }
 
-  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "letIn" | "circle"> = {
+  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "stopJoining" | "letIn" | "circle"> = {
     async newCircle(details) {
       needPortal()
       const circle = name(details.name), mine = name(details.me?.name), look = avatar(details.me?.avatar)
@@ -483,7 +534,15 @@ export function openCircles(o: {
       const given = { name: name(details.me?.name), avatar: avatar(details.me?.avatar) }
       const code = typeof details.code === "string" ? readCode(details.code.split("#join=").at(-1)!.trim()) : null
       if (!code) throw new Sorry("That isn’t an invitation from Pact.")
-      return comeIn(code, given)
+      return comeIn(details.code.trim(), code, given)
+    },
+
+    async stopJoining(details) {
+      const one = typeof details.id === "string" ? joining.get(details.id) : undefined
+      if (!one) return
+      joining.delete(one.id)
+      one.give()
+      changed("")
     },
 
     async letIn(details) {
@@ -564,6 +623,7 @@ export function openCircles(o: {
   return {
     handlers,
     list: (): Circle[] => [...live.values()].map(view),
+    joining: (): Joining[] => [...joining.values()].map(({ give, ...shown }) => shown),
     of(circle: Id) {
       const c = live_(circle)
       return {
@@ -587,7 +647,7 @@ export function openCircles(o: {
     close(): void {
       if (closed) return
       closed = true
-      for (const give of [...joining]) give()
+      for (const one of [...joining.values()]) one.give()
       for (const c of live.values()) hangUp(c)
     },
   }

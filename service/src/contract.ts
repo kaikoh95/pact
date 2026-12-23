@@ -175,7 +175,12 @@ export type Circle = {
   brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
 }
 
+/** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
+ *  waiting: what to say until then. note: why it came to nothing. */
+export type Joining = { id: string; words?: string[]; waiting?: string; note?: string }
+
 export type Views = {
+  joining: Joining[]
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
   history: JobLine[]
@@ -220,7 +225,8 @@ export type Commands = {
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
-  joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { words: string[] }]
+  joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
+  stopJoining: [{ id: string }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
 }

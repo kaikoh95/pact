@@ -1,7 +1,7 @@
 // Circles on several Macs of one test, through the meeting point itself, in Cloudflare's local tool.
 import test, { after, before, type TestContext } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { WebSocket } from "ws"
@@ -93,7 +93,7 @@ test("getting in: three words on both sides, nothing before the yes, and then on
   const from = performance.now()
   const { words } = await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
   const ask = await until(() => ana.circle(circle)!.asks?.[0])
-  assert.equal(words.length, 3)
+  assert.equal(words!.length, 3)
   assert.deepEqual(ask.words, words)
   assert.equal(ask.name, "Mia")
   await pause(200)
@@ -363,4 +363,79 @@ test("in the service a window makes a circle, and without a portal it is told th
     assert.equal(views[0]!.id, circle)
     assert.equal(views[0]!.people[0]!.name, "Ana")
   }
+})
+
+const WAITING = "Waiting for the other Mac. It goes on by itself when it’s there."
+/** Waits for the three words of an invitation that was opened while the other Mac was away, and lets them in. */
+async function letIn(starter: Mac, circle: string, who: Mac) {
+  const { words } = await until(() => who.circles.joining().find(j => j.words), 15_000, `words for ${who.name}`)
+  const ask = await until(() => starter.circle(circle)!.asks?.[0], 8000, "the ask")
+  assert.deepEqual(ask.words, words)
+  await starter.circles.handlers.letIn({ circle, id: ask.id, yes: true })
+  await until(() => who.people(circle).length === 2 && who.circles.joining().length === 0, 8000, `${who.name} in`)
+}
+
+test("opened while the other Mac is away: it waits, also past a restart of one's own Pact, and goes on by itself", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  ana.stop()
+  const first = await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  assert.equal(first.words, undefined)
+  assert.deepEqual(mia.circles.joining(), [{ id: first.id, waiting: WAITING }])
+  // their Pact starts again, and the same link works
+  mia.stop()
+  mia.start()
+  assert.deepEqual(mia.circles.joining(), [])
+  assert.equal(readdirSync(join(mia.home, "circles")).length, 0, "nothing is left of the first try")
+  await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await pause(1500) // much longer than the 15 s are not needed to see that nothing gives up
+  ana.start()
+  await letIn(ana, circle, mia)
+})
+
+test("stopping to wait leaves nothing, and the link still works", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  ana.stop()
+  const { id: waiting } = await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await mia.circles.handlers.stopJoining({ id: waiting })
+  assert.deepEqual(mia.circles.joining(), [])
+  assert.equal(readdirSync(join(mia.home, "circles")).length, 0)
+  await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  ana.start()
+  await letIn(ana, circle, mia)
+})
+
+test("five waiting with one invitation: one gets in", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), five = ["B", "C", "D", "E", "F"].map(n => mac(t, n))
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  ana.stop()
+  for (const m of five) await m.circles.handlers.joinCircle({ code, me: m.me })
+  ana.start()
+  await until(() => five.every(m => m.circles.joining()[0]?.words || m.circles.joining()[0]?.note), 15_000, "an end for each")
+  assert.equal(five.filter(m => m.circles.joining()[0]!.words).length, 1)
+  for (const m of five.filter(m => !m.circles.joining()[0]!.words)) assert.match(m.circles.joining()[0]!.note!, /work/)
+  await letIn(ana, circle, five.find(m => m.circles.joining()[0]!.words)!)
+})
+
+test("the 24 hours pass while they wait: nobody gets in, and they are told", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  ana.stop()
+  const { id: waiting } = await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  // the meeting point goes by its own clock, which worker.test.ts looks at. Here the starter's Mac finds the time over
+  const kept = join(circleFolder(ana), "portal.json"), saved = json(kept)
+  saved.codes[0].until = Date.now() - 1
+  writeFileSync(kept, JSON.stringify(saved))
+  ana.start()
+  const told = await until(() => mia.circles.joining().find(j => j.note), 15_000, "a word")
+  assert.equal(told.id, waiting)
+  assert.match(told.note!, /work/)
+  assert.deepEqual(ana.circle(circle)!.asks ?? [], [])
+  await mia.circles.handlers.stopJoining({ id: waiting })
+  assert.deepEqual(mia.circles.joining(), [])
 })

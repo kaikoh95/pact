@@ -181,8 +181,9 @@ export async function start(o: {
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
     views.provide("circles", () => circles.list())
+    views.provide("joining", () => circles.joining())
     views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)
-    circles.onChange(id => { views.changed("circles"); views.changed(`circle/${id}`) })
+    circles.onChange(id => { views.changed("joining"); views.changed("circles"); views.changed(`circle/${id}`) })
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     let address = ""
     const line = openLine({

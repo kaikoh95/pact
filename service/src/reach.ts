@@ -13,7 +13,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, circles: false, "circle/": false, "job/": true, "recipe/": true, "draft/": true,
+  stage: true, browsers: true, joining: false, circles: false, "circle/": false, "job/": true, "recipe/": true, "draft/": true,
 }
 
 /** Every command, and whether your own browser may ask for it. */
@@ -23,7 +23,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   switch: false, show: false, door: false, // only mean something at the Mac
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
   code: false, pair: false, // another browser of one's own is added at the Mac
-  newCircle: false, invite: false, joinCircle: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
+  newCircle: false, invite: false, joinCircle: false, stopJoining: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
