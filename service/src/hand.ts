@@ -28,6 +28,7 @@ export type Control = {
   name: string
   value?: string // never for a private one
   at: Frame
+  after: number // how many of the words come before it, as the window is read
   on?: boolean // ticked or chosen
   off?: boolean // can't be used now
   focused?: boolean

@@ -123,10 +123,14 @@ export function clean(sight: Sight): Sight {
     if (next.options !== undefined) next.options = hide(next.options)
     return next
   })
+  const kept = [0] // how many words are left of the first so many
   const words = sight.words.flatMap(word => {
-    if (secrets.includes(word.trim())) return []
+    const theirs = secrets.includes(word.trim())
+    kept.push(kept.at(-1)! + (theirs ? 0 : 1))
+    if (theirs) return []
     return [secrets.filter(secret => secret.length >= 6).reduce((text, secret) => text.replaceAll(secret, HIDDEN), word)]
   })
+  for (const control of controls) control.after = kept[Math.min(control.after, sight.words.length)]!
   const window = { ...sight.window, title: hideText(sight.window.title) }
   if (window.url !== undefined) window.url = address(window.url)
   return { ...sight, window, controls, words: hide(words) }

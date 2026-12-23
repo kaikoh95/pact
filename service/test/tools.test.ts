@@ -3,7 +3,7 @@ import { test } from "node:test"
 import type { Control, Sight } from "../src/hand.ts"
 import { fits, shown } from "../src/tools.ts"
 
-const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: `${role}:${name}`, role, name, at: [0, 0, 10, 10], ...more })
+const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: `${role}:${name}`, role, name, at: [0, 0, 10, 10], after: 0, ...more })
 const sight = (more: Partial<Sight> = {}): Sight => ({
   window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Desk lamp A – Little Lamps", url: "https://lamps.example/lamp/a?ref=1#x", frame: [0, 0, 800, 600], front: true },
   scale: 1, controls: [], words: [], more: { up: false, down: false }, ...more,
@@ -69,8 +69,29 @@ test("what shows now is at most 12,000 characters and the whole page 60,000, and
     assert.ok(text.length <= most && text.length > most - 400, `${text.length}`)
     assert.ok(text.endsWith("\nMore below."))
   }
-  assert.match(shown(sight({ words: ["a"], more: { up: true, down: false } })), /\nMore above\.$/)
+  assert.equal(shown(sight({ words: ["a"], more: { up: true, down: false } })).split("\n")[1], "More above.")
+  assert.doesNotMatch(shown(sight({ words: ["a"], more: { up: false, down: true } }), true), /More below/)
+  assert.ok(shown(long, true).endsWith("\nMore below."))
   assert.ok(shown(sight({ words: ["y".repeat(50_000)] })).length <= 12_000)
+})
+
+test("words and controls are one list, in the order they are read", () => {
+  const text = shown(sight({
+    words: ["Lamps", "Dome", "$31", "Jointed", "$24"], controls: [control("link", "Lamp A", { after: 1 }), control("link", "Lamp B", { after: 3 })],
+  }))
+  assert.deepEqual(text.split("\n").slice(1), ["| Lamps", '1 link "Lamp A"', "| Dome", "| $31", '2 link "Lamp B"', "| Jointed", "| $24"])
+})
+
+test("a line that only repeats the control next to it is left out", () => {
+  const read = (words: string[], controls: Control[]) => shown(sight({ words, controls })).split("\n").slice(1)
+  assert.deepEqual(read(["Your name", "Your  NAME ", "Delivery"], [control("field", "Your name", { after: 1 })]), ['1 field "Your name"', "| Delivery"])
+  assert.deepEqual(read(["14:30"], [control("choice", "Monday 4 January at 14:30")]), ['1 choice "Monday 4 January at 14:30"'])
+  for (const role of ["field", "box", "choice", "menu", "slider"] as const) assert.equal(read(["Card holder"], [control(role, "Card holder name")]).length, 1, role)
+  // a part of a word, the words in another order, a part of a button's or a link's name, and one further off all say something
+  assert.equal(read(["4:30"], [control("choice", "Monday at 14:30")]).length, 2)
+  assert.equal(read(["name Your"], [control("field", "Your name")]).length, 2)
+  assert.equal(read(["$24"], [control("button", "Buy for $24")]).length, 2)
+  assert.deepEqual(read(["Email", "Required"], [control("field", "Email", { after: 2 })]), ["| Email", "| Required", '1 field "Email"'])
 })
 
 test("a call has to have what its tool takes", () => {

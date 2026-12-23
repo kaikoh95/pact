@@ -610,3 +610,11 @@ test("looking while the page is being replaced still answers", async t => {
     await ask("glance", { window, at: [0, 0, 100, 30] })
   }
 })
+
+test("cards side by side are read one after the other, also when nothing names them as parts", async t => {
+  const card = (name: string, price: string) => `<div style="width:200px"><button>${name}</button><p>About ${name}</p><p>${price}</p></div>`
+  const { open, see } = await bench(t, { "/": `<div style="display:flex">${card("One", "$3")}${card("Two", "$2")}</div>` })
+  const { controls, words } = await see(await open())
+  assert.deepEqual(words, ["About One", "$3", "About Two", "$2"])
+  assert.deepEqual(controls.map(one => [one.name, one.after]), [["One", 0], ["Two", 2]])
+})

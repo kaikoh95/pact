@@ -48,11 +48,39 @@ function header({ title, app, url }: Sight["window"]): string {
   return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
 }
 
+type One = { control: Control; number: number } | { words: string }
+
+const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+const NAMED = new Set<Control["role"]>(["field", "box", "choice", "menu", "slider"])
+
+/** A line of words that says nothing its neighbour doesn't: its name, or for what is named at length, a part of that. */
+function repeats(words: string, control: Control): boolean {
+  const said = worded(words).join(" "), name = worded(control.name).join(" ")
+  return !!said && (said === name || (NAMED.has(control.role) && ` ${name} `.includes(` ${said} `)))
+}
+
+/** Controls and words as they are read, one after the other. */
+function inTurn(controls: Control[], words: string[]): One[] {
+  const all: One[] = []
+  let read = 0
+  const readTo = (end: number) => { while (read < end && read < words.length) all.push({ words: words[read++]! }) }
+  controls.forEach((control, i) => {
+    readTo(control.after)
+    all.push({ control, number: i + 1 })
+  })
+  readTo(words.length)
+  return all.filter((one, i) => "control" in one || ![all[i - 1], all[i + 1]].some(next => next && "control" in next && repeats(one.words, next.control)))
+}
+
 /** whole: the mark of a list whose every option is to be shown. */
 export function shown(sight: Sight, all = false, whole?: string): string {
   const { window, controls, words, more } = clean(sight)
   const most = all ? 60_000 : 12_000
-  const lines = [header(window), ...controls.map((control, i) => `${i + 1} ${describe(control, all || control.mark === whole)}`), ...words.flatMap(word => flat(word, 1000) ? [`| ${flat(word, 1000)}`] : [])]
+  const lines = [header(window), ...(more.up ? ["More above."] : [])]
+  for (const one of inTurn(controls, words)) {
+    if ("control" in one) lines.push(`${one.number} ${describe(one.control, all || one.control.mark === whole)}`)
+    else if (flat(one.words, 1000)) lines.push(`| ${flat(one.words, 1000)}`)
+  }
   let length = 0, kept = 0
   for (const line of lines) {
     if (length + line.length + 1 > most - 30) break // room for what follows
@@ -60,8 +88,8 @@ export function shown(sight: Sight, all = false, whole?: string): string {
     kept++
   }
   const text = lines.slice(0, kept)
-  if (more.up) text.push("More above.")
-  if (more.down || kept < lines.length) text.push("More below.")
+  // the whole page has all of it, unless it was too long to give
+  if ((more.down && !all) || kept < lines.length) text.push("More below.")
   return text.join("\n")
 }
 
@@ -96,8 +124,6 @@ export function fits(tool: string, details: unknown): boolean {
 type Call = Record<string, any>
 
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu
-const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
-
 /** Where a sentence or a part of one ends. A stop or a comma inside a number or an address ends nothing. */
 const PART = /[;!?\n\r。，；！？、]+|[.,:](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[.,:]/u
 

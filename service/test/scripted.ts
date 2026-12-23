@@ -100,7 +100,7 @@ export function number(got: Got, what: string): number {
 
 // ---------- The pretend hands ----------
 
-export const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: name, role, name, at: [10, 10, 100, 30], ...more })
+export const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: name, role, name, at: [10, 10, 100, 30], after: 0, ...more })
 export type Page = { title: string; url?: string; controls: Control[]; words: string[] }
 export type Pretend = Page & { window: Window; shows: Record<string, string> } // shows: what is really drawn on a control, by its mark
 export type Asked = { [K in keyof Do]: { do: K; with: Do[K][0] } }[keyof Do]
