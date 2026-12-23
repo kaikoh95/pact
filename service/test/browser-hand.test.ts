@@ -679,3 +679,15 @@ test("numbers are plain ones, kept while the thing is there, and start again whe
   await ask("watch", { windows: [window] })
   assert.deepEqual((await see(window)).controls.map(one => one.mark), ["1", "2"])
 })
+
+test("a point that says what should be there does nothing when something else lies there", async t => {
+  const { open, see, ask, hands } = await bench(t, { "/": `<button style="position:absolute;left:20px;top:20px;width:200px;height:60px" onclick="log.push('one')">One</button>
+<button style="position:absolute;left:20px;top:200px;width:200px;height:60px" onclick="log.push('two')">Two</button><script>window.log = []</script>` })
+  const window = await open()
+  const sight = await see(window)
+  const [one, two] = [named(sight, "One").mark, named(sight, "Two").mark]
+  assert.deepEqual(await ask("point", { window, mark: two, at: [120, 50], times: 2 }), { did: false, why: "gone" })
+  assert.deepEqual(await log(hands, window), [])
+  assert.deepEqual(await ask("point", { window, mark: one, at: [120, 50], times: 2 }), { did: true, how: "pointer" })
+  assert.equal((await log(hands, window))[0], "one")
+})

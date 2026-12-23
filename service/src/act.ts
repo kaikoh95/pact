@@ -611,7 +611,8 @@ export function openAct(floor: Floor) {
     if (!whole) return
     let control = mark === undefined ? undefined : whole.controls.find(one => one.mark === mark)
     if (mark !== undefined && !control) return
-    if (wanted.act === "point") {
+    // a place in the picture means the thing that was there, wherever it is now
+    if (wanted.act === "point" && mark === undefined) {
       const scale = job.pictured!.scale
       control = at(whole.controls, [wanted.at[0] / scale, wanted.at[1] / scale])
     }
@@ -834,7 +835,7 @@ export function openAct(floor: Floor) {
       press ? hands.ask("press", { window, mark: mark! })
         : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option, ...lent })
           : wanted.act === "point" ? hands.ask("point", {
-            window, at: [wanted.at[0] / job.pictured!.scale, wanted.at[1] / job.pictured!.scale],
+            window, ...(mark !== undefined && { mark }), at: place(job, wanted.at, deed.reading),
             ...(wanted.times && { times: wanted.times }), ...(wanted.right && { right: true }),
           })
             : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add, ...lent })
@@ -852,6 +853,16 @@ export function openAct(floor: Floor) {
     const page = job.sight?.window.id === window ? job.sight.window.url : undefined
     if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, page, mark)))
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
+  }
+
+  /** Where to point: the same spot of the thing as in the picture, wherever the thing is by now. */
+  function place(job: Going, at: [number, number], { control }: Reading): [number, number] {
+    const [x, y] = [at[0] / job.pictured!.scale, at[1] / job.pictured!.scale]
+    const then = control && job.sight?.controls.find(one => one.mark === control.mark)?.at
+    if (!control || !then) return [x, y]
+    const [left, top, width, height] = control.at
+    const within = (from: number, size: number, value: number) => Math.min(Math.max(value, from), from + size - 1)
+    return [within(left, width, left + x - then[0]), within(top, height, top + y - then[1])]
   }
 
   const by = ({ to, much = 0.8 }: Extract<Wanted, { act: "scroll" }>): [number, number] =>
@@ -984,19 +995,21 @@ export function openAct(floor: Floor) {
         reading = fresh
         continue
       }
+      reading = fresh // the very same, and wherever it is now
       while (!floor.free(job) && !blocked(job, taken) && !signal.aborted) {
         const again = await reread()
         if (!again || again === "unread" || again.identity !== reading.identity) {
           drop(job, deed, "needs_yes")
           return notDone(again === "unread" ? "refused" : "gone", again === "unread" ? answers.notAllowed : answers.changed, await look(job, signal))
         }
+        reading = again
       }
       if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
         drop(job, deed, "needs_yes")
         return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
       }
       // ---- nothing is waited for from here until the hands have it ----
-      deed = { ...deed, ...settle(job, deed.id, reading) }
+      deed = { ...deed, reading, ...settle(job, deed.id, reading) }
       if (deed.outcome === "allow") return then(deed, still)
       step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
       return notDone(whyNot(deed.reason), refused[deed.reason])

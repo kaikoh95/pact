@@ -261,3 +261,18 @@ for (const [name, limits, address, words] of [
     assert.equal(s.hands.acts().length, 0)
   })
 }
+
+// ---------- A press at a place ----------
+
+test("a double click goes to where the thing is now, and says which thing it means", async t => {
+  const s = await job(t, { [SITE]: () => ({ title: "Photos", url: SITE, words: [], controls: [control("button", "Open photo", { at: [100, 100, 100, 40] })] }) })
+  await s.ai.call("look", { picture: true })
+  const call = s.ai.call("point", { x: 110, y: 110, double: true, say: "Opening it" })
+  const q = await s.asks(call)
+  s.page().controls[0]!.at = [100, 300, 100, 40]
+  if (q) await s.answer(q.id, true)
+  await call
+  const asked = s.hands.acts().at(-1)!
+  assert.equal(asked.do, "point")
+  assert.deepEqual([asked.with.at, asked.with.mark], [[110, 310], "Open photo"])
+})
