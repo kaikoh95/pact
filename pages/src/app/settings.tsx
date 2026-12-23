@@ -303,7 +303,12 @@ export function Settings() {
         <>
           <div className="settings">
             <section className="panel gel" aria-labelledby="ai">
-              <h2 id="ai">AI</h2>
+              <div className="row">
+                <h2 id="ai">AI</h2>
+                <Act look="quiet" onPress={() => send("look", {})}>
+                  Look again
+                </Act>
+              </div>
               {!ais && <Loading />}
               <ul className="lines">
                 {ais?.map((ai) => (

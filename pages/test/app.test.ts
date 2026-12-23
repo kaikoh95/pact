@@ -478,6 +478,44 @@ describe("one job", () => {
     await until(() => sent("carryOn").length === 1, "carryOn")
   })
 
+  test("offers to look again at an AI only where a job waits for one", async () => {
+    await open({
+      path: "/job/support",
+      before: (stand) => stand.change("job/support", (job: any) => Object.assign(job, { carry: true, look: true, line: "Claude Code is signed out" })),
+    })
+    await sees("Claude Code is signed out")
+    await button("Look again").click()
+    await until(() => sent("look").length === 1, "look")
+    await button("Carry on").waitFor()
+  })
+
+  test("has a box on an ended job that starts a new one, and goes there", async () => {
+    await open({ path: "/job/bought" })
+    await page.getByRole("textbox", { name: "Tell Pact more" }).fill("now a bulb")
+    await button("Send").click()
+    await heading("now a bulb")
+    assert.deepEqual(sent("say"), [{ job: "bought", words: "now a bulb" }])
+    assert.match(page.url(), /\/job\/new/)
+  })
+
+  test("offers the same words once more where a job ended without getting there", async () => {
+    await open({ path: "/job/refund", before: (stand) => stand.change("job/refund", (job: any) => (job.again = "Start again")) })
+    await button("Start again").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Northline refund", after: "refund" }])
+    await until(() => /\/job\/new/.test(page.url()), "the new job")
+  })
+
+  test("asks what else there is with no button to say no", async () => {
+    await open({
+      path: "/job/support",
+      before: (stand) => stand.change("job/support", (job: any) => (job.questions = [{ id: "q-else", job: "support", jobTitle: "Northline support", kind: "open", title: "Is there anything else?", lines: [], yes: "Send", no: "", choices: ["That's all"], at: 1 }])),
+    })
+    const card = page.getByRole("group", { name: "Is there anything else?" })
+    await card.getByRole("button", { name: "That's all" }).waitFor()
+    assert.equal(await card.getByRole("button").count(), 2)
+  })
+
   test("once ended, shows the result as written, without running anything in it", async () => {
     await open({
       path: "/job/bought",
@@ -1133,6 +1171,34 @@ describe("phones and browsers", () => {
   }
 })
 
+describe("an AI that isn't ready", () => {
+  const signedOut = (stand: StandIn) => stand.change("ais", (ais: any) => Object.assign(ais[0], { state: "signed out", note: "Open Claude Code and sign in, then look again." }))
+  const shown = () => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
+
+  test("is looked at again when the window comes to the front, and not otherwise", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    await shown()
+    await page.evaluate(() => void dispatchEvent(new Event("focus")))
+    assert.deepEqual(sent("look"), [], "every AI is ready")
+    signedOut(stand)
+    await until(async () => (await shown(), sent("look").length > 0), "look")
+  })
+
+  test("can be looked at again in Settings", async () => {
+    await open({ path: "/settings", before: signedOut })
+    await region("AI").getByRole("button", { name: "Look again" }).click()
+    await until(() => sent("look").length === 1, "look")
+  })
+
+  test("can be looked at again in set-up", async () => {
+    await open({ scene: "setup", before: (stand) => (stand.change("me", (me: any) => (me.setUp = "ai")), signedOut(stand), stand.change("ais", (ais: any) => ais.splice(1))) })
+    await heading("Sign in to your AI")
+    await button("Look again").click()
+    await until(() => sent("look").length === 1, "look")
+  })
+})
+
 describe("set-up", () => {
   test("goes through the four steps", async () => {
     await open({ scene: "setup", path: "/limits" })
@@ -1202,6 +1268,14 @@ describe("the circle", () => {
     await line("2 need you").waitFor()
     await page.locator(".home").getByRole("status").filter({ hasText: "2 need you" }).waitFor()
     assert.equal(await line("2 need you").getByRole("status").count(), 0)
+  })
+
+  test("counts a job that waits for Carry on as needing them", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [{ id: "flights", title: "Flights", line: "Claude Code is signed out", state: "waiting", carry: true, started: 1 }], asks: [] }) })
+    await line("Waiting for you").waitFor()
+    assert.equal(await line("Waiting for you").getAttribute("data-needs"), "true")
+    stand.change("now", (now: any) => now.jobs.push({ ...now.jobs[0], id: "lamp" }))
+    await line("2 need you").waitFor()
   })
 })
 

@@ -24,7 +24,7 @@ export type JobLine = {
   title: string // "Desk lamp"
   line: string // the short line: "Comparing prices"
   state: JobState
-  carry?: boolean // it won't go on by itself, so the page offers "Carry on". Without it, a waiting job goes on when it can
+  carry?: boolean // the page offers "Carry on". Without it, a waiting job goes on by itself when it can
   app?: { name: string; icon?: string }
   picture?: string // a small still of its window
   cents?: number
@@ -95,6 +95,8 @@ export type Job = JobLine & {
   proof: { entries: number; ok: boolean; problem?: string }
   recipe?: string
   offer?: boolean // it has worked twice, so Pact offers to save it
+  look?: boolean // it waits for its AI, so the page offers "Look again"
+  again?: "Try again" | "Start again" // it ended without getting there: the page offers the same words once more, under this name
   used?: { in: number; out: number; cached: number } // tokens its AI counted. cached: the part of in that cost less
 }
 
@@ -184,12 +186,13 @@ export type Views = {
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
-  say: [{ job: string; words: string }, void] // steers it, or answers its open question
+  say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
   back: [{ job: string; did?: Private }, void]
   stop: [{ job: string }, void]
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
+  look: [Record<string, never>, void] // asks every AI again how it is
   pause: [{ on: boolean }, void] // the passport: everything, at once
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings

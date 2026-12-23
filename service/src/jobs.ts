@@ -1,12 +1,12 @@
 // The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
 // and the AI that works on each.
-import { existsSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, rmSync, statfsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
-import type { Id, Limits, Money, Private as Theirs, Result } from "../../engine/src/types.ts"
+import type { Id, Limits, Money, Print, Private as Theirs, Result } from "../../engine/src/types.ts"
 import { openAct, type Wanted } from "./act.ts"
-import type { Ais } from "./ais.ts"
+import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, News, Run, Use } from "./brains/brain.ts"
 import { answers, brief, type Stuck } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
@@ -24,8 +24,9 @@ import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
 
 export type Outcome = "done" | "stopped" | "failed"
-/** Why the AI isn't working on it. carry: it won't go on by itself. */
-type Hold = { line: string; carry: boolean; brain?: string }
+/** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
+ *  brain: the one it waits for. look: "Look again" is offered. */
+type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
 
 /** A job that hasn't ended. */
 export type Going = {
@@ -33,7 +34,11 @@ export type Going = {
   grant: Id
   most?: Money
   kept: JobKept
+  until: number // when its permission ends, and with it the job
+  expiry?: () => void // cancels the timer for that
   end?: Outcome
+  brain?: string // whose AI is running
+  closing?: Id // the question asked for an AI that stopped talking
   you: boolean // the person has the window
   /** Counts take-overs and pauses: what was begun before one is never finished after it. */
   taken: { n: number; why: "taken" | "paused" }
@@ -98,6 +103,8 @@ type Deps = {
 
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
+const RAN_OUT = "This job ran out of time after 7 days"
+const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
 function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
@@ -114,11 +121,52 @@ function openFloor(o: Deps) {
   const questions: Questions = openQuestions({ private: store, now, title: job => store.get("job", job)?.title ?? "" })
   const stage = openStage({ views, hands, later: o.later, jobs: () => [...jobs.values()].flatMap(onStage) })
 
+  // ---------- What couldn't be written ----------
+
+  /** Jobs that have ended where the record couldn't take it. Each is written when something else can be, or at the next start. */
+  const unwritten = new Map<Id, { outcome: Outcome; write: () => void; error: unknown }>()
+  const mark = (id: Id, outcome: Outcome) => join(o.home, `ended.${outcome}.${id}`)
+
+  function writeDown(id: Id, outcome: Outcome, write: () => void) {
+    try {
+      write()
+      unwritten.delete(id)
+      rmSync(mark(id, outcome), { force: true })
+    } catch (error) {
+      console.error(`Pact couldn't write down that a job ended: ${error instanceof Error ? error.name : "unknown"}`)
+      unwritten.set(id, { outcome, write, error })
+      // an empty file can often still be made where nothing can be added to a database
+      try { writeFileSync(mark(id, outcome), "", { mode: 0o600 }) } catch { /* then it is only known until Pact closes */ }
+    }
+  }
+  const writeWhatWaits = () => { for (const [id, one] of unwritten) writeDown(id, one.outcome, one.write) }
+  let retrying = false
+  function retry() {
+    if (retrying || closing || !unwritten.size) return
+    retrying = true
+    setImmediate(() => {
+      retrying = false
+      if (!closing) writeWhatWaits()
+    })
+  }
+  const offWritten = [record.onWrite(retry), store.onChange(retry)]
+
+  /** Why something couldn't be written, as a person reads it. A full disk is often told as a folder that can't be written to. */
+  function because(error: unknown) {
+    const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number }
+    let full = code === "ENOSPC" || (errcode! & 0xff) === 13
+    try {
+      const { bavail, bsize } = statfsSync(o.home)
+      full ||= bavail * bsize < 1024 * 1024
+    } catch { /* told by the error alone */ }
+    return full ? "the disk is full" : "it can't write to its folder"
+  }
+
   // ---------- A job's state ----------
 
   const free = (job: Going) => !job.end && !job.you && !paused && !closing && hands.here && world.awake && !world.locked && world.see && world.click
 
-  function stuck(job: Going): { line: string; carry?: boolean } | undefined {
+  function stuck(job: Going): { line: string; carry?: boolean; look?: boolean } | undefined {
     if (paused) return { line: "Paused" }
     if (!hands.here) return { line: "Waiting for the Pact app to open" }
     if (!world.awake) return { line: "Waiting while your Mac is asleep" }
@@ -140,7 +188,9 @@ function openFloor(o: Deps) {
       : job.you ? "You have the window" : hold?.line ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
-    store.put("job", job.id, job.kept, job.id)
+    if (hold?.look && !job.you) job.kept.look = true
+    else delete job.kept.look
+    store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
     wake(job)
     stage.change()
   }
@@ -160,7 +210,7 @@ function openFloor(o: Deps) {
 
   function say(job: Going, words: string, from: Message["from"], about?: Message["about"]) {
     const id = newId()
-    store.put("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }) }, job.id)
+    store.anyway("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }) }, job.id)
   }
 
   function onStage(job: Going): OnStage[] {
@@ -265,6 +315,9 @@ function openFloor(o: Deps) {
 
   // ---------- The person ----------
 
+  /** Taking over and pausing leave these: they ask nothing of a window. */
+  const stays = (job: Going, question: Question) => question.id === job.offer || question.id === job.closing
+
   /** They have the window from here on, whatever else can be written. */
   function take(job: Going, why: "chose" | "touched" | "private") {
     if (job.you || job.end) return
@@ -273,8 +326,10 @@ function openFloor(o: Deps) {
     delete job.spot
     try {
       record.write(job.id, "person", { kind: "control.taken", why })
+    } catch (error) {
+      throw new Sorry(`You have the window. Pact couldn't write it down, because ${because(error)}.`)
     } finally {
-      questions.withdraw(job.id, "taken", question => question.id !== job.offer)
+      questions.withdraw(job.id, "taken", question => !stays(job, question))
       save(job)
     }
   }
@@ -293,38 +348,60 @@ function openFloor(o: Deps) {
     }
   }
 
-  function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "") {
+  /** told: the words are in the chat already. expired: its seven days are over. */
+  function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "", how: { told?: boolean; expired?: boolean; again?: NonNullable<JobKept["again"]> } = {}) {
     if (job.end) return
-    job.end = outcome // first: nothing more starts
+    // Everything stops first, in memory, whatever can be written.
+    job.end = outcome
     job.endedAt = job.taken.n
     job.taken = { n: job.taken.n + 1, why: "taken" }
+    job.expiry?.()
     questions.withdraw(job.id, "ended")
-    refuseWhatWaits(job) // while the record still takes it
     job.cut.abort()
     stopRun(job)
     const rest = Promise.all([job.queue, job.picturing])
     finishing.set(job.id, rest)
     void rest.finally(() => finishing.delete(job.id))
     const words = hideText(result.trim()).slice(0, 20_000)
-    try {
-      record.write(job.id, by, { kind: "pact.closed", outcome, result: store.keep(words, job.id) })
+    let kept: Print | undefined // once, however often the writing is tried
+    writeDown(job.id, outcome, () => {
+      if (record.state(job.id).status === "open") {
+        refuseWhatWaits(job) // while the record still takes it
+        kept ??= store.keep(words, job.id)
+        record.write(job.id, by, { kind: "pact.closed", outcome: how.expired ? "expired" : outcome, result: kept })
+      }
       record.seal(job.id)
-    } catch (error) {
-      console.error(`Pact couldn't write down that a job ended: ${error instanceof Error ? error.name : "unknown"}`)
-    }
+    })
     if (words) {
       job.kept.result = words
-      say(job, words, "pact", "result")
+      if (!how.told) say(job, words, "pact", "result")
     }
     job.kept.ended = now()
-    if (outcome === "done") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
+    if (how.again) job.kept.again = how.again
+    // An AI or a recipe that finished got through the plan. Somebody saying that's all did not.
+    if (outcome === "done" && by === "gate") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
     for (const window of job.windows) owners.delete(window)
     job.windows = []
     save(job)
     jobs.delete(job.id)
     windows()
     stage.change()
-    for (const listen of ended) listen(job.id, outcome)
+    for (const listen of ended) {
+      try { listen(job.id, outcome) } catch (error) {
+        console.error(`Pact couldn't follow up on a job that ended: ${error instanceof Error ? error.name : "unknown"}`)
+      }
+    }
+  }
+
+  /** A job's record takes nothing after its seven days, so the job ends then. */
+  function expire(job: Going) {
+    if (now() >= job.until) end(job, "stopped", "gate", RAN_OUT, { expired: true, again: "Start again" })
+  }
+  function arm(job: Going) {
+    job.expiry = o.later(Math.max(0, job.until - now()), () => {
+      if (now() < job.until) arm(job)
+      else expire(job)
+    })
   }
 
   // ---------- The AI ----------
@@ -333,6 +410,7 @@ function openFloor(o: Deps) {
     job.generation++
     const run = job.run
     delete job.run
+    delete job.brain
     run?.stop().catch(() => {})
   }
 
@@ -341,11 +419,13 @@ function openFloor(o: Deps) {
     job.starting = true
     try {
       await o.looked
-      const chosen = o.ais.pick(job.skip)
+      let chosen = o.ais.pick(job.skip)
       if (!chosen) {
-        job.ai = { line: "No AI is ready. Choose one in Settings", carry: false }
-        return save(job)
+        await o.ais.look() // they may have signed in since
+        if (job.end || closing) return
+        chosen = o.ais.pick(job.skip)
       }
+      if (!chosen) return noAi(job)
       delete job.ai
       job.kept.ai = chosen.brain.name
       save(job)
@@ -357,6 +437,12 @@ function openFloor(o: Deps) {
         browser = found.apps.find(app => app.bundle === found.browser)?.name ?? found.browser
       } catch { /* the brief names the usual one */ }
       if (job.end || closing) return
+      chosen = o.ais.pick(job.skip) // they may have switched it off or chosen another while this waited
+      if (!chosen) return noAi(job)
+      const brain = chosen.brain
+      job.kept.ai = brain.name
+      job.brain = brain.id
+      job.nudged = false
       const generation = ++job.generation
       const current = () => job.generation === generation && !job.end
       const tools = use(job.id)
@@ -366,7 +452,7 @@ function openFloor(o: Deps) {
       job.seenTaken = job.taken.n
       const told = brief(briefing(job, browser))
       job.said = [] // it is all in the brief
-      job.run = chosen.brain.run({
+      job.run = brain.run({
         job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
         person: store.get("me", "me")!.name,
@@ -374,8 +460,8 @@ function openFloor(o: Deps) {
         news: news => {
           // counts are taken whenever they come
           if (news.is === "used") return count(job.id, news)
-          if (news.is === "plan") return o.ais.heard(chosen.brain.id, news)
-          if (current()) heard(job, chosen.brain, news)
+          if (news.is === "plan") return o.ais.heard(brain.id, news)
+          if (current()) heard(job, brain, news)
         },
       })
     } catch (error) {
@@ -385,6 +471,17 @@ function openFloor(o: Deps) {
     } finally {
       job.starting = false
     }
+  }
+
+  const recipeStopped = (job: Going) => {
+    const stuck = job.kept.follows?.stuck
+    return stuck && `The recipe stopped at “${stuck.step}”: ${RECIPE_STOPPED[stuck.why]}.`
+  }
+
+  function noAi(job: Going) {
+    const stopped = recipeStopped(job)
+    job.ai = { line: stopped ? `${stopped} It needs an AI to go on.` : o.ais.why(), carry: true, auto: true, look: true }
+    save(job)
   }
 
   function briefing(job: Going, browser: string) {
@@ -399,6 +496,7 @@ function openFloor(o: Deps) {
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
       ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }) } }),
+      ...(job.kept.asked && { asked: job.kept.asked }),
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
     }
   }
@@ -410,6 +508,7 @@ function openFloor(o: Deps) {
     const follows = job.kept.follows!
     follows.alone = false
     follows.stuck = { step: follows.steps[at]!, why }
+    if (why !== "said") say(job, recipeStopped(job)!, "pact")
     save(job)
     void start(job)
   }
@@ -476,19 +575,55 @@ function openFloor(o: Deps) {
         job.nudged = true
         return job.run?.tell(answers.goOn)
       }
-      return end(job, news.words?.trim() ? "done" : "failed", "gate", news.words)
+      const words = visible(hideText((news.words ?? "").trim())).slice(0, 20_000)
+      if (!words.trim()) return end(job, "failed", "gate", "The AI stopped without saying why.", { again: "Try again" })
+      return askInstead(job, words)
     }
     o.ais.heard(brain.id, news)
     stopRun(job)
-    job.ai = news.is === "limit" ? { line: `${brain.name} is at its limit`, carry: news.until === undefined, brain: brain.id }
-      : news.is === "signed out" ? { line: `Sign in to ${brain.name}, then carry on`, carry: true, brain: brain.id }
+    job.ai = news.is === "limit" ? { line: atLimit(brain.name, news.until, now()), carry: true, auto: news.until !== undefined && news.until > now(), brain: brain.id, look: true }
+      : news.is === "signed out" ? { line: `${brain.name} is signed out`, carry: true, brain: brain.id, look: true }
         : { line: `${brain.name} stopped working`, carry: true, brain: brain.id }
     if (news.is === "broken") say(job, hideText(news.words).slice(0, 500), "pact")
     offer(job, brain)
     save(job)
   }
 
-  function offer(job: Going, brain: Brain) {
+  /** Only finish finishes a job. One that stops talking has asked something: its words are shown, and the person answers. */
+  function askInstead(job: Going, words: string) {
+    stopRun(job)
+    say(job, words, "pact")
+    job.kept.asked = words
+    if (job.said.length) return void start(job) // they have said something it hasn't heard
+    job.say = "Waiting for your answer"
+    delete job.because
+    delete job.spot
+    const last = words.split(/(?<=[.!?…？。])\s+|\n+/).at(-1)!.replace(/\*\*/g, "").trim()
+    const title = /[?？]["'”’)]*$/.test(last) ? last.slice(0, 300) : "Is there anything else?"
+    const id = newId()
+    try {
+      record.write(job.id, "pact", { kind: "question.asked", question: id, words: store.keep(title, job.id) })
+    } catch (error) {
+      console.error(`Pact couldn't write down a question: ${error instanceof Error ? error.name : "unknown"}`)
+    }
+    const asked = questions.ask(job.id, { kind: "open", title, lines: [], yes: "Send", no: "", choices: ["That's all"] }, {
+      heard: ({ yes, words }) => {
+        if (yes) record.write(job.id, "person", { kind: "question.answered", question: id, words: store.keep(words ?? "", job.id) })
+      },
+    })
+    job.closing = asked.id
+    save(job)
+    void asked.reply.then(reply => {
+      if (job.closing === asked.id) delete job.closing
+      if ("gone" in reply || job.end) return
+      if (!reply.yes || /^that['’]s all[.!]?$/i.test(reply.words ?? "")) return end(job, "done", "person", words, { told: true })
+      job.say = "Having a look"
+      save(job)
+      void start(job) // with what was done so far, and what they answered
+    })
+  }
+
+  function offer(job: Going, brain: Pick<Brain, "id" | "name">) {
     const other = o.ais.pick([brain.id])
     if (!other) return
     const asked = questions.ask(job.id, { kind: "yes", title: `Go on with ${other.brain.name}?`, lines: [job.ai!.line], yes: "Go on", no: "Wait" })
@@ -507,11 +642,36 @@ function openFloor(o: Deps) {
   /** An AI can be used again: whoever waits for it, and can go on by itself, does. */
   const offRoom = o.ais.onRoom(id => {
     for (const job of jobs.values()) {
-      if (!job.ai || job.ai.carry || (job.ai.brain !== undefined && job.ai.brain !== id)) continue
-      delete job.ai
-      job.skip = []
+      if (!job.ai || (job.ai.brain !== undefined && job.ai.brain !== id)) continue
+      if (!job.ai.auto && job.ai.brain === undefined) continue
       if (job.offer) questions.withdraw(job.id, "moot", question => question.id === job.offer)
-      void start(job)
+      if (job.ai.auto) {
+        delete job.ai
+        job.skip = []
+        void start(job)
+      } else {
+        // it waits for them, and no longer says what isn't so
+        job.ai = { line: `${nameOf(id)} is ready again`, carry: true }
+        save(job)
+      }
+    }
+  })
+
+  const nameOf = (id: string) => o.ais.list().find(ai => ai.id === id)?.name ?? "Your AI"
+
+  /** Switching one off stops it at once. Its jobs wait. */
+  const offSwitch = o.ais.onOff(id => {
+    for (const job of jobs.values()) {
+      if (job.brain !== id && job.ai?.brain !== id) continue
+      // what it began is not finished, as after a pause
+      job.taken = { n: job.taken.n + 1, why: "paused" }
+      delete job.spot
+      stopRun(job)
+      job.ai = { line: `${nameOf(id)} is switched off`, carry: true, brain: id, look: true }
+      questions.withdraw(job.id, "moot", question => question.id !== job.closing)
+      delete job.offer
+      offer(job, { id, name: nameOf(id) })
+      save(job)
     }
   })
 
@@ -528,6 +688,7 @@ function openFloor(o: Deps) {
       }
     } else if (news.told === "awake") {
       Object.assign(world, { awake: news.awake, locked: news.locked })
+      if (news.awake) for (const job of jobs.values()) expire(job) // timers stand still while it sleeps
       all()
     } else if (news.told === "switches") {
       Object.assign(world, { see: news.see, click: news.click })
@@ -566,16 +727,16 @@ function openFloor(o: Deps) {
     if (on) for (const job of jobs.values()) {
       job.taken = { n: job.taken.n + 1, why: "paused" }
       delete job.spot
-      questions.withdraw(job.id, "paused", question => question.id !== job.offer)
+      questions.withdraw(job.id, "paused", question => !stays(job, question))
     }
     all()
   })
 
   // ---------- A new job, and one from before ----------
 
-  function going(id: Id, kept: JobKept, grant: Id, most?: Money): Going {
+  function going(id: Id, kept: JobKept, grant: Id, until: number, most?: Money): Going {
     const job: Going = {
-      id, grant, kept, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
+      id, grant, kept, until, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
       declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
@@ -612,7 +773,8 @@ function openFloor(o: Deps) {
       kept.follows = { recipe: following.recipe, name: following.name, exact: following.exact, alone: following.exact, steps }
       kept.plan = following.steps.map((step, i) => ({ words: step.words, state: i ? "next" : "doing", who: step.yours ? "you" : "pact" }))
     }
-    const job = going(id, kept, grant, most)
+    const job = going(id, kept, grant, lasts, most)
+    arm(job)
     if (putBack) say(job, "Your limits had been changed outside Pact, so it went back to the ones you signed.", "pact")
     if (following) job.filled = Object.values(following.filled)
     save(job)
@@ -634,12 +796,12 @@ function openFloor(o: Deps) {
     // cut off between writing that it ended and noting it in the list
     const closed = record.entries(kept.id).map(entry => entry.event.body).find(body => body.kind === "pact.closed")
     if (closed?.kind === "pact.closed") {
-      const outcome = closed.outcome === "done" || closed.outcome === "stopped" ? closed.outcome : "failed"
-      return store.put("job", kept.id, { ...kept, state: outcome, ended: now() }, kept.id)
+      const outcome = closed.outcome === "done" || closed.outcome === "stopped" ? closed.outcome : closed.outcome === "expired" ? "stopped" : "failed"
+      return store.put("job", kept.id, { ...kept, state: outcome, ended: kept.ended ?? now() }, kept.id)
     }
     const grant = state.grants[kept.grant ?? ""] ?? Object.values(state.grants)[0]
     if (!grant) throw new Error("no grant")
-    const job = going(kept.id, kept, grant.id, grant.most)
+    const job = going(kept.id, kept, grant.id, grant.until, grant.most)
     job.you = state.control === "person"
     job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
     job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
@@ -661,6 +823,8 @@ function openFloor(o: Deps) {
       if (!question.answered) store.put("question", question.id, { ...question, answered: { at: now() } }, job.id)
     }
     save(job)
+    if (now() >= job.until) expire(job)
+    else arm(job)
   }
 
   // ---------- What a window asks for ----------
@@ -672,8 +836,21 @@ function openFloor(o: Deps) {
   }
   function live(id: unknown): Going {
     const job = jobs.get(text(id, 100))
-    if (job) return job
+    if (job) expire(job)
+    if (job && !job.end) return job
     throw new Sorry(store.get("job", id as string) ? "That job has ended." : "Pact doesn't know that job.")
+  }
+
+  /** Goes on with a job that waits for its AI, or that was cut off. */
+  async function carryOn(job: Going) {
+    if (!job.ai) return
+    await o.ais.look()
+    if (job.end || !job.ai) return
+    delete job.ai
+    job.skip = []
+    if (job.offer) questions.withdraw(job.id, "moot", question => question.id === job.offer)
+    save(job)
+    void start(job)
   }
 
   function steer(job: Going, words: string) {
@@ -685,7 +862,8 @@ function openFloor(o: Deps) {
     try {
       record.write(job.id, "person", { kind: "steer.given", words: store.keep(words, job.id) })
     } finally {
-      questions.withdraw(job.id, "steered", question => question.kind === "yes" && question.id !== job.offer)
+      // a yes or no, and a step of their own: they have said something else instead
+      questions.withdraw(job.id, "steered", question => question.kind !== "open" && question.id !== job.offer)
       save(job)
     }
   }
@@ -696,6 +874,7 @@ function openFloor(o: Deps) {
     const said = words === undefined ? undefined : hideText(text(words).trim())
     if (yes === undefined && said === undefined) throw sorry()
     const job = jobs.get(store.get("question", id)?.job ?? "")
+    if (job) expire(job)
     const open = store.get("question", id) as Question | undefined
     questions.answer(id, { yes: yes ?? true, ...(said !== undefined && { words: said }), ...(ahead && { ahead }) })
     if (!job || job.end) return
@@ -721,12 +900,15 @@ function openFloor(o: Deps) {
     },
     async say({ job: id, words }) {
       const said = hideText(text(words).trim())
-      const kept = store.get("job", text(id, 100))
-      if (kept && over(kept.state)) return void create({ words: said, after: id })
+      const before = jobs.get(text(id, 100))
+      if (before) expire(before)
+      const kept = store.get("job", id)
+      if (kept && over(kept.state)) return { job: create({ words: said, after: id }) }
       const job = live(id)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })
       steer(job, said)
+      if (job.ai?.carry) void carryOn(job) // words to a job that waits for "Carry on" carry it on
     },
     async answer(details) { answer(details) },
     async take({ job }) { take(live(job), "chose") },
@@ -735,8 +917,11 @@ function openFloor(o: Deps) {
       if (did !== undefined && !["password", "card", "code", "check"].includes(did)) throw sorry()
       if (!job.you) return
       const what = did ?? (job.handing === "other" ? undefined : job.handing)
-      if (what) record.write(job.id, "person", { kind: "private.done", what })
-      record.write(job.id, "person", { kind: "control.returned" })
+      // unless the disk was full when they took over, and the record never heard of it
+      if (record.state(job.id).control === "person") {
+        if (what) record.write(job.id, "person", { kind: "private.done", what })
+        record.write(job.id, "person", { kind: "control.returned" })
+      }
       job.you = false
       job.say = "Having a look" // not what it did before they took over
       delete job.because
@@ -744,20 +929,14 @@ function openFloor(o: Deps) {
     },
     async stop({ job }) {
       const id = text(job, 100)
-      if (jobs.has(id)) end(jobs.get(id)!, "stopped", "person")
+      const left = unwritten.get(id)
+      if (left) writeDown(id, left.outcome, left.write)
+      else if (jobs.has(id)) end(jobs.get(id)!, "stopped", "person")
       else if (!store.get("job", id)) throw new Sorry("Pact doesn't know that job.")
+      const still = unwritten.get(id)
+      if (still) throw new Sorry(`Stopped. Pact couldn't write it down, because ${because(still.error)}.`)
     },
-    async carryOn({ job: id }) {
-      const job = live(id)
-      if (!job.ai) return
-      await o.ais.look()
-      if (job.end || !job.ai) return
-      delete job.ai
-      job.skip = []
-      if (job.offer) questions.withdraw(job.id, "moot", question => question.id === job.offer)
-      save(job)
-      void start(job)
-    },
+    async carryOn({ job }) { await carryOn(live(job)) },
     async show({ job: id, what }) {
       if (what === "recording") {
         const film = store.get("job", text(id, 100))?.recordings?.findLast(one => existsSync(one.file))
@@ -827,8 +1006,15 @@ function openFloor(o: Deps) {
   const use = openTools(floor, actor)
 
   for (const kept of store.list("job")) {
-    if (over(kept.state)) continue
-    try { restore(kept) } catch (error) {
+    const marked = (["stopped", "done", "failed"] as const).find(outcome => existsSync(mark(kept.id, outcome)))
+    if (over(kept.state) && !marked) continue
+    try {
+      restore(kept)
+      // it ended before Pact was closed, and that couldn't be written then
+      const job = jobs.get(kept.id)
+      if (marked && job) end(job, marked, "person", kept.result, { told: true })
+      else if (marked) rmSync(mark(kept.id, marked), { force: true })
+    } catch (error) {
       console.error(`Pact couldn't take up a job again: ${error instanceof Error ? error.name : "unknown"}`)
     }
   }
@@ -850,12 +1036,16 @@ function openFloor(o: Deps) {
     onEnded(listen: (job: Id, outcome: Outcome) => void) { ended.add(listen); return () => { ended.delete(listen) } },
     /** The service is stopping: nothing ends, everything under way is let go. */
     close() {
+      writeWhatWaits()
       closing = true
+      for (const off of offWritten) off()
       offRoom()
+      offSwitch()
       offTold()
       offHere()
       offPause()
       for (const job of jobs.values()) {
+        job.expiry?.()
         job.cut.abort()
         stopRun(job)
         wake(job)

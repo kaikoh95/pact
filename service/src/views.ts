@@ -197,7 +197,7 @@ export function storeViews(views: Views, o: {
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used,
+      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
