@@ -11,9 +11,11 @@ enum Opening {
 
   static func apps() -> (apps: [App], browser: String) {
     let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-    let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
-      .flatMap { Bundle(url: $0)?.bundleIdentifier }
-    return (installed(in: folders, running: running), browser ?? "")
+    return (installed(in: folders, running: running), defaultBrowser())
+  }
+
+  static func defaultBrowser() -> String {
+    NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!).flatMap { Bundle(url: $0)?.bundleIdentifier } ?? ""
   }
 
   /// Regular apps in these folders and one folder further in, such as Utilities, by name.

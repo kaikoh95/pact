@@ -16,6 +16,8 @@ actor Watch {
 
   private var streams: [CGWindowID: any Frames] = [:]
   private var restarts: [CGWindowID: Int] = [:]
+  /// The windows whose pictures come from a recording.
+  private var showingRecording: Set<CGWindowID> = []
   private var apps: [pid_t: App] = [:]
   private var front = FrontNews()
   private var pace = Pace(gap: .milliseconds(250))
@@ -100,8 +102,8 @@ actor Watch {
 
   // MARK: - Pictures
 
-  private static func look(_ window: CGWindowID, _ sample: Sample, _ changes: Changes, _ began: ContinuousClock.Instant,
-                           _ say: @Sendable (Told) -> Void) {
+  static func look(_ window: CGWindowID, _ sample: Sample, _ changes: Changes, _ began: ContinuousClock.Instant,
+                   _ say: @escaping @Sendable (Told) -> Void) {
     guard changes.wants(window) else { return }
     var patches: Patches?
     switch sample {
@@ -109,7 +111,13 @@ actor Watch {
     case .nothing: break
     case .sound: return
     }
-    if changes.saw(window, patches, at: ContinuousClock.now - began) { say(.changed(window: Int(window))) }
+    let at = ContinuousClock.now - began
+    if changes.saw(window, patches, at: at) { say(.changed(window: Int(window))) }
+    guard patches != nil, changes.newest(window) == at else { return }
+    // Look once more when it will have been still for long enough: the stream may have nothing to say by then.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 1.01) {
+      if changes.saw(window, nil, at: ContinuousClock.now - began) { say(.changed(window: Int(window))) }
+    }
   }
 
   // MARK: - What should be running
@@ -130,8 +138,13 @@ actor Watch {
     let watching = watched.withLock { $0 }, recorded = await recordings.windows()
     for (id, stream) in streams where !watching.contains(id) || recorded.contains(id) {
       streams[id] = nil
+      changes.restart(id)
       await within(.seconds(1)) { await stream.stop() }
     }
+    // A recording that ended leaves its window to a stream of its own.
+    for id in showingRecording.subtracting(recorded) { changes.restart(id) }
+    showingRecording = recorded
+    for id in watching { if let window = Screen.window(id) { changes.shape(id, window.frame.size) } }
     for id in watching.subtracting(recorded) where streams[id] == nil {
       guard let window = Screen.window(id) else { continue }
       let changes = changes, began = began, say = say
@@ -247,6 +260,7 @@ actor Watch {
   private func followNow(_ id: CGWindowID) async {
     pace.began(id, at: ContinuousClock.now - began)
     guard let window = Screen.window(id) else { return }
+    changes.shape(id, window.frame.size)
     if let stream = streams[id] { await within(.seconds(1)) { try? await stream.aim(window) } }
     await recordings.follow(window)
   }

@@ -48,7 +48,7 @@ function setting(t: TestContext, here = true) {
   }
   const recording = (id: string, path = join(recordings, id + ".mp4")) => {
     writeFileSync(path, "x".repeat(1000))
-    return { recording: { file: path, seconds: 1, bytes: 1000 } }
+    return { recordings: [{ file: path, started: 1, from: 0, seconds: 1, bytes: 1000 }] }
   }
   return { home, store, machine, job, recording, asked, trash, fail: () => { fails = true } }
 }
@@ -80,10 +80,21 @@ test("cleaning up moves only what Pact stored to the Trash, and keeps the job", 
   writeFileSync(join(home, "keys.json"), "keys")
   assert.deepEqual(await machine.tidy("recordings", ["a", "unknown", "../keys.json"]), { bytes: 1000 })
   assert.deepEqual(asked, [[join(home, "recordings", "a.mp4")]])
-  assert.equal(store.get("job", "a")!.recording, undefined)
-  assert.ok(store.get("job", "b")!.recording)
+  assert.equal(store.get("job", "a")!.recordings, undefined)
+  assert.ok(store.get("job", "b")!.recordings)
   assert.deepEqual(await machine.tidy("files", ["../keys.json", "../../etc/passwd"]), { bytes: 0 })
   assert.equal(asked.length, 1)
+})
+
+test("all the films of a job are counted and go together", async t => {
+  const { store, machine, job, recording, asked, home } = setting(t)
+  const [first] = recording("a").recordings
+  const [second] = recording("a 2").recordings
+  job("a", { recordings: [first!, second!, { file: join(home, "recordings", "gone.mp4"), started: 1, from: 2 }] })
+  assert.deepEqual((await machine.measure()).kept[0]!.items.map(item => [item.id, item.bytes]), [["a", 2000]])
+  assert.deepEqual(await machine.tidy("recordings", ["a"]), { bytes: 2000 })
+  assert.deepEqual(asked, [[first!.file, second!.file]])
+  assert.equal(store.get("job", "a")!.recordings, undefined)
 })
 
 test("a path that isn't Pact's own, or a job still going, is never touched", async t => {

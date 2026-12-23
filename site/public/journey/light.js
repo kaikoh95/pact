@@ -281,7 +281,10 @@ const PICTURES = ["person", "mac", "shop", "checkout", "search", "lamp", "parcel
 // Gives the graphics chip its memory back. The canvas can't be drawn on again.
 export const free = (canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
 
-export async function light(canvas) {
+// Every picture, which is what the landing page needs. Another page can ask for fewer.
+const ART = [...Object.keys(EYES), ...PICTURES];
+
+export async function light(canvas, { art: wanted = ART } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL2 is not available");
   // They are all started before any is waited for, and the page goes on answering while the graphics chip gets them ready.
@@ -310,7 +313,7 @@ export async function light(canvas) {
     return made;
   };
   const art = {};
-  await Promise.all([...Object.keys(programs).map(async (name) => { programs[name] = await finish(programs[name]); }), ...[...Object.keys(EYES), ...PICTURES].map(async (name) => { const img = new Image(); img.src = new URL(`../assets/${name}.webp`, import.meta.url).href; await img.decode(); art[name] = texture(img); })]);
+  await Promise.all([...Object.keys(programs).map(async (name) => { programs[name] = await finish(programs[name]); }), ...wanted.map(async (name) => { const img = new Image(); img.src = new URL(`../assets/${name}.webp`, import.meta.url).href; await img.decode(); art[name] = texture(img); })]);
   if (gl.isContextLost()) throw new Error("The graphics chip dropped out");
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loose = gl.createBuffer(), strips = new WeakMap(), labels = new Map();

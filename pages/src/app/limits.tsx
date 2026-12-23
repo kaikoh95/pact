@@ -1,0 +1,251 @@
+import { useState, type FormEvent } from "react"
+import { written } from "../../../engine/src/money.ts"
+import type { Views } from "../../../service/src/contract.ts"
+import type { Limits as Set_ } from "../../../engine/src/types.ts"
+import { send, useView } from "../line.ts"
+import { useAction } from "../look/action.ts"
+import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
+import { Icon } from "../look/icon.tsx"
+import { cents, day, time } from "../look/words.ts"
+import { Page } from "./page.tsx"
+import { Link } from "./router.tsx"
+
+type Mine = Views["limits"]
+
+function Amount({ name, field, limits }: { name: string; field: "freeCents" | "oneCents" | "monthCents"; limits: Mine }) {
+  const [words, setWords] = useState<string>()
+  const { busy, why, run, say } = useAction()
+  function save(event: FormEvent) {
+    event.preventDefault()
+    const amount = cents(words ?? "")
+    if (amount === undefined) return say("Write an amount, such as 30 or 12.50.")
+    void run(async () => (await send("limits", { [field]: amount }), setWords(undefined)))
+  }
+  return (
+    <li>
+      <span>{name}</span>
+      {words === undefined ? (
+        <button type="button" className="amount" aria-label={`Change “${name}”`} onClick={() => setWords((limits[field] / 100).toFixed(2))}>
+          <b>{written({ cents: limits[field], currency: limits.currency }, limits.currency)}</b>
+          <Icon name="pencil" size={14} />
+        </button>
+      ) : (
+        <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
+          <input className="field" inputMode="decimal" aria-label={name} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+          <Button submit look="go" busy={busy}>
+            Save
+          </Button>
+          <Problem why={why} />
+        </form>
+      )}
+    </li>
+  )
+}
+
+/** A short list of names or sites, with one box to add to it. */
+function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknown }) {
+  const [words, setWords] = useState("")
+  const { busy, why, run } = useAction()
+  function add(event: FormEvent) {
+    event.preventDefault()
+    if (words.trim()) void run(async () => (await onAdd(words.trim()), setWords("")))
+  }
+  return (
+    <form className="inline" onSubmit={add}>
+      <input className="field" aria-label={label} placeholder={label} value={words} onChange={(event) => setWords(event.target.value)} />
+      <Button submit busy={busy}>
+        Add
+      </Button>
+      <Problem why={why} />
+    </form>
+  )
+}
+
+const MESSAGES: [Set_["messages"], string][] = [
+  ["draft", "Write drafts only"],
+  ["ask", "Ask before sending"],
+  ["people", "Send to people I pick"],
+  ["never", "Never open messages"],
+]
+
+function Messages({ limits }: { limits: Mine }) {
+  const { why, run } = useAction()
+  // The dot moves as soon as it is pressed, and goes back if the service says no.
+  const [picked, setPicked] = useState<Set_["messages"]>()
+  const chosen = picked ?? limits.messages
+  return (
+    <section className="panel gel" aria-labelledby="messages">
+      <h2 id="messages">Messages</h2>
+      <ul className="lines">
+        {MESSAGES.map(([value, words]) => (
+          <li key={value}>
+            <label className="tick">
+              <input type="radio" name="messages" checked={chosen === value} onChange={() => (setPicked(value), void run(() => send("limits", { messages: value })).then(() => setPicked(undefined)))} />
+              <span>{words}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Problem why={why} />
+      {limits.messages === "people" && (
+        <>
+          <ul className="lines" aria-label="People you picked">
+            {limits.people.map((person) => (
+              <li key={person}>
+                <span>{person}</span>
+                <button type="button" className="link small" aria-label={`Remove ${person}`} onClick={() => void run(() => send("limits", { people: limits.people.filter((one) => one !== person) }))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Add label="Add a person" onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
+        </>
+      )}
+    </section>
+  )
+}
+
+/** A few that many people have. Anything else is added by its address. */
+const APPS: [string, string][] = [
+  ["com.apple.Safari", "Safari"],
+  ["com.google.Chrome", "Chrome"],
+  ["com.apple.mail", "Mail"],
+  ["com.apple.MobileSMS", "Messages"],
+]
+const host = (words: string) => words.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0]!.toLowerCase()
+
+function Apps({ limits }: { limits: Mine }) {
+  const { why, run } = useAction()
+  // Once seen, a site stays in the list while the page is open, so it can be switched straight back.
+  const [seen, setSeen] = useState<string[]>([])
+  const others = [...new Set([...seen, ...limits.off])].filter((one) => !APPS.some(([id]) => id === one))
+  const set = (id: string, on: boolean) => {
+    setSeen((seen) => [...new Set([...seen, ...limits.off])])
+    void run(() => send("limits", { off: on ? limits.off.filter((one) => one !== id) : [...limits.off, id] }))
+  }
+  return (
+    <section className="panel gel" aria-labelledby="apps">
+      <h2 id="apps">Apps and sites</h2>
+      <ul className="lines">
+        {[...APPS, ...others.map((one): [string, string] => [one, one])].map(([id, name]) => (
+          <li key={id}>
+            <span>{name}</span>
+            <Switch label={name} on={!limits.off.includes(id)} onChange={(on) => set(id, on)} />
+          </li>
+        ))}
+      </ul>
+      <Problem why={why} />
+      <Add label="Switch off a website" onAdd={(words) => send("limits", { off: [...new Set([...limits.off, host(words)])] })} />
+    </section>
+  )
+}
+
+const ALWAYS = ["Paying", "Booking", "Sending", "Deleting", "Sharing", "Signing in"]
+const WHAT: Record<Set_["free"][number]["what"], string> = { book: "Booking", send: "Sending", delete: "Deleting", share: "Sharing", sign_in: "Signing in" }
+
+function Ahead({ limits }: { limits: Mine }) {
+  const { why, run } = useAction()
+  const free = limits.free.filter((rule) => rule.until > Date.now())
+  if (!free.length) return null
+  return (
+    <section className="panel gel" aria-labelledby="ahead">
+      <h2 id="ahead">Allowed ahead</h2>
+      <ul className="lines">
+        {free.map((rule, i) => {
+          const words = `${WHAT[rule.what]}${rule.where ? ` on ${rule.where}` : ""}`
+          return (
+            <li key={i}>
+              <span>
+                <span>{words}</span>
+                <span className="note">
+                  Until {day(rule.until)}, {time(rule.until)}
+                </span>
+              </span>
+              <Button aria-label={`Withdraw ${words}`} onClick={() => void run(() => send("limits", { free: limits.free.filter((one) => one !== rule) }))}>
+                Withdraw
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+      <Problem why={why} />
+    </section>
+  )
+}
+
+export function Limits() {
+  const limits = useView("limits")
+  const [stopped, setStopped] = useState(false)
+  return (
+    <Page wide title="Limits" sub="These hold whichever AI is working">
+      {!limits && <Loading />}
+      {limits && (
+        <>
+          <div className="limits">
+            <section className="panel gel" aria-labelledby="money">
+              <h2 id="money">Money</h2>
+              <ul className="lines">
+                <Amount name="Without asking" field="freeCents" limits={limits} />
+                <Amount name="One thing" field="oneCents" limits={limits} />
+                <Amount name="Each month" field="monthCents" limits={limits} />
+                <li className="note">
+                  <span>Used this month</span>
+                  <b>{written({ cents: limits.usedCents, currency: limits.currency }, limits.currency)}</b>
+                </li>
+              </ul>
+            </section>
+            <Messages limits={limits} />
+            <Apps limits={limits} />
+          </div>
+          <section className="panel gel" aria-labelledby="always">
+            <h2 id="always">Always asks you</h2>
+            <ul className="always">
+              {ALWAYS.map((words) => (
+                <li key={words}>
+                  <Chip tone="warm">{words}</Chip>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <Ahead limits={limits} />
+          <Card className="yours">
+            <span className="outcome" data-state="stopped">
+              <Icon name="lock" />
+            </span>
+            <div>
+              <p>
+                <b>Only you can change these</b>
+              </p>
+              <p className="note">An AI can’t, and neither can anyone else.</p>
+            </div>
+            <Button aria-expanded={stopped} onClick={() => setStopped(!stopped)}>
+              See what was stopped
+            </Button>
+          </Card>
+          {stopped && (
+            <section className="panel gel" aria-labelledby="stopped">
+              <h2 id="stopped">Stopped</h2>
+              {limits.stopped.length === 0 && <p className="note">Nothing has been stopped.</p>}
+              <ul className="lines">
+                {limits.stopped.map((one, i) => (
+                  <li key={i}>
+                    <span>
+                      <span>{one.words}</span>
+                      <span className="note">
+                        {day(one.at)}, {time(one.at)}
+                      </span>
+                    </span>
+                    <Link className="link small" to={`/job/${one.job}`}>
+                      {one.jobTitle}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </Page>
+  )
+}

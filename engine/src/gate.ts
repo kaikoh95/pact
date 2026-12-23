@@ -1,6 +1,6 @@
 // The gate: plain code that says what may be done. The order of its checks matters, and it stops at the first that applies.
-import { own, type Deed, type State } from "./state.ts"
-import type { Limits, Money, Outcome, Reason, Where } from "./types.ts"
+import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
+import type { Limits, Outcome, Reason, Where } from "./types.ts"
 
 export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number }, now: number): { outcome: Outcome; reason: Reason } {
   const allow = (reason: Reason) => ({ outcome: "allow" as const, reason })
@@ -15,14 +15,14 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   if (!deed) return refuse("no_grant")
   if (deed.outcome === "allow" || deed.outcome === "refuse") return refuse("already_decided")
   const grant = own(state.grants, deed.action.grant)
-  if (!grant || grant.ended || now >= grant.until) return refuse("no_grant")
-  if (deed.stopped === "paused" || own(state.passports, grant.to)?.paused) return refuse("paused")
-  if (deed.stopped || state.control === "person") return refuse("person_in_control")
+  if (!standing(state, grant, now)) return refuse("no_grant")
+  if (deed.stopped === "paused" || paused(state, grant)) return refuse("paused")
+  if (deed.stopped || state.control !== controller(state, grant)) return refuse("person_in_control")
 
   const { limits } = mine
   const { meaning, where, to } = deed.action
   if (limits.off.some(off => isAt(where, off))) return refuse("switched_off")
-  if (deed.answer === "no") return refuse("declined")
+  if (deed.answer === "no" || Object.values(deed.seconds ?? {}).includes(false)) return refuse("declined")
   if (meaning === "look" || meaning === "harmless") return allow("ok")
   if (meaning === "send") {
     if (limits.messages === "never") return refuse("messages_off")
@@ -32,12 +32,26 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   // Anything with a price is paying, whatever else it also is.
   const pays = meaning === "pay" || deed.action.money !== undefined
   const trouble = pays ? money(state, deed, mine) : undefined
-  if (trouble === "amount_unclear") return deed.answer ? proven("ok") : ask(trouble)
-  if (trouble) return deed.answer === "over" ? proven("ok") : ask(trouble)
-  if (deed.answer) return proven("ok")
-
   const price = deed.action.money?.cents
-  if (pays ? price! <= limits.freeCents && limits.freeCents > 0 : ahead()) return proven("allowed_ahead")
+  // Above what they chose, or where nobody can tell, someone they trust says yes as well. Once asked for, it stays.
+  const second = deed.second || (pays && limits.second !== undefined && (trouble === "amount_unclear" || !(price! <= limits.second.cents)))
+
+  if (deed.answer) {
+    if (deed.answer !== "over") {
+      if (trouble && trouble !== "amount_unclear") return ask(trouble)
+      // a plain yes to "over your limit" isn't a yes to going over it, even if the limit has been raised since
+      if (deed.reason === "over_limit" || deed.reason === "over_month") return ask(deed.reason)
+      // a job's limit in the price's own money still counts when the person's limits are in another
+      if (trouble && deed.reason !== "amount_unclear" && grant.most?.currency === deed.action.money?.currency && overJob(state, deed)) return ask("over_limit")
+    }
+    const trusted = Object.entries(deed.seconds ?? {}).some(([id, yes]) => yes && own(state.guests, id)?.key === limits.second?.key)
+    return second && !trusted ? ask("needs_second") : proven("ok")
+  }
+
+  if (trouble) return ask(trouble)
+  // Nothing allowed ahead covers a friend's finger, nor anything that needs a second yes.
+  const friend = own(state.guests, grant.to) !== undefined
+  if (!friend && !second && (pays ? price! <= limits.freeCents && limits.freeCents > 0 : ahead())) return proven("allowed_ahead")
   return ask(meaning === "unsure" ? "unsure" : "needs_yes")
 
   function ahead(): boolean {
@@ -50,22 +64,11 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
 function money(state: State, deed: Deed, { limits, spentCents }: { limits: Limits; spentCents: number }): "amount_unclear" | "over_limit" | "over_month" | undefined {
   const price = deed.action.money
   if (!price || !amount(price.cents) || price.currency !== limits.currency) return "amount_unclear"
-  if (!(price.cents <= limits.oneCents) || overJob(state, deed, price)) return "over_limit"
+  if (!(price.cents <= limits.oneCents) || overJob(state, deed)) return "over_limit"
   if (!amount(spentCents) || !(spentCents + price.cents <= limits.monthCents)) return "over_month"
 }
 
 const amount = (cents: number) => Number.isSafeInteger(cents) && cents >= 0
-
-/** A job's own limit is for everything it pays, this included. A payment that may have happened counts. */
-function overJob(state: State, deed: Deed, price: Money): boolean {
-  const most = own(state.grants, deed.action.grant)?.most
-  if (!most) return false
-  if (most.currency !== price.currency) return true
-  const before = Object.values(state.deeds)
-    .filter(d => d.action.grant === deed.action.grant && d.action.id !== deed.action.id && d.outcome === "allow" && d.result !== "failed")
-    .reduce((sum, d) => sum + (d.action.money?.cents ?? 0), 0)
-  return !(before + price.cents <= most.cents)
-}
 
 const same = (a: string, b: string) => a.trim() !== "" && a.normalize("NFKC").trim().toLowerCase() === b.normalize("NFKC").trim().toLowerCase()
 

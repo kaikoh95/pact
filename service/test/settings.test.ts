@@ -67,7 +67,7 @@ test("the first start: the person's name, their Mac's currency and careful limit
   const { look, record } = open()
   const me = look("me")
   assert.deepEqual(me, {
-    name: "Ana", avatar: "fire", pact: "Pact", setUp: "avatar", switches: { see: false, click: false, mic: false }, paused: false, print: me.print,
+    name: "Ana", avatar: "fire", pact: "Pact", setUp: "avatar", switches: { see: false, click: false, mic: false }, paused: false, print: me.print, currency: "NZD",
     mac: { id: keys.person.device, name: "Ana's Mac", awake: true, hands: false },
   })
   assert.match(me.print, /^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/)
@@ -75,6 +75,17 @@ test("the first start: the person's name, their Mac's currency and careful limit
   assert.deepEqual(look("settings"), { theme: "system", stillness: false, largerText: false, readAloud: false, record: true, offerRecipes: true })
   assert.deepEqual(look("likes"), [])
   assert.deepEqual(own(record), ["person.made", "limits.set"])
+})
+
+test("every window knows which currency is the person's own, also after they change it", async t => {
+  const { look, do: does, views } = setting(t).open()
+  assert.equal(look("me").currency, "NZD")
+  const told: unknown[] = []
+  views.watch("me", 0, message => told.push(message))
+  await does.limits!({ currency: "EUR" })
+  await turn()
+  assert.equal(told.length, 2, "said at once")
+  assert.equal(look("me").currency, "EUR")
 })
 
 test("changes are kept, shown at once and there after a restart", async t => {

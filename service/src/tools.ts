@@ -1,0 +1,262 @@
+// What an AI can do, whichever way it calls, and how a window is put into words for it.
+import type { Id, Private } from "../../engine/src/types.ts"
+import type { Acted, Actor, Wanted } from "./act.ts"
+import type { Got, Use } from "./brains/brain.ts"
+import { answers, refused, tools } from "./brief.ts"
+import type { Control, Sight } from "./hand.ts"
+import { newId } from "./keys.ts"
+import { Sorry } from "./line.ts"
+import type { Floor, Going } from "./jobs.ts"
+import { clean, hide, hideText, privateField } from "./private-fields.ts"
+
+export type { Got, Use } from "./brains/brain.ts"
+
+// ---------- A window as text ----------
+
+/** Nothing a page says can start a line of its own, close a quotation or turn the text round. */
+function flat(text: string, most: number): string {
+  const line = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim()
+  const letters = [...line]
+  return letters.length > most ? `${letters.slice(0, most - 1).join("")}…` : line
+}
+const quoted = (text: string, most = 200) => `"${flat(text, most).replace(/["“”„‟＂«»]/g, "'")}"`
+
+const FEW = 8 // a longer list shows its first two, and how many more there are
+const MOST_OPTIONS = 200
+
+function describe(control: Control, all: boolean): string {
+  const secret = !!privateField(control) || !!control.secret
+  let line = `${control.role} ${quoted(control.name)}`
+  if (control.near) line += `, near ${quoted(control.near)}`
+  if (!secret && control.value !== undefined && control.value !== "") line += ` = ${quoted(control.value, 500)}`
+  if (!secret && control.options?.length) {
+    const count = control.options.length
+    const listed = control.options.slice(0, all ? MOST_OPTIONS : count > FEW ? 2 : count)
+    line += `, one of ${listed.map(option => quoted(option, 100)).join(", ")}`
+    if (count > listed.length) line += ` and ${count - listed.length} more`
+  }
+  if (control.on) line += ", chosen"
+  if (control.off) line += ", off"
+  if (secret) line += ", private"
+  return line
+}
+
+/** Pact's own line. What the window says in it is its title, in quotation marks, and its address, which can't hold a space. */
+function header({ title, app, url }: Sight["window"]): string {
+  const at = url?.replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "")
+  const address = at && flat(at, 200).replace(/[ "“”]/g, encodeURIComponent)
+  return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
+}
+
+/** whole: the mark of a list whose every option is to be shown. */
+export function shown(sight: Sight, all = false, whole?: string): string {
+  const { window, controls, words, more } = clean(sight)
+  const most = all ? 60_000 : 12_000
+  const lines = [header(window), ...controls.map((control, i) => `${i + 1} ${describe(control, all || control.mark === whole)}`), ...words.flatMap(word => flat(word, 1000) ? [`| ${flat(word, 1000)}`] : [])]
+  let length = 0, kept = 0
+  for (const line of lines) {
+    if (length + line.length + 1 > most - 30) break // room for what follows
+    length += line.length + 1
+    kept++
+  }
+  const text = lines.slice(0, kept)
+  if (more.up) text.push("More above.")
+  if (more.down || kept < lines.length) text.push("More below.")
+  return text.join("\n")
+}
+
+// ---------- What a call has to have ----------
+
+type Schema = { type?: string; enum?: readonly string[]; minimum?: number; maximum?: number; minItems?: number; maxItems?: number; items?: Schema }
+
+function is(value: unknown, schema: Schema): boolean {
+  if (schema.enum && !schema.enum.includes(value as string)) return false
+  switch (schema.type) {
+    case "string": return typeof value === "string"
+    case "boolean": return typeof value === "boolean"
+    case "integer": case "number": {
+      if (typeof value !== "number" || !Number.isFinite(value) || (schema.type === "integer" && !Number.isInteger(value))) return false
+      return value >= (schema.minimum ?? -Infinity) && value <= (schema.maximum ?? Infinity)
+    }
+    case "array": return Array.isArray(value) && value.length >= (schema.minItems ?? 0) && value.length <= (schema.maxItems ?? 100) && value.every(one => is(one, schema.items ?? {}))
+    default: return true
+  }
+}
+
+export function fits(tool: string, details: unknown): boolean {
+  const known = tools.find(one => one.name === tool)
+  if (!known || typeof details !== "object" || details === null || Array.isArray(details)) return false
+  const { properties, required } = known.takes
+  return required.every(name => Object.hasOwn(details, name)) &&
+    Object.entries(details).every(([name, value]) => value === undefined || (Object.hasOwn(properties, name) && is(value, properties[name] as Schema)))
+}
+
+// ---------- The tools ----------
+
+type Call = Record<string, any>
+
+const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu
+const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+
+/** Where a sentence or a part of one ends. A stop or a comma inside a number or an address ends nothing. */
+const PART = /[;!?\n\r。，；！？、]+|[.,:](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[.,:]/u
+
+/**
+ * The part of what the person said that is closest to what an AI passed on, in their words, never its own: a page can
+ * lead an AI to say anything. It shares a word of four letters or more, or two signs in a row, or there is none.
+ */
+function ownWords(passed: string, said: string[]): string | undefined {
+  const spaced = (text: string) => worded(text.normalize("NFKC").replace(unspaced, " ")).filter(word => word.length >= 4).map(word => word.slice(0, 4))
+  const starts = new Set(spaced(passed))
+  const pairs = new Set((passed.normalize("NFKC").match(unspaced) ?? []).flatMap(run => [...run].slice(1).map((sign, i) => [...run][i] + sign)))
+  let best: string | undefined, most = 0
+  for (const part of said.flatMap(words => words.split(PART)).map(part => part.trim())) {
+    const signs = part.normalize("NFKC")
+    const shares = new Set(spaced(part).filter(start => starts.has(start))).size + [...pairs].filter(pair => signs.includes(pair)).length
+    if (shares && shares >= most) [best, most] = [part, shares] // the latest counts most
+  }
+  return best
+}
+
+export function openTools(floor: Floor, actor: Actor) {
+  /** What Pact says, and the window as it is now if there is something to show. */
+  function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, all = false): Got {
+    if (job.end) return { words: answers.ended, ended: true }
+    const words = [...job.notices.splice(0), acted.words].filter(Boolean).join("\n")
+    if (!acted.sight) return { words }
+    const window = actor.give(job, acted.sight, all, acted.listed)
+    return { words, window, ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
+  }
+
+  const telling = (d: Call) => ({
+    ...(d.say !== undefined && { say: hideText(d.say).trim().slice(0, 120) }), ...(d.why !== undefined && { why: hideText(d.why).trim().slice(0, 200) }),
+    ...(d.step !== undefined && { step: d.step as number }),
+  })
+
+  function wanted(tool: string, d: Call, seen: number): Wanted {
+    const read = { ...telling(d), seen }
+    switch (tool) {
+      case "open": return { ...read, act: "open", ...(d.address !== undefined && { address: d.address }), ...(d.app !== undefined && { app: d.app }) }
+      case "press": return { ...read, act: "press", on: d.number }
+      case "choose": return { ...read, act: "choose", on: d.number, option: d.option }
+      case "point": return { ...read, act: "point", at: [d.x, d.y], ...(d.double && { times: 2 as const }), ...(d.right && { right: true }) }
+      case "type": return { ...read, act: "type", words: d.words, ...(d.number !== undefined && { on: d.number }), ...(d.add && { add: true }) }
+      case "keys": return { ...read, act: "keys", keys: d.keys }
+      default: return { ...read, act: "scroll", to: d.to, ...(d.much !== undefined && { much: d.much }), ...(d.number !== undefined && { on: d.number }) }
+    }
+  }
+
+  /** Typing and Return are two actions, and each goes through the gate. */
+  async function action(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
+    if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
+    const first = await actor.act(job.id, wanted(tool, d, seen), signal)
+    const got = answer(job, first)
+    if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return got
+    const mark = d.number === undefined ? undefined : first.sight.controls.findIndex(one => one.mark === job.typed) + 1
+    const then = await actor.act(job.id, { act: "keys", keys: "Return", seen: job.given, ...telling(d), ...(mark && { on: mark }) }, signal)
+    return answer(job, then)
+  }
+
+  async function wait(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
+    if (!job.windows.length) return { words: answers.nothingOpen }
+    const taken = job.taken.n
+    const until: string | undefined = d.until?.toLowerCase(), during: string | undefined = d.during?.toLowerCase()
+    const over = (sight: Sight) => {
+      const text = [sight.window.title, ...sight.controls.flatMap(one => [one.name, one.value ?? ""]), ...sight.words].join("\n").toLowerCase()
+      return (!!until && text.includes(until)) || (!!during && !text.includes(during))
+    }
+    const stopped = async () => answer(job, await actor.interrupted(job, taken, signal))
+    let changed = job.changed
+    let sight = await actor.look(job, signal)
+    if (actor.blocked(job, taken) || !sight) return stopped()
+    if (over(sight)) return answer(job, { words: answers.over, sight })
+    let late = false
+    const cancel = floor.later(d.minutes * 60_000, () => { late = true; floor.save(job) })
+    job.waiting = hideText(d.for).trim().slice(0, 120)
+    floor.save(job)
+    try {
+      for (;;) {
+        await floor.until(job, () => late || job.changed !== changed || actor.blocked(job, taken), signal)
+        if (actor.blocked(job, taken) || signal.aborted) return stopped()
+        const news = job.changed !== changed
+        changed = job.changed
+        sight = await actor.look(job, signal)
+        if (actor.blocked(job, taken) || !sight) return stopped()
+        if (news && ((!until && !during) || over(sight))) return answer(job, { words: answers.over, sight })
+        if (late) return answer(job, { words: answers.timeUp, sight })
+      }
+    } finally {
+      cancel()
+      delete job.waiting
+      if (!job.end) floor.save(job)
+    }
+  }
+
+  async function question(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
+    const taken = job.taken.n
+    const title = hideText(d.question).trim().slice(0, 300)
+    const id = newId()
+    floor.record.write(job.id, "pact", { kind: "question.asked", question: id, words: floor.store.keep(title, job.id) })
+    const asked = floor.questions.ask(job.id, { kind: "open", title, lines: [], yes: "Answer", no: "Not now", ...(d.choices?.length && { choices: hide(d.choices) }) }, {
+      heard: ({ yes, words }) => {
+        if (yes) floor.record.write(job.id, "person", { kind: "question.answered", question: id, words: floor.store.keep(words ?? "", job.id) })
+      },
+    })
+    floor.save(job)
+    const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === asked.id)
+    signal.addEventListener("abort", cut)
+    const reply = await asked.reply
+    signal.removeEventListener("abort", cut)
+    if ("gone" in reply) return answer(job, await actor.interrupted(job, taken, signal))
+    floor.save(job)
+    return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
+  }
+
+  async function run(job: Going, tool: string, d: Call, seen: number, signal: AbortSignal): Promise<Got> {
+    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, seen, signal)
+    const held = await actor.ready(job, signal)
+    if (held) return answer(job, held)
+    switch (tool) {
+      case "plan": {
+        job.kept.title = hideText(d.title).trim().slice(0, 60) || job.kept.title
+        job.kept.plan = hide(d.steps).map((words, i) => ({ words: words.trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
+        floor.save(job)
+        return { words: answers.planned }
+      }
+      case "look": {
+        if (!job.windows.length) return { words: answers.nothingOpen }
+        const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
+        return sight ? answer(job, { sight }, d.all) : answer(job, { words: answers.nothingOpen })
+      }
+      case "wait": return wait(job, d, signal)
+      case "ask": return question(job, d, signal)
+      case "hand_over": return answer(job, await actor.handOver(job, d.what as Private | "other", hideText(d.say).trim().slice(0, 200), signal))
+      case "remember": {
+        const words = ownWords(hideText(d.words).slice(0, 500), [...job.filled, ...job.heard])?.slice(0, 500)
+        if (!words) return { words: answers.notTheirs }
+        const id = newId()
+        floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title })
+        return { words: answers.remembered }
+      }
+      default:
+        floor.end(job, d.done ? "done" : "failed", "gate", d.result)
+        return { words: answers.ended, ended: true }
+    }
+  }
+
+  return (id: Id): Use => (tool, details, signal) => {
+    const job = floor.job(id)
+    if (!job || job.end) return Promise.resolve({ words: answers.ended, ended: true })
+    if (!fits(tool, details)) return Promise.resolve({ words: answers.unreadable })
+    const seen = job.given // the window its numbers come from, as it was when it called
+    const either = AbortSignal.any([signal, job.cut.signal])
+    // calls for one job go one after the other
+    const work = job.queue.then(() => run(job, tool, details as Call, seen, either)).catch((error: unknown): Got => {
+      if (job.end || either.aborted) return { words: answers.ended, ended: true }
+      console.error(`Pact: a tool failed: ${error instanceof Error ? error.name : "unknown"}`)
+      return { words: error instanceof Sorry ? answers.notAllowed : refused.unproven }
+    })
+    job.queue = work
+    return work
+  }
+}

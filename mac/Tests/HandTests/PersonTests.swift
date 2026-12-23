@@ -47,6 +47,15 @@ struct PersonTests {
     #expect(noticing.heard(.button, at: left, time: at(1.95), around()) != nil) // another how
   }
 
+  /// A look at the order of all windows takes a millisecond or two, and a wheel says a hundred things a second.
+  @Test func scrollingSomewhereElseIsLookedUpFourTimesASecond() {
+    var noticing = Noticing(), looked = 0
+    let elsewhere = Noticing.Around(watched: [7], under: { _ in looked += 1; return 8 }, typingIn: { nil }, layer: .init())
+    for step in 0..<100 { #expect(noticing.heard(.wheel, at: right, time: at(Double(step) * 0.01), elsewhere) == nil) }
+    #expect(looked == 4)
+    #expect(noticing.heard(.button, at: left, time: at(1), around()) != nil) // a click never waits
+  }
+
   @Test func withNothingWatchedNothingIsLookedUp() {
     var noticing = Noticing(), looked = 0
     let empty = Noticing.Around(watched: [], under: { _ in looked += 1; return 7 }, typingIn: { looked += 1; return 7 }, layer: .init())

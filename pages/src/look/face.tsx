@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
+import { ROOM, show } from "../light/faces.ts"
 
 export type Mood = "resting" | "working" | "asking" | "eyes shut" | "pleased" | "away"
 
@@ -7,9 +9,22 @@ const picture = (name: string) => still[`../../../site/public/assets/${name}.web
 
 /** The avatar in its round window. size is in pixels. Without a label it is only decoration. */
 export function Face({ kind, mood = "resting", size, label }: { kind: Kind; mood?: Mood; size: number; label?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [drawn, setDrawn] = useState<"not yet" | "yes" | "cannot">("not yet")
+  useEffect(() => {
+    let gone = false, leave = () => {}
+    show(canvas.current!, kind, mood, size).then(
+      (end) => { if (gone) end(); else { leave = end; setDrawn("yes") } },
+      () => { if (!gone) setDrawn("cannot") },
+    )
+    return () => { gone = true; leave() }
+  }, [kind, mood, size])
+  const spare = size * (ROOM - 1) / 2
   return (
-    <span className="face" style={{ display: "inline-block", width: size, height: size }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {mood !== "away" && <img src={picture(mood === "eyes shut" ? `${kind}-hide` : kind)} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />}
+    <span className="face" style={{ display: "inline-block", position: "relative", width: size, height: size, flex: "none" }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      {/* Until it is drawn, and where it can't be, a still picture stands in the same circle. */}
+      {drawn !== "yes" && mood !== "away" && <img src={picture(mood === "eyes shut" ? `${kind}-hide` : kind)} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "50%" }} />}
+      <canvas ref={canvas} aria-hidden="true" style={{ position: "absolute", left: -spare, top: -spare, width: size * ROOM, height: size * ROOM, pointerEvents: "none" }} />
     </span>
   )
 }

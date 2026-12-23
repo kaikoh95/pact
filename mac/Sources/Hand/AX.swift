@@ -2,10 +2,11 @@
 import ApplicationServices
 
 /// An element of another app. Its functions may be called from any thread.
-struct Element: @unchecked Sendable, Equatable {
+struct Element: @unchecked Sendable, Hashable {
   let ref: AXUIElement
   init(_ ref: AXUIElement) { self.ref = ref }
   static func == (a: Element, b: Element) -> Bool { CFEqual(a.ref, b.ref) }
+  func hash(into hasher: inout Hasher) { hasher.combine(CFHash(ref)) }
 
   /// Every message to an app gets this long, set once for the whole process.
   private static let limited: Void = { _ = AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1) }()
@@ -26,6 +27,11 @@ struct Element: @unchecked Sendable, Equatable {
     return Element(value as! AXUIElement)
   }
   func elements(_ name: String) -> [Element] { (get(name, as: [AXUIElement].self) ?? []).map(Element.init) }
+  /// False once the app has let go of it. One that is only out of view still answers.
+  var isAlive: Bool {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(ref, kAXRoleAttribute as CFString, &value) != .invalidUIElement
+  }
   var role: String? { self.get(kAXRoleAttribute) }
   var children: [Element] { elements(kAXChildrenAttribute) }
   var frame: CGRect? {

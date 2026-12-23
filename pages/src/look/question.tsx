@@ -1,0 +1,96 @@
+// Pact's question, the same on a page and on the layer over other apps.
+import { useState, type FormEvent } from "react"
+import type { Question as Asked } from "../../../service/src/contract.ts"
+import type { Private } from "../../../engine/src/types.ts"
+import { send } from "../line.ts"
+import { useAction } from "./action.ts"
+import { Button, Problem } from "./button.tsx"
+import { Icon } from "./icon.tsx"
+
+const KEPT: Record<Private, string> = {
+  password: "Pact won’t see your password. It covers its eyes until you hand back.",
+  card: "Pact won’t see your card. It covers its eyes until you hand back.",
+  code: "Pact won’t see the code. It covers its eyes until you hand back.",
+  check: "This check is for a person. Pact covers its eyes until you hand back.",
+}
+
+export function Question({ question, open, level = 3 }: { question: Asked; open?: () => void; level?: 2 | 3 }) {
+  const { busy, why, run } = useAction()
+  const [answered, setAnswered] = useState(false)
+  const [ahead, setAhead] = useState(false)
+  const [words, setWords] = useState("")
+  const Title = `h${level}` as const
+  const stuck = busy || answered
+
+  const answer = (work: () => Promise<unknown>) =>
+    void run(async () => {
+      await work()
+      // The card goes when the view says so. Until then a second press must not answer again.
+      setAnswered(true)
+    })
+  const yes = () =>
+    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}) })))
+  const say = (event: FormEvent) => {
+    event.preventDefault()
+    if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
+  }
+
+  return (
+    <div className="ask" role="group" aria-label={question.title}>
+      {question.jobTitle &&
+        (open ? (
+          <button type="button" className="ask-job link" onClick={open}>
+            {question.jobTitle}
+          </button>
+        ) : (
+          <p className="ask-job">{question.jobTitle}</p>
+        ))}
+      <Title className="ask-title">{question.title}</Title>
+      {question.lines.map((line, i) => (
+        <p key={i} className="ask-line">
+          {line}
+        </p>
+      ))}
+      {question.private && (
+        <p className="ask-kept">
+          <Icon name="lock" size={16} />
+          <span>{KEPT[question.private]}</span>
+        </p>
+      )}
+      {question.choices && (
+        <div className="ask-choices">
+          {question.choices.map((choice) => (
+            <Button key={choice} busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, words: choice }))}>
+              {choice}
+            </Button>
+          ))}
+        </div>
+      )}
+      {question.kind === "open" && (
+        <form className="ask-say" onSubmit={say}>
+          <input className="field" aria-label="Your answer" placeholder="Your answer" value={words} onChange={(event) => setWords(event.target.value)} />
+          <Button submit look="go" busy={stuck}>
+            {question.yes}
+          </Button>
+        </form>
+      )}
+      {question.ahead && (
+        <label className="tick">
+          <input type="checkbox" checked={ahead} onChange={(event) => setAhead(event.target.checked)} />
+          <span>{question.ahead}</span>
+        </label>
+      )}
+      <div className="ask-buttons">
+        <Button busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, yes: false }))}>
+          {question.no}
+        </Button>
+        {question.kind !== "open" && (
+          <Button look="go" busy={stuck} onClick={yes}>
+            {question.yes}
+          </Button>
+        )}
+      </div>
+      <Problem why={why} />
+    </div>
+  )
+}

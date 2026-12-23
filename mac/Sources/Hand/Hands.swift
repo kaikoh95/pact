@@ -14,6 +14,7 @@ public actor Hands {
 
   private let say: @Sendable (Told) -> Void
   private let doing: Doing?
+  private let marks = Marks()
   /// What the last request for each window leaves behind, for the next one to wait for.
   private var last: [Int: Task<Void, Never>] = [:]
   /// Keeps the layer over a window, or takes it away. Only the app has one: see `onStage`.
@@ -75,21 +76,23 @@ public actor Hands {
     if let doing { return try await doing(request) }
     switch request {
     case .windows(let ask): return ["windows": Windows.list(bundle: ask.bundle)]
-    case .see: throw Self.notYet
-    case .glance: throw Self.notYet
-    case .still: throw Self.notYet
-    case .press: throw Self.notYet
-    case .choose: throw Self.notYet
-    case .point: throw Self.notYet
-    case .type: throw Self.notYet
-    case .keys: throw Self.notYet
-    case .scroll: throw Self.notYet
-    case .front: throw Self.notYet
+    case .see(let ask):
+      let watching = made
+      return try await See.sight(ask, marks: marks) { await watching?.settle($0, most: $1) ?? false }
+    case .glance(let ask): return try await See.glance(ask)
+    case .still(let ask): return try await See.still(ask)
+    case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
+    case .choose(let ask): return try await act { try await Acts.choose(ask, marks: marks) }
+    case .point(let ask): return try await act { try await Acts.point(ask) }
+    case .type(let ask): return try await act { try await Acts.type(ask, marks: marks) }
+    case .keys(let ask): return try await act { try await Acts.keys(ask) }
+    case .scroll(let ask): return try await act { try await Acts.scroll(ask, marks: marks) }
+    case .front(let ask): return try await act { try Acts.front(ask) }
 
     // MARK: - Task 5: apps
     case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
-    case .open: throw Self.notYet
+    case .open(let ask): return ["window": try await Opening.open(ask)]
     // MARK: - Task 5: watch
     case .watch(let ask): await watching.watch(ask.windows); return Nothing()
     // MARK: - Task 5/6: stage
@@ -113,6 +116,12 @@ public actor Hands {
     // MARK: - Task 5: reveal
     case .reveal(let ask): try Opening.reveal(ask.file); return Nothing()
     }
+  }
+
+  /// An act that was refused before it happened answers why.
+  private func act(_ work: @Sendable () async throws -> Did) async throws -> Did {
+    do { return try await work() }
+    catch Refused.no(let why) { return why }
   }
 
   private static let notYet = Sorry("Not in this version yet.")

@@ -1,0 +1,120 @@
+// choose, type and keys. Typing sets the value in a plain field, and uses keys in rich text, without a mark, and where
+// the value doesn't read back. Always read back; never a second try.
+import ApplicationServices
+
+/// When the last key went into each list: it keeps what was typed for about a second.
+private actor Lists {
+  static let shared = Lists()
+  private var last: [Element: ContinuousClock.Instant] = [:]
+  func waitFor(_ element: Element) async throws {
+    if let at = last[element] { try await Task.sleep(until: at + .milliseconds(1100)) }
+  }
+  func typed(in element: Element) { last[element] = .now }
+}
+
+extension Acts {
+  private static func value(_ element: Element) -> String? { element.get(kAXValueAttribute) }
+  private static func isSecret(_ element: Element) -> Bool { element.get(kAXSubroleAttribute, as: String.self) == "AXSecureTextField" }
+
+  static func choose(_ ask: Ask.Choose, marks: Marks) async throws -> Did {
+    let target = try await target(ask.window, mark: ask.mark, marks: marks, typing: true)
+    let element = target.element
+    guard try await focus(element, of: target.window) else { return .not(.covered) }
+    try await Lists.shared.waitFor(element)
+    let did = try await choose(ask.option, value: { value(element) ?? "" }, press: { letter in
+      try await Touch.type(String(letter), to: target.window.pid)
+      await Lists.shared.typed(in: element)
+    }, pause: { try await Task.sleep(for: .milliseconds(30)) })
+    return did
+  }
+
+  /// Chromium changes a rich field's value without telling the page, and its rich and plain fields of several lines
+  /// look the same.
+  private static func isRich(_ element: Element, role: String?) -> Bool {
+    guard role == "AXTextArea", let page = chain(element).first(where: { $0.role == "AXWebArea" }) else { return false }
+    var names: CFArray?
+    AXUIElementCopyAttributeNames(page.ref, &names)
+    return (names as? [String])?.contains("ChromeAXNodeId") == true
+  }
+
+  /// A field's value reaches the accessibility tree a little after the field, more so in a covered window.
+  private static func readBack(_ words: String, in element: Element, before: String) async throws -> Bool {
+    for _ in 0..<20 {
+      try await Task.sleep(for: .milliseconds(30))
+      if arrived(words, now: value(element) ?? "", before: before) { return true }
+    }
+    return false
+  }
+
+  /// The element the caret is in. A WebKit app that is behind names none, so then it is looked for in the window.
+  private static func focused(in window: Seen) async throws -> Element? {
+    if let element = Element.app(window.pid).element(kAXFocusedUIElementAttribute) { return element }
+    for all in [false, true] {
+      if let node = try await Tree.read(window, all: all).first(where: \.focused) { return node.element }
+    }
+    return nil
+  }
+
+  /// Whether a key would write in, or change, the field it goes to.
+  static func changes(_ shortcut: Shortcut) -> Bool {
+    if case .key(let code, _) = shortcut { return ![36, 48, 53].contains(code) } // Return, Tab, Escape
+    return true
+  }
+
+  static func type(_ ask: Ask.Type_, marks: Marks) async throws -> Did {
+    guard let mark = ask.mark else { return try await typeWhereTheCaretIs(ask) }
+    let target = try await target(ask.window, mark: mark, marks: marks, typing: true)
+    let element = target.element, window = target.window
+    let clear = ask.clear ?? false
+    let old = value(element) ?? ""
+    let new = clear ? ask.words : old + ask.words
+    let rich = isRich(element, role: target.node.role)
+    guard try await focus(element, of: window) else { return .not(.covered) }
+    if !rich, element.set(kAXValueAttribute, new as CFString) == .success {
+      if try await readBack(new, in: element, before: "") { return .did(.value) }
+    }
+    // Keys. A plain field gets all of it anew; a rich one keeps what it has unless it is to be cleared.
+    let replace = clear || !rich
+    if replace { try await clearByKeys(window.pid) } else { try await Touch.key(window.pid, 125, .maskCommand) }
+    let words = replace ? new : ask.words
+    try await Touch.type(words, to: window.pid)
+    return try await readBack(words, in: element, before: replace ? "" : old) ? .did(.keys) : .not(.unsure)
+  }
+
+  private static func typeWhereTheCaretIs(_ ask: Ask.Type_) async throws -> Did {
+    let seen = try ready(ask.window)
+    guard isFocused(seen) else { return .not(.covered) }
+    let element = try await focused(in: seen)
+    if let element, isSecret(element) { return .not(.secret) }
+    let old = element.flatMap(value) ?? ""
+    if ask.clear == true { try await clearByKeys(seen.pid) }
+    try await Touch.type(ask.words, to: seen.pid)
+    guard let element else { return .not(.unsure) } // nowhere to read it back from
+    return try await readBack(ask.words, in: element, before: ask.clear == true ? "" : old) ? .did(.keys) : .not(.unsure)
+  }
+
+  /// ⌘A doesn't arrive behind.
+  private static func selectAll(_ pid: pid_t) async throws {
+    try await Touch.key(pid, 125, .maskCommand)
+    try await Touch.key(pid, 126, [.maskCommand, .maskShift])
+  }
+  private static func clearByKeys(_ pid: pid_t) async throws {
+    try await selectAll(pid)
+    try await Touch.key(pid, 51)
+  }
+
+  static func keys(_ ask: Ask.Keys) async throws -> Did {
+    let shortcut = try Shortcut(ask.keys)
+    let seen = try ready(ask.window)
+    guard isFocused(seen) else { return .not(.covered) }
+    if changes(shortcut), let element = try await focused(in: seen), isSecret(element) { return .not(.secret) }
+    switch shortcut {
+    case .selectAll: try await selectAll(seen.pid)
+    case .menu(let letter, let shift): return Menu.press(seen.pid, letter, shift: shift)
+    case .key(let code, let flags):
+      // A single character goes with its own words, so that it is right on any keyboard.
+      try await Touch.key(seen.pid, code, flags, words: ask.keys.count == 1 ? Array(ask.keys.utf16) : nil)
+    }
+    return .did(.keys)
+  }
+}

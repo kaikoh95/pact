@@ -6,7 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Kind, Limits, Private, Recipe, Result, Why } from "../../engine/src/types.ts"
+import type { Blank, Kind, Limits, Private, Recipe, RecipeStep, Result, Why } from "../../engine/src/types.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -48,7 +48,7 @@ export type Step = {
   app?: string
   site?: string
   spot?: Box
-  second?: number // where it is in the recording
+  second?: number // where it is in the recordings, counted over all of them
 }
 
 export type Message = { id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result" }
@@ -70,7 +70,15 @@ export type Question = {
   at: number
 }
 
-export type Recording = { url: string; seconds: number; bytes: number; file: string; ended?: "disk" | "sleep" | "turned off" }
+/** One film of a job. A job has several if it had no window for a while, or if Pact was restarted. */
+export type Recording = {
+  url: string
+  from: number // where it begins, in seconds over all of them
+  seconds: number
+  bytes: number
+  file: string
+  ended?: "disk" | "sleep" | "turned off" | "cut" // why it ended before the job did. cut: Pact was closed or stopped
+}
 
 export type Job = JobLine & {
   wish: string
@@ -81,7 +89,7 @@ export type Job = JobLine & {
   chat: Message[]
   questions: Question[]
   result?: string // Markdown
-  recording?: Recording
+  recordings: Recording[] // one after the other, each once it has ended
   why: Why[]
   labels: { allowed: "enforced" | "not controlled"; happened: "claimed" | "witnessed" | "disputed" }
   proof: { entries: number; ok: boolean; problem?: string }
@@ -111,6 +119,7 @@ export type Me = {
   switches: Switches
   paused: boolean
   print: string // the passport's number, such as "7F3A 91C2 04BE"
+  currency: string // the one they pay in
   mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
 }
 
@@ -133,6 +142,8 @@ export type Settings = {
   offerRecipes: boolean
 }
 
+/** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
+export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
 export type Like = { id: string; words: string; at: number; from?: string }
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
@@ -161,10 +172,11 @@ export type Views = {
   settings: Settings
   stage: Stage
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe }
+  & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
-  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, void] // steers it, or answers its open question
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
@@ -181,8 +193,8 @@ export type Commands = {
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
-  forget: [{ job: string; record?: boolean }, void] // record: the signed part goes too
-  saveProof: [{ job: string }, { file: string }]
+  forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too
+  saveProof: [{ job: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Desk lamp.json"
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes

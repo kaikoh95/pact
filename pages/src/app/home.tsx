@@ -1,0 +1,98 @@
+// The circle over the app's own window: what its line says, and when it is solid, see-through or behind the page.
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import type { Views } from "../../../service/src/contract.ts"
+import { send, useView } from "../line.ts"
+import { Circle, TaskList, type Presence } from "../look/circle.tsx"
+import type { Mood } from "../look/face.tsx"
+import { ended } from "../look/words.ts"
+import { go } from "./router.tsx"
+
+export function saying(now: Views["now"] | null | undefined, paused: boolean): { line: string; needs: boolean; mood: Mood; small: boolean } {
+  if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
+  const waiting = new Set(now?.asks.map((ask) => ask.job))
+  if (waiting.size > 1) return { line: `${waiting.size} need you`, needs: true, mood: "asking", small: false }
+  const ask = now?.asks[0]
+  if (ask) return { line: ask.kind === "yes" ? "Waiting for your yes" : ask.kind === "open" ? "Has a question" : "Your turn", needs: true, mood: "asking", small: false }
+  const running = now?.jobs.filter((job) => !ended(job.state) && job.state !== "waiting") ?? []
+  if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
+  if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }
+  return { line: "Ask Pact", needs: false, mood: "resting", small: true }
+}
+
+/** Solid at first and when pointed at or reached by keyboard, see-through while the page is used, behind after a click into it. */
+function usePresence(): [Presence, () => void] {
+  const [presence, setPresence] = useState<Presence>("solid")
+  useEffect(() => {
+    const on = (event: Event) => (event.target as Element).closest?.(".home")
+    // Behind, only a press brings it back, and the line does that itself, so that the same press opens nothing.
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") setPresence((was) => (was === "behind" ? was : on(event) ? "solid" : "see"))
+    }
+    const down = (event: PointerEvent) => setPresence((was) => (!on(event) ? "behind" : was === "behind" ? was : "solid"))
+    const focus = (event: FocusEvent) => on(event) && (event.target as Element).matches(":focus-visible") && setPresence("solid")
+    const front = () => setPresence("solid")
+    document.addEventListener("pointermove", move)
+    document.addEventListener("pointerdown", down, true)
+    document.addEventListener("focusin", focus)
+    addEventListener("blur", front) // a click outside the window
+    return () => {
+      document.removeEventListener("pointermove", move)
+      document.removeEventListener("pointerdown", down, true)
+      document.removeEventListener("focusin", focus)
+      removeEventListener("blur", front)
+    }
+  }, [])
+  return [presence, useCallback(() => setPresence("solid"), [])]
+}
+
+// While a large avatar is on screen, the small one at the top isn't.
+let large = false
+const watchers = new Set<() => void>()
+const setLarge = (seen: boolean) => {
+  if (seen === large) return
+  large = seen
+  watchers.forEach((changed) => changed())
+}
+const subscribe = (changed: () => void) => (watchers.add(changed), () => void watchers.delete(changed))
+
+/** For the element that shows the avatar large. */
+export function useLargeAvatar() {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element) return
+    setLarge(true)
+    const watch = new IntersectionObserver((entries) => setLarge(entries.at(-1)!.isIntersecting))
+    watch.observe(element)
+    return () => (watch.disconnect(), setLarge(false))
+  }, [])
+}
+
+export function Home() {
+  const me = useView("me")
+  const now = useView("now")
+  const stage = useView("stage")
+  const [open, setOpen] = useState(false)
+  const [presence, front] = usePresence()
+  const shownLarge = useSyncExternalStore(subscribe, () => large)
+  useEffect(() => {
+    if (presence === "behind") setOpen(false)
+  }, [presence])
+  if (!me || shownLarge) return null
+  const said = saying(now, me.paused)
+  // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
+  const out = stage?.avatar.at === "out"
+  return (
+    <Circle kind={me.avatar} name={me.pact} line={out && !said.needs ? stage.line : said.line} needs={said.needs} mood={out && !said.needs ? "working" : said.mood} small={said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+      {open && (
+        <TaskList
+          jobs={now?.jobs ?? []}
+          onJob={(id) => (setOpen(false), go(`/job/${id}`))}
+          onAsk={async (words) => {
+            const { job } = await send("ask", { words })
+            setOpen(false)
+            go(`/job/${job}`)
+          }}
+        />
+      )}
+    </Circle>
+  )
+}

@@ -17,12 +17,15 @@ public enum Windows {
 
   /// Front to back.
   public static func list(bundle: String?) -> [Window] {
-    let entries = onScreen()
+    let entries = onScreen(), apps = apps(of: entries)
+    let first = front(entries, apps: apps, own: getpid())
+    return listed(entries, apps: apps, own: getpid(), bundle: bundle).map { describe($0, apps[$0.pid]!, front: $0.id == first) }
+  }
+
+  private static func apps(of entries: [Entry]) -> [pid_t: App] {
     var apps: [pid_t: App] = [:]
     for pid in Set(entries.map(\.pid)) { apps[pid] = app(pid) }
-    return listed(entries, apps: apps, own: getpid(), bundle: bundle).enumerated().map { place, entry in
-      describe(entry, apps[entry.pid]!, front: place == 0)
-    }
+    return apps
   }
 
   /// A window on the screen, of any app but Pact.
@@ -38,7 +41,8 @@ public enum Windows {
   public static func describe(_ id: Int) throws -> Window {
     let seen = try find(id)
     guard let entry = entry(seen.id), let app = app(seen.pid) else { throw gone }
-    return describe(entry, app, front: list(bundle: nil).first?.id == id)
+    let entries = onScreen()
+    return describe(entry, app, front: front(entries, apps: apps(of: entries), own: getpid()) == entry.id)
   }
 
   /// Normal windows, front to back, without Pact's layer.
@@ -75,6 +79,10 @@ public enum Windows {
             let app = apps[entry.pid], app.regular, app.bundle != pact else { return false }
       return bundle == nil || app.bundle == bundle
     }
+  }
+
+  static func front(_ entries: [Entry], apps: [pid_t: App], own: pid_t) -> CGWindowID? {
+    listed(entries, apps: apps, own: own, bundle: nil).first?.id
   }
 
   static func ordered(_ entries: [Entry], without layers: Set<CGWindowID>) -> [CGWindowID] {

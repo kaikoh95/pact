@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { alike, fill, recipeFrom } from "../src/recipe.ts"
+import { alike, fill, kept, recipeFrom } from "../src/recipe.ts"
 
 type Did = Parameters<typeof recipeFrom>[0]["did"][number]
 const where = { app: "com.apple.Safari", site: "lumen.example" }
@@ -142,3 +142,7 @@ for (const [path, kept] of [
 ] as const) {
   test(`the address ${path} keeps ${kept || "the site alone"}`, () => assert.equal(urlOf(path), `https://lumen.example${kept}`))
 }
+
+test("names are compared as a recipe keeps them: NFKC, one space, and braces as brackets", () => {
+  assert.equal(kept("  Ａdd\u00a0 to\n{basket} "), "Add to (basket)")
+})

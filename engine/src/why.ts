@@ -6,6 +6,8 @@ type Words = {
   wish?: string
   deed(id: string): { does: string; because?: string } | undefined
   said(print: string): string | undefined
+  guest?(id: string): string | undefined // what the owner calls them
+  device?(id: string): string | undefined // the owner's name for it. A job's record only says what kind it is
 }
 
 const kinds: Record<Meaning, string> = {
@@ -22,6 +24,11 @@ const reasons: Record<Reason, string> = {
   messages_off: "you don't let Pact send messages", switched_off: "you have switched it off there", person_in_control: "you took over",
   paused: "you paused Pact", no_grant: "it had no permission for this", expired: "the job had run out of time", closed: "the job had ended",
   already_decided: "it had already been decided", unproven: "the record wasn't signed up to that point",
+  needs_second: "someone you trust has to say yes as well",
+}
+const clock = (at: number) => {
+  const time = new Date(at)
+  return [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":")
 }
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 const ended = { stopped: "The job was stopped", failed: "The job didn't work", expired: "The job ran out of time" }
@@ -34,11 +41,23 @@ export function why(entries: Entry[], words: Words): Why[] {
     [...meanings].filter(([id, meaning]) => (meaning !== "look" && meaning !== "harmless") || words.deed(id)?.because !== undefined).map(([id]) => id),
   )
   for (const body of bodies) if (body.kind === "action.decided" && body.outcome !== "allow") told.add(body.action)
+  // whose finger each friend's action was
+  const toucher = new Map(entries.flatMap(({ event: { by, body } }) => (body.kind === "touch.made" ? [[body.touch, by.id] as const] : [])))
+  const fingers = new Map(bodies.flatMap(b => (b.kind === "action.asked" && b.action.touch !== undefined ? [[b.action.id, toucher.get(b.action.touch) ?? ""] as const] : [])))
+  // a friend has a grant; the one asked for a second yes has none, and didn't visit
+  const friends = new Set(bodies.flatMap(b => (b.kind === "grant.given" ? [b.grant.to] : [])))
+  const name = (id: string) => words.guest?.(id) ?? "A friend"
+  const here = new Map<string, number>() // since when
 
   const lines: Why[] = []
   const devices = new Map<string, string>()
   const answered = new Map<string, boolean>()
   let acted = false
+  const visit = (id: string, to: number) => {
+    const from = here.get(id)
+    if (from !== undefined && friends.has(id)) lines.push({ words: `${name(id)} watched from ${clock(from)} to ${clock(to)}`, who: "other", at: to })
+    here.delete(id)
+  }
   for (const entry of entries) {
     const { body, by } = entry.event
     const line = (who: Why["who"], text: string, note?: string) => lines.push({ words: text, who, ...(note !== undefined && { note }), at: entry.at })
@@ -49,6 +68,12 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       case "action.asked": {
         if (!told.has(body.action.id)) break
+        const finger = fingers.get(body.action.id)
+        if (finger !== undefined) {
+          const does = words.deed(body.action.id)?.does
+          line("other", `${name(finger)} went to press ${does === undefined ? "something" : `“${does}”`}`)
+          break
+        }
         const deed = words.deed(body.action.id)
         line("ai", deed?.does ?? `Its AI chose ${kinds[body.action.meaning] ?? "something"}`, deed?.because)
         break
@@ -56,7 +81,8 @@ export function why(entries: Entry[], words: Words): Why[] {
       case "action.decided": {
         if (!told.has(body.action)) break
         const meaning = meanings.get(body.action)
-        if (body.outcome === "ask") {
+        if (body.outcome === "ask" && body.reason === "needs_second") line("pact", "Pact asked someone you trust as well")
+        else if (body.outcome === "ask") {
           const about = body.reason === "needs_yes" && meaning && before[meaning]
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
         } else if (body.outcome === "allow") {
@@ -67,14 +93,20 @@ export function why(entries: Entry[], words: Words): Why[] {
       }
       case "action.answered": {
         answered.set(body.action, body.yes)
-        const device = by.as === "person" ? devices.get(by.device) : undefined
+        const device = by.as === "person" ? words.device?.(by.device) ?? devices.get(by.device) : undefined
         line("you", body.yes ? "You said yes" : "You said no", device && `On ${device}`)
         break
       }
       case "action.done": {
         acted = true
-        if (!told.has(body.action)) break
         const does = words.deed(body.action)?.does
+        const finger = fingers.get(body.action)
+        if (finger !== undefined) {
+          const pressed = `${name(finger)} pressed ${does === undefined ? "something" : `“${does}”`}`
+          line("other", body.result === "done" ? pressed : `${pressed}, and ${body.result === "failed" ? "it didn't work" : "it may or may not have happened"}`)
+          break
+        }
+        if (!told.has(body.action)) break
         if (body.result === "done") line("gate", does === undefined ? "It was done" : `Done: ${does}`)
         else line("gate", body.result === "failed" ? "It didn't work" : "It may or may not have happened", does)
         break
@@ -93,10 +125,21 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       }
       case "control.taken":
-        line("you", body.why === "touched" ? "You touched the window, so Pact stopped" : body.why === "private" ? "You took over to type something private" : "You took over")
+        if (by.as === "guest") line("other", `${name(by.id)} took control`)
+        else line("you", body.why === "touched" ? "You touched the window, so Pact stopped" : body.why === "private" ? "You took over to type something private" : "You took over")
         break
       case "control.returned":
-        line("you", "You handed back")
+        if (by.as === "guest") line("other", `${name(by.id)} gave control back`)
+        else line("you", body.to === undefined ? "You handed back" : `You gave ${words.guest?.(body.to) ?? "a friend"} control`)
+        break
+      case "guest.added":
+        here.set(body.guest.id, entry.at)
+        break
+      case "guest.ended":
+        visit(body.guest, entry.at)
+        break
+      case "action.seconded":
+        line("other", `${name(by.id)} said ${body.yes ? "yes as well" : "no"}`)
         break
       case "private.done":
         line("you", body.what === "check" ? "You showed that you are a person" : `You typed your ${body.what === "card" ? "card details" : body.what}`)
@@ -108,10 +151,14 @@ export function why(entries: Entry[], words: Words): Why[] {
         line("you", "You let Pact go on")
         break
       case "pact.closed":
+        for (const id of [...here.keys()]) visit(id, entry.at)
         if (body.outcome === "stopped" && by.as === "person") line("you", "You stopped it")
         else if (body.outcome !== "done") line("pact", ended[body.outcome] ?? "The job ended")
         break
     }
+  }
+  for (const [id, from] of here) {
+    if (friends.has(id)) lines.push({ words: `${name(id)} has been watching since ${clock(from)}`, who: "other", at: entries.at(-1)!.at })
   }
   // someone working alone has no witness, so what was done is only claimed
   if (acted) lines.push({ words: "Nobody else has checked it yet", who: "gate", at: entries.at(-1)!.at })
