@@ -138,15 +138,15 @@ actor Live {
           try await open()
           continue
         }
-        guard let newest = latest.withLockUnchecked({ $0.last }), newest.number > sent || fresh else { return }
-        // With private fields about, a picture waits until the app has had time to tell where they are.
+        // The oldest picture not sent yet is the one to wait for. With private fields about, it waits until the app has
+        // had time to tell where they are, and a later one that has waited as long goes in its place.
+        guard let oldest = latest.withLockUnchecked({ $0.first { $0.number > sent || fresh } }) else { return }
         let hold = read.isEmpty ? 0 : Self.tells
-        var ready = latest.withLockUnchecked({ $0.last { Self.now - $0.at >= hold && ($0.number > sent || fresh) } })
-        if ready == nil {
-          try await Task.sleep(for: .seconds(max(0, newest.at + hold - Self.now)))
-          ready = newest
-        }
-        guard let one = ready else { return }
+        let wait = oldest.at + hold - Self.now
+        if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+        let ready = latest.withLockUnchecked({ $0.last { Self.now - $0.at >= hold && ($0.number > sent || fresh) } }) ?? oldest
+        let one = ready
+        let began = Self.now
         let now = try await places(seen, watched.hidden)
         if Picture.moved(read, now) {
           read = now
@@ -161,7 +161,8 @@ actor Live {
         guard let h264 = await encoder.encode(one, fresh: fresh) else { return later() }
         guard self.watched?.window == watched.window, encoder === self.encoder else { return }
         sent = one.number
-        due = max(due, Self.now - 0.005) + 1 / Double(Self.rate)
+        // Counted from when this one was begun, so that reading and encoding don't add to the time between two.
+        due = max(due, began - 0.005) + 1 / Double(Self.rate)
         asked -= 1
         fresh = false
         await send(message(h264, window: watched.window, drawn: one.at))
