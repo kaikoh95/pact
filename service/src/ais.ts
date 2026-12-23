@@ -19,10 +19,14 @@ export type Ais = {
 
 const gone = new Set<Ai["state"]>(["signed out", "at its limit", "not here"])
 
-export function openAis(o: { brains: Brain[]; private: Private; now: () => number; later?: (ms: number, done: () => void) => () => void }): Ais {
+export function openAis(o: {
+  brains: Brain[]; private: Private; now: () => number; later?: (ms: number, done: () => void) => () => void
+  changed?(): void // something shown has changed that isn't kept
+}): Ais {
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
   const listeners = new Set<(id: string) => void>()
   const timers = new Map<string, () => void>()
+  const plans = new Map<string, NonNullable<Ai["plan"]>>() // what each last said of its plan
 
   const kept = () => o.brains.flatMap(brain => (o.private.get("ai", brain.id) as Kept | undefined) ?? [])
   const usable = (ai: Kept) => ai.allowed === true && !gone.has(ai.there)
@@ -50,7 +54,7 @@ export function openAis(o: { brains: Brain[]; private: Private; now: () => numbe
       for (const one of all) {
         const now = seen.find(ai => ai.id === one.id)!
         const limited = one.until !== undefined && one.until > o.now() && !gone.has(now.state)
-        Object.assign(one, { name: now.name, about: now.about, local: now.local, note: now.note, get: now.get, models: now.models })
+        Object.assign(one, { name: now.name, about: now.about, local: now.local, note: now.note, billed: now.billed, get: now.get, models: now.models })
         one.there = limited ? "at its limit" : gone.has(now.state) ? now.state : "ready"
         if (!limited) delete one.until
       }
@@ -59,13 +63,20 @@ export function openAis(o: { brains: Brain[]; private: Private; now: () => numbe
 
   return {
     look,
-    list: () => kept().map(({ there: _, allowed: _a, refused: _r, chosen: _c, until: _u, ...ai }) => ai),
+    list: () => kept().map(({ there: _, allowed: _a, refused: _r, chosen: _c, until: _u, ...ai }) => {
+      const plan = plans.get(ai.id)
+      return !plan || (plan.until !== undefined && plan.until <= o.now()) ? ai : { ...ai, plan }
+    }),
     pick(not = []) {
       const ai = first(kept().filter(one => !not.includes(one.id)))
       const brain = ai && o.brains.find(one => one.id === ai.id)
       return brain && { brain, ...(ai.model !== undefined && { model: ai.model }) }
     },
     heard(id, news) {
+      if (news.is === "plan") {
+        plans.set(id, { used: news.used, ...(news.until !== undefined && { until: news.until }) })
+        return o.changed?.()
+      }
       if (news.is !== "limit" && news.is !== "signed out") return
       timers.get(id)?.()
       settle(all => {
