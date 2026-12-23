@@ -45,8 +45,9 @@ export function threeOf(hash: Uint8Array): [number, number, number] {
 // the packet that got there, which only whoever has that packet can give back.
 //
 // So neither side ever has more than WINDOW on its way. Whatever carries the packets can't be filled up.
-export type Kind = 0 | 1 | 2 | 3 // 0 the line's words, 1 pieces of files, 2 live pictures, 3 how to connect directly
-const PIECE = 32_768, MORE = 128, ACK = 64
+export type Kind = 0 | 1 | 2 | 3 | 4 // 0 the line's words, 1 pieces of files, 2 live pictures, 3 how to connect directly, 4 sound
+export const PIECE = 32_768 // the most of a message in one packet
+const MORE = 128, ACK = 64, SOUND = 4
 export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at the other end
 export const STUCK = 30_000 // a line on which nothing is read for this long is over
 const TELL = 65_536 // how much is read before it is said, if no message ends first
@@ -80,7 +81,8 @@ export function seal(o: {
   })
   const most = o.most ?? 16 * 1024 * 1024
   let state: ReturnType<typeof h._split> = null, dead = false
-  // The pieces of the one message that is on its way. The other end sends a message whole before the next.
+  // The pieces of the one message that is on its way. The other end sends a message whole before the next,
+  // but for sound that fits in one piece, which may come in between so that nothing long holds it up.
   let held: { kind: Kind; pieces: Uint8Array[] } | undefined
   const later = o.later ?? ((ms: number, done: () => void) => {
     const timer = setTimeout(done, ms) as unknown as { unref?(): void }
@@ -112,7 +114,9 @@ export function seal(o: {
       if (dead || !state) return
       const all = typeof data === "string" ? text.encode(data) : data.slice()
       if (queued > MOST_WAITING) return end()
-      waiting.push({ kind, all, at: 0 })
+      // Short sound goes ahead of all but the sound said before it.
+      const short = kind === SOUND && all.length <= PIECE
+      waiting.splice(short ? waiting.findLastIndex(one => one.kind === SOUND) + 1 : waiting.length, 0, { kind, all, at: 0 })
       queued += all.length
       pump()
     },
@@ -177,9 +181,10 @@ export function seal(o: {
   function open(packet: Uint8Array): [Kind, Uint8Array] | undefined {
     const plain = state!.recv.decrypt(packet)
     if (plain[0] === ACK) return void acked(plain.subarray(1))
-    if (!plain.length || plain[0]! & ~(MORE | 3)) throw new Error("not ours")
-    const kind = (plain[0]! & 3) as Kind, more = !!(plain[0]! & MORE), piece = plain.subarray(1)
-    if (held && held.kind !== kind) throw new Error("in the middle of another")
+    const kind = (plain[0]! & 7) as Kind, more = !!(plain[0]! & MORE), piece = plain.subarray(1)
+    if (!plain.length || plain[0]! & ~(MORE | 7) || kind > SOUND) throw new Error("not ours")
+    const between = !!held && held.kind !== kind && kind === SOUND && !more
+    if (held && held.kind !== kind && !between) throw new Error("in the middle of another")
     // Only a full piece may say that more is to come, or a message could be endless pieces of nothing.
     if (more && piece.length !== PIECE) throw new Error("not a full piece")
     if ((held?.pieces.length ?? 0) * PIECE + piece.length > most) throw new Error("too long")
@@ -190,8 +195,8 @@ export function seal(o: {
       ack(packet, false)
       return
     }
-    const before = held
-    held = undefined
+    const before = between ? undefined : held
+    if (!between) held = undefined
     read += plain.length
     return [kind, before ? join(...before.pieces, piece) : piece]
   }

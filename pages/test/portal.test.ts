@@ -192,6 +192,8 @@ describe("the portal", () => {
       const policy = response.headers.get("content-security-policy")!
       for (const part of ["default-src 'none'", "script-src 'self'", "connect-src 'self'", "img-src 'self' blob:", "media-src blob:", "frame-ancestors 'none'"]) assert.ok(policy.split("; ").includes(part), `${path}: ${part}`)
       assert.deepEqual([response.headers.get("x-content-type-options"), response.headers.get("referrer-policy")], ["nosniff", "no-referrer"])
+      // The page itself may use the microphone, for voice. Nothing it might frame may.
+      assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(self), geolocation=()")
       assert.doesNotMatch(await response.text(), /<script(?![^>]*src=)/)
     }
     const { asked, sees } = await open(t)
