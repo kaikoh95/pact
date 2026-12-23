@@ -68,6 +68,22 @@ struct WatchTests {
     #expect(changes.saw(1, nil, at: at(5)))
   }
 
+  /// A stream may say little about a still page, so a change is told on time without another picture.
+  @Test func aChangeIsToldASecondLaterEvenWithNothingAfterIt() async throws {
+    let changes = Changes(), told = OSAllocatedUnfairLock(initialState: [(Told, ContinuousClock.Instant)]())
+    changes.watch([1])
+    let began = ContinuousClock.now
+    let say: @Sendable (Told) -> Void = { news in told.withLock { $0.append((news, .now)) } }
+    for light in [false, true] {
+      Watch.look(1, .picture(FakeFrames.picture(1, light: light), .zero), changes, began, say)
+    }
+    let changed = ContinuousClock.now
+    try await Task.sleep(for: .milliseconds(1400))
+    let all = told.withLock { $0 }
+    #expect(all.map(\.0) == [.changed(window: 1)])
+    if let one = all.first { #expect(one.1 - changed >= .milliseconds(990) && one.1 - changed < .milliseconds(1200)) }
+  }
+
   @Test func settlingGoesByWhenSomethingNewLastCame() {
     let changes = Changes()
     changes.watch([1])

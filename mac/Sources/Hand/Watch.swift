@@ -102,8 +102,8 @@ actor Watch {
 
   // MARK: - Pictures
 
-  private static func look(_ window: CGWindowID, _ sample: Sample, _ changes: Changes, _ began: ContinuousClock.Instant,
-                           _ say: @Sendable (Told) -> Void) {
+  static func look(_ window: CGWindowID, _ sample: Sample, _ changes: Changes, _ began: ContinuousClock.Instant,
+                   _ say: @escaping @Sendable (Told) -> Void) {
     guard changes.wants(window) else { return }
     var patches: Patches?
     switch sample {
@@ -111,7 +111,13 @@ actor Watch {
     case .nothing: break
     case .sound: return
     }
-    if changes.saw(window, patches, at: ContinuousClock.now - began) { say(.changed(window: Int(window))) }
+    let at = ContinuousClock.now - began
+    if changes.saw(window, patches, at: at) { say(.changed(window: Int(window))) }
+    guard patches != nil, changes.newest(window) == at else { return }
+    // Look once more when it will have been still for long enough: the stream may have nothing to say by then.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 1.01) {
+      if changes.saw(window, nil, at: ContinuousClock.now - began) { say(.changed(window: Int(window))) }
+    }
   }
 
   // MARK: - What should be running
