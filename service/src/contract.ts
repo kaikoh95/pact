@@ -176,7 +176,7 @@ export type Views = {
   settings: Settings
   stage: Stage
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
-} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe }
+} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */

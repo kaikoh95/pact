@@ -23,6 +23,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   /** The films of it, one after the other. One without seconds hasn't ended. */
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
+  stood?: Record<Id, Record<string, string>> // what stood in the blanks of a recipe it made or used, for the next time
   offer?: boolean
   labels?: Job["labels"]
   grant?: Id // the one its Pact holds

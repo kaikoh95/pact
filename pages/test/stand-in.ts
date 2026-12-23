@@ -205,7 +205,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
   ]
   const made = { by: "me", at: now - 8 * DAY, from: "dentist" }
   const full: Record<string, Recipe["steps"]> = {
-    dentist: [{ words: "Open smile.example" }, { words: "Click Check-up" }, { words: "Pick the first free time after {when}" }, { words: "Ask you for a yes", yours: "password" }, { words: "Click Book" }],
+    dentist: [{ words: "Open smile.example" }, { words: "Click Check-up" }, { words: "Pick the first free time after {when}" }, { words: "You type your password", yours: "password" }, { words: "Click Book" }],
     notes: [{ words: "Play the lesson" }, { words: "Write down what was said" }, { words: "Make a short summary" }],
     lamp: [{ words: "Open lamps.example" }, { words: "Add {which} to the basket" }, { words: "Pay" }],
   }
@@ -266,7 +266,7 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     about: id === "bought" ? "Find a desk lamp under {price}" : "A check-up at {place}",
     needs: { macs: 1, apps: ["Browser"], signedIn: id === "bought" ? ["lamps.example"] : [] },
     blanks: id === "bought" ? [{ id: "price", ask: "The most to pay", like: "$30" }, { id: "card", ask: "Your card", private: "card" }] : [{ id: "place", ask: "Which dentist?" }],
-    steps: id === "bought" ? [{ words: "Look for lamps under {price}" }, { words: "Type your card", yours: "card" }, { words: "Check the order" }] : [{ words: "Open {place}" }, { words: "Click Check-up" }],
+    steps: id === "bought" ? [{ words: "Look for lamps under {price}" }, { words: "You type your card details", yours: "card" }, { words: "Check the order" }] : [{ words: "Open {place}" }, { words: "Click Check-up" }],
   })
   for (const id of ["bought", "dentist"] as const) for (const kind of ["steps", "exact"]) views[`draft/${id}/${kind}`] = draft(id)
   Object.assign(views["draft/bought/exact"] as Draft, { steps: [], cannot: "This one can’t be done click by click, because you typed your card part way." })

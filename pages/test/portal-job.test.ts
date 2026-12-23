@@ -62,7 +62,7 @@ test("a job is asked for, answered and watched to its end from a phone", async t
   await mac.ask("limits", { currency: "USD", oneCents: 10_000, monthCents: 50_000 })
 
   const phone = await (await browser.newContext({ viewport: { width: 440, height: 956 } })).newPage()
-  phone.setDefaultTimeout(10_000)
+  phone.setDefaultTimeout(30_000) // the whole suite runs beside it
   const { code } = await mac.ask("code", { what: "mine" })
   await phone.goto(code)
   const asked = (await mac.view("browsers", view => view!.asks?.length))!.asks![0]!

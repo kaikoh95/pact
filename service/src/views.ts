@@ -159,6 +159,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history") }
+    if (kind === "job") views.changed("recipe/")
     if (kind === "job" || kind === "step") views.changed("limits")
   })
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
@@ -218,7 +219,12 @@ export function storeViews(views: Views, o: {
   views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
   views.provide("job/", name => one(rest(name)))
   views.provide("recipes", () => store.list("recipe").map(recipeLine))
-  views.provide("recipe/", name => store.get("recipe", rest(name)) ?? null)
+  views.provide("recipe/", name => {
+    const recipe = store.get("recipe", rest(name))
+    if (!recipe) return null
+    const last = store.list("job").filter(job => job.stood?.[recipe.id]).sort(newest)[0]?.stood![recipe.id]
+    return { ...recipe, ...(last && { last }) }
+  })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)
 }
