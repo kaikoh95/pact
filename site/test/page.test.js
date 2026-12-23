@@ -18,6 +18,16 @@ const choose = async (page, name) => { await appearance(page).click(); await cho
 const chosen = page => page.locator("[role=menuitemradio][aria-checked=true]").evaluate(el => el.textContent.trim())
 const mood = async page => (await calls(page, "mood")).at(-1)
 const feels = (page, what) => page.waitForFunction(what => window.calls.filter(call => call[0] === "mood").at(-1)?.[1] === what, what)
+const round = page => button(page, "Menu")
+const place = (page, name) => page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
+// How solid the round window is, once any fade is over.
+const solid = async page => { await page.waitForTimeout(350); return page.locator("#circle").evaluate(el => Number(getComputedStyle(el).opacity)) }
+const top = (page, what) => page.locator(what).evaluate(el => Math.round(el.getBoundingClientRect().top))
+const still = page => page.evaluate(() => new Promise(done => {
+  let y = scrollY, frames = 0
+  const look = () => { frames = scrollY === y ? frames + 1 : 0; y = scrollY; frames < 10 ? requestAnimationFrame(look) : done(y) }
+  look()
+}))
 const PAST = () => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })
 const scheme = page => page.evaluate(() => [document.documentElement.dataset.theme ?? "system", getComputedStyle(document.body).color])
 const light = "rgb(43, 37, 36)"
@@ -91,7 +101,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(await shown(page.getByRole("link", { name: "Play the film" })))
     await page.getByRole("textbox", { name: "Email" }).fill("mum@example.com")
     assert.equal(await shown(page.getByText("Thanks! We’ll tell you when Pact is out.")), false)
-    await button(page, "Keep me posted").click()
+    await button(page, "I’m interested!").click()
     await page.getByText("Thanks! We’ll tell you when Pact is out.").waitFor()
     assert.equal(await shown(page.getByRole("textbox", { name: "Email" })), false)
   })
@@ -170,6 +180,17 @@ describe("page", { concurrency: 6 }, () => {
     await page.locator("#done").evaluate(el => el.getAnimations({ subtree: true }).forEach(one => one.effect.getTiming().iterations === 1 && one.finish()))
     assert.ok(await drawn("#done"))
     assert.ok(await shown(page.getByRole("heading", { name: "Pact", exact: true })))
+  })
+
+  // One Safari version gave the logo the 376 pixels of the picture inside it, which pushed the theme button off a phone.
+  test("the logo's width comes from its letters, never from its pictures", async t => {
+    const page = await open(t, { width: 440, height: 795 })
+    const found = await page.evaluate(() => [...document.querySelectorAll(".p")].map(p => ({
+      width: p.computedStyleMap().get("width").toString(),
+      loose: [...p.children].filter(picture => getComputedStyle(picture).position !== "absolute").length,
+    })))
+    assert.equal(found.length, 2)
+    for (const { width, loose } of found) assert.ok(width !== "auto" && loose === 0, JSON.stringify(found))
   })
 
   test("the logo moves a little, and keeps still when asked", async t => {
@@ -352,13 +373,12 @@ describe("page", { concurrency: 6 }, () => {
           await button(page, "Not now").click()
           await state(page, "stopped")
         }
-        const found = await row(page, "preview", "again", "other", "pause")
-        const [preview, again, other, pause] = found
+        const found = await row(page, "preview", "again", "other", "restart", "pause")
+        const [preview, again, other, home, pause] = found
         assert.ok(level(found), `${end} ${JSON.stringify(found)}`)
         assert.ok(Math.abs((again.left + other.right) / 2 - width / 2) <= 1, "the two buttons are in the middle of the page")
-        assert.ok(preview.right < again.left && pause.left > other.right && preview.left < 60 && pause.right > width - 60, JSON.stringify(found))
+        assert.ok(preview.right < again.left && home.left > other.right && preview.left < 60 && pause.right > width - 60, JSON.stringify(found))
         assert.ok(Math.abs(pause.middle - before.middle) <= 1, "it never moved")
-        assert.equal(await shown(button(page, "Home")), false, "Pick another Pact does the same, right there")
       }
       await page.emulateMedia({ reducedMotion: "reduce" })
       await button(page, "Play it again").click()
@@ -371,18 +391,102 @@ describe("page", { concurrency: 6 }, () => {
     })
   }
 
-  test("on a phone the two buttons sit above the preview line and pause", async t => {
-    const page = await open(t, { width: 390, height: 844, standIn: QUICK })
-    await toDone(page)
-    const found = await row(page, "again", "other", "preview", "pause")
-    const [again, other, preview, pause] = found
-    assert.ok(level([again, other]) && level([preview, pause]), JSON.stringify(found))
-    assert.ok(again.bottom <= Math.min(preview.top, pause.top) && preview.right <= pause.left, JSON.stringify(found))
+  test("on a phone everything lines up on the same two edges", async t => {
+    for (const width of [320, 375, 393, 440]) {
+      const page = await open(t, { width, height: 740, standIn: QUICK })
+      const box = what => page.locator(what).evaluate(el => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left, right, top, bottom } })
+      const [logo, theme] = [await box(".brand"), await box(".appearance")]
+      const same = async (what, side, wanted) => { const found = (await box(what))[side]; assert.ok(Math.abs(found - wanted) <= 1, `${what} ${side} is at ${found}, not ${wanted}, at ${width}`) }
+      assert.equal(logo.left, 16)
+      assert.equal(width - theme.right, 16)
+      await same(".preview", "left", logo.left)
+      await same("#pause", "right", theme.right)
+      await pick(page)
+      await state(page, "telling")
+      await same("#dots button:first-child i", "left", logo.left)
+      await same("#dots button:last-child i", "right", theme.right)
+      await state(page, "asking")
+      const [yes, no] = [await box("#yes"), await box("#no")]
+      if (width >= 360) assert.ok(yes.top === no.top && yes.right < no.left, `yes and no share a row at ${width}`)
+      await button(page, "Yes, order it").click()
+      await state(page, "done")
+      const found = await row(page, "again", "other", "preview", "restart", "pause")
+      const [again, other, preview, home, pause] = found
+      assert.ok(level([again, other]) && level([preview, home, pause]), JSON.stringify(found))
+      assert.ok(again.bottom <= Math.min(preview.top, pause.top) && preview.right <= home.left && home.right <= pause.left, JSON.stringify(found))
+      assert.ok(Math.abs((again.left + other.right) / 2 - width / 2) <= 1, "the two buttons are in the middle")
+      await same(".preview", "left", logo.left)
+      await same("#pause", "right", theme.right)
+      const word = await box("#done .word")
+      assert.ok(Math.abs((word.left + word.right) / 2 - width / 2) <= 1, "so is the logo")
+    }
+  })
+
+  test("home, pause and play it again are icons, each with its name", async t => {
+    for (const width of [390, 1440]) {
+      const page = await open(t, { width, standIn: QUICK })
+      const look = name => button(page, name).evaluate(el => {
+        const box = el.getBoundingClientRect(), icons = [...el.querySelectorAll("svg")].filter(icon => icon.checkVisibility() && icon.getBoundingClientRect().width > 14)
+        return { words: el.innerText.trim(), icons: icons.length, round: Math.abs(box.width - box.height) < 1 && box.width >= 44, tip: el.title }
+      })
+      const icon = tip => ({ words: "", icons: 1, round: true, tip })
+      assert.deepEqual(await look("Pause"), icon("Pause"))
+      await button(page, "Pause").click()
+      assert.deepEqual(await look("Play"), icon("Play"))
+      await toDone(page)
+      for (const name of ["Home", "Pause", "Play it again"]) assert.deepEqual(await look(name), icon(name))
+      assert.equal(await button(page, "Pick another Pact").innerText(), "Pick another Pact")
+    }
+  })
+
+  // On a phone the page also shows behind the browser's own bars, up to a hundred pixels of it, so what comes next starts below those too.
+  for (const [width, height] of [[320, 454], [375, 553], [375, 629], [393, 659], [440, 795], [820, 1106], [1024, 1292], [1440, 2000], [667, 331], [844, 340], [956, 374], [1280, 720], [1440, 900]]) {
+    test(`the journey is all in the first screen and nothing else is, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: QUICK })
+      const check = async label => {
+        const { low, next } = await page.evaluate(() => {
+          const bottom = el => el.getBoundingClientRect().bottom
+          const things = [...document.querySelectorAll("h1, #intro > p, #picks, #words > *, #stage button, .preview")].filter(el => el.checkVisibility({ visibilityProperty: true }))
+          return { low: things.filter(el => bottom(el) > innerHeight + .5).map(el => `${el.id || el.className || el.tagName} by ${Math.round(bottom(el) - innerHeight)}`), next: document.querySelector("#film h2").getBoundingClientRect().top - innerHeight }
+        })
+        assert.deepEqual(low, [], label)
+        assert.ok(next >= 100, `${label}: the next heading starts ${next} below the window`)
+      }
+      await check("intro")
+      await toQuestion(page)
+      await check("asking")
+      await button(page, "Yes, order it").click()
+      await state(page, "telling")
+      await check("telling")
+      await state(page, "done")
+      await check("done")
+    })
+  }
+
+  test("the two answers stay folded until they are asked for", async t => {
+    const page = await open(t)
+    const answers = { "No extra charge": "Pact uses the AI you already have.", "Your data stays yours": "What Pact keeps is stored on your own machines, and other Pacts only see what you agree to share." }
+    assert.ok(await shown(page.getByRole("heading", { name: "FAQs", exact: true })))
+    assert.equal(await page.locator("#facts details").count(), 2)
+    for (const [title, words] of Object.entries(answers)) {
+      const asked = page.locator("#facts summary", { hasText: title }), answer = page.locator("#facts").getByText(words)
+      assert.equal(await shown(answer), false, title)
+      await asked.click()
+      assert.ok(await shown(answer), title)
+    }
+    await page.locator("#facts summary").first().press("Enter")
+    assert.equal(await shown(page.getByText(answers["No extra charge"])), false, "and fold away again")
+    assert.ok(await shown(page.getByText(answers["Your data stays yours"])), "one doesn't close the other")
   })
 
   test("an email can be left, and only an email is sent", async t => {
+    for (const width of [390, 1440]) {
+      const page = await open(t, { width })
+      const [label, box] = [await page.locator("label[for=email]").boundingBox(), await page.locator("#email").boundingBox()]
+      assert.ok(label.x + label.width <= box.x && Math.abs(label.y + label.height / 2 - box.y - box.height / 2) <= 1, `its name is left of the box at ${width}`)
+    }
     const page = await open(t)
-    const email = page.getByRole("textbox", { name: "Email" }), send = button(page, "Keep me posted"), thanks = page.getByText("Thanks! We’ll tell you when Pact is out.")
+    const email = page.getByRole("textbox", { name: "Email" }), send = button(page, "I’m interested!"), thanks = page.getByText("Thanks! We’ll tell you when Pact is out.")
     assert.ok(await shown(page.getByText("We’ll only use it to see who’s interested and tell you when Pact is out.")))
     assert.equal(await shown(thanks), false)
     const posts = []
@@ -402,7 +506,7 @@ describe("page", { concurrency: 6 }, () => {
 
   test("an email that didn't go through stays in its box, and the page says why", async t => {
     const page = await open(t)
-    const email = page.getByRole("textbox", { name: "Email" }), send = button(page, "Keep me posted"), said = page.locator("#interest [role=status]")
+    const email = page.getByRole("textbox", { name: "Email" }), send = button(page, "I’m interested!"), said = page.locator("#interest [role=status]")
     const says = words => page.waitForFunction(words => document.querySelector("#interest [role=status]").textContent === words, words)
     await email.fill("mum@example")
     await send.click()
@@ -431,47 +535,274 @@ describe("page", { concurrency: 6 }, () => {
       await pick(page, "Dew")
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
       await page.waitForTimeout(300)
-      assert.ok(await shown(button(page, "Back to the journey")), `it never appears at ${width} by ${height}`)
+      assert.ok(await shown(round(page)), `it never appears at ${width} by ${height}`)
     }
   })
 
-  test("once the journey is out of view, the avatar floats near the top, lets the words through and leads back", async t => {
+  test("once the journey has gone past, the avatar floats near the top, and from then on it stays", async t => {
     const page = await open(t, { standIn: SLOW })
-    const home = button(page, "Back to the journey"), tall = () => page.evaluate(() => document.documentElement.scrollHeight)
-    await page.locator("#soon").scrollIntoViewIfNeeded()
-    await page.waitForTimeout(150)
-    assert.equal(await shown(home), false, "nobody has been picked yet")
-    await page.locator("header").scrollIntoViewIfNeeded()
+    const tall = () => page.evaluate(() => document.documentElement.scrollHeight)
     await pick(page, "Fern")
-    assert.equal(await shown(home), false)
+    assert.equal(await shown(round(page)), false)
     const before = await tall()
     const past = extra => page.evaluate(extra => scrollTo(0, scrollY + document.querySelector(".preview").getBoundingClientRect().bottom + extra), extra)
     await past(-4)
     await page.waitForTimeout(150)
-    assert.equal(await shown(home), false, "it never covers the journey's own words")
+    assert.equal(await shown(round(page)), false, "it never covers the journey's own words")
     await past(1)
-    await home.waitFor()
+    await round(page).waitFor()
     await page.waitForTimeout(700)
-    const box = await home.boundingBox(), solid = async () => { await page.waitForTimeout(400); return home.evaluate(el => Number(getComputedStyle(el).opacity)) }
+    const box = await round(page).boundingBox()
     assert.equal(box.y, 12, "a small gap above it")
     assert.ok(Math.abs(box.x + box.width / 2 - 720) < 1 && Math.abs(box.width - box.height) < 1 && box.width >= 44, JSON.stringify(box))
     assert.equal(await tall(), before, "the page makes no room for it")
-    assert.ok(await page.evaluate(() => window.circle === document.querySelector("#home canvas")), "the drawing fills it")
-    assert.equal(await home.locator("canvas").getAttribute("aria-hidden"), "true")
-    assert.equal(await mood(page), "calm")
-    assert.ok(await solid() <= 0.6, "see-through, so the words behind it can be read")
-    await home.hover()
-    assert.equal(await solid(), 1, "solid under the pointer")
-    await page.mouse.move(5, 400)
-    assert.ok(await solid() <= 0.6)
-    await page.evaluate(() => document.querySelector(".appearance-trigger").focus({ preventScroll: true }))
+    assert.ok(await page.evaluate(() => window.circle === document.querySelector("#circle canvas")), "the drawing fills it")
+    assert.equal(await page.locator("#circle canvas").getAttribute("aria-hidden"), "true")
+    assert.deepEqual(await page.evaluate(() => window.calls.filter(call => call[0] === "mood").at(-1)), ["mood", "calm", "grass"], "the one that was picked")
+    for (const y of [99999, 300, 0]) {
+      await page.evaluate(y => scrollTo({ top: y, behavior: "instant" }), y)
+      await page.waitForTimeout(150)
+      assert.ok(await shown(round(page)), `still there at ${y}`)
+    }
+  })
+
+  test("someone who scrolls past without picking meets one of the three by chance", async t => {
+    for (const [chance, kind] of [[0, "water"], [.5, "fire"], [.99, "grass"]]) {
+      const page = await open(t, { standIn: SLOW, before: `Math.random = () => ${chance}` })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      assert.deepEqual(await page.evaluate(() => window.calls.filter(call => call[0] === "mood")), [["mood", "calm", kind]])
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await pick(page, "Dew")
+      await page.waitForFunction(() => window.calls.filter(call => call[0] === "mood").at(-1)[2] === "water")
+    }
+  })
+
+  test("nobody floats there before the drawing has loaded, or without one", async t => {
+    const page = await open(t, { standIn: { hang: true }, ready: false })
+    await page.waitForFunction(() => window.releaseDrawing)
+    await page.evaluate(PAST)
+    await page.waitForTimeout(200)
+    assert.equal(await shown(round(page)), false)
+    await page.evaluate(() => window.releaseDrawing())
+    await round(page).waitFor()
+    const plain = await open(t, { standIn: { fail: true }, ready: false })
+    await state(plain, "plain", { ready: true })
+    await plain.evaluate(PAST)
+    await plain.waitForTimeout(200)
+    assert.equal(await shown(round(plain)), false)
+  })
+
+  test("whatever is being used is in front: the avatar's circle, or the page", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await page.mouse.move(700, 500)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.mouse.move(705, 505)
+    assert.equal(await solid(page), 1, "solid when it first shows, even if the pointer moves a little")
+    await page.waitForTimeout(1500)
+    assert.equal(await solid(page), 1, "and nothing changes by itself")
+    const through = async why => { const found = await solid(page); assert.ok(found > .2 && found < .5, `${why}: ${found}`) }
+    await page.mouse.move(600, 500)
+    await through("pointing at the page")
+    await round(page).hover()
+    assert.equal(await solid(page), 1, "pointing at the circle")
+    await page.mouse.move(600, 500)
+    await through("back on the page")
+    await page.locator("#facts summary").first().focus()
     await page.keyboard.press("Tab")
-    assert.equal(await focused(page), "home")
-    assert.equal(await solid(), 1, "solid when the keyboard reaches it")
-    await home.click()
+    await through("the keyboard is on the page")
+    await appearance(page).evaluate(el => el.focus({ preventScroll: true }))
+    await page.keyboard.press("Tab")
+    assert.equal(await focused(page), "circle")
+    assert.equal(await solid(page), 1, "the keyboard is on the circle")
+    await page.locator("#facts summary").first().click()
+    await through("something on the page was pressed")
+    await round(page).click()
+    await page.mouse.move(600, 700)
+    assert.equal(await solid(page), 1, "its list is open")
+  })
+
+  test("a page that only moves under the pointer isn't being pointed at", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await page.mouse.move(700, 500)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.waitForTimeout(1600)
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, i % 2 ? 160 : -160); await page.waitForTimeout(120) }
+    assert.equal(await solid(page), 1)
+  })
+
+  test("on a touch screen it turns see-through once something on the page is pressed", async t => {
+    const page = await open(t, { standIn: SLOW, width: 393, height: 740, hasTouch: true, isMobile: true })
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.waitForTimeout(1600)
+    await page.evaluate(() => document.querySelector("#facts").scrollIntoView({ behavior: "instant" }))
+    assert.equal(await solid(page), 1, "scrolling isn't pressing")
+    await page.locator("#facts summary").first().tap()
+    assert.ok(await solid(page) < .5)
+    await round(page).tap()
+    assert.equal(await solid(page), 1)
+  })
+
+  test("the circle opens a list of the page's four places", async t => {
+    for (const [width, height] of [[320, 454], [393, 659], [844, 340], [1440, 900]]) {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      assert.equal(await round(page).getAttribute("aria-expanded"), "false")
+      await round(page).click()
+      assert.equal(await round(page).getAttribute("aria-expanded"), "true")
+      await page.waitForTimeout(250)
+      const found = await page.getByRole("menuitem").evaluateAll(items => items.map(item => {
+        const box = item.getBoundingClientRect(), [name, what] = item.children
+        return {
+          words: [name.textContent, what.textContent], row: box.height,
+          seen: item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          apart: name.getBoundingClientRect().right < what.getBoundingClientRect().left,
+        }
+      }))
+      assert.deepEqual(found.map(one => one.words), [["Home", "Pick a Pact"], ["Journey", "Play the film"], ["FAQs", "Cost and data"], ["Sign up", "Leave your email"]])
+      assert.ok(found.every(one => one.seen && one.apart && one.row >= 44), `${width} by ${height}: ${JSON.stringify(found)}`)
+      const [circle, list] = [await round(page).boundingBox(), await page.locator("#places").boundingBox()]
+      assert.ok(list.y > circle.y + circle.height && Math.abs(list.x + list.width / 2 - width / 2) <= 1, "it hangs under the circle, in the middle")
+      await page.mouse.click(5, height - 5)
+      assert.equal(await page.getByRole("menuitem").count(), 0, "a press elsewhere closes it")
+    }
+  })
+
+  test("the list works by keyboard", async t => {
+    const page = await open(t, { standIn: SLOW, reducedMotion: "reduce" })
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await appearance(page).evaluate(el => el.focus({ preventScroll: true }))
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
+    const at = () => page.evaluate(() => document.activeElement.querySelector("b")?.textContent)
+    assert.equal(await at(), "Home")
+    await page.keyboard.press("ArrowUp")
+    assert.equal(await at(), "Sign up")
+    await page.keyboard.press("f")
+    assert.equal(await at(), "FAQs")
+    await page.keyboard.press("Escape")
+    assert.equal(await focused(page), "circle")
+    assert.equal(await page.getByRole("menuitem").count(), 0)
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("j")
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(() => document.querySelector("video").currentTime > 0)
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "VIDEO")
+  })
+
+  test("Home goes to the top, as fresh as on the first visit", async t => {
+    const page = await open(t, { standIn: QUICK })
+    await toDone(page, "Dew")
+    await page.evaluate(PAST)
+    await round(page).click()
+    await place(page, "Home").click()
+    await state(page, "intro")
     await page.waitForFunction(() => scrollY === 0)
-    await home.waitFor({ state: "hidden" })
-    assert.equal(await focused(page), "words")
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.kind), "water")
+    assert.ok(await shown(round(page)), "and the circle stays")
+    // It works at the top too, half way through a journey.
+    await pick(page, "Fern")
+    await state(page, "telling")
+    await round(page).click()
+    await place(page, "Home").click()
+    await state(page, "intro")
+    assert.equal(await page.evaluate(() => scrollY), 0)
+  })
+
+  test("Journey glides to the film and plays it from the start, all of it in view", async t => {
+    for (const [width, height] of [[393, 659], [1280, 720], [1440, 900]]) {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await page.evaluate(() => document.querySelector("video").addEventListener("playing", event => { window.from = event.target.currentTime }, { once: true }))
+      await round(page).click()
+      await place(page, "Journey").click()
+      await still(page)
+      await page.waitForFunction(() => document.querySelector("video").currentTime > .2)
+      assert.ok(await page.evaluate(() => window.from) < .2, "nothing is missed on the way there")
+      const [circle, frame] = [await round(page).boundingBox(), await page.locator(".frame").boundingBox()]
+      assert.ok(frame.y >= circle.y + circle.height && frame.y + frame.height <= height, `${width} by ${height}: ${JSON.stringify([circle, frame])}`)
+      if (width < 500) assert.ok(await top(page, "#film h2") >= circle.y + circle.height, "with its heading, where there's room")
+      assert.ok(await solid(page) < .5, "the film is in front now")
+      assert.equal(await shown(button(page, "Play the film")), false)
+      assert.deepEqual(page.problems, [])
+      // Pressed again later, it carries on.
+      await page.locator("video").evaluate(video => video.pause())
+      await round(page).click()
+      await place(page, "Journey").click()
+      await page.waitForFunction(() => !document.querySelector("video").paused)
+    }
+  })
+
+  test("FAQs and Sign up bring their headings up under the circle", async t => {
+    for (const [name, where, focus] of [["FAQs", "#facts h2", "No extra charge"], ["Sign up", "#soon h2", "email"]]) {
+      const page = await open(t, { standIn: SLOW, width: 1280, height: 720 })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await round(page).click()
+      await place(page, name).click()
+      await still(page)
+      const circle = await round(page).boundingBox(), found = await top(page, where)
+      const end = await page.evaluate(() => Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2)
+      assert.ok(found >= circle.y + circle.height && (end || found < circle.y + circle.height + 60), `${name} is at ${found}`)
+      assert.equal(await focused(page), focus)
+      await page.mouse.move(300, 600)
+      await feels(page, "calm")
+    }
+    // On a touch screen the keyboard would jump up over what they came to see.
+    const page = await open(t, { standIn: SLOW, width: 393, height: 740, hasTouch: true, isMobile: true })
+    await page.evaluate(PAST)
+    await round(page).tap()
+    await place(page, "Sign up").tap()
+    await still(page)
+    assert.equal(await focused(page), "soon")
+    assert.ok(await shown(page.getByRole("textbox", { name: "Email" })))
+  })
+
+  test("with the circle at the top, nothing on the first screen lies under it", async t => {
+    for (const [width, height] of [[320, 454], [375, 553], [440, 795], [844, 340], [1024, 1292], [1440, 900]]) {
+      const page = await open(t, { standIn: QUICK, width, height })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      await page.waitForTimeout(700)
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      const check = async label => {
+        const { under, room } = await page.evaluate(() => {
+          const box = document.querySelector("#circle").getBoundingClientRect(), hit = el => { const one = el.getBoundingClientRect(); return one.left < box.right && one.right > box.left && one.top < box.bottom && one.bottom > box.top }
+          const words = [...document.querySelectorAll(".brand, .appearance, h1, #intro > p, #picks legend, #picks button, #caption, #ask, #done, #dots, #mid, #controls, .preview")]
+          return { under: words.filter(el => el.checkVisibility({ visibilityProperty: true }) && hit(el)).map(el => el.id || el.className || el.tagName), room: window.calls.filter(call => call[0] === "resize").at(-1)[1].top - box.bottom }
+        })
+        assert.deepEqual(under, [], `${label} at ${width} by ${height}`)
+        assert.ok(room >= 0, `${label} at ${width} by ${height}: the drawing starts ${room} below it`)
+      }
+      await check("intro")
+      await toQuestion(page)
+      await check("asking")
+      await button(page, "Yes, order it").click()
+      await state(page, "done")
+      await check("done")
+    }
+  })
+
+  test("the theme menu opens over the circle", async t => {
+    const page = await open(t, { standIn: SLOW, width: 320, height: 568 })
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    await appearance(page).click()
+    await page.waitForTimeout(250)
+    const covered = await page.locator("[role=menuitemradio]").evaluateAll(items => items.filter(item => {
+      const box = item.getBoundingClientRect()
+      return ![.05, .5, .95].every(x => item.contains(document.elementFromPoint(box.x + box.width * x, box.y + box.height / 2)))
+    }).map(item => item.textContent.trim()))
+    assert.deepEqual(covered, [])
   })
 
   test("on a short window, one jump past the journey still brings the avatar along", async t => {
@@ -479,9 +810,9 @@ describe("page", { concurrency: 6 }, () => {
     await pick(page)
     await page.evaluate(() => scrollTo(0, 0))
     await page.waitForTimeout(150)
-    assert.equal(await shown(button(page, "Back to the journey")), false)
-    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }))
-    await button(page, "Back to the journey").waitFor()
+    assert.equal(await shown(round(page)), false)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
   })
 
   test("the keyboard keeps its place when a button goes away", async t => {
@@ -507,6 +838,10 @@ describe("page", { concurrency: 6 }, () => {
       return !(parseFloat(style.borderTopWidth) > 0 || parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== "none")
     }), wanted)
     assert.deepEqual(await edgeless(["#picks span", ".appearance-trigger", "#roll"]), [])
+    await page.evaluate(PAST)
+    await round(page).click()
+    assert.deepEqual(await edgeless(["#circle", "#places"]), [])
+    await page.keyboard.press("Escape")
     await appearance(page).click()
     await page.keyboard.press("ArrowUp")
     assert.deepEqual(await edgeless(["#appearance-menu [aria-checked=true]"]), [], "the chosen row, without the focus on it")
@@ -754,14 +1089,13 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(await video.evaluate(el => !el.paused), "a film in its own window keeps playing")
   })
 
-  test("the round window is surprised when pointed at or reached, then calms down", async t => {
+  test("the avatar in the circle is surprised when pointed at or reached, then calms down", async t => {
     const page = await open(t, { standIn: SLOW })
-    const home = button(page, "Back to the journey")
     await pick(page)
     await page.evaluate(PAST)
-    await home.waitFor()
+    await round(page).waitFor()
     await feels(page, "calm")
-    for (const [come, go] of [[() => home.hover(), () => page.mouse.move(5, 400)], [async () => { await appearance(page).evaluate(el => el.focus({ preventScroll: true })); await page.keyboard.press("Tab") }, () => home.evaluate(el => el.blur())]]) {
+    for (const [come, go] of [[() => round(page).hover(), () => page.mouse.move(5, 400)], [async () => { await appearance(page).evaluate(el => el.focus({ preventScroll: true })); await page.keyboard.press("Tab") }, () => round(page).evaluate(el => el.blur())]]) {
       await come()
       assert.equal(await mood(page), "surprised")
       await go()
@@ -771,72 +1105,50 @@ describe("page", { concurrency: 6 }, () => {
     }
   })
 
-  test("pressed, the round window stays surprised all the way up, holds it and leaves", async t => {
-    const page = await open(t, { standIn: SLOW })
-    const home = button(page, "Back to the journey")
-    await pick(page)
-    await page.evaluate(PAST)
-    await home.waitFor()
-    await page.evaluate(() => {
-      window.seen = []
-      const circle = document.querySelector("#home")
-      const look = () => {
-        window.seen.push([scrollY, circle.checkVisibility(), window.calls.filter(call => call[0] === "mood").at(-1)[1], Number(getComputedStyle(circle).opacity)])
-        requestAnimationFrame(look)
-      }
-      circle.addEventListener("click", () => requestAnimationFrame(look))
-    })
-    await home.click()
-    await page.mouse.move(5, 400)
-    await page.waitForFunction(() => scrollY === 0)
-    await page.waitForTimeout(500)
-    assert.ok(await shown(home), "it holds the face")
-    assert.equal(await mood(page), "surprised")
-    await home.waitFor({ state: "hidden" })
-    await feels(page, null)
-    const way = await page.evaluate(() => window.seen.filter(([y]) => y > 0))
-    assert.ok(way.length > 3, "it scrolled smoothly")
-    assert.ok(way.every(([, there, feeling]) => there && feeling === "surprised"), JSON.stringify(way))
-    assert.ok(way.at(-1)[3] === 1, "solid while surprised")
-    assert.ok(await page.evaluate(() => window.seen.some(([, there, feeling, seen]) => there && feeling === "surprised" && seen > 0 && seen < 1 && scrollY === 0)), "it fades out")
-  })
-
-  test("a browser that never says when scrolling ends gets the same way up", async t => {
+  // Some browsers never say when scrolling ends, so the page can't rely on it.
+  test("it stays surprised and solid while the page glides, then calms down", async t => {
     const page = await open(t, { standIn: SLOW, before: () => {
       const listen = EventTarget.prototype.addEventListener
       EventTarget.prototype.addEventListener = function (name, ...rest) { if (name !== "scrollend") listen.call(this, name, ...rest) }
       delete window.onscrollend
     } })
-    const home = button(page, "Back to the journey")
     await pick(page)
     await page.evaluate(PAST)
-    await home.waitFor()
-    await home.click()
+    await round(page).waitFor()
+    await page.waitForTimeout(700)
+    await page.evaluate(() => {
+      window.seen = []
+      let y = scrollY
+      const look = () => {
+        if (scrollY !== y) window.seen.push([window.calls.filter(call => call[0] === "mood").at(-1)[1], Number(getComputedStyle(document.querySelector("#circle")).opacity)])
+        y = scrollY
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await round(page).click()
+    await place(page, "Home").click()
     await page.mouse.move(5, 400)
     await page.waitForFunction(() => scrollY === 0)
-    const held = await page.evaluate(() => new Promise(done => {
-      const start = performance.now(), look = () => (document.querySelector("#home").hidden ? done(performance.now() - start) : requestAnimationFrame(look))
-      look()
-    }))
-    assert.ok(held > 600 && held < 1200, `it leaves ${Math.round(held)} ms after the page is up`)
+    const way = await page.evaluate(() => window.seen)
+    assert.ok(way.length > 5, "it glides")
+    assert.deepEqual(way.filter(([feeling, seen]) => feeling !== "surprised" || seen < 1), [])
+    await feels(page, "calm")
+    await page.mouse.move(20, 420)
+    assert.ok(await solid(page) < .5)
   })
 
-  test("stopped half way, the round window stays and calms down", async t => {
-    for (const nudge of [4, 0]) {
-      const page = await open(t, { standIn: SLOW })
-      const home = button(page, "Back to the journey")
-      await pick(page)
-      await page.evaluate(PAST)
-      await home.waitFor()
-      const from = await page.evaluate(() => scrollY)
-      await home.click()
-      await page.mouse.move(5, 400)
-      await page.waitForFunction(from => scrollY < from - 20, from)
-      await page.evaluate(nudge => scrollTo({ top: scrollY - nudge, behavior: "instant" }), nudge)
-      assert.ok(await page.evaluate(() => document.querySelector(".preview").getBoundingClientRect().bottom < 0), "still past it")
-      await feels(page, "calm")
-      assert.ok(await shown(home))
-    }
+  test("with reduced motion the page jumps there and the circle keeps still", async t => {
+    const page = await open(t, { standIn: SLOW, reducedMotion: "reduce" })
+    await pick(page)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await round(page).click()
+    await place(page, "Home").click()
+    assert.equal(await page.evaluate(() => scrollY), 0)
+    assert.equal(await mood(page), "surprised")
+    assert.equal(await page.locator("#round").evaluate(el => el.getAnimations({ subtree: true }).length), 0)
+    await feels(page, "calm")
   })
 
   test("on a phone the preview line keeps room for itself beside Home and Pause", async t => {
@@ -846,20 +1158,6 @@ describe("page", { concurrency: 6 }, () => {
       const room = await page.locator(".preview").evaluate(el => el.clientWidth)
       assert.ok(room >= 132, `${room} pixels at ${width}`)
     }
-  })
-
-  test("with reduced motion the round window goes without moving", async t => {
-    const page = await open(t, { standIn: SLOW, reducedMotion: "reduce" })
-    const home = button(page, "Back to the journey")
-    await pick(page)
-    await page.evaluate(PAST)
-    await home.waitFor()
-    await home.click()
-    assert.equal(await page.evaluate(() => scrollY), 0)
-    assert.equal(await mood(page), "surprised")
-    assert.equal(await page.locator("#home").evaluate(el => el.getAnimations().length), 0)
-    await home.waitFor({ state: "hidden" })
-    await feels(page, null)
   })
 
   test("the whole path works by keyboard alone", async t => {
@@ -971,6 +1269,11 @@ describe("page", { concurrency: 6 }, () => {
       await page.waitForTimeout(250)
       assert.deepEqual(await small(), [], "menu")
       await page.keyboard.press("Escape")
+      await page.evaluate(PAST)
+      await round(page).click()
+      assert.deepEqual(await small(), [], "the circle and its list")
+      await page.keyboard.press("Escape")
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
       await toQuestion(page)
       assert.deepEqual(await small(), [], "asking")
       await button(page, "Yes, order it").click()
@@ -983,10 +1286,10 @@ describe("page", { concurrency: 6 }, () => {
   }
 
   // Hides the words, photographs what is behind each line, and compares it with the words' own colour.
-  async function weakText(page) {
-    const lines = await page.evaluate(() => {
+  async function weakText(page, within = "body") {
+    const lines = await page.evaluate(within => {
       const found = []
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      const walk = document.createTreeWalker(document.querySelector(within), NodeFilter.SHOW_TEXT)
       while (walk.nextNode()) {
         const el = walk.currentNode.parentElement
         if (!walk.currentNode.textContent.trim() || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
@@ -999,7 +1302,7 @@ describe("page", { concurrency: 6 }, () => {
         }
       }
       return found
-    })
+    }, within)
     // The drawing is left out: keeping it clear of words is its own job, through safe().
     await page.evaluate(() => document.querySelectorAll("body *").forEach(el => {
       if (el.tagName === "CANVAS") el.style.setProperty("opacity", "0")
@@ -1034,7 +1337,14 @@ describe("page", { concurrency: 6 }, () => {
   for (const colorScheme of ["light", "dark"]) {
     test(`text contrast is at least 4.5 to 1, ${colorScheme}`, async t => {
       const page = await open(t, { colorScheme, standIn: SLOW, reducedMotion: "reduce" })
-      await page.locator("summary").click()
+      for (const more of await page.locator("summary").all()) await more.click()
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await round(page).click()
+      assert.deepEqual(await weakText(page, "#places"), [], "the circle's list")
+      await page.keyboard.press("Escape")
+      await page.evaluate(() => document.activeElement.blur())
       assert.deepEqual(await weakText(page), [], "intro")
       await appearance(page).click()
       await page.waitForTimeout(250)
@@ -1067,12 +1377,8 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(film().every(url => url.endsWith("/assets/pact-small.mp4")))
     assert.equal(await shown(button(page, "Play the film")), false)
     await page.getByText("What happens in the film").click()
-    assert.ok(await shown(page.getByText(/A list then shows who did each step\./)))
+    assert.ok(await shown(page.getByText(/they type in their card themselves while Ember covers its eyes\. .+ A list then shows who did each step\. The view pulls back to the whole Pact app/)))
     assert.ok(await shown(page.getByText("A short film of Pact ordering a lamp: autonomy with verification.")))
-    assert.ok(await shown(page.getByRole("heading", { name: "No extra charge" })))
-    assert.ok(await shown(page.getByText("Pact uses the AI you already have.")))
-    assert.ok(await shown(page.getByRole("heading", { name: "Your data stays yours" })))
-    assert.ok(await shown(page.getByText("What Pact keeps is stored on your own machines, and other Pacts only see what you agree to share.")))
     assert.ok(await shown(page.getByRole("heading", { name: "Coming soon" })))
     assert.ok(await shown(page.getByText("Pact isn’t out yet. It will be open source and support Mac first.")))
     assert.deepEqual(page.requests.filter(url => !url.startsWith(origin)), [])

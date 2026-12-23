@@ -12,7 +12,7 @@ export async function createJourney(canvas, options) {
   const { circle, slots, safe, onStep, onProgress, onAsk, onEnd, onFail } = options, pen = circle?.getContext("2d");
   let { dark, still } = options, L, cast, scene = null;
   let mode = "intro", kind = null, called, story = fresh(), since = 0, now = 0, view = null, step = 0, filled = -1, open = false, ended = false;
-  let paused = false, inView = true, showing = true, mood = null, felt = 0, startled = -1e9, face = null, frame = 0, last = 0, limit = SHARPEST, ready = false, lost = false, over = false, turn = 0, wait = 0;
+  let paused = false, inView = true, showing = true, mood = null, own = null, felt = 0, startled = -1e9, face = null, frame = 0, last = 0, limit = SHARPEST, ready = false, lost = false, over = false, turn = 0, wait = 0;
   const look = { water: 0, fire: 0, grass: 0 }; let looked = null;
 
   const size = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
@@ -44,7 +44,7 @@ export async function createJourney(canvas, options) {
 
   // The avatar in the page's own round window. It is drawn on the big canvas and copied before anyone sees it there, so there is one set of pictures and one graphics chip in use.
   function drawFace() {
-    if (!pen || !mood || !kind) return; face ??= createFace(L, kind);
+    if (!pen || !mood) return; face ??= createFace(L, own);
     const px = Math.round((circle.clientWidth || 1) * Math.min(window.devicePixelRatio || 1, 2)), [left, top] = [canvas.width, canvas.height].map((all) => Math.floor((all - px) / 2)); if (circle.width !== px || circle.height !== px) circle.width = circle.height = px;
     L.begin(now, { x: 0, y: 0, zoom: px / 200 / ratio() }, dark); face.draw(mood, now - felt, now, still || paused, now - startled, dark);
     pen.clearRect(0, 0, px, px); pen.drawImage(canvas, left, top, px, px, 0, 0, px, px); L.clear();
@@ -93,7 +93,7 @@ export async function createJourney(canvas, options) {
 
   function begin(name, words) {
     const first = mode === "intro" && !still ? waiting() : null;
-    kind = name; face = null; mode = "telling"; story = { ...fresh(), t: still ? stillAt(0) : 0 }; step = 0; filled = -1; open = ended = false; looked = null; scene = createScene(L, kind, first?.places, called = words);
+    kind = name; mode = "telling"; story = { ...fresh(), t: still ? stillAt(0) : 0 }; step = 0; filled = -1; open = ended = false; looked = null; scene = createScene(L, kind, first?.places, called = words);
     if (first) { clearTimeout(turn); turn = 0; canvas.style.opacity = "1"; refresh(); } else fade();
     report();
   }
@@ -135,10 +135,11 @@ export async function createJourney(canvas, options) {
 
   return {
     look(name) { looked = name; },
-    // How the avatar in the page's round window feels: "calm", "surprised", or null while the window isn't there.
-    mood(what) {
-      if (what === mood) return; const was = mood; mood = what; felt = now; startled = -1e9;
-      if (was === "surprised" && what) { felt = now - AWAKE; startled = now; } refresh();
+    // How the avatar in the page's round window feels, "calm" or "surprised", and which of the three it is. Null while the window isn't there.
+    mood(what, name) {
+      if (what === mood && name === own) return; if (name !== own) { own = name; face = null; }
+      if (what !== mood) { const was = mood; mood = what; felt = now; startled = -1e9; if (was === "surprised" && what) { felt = now - AWAKE; startled = now; } }
+      refresh();
     },
     start: begin, goTo, answer, setStill, destroy,
     intro() { paused = false; mode = "intro"; since = 0; scene = null; fade(); },

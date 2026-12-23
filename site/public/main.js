@@ -1,6 +1,7 @@
 import { menu } from "./menu.js"
 
 const LIMIT = 8000
+const KINDS = ["water", "fire", "grass"]
 
 const $ = selector => document.querySelector(selector)
 const root = document.documentElement
@@ -13,6 +14,8 @@ const dots = $("#dots")
 const now = $("#now")
 const back = $("#back")
 const pauseButton = $("#pause")
+const round = $("#round")
+const circle = $("#circle")
 const steps = [...$("#steps").children].map(item => ({
   title: item.querySelector("b").textContent,
   line: item.querySelector("span").textContent,
@@ -104,17 +107,19 @@ function lockSteps() {
 
 // ---------- The drawing ----------
 
-// How much of the stage's top and bottom the words cover right now.
+// How much of the stage the words cover right now, from each side. On a short, wide screen they stand left of the drawing.
 function safe() {
   const box = stage.getBoundingClientRect()
   const picking = stage.dataset.state === "intro"
-  const above = picking ? intro.querySelector("p") : header
-  const below = picking ? bar : [...words.children].find(child => child.checkVisibility()) ?? bar
+  const aside = words.getBoundingClientRect().right - box.left
+  const beside = !picking && aside < box.width / 2
+  const below = picking || beside ? bar : [...words.children].find(child => child.checkVisibility()) ?? bar
+  const above = round.hidden ? header.offsetHeight : round.offsetTop + circle.offsetHeight
   return {
-    top: Math.round(above.getBoundingClientRect().bottom - box.top),
+    top: Math.round(picking ? intro.querySelector("p").getBoundingClientRect().bottom - box.top : above),
     right: 0,
     bottom: Math.round(box.bottom - below.getBoundingClientRect().top),
-    left: 0,
+    left: beside ? Math.round(aside) : 0,
   }
 }
 
@@ -138,15 +143,15 @@ const events = {
   onFail(error) {
     console.warn("The drawing stopped.", error)
     journey = kind = null
-    leave()
+    round.hidden = true
     show("plain")
   },
 }
 
 async function load(canvas) {
   const { createJourney } = await import("./journey/journey.js")
-  const slots = () => Object.fromEntries(["water", "fire", "grass"].map(name => [name, pickButton(name).getBoundingClientRect()]))
-  return createJourney(canvas, { circle: home.firstElementChild, slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
+  const slots = () => Object.fromEntries(KINDS.map(name => [name, pickButton(name).getBoundingClientRect()]))
+  return createJourney(canvas, { circle: circle.firstElementChild, slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
 }
 
 // A drawing that arrives after the limit is thrown away.
@@ -167,6 +172,7 @@ async function open() {
   try {
     journey = await within(LIMIT, load($("#stage canvas")))
     fit()
+    appear()
   } catch (error) {
     console.warn("The drawing could not start.", error)
     show("plain")
@@ -179,6 +185,8 @@ async function open() {
 function setPaused(value) {
   paused = value
   stage.classList.toggle("paused", paused)
+  pauseButton.title = paused ? pauseButton.dataset.paused : pauseButton.dataset.playing
+  pauseButton.setAttribute("aria-label", pauseButton.title)
 }
 
 function resume() {
@@ -194,6 +202,7 @@ function begin(picked) {
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
   journey.start(kind, pickButton(kind).textContent.trim())
+  if (!round.hidden) feel(feeling)
   resume()
   show("telling")
   focusWords()
@@ -207,11 +216,11 @@ function answer(yes) {
   focusWords()
 }
 
-function pickAnother() {
+function pickAnother(options) {
   setPaused(false)
   journey.intro()
   show("intro")
-  pickButton(kind).focus()
+  pickButton(kind).focus(options)
 }
 
 for (const button of document.querySelectorAll("#picks button")) {
@@ -227,8 +236,8 @@ for (const button of document.querySelectorAll("#picks button")) {
 $("#yes").addEventListener("click", () => answer(true))
 $("#no").addEventListener("click", () => answer(false))
 $("#again").addEventListener("click", () => begin(kind))
-$("#other").addEventListener("click", pickAnother)
-$("#restart").addEventListener("click", pickAnother)
+$("#other").addEventListener("click", () => pickAnother())
+$("#restart").addEventListener("click", () => pickAnother())
 back.addEventListener("click", () => journey.goTo(index - 1))
 $("#next").addEventListener("click", () => (index === last ? show("done") : journey.goTo(index + 1)))
 
@@ -249,20 +258,16 @@ stillWanted.addEventListener("change", () => {
 
 // ---------- The avatar's round window ----------
 
-// Once the journey's last line has gone past the top, the picked avatar rests there and leads back.
-// The drawing fills it, and is told how it feels: null when it is out of sight.
-const home = $("#home")
-const passed = () => $(".preview").getBoundingClientRect().bottom <= 0
+// It arrives once the journey's last line has gone past the top, and from then on it stays, as the way around the page.
+// The drawing fills it, and is told who is in there and how they feel.
+const FIRST_LOOK = 1500
 let feeling = null
 let pointed = false
-let climbing = false
+let gliding = false
 let calming = 0
-let leaving = 0
-let watching = 0
+let arrived = 0
 
-function feel(what) {
-  if (what !== feeling) journey?.mood(feeling = what)
-}
+const feel = what => journey?.mood(feeling = what, kind)
 
 function startle() {
   clearTimeout(calming)
@@ -273,45 +278,42 @@ function startle() {
 function settle() {
   clearTimeout(calming)
   calming = setTimeout(() => {
-    if (!home.hidden && !climbing && !pointed && !home.matches(":focus-visible")) feel("calm")
+    if (!gliding && !pointed && !circle.matches(":focus-visible")) feel("calm")
   }, 900)
 }
 
-function stopClimbing() {
-  climbing = false
-  home.classList.remove("climbing")
-  clearTimeout(leaving)
-  cancelAnimationFrame(watching)
-}
+// Whatever is being used is in front. Once that is the page, the window turns see-through.
+const use = target => round.classList.toggle("behind", !round.contains(target))
 
 function appear() {
-  home.hidden = false
-  if (!pointed && !climbing) feel("calm")
+  if (!journey || !round.hidden || $(".preview").getBoundingClientRect().bottom > 0) return
+  // Someone who hasn't picked one meets one of the three by chance.
+  kind ??= KINDS[Math.floor(Math.random() * KINDS.length)]
+  round.hidden = false
+  arrived = performance.now()
+  use(circle)
+  feel("calm")
+  fit()
 }
 
-async function leave() {
-  stopClimbing()
-  clearTimeout(calming)
-  pointed = false
-  home.hidden = true
-  // The drawing carries on until the shrink and fade are over.
-  await Promise.allSettled(home.getAnimations().map(animation => animation.finished))
-  if (home.hidden) feel(null)
-}
+new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe($(".preview"))
 
-// The page has stopped scrolling. Half way it stays, and at the top it holds its face before it goes.
-function arrived() {
-  if (passed()) {
-    stopClimbing()
-    settle()
-  } else leaving = setTimeout(() => {
-    if (!passed()) return leave()
-    stopClimbing()
-    settle()
-  }, 700)
-}
+circle.addEventListener("pointerenter", () => { pointed = true; startle() })
+circle.addEventListener("pointerleave", () => { pointed = false; settle() })
+circle.addEventListener("focus", () => { if (circle.matches(":focus-visible")) startle() })
+circle.addEventListener("blur", settle)
 
-// It has stopped once it stays in one place for twelve frames. Not every browser says so itself.
+addEventListener("focusin", event => use(event.target))
+addEventListener("click", event => use(event.target), true)
+addEventListener("pointermove", event => {
+  // A finger only scrolls, and a page that scrolls under a resting pointer isn't being pointed at.
+  if (event.pointerType === "touch" || !(event.movementX || event.movementY)) return
+  if (round.contains(event.target) || performance.now() - arrived > FIRST_LOOK) use(event.target)
+})
+
+// The page has stopped once it stays in one place for twelve frames. Not every browser says so itself.
+let watching = 0
+
 function whenStill(then) {
   let y = scrollY
   let frames = 0
@@ -321,30 +323,52 @@ function whenStill(then) {
     if (frames < 12) watching = requestAnimationFrame(look)
     else then()
   }
+  cancelAnimationFrame(watching)
   watching = requestAnimationFrame(look)
 }
 
-new IntersectionObserver(([entry]) => {
-  if (climbing) return
-  if (kind && entry.intersectionRatio >= 1) appear()
-  else if (!home.hidden) leave()
-}, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe($(".preview"))
-
-home.addEventListener("pointerenter", () => { pointed = true; startle() })
-home.addEventListener("pointerleave", () => { pointed = false; settle() })
-home.addEventListener("focus", () => { if (home.matches(":focus-visible")) startle() })
-home.addEventListener("blur", settle)
-
-home.addEventListener("click", () => {
-  stopClimbing()
-  climbing = true
-  home.classList.add("climbing")
+function glide(target) {
+  const behavior = stillWanted.matches ? "auto" : "smooth"
+  gliding = true
+  round.classList.add("gliding")
   startle()
-  scrollTo({ top: 0, behavior: stillWanted.matches ? "auto" : "smooth" })
-  if (stage.dataset.state === "intro") pickButton(kind).focus({ preventScroll: true })
-  else focusWords()
-  whenStill(arrived)
-})
+  if (target === stage) scrollTo({ top: 0, behavior })
+  else target.scrollIntoView({ block: "start", behavior })
+  whenStill(() => {
+    gliding = false
+    round.classList.remove("gliding")
+    settle()
+  })
+}
+
+// The page's four places. The focus goes along, but it never makes the page jump.
+const quietly = { preventScroll: true }
+const places = {
+  home() {
+    glide(stage)
+    pickAnother(quietly)
+  },
+  journey() {
+    // Along with its heading where both fit on the screen.
+    const frame = $(".frame")
+    const title = $("#film h2")
+    const tall = frame.getBoundingClientRect().bottom - title.getBoundingClientRect().top
+    glide(tall < innerHeight - circle.offsetHeight - 40 ? title : frame)
+    playFilm()
+  },
+  faqs() {
+    glide($("#facts h2"))
+    $("#facts summary").focus(quietly)
+  },
+  signup() {
+    const field = matchMedia("(hover: none)").matches ? $("#soon") : email   // a touch keyboard would cover what they came to see
+    glide($("#soon h2"))
+    ;(form.hidden ? thanks : field).focus(quietly)
+  },
+}
+
+menu(round, () => 0)
+for (const place of document.querySelectorAll("#places button")) place.addEventListener("click", places[place.dataset.to])
 
 // ---------- Theme, kept for this visit only ----------
 
@@ -379,19 +403,26 @@ const video = $("#film video")
 const roll = $("#roll")
 const news = $("#film [role=status]")
 
-roll.addEventListener("click", () => {
-  const large = video.clientWidth * devicePixelRatio > 1400
-  news.textContent = ""
-  video.src = large ? "assets/pact.mp4" : "assets/pact-small.mp4"
-  video.controls = true
-  video.focus()
-  roll.hidden = true
-  video.play().catch(error => console.warn("The film did not start by itself.", error))
-})
+// It starts as soon as it is in view, so nothing is missed on the way there.
+function playFilm() {
+  if (!roll.hidden) {
+    const large = video.clientWidth * devicePixelRatio > 1400
+    news.textContent = ""
+    video.src = large ? "assets/pact.mp4" : "assets/pact-small.mp4"
+    video.controls = true
+    roll.hidden = true
+  }
+  video.focus({ preventScroll: true })
+  resting = true
+  watched()
+}
+
+roll.addEventListener("click", playFilm)
 
 // Back to the still picture and the play button, so it can be tried again.
 video.addEventListener("error", () => {
   const held = document.activeElement === video
+  resting = false
   video.controls = false
   video.removeAttribute("src")
   video.load()
@@ -411,7 +442,7 @@ function watched() {
     video.pause()
   } else if (seen && resting) {
     resting = false
-    video.play().catch(error => console.warn("The film did not carry on by itself.", error))
+    video.play().catch(error => console.warn("The film did not start by itself.", error))
   }
 }
 

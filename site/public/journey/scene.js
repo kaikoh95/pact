@@ -167,7 +167,8 @@ export function createScene(L, own, slots, called) {
     const ring = (i, a, b) => { const [bx, by] = page(add(i)[0], add(i)[1]); L.ring(bx, by, add(i)[2] * UNIT, add(i)[3] * UNIT, 37 * UNIT, soft(t, a, a + .32), swell(t, a, a + .2, b, b + .25), hue); };
     ring(2, 11.2, 12.7); ring(1, 13.45, 14.2);
     const press = t - 14.02; if (press > 0 && press < .7) { const [bx, by] = page(add(1)[0] + 134, add(1)[1] + 37); L.ripple(bx, by, 14 + 120 * (1 - Math.exp(-4 * press)), .55 * (1 - press / .7), 6, hue); }
-    const open = soft(t, 8.3, 8.8), away = swell(t, 10.6, 10.9, 19.5, 19.65); L.homeBack(x, y, R, away, hue, open);
+    // Whatever is being used is in front, so the window lets the page through while the person asks for the other lamp and while they type.
+    const open = soft(t, 8.3, 8.8) * (1 - .66 * (swell(t, 11.95, 12.3, 12.95, 13.3) + swell(t, 15.8, 16.1, 18.45, 18.8))), away = swell(t, 10.6, 10.9, 19.5, 19.65); L.homeBack(x, y, R, away, hue, open);
     const wake = pop(t - 8.85), back = pop(t - 19.58); if (t < 10.5 || t > 19.58) L.avatar(own, x, y + R * .97, small * (t < 10.5 ? wake : back), { clip: [x, y, R - .5], pose: "working", ball: .9, blink: blink(now, 2), seed: 2 });
     // It shuts its eyes and up come its hands. They stay there until the person is done.
     L.homeFront(x, y, R, hue, open); const hiding = t > 15.78 && t < 18.58, s = t - (t < 17 ? 15.78 : 18.58), wob = s > 0 && s < .7 ? .09 * Math.exp(-7 * s) * Math.sin(20 * s) : 0;

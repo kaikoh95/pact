@@ -14,12 +14,14 @@ const lose = (page, back) => page.evaluate(back => {
   if (back) setTimeout(() => chip.restoreContext(), 200)
 }, back)
 
-// Counts how often the canvas is drawn.
+// Counts how often the canvas is drawn, and notes whether it holds a picture.
 async function counted(t, options) {
   const page = await open(t, { width: 900, height: 700, ready: false, ...options, before: () => {
     window.frames_ = 0
-    const clear = WebGL2RenderingContext.prototype.clear
-    WebGL2RenderingContext.prototype.clear = function (...args) { window.frames_++; return clear.apply(this, args) }
+    window.full_ = false
+    const { clear, drawArrays } = WebGL2RenderingContext.prototype
+    WebGL2RenderingContext.prototype.clear = function (...args) { window.frames_++; window.full_ = false; return clear.apply(this, args) }
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.full_ = true; return drawArrays.apply(this, args) }
   } })
   await state(page, "intro", { ready: true })
   return page
@@ -108,7 +110,7 @@ async function alone(t, { still = false, kind = "fire" } = {}) {
   await rest(page)
   return page
 }
-const mood = (page, what) => page.evaluate(what => window.journey_.mood(what), what)
+const mood = (page, what, kind = "fire") => page.evaluate(([what, kind]) => window.journey_.mood(what, kind), [what, kind])
 const seen = page => page.evaluate(() => window.look_())
 const place = (page, top) => page.evaluate(top => window.move_(top), top)
 
@@ -141,13 +143,31 @@ describe("the real drawing", { concurrency: 5 }, () => {
     for (const kind of ["water", "fire", "grass"]) {
       const page = await alone(t, { still: true, kind })
       for (const what of ["calm", "surprised"]) {
-        await mood(page, what)
+        await mood(page, what, kind)
         await rest(page, 100)
         const { filled, cut } = await seen(page)
         assert.ok(filled > .15, `${kind} ${what} fills ${filled}`)
         assert.ok(cut < .004, `${kind} ${what} loses ${(cut * 100).toFixed(1)}% at the edge`)
       }
     }
+  })
+
+  test("the avatar in the circle can be someone else than the journey's, or be there without one", async t => {
+    const page = await alone(t, { still: true, kind: "fire" })
+    const strongest = () => page.evaluate(() => {
+      const circle = document.querySelectorAll("canvas")[1], { data } = circle.getContext("2d").getImageData(0, 0, circle.width, circle.height), sum = [0, 0, 0]
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) sum.forEach((_, j) => { sum[j] += data[i + j] })
+      return sum.indexOf(Math.max(...sum))
+    })
+    for (const [kind, channel] of [["water", 2], ["grass", 1], ["fire", 0]]) {
+      await mood(page, "calm", kind)
+      await rest(page, 100)
+      assert.equal(await strongest(), channel, kind)
+    }
+    await page.evaluate(() => window.journey_.intro())
+    await mood(page, "calm", "water")
+    await rest(page, 300)
+    assert.equal(await strongest(), 2, "before anyone is picked")
   })
 
   test("the three keep clear of the sides of a narrow screen", async t => {
@@ -228,18 +248,31 @@ describe("the real drawing", { concurrency: 5 }, () => {
   test("it draws only while someone can see it move", async t => {
     const page = await counted(t)
     const moves = async () => { const before = await frames(page); await rest(page); return (await frames(page)) - before }
+    const full = () => page.evaluate(() => window.full_)
+    const tab = hidden => page.evaluate(hidden => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, hidden)
     assert.ok(await moves() > 5, "moving on the pick screen")
     await button(page, "Pause").click()
     await rest(page, 100)
     assert.equal(await moves(), 0, "paused")
     await button(page, "Play").click()
     assert.ok(await moves() > 5, "playing again")
+    assert.equal(await full(), true)
     await page.locator("#soon").scrollIntoViewIfNeeded()
     await rest(page, 200)
-    assert.equal(await moves(), 0, "scrolled away")
+    assert.ok(await moves() > 5, "the avatar in the circle")
+    assert.equal(await full(), false, "but not the journey, which is out of sight")
+    await tab(true)
+    await rest(page, 100)
+    assert.equal(await moves(), 0, "in another tab")
+    await tab(false)
+    assert.ok(await moves() > 5, "back in this one")
     await page.locator("header").scrollIntoViewIfNeeded()
     await rest(page, 200)
     assert.ok(await moves() > 5, "back in view")
+    assert.equal(await full(), true)
   })
 
   test("with reduced motion each step is one still picture", async t => {

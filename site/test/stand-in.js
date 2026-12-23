@@ -65,7 +65,7 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
   draw()
   return {
     look: kind => note("look", kind),
-    mood: what => note("mood", what),
+    mood: (what, name) => note("mood", what, name),
     start(kind, name) { note("start", kind, name); said = false; asked = false; started = true; enter(0) },
     intro() { note("intro"); clearTimeout(timer); paused = false; started = false; draw() },
     play() { note("play"); paused = false; wait() },

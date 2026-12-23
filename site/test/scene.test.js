@@ -60,6 +60,13 @@ for (const own of ["fire", "water", "grass"]) test(`a line ties the ${own} Pact 
   assert.equal(home.length, 0, "no line once it is home")
 })
 
+for (const own of ["fire", "water", "grass"]) test(`the ${own} Pact's round window lets the page through while the person is using the page`, () => {
+  const solid = t => drawn(own, t).filter(([what]) => what === "homeBack" || what === "homeFront").map(call => call.at(-1))
+  // Asking for the cheaper one, then typing the card.
+  for (const t of [12.5, 12.7, ...every(16.2, 18.4)]) assert.ok(solid(t).length === 2 && solid(t).every(a => a > .2 && a < .45), `${t.toFixed(2)}: ${solid(t)}`)
+  for (const t of [9.5, 11.5, 14, 15.6, 19.2, 21]) assert.deepEqual(solid(t), [1, 1], `solid at ${t}`)
+})
+
 test("the three circles show a search, a lamp and a parcel, and each one bounces when its light arrives", () => {
   const icons = t => drawn("fire", t).filter(([what, name, x]) => what === "picture" && ["search", "lamp", "parcel"].includes(name) && within(BOX.orbs, x, BOX.orbs[1] + 10))
   const last = icons(STEPS[3] - .9).sort((a, b) => a[3] - b[3])
