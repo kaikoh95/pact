@@ -261,3 +261,72 @@ struct RecordingTests {
     _ = await starting.result
   }
 }
+
+@Suite(.timeLimit(.minutes(1)))
+struct RecordingsTests {
+  let scratch: Scratch
+  init() throws { scratch = try Scratch() }
+
+  final class Heard: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: (news: [Told](), windows: Set<CGWindowID>()))
+    var news: [Told] { state.withLock { $0.news } }
+    var windows: Set<CGWindowID> { state.withLock { $0.windows } }
+    func say(_ one: Told) { state.withLock { $0.news.append(one) } }
+    func saw(_ window: CGWindowID) { state.withLock { _ = $0.windows.insert(window) } }
+  }
+
+  func recordings(_ heard: Heard, _ make: @escaping @Sendable () -> FakeFrames, change: (inout Recording.Limits) -> Void = { _ in }) -> Recordings {
+    var limits = Recording.Limits()
+    limits.room = { _ in nil }
+    change(&limits)
+    let recordings = Recordings(limits: limits, frames: { profile, sink, stopped in make().make(profile, sink, stopped) }) { heard.say($0) }
+    return recordings
+  }
+
+  @Test func eachFileIsARecordingOfItsOwn() async throws {
+    let heard = Heard()
+    let recordings = recordings(heard) { FakeFrames() }
+    await recordings.whenSeen { window, _ in heard.saw(window) }
+    let a = scratch.file("a.mp4").path, b = scratch.file("b.mp4").path
+    _ = try await recordings.start(shop, file: a)
+    _ = try await recordings.start(other, file: b)
+    await #expect(throws: Sorry.self) { try await recordings.start(shop, file: a) }
+    await #expect(throws: Sorry.self) { try await recordings.start(shop, file: "somewhere/a.mp4") }
+    #expect(await recordings.windows() == [1, 2])
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(heard.windows == [1, 2]) // its pictures serve for watching too
+    let first = try await recordings.end(a)
+    #expect(first.bytes > 0)
+    #expect(try await recordings.end(a) == first)
+    #expect(await recordings.windows() == [2])
+    await #expect(throws: Sorry.self) { try await recordings.end(scratch.file("none.mp4").path) }
+    await #expect(throws: Sorry.self) { try await recordings.next(a, shop) }
+    await recordings.endAll()
+    #expect(try await Film.read(URL(fileURLWithPath: b)).seconds > 0.2)
+    await #expect(throws: Sorry.self) { try await recordings.start(shop, file: scratch.file("late.mp4").path) }
+    #expect(heard.news == [])
+  }
+
+  @Test func aRecordingThatEndsByItselfIsToldWithItsFile() async throws {
+    let heard = Heard()
+    let recordings = recordings(heard, { FakeFrames() }) { $0.gone = .milliseconds(100) }
+    let file = scratch.file("gone.mp4").path
+    _ = try await recordings.start(shop, file: file)
+    await recordings.gone(shop.id)
+    for _ in 0..<300 where heard.news.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(heard.news == [.recordingEnded(file: file, why: .gone)])
+    #expect(await recordings.windows() == [])
+    #expect(try await recordings.end(file).bytes > 0)
+  }
+
+  @Test func everyRecordingIsFinishedEvenWithStreamsThatHang() async throws {
+    let recordings = recordings(Heard(), { FakeFrames(.init(stopHangs: true)) }) { $0.patience = .milliseconds(300) }
+    let files = ["a.mp4", "b.mp4", "c.mp4"].map { scratch.file($0).path }
+    for file in files { _ = try await recordings.start(shop, file: file) }
+    try await Task.sleep(for: .milliseconds(300))
+    let began = ContinuousClock.now
+    await recordings.endAll()
+    #expect(ContinuousClock.now - began < .seconds(2)) // together, not one after another
+    for file in files { #expect(try await Film.read(URL(fileURLWithPath: file)).seconds > 0.1) }
+  }
+}

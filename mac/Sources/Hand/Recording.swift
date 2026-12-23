@@ -1,6 +1,8 @@
 // One recording in one .mp4, over one window after another. It pauses when there is nothing to record and finishes
 // its file properly however it ends. The order of starting and stopping follows Luma's MeetingLifecycle.
+import CoreGraphics
 import Foundation
+import os
 
 actor Recording {
   struct Limits: Sendable {
@@ -26,6 +28,9 @@ actor Recording {
   private let file: URL
   private let limits: Limits
   private let make: MakeFrames
+  private let seen: @Sendable (CGWindowID, Sample) -> Void
+  /// Whose pictures the stream gives now.
+  private let showing = OSAllocatedUnfairLock<CGWindowID>(initialState: 0)
   var onEnd: (@Sendable (String) -> Void)?
 
   private var movie: Movie?
@@ -38,7 +43,10 @@ actor Recording {
   private var ending: Task<(seconds: Double, bytes: Int), Never>?
   private var goneTimer, diskTimer: Task<Void, Never>?
 
-  init(file: URL, limits: Limits = Limits(), frames: @escaping MakeFrames) {
+  /// `seen` gets what goes into the file, with the window it is of, so that no second stream is needed to watch it.
+  init(file: URL, limits: Limits = Limits(), frames: @escaping MakeFrames,
+       seen: @escaping @Sendable (CGWindowID, Sample) -> Void = { _, _ in }) {
+    self.seen = seen
     self.file = file
     self.limits = limits
     self.make = frames
@@ -55,7 +63,13 @@ actor Recording {
     let movie = try Movie(file: file) { [weak self] in Task { await self?.finish("disk") } }
     self.movie = movie
     self.window = window
-    let frames = make(.recording, { movie.take($0) }, { [weak self] in Task { await self?.stoppedByItself() } })
+    let showing = showing, seen = seen
+    showing.withLock { $0 = window.id }
+    let sink: Sink = { sample in
+      movie.take(sample)
+      seen(showing.withLock { $0 }, sample)
+    }
+    let frames = make(.recording, sink, { [weak self] in Task { await self?.stoppedByItself() } })
     self.frames = frames
 
     let starting = turn { recording in await recording.open() }
@@ -72,6 +86,7 @@ actor Recording {
   func next(_ window: Seen) async throws {
     guard movie != nil, ending == nil else { throw Sorry("That recording has ended.") }
     self.window = window
+    showing.withLock { $0 = window.id }
     away = false
     goneTimer?.cancel()
     goneTimer = nil
