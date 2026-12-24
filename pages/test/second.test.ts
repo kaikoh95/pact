@@ -138,3 +138,22 @@ test("when Mia leaves, the owner is told on every page", async t => {
   await desk.getByRole("button", { name: "Stop asking for a second yes" }).click()
   await desk.getByText(/no longer answers/).first().waitFor({ state: "detached" })
 })
+
+test("with Ana's Mac off, Mia's page says so, and carries on when it is back", async t => {
+  const mac = await pact(t, { portal: local.at })
+  const context = await chrome.newContext({ viewport: PHONE, locale: "en-US" })
+  t.after(() => context.close())
+  const mia = await context.newPage()
+  mia.setDefaultTimeout(15_000)
+  await mia.goto((await mac.window.ask("code", { what: "second", cents: 3000, name: "Mia" })).code)
+  const asks = (await mac.window.view("browsers", view => view?.asks?.length))!.asks!
+  await mac.window.ask("pair", { id: asks[0]!.id, yes: true })
+  await mia.getByRole("heading", { name: "Nothing is waiting for you" }).waitFor()
+  await mac.close()
+  await mia.reload()
+  await mia.getByRole("heading", { name: "Ana’s Mac is away" }).waitFor()
+  await shoot(mia, "mia-mac-away")
+  const again = await pact(t, { home: mac.home, portal: local.at, name: false })
+  await mia.getByRole("heading", { name: "Nothing is waiting for you" }).waitFor()
+  await again.close()
+})
