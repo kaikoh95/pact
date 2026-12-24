@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import type { Sharing } from "../../service/src/contract.ts"
-import { button, dialog, open, page, rig, sees, sent, stand, until } from "./rig.ts"
+import { button, dialog, open, page, rig, sees, sent, until } from "./rig.ts"
 
 rig()
 
@@ -47,6 +47,5 @@ describe("who can use your Mac", () => {
     await button("Stop all sharing").click()
     await until(() => sent("share").length === 3, "all three")
     assert.deepEqual(sent("share")[0], { room: "lamps", person: "ben", watch: false, control: false })
-    void stand
   })
 })

@@ -19,7 +19,7 @@ export function Macs() {
       <h2 id="macs">Your Macs</h2>
       {macs.role === "main" ? (
         <>
-          <p className="note">This is your main Mac. It keeps your limits and this month’s total for all your Macs. To add another Mac, make a code under “Phones and browsers” here, then enter it on the other Mac.</p>
+          <p className="note">This Mac keeps your limits and this month’s total for all your Macs. To add another Mac, press “Pair a phone” under “Phones and browsers” here, copy the link, and paste it on the other Mac. To make this one a second Mac instead, paste your main Mac’s link below.</p>
           {macs.joining?.words ? (
             <p role="status">
               Check that your main Mac shows the same words: <b>{macs.joining.words.join(" · ")}</b>
@@ -27,7 +27,7 @@ export function Macs() {
           ) : (
             <form onSubmit={join}>
               <label className="labelled">
-                Code from your main Mac
+                Link from your main Mac
                 <input className="field" value={code} onChange={(event) => setCode(event.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
               </label>
               <Button submit busy={busy}>

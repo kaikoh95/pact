@@ -40,7 +40,8 @@ export function windowOn(line: Pick<Sealed, "send">, o: { limits(all: Limits): v
       if (told.view === "limits" && told.all && typeof told.all === "object") {
         // the limits only: how much is used, and what was stopped, are the main Mac's own
         // nor who says a second yes, which each Mac is given for itself
-        const { usedCents: _, stopped: __, secondName: ___, secondLeft: ____, second: _____, ...limits } = told.all as Record<string, unknown>
+        const limits = { ...told.all as Record<string, unknown> }
+        for (const own of ["usedCents", "stopped", "secondName", "secondLeft", "second"]) delete limits[own]
         return o.limits(limits as unknown as Limits)
       }
       const asked = typeof told.id === "number" ? waiting.get(told.id) : undefined
@@ -116,7 +117,7 @@ export function openMacs(o: {
         }
         if (!o.at) throw new Sorry("Pact was given no portal, so no Mac can be added.")
         if (o.kept.get()) throw new Sorry("This Mac already has a main Mac. Leave it first.")
-        const code = String(details.join).trim().split("#").at(-1)!.replace(/^code=/, "")
+        const code = String(details.join).trim().split("#").at(-1)!.replace(/^\w+=/, "") // the whole link, or the code alone
         joining = {}
         o.changed()
         const three = new Promise<string[]>((shown, fail) => {
