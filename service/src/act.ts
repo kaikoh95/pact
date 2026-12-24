@@ -912,6 +912,13 @@ export function openAct(floor: Floor) {
     return decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).outcome === "allow"
   }
 
+  /** The room and the owner have said yes, and all that the gate still waits for is the second yes. */
+  function secondPending(job: Going, id: string) {
+    floor.record.seal(job.id)
+    const said = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
+    return said.outcome === "ask" && said.reason === "needs_second"
+  }
+
   /** Their press, then the room's answer. Their yes is in their own record, the room's is written by their gate. */
   async function theRoom(job: Going, wanted: Wanted, deed: Deed, signal: AbortSignal, same: () => Promise<boolean>) {
     const { reading } = deed
@@ -1176,7 +1183,7 @@ export function openAct(floor: Floor) {
         if (stop) return notDone(stop.why, stop.words, await look(job, signal))
         // the room said yes, and the gate has their own limits to look at yet
         answer = "yes"
-        if (!wouldAllow(job, deed.id)) {
+        if (!wouldAllow(job, deed.id) && !secondPending(job, deed.id)) {
           room!.close?.()
           deed = { ...deed, reading, ...settle(job, deed.id, reading) }
           answer = deed.outcome === "ask" ? await answered(job, wanted, deed, signal) : "no"
@@ -1228,7 +1235,8 @@ export function openAct(floor: Floor) {
       if (waits !== undefined && back()) return takenBack(job, deed, waits, false)
       let begun: (() => void) | undefined
       try {
-        if (waits !== undefined && wouldAllow(job, deed.id)) {
+        // with a second yes still to come, "begun" is written first and the second yes is waited for after it
+        if (waits !== undefined && (wouldAllow(job, deed.id) || secondPending(job, deed.id))) {
           // "begun" is in the room's record before anything is pressed, and the gate allows only after that
           const group = floor.group(job.kept.room!)
           try {
