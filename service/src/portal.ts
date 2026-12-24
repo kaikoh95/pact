@@ -1,4 +1,5 @@
-// The Mac's side of the meeting point: who may come, pairing, and a sealed line for each browser that is there.
+// The Mac's side of the meeting point: who may come, pairing, and a sealed line for each browser that is there. A circle
+// has a meeting point of its own, run by the same rules, and there the other Macs of the circle come in as browsers do.
 // Nothing the meeting point says is trusted. It can only carry packets that it can't open, or not carry them.
 //
 // To look at it by hand, with a meeting point on this Mac only:  node service/src/portal.ts --try
@@ -14,13 +15,17 @@ import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
-export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }
+export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
-export type Asking = { id: string; name: string; words: string[] } // a browser that waits for the person's yes
+export type Asking = { id: string; name: string; words: string[]; by?: string } // a browser or a person that waits for a yes
+export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
+/** Someone who came with a circle's code. letIn: the person said yes, and the line is theirs to go on with. */
+export type Guest = { name: string; letIn(line: Sealed): void }
 
 type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
-type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[] }
-type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; sealed?: Sealed; here?: boolean; ask?: string }
+type Code = { secret: Uint8Array; until: number; visit: Visit }
+type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: { secret: string; until: number; visit: Visit }[] } // codes: only those that outlast a restart
+type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
 const ASK_LASTS = 120_000
@@ -46,6 +51,7 @@ function load(path: string): Saved {
     const saved = JSON.parse(readFileSync(path, "utf8")) as Saved
     const key = (s: unknown) => typeof s === "string" && unb64(s).length === 32
     if (![saved.me.secret, saved.me.public, saved.meet].every(key) || !saved.browsers.every(b => b.id && b.print && key(b.key))) throw new Error()
+    if (!(saved.codes ?? []).every(c => typeof c.secret === "string" && unb64(c.secret).length === 16 && Number.isFinite(c.until) && c.visit?.what)) throw new Error()
     return saved
   } catch {
     // New keys in its place would be another Mac to every browser, so it is left as it is.
@@ -53,12 +59,14 @@ function load(path: string): Saved {
   }
 }
 
-/** What a browser says about itself while it pairs. Its name is shown to the person, so it can't reorder or swamp what is around it. */
+/** A name that someone else chose, as it can be shown: it can't reorder or swamp what is around it. */
+export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
+
+/** What a browser says about itself while it pairs. */
 function aboutOf(hello: Uint8Array) {
   const { print, name, sign } = JSON.parse(say(hello)) as { print?: unknown; name?: unknown; sign?: unknown }
   if (typeof print !== "string" || !/^[\w-]{43}$/.test(print) || typeof name !== "string" || typeof sign !== "string" || !/^[0-9a-f]{64}$/.test(sign)) throw new Error("not a browser")
-  const plain = [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
-  return { print, sign, name: plain || "A browser" }
+  return { print, sign, name: plain(name) || "A browser" }
 }
 
 export function openPortal(o: {
@@ -68,6 +76,8 @@ export function openPortal(o: {
   later?(ms: number, done: () => void): () => void
   owner?(): string // the person's name, for a browser that is there to say a second yes for them
   paired?(browser: { id: string; key: string; name: string }, visit: Visit): void // someone was let in. key: the one they sign with
+  lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
+  guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>): Guest // needed for a circle's codes
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -76,9 +86,11 @@ export function openPortal(o: {
   const sign = unb64(saved.meet), signer = ed25519.getPublicKey(sign), meet = meetOf(signer)
 
   const lines = new Map<number, Line>() // by the number the meeting point gave
-  const codes = new Map<string, { secret: Uint8Array; until: number; visit: Visit }>() // by the fingerprint of the pass
+  const codes = new Map<string, Code>((saved.codes ?? []).map(c => [printOf(passOf(unb64(c.secret))), { ...c, secret: unb64(c.secret) }])) // by the fingerprint of the pass
+  let members: Member[] = []
+  const comers = new Set<(member: string, line: Sealed) => void>()
   const known = new Map<string, (there: boolean) => void>() // codes the meeting point hasn't said it knows yet
-  const asks = new Map<string, Asking & { until: number; off(): void; keep(): Kept; answer(yes: boolean): void; visit: Visit }>()
+  const asks = new Map<string, Asking & { until: number; off(): void; yes(): void; no(): void }>()
   const changes = new Set<() => void>()
   const listeners = new Set<(who: Browser, line: Sealed) => void>()
   const ends = new Map<string, () => void>() // a friend's id → stops the clock on their visit
@@ -111,7 +123,14 @@ export function openPortal(o: {
 
   // ---------- Who may come ----------
 
-  const letIn = () => tell({ let: saved.browsers.map(b => b.print) })
+  const letIn = () => tell({ let: [...saved.browsers, ...members].map(one => one.print) })
+
+  /** Codes that outlast a restart are written down as they are now. */
+  function noteCodes() {
+    if (o.lasts === undefined) return
+    saved.codes = [...codes.values()].filter(c => o.now() <= c.until).map(c => ({ ...c, secret: b64(c.secret) }))
+    note()
+  }
 
   /** Takes these off the list, tells the meeting point, and ends their lines. */
   function remove(who: (b: Kept) => boolean) {
@@ -157,11 +176,12 @@ export function openPortal(o: {
     expire()
     if (lines.size >= LINES) return tell({ close: n })
     const browser = saved.browsers.find(b => b.print === print)
-    const code = browser ? undefined : codes.get(print)
-    codes.delete(print)
-    if (!browser && !(code && o.now() <= code.until)) return tell({ close: n })
+    const member = browser ? undefined : members.find(m => m.print === print)
+    const code = browser || member ? undefined : codes.get(print)
+    if (codes.delete(print)) noteCodes() // a code works once
+    if (!browser && !member && !(code && o.now() <= code.until)) return tell({ close: n })
 
-    const line: Line = { print, browser: browser?.id, feed: () => {} }
+    const line: Line = { print, browser: browser?.id, member: member?.id, feed: () => {} }
     lines.set(n, line)
     const shared = {
       me, meet, role: "responder" as const, most: MOST_SAID, later: o.later,
@@ -170,6 +190,8 @@ export function openPortal(o: {
     }
     line.feed = browser
       ? seal({ ...shared, pattern: "KK", them: unb64(browser.key), who: print, ready: sealed => hand(line, browser, sealed) })
+      : member
+      ? seal({ ...shared, pattern: "KK", them: unb64(member.key), who: print, ready: sealed => { line.sealed = sealed; for (const listen of [...comers]) listen(member.id, sealed) } })
       : seal({ ...shared, pattern: "XKpsk3", secret: code!.secret, ready: (sealed, about) => ask(n, line, sealed, about, code!.visit) })
   }
 
@@ -202,61 +224,73 @@ export function openPortal(o: {
   // ---------- Pairing ----------
 
   function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; hash: Uint8Array }, visit: Visit) {
-    const { print, name, sign } = aboutOf(about.hello)
-    if (saved.browsers.some(b => b.print === print)) throw new Error("a pass that another browser has")
-    const id = newId(), key = b64(about.them)
-    line.sealed = sealed
-    line.ask = id
+    const id = newId(), words = threeOf(about.hash).map(i => wordlist[i]!)
     const done = () => {
       const waiting = asks.get(id)
-      if (!waiting) return
+      if (!waiting) return false
       asks.delete(id)
       waiting.off()
+      return true
     }
-    sealed.onclose = () => {
-      if (!asks.has(id)) return
+    const no = () => {
       done()
-      changed()
+      sealed.send(0, JSON.stringify({ paired: false }))
+      shut(n)
     }
-    asks.set(id, {
-      id, name, words: threeOf(about.hash).map(i => wordlist[i]!), until: o.now() + ASK_LASTS,
-      off: later(ASK_LASTS, () => answer(id, false)),
-      keep: () => ({
-        id, print, key, name, sign, what: visit.what, seen: o.now(),
-        ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
-        ...visit.what === "second" && { called: visit.name },
-      }),
-      visit,
-      answer(yes) {
+    // what each kind of visit is shown as, and what a yes does
+    let name: string, by: string | undefined, yes: () => void
+    if (visit.what === "circle") {
+      const guest = o.guest!(about.hello, visit)
+      name = guest.name
+      by = visit.by
+      yes = () => {
         done()
-        sealed.send(0, JSON.stringify({ paired: yes, ...yes && visit.what === "second" && { as: "second", of: o.owner?.() } }))
-        if (!yes) shut(n)
-      },
-    })
+        try { guest.letIn(sealed) }
+        catch (error) {
+          no()
+          throw error
+        }
+      }
+    } else {
+      const said = aboutOf(about.hello)
+      if (saved.browsers.some(b => b.print === said.print)) throw new Error("a pass that another browser has")
+      name = said.name
+      yes = () => {
+        const browser: Kept = {
+          id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
+          ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
+          ...visit.what === "second" && { called: visit.name },
+        }
+        try {
+          writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
+        } catch (error) {
+          no() // what can't be written down isn't let in
+          throw error
+        }
+        saved.browsers.push(browser)
+        watchClock(browser)
+        o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, visit)
+        letIn() // before the browser hears of it, so that it can come at once
+        done()
+        sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() } }))
+      }
+    }
+    line.sealed = sealed
+    line.ask = id
+    sealed.onclose = () => { if (done()) changed() }
+    asks.set(id, { id, name, words, ...by !== undefined && { by }, until: o.now() + ASK_LASTS, off: later(ASK_LASTS, () => answer(id, false)), yes, no })
     changed()
   }
 
   function answer(id: string, yes: boolean) {
     const waiting = asks.get(id)
     if (!waiting) return // it left, or was answered in another window
-    if (!yes || o.now() > waiting.until) {
-      waiting.answer(false)
-      return changed()
-    }
-    const browser = waiting.keep()
     try {
-      writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
-    } catch (error) {
-      waiting.answer(false) // what can't be written down isn't let in
+      if (yes && o.now() <= waiting.until) waiting.yes()
+      else waiting.no()
+    } finally {
       changed()
-      throw error
     }
-    saved.browsers.push(browser)
-    watchClock(browser)
-    o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, waiting.visit)
-    letIn() // before the browser hears of it, so that it can come at once
-    waiting.answer(true)
-    changed()
   }
 
   // ---------- The meeting point ----------
@@ -362,13 +396,13 @@ export function openPortal(o: {
     /** Shown only once the meeting point knows it, so that a quick scan never finds it closed. */
     async code(visit: Visit): Promise<{ code: string; until: number }> {
       expire()
-      if (saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
+      if (visit.what !== "circle" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
       // Just started, or between two tries: the person asked, so it is tried now and waited for.
       if (!ws && !closed) connect()
       const trying = ws
       if (trying?.readyState === WebSocket.CONNECTING) await new Promise<void>(done => { trying.once("open", () => done()); trying.once("close", () => done()) })
       if (!reached()) throw new Sorry(UNREACHED)
-      const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + CODE_LASTS
+      const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + (o.lasts ?? CODE_LASTS)
       codes.set(print, { secret, until, visit })
       while (codes.size > CODES) codes.delete(codes.keys().next().value!)
       const there = new Promise<boolean>(done => {
@@ -384,6 +418,7 @@ export function openPortal(o: {
         codes.delete(print)
         throw new Sorry(UNREACHED)
       }
+      noteCodes()
       return { code: writeCode({ meet, mac: me.public, secret }), until }
     },
     answer,
@@ -416,7 +451,27 @@ export function openPortal(o: {
       expire()
       return saved.browsers.map(listed)
     },
-    asks: (): Asking[] => [...asks.values()].map(({ id, name, words }) => ({ id, name, words })),
+    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by }) => ({ id, name, words, ...by !== undefined && { by } })),
+    /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */
+    codes: (): { id: string; until: number }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until })),
+    drop(id?: string): void {
+      if (id === undefined) codes.clear()
+      else codes.delete(id)
+      noteCodes()
+      changed()
+    },
+    /** What another Mac needs to reach this one: the key of its sealed lines and its meeting point. */
+    own: (): { line: string; meet: string; me: { secret: string; public: string } } => ({ line: saved.me.public, meet: b64(meet), me: saved.me }),
+    /** The other Macs of the circle, whole each time. Whoever isn't among them any more is shown out at once. */
+    members(all: Member[]): void {
+      members = [...all]
+      letIn()
+      for (const [n, line] of lines) if (line.member !== undefined && !all.some(m => m.id === line.member && m.print === line.print)) shut(n)
+    },
+    onMember(listen: (member: string, line: Sealed) => void): () => void {
+      comers.add(listen)
+      return () => comers.delete(listen)
+    },
     onLine(listen: (who: Browser, line: Sealed) => void): () => void {
       listeners.add(listen)
       return () => listeners.delete(listen)

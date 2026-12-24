@@ -13,7 +13,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, "job/": true, "recipe/": true, "draft/": true,
+  stage: true, browsers: true, joining: false, circles: false, "room/": false, "circle/": false, "job/": true, "recipe/": true, "draft/": true,
   second: false, // only for the one who says a second yes
 }
 
@@ -27,6 +27,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   limits: true, // from a browser a second yes can only be made stricter, which the settings see to
   second: false,
   code: false, pair: false, // another browser of one's own is added at the Mac
+  newCircle: false, invite: false, joinCircle: false, stopJoining: false, tryRoom: false, openRoom: false, room: false, vote: false, check: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }

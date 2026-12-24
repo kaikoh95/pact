@@ -19,6 +19,7 @@ import { hideText, visible } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
+import type { Group } from "./rooms.ts"
 import { openStage, type OnStage } from "./stage.ts"
 import { title as shortTitle } from "./title.ts"
 import { openTools } from "./tools.ts"
@@ -96,6 +97,9 @@ type Deps = {
   recipes?: Pick<Recipes, "ready">
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
+  mayWork?(room: Id): string | undefined // why a job can't be asked for in a room, if it can't
+  circleOf?(room: Id): Id | undefined
+  group?(room: Id): Group // what a room's job asks of its room
   onPause(listen: (on: boolean) => void): () => void
   limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
@@ -232,10 +236,11 @@ function openFloor(o: Deps) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
     const hold = job.end ? undefined : stuck(job)
-    job.kept.state = job.end ?? (job.you ? "yours" : questions.of(job.id) ? "asking" : hold ? "waiting" : "working")
+    const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
+    job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
     job.kept.control = job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : job.you ? "You have the window" : hold?.line ?? job.say ?? "Getting started"
+      : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
@@ -271,7 +276,7 @@ function openFloor(o: Deps) {
     const question = questions.of(job.id)
     return [{
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
-      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
+      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question && !question.waiting ? "asking" : question || stuck(job) ? "resting" : "working" },
       bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
         : question?.kind === "yours" ? { words: "Waiting for you" }
         : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
@@ -545,7 +550,7 @@ function openFloor(o: Deps) {
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
-      likes: store.list("like").map(like => like.words),
+      likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words), // a circle's stay in it
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
@@ -814,7 +819,7 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
+  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
@@ -834,7 +839,7 @@ function openFloor(o: Deps) {
     const title = following?.name ?? shortTitle(wish.replace(/\s+/g, " "), 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
-      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }),
+      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room, circle: o.circleOf?.(room) }),
     }
     if (following) {
       const steps = following.steps.map(step => step.yours ? theirsAlone(step.words) : step.words)
@@ -965,7 +970,7 @@ function openFloor(o: Deps) {
 
   const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show"> = {
     async ask(details) {
-      const { words, mostCents, after, recipe, blanks, record: recorded } = details
+      const { words, mostCents, after, recipe, blanks, record: recorded, room } = details
       if (recipe === undefined) {
         if (typeof words !== "string" || !words.trim()) throw new Sorry("Tell Pact what you want.")
         theirWords(words)
@@ -974,6 +979,10 @@ function openFloor(o: Deps) {
       if (recorded !== undefined && typeof recorded !== "boolean") throw sorry()
       if (after !== undefined && !over(store.get("job", text(after, 100))?.state ?? "")) throw sorry()
       if (recipe !== undefined && !o.recipes) throw new Sorry("Not in this version yet")
+      if (room !== undefined) {
+        const why = o.mayWork ? o.mayWork(text(room, 100)) : "Join that room first."
+        if (why !== undefined) throw new Sorry(why)
+      }
       return { job: create(details, recipe === undefined ? undefined : o.recipes!.ready(text(recipe, 100), blanks)) }
     },
     async say({ job: id, words }) {
@@ -981,7 +990,8 @@ function openFloor(o: Deps) {
       const before = jobs.get(text(id, 100))
       if (before) expire(before)
       const kept = store.get("job", id)
-      if (kept && over(kept.state)) return { job: create({ words: said, after: id }) }
+      // what goes on from a room's job is that room's too, while it is on
+      if (kept && over(kept.state)) return { job: create({ words: said, after: id, ...(kept.room !== undefined && !o.mayWork?.(kept.room) && { room: kept.room }) }) }
       const job = live(id)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })
@@ -1040,6 +1050,10 @@ function openFloor(o: Deps) {
   const floor = {
     second: () => o.second?.who(),
     onSecond: (changed: () => void) => o.second?.watch(changed) ?? (() => {}),
+    group(room: Id): Group {
+      if (!o.group) throw new Sorry("That room is over.")
+      return o.group(room)
+    },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
@@ -1120,6 +1134,8 @@ function openFloor(o: Deps) {
     seconded,
     floor,
     handlers,
+    /** Something happened in a room: its jobs look again. */
+    roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,
     use: (job: Id): Use => use(job),
     /** The processes of the AIs that are running, for This Mac. */

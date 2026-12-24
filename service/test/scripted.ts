@@ -355,10 +355,10 @@ export function clock() {
   }
 }
 
-export async function pact(t: TestContext, o: { brains?: Brain[]; hands?: PretendHands | null; home?: string; now?: () => number; name?: boolean; portal?: string; pretendPush?: string; room?: (folder: string) => Promise<{ free: number; total: number }> } = {}) {
+export async function pact(t: TestContext, o: { brains?: Brain[]; hands?: PretendHands | null; home?: string; now?: () => number; name?: boolean; portal?: string; pretendPush?: string; dishonest?: Parameters<typeof start>[0]["dishonest"]; room?: (folder: string) => Promise<{ free: number; total: number }> } = {}) {
   const home = o.home ?? folder(t)
   const time = clock()
-  const service = await start({ home, port: 0, secret, brains: o.brains, later: time.later, now: o.now, room: o.room, portal: o.portal, pretendPush: o.pretendPush })
+  const service = await start({ home, port: 0, secret, brains: o.brains, later: time.later, now: o.now, room: o.room, portal: o.portal, pretendPush: o.pretendPush, dishonest: o.dishonest })
   const window = await openWindow(service.address, service.code)
   const hands = o.hands === undefined ? pretendHands({}) : o.hands
   t.after(async () => {

@@ -86,7 +86,7 @@ const thePage = (): Page => typeof document === "undefined" ? { hidden: () => fa
   },
 }
 
-export function open(p: Paired, o: {
+export function open(p: Omit<Paired, "sign">, o: {
   ready(line: Sealed): void
   state(s: "here" | "away" | "gone" | "removed"): void
   socket?: Dial; page?: Page; later?: Later

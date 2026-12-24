@@ -6,7 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Blank, Entry, Event, Kind, Limits, Private, Recipe, RecipeStep, Result, Why } from "../../engine/src/types.ts"
+import type { Blank, Entry, Event, Kind, Limits, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -31,6 +31,7 @@ export type JobLine = {
   currency?: string
   started: number
   ended?: number
+  room?: string // the room it was asked for in
 }
 
 /** The few steps a person follows. An AI suggests them, and they change as the job does. */
@@ -58,7 +59,7 @@ export type Question = {
   id: string
   job: string
   jobTitle: string
-  kind: "yes" | "open" | "yours" | "second" // a yes or no, a question in words, something only they can do, or waiting for someone else's yes
+  kind: "yes" | "open" | "yours" | "second" | "room" // a yes or no, a question in words, something only they can do, waiting for someone else's yes, or what the room would read
   title: string // "Pay $24.00?"
   lines: string[] // "Lamp A, arrives Friday", "Within your $30.00 limit"
   yes: string // "Pay", "Take over"
@@ -66,6 +67,7 @@ export type Question = {
   choices?: string[]
   ahead?: string // offered as a tick: "Don't ask again on this site today"
   private?: Private
+  waiting?: true // the room has it: nothing is needed from them, though they may take it back
   spot?: Box // it stands beside this
   keep?: Box[] // on money: where else the amount stands, the nearest to the button first. The card keeps off them if there is a way
   at: number
@@ -100,7 +102,7 @@ export type Job = JobLine & {
   recipe?: string
   offer?: boolean // it has worked twice, so Pact offers to save it
   look?: boolean // it waits for its AI, so the page offers "Look again"
-  again?: "Try again" | "Start again" // it ended without getting there: the page offers the same words once more, under this name
+  again?: "Try again" | "Start again" | "Start this again outside the room" // it ended without getting there: the page offers the same words once more, under this name
   used?: { in: number; out: number; cached: number } // tokens its AI counted. cached: the part of in that cost less
 }
 
@@ -158,7 +160,7 @@ export type Settings = {
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
-export type Like = { id: string; words: string; at: number; from?: string }
+export type Like = { id: string; words: string; at: number; from?: string; circle?: string } // circle: said in a room of it, and used in its rooms only
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
 /** Where the avatar is, for the layer over the window Pact is working in. */
@@ -173,7 +175,38 @@ export type Stage = {
   recording: boolean
 } | null
 
+export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number }
+export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
+export type Circle = {
+  id: string; name: string; people: Person[]; starter: string
+  asks?: { id: string; name: string; words: string[]; by?: string }[]
+  invites: { id: string; until: number }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
+  brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
+}
+
+/** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
+ *  waiting: what to say until then. note: why it came to nothing. */
+export type Joining = { id: string; words?: string[]; waiting?: string; note?: string }
+
+export type Trouble = { words: string; goOn?: true }
+export type GroupQuestion = {
+  step: string; by: string; title: string; lines: string[]; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
+  sign: { log: string; asked: string; circle: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
+  checked: Record<string, "right" | "wrong">
+  why?: "changed" | "withdrawn" | "left" // of one that ended: the price or place changed, the asker's Pact took it back, someone left
+  disputed?: true // somebody who looked says it's wrong, which outweighs any number of right
+  gone?: string[] // whose lost device isn't counted
+  early?: true // asked before everyone had time to join
+  late?: number // by how long the beginning came after the time it gives
+}
+export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a room names them
+  rule: Rule; opener: string; until: number; people: (Person & { state: "asked" | "in" | "left" })[]
+  steps: GroupQuestion[]; chat: { id: string; who: string; words: string; at: number }[]; trouble?: Trouble
+  mine: { jobs: JobLine[]; shares: Record<string, { may: "watch" | "control"; until: number }>; hand?: string } // this person's own, for this room
+}
+
 export type Views = {
+  joining: Joining[]
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
   history: JobLine[]
@@ -187,7 +220,8 @@ export type Views = {
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null // signer: what this paired browser signs as. asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
-} & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
+  circles: Circle[]
+} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
 export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
@@ -195,7 +229,7 @@ export type Spot = [x: number, y: number]
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
-  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event }, void] // signed: from a paired browser, where the question has sign
   second: [{ ask: string; yes: boolean; signed: Event }, void] // the second yes, or no
@@ -226,6 +260,17 @@ export type Commands = {
   code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
+  newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
+  invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
+  joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
+  stopJoining: [{ id: string }, void]
+  tryRoom: [Record<string, never>, { circle: string; room: string }] // practice friends on this Mac, and a room with them
+  openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string }, { room: string }]
+  room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
+  vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there
+  check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
+  letIn: [{ circle: string; id: string; yes: boolean }, void]
+  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
   notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
 }
 

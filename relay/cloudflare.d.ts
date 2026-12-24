@@ -8,7 +8,10 @@ interface DurableObjectState {
   acceptWebSocket(ws: WebSocket, tags: string[]): void
   getWebSockets(tag?: string): WebSocket[]
   setWebSocketAutoResponse(pair: WebSocketRequestResponsePair): void
-  storage: { sql: { exec<T>(query: string, ...bindings: (string | number)[]): { toArray(): T[] } } }
+  storage: {
+    sql: { exec<T>(query: string, ...bindings: (string | number)[]): { toArray(): T[] } }
+    setAlarm(at: number): Promise<void>
+  }
 }
 interface DurableObjectNamespace {
   idFromName(name: string): unknown

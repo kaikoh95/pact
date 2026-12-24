@@ -164,6 +164,9 @@ export const refused: Record<Reason, string> = {
   person_in_control: "They have taken over. Nothing was done.", paused: "They have paused Pact. Nothing was done.",
   no_grant: "This job may not do anything more.", expired: "This job's time is over.", closed: "This job has ended.",
   needs_second: "Someone they trust has to say yes to this as well, and hasn't. Go on with the rest, or finish and say where things stand.",
+  needs_group: "The room has to say yes to this first.", month_unknown: "That needs their yes.",
+  for_asker: "That stays with the person who asked. Go as far as the last step before it, and hand in what they need for it.",
+  outside: "That is outside what this part may use, so nothing was done. Go on without it.",
   already_decided: "That was already decided. Do it again if it is still needed.", unproven: "Pact couldn't write this down, so it wasn't done. Try again.",
 }
 
@@ -183,6 +186,7 @@ export const answers = {
   noPicture: "Get a picture first, with look. Then point to a place in it.",
   oldNumber: (n: number) => `There is no ${n} in the window now, so nothing was done. Here is the window.`,
   gone: "That was no longer there, so nothing was done. Here is the window now.",
+  roomNo: "The room said no. Don't look for another way to do the same thing. Go on with the rest, or finish.",
   changed: "That changed just before it was used, so nothing was done. Here is the window now.",
   covered: "Something covers that, so nothing was done. Here is the window now.",
   off: "That can't be used right now. Something may have to be filled in first.",

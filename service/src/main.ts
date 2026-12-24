@@ -12,7 +12,10 @@ import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
 import { openBrowsers } from "./browsers.ts"
+import { openCircles } from "./circles.ts"
 import { cleanup } from "./direct.ts"
+import { openRooms } from "./rooms.ts"
+import { openPractice, PRACTICE, withPractice } from "./practice.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -90,6 +93,7 @@ export async function start(o: {
   home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
+  dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops" | "holds"> // a Mac that keeps a room's order badly, for tests
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
@@ -120,7 +124,7 @@ export async function start(o: {
     const views = openViews()
     closing.push(() => views.close())
     followStore(views, store, record)
-    storeViews(views, {
+    const kept = storeViews(views, {
       record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined,
       guest: id => store.get("known", `second ${id}`)?.name,
     })
@@ -172,8 +176,12 @@ export async function start(o: {
     let recordings: ReturnType<typeof openRecordings> | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
+    let rooms: ReturnType<typeof openRooms> | undefined
     const jobs = openJobs({
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
+      mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
+      circleOf: room => rooms?.circleOf(room),
+      group: room => rooms!.group(room),
       home, record, private: store, hands, views, keys, now, later, ais, recipes,
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
@@ -187,6 +195,11 @@ export async function start(o: {
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
+      roomPart: job => {
+        const room = store.get("job", job)?.room
+        if (room === undefined) return
+        return rooms?.part(room, record.entries(job).flatMap(({ event: { body } }) => body.kind === "action.asked" && body.action.step !== undefined ? [body.action.step] : []))
+      },
     })
 
     const opened = browsers = openBrowsers({
@@ -205,6 +218,29 @@ export async function start(o: {
       },
     })
     closing.push(() => opened.close())
+    const circles = openCircles({ home, at: o.portal, private: store, now })
+    closing.push(() => circles.close())
+    const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
+    closing.push(() => practice.close())
+    practice.resume()
+    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
+    closing.push(() => shared.close())
+    views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
+    shared.onChange(id => {
+      views.changed(`room/${id}`)
+      jobs.roomChanged(id)
+    })
+    const everyCircle = () => {
+      const made = practice.circle()
+      return [...circles.list().filter(circle => circle.id !== PRACTICE), ...made ? [made] : []]
+    }
+    views.provide("circles", everyCircle)
+    views.provide("joining", () => circles.joining())
+    views.provide("circle/", name => everyCircle().find(circle => `circle/${circle.id}` === name) ?? null)
+    const circleChanged = (id: string) => { views.changed("joining"); views.changed("circles"); views.changed(`circle/${id}`) }
+    circles.onChange(circleChanged)
+    practice.under.onChange(circleChanged)
+    closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     let address = ""
     const line = openLine({
       server, door, views, files,
@@ -213,6 +249,26 @@ export async function start(o: {
       came: browsers.came,
       commands: {
         ...browsers.handlers,
+        ...circles.handlers,
+        ...shared.handlers,
+        async tryRoom() {
+          const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
+          if (on) return { circle: PRACTICE, room: on.id }
+          const people = practice.start()
+          const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try a room", people, rule: { by: "all" }, minutes: 120 })
+          return { circle: PRACTICE, room }
+        },
+        // Practice has no invitations and nobody to hand it to: all that can be done with it is to remove it
+        async invite(details) {
+          if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
+          return circles.handlers.invite!(details)
+        },
+        async circle(details) {
+          if (details.id !== PRACTICE) return circles.handlers.circle!(details)
+          if (!details.leave) throw new Sorry("Practice can only be removed.")
+          shared.forget(PRACTICE)
+          practice.remove()
+        },
         ...settings.handlers,
         ...jobs.handlers,
         ...openFingers({ hands, jobs }),
@@ -248,6 +304,8 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         browsers.close()
+        shared.close()
+        circles.close()
         cleanup() // the direct lines' own threads
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked

@@ -1,5 +1,6 @@
 // What gets signed and kept. Contents never appear here, only their fingerprints.
-// Each job is a Pact. For now it has one member. Circles add more of them, without changing what is written here.
+// Each job is a Pact with one member. A room is a record of its own, which several people write in.
+import type { Hidden } from "./room.ts"
 
 export type Id = string // 16 random bytes in base64url. Whoever calls the engine makes them
 export type Hex = string
@@ -18,10 +19,10 @@ export type Signer =
   | { as: "person"; id: Id; device: Id }
   | { as: "pact"; id: Id }
   | { as: "gate"; id: Id }
-  | { as: "guest"; id: Id } // a friend, or the one who gives the second yes
+  | { as: "guest"; id: Id; pact?: true } // a friend, or the one who gives the second yes. pact: the friend's own Pact
 
 export type Device = { id: Id; name: string; key: Hex }
-export type Guest = { id: Id; key: Hex; may: "watch" | "control"; until: number } // no name: it is private
+export type Guest = { id: Id; key: Hex; may: "watch" | "control"; until: number; pact?: Hex } // no name: it is private. pact: their Pact's key, only with control
 export type Passport = { pact: Id; person: Id; key: Hex; avatar: Kind; ai: string } // ai: what it says it uses
 
 export type Money = { cents: number; currency: string } // whole cents, and three letters such as USD
@@ -42,19 +43,21 @@ export type Limits = {
 
 export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
 /** Permission for one job, which everyone in it can see. most: this job's own limit, if it was given one. */
-export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number }
+/** part: this job is one part of somebody's list. only: an own part's places. Without it: the clean window. */
+export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number; part?: { room?: Id; list: Id; part: Id; only?: string[] } }
 
 export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "tab" | "slider" | "item" | "other"
 export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
 export type Where = { app: string; site?: string } // bundle id, and host name in a browser
 /** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
-export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id } // touch: a friend's finger, not the Pact's
+export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id; step?: Id; owes?: Id } // touch: a friend's finger, not the Pact's. step: it waits for the room's yes to this. owes: a share, and whom it is owed to
 
 export type Outcome = "allow" | "ask" | "refuse"
 export type Reason =
   | "ok" | "allowed_ahead" | "needs_yes" | "unsure" | "over_limit" | "over_month" | "amount_unclear"
   | "declined" | "drafts_only" | "messages_off" | "switched_off"
   | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven" | "needs_second"
+  | "needs_group" | "month_unknown" | "for_asker" | "outside"
 
 export type Result = "done" | "failed" | "unknown"
 export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
@@ -67,7 +70,7 @@ export type JobBody =
   | { kind: "grant.ended"; grant: Id }
   | { kind: "action.asked"; action: Action }
   | { kind: "action.answered"; action: Id; yes: boolean; over?: boolean } // over: yes, although it is over their limit
-  | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason }
+  | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason; also?: "month_unknown" } // also: what else the question says
   | { kind: "action.done"; action: Id; result: Result; evidence: Print }
   | { kind: "question.asked"; question: Id; words: Print }
   | { kind: "question.answered"; question: Id; words: Print }
@@ -79,12 +82,14 @@ export type JobBody =
   | { kind: "guest.ended"; guest: Id; why: "time" | "owner" | "left" }
   | { kind: "touch.made"; touch: Id; what: Print } // signed by the friend's browser: which touch, where, in which picture
   | { kind: "action.seconded"; action: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry they said yes to
+  | { kind: "step.heard"; action: Id; step: Id; yes: boolean; seen: Seen } // signed by the gate: what the room said, and where in its record
   | { kind: "private.done"; what: Private }
   | { kind: "passport.paused" }
   | { kind: "passport.resumed" }
   | { kind: "recording.kept"; print: Hex; seconds: number }
   | { kind: "checkpoint.signed"; n: number; head: Hex }
   | { kind: "pact.closed"; outcome: "done" | "stopped" | "failed" | "expired"; result: Print }
+  | Exclude<ListBody, { kind: "help.offered" | "help.ended" }>
 
 /** What can be written in a person's own log, which is about them and not about one job. */
 export type OwnBody =
@@ -100,16 +105,72 @@ export type OwnBody =
 
 export type Body = JobBody | OwnBody
 
-/** Signed by whoever did it, over the canonical form of everything but sig. */
-export type Event<B extends Body = Body> = { log: Id; nonce: Id; by: Signer; body: B; sig: Hex }
-/** Added by the service, which signs { n, prev, at, event }. hash is the SHA-256 of that same form. The first prev is 64 zeros. */
-export type Entry<B extends Body = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
+// ---------- A list of parts ----------
+
+/** One part of a job. ask: the print of its words. own: the places an own part needs, bundle ids and host names, and then `for` has exactly one. */
+export type Part = { id: Id; title: Print; ask: Print; after: Id[]; from?: number; minutes: number; for?: Id[]; own?: string[] }
+
+/** The same in a room's record and, for one's own Macs, in a job's. by a member's person or Pact. */
+export type ListBody =
+  | { kind: "list.made"; list: Id; v: number; parts: Part[] } // whole each time
+  | { kind: "help.offered"; list: Id }
+  | { kind: "help.ended"; list: Id }
+  | { kind: "part.taken"; list: Id; part: Id; mac?: Id } // mac: which of the person's own, if not the one that signs
+  | { kind: "part.back"; list: Id; part: Id; taken: Hex; why: "back" | "quiet" | "late" }
+  | { kind: "part.done"; list: Id; part: Id; taken: Hex; result: Print; ai: string } // taken: the hash of the part.taken entry. ai: the kind of AI
+  | { kind: "part.checked"; list: Id; part: Id; done: Hex; how: "form" | "looked" | "read" | "person"; found: "right" | "wrong"; why: Print; ai?: string }
+  | { kind: "part.used"; list: Id; part: Id; done: Hex } // without a check, or in spite of one
+  | { kind: "list.ended"; list: Id; outcome: "done" | "stopped"; from: Hex[]; result: Print }
+
+// ---------- A room's record ----------
+
+/** The newest entry its writer had seen, so that nobody's signature can be moved into another story. */
+export type Seen = { n: number; head: Hex }
+/** own: everyone for themselves. No step can be asked but one with shares. */
+export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id } | { by: "own" }
+/** until: when the room is over. join: until then, the first step waits for those who haven't said. */
+export type RoomTerms = {
+  goal: Print; members: { id: Id; card: number; devices: Device[]; pact: { id: Id; key: Hex } }[]; // card: its number. The rest is exactly what is on it
+  rule: Rule; opened: number; join: number; until: number
+  after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
+  most?: Money // what all steps together may cost
+}
+/** own: the hash of action.asked in the asker's own record. */
+export type Step = {
+  id: Id; meaning: Exclude<Weighty, "sign_in"> | "unsure"; where: Where; money?: Money; what: Print; own: Hex; until: number
+  shares?: { pays: Id; cents: Record<Id, number> } // who pays for all, and what each one's part of it is
+}
+
+export type RoomBody =
+  | { kind: "room.opened"; terms: RoomTerms; gate: Hex } // the terms name everyone's keys, so that joining brings none
+  | { kind: "member.joined"; terms: Hex } // the hash of entry 1
+  | { kind: "member.left"; member: Id; why: "left" | "removed" }
+  | { kind: "device.added"; device: Device }
+  | { kind: "device.removed"; device: Id; pact?: Hex } // one of one's own, from a Mac: a lost phone. pact: the new key of their Pact, for a lost Mac
+  | { kind: "step.asked"; step: Step; without: Id[] } // without: who is named in the room and isn't asked
+  | { kind: "step.answered"; step: Id; asked: Hex; yes: boolean } // asked: the hash of the whole entry that asked
+  | { kind: "step.ended"; step: Id; why: "changed" | "withdrawn" } // withdrawn covers every reason that is private
+  | { kind: "step.begun"; step: Id }
+  | { kind: "step.done"; step: Id; result: Result; evidence: Print }
+  | { kind: "step.checked"; step: Id; done: Hex; found: "right" | "wrong" }
+  | { kind: "checkpoint.signed"; n: number; head: Hex }
+  | { kind: "room.closed"; outcome: "done" | "stopped" | "failed" | "expired" }
+  | ListBody
+  | { kind: "share.paid"; step: Id; member: Id } // signed by who paid: this one has paid them back
+
+/** Signed by whoever did it, over the canonical form of everything but sig. seen: only in a room's record. */
+export type Event<B extends Body | RoomBody = Body> = { log: Id; nonce: Id; by: Signer; seen?: Seen; body: B; sig: Hex }
+/** Added by the service, which signs { n, prev, at, event }, or in a room's record { n, prev, step, rest }, where rest
+ *  is the hash of { at, event }. hash is the SHA-256 of the same form. The first prev is 64 zeros. */
+export type Entry<B extends Body | RoomBody = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
 
 /** What one person keeps on their own device, apart from the record, to catch it being rewritten. */
-export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[] }
+/** rooms: the gate of each room's record, which is the Mac's that keeps its order. The devices there are in `devices`. */
+export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[]; rooms?: { log: Id; gate: Hex }[] }
 
 /** What someone needs to check a job without trusting whoever sent it. A kept copy of their own makes it certain. */
-export type Proof = { pact: 1; entries: Entry[] }
+/** room: for a job that had a group's yes, its room's record without what belongs to other steps. */
+export type Proof = { pact: 1; entries: Entry[]; room?: (Entry<RoomBody> | Hidden)[] }
 
 /** One line of the answer to "Why?". */
 export type Why = { words: string; who: "you" | "pact" | "gate" | "ai" | "other"; note?: string; at: number } // other: someone else, named in the words
