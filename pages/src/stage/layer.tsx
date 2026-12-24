@@ -7,6 +7,8 @@ import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
 import { layer, HOME_MS, type Layer as Drawing, type Scene } from "../light/layer.ts"
 import { Circle, TaskList } from "../look/circle.tsx"
+import { Group } from "../look/group.tsx"
+import { useGroupAsks } from "../app/group-asks.ts"
 import type { Mood } from "../look/face.tsx"
 import { Question } from "../look/question.tsx"
 import { useLook } from "../look/theme.tsx"
@@ -49,6 +51,10 @@ export function Layer() {
   const win = useWindow()
   const [state, happen] = useReducer(presence, start)
   const question = stage?.question
+  // Pact's own question comes first. The group's waits until there is none.
+  const group = useGroupAsks()
+  const theirs_ = question ? undefined : group[0]
+  const asking = question?.id ?? theirs_?.step.step
   const control = stage?.control
 
   // ---------- What they do ----------
@@ -76,7 +82,7 @@ export function Layer() {
     else if (control && last.current === "you") happen({ handedBack: true })
     if (control) last.current = control
   }, [control])
-  useEffect(() => happen({ asked: question?.id ?? null }), [question?.id])
+  useEffect(() => happen({ asked: asking ?? null }), [asking])
 
   useEffect(() => watchTyping((typing) => tell({ typing })), [])
 
@@ -88,7 +94,7 @@ export function Layer() {
   const measureCard = useCallback((place: HTMLDivElement | null) => cardRef(place?.querySelector<HTMLDivElement>(".ask") ?? null), [cardRef])
 
   const mood: Mood = control === "you" ? "eyes shut" : stage?.avatar.mood ?? "resting"
-  const resting = mood === "resting" && !question
+  const resting = mood === "resting" && !asking
   const circle = circleAt(win, resting)
   const disc = { x: circle.cx - circle.r, y: 0, w: circle.r * 2, h: circle.r * 2 }
   const pill = pillAt(win, circle, lineSize.w)
@@ -98,7 +104,8 @@ export function Layer() {
   const floor = place ?? { x: 0, y: win.h, w: win.w, h: 0, compact: false }
   const shown = question && state.card === question.id ? question : undefined
   const prices = shown?.spot ? (shown.keep ?? []).map(box => targetAt(win, box)) : [] // the amount the card asks about
-  const card = shown ? askAt(win, shown.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill, ...prices], floor) : null
+  const shared = theirs_ && state.card === asking ? theirs_ : undefined
+  const card = shown || shared ? askAt(win, shown?.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill, ...prices], floor) : null
   const held = useRef<Stand | null>(null)
   const beside = target ? stand(win, target, [disc, pill], held.current, [...(place ? [place] : []), ...(card ? [card] : [])]) : null
   const outlined = stage?.avatar.used ? null : target
@@ -151,15 +158,15 @@ export function Layer() {
 
   // a job waits for them with a question, or with "Carry on"
   const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
-  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question && !question.waiting ? [question] : []), ...carried]
-  const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? null) : { words: "", needs: false }
+  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question && !question.waiting ? [question] : []), ...carried, ...group.map(({ step }) => ({ job: step.step, kind: "yes" as const }))]
+  const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? (shared ? "yes" : null)) : { words: "", needs: false }
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()
 
   return (
     <main className="layer" aria-label="Pact over this window">
       {over && <img className="over" src={over} alt="" />}
-      <p className="hidden" aria-live="polite">{question ? `${question.title} ${question.lines.join(". ")}` : ""}</p>
+      <p className="hidden" aria-live="polite">{question ? `${question.title} ${question.lines.join(". ")}` : theirs_ ? `${theirs_.step.title} ${theirs_.step.lines.join(". ")}` : ""}</p>
       {stage && (
         <>
           {control === "you" && state.pointer && <span className="hand" aria-hidden="true" style={{ transform: `translate(${state.pointer[0]}px, ${state.pointer[1]}px)` }} />}
@@ -172,9 +179,9 @@ export function Layer() {
               <TaskList jobs={now?.jobs ?? []} onJob={(id) => tell({ go: `/job/${id}` })} onAsk={(wish) => send("ask", { words: wish })} />
             </Circle>
           </div>
-          {shown && card && (
-            <div key={shown.id} ref={measureCard} className="asked" data-own data-behind={!state.front || undefined} inert={!state.front} style={{ left: card.x, top: card.y, width: card.w, "--most": `${card.h}px` } as CSSProperties}>
-              <Question question={shown} level={2} />
+          {(shown || shared) && card && (
+            <div key={asking} ref={measureCard} className="asked" data-own data-behind={!state.front || undefined} inert={!state.front} style={{ left: card.x, top: card.y, width: card.w, "--most": `${card.h}px` } as CSSProperties}>
+              {shown ? <Question question={shown} level={2} /> : <Group step={shared!.step} room={shared!.room} level={2} open={() => tell({ go: `/room/${shared!.room.id}` })} />}
             </div>
           )}
           {place && <Bar stage={stage} place={place} why={line === "coming back" ? "Pact can’t be reached just now." : undefined} onSteer={steer} onTake={take} onBack={back} />}

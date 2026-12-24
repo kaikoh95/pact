@@ -8,6 +8,8 @@ export function understood(words: string, currency: string) {
   return cents === undefined ? undefined : (cents / 100).toFixed(2)
 }
 
+export const money = (cents: number, currency: string) => (cents / 100).toLocaleString(undefined, { style: "currency", currency })
+
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
 export function day(at: number, now = Date.now()) {

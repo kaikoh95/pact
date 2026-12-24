@@ -1,9 +1,11 @@
 // What is around Pact's pages in the portal: getting paired, which Mac, and what to say when it can't be shown.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { pair, type Paired } from "../../../sealed/src/browser.ts"
+import { readCode } from "../../../sealed/src/seal.ts"
 import { forget, keep, kept } from "../../../sealed/src/keep.ts"
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { App } from "../app/app.tsx"
+import { CopyLink } from "../app/pair.tsx"
 import { useSlow, useView } from "../line.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
@@ -42,6 +44,26 @@ function Alone({ title, children }: { title: string; children?: ReactNode }) {
       <h1>{title}</h1>
       {children}
     </main>
+  )
+}
+
+/** What an invitation's link shows in a browser. It opens no line and keeps nothing: the code is only here, to be copied. */
+export function Invitation({ code }: { code: string }) {
+  if (!readCode(code)) {
+    return (
+      <Alone title="That isn’t an invitation from Pact">
+        <p>Ask whoever sent it for the whole link.</p>
+      </Alone>
+    )
+  }
+  return (
+    <Alone title="You’re invited to a circle">
+      <p>Pact is an app that does things on your Mac for you, and asks before it pays or sends.</p>
+      <p>Open it in Pact on a Mac: Circles, then “I have an invitation”, and paste the link there.</p>
+      <CopyLink link={`${location.origin}/#join=${code}`} />
+      <p>It works once.</p>
+      <p>Get Pact</p>
+    </Alone>
   )
 }
 

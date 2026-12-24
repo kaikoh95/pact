@@ -413,3 +413,119 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .second-site { font-weight: 600; overflow-wrap: anywhere }
 .lost { margin: 0 0 14px; padding: 12px 20px; border-radius: 18px; font-weight: 600 }
 .stack { display: flex; flex-direction: column; gap: 8px }
+/* ---------- Circles ---------- */
+.rail-circles li a { min-height: 36px; margin-left: 32px; padding: 0 12px; font-size: .9375rem }
+.rail-circles li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0 }
+.limits-line { display: none }
+@media (max-width: 61.99em) { .rail nav .rail-circles { display: none } .limits-line { display: flex } }
+
+.circles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 14px }
+.circle-card { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; padding: 20px 16px; text-align: center; text-decoration: none }
+.circle-card b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.125rem }
+.cluster { display: flex; justify-content: center; min-height: 52px }
+.cluster .face + .face { margin-left: -10px }
+
+.circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
+.circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
+.circle-side { gap: 22px }
+.circle-side > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0 }
+.circle-side p { max-width: 100% }
+.circle-side .row { width: 100% }
+@media (max-width: 62em) { .circle-columns { grid-template-columns: minmax(0, 1fr) } }
+
+.asks-in { flex-direction: column; align-items: stretch; text-align: center }
+.asks-in h2 { font-size: 1.125rem }
+.asks-in > p, .joining > p { flex: none }
+.asks-in .buttons.end { justify-content: center }
+.joining { flex-direction: column; text-align: center }
+
+.someones { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 18px 8px }
+.someone { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center }
+.someone-face { position: relative; display: grid; place-items: center; flex: none }
+.someone-mark { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: .75rem; font-weight: 800; background: var(--card); box-shadow: 0 0 0 2px var(--hue) }
+.someone[data-faded] .someone-face { opacity: .45 }
+.name { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 650 }
+button.name { min-height: 24px }
+.name[data-whole] { white-space: normal; overflow: visible }
+.doing { font-size: .8125rem; color: var(--soft); max-width: 100% }
+.person-more .menu-button { width: 32px; height: 32px }
+.circle-side .name { display: block }
+.circle-side > .buttons { flex-direction: row }
+.dialog fieldset.avatars { display: grid; gap: 8px }
+
+/* ---------- A room ---------- */
+.invited { flex-direction: column; align-items: flex-start }
+.invited > * { flex: none }
+.in-room { display: flex; flex-wrap: wrap; gap: 18px 12px }
+.in-room .someone { width: 5rem }
+.group-ask { gap: 8px }
+.group-ask .ask-title { font-size: 1.125rem }
+.answers { display: flex; flex-wrap: wrap; gap: 6px 16px }
+.answers li { display: flex; align-items: center; gap: 6px; min-height: 28px }
+.answers .mark { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--bubble) }
+.answers li[data-said="yes"] .mark { background: var(--mint); color: var(--on-mint) }
+.answers li[data-said="no"] .mark { background: var(--warm); color: var(--on-warm) }
+.ends { font-weight: 650 }
+.chat .who { max-width: 100%; padding: 0 6px }
+.someones .name { max-width: 100% }
+.invited > p { flex: none }
+.room-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100% }
+
+/* A job for several people */
+.parts { display: flex; flex-direction: column; border-radius: 22px; background: var(--card); padding: 4px 16px; list-style: none }
+.part { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 12px 0; min-width: 0 }
+.part + .part { border-top: 1px solid var(--bubble) }
+.part-words { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
+.part-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; text-align: left; min-height: 28px }
+.part-title .n { color: var(--soft); font-variant-numeric: tabular-nums }
+.part-title .icon { flex: none; align-self: center }
+.part .chip { display: inline-flex; align-items: center; gap: 4px; flex: none }
+.holds { display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600 }
+.why, .part .said { display: block; white-space: pre-wrap }
+.asked-words { white-space: pre-wrap }
+.found { height: 10px; border-radius: 999px; background: var(--bubble); overflow: hidden }
+.found i { display: block; height: 100%; border-radius: inherit; background: var(--warm) }
+.limits-own .link { margin-left: 8px }
+.limit-picks { display: flex; flex-wrap: wrap; gap: 12px }
+.invited .tick { flex: none }
+.sharing { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 56px }
+.streams { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; overflow: visible }
+.streams path { fill: none; stroke: var(--hue); stroke-width: 5; stroke-linecap: round; opacity: .55 }
+.streams path[data-flowing] { opacity: 1; stroke-dasharray: 12 10; animation: stream .5s linear infinite }
+@keyframes stream { to { stroke-dashoffset: -22 } }
+@media (prefers-reduced-motion: reduce) { .streams path[data-flowing] { animation: none } }
+:root[data-still] .streams path[data-flowing] { animation: none }
+.hub { display: flex; flex-direction: column; align-self: center; min-width: 12rem; text-align: center; padding: 12px 22px; border-radius: 22px; background: var(--card); overflow-wrap: anywhere }
+.did { padding: 6px 14px; overflow: hidden }
+.did table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left }
+.did th { font-size: .875rem; font-weight: 600; color: var(--soft); text-align: left }
+.did th, .did td { padding: 10px 8px 10px 0; vertical-align: top; overflow-wrap: anywhere }
+.did tbody tr { border-top: 1px solid var(--bubble) }
+.did th:first-child { width: 36% }
+.did th:nth-child(2) { width: 24% }
+.did td .note { display: block }
+.did .n { color: var(--soft) }
+.did .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; white-space: normal }
+.judge { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.judge .btn { white-space: normal; padding-inline: 12px }
+.who-pays { display: flex; flex-direction: column; gap: 8px }
+.who-pays .labelled.share { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px }
+.who-pays .labelled.share .field { width: 8rem; flex: none }
+.btn:disabled { opacity: .5 }
+.owed { padding: 4px 16px }
+.owed ul { list-style: none; padding: 0; margin: 0 }
+.owed li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 }
+.owed li + li { border-top: 1px solid var(--bubble) }
+.owed .note { display: block }
+.goes { display: flex; flex-direction: column; align-items: flex-start; gap: 8px }
+.goes > .card { align-self: stretch }
+@media (max-width: 600px) {
+  .part { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  .part-words { grid-column: 1 }
+  .part > .menu { grid-column: 2; grid-row: 1 }
+  .part > .chip { grid-column: 1 / -1; justify-self: start }
+  .did { padding-inline: 10px }
+  .did th:first-child { width: 29% }
+  .did th:nth-child(2) { width: 21% }
+  .judge .btn { padding-inline: 8px }
+}

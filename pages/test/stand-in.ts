@@ -17,6 +17,8 @@ import { say, type Sealed } from "../../sealed/src/seal.ts"
 import { openFiles } from "../../service/src/files.ts"
 import { openPortal } from "../../service/src/portal.ts"
 import { FILM, remake } from "../../service/test/films.ts"
+import { circleViews, circleEffects } from "./stand-in-circles.ts"
+import { splitEffects } from "./stand-in-split.ts"
 import type { Draft, Ai, Ask, Box, Hello, Job, JobLine, Like, Machine, Me, Patch, Question, RecipeLine, Settings, Step, Tell, Views, Why } from "../../service/src/contract.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 
@@ -283,6 +285,8 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
   for (const line of recipes) views[`recipe/${line.id}`] = { ...line, version: 1, blanks: blanks[line.id]!, steps: full[line.id]!, made }
   for (const [id, detail] of Object.entries(details)) views[`job/${id}`] = detail
 
+  Object.assign(views, circleViews(which, now))
+
   if (which === "empty" || which === "setup") {
     Object.assign(views, { now: { jobs: [], asks: [] }, history: [], recipes: [], likes: [], browsers: { list: [], asks: [] } })
     for (const name of Object.keys(views)) if (name.includes("/")) delete views[name]
@@ -343,6 +347,10 @@ function effects(store: Store, command: string, details: any): unknown {
     if (store.get(`job/${id}`)) store.change<Job>(`job/${id}`, (job) => void (job.questions = []))
     store.change<JobLine[]>("history", (history) => void history.unshift({ ...found, state, line: words, ended: Date.now() }))
   }
+  const list = splitEffects(store, command, details)
+  if (list !== undefined) return list.got
+  const circle = circleEffects(store, command, details)
+  if (circle !== undefined) return circle.got
   switch (command) {
     case "ask": {
       const id = `new${randomBytes(4).toString("hex")}`
@@ -591,7 +599,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
           if (withheld(name)) continue
           const view = views.get(name)
           if (!view) {
-            if (/^(job|recipe|draft)\//.test(name)) tell(socket, { view: name, v: 1, all: null })
+            if (/^(job|recipe|draft|circle|room)\//.test(name)) tell(socket, { view: name, v: 1, all: null })
             continue
           }
           if (had === view.v) continue

@@ -690,7 +690,7 @@ export function openRooms(o: {
     })
     const why = trouble(r)
     const own = { jobs: o.jobs?.(r.kept.id) ?? [], shares: {} }
-    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, ...why && { trouble: why } }
+    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, ...why && { trouble: why } }
   }
 
   // ---------- Following the circles ----------

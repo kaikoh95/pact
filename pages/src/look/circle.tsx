@@ -1,7 +1,7 @@
 // The avatar's home: one small round window at the top centre, its short line and its list.
 // The window says whether it is solid, see-through or behind the page. The layer over other apps uses the same piece.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import type { JobLine } from "../../../service/src/contract.ts"
+import type { JobLine, RoomLine } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { useView } from "../line.ts"
 import { useAction } from "./action.ts"
@@ -87,7 +87,7 @@ function Steps({ id }: { id: string }) {
 }
 
 /** Every task and its steps, and a box to ask for something new. */
-export function TaskList({ jobs, onJob, onAsk }: { jobs: JobLine[]; onJob: (id: string) => void; onAsk: (words: string) => unknown }) {
+export function TaskList({ jobs, rooms = [], onJob, onRoom, onAsk }: { jobs: JobLine[]; rooms?: RoomLine[]; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   const running = jobs.filter((job) => !ended(job.state))
@@ -104,7 +104,19 @@ export function TaskList({ jobs, onJob, onAsk }: { jobs: JobLine[]; onJob: (id: 
         </Button>
       </form>
       <Problem why={why} />
-      {running.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {running.length === 0 && rooms.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {rooms.length > 0 && (
+        <ul>
+          {rooms.map((room) => (
+            <li key={room.id}>
+              <button type="button" className="list-job" onClick={() => onRoom!(room.id)}>
+                <b>{room.title}</b>
+                <span>{room.state === "asked" ? "You’re asked" : "Room open"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <ul>
         {running.slice(0, 20).map((job, i) => (
           <li key={job.id}>

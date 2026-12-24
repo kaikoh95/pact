@@ -8,11 +8,15 @@ import { NoticesOffer } from "./notices.tsx"
 import { Picture } from "./picture.tsx"
 import { Act, Card, Chip, Loading } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
+import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
 import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
 import { useLargeAvatar } from "./home.tsx"
+import { RoomRow, useCircles } from "./circles.tsx"
+import { Ask } from "./join.tsx"
+import { useGroupAsks } from "./group-asks.ts"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -93,13 +97,17 @@ export function Now() {
   const now = useView("now")
   const limits = useView("limits")
   const me = useView("me")
+  const circles = useCircles()
+  const group = useGroupAsks()
   const [wish, setWish] = useState(NO_WISH)
   const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
   const held = useRef<string>(undefined)
   const askBox = <AskBox wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
+  const joins = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)) ?? []
+  const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
-  if (now && now.jobs.length === 0 && now.asks.length === 0) {
+  if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length && !rooms.length) {
     return (
       <div className="page hero">
         <span ref={largeAvatar}>
@@ -131,12 +139,26 @@ export function Now() {
       <Notices />
       {askBox}
       {!now && <Loading />}
-      {now && now.asks.length > 0 && (
+      {joins}
+      {rooms.length > 0 && (
+        <section aria-labelledby="rooms">
+          <h2 id="rooms">Rooms</h2>
+          <ul className="rows">
+            {rooms.map(({ room, circle }) => (
+              <RoomRow key={room.id} room={room} circle={circle} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {now && now.asks.length + group.length > 0 && (
         <section aria-labelledby="needs">
           <h2 id="needs">
-            Needs you <span className="count">{now.asks.length}</span>
+            Needs you <span className="count">{now.asks.length + group.length}</span>
           </h2>
           <div className="asks">
+            {group.map(({ room, step }) => (
+              <Group key={`${room.id} ${step.step}`} step={step} room={room} open={() => go(`/room/${room.id}`)} />
+            ))}
             {now.asks.map((ask) => (
               <Question key={ask.id} question={ask} open={() => go(`/job/${ask.job}`)} />
             ))}

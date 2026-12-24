@@ -5,8 +5,11 @@ import { away } from "../wire.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
+import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
+import { CirclePage, Circles } from "./circles.tsx"
+import { offered } from "./here.tsx"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -17,6 +20,7 @@ import { Page } from "./page.tsx"
 import { Passport } from "./passport.tsx"
 import { Recipes } from "./recipes.tsx"
 import { Replay } from "./replay.tsx"
+import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
 import { Settings } from "./settings.tsx"
 import { SetUp } from "./setup.tsx"
@@ -25,17 +29,48 @@ const PLACES: [string, string, IconName][] = [
   ["/", "Now", "clock"],
   ["/history", "History", "list"],
   ["/recipes", "Recipes", "layers"],
+  ["/circles", "Circles", "users"],
   ["/passport", "Passport", "id-card"],
   ["/limits", "Limits", "sliders-horizontal"],
   ["/settings", "Settings", "settings"],
 ]
+
+/** The places. At a phone's bottom edge there are six, with Circles second and Limits as the first line of Settings. Where
+ *  circles can't be had, a phone paired with the Mac, Limits stays where it was. */
+function usePlaces() {
+  const phone = useNarrow()
+  if (!offered("newCircle")) return PLACES.filter(([to]) => to !== "/circles")
+  if (!phone) return PLACES
+  const circles = PLACES.find(([to]) => to === "/circles")!
+  const rest = PLACES.filter(([to]) => to !== "/circles" && to !== "/limits")
+  return [rest[0]!, circles, ...rest.slice(1)]
+}
+
+/** Each circle, under Circles, where there is room for them. */
+function Under({ path }: { path: string }) {
+  const circles = useView("circles")
+  if (!circles?.length) return null
+  return (
+    <ul className="rail-circles">
+      {circles.map((circle) => (
+        <li key={circle.id}>
+          <Link to={`/circles/${circle.id}`} aria-current={path === `/circles/${circle.id}` ? "page" : undefined}>
+            <span>{circle.name}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const now = useView("now")
   const [, first, id] = path.split("/")
   // A job is found under Now while it goes on, and under History once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
-  const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : `/${first}`
+  const places = usePlaces()
+  const listed = places.some(([to]) => to === "/circles")
+  const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : first === "room" ? "/circles" : `/${first}`
   return (
     <header className="rail">
       <Link to="/" className="brand">
@@ -44,12 +79,13 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
       {extra}
       <nav aria-label="Pages">
         <ul>
-          {PLACES.map(([to, name, icon]) => (
+          {places.map(([to, name, icon]) => (
             <li key={to} data-group={to === "/passport" || undefined}>
-              <Link to={to} aria-current={section === to ? "page" : undefined}>
+              <Link to={to} aria-current={section === to && !(to === "/circles" && id) ? "page" : undefined}>
                 <Icon name={icon} />
                 <span>{name}</span>
               </Link>
+              {to === "/circles" && listed && <Under path={path} />}
             </li>
           ))}
         </ul>
@@ -86,6 +122,8 @@ function route(path: string) {
   const [, first = "", second, third] = read
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
+  if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles />
+  if (first === "room" && second) return <RoomPage key={second} id={second} />
   if (first === "history") return <History picked={second} />
   if (first === "recipes") return <Recipes picked={second} />
   if (first === "passport") return <Passport />

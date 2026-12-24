@@ -1,17 +1,38 @@
 // Results come as Markdown written by an AI. This shows headings, lists, tables, links, bold, code and
 // quotes as React elements. It never sets HTML, so nothing in a result can run or load.
-import { Fragment, type ReactNode } from "react"
+import { createContext, Fragment, useContext, type ReactNode } from "react"
 
 const SAFE = /^(https?:|mailto:)/i
 const INLINE = /\\([\\`*_[\]()#|>-])|`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w])|\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)[^)]*\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
 
-function link(words: ReactNode, address: string, key: number) {
-  if (!SAFE.test(address)) return <Fragment key={key}>{words}</Fragment>
-  return (
-    <a key={key} href={address} target="_blank" rel="noreferrer">
-      {words}
+/** Somebody else's words: a link's own words stay words, and what can be pressed is the address it really goes to. */
+const Theirs = createContext(false)
+
+function Anchor({ words, address }: { words: string; address: string }) {
+  const theirs = useContext(Theirs)
+  const open = (href: string, text: ReactNode) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {text}
     </a>
   )
+  if (!theirs) return open(address, words === address ? words : inline(words))
+  let real: string
+  try {
+    real = new URL(address).href
+  } catch {
+    return <>{words}</>
+  }
+  return (
+    <>
+      {words !== address && `${words} `}
+      {open(real, real)}
+    </>
+  )
+}
+
+function link(words: string, address: string, key: number) {
+  if (!SAFE.test(address)) return <Fragment key={key}>{inline(words)}</Fragment>
+  return <Anchor key={key} words={words} address={address} />
 }
 
 export function inline(text: string): ReactNode[] {
@@ -29,8 +50,8 @@ export function inline(text: string): ReactNode[] {
     else if (code !== undefined) out.push(<code key={key}>{code}</code>)
     else if (bold !== undefined || strong !== undefined) out.push(<strong key={key}>{inline((bold ?? strong)!)}</strong>)
     else if (italic !== undefined || slanted !== undefined) out.push(<em key={key}>{inline((italic ?? slanted)!)}</em>)
-    else if (words !== undefined) out.push(link(inline(words), address!, key))
-    else out.push(link(bare, bare!, key))
+    else if (words !== undefined) out.push(link(words, address!, key))
+    else out.push(link(bare!, bare!, key))
     rest = rest.slice(found.index + all.length)
   }
   return out
@@ -143,8 +164,12 @@ function blocks(lines: string[], shift: number, depth = 0): ReactNode[] {
 }
 
 /** level: what the result's biggest heading becomes, so it sits under the page's own headings. */
-export function Markdown({ text, level = 3 }: { text: string; level?: number }) {
+export function Markdown({ text, level = 3, theirs = false }: { text: string; level?: number; theirs?: boolean }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
   const marks = lines.map((line) => HEADING.exec(line)?.[1]!.length).filter((n): n is number => Boolean(n))
-  return <div className="markdown">{blocks(lines, level - (marks.length ? Math.min(...marks) : 1))}</div>
+  return (
+    <Theirs value={theirs}>
+      <div className="markdown">{blocks(lines, level - (marks.length ? Math.min(...marks) : 1))}</div>
+    </Theirs>
+  )
 }

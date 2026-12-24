@@ -311,6 +311,16 @@ export function Settings() {
   return (
     <Page wide title="Settings">
       {!settings && <Loading />}
+      {offered("newCircle") && (
+        <Link className="card this-mac limits-line" to="/limits">
+          <Icon name="sliders-horizontal" size={26} />
+          <span>
+            <b>Limits</b>
+            <span className="note">What Pact may spend and send without asking</span>
+          </span>
+          <Icon name="chevron-right" />
+        </Link>
+      )}
       {settings && (
         <>
           <div className="settings">
