@@ -106,6 +106,26 @@ test("where it sits", () => {
   }
 })
 
+// The window is 900 high, and its top 111 are the circle's. The box is 630 high; the words end 48 above it.
+test("where it sits once its place has gone up behind the circle", () => {
+  const rows: {
+    name: string
+    place: Boxed
+    top: number
+    seat: [x: number, y: number, size: number, solid: number]
+  }[] = [
+    { name: "as ever while it fits under the circle", place: "film", top: 186, seat: [174.4, 148.6, 72, 1] }, // prettier-ignore
+    { name: "no higher than whole under the circle", place: "film", top: 100, seat: [174.4, 147, 72, 1] }, // prettier-ignore
+    { name: "down the side of a box that starts above the window", place: "film", top: -300, seat: [174.4, 147, 72, 1] }, // prettier-ignore
+    { name: "but never past the box's bottom", place: "film", top: -500, seat: [174.4, 130, 72, 1] }, // prettier-ignore
+  ]
+  for (const row of rows) {
+    const box = { left: 160, right: 1280, top: row.top, bottom: row.top + 630 }
+    const text = { left: 400, right: 1040, top: row.top - 78, bottom: row.top - 48 }
+    near(seatAt(row.place, "fire", box, text, 72, { h: 900, top: 111 }), row.seat, row.name)
+  }
+})
+
 test("it sets off at the speed it had, and lands at rest", () => {
   const rows = [
     { name: "from rest, at the start", k: 0, pace: 0, along: 0, speed: 0 },

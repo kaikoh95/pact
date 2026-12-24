@@ -10,8 +10,18 @@ const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, signup: 13 }
 // Where the avatar's middle is, how big it is and how solid.
 export type Seat = [x: number, y: number, size: number, solid: number]
 type Edges = { left: number; right: number; top: number; bottom: number }
+// The window: its height, and how much of its top the round window takes.
+type Room = { h: number; top: number }
 // The seat on a box, kept clear of the words above it. width is what the avatar's canvas measures.
-export function seatAt(name: Boxed, kind: Avatar, box: Edges, text: Edges, width: number): Seat {
+// With room given it stays in the window: once the box's top has gone up behind the circle, it slides down the box's side.
+export function seatAt(
+  name: Boxed,
+  kind: Avatar,
+  box: Edges,
+  text: Edges,
+  width: number,
+  room?: Room,
+): Seat {
   const left = (a: number) => Math.max(2, box.left - a * 0.3)
   let a = Math.min(width, MOST[name])
   if (name === "film" && text.right > left(a) && text.left < left(a) + a)
@@ -20,7 +30,10 @@ export function seatAt(name: Boxed, kind: Avatar, box: Edges, text: Edges, width
   let y = Math.min(box.top - OFF - a * FEET[kind], box.top + DEEP[name] - a)
   if (text.right > x && text.left < x + a)
     y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
-  return [x + a / 2, y + a / 2, a, 1]
+  let middle = y + a / 2
+  // Whole below the circle, but never past the box's bottom.
+  if (room) middle = Math.max(middle, Math.min(room.top + a / 2, box.bottom, room.h - a / 2))
+  return [x + a / 2, middle, a, 1]
 }
 // The part of the speed it has that goes its new way, measured by the length of that way: none when it is turned back.
 // Above 3 it would overshoot and come back.
@@ -95,7 +108,9 @@ export function createFlight({
   function seat(name: Boxed, time?: number): Seat {
     const box = read!(time)!,
       text = above[name].getBoundingClientRect()
-    return seatAt(name, kind(), box, text, flyer.offsetWidth)
+    // Where the circle ends, whatever its arrival does to its size.
+    const room = { h: innerHeight, top: round.offsetTop + circle.offsetHeight }
+    return seatAt(name, kind(), box, text, flyer.offsetWidth, room)
   }
   let goal: Seat | null = null
   const end = (time?: number) =>
@@ -208,11 +223,12 @@ export function createFlight({
         draw()
       })
   }
+  // A scroll as well as a new size: the seat slides while its box goes up behind the circle.
   const reseat = () => {
     seatAgain = true
     redraw()
   }
-  addEventListener("scroll", redraw, { passive: true })
+  addEventListener("scroll", reseat, { passive: true })
   addEventListener("resize", reseat)
   new ResizeObserver(reseat).observe(after)
   function to(name: Spot, box: BoxRead | null) {

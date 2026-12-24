@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { seatAt } from "../src/flight.ts"
 import { currentPlace, decide, moved } from "../src/places.ts"
 import type { Box, Choice, Now, Spot, View } from "../src/places.ts"
 
@@ -66,6 +67,7 @@ test("where no box is enough in view", () => {
 })
 
 // Whole pages in page coordinates, built from the sizes in style.css. C to E are like enlarged text on a low window.
+// free is how much of the window's top the circle takes, size what the flying avatar's canvas measures, and across where the boxes stand sideways.
 type Page = {
   name: string
   h: number
@@ -74,14 +76,17 @@ type Page = {
   faqs: [number, number]
   signup: [number, number]
   length: number
+  free: number
+  size: number
+  across: [left: number, right: number]
 }
 // prettier-ignore
 const PAGES: Page[] = [
-  { name: "A 1440x900", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906 },
-  { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256 },
-  { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700 },
-  { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900 },
-  { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784 },
+  { name: "A 1440x900", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, size: 72, across: [160, 1280] },
+  { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256, free: 90, size: 48, across: [16, 424] },
+  { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700, free: 72, size: 48, across: [16, 424] },
+  { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900, free: 72, size: 48, across: [16, 424] },
+  { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, size: 48, across: [16, 424] },
 ]
 
 function scrolledTo(page: Page, y: number): View {
@@ -199,4 +204,43 @@ test("a page that got shorter isn't the visitor moving it", () => {
     { name: "the page got shorter", from: 902, to: 700, furthest: 700, moved: false },
   ]
   for (const row of rows) assert.equal(moved(row.from, row.to, row.furthest), row.moved, row.name)
+})
+
+// DISAGREES with the plan, which said the seat's middle is between the free top and h wherever the place isn't home.
+// A box that has wholly gone up behind the circle, as at the end of page C or across the gap of page E, can't have that
+// and keep the seat on it: there the seat stops at the box's bottom, as the plan's "never past the box's bottom edge" says.
+// And a box still below the window, kept from the way up, has the seat above it as ever.
+test("the avatar's seat is in the window at every place", () => {
+  const wrong = new Map<string, string>()
+  for (const page of PAGES)
+    for (const kind of ["fire", "water"] as const)
+      for (let offset = 0; offset < 10; offset++) {
+        const { down, up } = walk(page, offset)
+        let place: Spot = "home"
+        for (const y of [...down, ...up]) {
+          place = currentPlace(scrolledTo(page, y), place)
+          if (place === "home") continue
+          const [at, height] = page[place]
+          const [left, right] = page.across
+          const box = { left, right, top: at - y, bottom: at - y + height }
+          const text = { left: left + 90, right: right - 90, top: box.top - 70, bottom: box.top - 40 } // prettier-ignore
+          const [x, middle, size] = seatAt(place, kind, box, text, page.size, {
+            h: page.h,
+            top: page.free,
+          })
+          const inWindow =
+            box.bottom < page.free
+              ? middle === box.bottom
+              : box.top > page.h || (middle >= page.free && middle <= page.h)
+          // Across the left side of the outline, which stands 6 px around the box, and nowhere past it at either end.
+          const onOutline =
+            x - size / 2 <= box.left &&
+            x + size / 2 >= box.left &&
+            middle + size / 2 >= box.top - 6 &&
+            middle - size / 2 <= box.bottom
+          if (!(inWindow && onOutline) && !wrong.has(page.name))
+            wrong.set(page.name, `${kind} at ${place}, y ${y}: middle ${middle}`)
+        }
+      }
+  assert.deepEqual(Object.fromEntries(wrong), {}, "pages with the seat out of the window or off its box") // prettier-ignore
 })
