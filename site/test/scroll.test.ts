@@ -167,6 +167,7 @@ test("at the question a scroll down says yes, a slip or a scroll up doesn't", ()
     { name: "a scroll down", told: asking, track: on, to: 3040, act: { do: "yes" }, want: { owed: 0, landed: 10_000 } },
     { name: "paused too", told: { ...asking, stepwise: true }, track: on, to: 3040, act: { do: "yes" }, want: { owed: 0, landed: 10_000 } },
     { name: "up", told: asking, track: on, to: 2964, act: push(-0.1), want: { up: true, landed: null } },
+    { name: "down after a way up, the way up isn't held against it", told: { ...asking, stepwise: true }, track: track(3000, { run: 5000, moving: true, owed: -0.3 }), to: 3040, act: { do: "yes" }, want: { owed: 0 } },
     { name: "up after a slip forgets the slip", told: asking, track: track(3000, { run: 5000, moving: true, owed: 0.05 }), to: 2964, act: push(-0.1), want: { owed: 0 } },
   ])
 })
@@ -199,6 +200,7 @@ test("a leap isn't a scroll", () => {
     { name: "within a slip of it too", track: still(2520), to: 28, act: nothing, want: { at: 28, ...rest } },
     { name: "further down it doesn't", track: still(2520), to: 29, act: nothing, want: { at: 29, ...no } },
     { name: "nor does the page's own glide", world: { gliding: true }, track: still(2520), to: 0, act: nothing, want: { at: 0, settle: false } },
+    { name: "a leap up after a flick that arrived going down", track: track(2520, { run: 5000, landed: 9900 }), to: 1000, act: nothing, want: { settle: false } },
     { name: "a leap the other way from a flick that arrived going up", track: track(1000, { run: 5000, landed: 9900, heading: -1 }), to: 2000, act: nothing, want: { settle: false } },
     { name: "a leap leaves a timer running", track: track(1000, { run: 5000, moving: true }), to: 2000, act: nothing, want: { settle: false, moving: true } },
   ])
