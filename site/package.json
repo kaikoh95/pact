@@ -14,7 +14,7 @@
     "lint": "oxlint --deny-warnings",
     "types": "tsc --noEmit",
     "test": "node --test 'test/*.test.ts'",
-    "test:browser": "node --test --test-concurrency=1 'test/browser/*.test.ts'",
+    "test:browser": "node --test --test-concurrency=1 test/browser/page.test.ts",
     "check": "pnpm format:check && pnpm lint && pnpm types && pnpm test && pnpm test:browser"
   },
   "devDependencies": {
