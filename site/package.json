@@ -11,7 +11,7 @@
     "build": "node build.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "oxlint --deny-warnings",
+    "lint": "oxlint --type-aware --deny-warnings",
     "types": "tsc --noEmit && tsc --noEmit -p src",
     "test": "node --test 'test/*.test.ts'",
     "test:browser": "node --test --test-concurrency=1 test/browser/page.test.ts",
@@ -21,6 +21,7 @@
     "@types/node": "25.9.13",
     "esbuild": "0.28.2",
     "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "playwright": "1.66.0",
     "prettier": "3.10.3",
     "typescript": "7.1.2"

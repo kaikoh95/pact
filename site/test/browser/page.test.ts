@@ -334,6 +334,7 @@ test("the real drawing starts", LIMIT, async t => {
     // With this the drawing asks the page's clock to wait while the graphics chip gets ready, and that clock stands still.
     init: () => {
       const context = WebGL2RenderingContext.prototype as { getExtension(name: string): unknown }
+      // oxlint-disable-next-line typescript/unbound-method -- called below with its own `this`
       const given = context.getExtension
       context.getExtension = function (name) {
         return name === "KHR_parallel_shader_compile" ? null : given.call(this, name)

@@ -14,6 +14,7 @@ type Numbered = CSSStyleDeclaration & { setProperty(name: string, value: number)
 const LIMIT = 8000
 
 // Everything asked for by name is in index.html.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the element it expects
 const $ = <E extends Element = HTMLElement>(selector: string) =>
   document.querySelector<E>(selector)!
 const root = document.documentElement
@@ -652,7 +653,7 @@ function appear() {
   feel("calm")
   fit()
   // The outline works alone if the flight can't be fetched.
-  wings()
+  void wings()
     .then(
       made => {
         flight = made
@@ -939,4 +940,4 @@ new ResizeObserver(() => {
 }).observe(stage)
 new ResizeObserver(fit).observe(words)
 new ResizeObserver(fit).observe(intro.querySelector("p")!)
-open()
+void open()

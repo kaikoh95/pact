@@ -159,7 +159,7 @@ test("what a step is about is in clear view on every screen", () => {
           top + bh! * c.zoom <= h - safe.bottom + 1
         assert.ok(
           inside,
-          `${name} is cut off in step ${i + 1} at ${w} by ${h}: ${[left, top, bw! * c.zoom, bh! * c.zoom].map(Math.round)}`,
+          `${name} is cut off in step ${i + 1} at ${w} by ${h}: ${[left, top, bw! * c.zoom, bh! * c.zoom].map(Math.round).join()}`,
         )
       }
     }

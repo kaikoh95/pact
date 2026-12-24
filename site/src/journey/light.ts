@@ -533,7 +533,7 @@ export async function light(
 
   // A small frosted label, or bare letters in a colour of their own. Its picture is made once for each theme.
   const label = (words: string, tick: boolean, bare?: number[]): Label => {
-    const key = `${dark}${tick}${bare}${words}`
+    const key = `${dark}${tick}${String(bare)}${words}`
     if (labels.has(key)) return labels.get(key)!
     const c = document.createElement("canvas"),
       g = c.getContext("2d")!,
@@ -557,7 +557,7 @@ export async function light(
       g.strokeStyle = dark ? "rgba(255,255,255,.2)" : "rgba(214,160,136,.42)"
       g.stroke()
     }
-    g.fillStyle = bare ? `rgb(${bare.map(v => v * 255)})` : dark ? "#f6eeec" : "#2b2524"
+    g.fillStyle = bare ? `rgb(${bare.map(v => v * 255).join()})` : dark ? "#f6eeec" : "#2b2524"
     g.textBaseline = "middle"
     g.fillText(words, pad + mark, h / 2 + 3)
     if (tick) {

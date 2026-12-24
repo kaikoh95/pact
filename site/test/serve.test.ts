@@ -214,7 +214,7 @@ async function look(server: Server) {
 test("a page is whole while the site is made again", async t => {
   const logged = t.mock.method(console, "error", () => {})
   const made = maker()
-  const site = await preview({ port: 0, make: made.make })
+  const site = await preview({ port: 0, make: out => made.make(out) })
   t.after(() => site.close())
   const first = await look(site.server)
   assert.deepEqual(
@@ -259,7 +259,7 @@ test("a page is whole while the site is made again", async t => {
 
 test("changes during a build lead to one more, never two at once", async t => {
   const made = maker()
-  const site = await preview({ port: 0, make: made.make })
+  const site = await preview({ port: 0, make: out => made.make(out) })
   t.after(() => site.close())
   made.hold = held()
   made.started = held()

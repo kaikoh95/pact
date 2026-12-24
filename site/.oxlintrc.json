@@ -7,6 +7,19 @@
   },
   "rules": {
     "typescript/no-explicit-any": "error",
+    // node:test runs what `test` is given and reports its failures itself; the promise is not ours to await.
+    "typescript/no-floating-promises": [
+      "error",
+      { "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }] }
+    ],
+    // Off: 71 places assert a narrower type, mostly tuples and elements this code made itself.
+    "typescript/no-unsafe-type-assertion": "off",
+    // Off: 12 reports of functions that return nothing on some paths, which is meant here.
+    "typescript/consistent-return": "off",
+    // Off: 14 reports, all assertions that only repeat a type.
+    "typescript/no-unnecessary-type-assertion": "off",
+    // Off: 6 reports of `ReturnType<typeof setTimeout>` beside the type it repeats, which reads as meant.
+    "typescript/no-duplicate-type-constituents": "off",
     // Short names are reused on purpose in this code, in small scopes.
     "eslint/no-shadow": "off",
     // Small helpers are kept beside the code that uses them, whether or not they read its variables.

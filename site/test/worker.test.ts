@@ -11,7 +11,7 @@ type Kept = { to: string; init: RequestInit }
 function list(t: TestContext) {
   const made = { kept: [] as Kept[], status: 204, unreachable: null as Error | null }
   t.mock.method(globalThis, "fetch", async (to: string | URL | Request, init: RequestInit = {}) => {
-    made.kept.push({ to: String(to), init })
+    made.kept.push({ to: to instanceof Request ? to.url : String(to), init })
     if (made.unreachable) throw made.unreachable
     return new Response(null, { status: made.status })
   })
@@ -78,7 +78,7 @@ test("an email goes on the list, and nothing else does", async t => {
   assert.equal(new URL(to).pathname, "/rest/v1/rpc/pact_interest")
   assert.equal(init.method, "POST")
   assert.equal(new Headers(init.headers).get("apikey"), "public")
-  assert.deepEqual(JSON.parse(String(init.body)), { p_email: "mum@example.com" })
+  assert.deepEqual(JSON.parse(init.body as string), { p_email: "mum@example.com" })
   assert.ok(init.signal instanceof AbortSignal)
   assert.deepEqual(tries, [IP])
 })
