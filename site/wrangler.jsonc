@@ -1,19 +1,9 @@
-// Static files, and a small Worker that takes the email form. No routes until it goes online,
-// and SUPABASE_URL and SUPABASE_KEY (the publishable one) have to be set before it does.
+// Static files only: there is no Worker code. pnpm deploy:landing builds dist/ and sends it.
 {
   "name": "pact-site",
   "compatibility_date": "2026-12-01",
-  "main": "./worker.ts",
-  // The site is made from src/ and public/ before it is sent.
-  "build": { "command": "node build.ts" },
-  // The form's address goes straight to the Worker. Without scripts a browser sends the form as a page visit, and those get the 404 page.
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/interest"],
   },
-  "ratelimits": [
-    { "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
-  ],
 }

@@ -11,7 +11,7 @@ import type { TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { chromium, type Browser, type Page } from "playwright"
 import { build } from "../../build.ts"
-import { serve } from "../../serve.ts"
+import { serve, STAND_IN } from "../../serve.ts"
 
 const DRAWING = "**/journey-*.js"
 const NOON = Date.UTC(2026, 0, 1, 12)
@@ -20,7 +20,7 @@ let folder: string, server: Server, browser: Browser, standIn: string, origin: s
 
 export async function start(): Promise<void> {
   folder = await mkdtemp(join(tmpdir(), "pact-browser-"))
-  await build(folder)
+  await build(folder, undefined, STAND_IN)
   server = await serve({ port: 0, root: folder })
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const made = await bundle({

@@ -2,14 +2,55 @@ import { build as bundle, transform } from "esbuild"
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { readEnv } from "../relay/env.ts"
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
+/** Where the email form sends to: a Supabase project's address and its publishable key. */
+export type List = { url: string; key: string }
+
+/** A deployment setting: from the environment, or else from relay/.env. */
+export const setting = (name: string): string | undefined => process.env[name] || readEnv()?.[name]
+
+/** The list this deployment is set up with, if it has one. */
+export function list(): List | undefined {
+  const url = setting("SUPABASE_URL"),
+    key = setting("SUPABASE_KEY")
+  if (url && key) return { url: new URL(url).origin, key }
+}
+
+const FORM = /<form id="interest".*?<\/form>\s*<p id="thanks".*?<\/p>\s*/s
+const CONNECT = "connect-src 'self'"
+
+/** Points the form at the list and lets the page connect to it and nowhere else new. With no list the form is left out. */
+async function wire(out: string, to: List | undefined): Promise<void> {
+  const page = join(out, "index.html")
+  const html = await readFile(page, "utf8")
+  if (!FORM.test(html)) return
+  if (!to) return writeFile(page, html.replace(FORM, ""))
+  if (!/^[\w.-]+$/.test(to.key))
+    throw new Error("SUPABASE_KEY doesn't look like a publishable key.")
+  await writeFile(
+    page,
+    html.replace(
+      '<form id="interest"',
+      `<form id="interest" data-url="${to.url}/rest/v1/rpc/register_interest" data-key="${to.key}"`,
+    ),
+  )
+  // An empty address is this same server, which the policy already allows.
+  if (!to.url) return
+  const headers = join(out, "_headers")
+  const rules = await readFile(headers, "utf8")
+  if (!rules.includes(CONNECT)) throw new Error("_headers has no connect-src to add the list to.")
+  await writeFile(headers, rules.replace(CONNECT, `${CONNECT} ${to.url}`))
+}
+
 /** Writes the site into an empty folder: the static files as they are, the styles and the scripts made small. */
-async function make(out: string, from: string): Promise<void> {
+async function make(out: string, from: string, to: List | undefined): Promise<void> {
   const source = (path: string) => join(from, path)
   // A picture or a film that hasn't changed keeps its time, and with it its ETag.
   await cp(source("public"), out, { recursive: true, preserveTimestamps: true })
+  await wire(out, to)
   const shared = {
     bundle: true,
     minify: true,
@@ -44,9 +85,9 @@ async function make(out: string, from: string): Promise<void> {
 
 /**
  * Leaves exactly the site in `out`. It is made in a fresh folder beside `out` and put in place only
- * when it is whole, so a build that fails changes nothing.
+ * when it is whole, so a build that fails changes nothing. Without a list the page has no email form.
  */
-export async function build(out = here("dist"), from = here(".")): Promise<void> {
+export async function build(out = here("dist"), from = here("."), sends?: List): Promise<void> {
   const to = resolve(out)
   await mkdir(dirname(to), { recursive: true })
   const beside = await mkdtemp(`${to}.build-`)
@@ -56,7 +97,7 @@ export async function build(out = here("dist"), from = here(".")): Promise<void>
     const next = join(beside, "next"),
       before = join(beside, "before")
     await mkdir(next)
-    await make(next, from)
+    await make(next, from, sends)
     const had = await rename(to, before).then(
       () => true,
       (error: NodeJS.ErrnoException) => {
@@ -73,4 +114,5 @@ export async function build(out = here("dist"), from = here(".")): Promise<void>
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await build()
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+  await build(undefined, undefined, list())

@@ -5,8 +5,7 @@ import type { AddressInfo } from "node:net"
 import { extname, join, resolve, sep } from "node:path"
 import { finished } from "node:stream"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { build } from "./build.ts"
-import worker from "./worker.ts"
+import { build, type List } from "./build.ts"
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const types: Record<string, string> = {
@@ -24,6 +23,9 @@ const types: Record<string, string> = {
   ".xml": "application/xml",
 }
 const HTML = "text/html; charset=utf-8"
+
+/** The list of the local server: this server itself, which takes each email and keeps nothing. */
+export const STAND_IN: List = { url: "", key: "local" }
 
 export type Rule = { match: RegExp; headers: [name: string, value: string][] }
 
@@ -79,38 +81,18 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     }
   }
 
-  // As on Cloudflare, what matches no file goes to the Worker.
-  async function pass(root: string, request: IncomingMessage, response: ServerResponse) {
-    const origin = `http://127.0.0.1:${request.socket.localPort}`
+  // What matches no file, or a file that can't be read: the 404 page, as on Cloudflare.
+  async function miss(root: string, request: IncomingMessage, response: ServerResponse) {
     // A stand-in for the list: it takes each email and keeps nothing.
-    if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest")
+    if (request.method === "POST" && request.url === "/rest/v1/rpc/register_interest")
       return response.writeHead(204).end()
-    const bare = request.method === "GET" || request.method === "HEAD"
-    const lost = async () =>
-      new Response(await readFile(join(root, "404.html")), {
-        status: 404,
-        headers: { "content-type": HTML },
-      })
-    const env = {
-      SUPABASE_URL: origin,
-      SUPABASE_KEY: "local",
-      LIMIT: { limit: async () => ({ success: true }) },
-      ASSETS: { fetch: lost },
+    try {
+      const lost = await readFile(join(root, "404.html"))
+      response.writeHead(404, { "content-type": HTML }).end(lost)
+    } catch {
+      response.writeHead(500).end()
     }
-    const init = {
-      method: request.method,
-      headers: request.headers,
-      ...(!bare && { body: request, duplex: "half" }),
-    } as RequestInit
-    const reply = await worker.fetch(new Request(new URL(request.url ?? "/", origin), init), env)
-    response
-      .writeHead(reply.status, Object.fromEntries(reply.headers))
-      .end(Buffer.from(await reply.arrayBuffer()))
   }
-
-  // What matches no file, or a file that can't be read.
-  const miss = (root: string, request: IncomingMessage, response: ServerResponse) =>
-    pass(root, request, response).catch(() => response.writeHead(500).end())
 
   async function answer(request: IncomingMessage, response: ServerResponse) {
     const { root, rules } = current()
@@ -119,10 +101,9 @@ async function listen(port: number, current: () => Site): Promise<Server> {
       path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname)
     } catch {}
     const found = await find(root, path)
-    if (path !== "/interest")
-      for (const rule of rules)
-        if (rule.match.test(path))
-          for (const [name, value] of rule.headers) response.setHeader(name, value)
+    for (const rule of rules)
+      if (rule.match.test(path))
+        for (const [name, value] of rule.headers) response.setHeader(name, value)
     if (!found) return miss(root, request, response)
     if (path.endsWith(".html"))
       return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
@@ -222,7 +203,7 @@ async function sweep(builds: string) {
  */
 export async function preview({
   port = 4173,
-  make = build as (out: string) => Promise<void>,
+  make = (out: string) => build(out, undefined, STAND_IN),
   // Not the system's temporary folder: that is cleared of old files, and a preview can run for days.
   builds = here(".preview"),
   // Folders where a change leads to another build.

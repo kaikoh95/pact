@@ -92,6 +92,7 @@ pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL i
 | `SUPABASE_KEY` | That project's publishable key. |
 | `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. |
 | `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
+| `LANDING` | Only for the website: its own address. `pnpm deploy:landing` sends [`site/`](site/README.md#deploy) there as static files. |
 
 Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project
 needs that turned on and the client registered. Leave the sign-in settings empty and the portal offers pairing with a
@@ -122,6 +123,7 @@ The app uses the portal it was built for. `PACT_PORTAL` names another one for a 
 | `shop/` | A pretend shop, clinic, mailbox and help desk, with pages that try to fool an AI |
 | `relay/`, `sealed/` | The meeting point and the sealed line to a paired browser, so far only on the same Mac |
 | `site/` | The website, with its own instructions |
+| `supabase/` | The database schema for the website's email list, with its own instructions |
 
 The service listens on this Mac only. An AI gets Pact's tools and nothing else: it can't click, type or read a file by
 itself. What a page says is never taken as something you said.

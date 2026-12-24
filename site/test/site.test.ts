@@ -9,6 +9,7 @@ import { basename, join, relative } from "node:path"
 import { after, before, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { build } from "../build.ts"
+import { STAND_IN } from "../serve.ts"
 import { ART } from "../src/journey/light.ts"
 
 const HOME = "https://pact-landing.kaikoh.io/"
@@ -17,7 +18,7 @@ let out: string
 
 before(async () => {
   out = await mkdtemp(join(tmpdir(), "pact-site-"))
-  await build(out)
+  await build(out, undefined, STAND_IN)
 })
 
 after(() => rm(out, { recursive: true, force: true }))
@@ -275,7 +276,7 @@ test("nothing from an earlier build stays", async () => {
   const whole = await listed(out)
   await writeFile(join(out, "old.html"), "old")
   await writeFile(join(out, "assets/old.webp"), "old")
-  await build(out)
+  await build(out, undefined, STAND_IN)
   assert.deepEqual(await listed(out), whole)
   assert.deepEqual(await beside(), [])
   // A picture keeps its time, so a browser that has it isn't sent it again.

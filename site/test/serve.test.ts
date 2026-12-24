@@ -136,20 +136,12 @@ test("a browser gets nothing twice", async () => {
   assert.equal(await again.text(), "")
 })
 
-test("the headers go on every page, and the form reaches the Worker", async () => {
+test("the headers go on every page", async () => {
   for (const path of ["/", "/nope"]) {
     const answer = await get(path)
     await answer.text()
     assert.equal(answer.headers.get("x-everywhere"), "yes", path)
   }
-  const read = await get("/interest")
-  await read.text()
-  assert.equal(read.status, 405)
-  const sent = await get("/interest", {
-    method: "POST",
-    body: new URLSearchParams({ email: "mum@example.com" }),
-  })
-  assert.equal(sent.status, 204)
 })
 
 test("a file that can't be opened doesn't stop the server", async () => {

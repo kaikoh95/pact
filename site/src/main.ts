@@ -621,7 +621,11 @@ function gone() {
 }
 
 // The three places the page can point at, each with the box that is outlined.
-const boxes = { film: $("#film .frame"), faqs: $("#answers"), signup: $("#email") }
+const boxes = {
+  film: $("#film .frame"),
+  faqs: $("#answers"),
+  signup: document.querySelector<HTMLElement>("#email") ?? $("#soon > p"),
+}
 let flight: Flight | null = null
 // The avatar's flight is fetched when the circle arrives: nothing before that needs it.
 async function wings() {
@@ -730,9 +734,10 @@ const places: Record<string, () => void> = {
   },
   signup() {
     finder.choose("signup")
-    const field = matchMedia("(hover: none)").matches ? $("#soon") : email // a touch keyboard would cover what they came to see
+    // A touch keyboard would cover what they came to see.
+    const field = (!matchMedia("(hover: none)").matches && email) || $("#soon")
     glide($("#soon h2"))
-    ;(form.hidden ? thanks : field).focus(quietly)
+    ;(form?.hidden ? $("#thanks") : field).focus(quietly)
   },
 }
 
@@ -844,49 +849,68 @@ video.addEventListener("leavepictureinpicture", () => setTimeout(watched))
 
 // ---------- Email ----------
 
-const form = $<HTMLFormElement>("#interest")
-const email = $("#email")
-const said = form.querySelector<HTMLElement>("[role=status]")!
-const thanks = $("#thanks")
-let sending = false
+// The form is in the page only when the site was built with a list to send to.
+const form = document.querySelector<HTMLFormElement>("#interest")
+const email = document.querySelector<HTMLElement>("#email")
+if (form && email) {
+  const WHOLE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+  const said = form.querySelector<HTMLElement>("[role=status]")!
+  const thanks = $("#thanks")
+  let sending = false
 
-form.addEventListener("submit", async event => {
-  event.preventDefault()
-  if (sending) return
-  sending = true
-  said.textContent = ""
-  let status = 0
-  try {
-    // Every field in the form is text, so there is no file for the encoding to trip on.
-    status = (
-      await fetch(form.action, {
-        method: "POST",
-        body: new URLSearchParams(new FormData(form) as FormData & Record<string, string>),
-        signal: AbortSignal.timeout(15000),
-      })
-    ).status
-  } catch (error) {
-    console.warn("The email could not be sent.", error)
-  }
-  sending = false
-  if (status === 204) {
-    form.hidden = true
-    thanks.classList.add("shown")
-    thanks.focus()
-  } else if (status === 400) {
-    email.setAttribute("aria-invalid", "true")
-    said.textContent = said.dataset.wrong!
-  } else said.textContent = said.dataset.failed!
-})
+  form.addEventListener("submit", async event => {
+    event.preventDefault()
+    if (sending) return
+    const sent = new FormData(form)
+    const typed = sent.get("email")
+    const address = typeof typed === "string" ? typed.trim() : ""
+    said.textContent = ""
+    if (!WHOLE.test(address)) {
+      email.setAttribute("aria-invalid", "true")
+      said.textContent = said.dataset.wrong!
+      return
+    }
+    sending = true
+    let status = 0
+    try {
+      // Nobody can see the website box, so only a robot fills it in. It is thanked and nothing is sent.
+      status = sent.get("website")
+        ? 204
+        : (
+            await fetch(form.dataset.url!, {
+              method: "POST",
+              headers: {
+                apikey: form.dataset.key!,
+                "content-type": "application/json",
+                "content-profile": "pact",
+              },
+              body: JSON.stringify({ p_email: address }),
+              signal: AbortSignal.timeout(15000),
+            })
+          ).status
+    } catch (error) {
+      console.warn("The email could not be sent.", error)
+    }
+    sending = false
+    if (status >= 200 && status < 300) {
+      form.hidden = true
+      thanks.classList.add("shown")
+      thanks.focus()
+    } else if (status === 400) {
+      email.setAttribute("aria-invalid", "true")
+      said.textContent = said.dataset.wrong!
+    } else said.textContent = said.dataset.failed!
+  })
 
-// The field being typed in is the current place. Nothing glides: the browser brings the field into view itself.
-email.addEventListener("focus", () => finder.typing("signup"))
-email.addEventListener("blur", () => finder.typing(null))
+  // The field being typed in is the current place. Nothing glides: the browser brings the field into view itself.
+  email.addEventListener("focus", () => finder.typing("signup"))
+  email.addEventListener("blur", () => finder.typing(null))
 
-email.addEventListener("input", () => {
-  email.removeAttribute("aria-invalid")
-  said.textContent = ""
-})
+  email.addEventListener("input", () => {
+    email.removeAttribute("aria-invalid")
+    said.textContent = ""
+  })
+}
 
 root.dataset.started = ""
 root.classList.add("js")

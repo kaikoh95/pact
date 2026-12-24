@@ -1,0 +1,85 @@
+-- Checks for a fresh install. Synthetic test writes are rolled back. An exception fails the CLI command.
+do $test$
+declare
+  list regclass := 'pact.interest'::regclass;
+  hours regclass := 'pact.interest_hour'::regclass;
+  register regprocedure := 'pact.register_interest(text)'::regprocedure;
+begin
+  if not (select bool_and(relrowsecurity) from pg_class where oid in (list, hours)) then
+    raise exception 'Both tables must use row-level security';
+  end if;
+
+  if has_table_privilege('anon', list, 'select,insert,update,delete')
+     or has_table_privilege('authenticated', list, 'select,insert,update,delete')
+     or has_table_privilege('anon', hours, 'select,insert,update,delete')
+     or has_table_privilege('authenticated', hours, 'select,insert,update,delete') then
+    raise exception 'No table may be reachable through the Data API';
+  end if;
+
+  if not has_schema_privilege('anon', 'pact', 'usage')
+     or not has_function_privilege('anon', register, 'execute') then
+    raise exception 'The landing page needs permission to add an address';
+  end if;
+
+  if not exists (select 1 from pg_proc, unnest(proconfig) as setting
+                  where oid = register and prosecdef and setting like 'search_path=%') then
+    raise exception 'The function must keep its fixed search path';
+  end if;
+end
+$test$;
+
+begin;
+set local role anon;
+select pact.register_interest(' Mum@Example.com ');
+select pact.register_interest('mum@example.com');
+do $test$
+begin
+  begin
+    perform pact.register_interest('not an address');
+    raise exception 'A malformed address was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform 1 from pact.interest;
+    raise exception 'The list was readable with the publishable key';
+  exception when insufficient_privilege then null;
+  end;
+end
+$test$;
+
+reset role;
+do $test$
+begin
+  if (select count(*) from pact.interest) <> 1
+     or not exists (select 1 from pact.interest where email = 'mum@example.com') then
+    raise exception 'An address must be kept once, in lower case';
+  end if;
+end
+$test$;
+
+-- At the limit a known address is refused like a new one, and nothing is added.
+update pact.interest_hour set calls = 100;
+set local role anon;
+do $test$
+begin
+  begin
+    perform pact.register_interest('mum@example.com');
+    raise exception 'The hourly limit was not applied to a known address';
+  exception when configuration_limit_exceeded then null;
+  end;
+  begin
+    perform pact.register_interest('dad@example.com');
+    raise exception 'The hourly limit was not applied to a new address';
+  exception when configuration_limit_exceeded then null;
+  end;
+end
+$test$;
+reset role;
+do $test$
+begin
+  if (select count(*) from pact.interest) <> 1 then
+    raise exception 'A refused call must add nothing';
+  end if;
+end
+$test$;
+rollback;

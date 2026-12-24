@@ -1442,10 +1442,11 @@ details p {
 #soon #thanks {
   color: var(--ink);
 }
-#thanks:is(:target, .shown) {
+#thanks.shown {
   display: block;
 }
-#soon:has(#thanks:target) #interest {
+/* The form is sent by the page's script, so without scripts it isn't offered. */
+html:not(.js) #interest {
   display: none;
 }
 
