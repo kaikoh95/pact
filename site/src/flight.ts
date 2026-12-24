@@ -1,4 +1,4 @@
-import { curve, mix } from "./journey/path.js"
+import { curve, mix } from "./journey/path.ts"
 const TIME = .6, OFF = 5
 const FEET = { fire: .95, water: .81, grass: .95 }
 const MOST = { film: 72, faqs: 72, signup: 64 }

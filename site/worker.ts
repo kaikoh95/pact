@@ -2,7 +2,15 @@
 // All this does is take an email from the form and add it to the list. It keeps nothing itself.
 const WHOLE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-async function add(email, env) {
+/** What Cloudflare hands the Worker: where the list is, the limit on how often one address may ask, and the static files. */
+export type Env = {
+  SUPABASE_URL: string
+  SUPABASE_KEY: string
+  LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
+  ASSETS: { fetch(request: Request): Promise<Response> }
+}
+
+async function add(email: string, env: Env): Promise<boolean> {
   try {
     const answer = await fetch(new URL("/rest/v1/rpc/pact_interest", env.SUPABASE_URL), {
       method: "POST",
@@ -17,7 +25,7 @@ async function add(email, env) {
 }
 
 // The status that says how it went.
-async function interest(request, env) {
+async function interest(request: Request, env: Env): Promise<number> {
   if (request.method !== "POST") return 405
   if ((request.headers.get("sec-fetch-site") ?? "same-origin") !== "same-origin") return 403
   const text = await request.text()
@@ -35,7 +43,7 @@ async function interest(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).pathname !== "/interest") return env.ASSETS.fetch(request)   // the 404 page
     const status = await interest(request, env)
     const headers = { "cache-control": "no-store", ...(status === 405 && { allow: "POST" }) }

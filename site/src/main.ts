@@ -1,5 +1,5 @@
-import { menu } from "./menu.js"
-import { createPlaces } from "./places.js"
+import { menu } from "./menu.ts"
+import { createPlaces } from "./places.ts"
 
 const LIMIT = 8000
 const KINDS = ["water", "fire", "grass"]
@@ -162,7 +162,7 @@ const events = {
 }
 
 async function load(canvas) {
-  const { createJourney } = await import("./journey/journey.js")
+  const { createJourney } = await import("./journey/journey.ts")
   const slots = () => Object.fromEntries(KINDS.map(name => [name, pickButton(name).getBoundingClientRect()]))
   return createJourney(canvas, { circle: circle.firstElementChild, flyer: $("#flyer"), slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
 }
@@ -566,7 +566,7 @@ const boxes = { film: $("#film .frame"), faqs: $("#answers"), signup: $("#email"
 let flight = null
 // The avatar's flight is fetched when the circle arrives: nothing before that needs it.
 async function wings() {
-  const { createFlight } = await import("./flight.js")
+  const { createFlight } = await import("./flight.ts")
   return createFlight({ circle, flyer: $("#flyer"), line: $("#line"), after: $("#after"), above: { film: $("#film > p"), faqs: $("#facts h2"), signup: $("#soon > p") }, still: () => stillWanted.matches, kind: () => face, out: yes => journey?.out(yes) })
 }
 const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: (name, box) => flight?.to(name, box) })

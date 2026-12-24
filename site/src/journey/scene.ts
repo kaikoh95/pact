@@ -1,7 +1,7 @@
 // What is drawn at any moment of the story. "t" is story time and stops at the question. "now" keeps the light moving.
-import { HUE, KIND } from "./light.js";
-import { clamp, curve, mix, pop, random, smooth, soft, strand, swell } from "./path.js";
-import { HOLD, RETURN } from "./story.js";
+import { HUE, KIND } from "./light.ts";
+import { clamp, curve, mix, pop, random, smooth, soft, strand, swell } from "./path.ts";
+import { HOLD, RETURN } from "./story.ts";
 
 // Where things stand, in the story's world. Pictures are placed by their middle.
 const HOME = [700, 1000], PALM = [313, 748], ORBS = [[1030, 600], [1080, 765], [1030, 930]];

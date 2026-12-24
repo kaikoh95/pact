@@ -1,8 +1,8 @@
 // Runs the drawing and answers the page. The page owns every word and button; this owns the canvas.
-import { free, light } from "./light.js";
-import { clamp, mix } from "./path.js";
-import { createCast, createFace, createScene, SHARE } from "./scene.js";
-import { ASK, asking, camera, fresh, gone, HOLD, jump, left, move, outcome, progress, stepAt, still as stillAt, tick } from "./story.js";
+import { free, light } from "./light.ts";
+import { clamp, mix } from "./path.ts";
+import { createCast, createFace, createScene, SHARE } from "./scene.ts";
+import { ASK, asking, camera, fresh, gone, HOLD, jump, left, move, outcome, progress, stepAt, still as stillAt, tick } from "./story.ts";
 
 const NAME_SPACE = 70, CALM = 2.4;   // room for the name under an avatar, and the one moment used for still pictures
 const PIXELS = 4.6e6, SHARPEST = 2, PATIENCE = 4000;   // how sharp, and how long to wait for a graphics chip that dropped out

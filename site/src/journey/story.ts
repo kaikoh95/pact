@@ -1,5 +1,5 @@
 // When each step comes, where everything stands and what the view looks at. No drawing here.
-import { clamp, curve, mix, soft } from "./path.js";
+import { clamp, curve, mix, soft } from "./path.ts";
 
 // Seconds at which each step starts. The story stops at HOLD until the visitor says yes, and later times count from there.
 export const HOLD = 25.1, STEPS = [0, 3.9, 6.5, 9.8, 14.6, 19.9, 23.1, HOLD + .1, HOLD + 4.2, HOLD + 7.5], END = HOLD + 13.6;
