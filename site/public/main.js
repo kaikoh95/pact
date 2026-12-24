@@ -29,7 +29,8 @@ const stillWanted = matchMedia("(prefers-reduced-motion: reduce)")
 const darkWanted = matchMedia("(prefers-color-scheme: dark)")
 
 let journey = null
-let kind = null
+let kind = null   // the Pact: picked, or given by a scroll down
+let choosing = false   // asked for another one and not given one yet, so none is known
 let index = 0
 let agreed = false
 let paused = false
@@ -210,6 +211,7 @@ const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]
 
 function begin(picked) {
   kind = picked
+  choosing = false
   agreed = false
   owed = 0
   setStep(0)
@@ -258,11 +260,14 @@ function unpress() {
 }
 
 function pickAnother() {
+  const was = kind
+  kind = null   // until another is picked, Home has no story to start again
+  choosing = true
   startOver()
   setPaused(false)
   journey.intro()
   show("intro")
-  pickButton(kind).focus()
+  pickButton(was).focus()
 }
 
 // Home: to the top, and with a Pact already known its story starts again. Only "Pick another Pact" shows the three choices.
@@ -316,6 +321,8 @@ let owed = 0   // steps scrolled that haven't moved anything yet
 let stopping = 0
 let landed = 0
 let down = true   // which way the last scroll went
+let heading = 1   // which way the scroll that has arrived was going
+let against = 0   // pixels scrolled the other way since
 
 // Paused, or with reduced motion, it goes from one still picture to the next.
 const stepwise = () => paused || stillWanted.matches
@@ -338,6 +345,15 @@ function ahead() {
 function hold(until) {
   run = until
   document.body.style.setProperty("--run", `${run}px`)
+  remember()
+}
+
+// A place where the first screen is held belongs to a story that a reload won't have, so the browser isn't to go back there. Further down it may.
+// At the very top nothing is said, or this would undo the browser's own going back before it has happened.
+function remember() {
+  if (!at) return
+  const wanted = at <= run && !tooTall() ? "manual" : "auto"
+  if (history.scrollRestoration !== wanted) history.scrollRestoration = wanted
 }
 
 // Nothing ever moves under someone who is reading further down.
@@ -356,6 +372,7 @@ function seat() {
   if (at >= above) return
   hold(above + ahead())
   scrollTo({ top: at = above, behavior: "instant" })
+  remember()
 }
 
 // A scroll that gets down to the question or to the end stops there, and what is left of it is let go.
@@ -364,7 +381,7 @@ function reach(state) {
   if (!stopping) {
     stretch()
     seat()
-  } else if (state !== "telling" && down) landed = performance.now()
+  } else if (state !== "telling" && down) land()
 }
 
 function rest() {
@@ -372,6 +389,13 @@ function rest() {
   stopping = landed = 0
   stretch()
   seat()
+}
+
+// A scroll has arrived, going down (1) or up (-1). What is left of it that way is let go.
+function land(way = 1) {
+  landed = performance.now()
+  heading = way
+  against = 0
 }
 
 // The way that was scrolled while the first screen stayed put is taken back. That can't be seen.
@@ -382,6 +406,7 @@ function startOver() {
   const top = at - Math.min(at, run)
   hold(0)
   if (top !== at) scrollTo({ top: at = top, behavior: "instant" })
+  remember()
 }
 
 function go(by) {
@@ -393,11 +418,16 @@ function go(by) {
     if (by > 0) {
       if (owed <= SLIP) return
       owed = 0
-      landed = performance.now()   // the rest of this flick mustn't run on through the next steps
+      land()   // the rest of this flick mustn't run on through the next steps
       return pressYes()
     }
   }
-  if (!stepwise()) return journey.push(by)
+  if (!stepwise()) {
+    journey.push(by)
+    // It has asked for all that is left. The drawing takes a moment to get there, but the scroll has arrived.
+    if (by > 0 && journey.left() < .001) land()
+    return
+  }
   const from = state === "done" ? steps.length : index
   owed = from ? owed + by : Math.max(0, owed + by)
   const whole = Math.trunc(owed)
@@ -420,17 +450,21 @@ addEventListener("scroll", () => {
   // A leap to somewhere else on the page isn't scrolling through it.
   if (gliding || Math.abs(to - at) > innerHeight) {
     at = to
+    remember()
     return
   }
   if (!stopping) stretch()
   const by = (Math.min(to, run) - Math.min(at, run)) / EACH
-  if (at > run && to <= run) landed = performance.now()
+  if (at > run && to <= run) land(-1)
+  const onward = (to - at) * heading
   at = to
+  remember()
   clearTimeout(stopping)
   stopping = setTimeout(rest, REST)
   if (landed) {
-    // The first screen holds still for the rest of the flick, however far that goes.
-    if (performance.now() - landed < LONG) return at <= run && hold(Math.max(run, at + WAIT))
+    // The first screen holds still for the rest of the flick, however far that goes. A scroll the other way is a new one.
+    against = onward < 0 ? against - onward : 0
+    if (against <= SLIP * EACH && performance.now() - landed < LONG) return at <= run && hold(Math.max(run, at + WAIT))
     landed = 0
     stretch()
   }
@@ -440,8 +474,20 @@ addEventListener("scroll", () => {
   owed = Math.max(0, owed + by)
   if (owed <= SLIP || !journey) return
   begin(someone())
-  landed = performance.now()
+  land()
 }, { passive: true })
+
+// The browser's own glide to the top covers more than a window in one frame, which reads as a leap. So the Home key is answered here.
+addEventListener("keydown", event => {
+  if (event.key !== "Home" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.target.closest("input, textarea, [role=menu]")) return
+  if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state) || tooTall()) return
+  event.preventDefault()
+  startOver()
+  scrollTo({ top: at = 0, behavior: "instant" })
+  journey.goTo(0)
+  show("telling")
+})
 
 // ---------- The avatar's round window ----------
 
@@ -454,7 +500,12 @@ let gliding = false
 let calming = 0
 let arrived = 0
 
-const feel = what => journey?.mood(feeling = what, kind)
+let face = null   // who is in the window: the last one stays while another is being picked
+
+function feel(what) {
+  face = kind ?? face
+  if (face) journey?.mood(feeling = what, face)
+}
 
 function startle() {
   clearTimeout(calming)
@@ -474,7 +525,9 @@ const use = target => round.classList.toggle("behind", !round.contains(target))
 
 function appear() {
   if (!journey || !round.hidden || bar.getBoundingClientRect().bottom > 0) return
-  kind = someone()
+  // Whoever comes with the circle counts as theirs, unless they are busy choosing another: then it is only a face.
+  if (choosing) face = someone()
+  else kind = someone()
   round.hidden = false
   arrived = performance.now()
   use(circle)

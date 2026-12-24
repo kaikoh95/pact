@@ -371,7 +371,7 @@ describe("page", { concurrency: 6 }, () => {
         assert.ok(Math.abs(pause.right - edge) <= 1 && other.right < pause.left && pause.left - other.right < 16, `${label} ${JSON.stringify([other, pause, edge])}`)
         assert.equal(await page.locator("#other").innerText(), "Pick another Pact")
         if (dots.seen) {
-          if (width >= 960) assert.ok(level([dots, pause]) && dots.right < other.left, `one row with the steps: ${JSON.stringify([dots, other])}`)
+          if (width >= 960 || width > height) assert.ok(level([dots, pause]) && dots.right < other.left, `one row with the steps: ${JSON.stringify([dots, other])}`)
           else assert.ok(dots.bottom <= other.top, `a row of their own under the steps: ${JSON.stringify([dots, other])}`)
         }
         return pause
@@ -388,7 +388,10 @@ describe("page", { concurrency: 6 }, () => {
       await state(page, "telling")
       const [other, pause, back, next, dots] = await row(page, "other", "pause", "back", "next", "dots")
       assert.ok(other.seen && !pause.seen && Math.abs(other.right - edge) <= 1, JSON.stringify([other, pause]))
-      assert.ok(Math.abs((back.left + next.right) / 2 - width / 2) <= 1 && dots.bottom <= back.top, JSON.stringify([back, next, dots]))
+      const onItsSide = width < 960 && width > height
+      if (onItsSide) assert.ok(back.left < 40 && dots.bottom <= back.top && level([back, next, other]), JSON.stringify([back, next, dots, other]))
+      else assert.ok(Math.abs((back.left + next.right) / 2 - width / 2) <= 1 && dots.bottom <= back.top, JSON.stringify([back, next, dots]))
+      if (onItsSide) return
       if (width >= 960) assert.ok(level([back, next, other]), JSON.stringify([back, other]))
       else assert.ok(back.bottom <= other.top, JSON.stringify([back, other]))
     })
@@ -1050,6 +1053,162 @@ describe("page", { concurrency: 6 }, () => {
     if (by === "the logo") return logo(page).click()
     await round(page).click()
     await place(page, "Home").click()
+  }
+
+  test("asking for another Pact forgets the Pact, so Home only goes to the top", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+    await pick(page)
+    await state(page, "telling")
+    await button(page, "Pick another Pact").click()
+    await state(page, "intro")
+    await logo(page).click()
+    await still(page)
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro")
+    assert.equal((await calls(page, "start")).length, 1)
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    // The circle still shows whoever was there, and still looks up.
+    await page.mouse.move(2, 300)
+    await round(page).hover()
+    assert.equal(await mood(page), "surprised")
+    await round(page).click()
+    await place(page, "Home").click()
+    await still(page)
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro")
+    assert.equal((await calls(page, "start")).length, 1)
+    assert.deepEqual(page.problems, [])
+  })
+
+  test("someone who only watched and then reloads is at the top with the three choices", async t => {
+    const page = await open(t, { standIn: QUICK })
+    await toDone(page)
+    assert.ok(await page.evaluate(() => scrollY) > 1000, "the page moved itself")
+    await page.reload()
+    await state(page, "intro", { ready: true })
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(() => scrollY), 0)
+  })
+
+  test("someone who reloads while reading further down stays down there", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await page.evaluate(PAST)
+    await round(page).waitFor()
+    await page.waitForTimeout(300)
+    await page.reload()
+    await state(page, "intro", { ready: true })
+    await page.waitForFunction(() => scrollY > 500)
+  })
+
+  for (const [width, height] of [[1440, 900], [440, 956]]) {
+    test(`a scroll back up while Yes looks pressed takes the yes back, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW })
+      await page.mouse.move(width / 2, height / 2)
+      await scroll(page, 200)
+      await scroll(page, EACH * 9)
+      await state(page, "asking")
+      await page.mouse.wheel(0, 200)
+      await page.waitForFunction(() => document.querySelector("#yes").classList.contains("pressed"))
+      await page.waitForTimeout(80)
+      await scroll(page, -900)
+      await page.waitForTimeout(400)
+      assert.equal(await answers(page), 0)
+      assert.equal(await now(page), "telling")
+      assert.ok(await step(page) < 7, `at step ${await step(page)}`)
+      assert.ok(await stays(page))
+    })
+
+    test(`a scroll back up right after the yes is not thrown away, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW })
+      await page.mouse.move(width / 2, height / 2)
+      await scroll(page, 200)
+      await scroll(page, EACH * 9)
+      await state(page, "asking")
+      await page.mouse.wheel(0, 200)
+      await state(page, "telling")
+      await scroll(page, -900)
+      assert.ok(await step(page) < 7, `at step ${await step(page)}`)
+    })
+  }
+
+  test("the Home key in the email field doesn't take the story back", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await pick(page)
+    await dot(page, 5).click()
+    await page.getByRole("textbox", { name: "Email" }).fill("mum@example.com")
+    await page.keyboard.press("Home")
+    await still(page)
+    assert.deepEqual(await calls(page, "goTo"), [4])
+  })
+
+  // A phone on its side: wider than tall, and under 60em wide.
+  for (const [width, height] of [[844, 390], [667, 331], [932, 430]]) {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      test(`on a phone on its side everything ends on the page's edges, ${width} by ${height}, ${reducedMotion}`, async t => {
+        const page = await open(t, { width, height, standIn: SLOW, reducedMotion })
+        const box = what => page.locator(what).evaluate(el => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left, right, top, bottom } })
+        const near = (found, wanted, what) => assert.ok(Math.abs(found - wanted) <= 1, `${what} is at ${found}, not ${wanted}`)
+        const [brand, theme] = [await box(".brand"), await box(".appearance")]
+        await pick(page)
+        await state(page, "telling")
+        const [first, lastOne, other] = [await box("#dots button:first-child i"), await box("#dots button:last-child i"), await box("#other")]
+        near(first.left, brand.left, "the first step")
+        if (reducedMotion === "reduce") {
+          near(lastOne.right, theme.right, "the last step")
+          near((await box("#back")).left, brand.left, "Back")
+          near(other.right, theme.right, "Pick another Pact")
+          assert.ok(first.bottom <= (await box("#back")).top)
+        } else {
+          near((await box("#pause")).right, theme.right, "Pause")
+          assert.ok(lastOne.right < other.left && other.left - lastOne.right < 24, `the steps take the room up to the buttons: ${lastOne.right} ${other.left}`)
+        }
+        await dot(page, 7).click()
+        await state(page, "asking")
+        near((await box("#yes")).left, (await box("#ask h2")).left, "Yes")
+        assert.ok((await box("#yes")).right - (await box("#yes")).left <= 14 * 16 + 1)
+      })
+    }
+  }
+
+  // As low as the first screen could be before the two buttons, with the question showing.
+  for (const [width, height, reducedMotion] of [
+    [568, 400, "no-preference"], [667, 272, "no-preference"], [740, 272, "no-preference"], [750, 272, "no-preference"], [844, 272, "no-preference"], [932, 272, "no-preference"],
+    [568, 368, "reduce"], [667, 272, "reduce"], [740, 272, "reduce"], [750, 272, "reduce"], [844, 272, "reduce"], [932, 272, "reduce"],
+  ]) {
+    test(`a low window on its side holds the question, ${width} by ${height}, ${reducedMotion}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW, reducedMotion })
+      await pick(page)
+      await dot(page, 7).click()
+      await state(page, "asking")
+      await page.waitForTimeout(300)
+      const found = await page.evaluate(() => ({
+        stage: document.querySelector("#stage").offsetHeight,
+        cut: [...document.querySelectorAll("#ask, #stage button, header .brand")].filter(el => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().bottom > innerHeight + .5).map(el => el.id),
+      }))
+      assert.deepEqual(found, { stage: height, cut: [] })
+      await page.mouse.move(width / 2, height / 2)
+      await scroll(page, 120)
+      await state(page, "telling")
+      assert.equal((await calls(page, "answer")).length, 1)
+      assert.ok(await stays(page))
+    })
+  }
+
+  for (const [width, text] of [[440, 32], [320, 32], [320, 24], [440, 24], [320, 16], [440, 16]]) {
+    test(`no name breaks inside the word, ${width} wide, text ${text}`, async t => {
+      const page = await open(t, { width, height: 956, standIn: SLOW, ready: false })
+      const session = await page.context().newCDPSession(page)
+      await session.send("Page.enable")
+      await session.send("Page.setFontSizes", { fontSizes: { standard: text, fixed: text } })
+      await state(page, "intro", { ready: true })
+      const names = await page.locator("#picks span").evaluateAll(spans => spans.map(span => {
+        const range = document.createRange()
+        range.selectNodeContents(span)
+        const [words, box] = [range.getClientRects(), span.getBoundingClientRect()]
+        return { name: span.textContent, lines: words.length, inside: words[0].left >= box.left && words[0].right <= box.right, top: Math.round(box.top) }
+      }))
+      assert.deepEqual(names.filter(one => one.lines !== 1 || !one.inside), [])
+      if (text === 16) assert.equal(new Set(names.map(one => one.top)).size, 1, "side by side")
+    })
   }
 
   for (const by of ["the logo", "the menu"]) {

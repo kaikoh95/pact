@@ -488,4 +488,61 @@ describe("the real drawing", { concurrency: 5 }, () => {
     const total = sizes.reduce((sum, [, size]) => sum + size, 0)
     assert.ok(total < 900 * 1024, `${Math.round(total / 1024)} KB: ${JSON.stringify(sizes)}`)
   })
+
+  test("the logo before a Pact is picked leaves the drawing running", async t => {
+    const page = await open(t, { width: 900, height: 700 })
+    await page.getByRole("link", { name: "Pact, home", exact: true }).click()
+    await rest(page, 600)
+    assert.deepEqual(page.problems, [])
+    await pick(page)
+    await state(page, "telling")
+    await page.waitForFunction(() => document.querySelector("#dots [aria-current]") !== document.querySelector("#dots button"), null, { timeout: 9000 })
+    assert.deepEqual(page.problems, [])
+  })
+
+  // Turns the wheel hard, many times a second, the way one fast flick does.
+  const flick = async (page, px, turns = 36) => { for (let i = 0; i < turns; i++) { await page.mouse.wheel(0, px / turns); await page.waitForTimeout(10) } }
+  const holds = page => page.locator("#stage").evaluate(el => el.getBoundingClientRect().top === 0)
+
+  for (const [width, height] of [[1440, 900], [440, 956]]) {
+    test(`a flick faster than the story stops at the question and at the end, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height })
+      await page.mouse.move(width / 2, height / 2)
+      await pick(page)
+      await rest(page, 600)
+      await flick(page, 6000)
+      await rest(page, 1800)
+      assert.ok(await holds(page), "the first screen left on the way to the question")
+      assert.equal(await now(page), "asking")
+      await button(page, "Yes").click()
+      await rest(page, 700)
+      await flick(page, 3000, 30)
+      await rest(page, 1800)
+      assert.ok(await holds(page), "the first screen left on the way to the end")
+      assert.equal(await now(page), "done")
+      assert.deepEqual(page.problems, [])
+    })
+  }
+
+  for (const [from, reducedMotion] of [[8, "no-preference"], [10, "no-preference"], [8, "reduce"]]) {
+    test(`one press of the Home key from step ${from} reaches the top and the first step, ${reducedMotion}`, async t => {
+      const page = await open(t, { width: 1440, height: 900, reducedMotion })
+      await pick(page)
+      await rest(page, 400)
+      await dot(page, from).click()
+      await rest(page, 700)
+      if (from === 10) {
+        await page.mouse.move(700, 450)
+        await flick(page, 1080, 12)
+        await state(page, "done")
+        await rest(page, 700)
+      }
+      await page.keyboard.press("Home")
+      await rest(page, 2000)
+      assert.equal(await page.evaluate(() => scrollY), 0)
+      assert.equal(await current(page), 1)
+      assert.equal(await now(page), "telling")
+      assert.deepEqual(page.problems, [])
+    })
+  }
 })

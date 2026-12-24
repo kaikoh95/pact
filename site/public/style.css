@@ -153,11 +153,16 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #picks > div { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 20px); min-height: 110px; padding-top: 4px }
 #picks button { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-bottom: 10px; border-radius: 32px; -webkit-tap-highlight-color: transparent }
 #picks button:focus-visible { outline-offset: -3px }
-#picks span { max-width: 100%; min-width: min(7.5rem, 100%); padding: .45em .6em; border-radius: 999px; font-weight: 650; line-height: 1.3; transition: translate .2s }
+#picks span { overflow-wrap: normal; max-width: 100%; min-width: min(7.5rem, 100%); padding: .45em .6em; border-radius: 999px; font-weight: 650; line-height: 1.3; transition: translate .2s }
 #picks button:is(:hover, :focus-visible) span { translate: 0 -5px }
 /* On a tall screen the avatars stand close under "Pick your Pact", with the spare room shared above and below. */
 @media (max-aspect-ratio: 1) {
   #picks { max-height: calc(38vw + 8.5rem); margin-block: auto; padding-top: 14px }
+}
+/* Very large text on a narrow screen: the three stand under each other, so that no name breaks. These ems grow with the browser's text size. */
+@media (max-width: 17em) {
+  #picks { max-height: none }
+  #picks > div { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(170px, 1fr) }
 }
 
 #words { grid-area: main; align-self: end; display: grid; justify-items: center; min-width: 0; padding: max(var(--ring) + 20px, 4.75rem) 16px 6px; text-align: center; visibility: hidden; position: relative; pointer-events: none }
@@ -216,13 +221,37 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
   #words { align-self: center; justify-self: start; justify-items: start; width: 45%; padding: var(--top-row) 0 4px var(--edge); text-align: left }
   /* What is drawn there fades out before it reaches the words. */
   #stage:not([data-state="intro"], [data-state="plain"]) canvas { mask: linear-gradient(90deg, transparent 40%, #000 52%) }
+  /* The button starts where the words do. */
+  .buttons { justify-content: start }
 }
 
-/* Where it is also too narrow for one row, the two rows below take as little height as they can. */
+/* Wider than tall and too narrow for the wide layout, such as a phone on its side: the steps and the two buttons share one row, from edge to edge. */
+@media (orientation: landscape) and (max-width: 59.98em) {
+  #bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; column-gap: 12px; row-gap: 0 }
+  #dots { grid-area: 1 / 1; width: calc(100% + 2px); margin-inline: -2px 0 }
+  #controls { grid-area: 1 / 2; justify-self: end }
+  #mid { grid-area: 2 / 1; justify-content: flex-start }
+}
+/* With Back and Next there are two rows: the steps, and under them all the buttons. */
+@media (orientation: landscape) and (max-width: 59.98em) and (prefers-reduced-motion: reduce) {
+  #dots { grid-column: 1 / -1; width: calc(100% + 4px); margin-inline: -2px }
+  #controls { grid-area: 2 / 2 }
+}
+/* A phone on its side, short of height. */
 @media (min-width: 35em) and (max-width: 59.98em) and (max-height: 30em) {
-  #bar { row-gap: 0; padding-bottom: 4px }
+  #bar { padding-bottom: 4px }
   #ask { padding-block: 10px 12px }
   .buttons { margin-top: .5rem }
+}
+/* So low that the question only fits with its words in a wider column and everything closer together. */
+@media (min-width: 35em) and (max-width: 59.98em) and (max-height: 20em) {
+  :root { --top-row: calc(2.75rem + 14px) }
+  #words { width: 50%; padding-bottom: 0 }
+  #ask { padding: 8px 14px }
+  #ask h2 { font-size: 1.125rem }
+  #words h2 + p { margin-top: .2em }
+  .buttons { margin-top: 6px }
+  #ask .btn { min-height: 44px }
 }
 
 /* ---------- What each state shows ---------- */
