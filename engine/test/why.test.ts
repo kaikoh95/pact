@@ -102,3 +102,9 @@ test("a job that ran out or didn't work says so", () => {
     assert.equal(lines(log).at(-1), line)
   }
 })
+test("an unclear button allowed in a part isn't said to change nothing", () => {
+  const log = job()
+  log.add(pact, { kind: "action.asked", action: action("a7", "unsure") })
+  log.add(gatekeeper, { kind: "action.decided", action: "a7", outcome: "allow", reason: "ok" })
+  assert.equal(lines(log).at(-1), "gate: Allowed, because nothing of yours is in that window")
+})

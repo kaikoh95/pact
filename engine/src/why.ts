@@ -91,7 +91,9 @@ export function why(entries: Entry[], words: Words): Why[] {
           const about = body.reason === "needs_yes" && meaning && before[meaning]
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
         } else if (body.outcome === "allow") {
-          const reason = answered.get(body.action) ? "you said yes" : (reasons[body.reason] ?? "it may")
+          // only a helper's clean window allows what Pact doesn't know, and it can't say that such a thing changes nothing
+          const clean = body.reason === "ok" && meaning === "unsure" && "nothing of yours is in that window"
+          const reason = answered.get(body.action) ? "you said yes" : clean || (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
         } else {
           // their own no is told as theirs, whatever the room said
