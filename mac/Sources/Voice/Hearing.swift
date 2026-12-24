@@ -47,10 +47,10 @@ public actor Hearing {
     return all.sorted().map { Hears(language: $0, state: ready.contains($0) ? .ready : .download) }
   }
 
-  /// Which of Apple's two hears a language, and in which of its regions: the Mac's own, where it has files for that.
   /// As the person calls it, in the app's own language.
   private static func name(_ language: String) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language) ?? language }
 
+  /// Which of Apple's two hears a language, and in which of its regions: the Mac's own, where it has files for that.
   private static func choose(_ language: String) async throws -> (locale: Locale, dictation: Bool) {
     let wanted = Locale(identifier: language)
     if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) { return (locale, false) }
