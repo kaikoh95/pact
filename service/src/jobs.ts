@@ -8,7 +8,7 @@ import type { Id, Limits, Money, Print, Private as Theirs, Result } from "../../
 import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, News, Run, Use } from "./brains/brain.ts"
-import { answers, brief, theirsAlone, type Stuck } from "./brief.ts"
+import { answers, brief, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
@@ -45,6 +45,7 @@ export type Going = {
   taken: { n: number; why: "taken" | "paused" }
   seenTaken: number // that count when the AI was last given a window
   said: string[] // steering the AI hasn't had yet
+  onCall?: true // something of it was said on a call
   heard: string[] // everything the person said in this job, to hold `remember` against
   filled: string[] // and what they filled into a recipe's blanks
   notices: string[] // Pact's own words for the next answer
@@ -253,9 +254,9 @@ function openFloor(o: Deps) {
     })
   }
 
-  function say(job: Going, words: string, from: Message["from"], about?: Message["about"]) {
+  function say(job: Going, words: string, from: Message["from"], about?: Message["about"], spoken = false) {
     const id = newId()
-    store.anyway("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }) }, job.id)
+    store.anyway("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }), ...(spoken && { spoken: true }) }, job.id)
   }
 
   function onStage(job: Going): OnStage[] {
@@ -546,6 +547,7 @@ function openFloor(o: Deps) {
       ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }) } }),
       ...(job.kept.asked && { asked: job.kept.asked }),
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
+      ...(job.onCall && { onCall: true as const }),
     }
   }
 
@@ -808,7 +810,7 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
+  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following, onCall?: true): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
@@ -850,7 +852,10 @@ function openFloor(o: Deps) {
         job.ai = { line: "Pact couldn't go on with the recipe. Carry on to let an AI try", carry: true }
         save(job)
       })
-    } else void start(job)
+    } else {
+      if (onCall) job.onCall = true // before the AI is briefed
+      void start(job)
+    }
     return id
   }
 
@@ -924,12 +929,13 @@ function openFloor(o: Deps) {
     void start(job)
   }
 
-  function steer(job: Going, words: string) {
-    job.said.push(words)
+  function steer(job: Going, words: string, spoken = false) {
+    if (spoken) job.onCall = true
+    job.said.push(spoken ? `${words}\n${ON_CALL}` : words)
     job.heard.push(words)
     if (job.kept.follows) job.kept.follows.blameless = true
     job.declined.clear() // they brought it up
-    say(job, words, "you", "steer")
+    say(job, words, "you", "steer", spoken)
     try {
       record.write(job.id, "person", { kind: "steer.given", words: store.keep(words, job.id) })
     } finally {
@@ -1108,6 +1114,20 @@ function openFloor(o: Deps) {
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
     /** The window a job that hasn't ended is working in. */
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
+    /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */
+    async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
+      const kept = id === undefined ? undefined : store.get("job", id)
+      if (id === undefined || !kept || over(kept.state)) {
+        return { job: create({ words, ...(kept && { after: id }) }, undefined, true) }
+      }
+      const job = live(id)
+      const said = hideText(theirWords(words).trim())
+      if (questions.of(job.id)?.kind === "open") return handlers.say({ job: id, words })
+      steer(job, said, true)
+      if (job.ai?.carry) void carryOn(job)
+    },
+    /** Whether they are typing something private into the job's window. */
+    typing: (job: Id) => jobs.get(job)?.you === true && jobs.get(job)!.kept.theirs !== undefined,
     /** Whether the person has that job's window. */
     holds: (job: Id) => jobs.get(job)?.you === true,
     keep,

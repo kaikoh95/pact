@@ -24,6 +24,7 @@ export type Briefing = {
   before?: { wish: string; result: string } // the ended job that this one goes on from
   soFar?: string[] // after a restart, or when another AI takes over: what was done, in the words the person read
   said?: string[] // and what the person said after the wish, in order
+  onCall?: true
   asked?: string // what the AI before had said when it stopped talking
 }
 
@@ -34,6 +35,9 @@ const stuck = (name: string): Record<Stuck, string> => ({
   gone: "it couldn't find what it needs for that", unknown: "that may or may not have happened. Look before you do it again", refused: "that wasn't allowed",
   same: "it changed nothing. Check whether it worked", said: `${name} said something`,
 })
+
+/** For the AI, with anything that was heard rather than typed. */
+export const ON_CALL = "They said this on a call, so a word may be wrong. Ask if it matters."
 
 export function brief(o: Briefing): string {
   const name = flat(o.name) || "them"
@@ -48,6 +52,7 @@ export function brief(o: Briefing): string {
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,
     o.asked && `The AI before you stopped and told them: ${flat(o.asked)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,
+    o.onCall && ON_CALL,
   ].filter(Boolean)
 
   return `You are ${flat(o.pact) || "Pact"}, ${name}'s own AI on their Mac. ${name} tells you what they want, and you do it for them in the apps and sites they already use, signed in as them, while they can watch.

@@ -1,5 +1,6 @@
 // The line to the windows: who is let in, what they watch and what they ask for. A window on the Mac comes over a
 // WebSocket. A paired browser comes over a sealed line, and is told and may ask only what reach.ts allows it.
+import type { Calls } from "./call.ts"
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
 import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
@@ -71,15 +72,17 @@ export function words(error: unknown): string {
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
+  calls?: Pick<Calls, "window" | "gone">
   seen?(window: object, showing: boolean, mac: boolean): void // whether a window shows Pact's pages now
   came?(): void // something was done in a window of the Mac's own: the person is there
-}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void } {
+}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
   /** own: commands that mean this window and no other. */
-  function talk(wire: Wire, reach: Reach, own: Partial<Handlers> = {}, mac = false) {
+  function talk(wire: Wire, reach: Reach, more: Partial<Handlers> = {}, mac = false, who?: string) {
     const viewer = o.viewing?.(wire, reach)
+    const own: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
     const watching = new Map<string, () => void>()
     const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
     const shown = new Set<string>() // the files it has been told of
@@ -211,6 +214,7 @@ export function openLine(o: {
     wire.onclose = () => {
       gone = true
       o.seen?.(wire, false, mac)
+      if (viewer) o.calls?.gone(viewer)
       viewer?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
@@ -233,7 +237,7 @@ export function openLine(o: {
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
-    talk(wire, everything, {}, true)
+    talk(wire, everything, {}, true, "mac")
     ws.on("error", () => {}) // too much at once, or a broken line: it closes
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
@@ -251,7 +255,7 @@ export function openLine(o: {
   })
 
   return {
-    serve: (wire, reach, own) => talk(wire, reach, own),
+    serve: (wire, reach, own, who) => talk(wire, reach, own, false, who),
     close() {
       for (const ws of sockets.clients) {
         const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for

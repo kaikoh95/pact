@@ -51,7 +51,10 @@ export type Step = {
   second?: number // where it is in the recordings, counted over all of them
 }
 
-export type Message = { id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result" }
+export type Message = {
+  id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result"
+  spoken?: true // it was said on a call
+}
 
 /**
  * What a question of a deed is made of, so that nothing has to read it back out of the sentences. A number is a line's
@@ -164,6 +167,17 @@ export type Settings = {
   offerRecipes: boolean
 }
 
+export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true } // who: "you", "pact", or a member's id
+export type Call = {
+  id: string; since: number; job?: string; room?: string; language: string
+  on: string // "mac", or the paired browser's id
+  state: "starting" | "listening" | "heard" | "thinking" | "speaking" | "away"
+  muted: boolean; hold: boolean; talking: boolean // hold: only while pressed. talking: what they say now is for their Pact
+  captions: Caption[] // the newest 50. All of them are in the job's chat
+  recording: boolean
+  note?: string // one plain line, such as "Pact hears itself. Headphones help."
+} | null
+
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
@@ -193,6 +207,7 @@ export type Views = {
   likes: Like[]
   settings: Settings
   stage: Stage
+  call: Call
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
@@ -211,6 +226,9 @@ export type Commands = {
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string }, void]
   stop: [{ job: string }, void]
+  call: [{ job?: string; hold?: boolean }, { call: string }]
+  onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true }, void] // pressed: the hold button is down now
+  hangUp: [Record<string, never>, void]
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   look: [Record<string, never>, void] // asks every AI again how it is

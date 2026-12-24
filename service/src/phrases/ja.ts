@@ -51,5 +51,18 @@ export const ja: Language = {
   orMore: sum => `${sum}以上`,
   press: (button, on, word) => `${on === "mac" ? " Mac " : "スマートフォン"}で ${button} を押してください${word ? `。または「yes, ${word}」と言ってください` : ""}。`,
   done: "終わりました。", stopped: "止めました。", failed: "うまくいきませんでした。", rest: "残りはチャットにあります。", screen: "残りは画面に表示されています。",
+  call: {
+    hi: doing => doing ? `こんにちは。今は、${doing}。` : "こんにちは。何をしましょうか？",
+    oneMoment: "少々お待ちください。", sorry: "もう一度お願いします。", failed: "うまくいきませんでした。入力もできます。",
+    waiting: "お待ちします。よければ「続けて」と言ってください。", yoursNow: "お任せします。続けてほしいときは「続けて」と言ってください。", goingOn: "続けます。", wont: "わかりました。やめておきます。",
+    pressIt: (button, on) => `${on === "mac" ? "Mac" : "スマートフォン"}で「${button}」を押してください。`,
+    bye: "失礼します。", byeOn: "失礼します。作業は続けます。",
+    stillThere: "まだそこにいますか？", moved: "通話はこちらに移りました。",
+    back: doing => doing ? `少し途切れました。今は、${doing}。` : "少し途切れました。",
+    recorded: "この通話は録音され、お使いの Mac だけに保存されます。地域によっては、通話する全員の同意が必要です。",
+    noRoom: "この通話は録音していません。ディスクの空きがわずかです。",
+    roomGone: "ディスクの空きがわずかになったため、録音を停止しました。通話は続きます。",
+    hearsItself: "Pact に自分の声が聞こえています。ヘッドホンが役立ちます。", notListening: "入力している間、Pact は聞いていません。",
+  },
   sum, dot: "ドット", dash: "ハイフン",
 }

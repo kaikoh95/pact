@@ -49,5 +49,18 @@ export const de: Language = {
   orMore: sum => `${sum} oder mehr`,
   press: (button, on, word) => `Drücke auf deinem ${on === "mac" ? "Mac" : "Handy"} auf ${button}${word ? `, oder sag: yes, ${word}` : ""}.`,
   done: "Fertig.", stopped: "Angehalten.", failed: "Das hat nicht geklappt.", rest: "Der Rest steht im Chat.", screen: "Der Rest steht auf deinem Bildschirm.",
+  call: {
+    hi: doing => doing ? `Hallo. Gerade: ${doing}.` : "Hallo. Was kann ich für dich tun?",
+    oneMoment: "Einen Moment.", sorry: "Wie bitte?", failed: "Das hat nicht geklappt. Du kannst es tippen.",
+    waiting: "Ich warte. Sag weiter, wenn du so weit bist.", yoursNow: "Du bist dran. Sag weiter, wenn ich weitermachen soll.", goingOn: "Es geht weiter.", wont: "Gut, ich mache es nicht.",
+    pressIt: (button, on) => `Bitte drück ${button} auf deinem ${on === "mac" ? "Mac" : "Handy"}.`,
+    bye: "Tschüss.", byeOn: "Tschüss. Ich mache weiter.",
+    stillThere: "Bist du noch da?", moved: "Dein Anruf ist jetzt hier.",
+    back: doing => doing ? `Ich hatte dich kurz verloren. Gerade: ${doing}.` : "Ich hatte dich kurz verloren.",
+    recorded: "Dieser Anruf wird aufgezeichnet, nur auf deinem Mac. Mancherorts müssen alle am Anruf einverstanden sein.",
+    noRoom: "Dieser Anruf wird nicht aufgezeichnet: Auf deiner Festplatte ist kaum Platz.",
+    roomGone: "Auf deiner Festplatte ist kaum Platz, deshalb wurde die Aufnahme beendet. Der Anruf geht weiter.",
+    hearsItself: "Pact hört sich selbst. Kopfhörer helfen.", notListening: "Pact hört nicht zu, während du das tippst.",
+  },
   sum, dot: "Punkt", dash: "Bindestrich",
 }

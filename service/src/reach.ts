@@ -13,7 +13,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, "job/": true, "recipe/": true, "draft/": true,
+  stage: true, browsers: true, call: true, "job/": true, "recipe/": true, "draft/": true,
 }
 
 /** Every command, and whether your own browser may ask for it. */
@@ -21,6 +21,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
+  call: true, onCall: true, hangUp: true,
   live: true, touch: true, keys: true, enter: true,
   notices: true, // for itself: the Mac's own windows have no such command
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all

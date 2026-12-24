@@ -25,6 +25,8 @@ function sum({ symbol, currency, cents }: Sum): string {
   return `${number(whole)} ${whole === 1 ? one : many}${rest ? ` and ${number(rest)} ${rest === 1 ? part : parts}` : ""}`
 }
 
+const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1)
+
 export const en: Language = {
   meant: {
     stop: ["stop", "stop it", "stop that", "cancel", "cancel that", "stop everything"],
@@ -50,5 +52,18 @@ export const en: Language = {
   orMore: sum => `${sum} or more`,
   press: (button, on, word) => `Press ${button} on your ${on === "mac" ? "Mac" : "phone"}${word ? `, or say: yes, ${word}` : ""}.`,
   done: "Done.", stopped: "Stopped.", failed: "That didn't work.", rest: "The rest is in the chat.", screen: "The rest is on your screen.",
+  call: {
+    hi: doing => doing ? `Hi. I'm ${lower(doing)}.` : "Hi. What can I do for you?",
+    oneMoment: "One moment.", sorry: "Sorry?", failed: "That didn't work. You can type it.",
+    waiting: "I'm waiting. Say go on when you're ready.", yoursNow: "It's yours. Say go on when I should carry on.", goingOn: "Going on.", wont: "OK, I won't.",
+    pressIt: (button, on) => `Please press ${button} on your ${on === "mac" ? "Mac" : "phone"}.`,
+    bye: "Bye.", byeOn: "Bye. I'll carry on.",
+    stillThere: "Are you still there?", moved: "Your call moved here.",
+    back: doing => doing ? `I lost you for a moment. Now: ${doing}.` : "I lost you for a moment.",
+    recorded: "This call is recorded, on your Mac only. Some places need everyone on a call to agree.",
+    noRoom: "This call isn't being recorded: your disk is nearly full.",
+    roomGone: "Your disk is nearly full, so the recording stopped. The call goes on.",
+    hearsItself: "Pact hears itself. Headphones help.", notListening: "Pact isn't listening while you type this.",
+  },
   sum, dot: "dot", dash: "dash",
 }

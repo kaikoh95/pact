@@ -54,5 +54,18 @@ export const zh: Language = {
   orMore: sum => `至少${sum}`,
   press: (button, on, word) => `请在${on === "mac" ? " Mac " : "手机"}上按 ${button}${word ? `，或者说：yes, ${word}` : ""}。`,
   done: "完成了。", stopped: "已停止。", failed: "没有成功。", rest: "其余的在聊天里。", screen: "其余内容在屏幕上。",
+  call: {
+    hi: doing => doing ? `你好。现在：${doing}。` : "你好。需要我做什么？",
+    oneMoment: "稍等。", sorry: "什么？", failed: "没有成功。你可以打字。",
+    waiting: "我等着。准备好了就说继续。", yoursNow: "交给你了。要我接着做就说继续。", goingOn: "继续。", wont: "好的，我不做。",
+    pressIt: (button, on) => `请在你的${on === "mac" ? "电脑" : "手机"}上按${button}。`,
+    bye: "再见。", byeOn: "再见。我接着做。",
+    stillThere: "你还在吗？", moved: "通话转到这里了。",
+    back: doing => doing ? `刚才断了一下。现在：${doing}。` : "刚才断了一下。",
+    recorded: "这次通话会录音，只保存在你的电脑上。有些地方要求通话中的每个人都同意。",
+    noRoom: "这次通话没有录音：磁盘空间快满了。",
+    roomGone: "磁盘空间快满了，录音已停止。通话继续。",
+    hearsItself: "Pact 听到了自己的声音。用耳机会好一些。", notListening: "你输入这项内容时，Pact 不在听。",
+  },
   sum, dot: "点", dash: "杠",
 }

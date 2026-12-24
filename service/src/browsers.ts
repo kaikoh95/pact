@@ -51,7 +51,7 @@ export function openBrowsers(o: {
   handlers: Partial<Handlers>
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
-  join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void }): void
+  join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
   close(): void
 } {
   if (!o.at) {
@@ -121,7 +121,7 @@ export function openBrowsers(o: {
       notices.showing(window, showing && (!mac || awake), mac)
     },
     came: notices.came,
-    join: line => void portal.onLine((who, sealed) => line.serve(wireOf(sealed), ...ownOf(who))),
+    join: line => void portal.onLine((who, sealed) => line.serve(wireOf(sealed), ...ownOf(who), who.id)),
     close() {
       off()
       unwatch()
