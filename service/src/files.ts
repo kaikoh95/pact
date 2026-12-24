@@ -7,7 +7,7 @@ import { pipeline } from "node:stream"
 import { FILE_PIECE, FILM_PART, type FilmAsk, type Found } from "../../sealed/src/files.ts"
 import { openPieces, type Pieces } from "./pieces.ts"
 
-const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".json": "application/json" }
+const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".json": "application/json", ".m4a": "audio/mp4" }
 const typeOf = (path: string) => types[extname(path).toLowerCase()] ?? "application/octet-stream"
 
 const FILMS = 4 // films held open

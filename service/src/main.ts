@@ -14,6 +14,11 @@ import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { openCalls } from "./call.ts"
 import { openVoice } from "./voice.ts"
+import { openCallFiles } from "./call-files.ts"
+import type { Question } from "./contract.ts"
+import { openRoomCalls, type RoomSaid } from "./room-call.ts"
+import { covers } from "./spoken.ts"
+import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { cleanup } from "./direct.ts"
@@ -289,10 +294,63 @@ export async function start(o: {
       saveRecipe: recipes.handlers.saveRecipe!,
     })
     closing.push(() => several.close())
+    // ---------- 0.5: calls ----------
+    const voices = openVoices({ private: store, views, voice: listener => openVoice({ program: voiceProgram(), samples: () => {}, packet: () => {}, ...listener }) })
+    const callFiles = openCallFiles({ private: store, views, files })
+    // A room's call goes over the lines of its circle. Practice has none.
+    const meshOf = (room: string) => {
+      const circle = shared.circleOf(room)
+      if (circle === undefined || circle === PRACTICE) return
+      try { return circles.of(circle).mesh as ReturnType<typeof circles.of>["mesh"] | undefined } catch { return }
+    }
+    const listened = new WeakSet<object>()
+    const roomCalls = openRoomCalls({
+      now, changed: room => views.changed(`roomCall/${room}`),
+      net: {
+        room(id) {
+          const room = shared.list().find(one => one.id === id)
+          const me = room?.people.find(person => person.you)
+          if (!room || room.state !== "in" || !me) return
+          return { people: room.people.map(person => ({ id: person.id, name: person.name, in: person.state === "in" })), me: me.id }
+        },
+        tell: (room, to, said) => meshOf(room)?.send(to, said),
+        sound: (room, to, message) => meshOf(room)?.sound?.(to, message),
+        cut: (room, member) => {
+          const mesh = meshOf(room), circle = shared.circleOf(room)
+          if (!mesh || circle === undefined) return
+          for (const mac of circles.of(circle).cards[member]?.macs ?? []) mesh.cut?.({ member, mac: mac.id })
+        },
+      },
+    })
+    /** Hears what a room's circle says about calls, once for each of its lines. */
+    const listenTo = (room: string) => {
+      const mesh = meshOf(room)
+      roomCalls.looked(room)
+      if (!mesh || listened.has(mesh)) return
+      listened.add(mesh)
+      mesh.on((from, said) => { if ("call" in said || "callSaid" in said) roomCalls.heard(from.member, said as RoomSaid) })
+      mesh.onSound?.((from, message) => roomCalls.sounded(from.member, message))
+    }
+    shared.onChange(id => { listenTo(id); views.changed(`roomCall/${id}`) })
+    for (const room of shared.list()) listenTo(room.id)
+    views.provide("roomCall/", name => roomCalls.view(name.slice("roomCall/".length)))
+    /** Whether a yes out loud may answer this question: what the person chose, against what the record says is asked. */
+    const spokenCovers = (question: Question | undefined) => !!question && question.kind === "yes" && !question.waiting && !!question.sign && !question.sign.over &&
+      covers(voices.spoken(), record.state(question.sign.log).deeds[question.sign.action], store.get("limits", "limits")!.currency)
     const calls = openCalls({
       jobs, views, now, later, voice: listener => openVoice({ program: voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
-      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn },
+      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded },
+      speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,
+      spoken: {
+        covers: spokenCovers,
+        // The same as a press at the Mac, and only if that question is still the one asked.
+        async yes(id) {
+          const question = store.get("question", id)
+          if (!question || question.answered || !spokenCovers(question)) throw new Sorry("Please press it instead.")
+          jobs.answer({ question: id, yes: true })
+        },
+      },
     })
     closing.push(() => void calls.close())
     // 0.3, Watch and Control in a room: who may see or use the window of this room's job, and whose turn it is
@@ -370,6 +428,7 @@ export async function start(o: {
         // on a Mac that isn't the main one, a change of limits goes to the main Mac first
         limits: details => macs.toMain() ? till.limits(details as Partial<Limits>) : settings.handlers.limits!(details),
         keepRecipe: details => theirs.keep(details),
+        ...voices.handlers,
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
         ...friends.handlers, // after the jobs' own: taking over, handing back and giving control while a friend is there

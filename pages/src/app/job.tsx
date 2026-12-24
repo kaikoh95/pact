@@ -1,3 +1,4 @@
+import { CallButton, CallSound } from "./call.tsx"
 import { ForWhom, usePart, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
 import { useState, type FormEvent } from "react"
@@ -122,8 +123,10 @@ function Said({ job }: { job: Job }) {
         <Button submit look="go" className="round" busy={busy} aria-label="Send">
           <Icon name="arrow-up" />
         </Button>
+        {open && <CallButton job={job.id} />}
       </form>
       <Problem why={why} />
+      <CallSound job={job} />
     </section>
   )
 }

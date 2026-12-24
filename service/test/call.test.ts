@@ -2,6 +2,7 @@
 // of speech. A second PactVoice says the person's part. No microphone and no loudspeaker.
 // Needs: swift build --package-path mac --product PactVoice
 import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
 import { test, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { start } from "../src/main.ts"
@@ -10,6 +11,8 @@ import { openVoice } from "../src/voice.ts"
 import { folder, openWindow, pretendHands, puppet } from "./scripted.ts"
 
 const program = process.env.PACT_VOICE ?? fileURLToPath(new URL("../../mac/.build/debug/PactVoice", import.meta.url))
+// Without the program a call never says "Hi.", and each test would wait for it until its time ran out.
+const built = existsSync(program) ? false : "PactVoice isn't built: swift build --package-path mac --product PactVoice"
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 
 /** The Opus packets of each sentence, as someone's microphone would send them. */
@@ -83,7 +86,7 @@ async function calling(t: TestContext) {
   return { ai, hands, window, service, say, call, captions, begin, came, quiet }
 }
 
-test("from nothing: the first sentence starts one job with those words, and the next one steers it", { timeout: 60_000 }, async t => {
+test("from nothing: the first sentence starts one job with those words, and the next one steers it", { timeout: 60_000, skip: built }, async t => {
   const it = await calling(t)
   await it.begin()
   await it.quiet()
@@ -101,7 +104,7 @@ test("from nothing: the first sentence starts one job with those words, and the 
   assert.equal((await it.window.view("now", () => true)).jobs.length, 1)
 })
 
-test("stop ends the job, and what it says it did", { timeout: 60_000 }, async t => {
+test("stop ends the job, and what it says it did", { timeout: 60_000, skip: built }, async t => {
   const it = await calling(t)
   const { job } = await it.window.ask("ask", { words: "Buy me a desk lamp" })
   await it.begin(job)
@@ -111,7 +114,7 @@ test("stop ends the job, and what it says it did", { timeout: 60_000 }, async t 
   await it.window.view(`job/${job}`, one => one.state === "stopped")
 })
 
-test("a second window takes the call over, and hanging up ends it", { timeout: 60_000 }, async t => {
+test("a second window takes the call over, and hanging up ends it", { timeout: 60_000, skip: built }, async t => {
   const it = await calling(t)
   await it.begin()
   const other = await openWindow(it.service.address, (await it.window.ask("door", {})).address.split("=")[1]!)

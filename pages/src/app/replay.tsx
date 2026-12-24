@@ -1,4 +1,5 @@
 // A finished job played back, with the avatar drawn over the recording from each step's spot and second.
+import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -286,6 +287,7 @@ function Player({ job }: { job: Job }) {
       <p className="hidden" role="status">
         {step ? `Step ${index + 1} of ${shown.length}: ${spoken}` : ""}
       </p>
+      {recorded ? <CallSound job={job} at={at} playing={playing} /> : <CallSound job={job} />}
       {last && (
         <Card className="recording">
           <div>

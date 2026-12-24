@@ -44,6 +44,7 @@ import Hand
     again: { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }) }
   private var switching: Switching!
   private var steps: Task<Void, Never>?
+  private var calls: Task<Void, Never>?
   private var awake: (any NSObjectProtocol)?
   private var unseen: Unseen!
 
@@ -100,6 +101,8 @@ import Hand
     link?.task.cancel()
     link = nil
     steps?.cancel()
+    calls?.cancel()
+    onCall(nil)
     switching.step = nil
     if let awake { ProcessInfo.processInfo.endActivity(awake) }
     awake = nil
@@ -126,6 +129,9 @@ import Hand
       steps = Task { [switching] in
         for await step in OwnLine(address: address, secret: secret, life: life).steps() { switching?.step = step }
       }
+      calls = Task { [weak self] in
+        for await muted in OwnLine(address: address, secret: secret, life: life).calls() { self?.onCall(muted) }
+      }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
     }
@@ -149,6 +155,15 @@ import Hand
   }
 
   @objc func openPact() { main.bringForward() }
+
+  /// The menu bar says "On a call", with Mute and End. The call is the window's page's, so that is who is asked.
+  private func onCall(_ muted: Bool?) {
+    status?.menu = Menus.bar(target: self, open: #selector(openPact), stop: #selector(stopEverything),
+                             call: muted.map { ($0, #selector(muteCall), #selector(endCall)) })
+    status?.button?.setAccessibilityLabel(muted == nil ? "Pact" : "Pact, on a call")
+  }
+  @objc func muteCall() { main.page?.say(.call(.mute)) }
+  @objc func endCall() { main.page?.say(.call(.end)) }
 
   @objc func stopEverything() {
     Task { await keeper.stopEverything() }

@@ -1,6 +1,7 @@
 // A line of the app's own to the service, beside the pages'. "Stop everything" is native and goes this way, because
 // WebKit slows a page that is hidden. So does the question whether a job is running.
 import Foundation
+import Synchronization
 
 struct OwnLine: Sendable {
   private let url: URL
@@ -56,6 +57,39 @@ struct OwnLine: Sendable {
     }
     tell.onTermination = { _ in task.cancel() }
     return steps
+  }
+
+  /// The call that is on, now and after every change: whether it is muted, or nil for none.
+  func calls() -> AsyncStream<Bool?> {
+    let (calls, tell) = AsyncStream<Bool?>.makeStream()
+    let task = Task {
+      let last = Mutex<Bool?>(nil)
+      _ = await talk(#"{"watch":{"call":0}}"#, within: nil) { said -> Bool? in
+        guard said["view"] as? String == "call" else { return nil }
+        let muted = last.withLock { now -> Bool? in
+          now = Self.muted(in: said, was: now)
+          return now
+        }
+        tell.yield(muted)
+        return nil
+      }
+      tell.finish()
+    }
+    tell.onTermination = { _ in task.cancel() }
+    return calls
+  }
+
+  /// Whether the call is muted, after a message that says the view `call` whole or says what changed. Nil: no call is on.
+  static func muted(in said: [String: Any], was: Bool?) -> Bool? {
+    let of = { (call: Any?) -> Bool? in (call as? [String: Any]).map { $0["muted"] as? Bool == true } }
+    if said.keys.contains("all") { return of(said["all"]) }
+    var now = was
+    for change in said["set"] as? [[Any]] ?? [] where !change.isEmpty {
+      let path = change[0] as? [Any] ?? []
+      if path.isEmpty { now = change.count == 2 ? of(change[1]) : nil }
+      else if path.count == 1, path.first as? String == "muted", now != nil { now = change.count == 2 && change[1] as? Bool == true }
+    }
+    return now
   }
 
   /// True once the service says that it has done it.

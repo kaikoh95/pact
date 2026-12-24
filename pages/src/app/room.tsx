@@ -1,4 +1,5 @@
 // A room: who is there, what it was asked, what people write, and the way out. And opening one.
+import { RoomCallBar } from "./call.tsx"
 import { Fragment, useRef, useState, type FormEvent } from "react"
 import type { Rule } from "../../../engine/src/types.ts"
 import type { Circle, GroupQuestion, Room } from "../../../service/src/contract.ts"
@@ -119,6 +120,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       side={!narrow && way}
       wide
     >
+      {inIt && !over && <RoomCallBar room={room.id} />}
       {room.trouble && (
         <Card className="notice">
           <p role="alert">{room.trouble.words}</p>

@@ -196,7 +196,20 @@ export type Call = {
   captions: Caption[] // the newest 50. All of them are in the job's chat
   recording: boolean
   note?: string // one plain line, such as "Pact hears itself. Headphones help."
+  word?: { question: string; word: string } // the spoken yes that would count now
+  heard?: { question: string; until: number } // that yes was heard. It counts at this time unless they press Not now
+  people?: { id: string; name: string; on: boolean; voice: number; pact: number }[] // in a room: who is on, and the numbers in their packets
 } | null
+/** A room's call, for whoever is in the room, on it or not. */
+export type RoomCall = { people: NonNullable<NonNullable<Call>["people"]>; recording: boolean } | null
+export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact" }
+/** What the Mac can hear and speak, and how the person likes their calls. spoken: what a yes out loud may answer. Not there: nothing. */
+export type Voices = {
+  hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] // better: a larger one is on this Mac
+  speed: 0.8 | 1 | 1.25 | 1.5; hold: boolean; spoken?: { cents: number; also: ("book" | "send" | "delete" | "share" | "sign_in")[] }
+}
+/** A call's sound file that a job was part of. */
+export type CallFile = { url: string; started: number; seconds: number; bytes: number; file: string; films: { from: number; started: number; seconds: number }[] } // films: when each of the job's began, to play both together
 
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
@@ -278,6 +291,7 @@ export type Views = {
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
   call: Call
+  voices: Voices
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null // signer: what this paired browser signs as. asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
@@ -289,6 +303,8 @@ export type Views = {
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
+  & { [calls: `calls/${string}`]: CallFile[] } // the calls a job was part of
+  & { [call: `roomCall/${string}`]: RoomCall }
 
 export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
 export type Spot = [x: number, y: number]
@@ -305,9 +321,11 @@ export type Commands = {
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string; signed?: Event }, void]
   stop: [{ job: string }, void]
-  call: [{ job?: string; hold?: boolean }, { call: string }]
-  onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true }, void] // pressed: the hold button is down now
+  call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
+  onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void] // pressed: the hold button is down now. talking: in a room, to their Pact
   hangUp: [Record<string, never>, void]
+  voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: only at the Mac, but null, which turns it off, from anywhere
+  hearIn: [{ language: string }, void] // has the Mac download it
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   look: [Record<string, never>, void] // asks every AI again how it is
