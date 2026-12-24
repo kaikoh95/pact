@@ -372,9 +372,9 @@ details p { margin-top: 8px; color: var(--soft); text-align: left }
 }
 
 /* ---------- The avatar out of its circle ---------- */
-/* It flies to the current place on a canvas of its own, and a line of light on another ties it to the circle it left. */
+/* It flies to the current place on a canvas of its own, and a line of light on another ties it to the circle it left. The line lies over the page’s boxes, under the avatar and the circle. */
 #facts h2 { justify-self: center }
-#line { inset: 0 auto auto 0; height: 100lvh; overflow-anchor: none }
+#line { z-index: 1; inset: 0 auto auto 0; height: 100lvh; overflow-anchor: none }
 #flyer { z-index: 2; inset: 0 auto auto 0; width: 48px; height: 48px; transform-origin: 0 0; overflow-anchor: none }
 #flyer.flying { position: fixed; z-index: 3 }
 #interest { margin-top: 36px }
