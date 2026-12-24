@@ -257,12 +257,18 @@ function unpress() {
   yesButton.classList.remove("pressed")
 }
 
-function pickAnother(options) {
+function pickAnother() {
   startOver()
   setPaused(false)
   journey.intro()
   show("intro")
-  pickButton(kind).focus(options)
+  pickButton(kind).focus()
+}
+
+// Home: to the top, and with a Pact already known its story starts again. Only "Pick another Pact" shows the three choices.
+function home() {
+  glide(stage)
+  if (journey && kind) press(kind)
 }
 
 for (const button of document.querySelectorAll("#picks button")) {
@@ -276,7 +282,7 @@ for (const button of document.querySelectorAll("#picks button")) {
 }
 
 yesButton.addEventListener("click", answer)
-$("#other").addEventListener("click", () => pickAnother())
+$("#other").addEventListener("click", pickAnother)
 back.addEventListener("click", () => journey.goTo(index - 1))
 $("#next").addEventListener("click", () => (index === last ? show("done") : journey.goTo(index + 1)))
 
@@ -528,10 +534,7 @@ function glide(target) {
 // The page's four places. The focus goes along, but it never makes the page jump.
 const quietly = { preventScroll: true }
 const places = {
-  home() {
-    glide(stage)
-    pickAnother(quietly)
-  },
+  home,
   journey() {
     // Along with its heading where both fit on the screen.
     const frame = $(".frame")
@@ -550,6 +553,13 @@ const places = {
     ;(form.hidden ? thanks : field).focus(quietly)
   },
 }
+
+// The logo does the same as the menu's Home. A press that asks for a new tab or window still gets one.
+$("header .brand").addEventListener("click", event => {
+  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  home()
+})
 
 menu(round, () => 0)
 for (const place of document.querySelectorAll("#places button")) place.addEventListener("click", places[place.dataset.to])

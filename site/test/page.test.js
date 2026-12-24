@@ -184,7 +184,7 @@ describe("page", { concurrency: 6 }, () => {
       return letter.naturalWidth > 0 && stop.naturalWidth > 0 && p.height > 20 && s.left > p.left + p.width / 2 && s.right < p.right && Math.abs(s.bottom - p.bottom) < p.height * .02
     })
     assert.ok(await drawn(".brand"))
-    assert.match(await page.locator("header").ariaSnapshot(), /text: Pact\n/)
+    assert.equal(await page.getByRole("link", { name: "Pact, home", exact: true }).getAttribute("href"), "/")
     await toDone(page, "Ember")
     await page.locator("#done").evaluate(el => el.getAnimations({ subtree: true }).forEach(one => one.effect.getTiming().iterations === 1 && one.finish()))
     assert.ok(await drawn("#done"))
@@ -865,7 +865,7 @@ describe("page", { concurrency: 6 }, () => {
     })
     await round(page).click()
     await place(page, "Home").click()
-    await state(page, "intro")
+    await state(page, "telling")
     await page.waitForFunction(() => scrollY === 0)
     const seen = await page.evaluate(() => window.seen), most = Math.max(...seen.slice(1).map((y, i) => y - seen[i]))
     assert.ok(seen.every((y, i) => !i || y >= seen[i - 1] - 1), "only ever upwards")
@@ -1009,7 +1009,7 @@ describe("page", { concurrency: 6 }, () => {
           apart: name.getBoundingClientRect().right < what.getBoundingClientRect().left,
         }
       }))
-      assert.deepEqual(found.map(one => one.words), [["Home", "Pick a Pact"], ["Journey", "Play the film"], ["FAQs", "Cost and data"], ["Sign up", "Leave your email"]])
+      assert.deepEqual(found.map(one => one.words), [["Home", "From the start"], ["Journey", "Play the film"], ["FAQs", "Cost and data"], ["Sign up", "Leave your email"]])
       assert.ok(found.every(one => one.seen && one.apart && one.row >= 44), `${width} by ${height}: ${JSON.stringify(found)}`)
       const [circle, list] = [await round(page).boundingBox(), await page.locator("#places").boundingBox()]
       assert.ok(list.y > circle.y + circle.height && Math.abs(list.x + list.width / 2 - width / 2) <= 1, "it hangs under the circle, in the middle")
@@ -1041,23 +1041,71 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await page.evaluate(() => document.activeElement.tagName), "VIDEO")
   })
 
-  test("Home goes to the top, as fresh as on the first visit", async t => {
-    const page = await open(t, { standIn: QUICK })
-    await toDone(page, "Dew")
-    await page.evaluate(PAST)
+  const logo = page => page.getByRole("link", { name: "Pact, home", exact: true })
+  const home = async (page, by) => {
+    if (by === "the logo") return logo(page).click()
     await round(page).click()
     await place(page, "Home").click()
-    await state(page, "intro")
+  }
+
+  for (const by of ["the logo", "the menu"]) {
+    test(`Home by ${by} goes to the top and starts the story again with the same Pact`, async t => {
+      const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
+      await pick(page, "Fern")
+      await dot(page, 9).click()
+      await button(page, "Pause").click()
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      if (by === "the logo") await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await home(page, by)
+      await state(page, "telling")
+      await page.waitForFunction(() => scrollY === 0)
+      assert.equal(await dot(page, 1).getAttribute("aria-current"), "step")
+      assert.ok(await shown(button(page, "Pause")), "it plays")
+      assert.equal(await focused(page), "words")
+      assert.deepEqual(await calls(page, "start"), ["grass", "grass"])
+      assert.deepEqual(await calls(page, "intro"), [], "never the three choices")
+      // And from the question, or the end.
+      await dot(page, 7).click()
+      await state(page, "asking")
+      await home(page, by)
+      await state(page, "telling")
+      assert.equal(await dot(page, 1).getAttribute("aria-current"), "step")
+      assert.equal(await page.evaluate(() => scrollY), 0)
+      await dot(page, 10).click()
+      assert.deepEqual(page.problems, [])
+    })
+
+    test(`Home by ${by}, with a Pact given by chance, starts its story`, async t => {
+      const page = await open(t, { standIn: SLOW, before: "Math.random = () => 0" })
+      await page.evaluate(PAST)
+      await round(page).waitFor()
+      if (by === "the logo") await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await home(page, by)
+      await state(page, "telling")
+      await page.waitForFunction(() => scrollY === 0)
+      assert.deepEqual(await page.evaluate(() => window.calls.filter(call => call[0] === "start")), [["start", "water", "Dew"]])
+    })
+  }
+
+  test("with reduced motion, Home shows the first still picture", async t => {
+    const page = await open(t, { standIn: SLOW, reducedMotion: "reduce" })
+    await pick(page)
+    await dot(page, 5).click()
+    await logo(page).click()
+    assert.equal(await dot(page, 1).getAttribute("aria-current"), "step")
+    assert.equal(await focused(page), "words")
+    assert.equal((await calls(page, "start")).length, 2)
+  })
+
+  test("Home before there is a Pact only goes to the top", async t => {
+    const page = await open(t, { standIn: SLOW, width: 1000, height: 500 })
+    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }))   // a leap, which picks nothing
+    await logo(page).click()
     await page.waitForFunction(() => scrollY === 0)
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.kind), "water")
-    assert.ok(await shown(round(page)), "and the circle stays")
-    // It works at the top too, half way through a journey.
-    await pick(page, "Fern")
-    await state(page, "telling")
-    await round(page).click()
-    await place(page, "Home").click()
-    await state(page, "intro")
-    assert.equal(await page.evaluate(() => scrollY), 0)
+    assert.equal(await page.locator("#stage").getAttribute("data-state"), "intro")
+    assert.deepEqual(await calls(page, "start"), [])
+    assert.equal(page.url(), `${origin}/`)
   })
 
   test("Journey glides to the film and plays it from the start, all of it in view", async t => {
@@ -1506,6 +1554,8 @@ describe("page", { concurrency: 6 }, () => {
       }
       assert.fail(`cannot reach ${name}`)
     }
+    await page.keyboard.press("Tab")
+    assert.ok(await page.locator("header .brand").evaluate(el => el === document.activeElement))
     await page.keyboard.press("Tab")
     assert.ok(await appearance(page).evaluate(el => el === document.activeElement))
     for (const key of ["ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key)

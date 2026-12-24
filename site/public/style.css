@@ -57,7 +57,7 @@ body > .held { position: absolute; z-index: 4; inset: 0 0 auto; pointer-events: 
 /* ---------- Header. Its middle 120px stays empty. ---------- */
 header { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr); align-items: center; padding: 14px var(--edge) }
 header > * { pointer-events: auto }
-.brand { justify-self: start; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
+.brand { justify-self: start; padding-block: 7px; margin-block: -7px; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
 /* The logo is the P of the word. Its eyes and its full stop are pictures of their own, so that they can move. */
 .word { display: inline-flex; align-items: baseline; gap: .02em }
 /* Its size is set here in full. Left to the picture, one Safari version makes the whole logo as wide as the picture's file. */
