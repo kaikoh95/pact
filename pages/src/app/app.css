@@ -474,3 +474,8 @@ button.name { min-height: 24px }
 .holds { display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600 }
 .why, .part .said { display: block; white-space: pre-wrap }
 .asked-words { white-space: pre-wrap }
+.found { height: 10px; border-radius: 999px; background: var(--bubble); overflow: hidden }
+.found i { display: block; height: 100%; border-radius: inherit; background: var(--warm) }
+.limits-own .link { margin-left: 8px }
+.limit-picks { display: flex; flex-wrap: wrap; gap: 12px }
+.invited .tick { flex: none }

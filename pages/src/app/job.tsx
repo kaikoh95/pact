@@ -1,3 +1,4 @@
+import { ForWhom, usePart, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
@@ -45,10 +46,17 @@ function Controls({ job }: { job: Job }) {
           Show window
         </Act>
       )}
-      <Act look="danger" icon="square" onPress={() => send("stop", { job: job.id })}>
-        Stop
-      </Act>
+      <StopJob job={job} />
     </div>
+  )
+}
+
+function StopJob({ job }: { job: Job }) {
+  const part = usePart(job.part)
+  return (
+    <Act look="danger" icon="square" onPress={() => (part.list ? send("help", { room: job.part!.room!, list: part.list.id, yes: false }) : send("stop", { job: job.id }))}>
+      {part.list ? "Stop helping" : "Stop"}
+    </Act>
   )
 }
 
@@ -284,6 +292,7 @@ function Body({ job }: { job: Job }) {
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
       <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
       {job.ai && <span>With {job.ai}</span>}
+      {job.part && <ForWhom part={job.part} />}
     </div>
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
@@ -312,6 +321,7 @@ function Body({ job }: { job: Job }) {
             <Question key={question.id} question={question} level={2} />
           ))}
           {job.list?.you === "asker" && <YourList list={job.list} />}
+          {job.part && <YourPart job={job} />}
           {job.result && (
             <section aria-labelledby="result">
               <h2 id="result">Result</h2>

@@ -1,10 +1,10 @@
 // The pages of a job split between friends, against the stand-in service. Build the pages first.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import type { PartLine, WorkList } from "../../service/src/contract.ts"
+import type { Job, PartLine, Stage, WorkList } from "../../service/src/contract.ts"
 import { faintOn, spillsOn, unnamedOn } from "./look.ts"
 import { button, dialog, heading, open, page, rig, sees, sent, stand, until } from "./rig.ts"
-import { changeList, draft, going, split } from "./stand-in-split.ts"
+import { changeList, draft, friends, going, places, split } from "./stand-in-split.ts"
 import type { StandIn } from "./stand-in.ts"
 
 rig()
@@ -187,5 +187,102 @@ describe("getting help", () => {
     await dialog().getByRole("button", { name: "Ask them" }).click()
     await until(() => sent("getHelp").length === 1, "getHelp")
     assert.deepEqual(sent("getHelp"), [{ job: "flights", circle: "friends", people: ["ben", "chi", "dee"] }])
+  })
+})
+
+/** Ana's list, as Ben sees the room: you are the helper. */
+const forBen = (you: WorkList["you"] = "asked") => (stand: StandIn) => {
+  const list = going()
+  Object.assign(list, { asker: "ben", you, asks: undefined, job: undefined, helpers: you === "helping" ? ["ana"] : [] })
+  if (you === "helping") Object.assign(list.parts[2]!, { who: "ana" })
+  stand.set("room/places", places({ opener: "ben", people: friends(), lists: [list] }))
+  stand.set("helping", { mine: { minutes: 60, keep: 20 }, always: [] })
+}
+const offer = () => page.getByRole("group", { name: "Help Ben?" })
+
+describe("being asked to help", () => {
+  test("says what would happen, what it costs and who sees what", async () => {
+    await open({ path: "/room/places", before: forBen() })
+    for (const words of ["Places to stay", "5 parts", /in a clean window\. It can’t see your things\./, /Your AI is used, and its maker’s terms may not foresee this\./, /Sites in Ben’s parts see your internet address\./, "Up to 1 hour of your AI’s work, keeping 20% of its plan."]) await offer().getByText(words).first().waitFor()
+  })
+
+  test("is taken with one press, as it stands", async () => {
+    await open({ path: "/room/places", before: forBen() })
+    await offer().getByRole("button", { name: "Help", exact: true }).click()
+    await until(() => sent("help").length === 1, "help")
+    assert.deepEqual(sent("help"), [{ room: "places", list: "l1", yes: true, minutes: 60, keep: 20 }])
+    await offer().waitFor({ state: "detached" })
+    await button("Stop helping").waitFor()
+  })
+
+  test("takes other limits, and can cover next time until a date", async () => {
+    await open({ path: "/room/places", before: forBen() })
+    await offer().getByRole("button", { name: "Change" }).click()
+    await offer().getByRole("combobox", { name: "At most" }).selectOption("30")
+    await offer().getByRole("combobox", { name: "Keep of your plan" }).selectOption("50")
+    await offer().getByRole("checkbox", { name: /Also next time, until/ }).check()
+    const before = Date.now()
+    await offer().getByRole("button", { name: "Help", exact: true }).click()
+    await until(() => sent("help").length === 1, "help")
+    const { always, ...said } = sent("help")[0] as any
+    assert.deepEqual(said, { room: "places", list: "l1", yes: true, minutes: 30, keep: 50 })
+    assert.ok(always > before + 29 * 86_400_000 && always < before + 31 * 86_400_000)
+  })
+
+  test("can be turned down", async () => {
+    await open({ path: "/room/places", before: forBen() })
+    await offer().getByRole("button", { name: "Not now" }).click()
+    await until(() => sent("help").length === 1, "help")
+    assert.deepEqual(sent("help"), [{ room: "places", list: "l1", yes: false }])
+    await offer().waitFor({ state: "detached" })
+  })
+
+  test("is a card on Now too", async () => {
+    await open({ before: (stand) => stand.change("now", (now: any) => void (now.asks = [{ id: "h1", job: "l1", jobTitle: "", kind: "help", title: "Help Ben?", lines: ["Places to stay, 5 parts"], yes: "Help", no: "Not now", ahead: "Also next time", at: 1 }])) })
+    await page.getByRole("group", { name: "Help Ben?" }).getByRole("button", { name: "Help", exact: true }).click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "h1", yes: true }])
+  })
+})
+
+/** A part of Ben's job on this Mac. */
+const mine = (stand: StandIn) => {
+  forBen("helping")(stand)
+  stand.set("job/part", { ...stand.get<Job>("job/flights"), id: "part", title: "Places 25 to 36", questions: [], chat: [], state: "working", control: "pact", part: { for: "Ben", room: "places", sent: "| Place | Price |\n|---|---|\n| Harbour House | $90 [book](https://stay.example/h) |" } })
+}
+
+describe("the helper’s own page while working", () => {
+  test("says who it is for and how far it is, and shows what goes to them", async () => {
+    await open({ path: "/job/part", before: mine })
+    await sees("For Ben · 9 of 12")
+    await page.getByRole("progressbar", { name: "9 of 12 found" }).waitFor()
+    assert.equal(await page.getByText("Harbour House").count(), 0)
+    await button("What goes to Ben").click()
+    await page.getByRole("cell", { name: "Harbour House" }).waitFor()
+    await page.getByRole("link", { name: "https://stay.example/h" }).waitFor()
+  })
+
+  test("stops helping rather than stopping", async () => {
+    await open({ path: "/job/part", before: mine })
+    await button("Stop helping").click()
+    await until(() => sent("help").length === 1, "help")
+    assert.deepEqual(sent("help"), [{ room: "places", list: "l1", yes: false }])
+    assert.equal(await button("Stop").count(), 0)
+    assert.equal(await button("Get help").count(), 0)
+  })
+})
+
+describe("the layer over a helper’s window", () => {
+  test("says Stop helping where it says Stop", async () => {
+    await open({
+      path: "/stage",
+      before: (stand) => {
+        mine(stand)
+        stand.set("stage", { job: "part", window: 1, avatar: { at: "home", mood: "working" }, line: "Looking", bar: { words: "Looking", why: "For Ben" }, control: "pact", recording: false } satisfies Stage)
+      },
+    })
+    await button("Stop helping").click()
+    await until(() => sent("help").length === 1, "help")
+    assert.equal(await button("Stop").count(), 0)
   })
 })

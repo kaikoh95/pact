@@ -56,6 +56,10 @@ export function changeList(stand: Store, edit: (list: WorkList) => void) {
 export function splitEffects(store: Store, command: string, details: any): { got: unknown } | undefined {
   if (command === "getHelp") return { got: { room: "places" } }
   if (command === "addFile") return { got: null }
+  if (command === "help") {
+    helped(store, details)
+    return { got: null }
+  }
   if (command !== "list") return undefined
   changeList(store, (list) => {
     const one = (id: string) => list.parts.find((each) => each.id === id)!
@@ -67,4 +71,13 @@ export function splitEffects(store: Store, command: string, details: any): { got
     if (details.drop || details.use || details.mine) delete list.stuck
   })
   return { got: null }
+}
+
+function helped(store: Store, details: any) {
+  store.change<Room>("room/places", (room) =>
+    void room.lists.forEach((list) => {
+      list.you = details.yes ? "helping" : "no"
+      list.helpers = details.yes ? ["ana"] : []
+    }),
+  )
 }

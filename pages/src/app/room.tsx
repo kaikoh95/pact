@@ -14,6 +14,7 @@ import { cut, marks, Someone } from "../look/people.tsx"
 import { Question } from "../look/question.tsx"
 import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
+import { Helping } from "./help.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { JobRow } from "./now.tsx"
 import { Page } from "./page.tsx"
@@ -92,7 +93,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
     </Button>
   )
   const about = `${room.people.length} people · ${ruled(room.rule, room.people)}${over ? "" : ` · ${left(room.until)}`}`
-  const happens = room.steps.length > 0 || (inIt && !alone)
+  const happens = room.steps.length > 0 || room.lists.length > 0 || (inIt && !alone)
   const written = room.chat.length > 0 || (inIt && !alone)
   return (
     <Page
@@ -204,6 +205,9 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
 function Happens({ room, mine }: { room: Room; mine: boolean }) {
   return (
     <>
+      {room.lists.map((list) => (
+        <Helping key={list.id} list={list} room={room} />
+      ))}
       {room.steps.length > 0 && (
         <section aria-labelledby="asked">
           <h2 id="asked">Asked of the room</h2>
