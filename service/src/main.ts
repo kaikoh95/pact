@@ -24,6 +24,7 @@ import { codex } from "./brains/codex.ts"
 import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
+import { openFriends } from "./friends.ts"
 import { openFingers } from "./fingers.ts"
 import { openJobs } from "./jobs.ts"
 import { openViewing } from "./viewing.ts"
@@ -209,7 +210,10 @@ export async function start(o: {
       },
     })
 
+    const friends = openFriends({ record, jobs, hands, views, private: store, now, later })
+    closing.push(() => friends.close())
     const opened = browsers = openBrowsers({
+      friends,
       home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
       mine: {
         person: keys.person.id,
@@ -291,6 +295,7 @@ export async function start(o: {
         ...proof.handlers,
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
+        ...friends.handlers, // after the jobs' own: taking over, handing back and giving control while a friend is there
       },
     })
     browsers.join(line)

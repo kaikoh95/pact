@@ -15,7 +15,7 @@ import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
-export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number } | { what: "circle"; by?: string } // by: who was asked to bring them
+export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
@@ -322,7 +322,7 @@ export function openPortal(o: {
         o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, visit)
         letIn() // before the browser hears of it, so that it can come at once
         done()
-        sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() } }))
+        sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() }, ...visit.what === "friend" && { as: "friend", of: o.owner?.() } }))
       }
     }
     line.sealed = sealed

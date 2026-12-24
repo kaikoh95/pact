@@ -4,7 +4,7 @@ import { newSigning, type Signing } from "./sign.ts"
 import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
 /** What a browser keeps for one Mac. It has keys of its own for each. as and of: it is there to say a second yes, for this person. */
-export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second"; of?: string }
+export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string }
 
 export type Socket = {
   readonly readyState: number
@@ -62,7 +62,7 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
             if (told.paired !== true) return stop("The Mac said no.")
             over = true
             done({ at, meet, mac: b64(c.mac), pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign,
-              ...(told.as === "second" && { as: "second", of: typeof told.of === "string" ? told.of : "" }) })
+              ...((told.as === "second" || told.as === "friend") && { as: told.as, of: typeof told.of === "string" ? told.of : "" }) })
             ws.close()
           }
           o.words(words!)

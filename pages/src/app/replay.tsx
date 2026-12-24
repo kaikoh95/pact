@@ -176,8 +176,8 @@ function Player({ job }: { job: Job }) {
   const shown = recorded ? steps : job.steps.map((step, i): Timed => ({ ...step, second: i }))
   const index = recorded ? Math.max(0, shown.findLastIndex((step) => step.second - BEFORE <= at)) : chosen
   const step = shown[index]
-  const who = (step: Step) => (step.who === "you" ? "You" : (me?.pact ?? "Pact"))
-  const spoken = step ? `${step.words}, by ${step.who === "you" ? "you" : (me?.pact ?? "Pact")}` : ""
+  const who = (step: Step) => (step.who === "you" ? "You" : step.who === "friend" ? "A friend" : (me?.pact ?? "Pact"))
+  const spoken = step ? `${step.words}, by ${step.who === "you" ? "you" : step.who === "friend" ? "a friend" : (me?.pact ?? "Pact")}` : ""
 
   const choose = (i: number) => {
     const to = shown[Math.max(0, Math.min(shown.length - 1, i))]

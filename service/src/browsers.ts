@@ -10,6 +10,7 @@ import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
+import type { Friends } from "./friends.ts"
 import type { Views } from "./views.ts"
 
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
@@ -63,6 +64,7 @@ export function openBrowsers(o: {
     answer(details: Commands["second"][0], guest: string): void
     called: { get(id: string): string | undefined; put(id: string, name: string): void }
   }
+  friends?: Friends // someone else in one job for a while. Without it, no friend is let in
 }): {
   handlers: Partial<Handlers>
   second: Seconding
@@ -79,13 +81,15 @@ export function openBrowsers(o: {
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
-    paired({ id, key }, visit) {
+    paired({ id, key, name }, visit) {
+      if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)
       if (visit.what !== "second") return
       o.second.called.put(id, visit.name)
       for (const other of portal.list()) if (other.what === "second" && other.id !== id) portal.end(other.id)
       o.second.set({ cents: visit.cents, from: id, key })
     },
   })
+  const offFriends = o.friends?.bind({ list: portal.list, end: portal.end, onChange: portal.onChange })
   const seen = (): Seen["browsers"] => ({ list: portal.list(), asks: portal.asks() })
   o.views.provide("browsers", seen)
   const changes = new Set<() => void>()
@@ -138,7 +142,7 @@ export function openBrowsers(o: {
   /** What a paired browser is shown, and the commands that mean that browser and no other. */
   function ownOf(who: Browser): [Reach, Partial<Handlers>] {
     const reach = reachOf(who)
-    if (who.what === "friend") return [reach, {}]
+    if (who.what === "friend") return o.friends ? o.friends.window(who) : [reach, {}]
     const view = who.what === "mine" ? "browsers" : "second"
     const signer = { person: o.mine.person, device: who.id }
     const own: Partial<Handlers> = {
@@ -179,8 +183,8 @@ export function openBrowsers(o: {
 
   const handlers: Partial<Handlers> = {
     async code(details) {
-      if (details.what === "friend") throw new Sorry("Friends come in a later version.")
-      let visit: Visit = { what: "mine" }
+      if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
+      let visit: Visit = details.what === "friend" ? o.friends!.invite(details) : { what: "mine" }
       if (details.what === "second") {
         const { cents, name } = details
         const called = typeof name === "string" ? name.trim() : ""
@@ -227,6 +231,7 @@ export function openBrowsers(o: {
       line.serve(wire, ...ownOf(who), who.id)
     }),
     close() {
+      offFriends?.()
       off()
       unwatch()
       offSecond()

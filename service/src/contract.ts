@@ -50,7 +50,7 @@ export type Step = {
   id: string
   words: string // "Adding Lamp B"
   why?: string // "It's $6.00 cheaper"
-  who: "pact" | "you"
+  who: "pact" | "you" | "friend" // friend: someone the owner let in pressed it
   at: number
   state: "doing" | "asked" | Result | "refused"
   reason?: string // why it was asked about or refused, in plain words
@@ -263,6 +263,8 @@ export type Views = {
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null // signer: what this paired browser signs as. asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
+  friends: { list: Friend[] } // who the owner has let in, over all jobs
+  visit: Visit | null // only for a friend's browser: all it is told
   circles: Circle[]
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
@@ -276,11 +278,11 @@ export type Commands = {
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event; shares?: { pays: string; cents: Record<string, number> } }, void] // signed: from a paired browser, where the question has sign
   second: [{ ask: string; yes: boolean; signed: Event }, void] // the second yes, or no
-  take: [{ job: string }, void]
-  touch: [{ job: string; picture: number; finger: Finger }, void] // on the live picture of that number, while they are in control
-  keys: [{ job: string; back?: number; words?: string; key?: "Return" }, void] // what the phone's keyboard did
+  take: [{ job: string; signed?: Event }, void] // signed: from a friend, who signs what they do
+  touch: [{ job: string; picture: number; finger: Finger; signed?: Event }, void] // on the live picture of that number, while they are in control
+  keys: [{ job: string; back?: number; words?: string; key?: "Return"; signed?: Event }, void] // what the phone's keyboard did
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
-  back: [{ job: string }, void]
+  back: [{ job: string; signed?: Event }, void]
   stop: [{ job: string }, void]
   call: [{ job?: string; hold?: boolean }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true }, void] // pressed: the hold button is down now
@@ -303,9 +305,10 @@ export type Commands = {
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
-  code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
+  code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
+  give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
@@ -348,3 +351,23 @@ export type Tell =
   | { id: number; ok: false; why: string } // in plain words, ready to show
   | { view: string; v: number; all: unknown } // null if there is no such thing, such as a job that was forgotten. A window keeps the last v it was told, whatever the number
   | { view: string; v: number; set: Patch }
+
+// ---------- Someone else: a friend in one job for a while ----------
+
+/** A friend as the owner sees them. control: they have the window now. wait: the owner took it from them, and only the owner gives it back. */
+export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean }
+
+/**
+ * All a friend's browser is told. No chat, wish, amounts, limits, questions' words, recording, proof or files.
+ * control: who has the window. other: another friend. wait: the owner took over, and control comes back only if they give it.
+ * shows: whether there is a picture for them, or why not. owner: the owner is in control. private: they type something
+ * private. nothing: the job has no window open. asks: something waits for the owner.
+ */
+export type Visit = {
+  id: string // who they are in the job's record: what their browser signs as
+  owner: { name: string; avatar: Me["avatar"] }
+  job: string; may: "watch" | "control"; until: number
+  control: "pact" | "you" | "owner" | "other"; wait: boolean
+  shows: "picture" | "owner" | "private" | "nothing"
+  asks: boolean
+}

@@ -131,6 +131,8 @@ export function openLine(o: {
 
     async function ask(id: number, name: string, details: unknown) {
       const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
+        // a friend's finger is their own command, and names its picture in the same way
+        : name === "touch" && own.touch ? (details: unknown) => (own.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(own, name) ? own[name as keyof Commands] as (details: unknown) => Promise<unknown>
         // A finger names the picture it was on by this line's own number for it.
         : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
