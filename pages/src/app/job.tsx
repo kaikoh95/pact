@@ -125,7 +125,7 @@ function Seen({ job }: { job: Job }) {
   if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
     <>
-      <Live job={job.id} line={job.line} still={<Picture address={job.picture} />} onPress={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control} line={job.line} still={<Picture address={job.picture} />} onPress={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
     </>
   )
@@ -308,7 +308,7 @@ function Body({ job }: { job: Job }) {
             <p>{job.wish}</p>
           </Card>
           {job.questions.map((question) => (
-            <Question key={question.id} question={question} level={2} />
+            <Question key={question.id} question={question} level={2} inJob />
           ))}
           {job.result && (
             <section aria-labelledby="result">

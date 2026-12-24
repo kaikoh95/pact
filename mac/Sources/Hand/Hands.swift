@@ -127,7 +127,8 @@ public actor Hands {
     case .still(let ask): return try await See.still(ask)
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
     case .choose(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.choose(ask, marks: marks) })
-    case .point(let ask): return try await act { try await Acts.point(ask) }
+    case .point(let ask): return try await act { try await stillThere(ask.window, ask.seen, ask.at) ? Acts.point(ask, marks: marks) : .not(.gone) }
+    case .drag(let ask): return try await act { try await stillThere(ask.window, ask.seen, ask.from) ? Acts.drag(ask) : .not(.gone) }
     case .type(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.type(ask, marks: marks) })
     case .keys(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.keys(ask) })
     case .scroll(let ask): return try await act { try await Acts.scroll(ask, marks: marks) }
@@ -249,6 +250,13 @@ extension Hands {
     let one = Live(send: picture ?? { _ in })
     live = one
     return one
+  }
+
+  /// A finger on the live picture says which one: if it looks different there now, nothing is done. An AI names none.
+  func stillThere(_ window: Int, _ seen: Double?, _ at: [Double]) async -> Bool {
+    guard let seen else { return true }
+    guard at.count == 2, let live else { return false }
+    return await live.unchanged(window: window, since: seen, at: CGPoint(x: at[0], y: at[1]))
   }
 
   /// With no line there is nobody to send to.

@@ -8,6 +8,7 @@ import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
 import { comeBy, NoFilm, type PieceOptions, type Wire } from "../wire.ts"
 import { openDirect } from "./direct.ts"
+import { noticesFor } from "./notices.ts"
 
 export type There = "looking" | "here" | "away" | "gone" | "removed"
 
@@ -195,6 +196,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
 
   comeBy({
     away: true,
+    notices: noticesFor(mac.meet),
     open: openWire,
     hello: () => ({ paired: true }),
     useFile(address) {

@@ -168,6 +168,36 @@ extension OnScreen {
       }
     }
 
+    /// A place with a mark is pressed only while that thing still lies there: a second click of a double once went
+    /// to where a button had been in the picture, and by then another one was there.
+    @Test(arguments: Engine.allCases)
+    func aPlaceWithAMark(_ engine: Engine) async throws {
+      try await on(engine, covered: false) { page in
+        try await page.see(all: false)
+        func point(_ name: String, mark: String? = nil, times: Int = 1) async throws -> Did {
+          let at = try page.control(name).at
+          var with: [String: Any] = ["at": [at.x + at.w / 2, at.y + at.h / 2], "times": times]
+          if let mark { with["mark"] = try page.control(mark).mark }
+          return try await page.act("point", nil, with)
+        }
+        // The thing itself, the words inside it, and the words of its own label.
+        #expect(try await point("Pay $24.00", mark: "Pay $24.00") == .did(.press))
+        let tick = try page.control("Gift wrap").at
+        let words = try await page.act("point", nil, ["at": [tick.x + tick.w + 25, tick.y + tick.h / 2], "mark": try page.control("Gift wrap").mark])
+        #expect(words != .not(.gone), "\(engine): \(words)")
+        // Another thing is there.
+        #expect(try await point("Pay $24.00", mark: "Cancel") == .not(.gone))
+        page.stage.child.say("js pact.swap()")
+        try await Task.sleep(for: .milliseconds(300))
+        for times in [1, 2] { #expect(try await point("Pay $24.00", mark: "Pay $24.00", times: times) == .not(.gone)) }
+        let events = try await page.events()
+        #expect(page.count("click", "a", in: events) == 1 && page.count("click", "b", in: events) == 0, "\(engine)")
+        // A place without a mark stays as it was.
+        #expect(try await point("Pay $24.00") == .did(.press))
+        #expect(page.count("click", "b", in: try await page.events()) == 1)
+      }
+    }
+
     /// Keys without a mark go where the caret is. Never into a password field.
     @Test(arguments: Engine.allCases)
     func neverIntoAPasswordField(_ engine: Engine) async throws {

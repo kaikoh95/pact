@@ -37,6 +37,23 @@ extension Acts {
     }
   }
 
+  /// A finger held and moved. Both ends are in the window, and what lies at the start is this window's.
+  static func drag(_ ask: Ask.Drag) async throws -> Did {
+    let seen = try ready(ask.window)
+    guard ask.from.count == 2, ask.to.count == 2 else { throw Sorry("That isn't a place in the window.") }
+    let from = CGPoint(x: seen.frame.minX + ask.from[0], y: seen.frame.minY + ask.from[1])
+    let to = CGPoint(x: seen.frame.minX + ask.to[0], y: seen.frame.minY + ask.to[1])
+    guard seen.frame.contains(from), seen.frame.contains(to), var hit = try await element(at: from, of: seen) else { return .not(.covered) }
+    if inAnotherWindow(chain(hit), than: seen) {
+      guard let own = try await ownElement(at: from, of: seen) else { return .not(.covered) }
+      hit = own
+    }
+    guard let window = Windows.element(seen).map(Element.init), chain(hit).contains(window) else { return .not(.covered) }
+    guard Touch.hasPointer else { return .not(.notAllowed) }
+    try await Touch.drag(seen, from: from, to: to)
+    return .did(.pointer)
+  }
+
   /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
   private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws -> Did {
     guard Touch.hasPointer else { return .not(.notAllowed) }
@@ -66,11 +83,26 @@ extension Acts {
     return hasDialog(nodes, without: chain(found), over: at) ? nil : found
   }
 
+  /// Whether what lies at a place is the thing meant: it, something inside it, or the words of its own label, which
+  /// may lie beside it (a tick box) under the same parent. `around`: what is there and everything around it.
+  static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, group: E?, role: String?, words: String?) -> Bool {
+    if around.contains(meant) { return true }
+    guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty,
+          named.localizedCaseInsensitiveContains(words), let group else { return false }
+    return around.prefix(3).contains(group)
+  }
+
   /// Presses what is there.
-  static func point(_ ask: Ask.Point) async throws -> Did {
+  static func point(_ ask: Ask.Point, marks: Marks) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
+    // Found before the look at the place, so that nothing lies between that look and the press.
+    var meant: (node: Node, name: String)?
+    if let mark = ask.mark {
+      guard let node = try await marks.find(mark, window: seen) else { return .not(.gone) }
+      meant = (node, await marks.kept(mark, window: ask.window)?.was.name ?? "")
+    }
     guard seen.frame.contains(at), var hit = try await element(at: at, of: seen) else { return .not(.covered) }
     // Under another window of the app, our own tree says what is there. The pointer reaches it all the same, since it
     // goes to our window's number (measured).
@@ -81,6 +113,8 @@ extension Acts {
     let around = chain(hit)
     // Another window of the same app may lie over this one.
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
+    if let meant, !isThere(around, meant.node.element, named: meant.name, group: meant.node.element.element(kAXParentAttribute),
+                           role: hit.role, words: hit.get(kAXValueAttribute, as: String.self)) { return .not(.gone) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
     let link = within.contains { $0.role == "AXLink" }
     let times = ask.times ?? 1, right = ask.right ?? false

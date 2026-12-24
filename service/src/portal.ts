@@ -13,6 +13,7 @@ import { words } from "../../sealed/src/words.ts"
 import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
+import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
@@ -24,7 +25,7 @@ export type Member = { id: string; print: string; key: string } // another Mac o
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string } // not someone who can come in, and what to say about it at the invitation
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
 // A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
 // comes in with it. shown: how often there were words for it. yes: the fingerprint of the card that was said yes to,
 // which isn't asked about again. Another card gets nowhere.
@@ -358,13 +359,12 @@ export function openPortal(o: {
     })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws) return
-      patience?.() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
-      patience = undefined
-      if (binary) {
+      const text = binary ? undefined : String(data)
+      if (patience) text === "!" ? hush() : wait()
+      if (text === undefined) {
         if (data.length >= 4) lines.get(data.readUInt32BE(0))?.feed(new Uint8Array(data.subarray(4)))
         return
       }
-      const text = String(data)
       if (text === "!") return changed()
       try {
         heard(JSON.parse(text))
@@ -390,8 +390,7 @@ export function openPortal(o: {
 
   function lost(code: number) {
     ws = undefined
-    patience?.()
-    patience = undefined
+    hush()
     for (const n of [...lines.keys()]) forget(n)
     for (const answer of [...known.values()]) answer(false)
     changed()
@@ -412,6 +411,19 @@ export function openPortal(o: {
     if (!ws) return connect()
     if (!reached() || patience) return
     ws.send("?")
+    wait()
+  }
+
+  function hush() {
+    patience?.()
+    patience = undefined
+  }
+  /**
+   * Only the answer shows that the line lives: anything else may have been on its way since before the Mac slept.
+   * It gives the line more time, though: on a slow one the answer can stand behind a lot.
+   */
+  function wait() {
+    hush()
     patience = later(PATIENCE, () => {
       patience = undefined
       drop()
@@ -470,6 +482,25 @@ export function openPortal(o: {
       if (asks.has(id)) return answer(id, false)
       if (remove(b => b.id === id)) writeSafe(path, JSON.stringify(saved)) // out already, even if this fails
     },
+    /** The key this browser subscribes to notices with, made the first time it is wanted. */
+    pushKey(id: string): string | undefined {
+      const browser = saved.browsers.find(b => b.id === id)
+      if (!browser) return
+      if (!browser.push) {
+        browser.push = newPushKeys()
+        note()
+      }
+      return browser.push.public
+    },
+    /** Where this browser's push service wakes it, or nothing: it wants no notices. */
+    notices(id: string, endpoint: string | null): void {
+      const browser = saved.browsers.find(b => b.id === id)
+      if (!browser || (browser.endpoint ?? null) === endpoint) return
+      if (endpoint === null) delete browser.endpoint
+      else browser.endpoint = endpoint
+      writeSafe(path, JSON.stringify(saved))
+    },
+    subscribers: (): Subscriber[] => saved.browsers.flatMap(b => b.what === "mine" && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
     list(): Browser[] {
       expire()
       return saved.browsers.map(listed)
@@ -511,7 +542,7 @@ export function openPortal(o: {
       closed = true
       again?.()
       ping?.()
-      patience?.()
+      hush()
       for (const off of ends.values()) off()
       for (const n of [...lines.keys()]) forget(n)
       for (const answer of [...known.values()]) answer(false)

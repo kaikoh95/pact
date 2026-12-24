@@ -21,6 +21,7 @@ import { codex } from "./brains/codex.ts"
 import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
+import { openFingers } from "./fingers.ts"
 import { openJobs } from "./jobs.ts"
 import { openViewing } from "./viewing.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
@@ -92,6 +93,7 @@ export async function start(o: {
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
+  pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
@@ -183,7 +185,7 @@ export async function start(o: {
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
     })
 
-    const browsers = openBrowsers({ home, at: o.portal, now, views, hands })
+    const browsers = openBrowsers({ home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush })
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
@@ -200,12 +202,15 @@ export async function start(o: {
     const line = openLine({
       server, door, views, files,
       viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
+      seen: browsers.seen,
+      came: browsers.came,
       commands: {
         ...browsers.handlers,
         ...circles.handlers,
         ...rooms.handlers,
         ...settings.handlers,
         ...jobs.handlers,
+        ...openFingers({ hands, jobs }),
         ...ais.handlers,
         ...recipes.handlers,
         ...proof.handlers,

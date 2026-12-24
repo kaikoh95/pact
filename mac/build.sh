@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 repository="$(dirname "$here")"
 
 out="$here/dist"
-swift_flags=(--package-path "$here" -c release --product Pact)
+swift_flags=(--package-path "$here" -c release)
 case "${1:-}" in
   "") ;;
   --trial) out="$here/dist/trial"; swift_flags+=(--scratch-path "$here/.build/trial" -Xswiftc -DPACT_TRIAL) ;;
@@ -34,8 +34,11 @@ contents="$app/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources/licences" "$stage/Pact.iconset" "$stage/home"
 
-swift build "${swift_flags[@]}"
-cp "$(swift build "${swift_flags[@]}" --show-bin-path)/Pact" "$contents/MacOS/Pact"
+# PactVoice is the Mac's ears and mouth, which the service starts.
+for product in Pact PactVoice; do
+  swift build "${swift_flags[@]}" --product "$product"
+  cp "$(swift build "${swift_flags[@]}" --show-bin-path)/$product" "$contents/MacOS/$product"
+done
 cp -X "$node" "$contents/MacOS/node"
 cp "$here/Info.plist" "$contents/Info.plist"
 
@@ -59,7 +62,7 @@ cp "$repository/site/public/assets/figtree-OFL.txt" "$resources/licences/figtree
 said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths "$resources/service/src/main.ts" --app)" || true
 [[ "$said" == *'"ready"'* ]] || { echo "The packed service doesn't start." >&2; exit 1; }
 
-"$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths "$here/check-native.mjs" "$resources"
+"$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths --experimental-import-meta-resolve "$here/check-native.mjs" "$resources"
 
 # macOS goes by the app's requirement: a new app has to meet the old one's, or the permissions are lost.
 if [[ -d "$out/Pact.app" ]]; then

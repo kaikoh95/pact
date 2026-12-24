@@ -158,10 +158,11 @@ public enum Ask {
   public struct Glance: Decodable, Sendable { public var window: Int; public var at: Frame }
   public struct Press: Decodable, Sendable { public var window: Int; public var mark: String }
   public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String; public var borrow: Bool? }
-  public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var right: Bool? }
-  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear, borrow: Bool? }
+  public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var right: Bool?; public var seen: Double?; public var mark: String? }
+  public struct Drag: Decodable, Sendable { public var window: Int; public var from, to: [Double]; public var seen: Double? }
+  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear, borrow: Bool?; public var secret: Bool?; public var blank: [String]? }
   public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String; public var borrow: Bool? }
-  public struct Scroll: Decodable, Sendable { public var window: Int; public var mark: String?; public var by: [Double] }
+  public struct Scroll: Decodable, Sendable { public var window: Int; public var mark: String?; public var by: [Double]; public var at: [Double]? }
   public struct OneWindow: Decodable, Sendable { public var window: Int }
   public struct Watch: Decodable, Sendable { public var windows: [Int] }
   public struct Stage: Decodable, Sendable { public var window: Int? }
@@ -186,7 +187,7 @@ public enum Request: Sendable {
   case point(Ask.Point), type(Ask.Type_), keys(Ask.Keys), scroll(Ask.Scroll), front(Ask.OneWindow), watch(Ask.Watch), stage(Ask.Stage)
   case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
-  case live(Ask.Live), liveNext, liveChange(Ask.LiveChange)
+  case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
 
   private typealias Reader = @Sendable (Data) throws -> Request
   private struct Envelope<With: Decodable>: Decodable { var with: With }
@@ -200,7 +201,7 @@ public enum Request: Sendable {
     "watch": with(Request.watch), "stage": with(Request.stage), "record": with(Request.record), "recordNext": with(Request.recordNext),
     "recordEnd": with(Request.recordEnd), "switches": with { (_: Ask.Nothing) in .switches }, "openSwitch": with(Request.openSwitch),
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
-    "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange),
+    "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -225,6 +226,7 @@ public enum Request: Sendable {
     case .press(let a): a.window
     case .choose(let a): a.window
     case .point(let a): a.window
+    case .drag(let a): a.window
     case .type(let a): a.window
     case .keys(let a): a.window
     case .scroll(let a): a.window

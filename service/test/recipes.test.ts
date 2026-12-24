@@ -459,7 +459,7 @@ test("the person's own step asks them to take over, and is passed over if what c
   const { job } = await s.window.ask("ask", { words: "Sign me in" })
   let got: Got = await s.ai.call("open", { address: at, say: "Opening" })
   const handing = s.ai.call("type", { number: number(got, 'field "Password"'), words: "x", say: "Over to you" })
-  await s.yes(job)
+  const byAi = await s.yes(job)
   await s.view(job, j => j.control === "you")
   await s.window.ask("back", { job })
   got = await handing
@@ -476,6 +476,9 @@ test("the person's own step asks them to take over, and is passed over if what c
   assert.deepEqual((await asked.view(one)).plan.map(step => step.who), ["pact", "you", "pact"])
   const over = await asked.yes(one)
   assert.deepEqual([over.kind, over.private, over.title], ["yours", "password", "Type your password"])
+  // it says where, and stands beside the field, as it does with an AI
+  assert.deepEqual([over.lines, over.spot], [["lamps.example"], byAi.spot])
+  assert.ok(over.spot)
   await asked.view(one, j => j.control === "you")
   await asked.window.ask("back", { job: one })
   await asked.yes(one, over.id)
@@ -644,3 +647,91 @@ test("the name Pact knows them by is left out of a recipe, though nobody typed i
   await s.view(job, j => j.state === "done")
   assert.equal((await draft(s, job, "exact")).steps.at(-1)!.find!.name, "Show {…}’s list")
 })
+
+// ---------- A key with nothing in focus, and the person's own steps ----------
+
+const offered = (): Page => ({ title: "Little Lamps", url: SHOP, words: ["Ten percent off"], controls: [control("button", "No thanks", { at: [10, 60, 80, 30] })] })
+const seeking = (): Page => ({ title: "Find", url: "https://lamps.example/find", words: ["Find a lamp"], controls: [control("button", "Help", { at: [10, 60, 80, 30] })] })
+const found = (): Page => ({ title: "Found", url: "https://lamps.example/found", words: ["Three lamps found"], controls: [] })
+
+for (const [name, key, page, after] of [
+  ["closes a dialog with Escape", "Escape", offered, front],
+  ["sends a search with Return", "Return", seeking, found],
+] as const) {
+  test(`an exact recipe that ${name}, with nothing in focus, gets to its end`, async t => {
+    const address = page().url!
+    const keying = () => {
+      const hands = shop({ [address]: page })
+      hands.on("keys", ({ window }, usual) => {
+        const got = usual()
+        Object.assign(hands.windows.get(window)!, after(), { url: after().url })
+        return got
+      })
+      return hands
+    }
+    const s = await service(t, { hands: keying() })
+    const { job } = await s.window.ask("ask", { words: "Look for a lamp" })
+    await s.ai.call("open", { address, say: "Opening" })
+    const pressing = s.ai.call("keys", { keys: key, say: "Pressing it" })
+    if (key === "Return") await s.yes(job) // nobody knows what it does with nothing in focus
+    await pressing
+    await s.ai.call("finish", { result: "Done.", done: true })
+    await s.view(job, j => j.state === "done")
+    const recipe = await save(s, job, "exact", "Keys")
+    await s.close()
+
+    const hands = keying()
+    const again = await service(t, { home: s.home, hands, ai: false })
+    const one = await use(again, recipe)
+    void again.time.pass(5000) // only a step that wasn't done waits
+    if (key === "Return") await again.yes(one)
+    const view = await again.view(one, j => j.state === "done" || !!j.carry)
+    assert.equal(view.state, "done")
+    assert.equal(hands.asked.filter(a => a.do === "keys").length, 1)
+  })
+}
+
+test("an AI that takes over from a recipe can press Return before its first look", async t => {
+  const first = await made(t, "exact")
+  const hands = shop({ [LAMP]: () => ({ ...lamp(), controls: [] }) })
+  const s = await service(t, { home: first.home, hands })
+  const job = await use(s, first.recipe)
+  await s.time.pass(5000)
+  await s.ai.running
+  const pressing = s.ai.call("keys", { keys: "Return", say: "Trying Return" })
+  await s.yes(job)
+  const got = await pressing
+  assert.doesNotMatch(got.words, /Nothing is open yet/)
+  assert.equal(hands.asked.filter(a => a.do === "keys").length, 1)
+})
+
+for (const [how, plan, theirs, kept] of [
+  ["the AI planned as theirs", ["Open your account", "Sign in by hand", "Look around"], [2], ["Open your account", "You type your password", "Look around"]],
+  ["nobody planned", ["Open your account", "Sign in", "Look around"], undefined, ["Open your account", "You type your password", "Sign in", "Look around"]],
+] as const) {
+  test(`a recipe of steps marks a private step that ${how} as the person's own`, async t => {
+    const at = "https://lamps.example/account"
+    const first = await service(t, { hands: shop({ [at]: account() }) })
+    const { job } = await first.window.ask("ask", { words: "Sign me in" })
+    await first.ai.call("plan", { title: "Sign in", steps: plan, ...(theirs && { yours: theirs }) })
+    const got = await first.ai.call("open", { address: at, say: "Opening", step: 1 })
+    const handing = first.ai.call("type", { number: number(got, 'field "Password"'), words: "x", say: "Over to you", step: 2 })
+    await first.yes(job)
+    await first.view(job, j => j.control === "you")
+    await first.window.ask("back", { job })
+    await handing
+    await first.ai.call("finish", { result: "Signed in.", done: true })
+    await first.view(job, j => j.state === "done")
+    const recipe = await save(first, job, "steps", "Sign in")
+    const { steps } = await recipeView(first, recipe)
+    assert.deepEqual(steps.map(step => step.words), kept) // what the recipe's page shows
+    assert.deepEqual(steps.map(step => step.yours).filter(Boolean), ["password"])
+    await first.close()
+
+    const s = await service(t, { home: first.home })
+    const again = await use(s, recipe)
+    assert.deepEqual((await s.view(again)).plan.map(step => step.who), kept.map(words => words === "You type your password" ? "you" : "pact"))
+    await s.ai.running
+    assert.match(s.ai.brain.runs[0]!.brief, /- Theirs alone, so use hand_over: You type your password/)
+  })
+}

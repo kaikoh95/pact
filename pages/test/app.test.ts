@@ -255,7 +255,8 @@ describe("Now", () => {
     await card("Which day?").getByRole("textbox", { name: "Your answer" }).fill("Tuesday")
     await card("Which day?").getByRole("textbox").press("Enter")
     await card("Type your card").getByText(/Pact won’t see/).waitFor()
-    await card("Type your card").getByRole("button", { name: "Take over" }).click()
+    // From a paired browser a private field is typed into from here.
+    await card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }).click()
     await until(() => sent("take").length === 1, "take")
     assert.deepEqual(sent("answer"), [{ question: "q-which", words: "White" }, { question: "q-words", words: "Tuesday" }])
   })
@@ -443,7 +444,7 @@ describe("one job", () => {
     }
     assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
     // at the Mac it would only be in the way of what they do themselves; from elsewhere it is what they do it on
-    await button("Take over").click()
+    await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
     assert.equal(await seen.count(), atTheMac ? 0 : 1)
   })
@@ -1243,6 +1244,24 @@ describe("set-up", () => {
     await heading("Pick your avatar")
   })
 
+  test("keeps the button by what it goes on from in a wide window, under a title that stays put, and at the bottom of a phone", async () => {
+    const places = async (setUp: string) => {
+      stand.change("me", (me: any) => (me.setUp = setUp))
+      await heading({ avatar: "Pick your avatar", ai: "Your AI is ready", switches: "Turn on two switches" }[setUp]!)
+      return page.locator(".setup").evaluate((all) => {
+        const box = (one: Element) => one.getBoundingClientRect(), go = [...all.children].at(-1)!
+        return { above: box(all.firstElementChild!).top, title: box(all.querySelector("h1")!).top, gap: box(go).top - box(go.previousElementSibling!).bottom, under: innerHeight - box(go).bottom }
+      })
+    }
+    await open({ scene: "setup", width: 1280, height: 900 })
+    const wide = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(wide.every(({ title, gap }) => title === wide[0]!.title && gap >= 16 && gap <= 40), JSON.stringify(wide))
+    assert.ok(Math.abs(wide[0]!.above - wide[0]!.under) < 50, `as much above as below: ${JSON.stringify(wide[0])}`)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const narrow = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(narrow.every(({ under }) => under >= 16 && under <= 40), JSON.stringify(narrow))
+  })
+
   test("offers where to get an AI when there is none", async () => {
     await open({
       scene: "setup",
@@ -1737,6 +1756,10 @@ describe("fitting", () => {
     const who = (await page.locator(".plan .who").first().boundingBox())!
     assert.ok(words.width > who.width * 1.5, `the step is ${words.width} wide beside a name of ${who.width}`)
     assert.ok(who.height < 30, `the name takes ${who.height}`)
+  })
+
+  test("a very long title on Now's card starts at the left like the rest of it", async () => {
+    await open({ scene: "long", path: "/" })
     assert.equal(await page.locator(".ask-job").first().evaluate((e) => getComputedStyle(e).textAlign), "left")
   })
 
@@ -2266,7 +2289,7 @@ describe("the keyboard keeps its place", () => {
       path: "/job/lamp",
       before: (stand) => stand.change("job/lamp", (job: any) => (job.questions = [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }])),
     })
-    await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
+    await tabTo(card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }))
     await page.keyboard.press("Enter")
     // the card goes with the same news that hands them the window
     await until(() => sent("take").length + sent("answer").length === 1, "the yes")
@@ -2280,6 +2303,13 @@ describe("small things", () => {
     await open({ path: "/job/lamp", before: (stand) => stand.change("job/lamp", (job: any) => (job.ai = "")) })
     await heading("Desk lamp")
     assert.equal(await page.getByText(/^With\s*$/).count(), 0)
+  })
+
+  test("a question says which job it is of on Now, and not again under the job's own title", async () => {
+    await open({ path: "/" })
+    await card("Pay $24.00?").getByRole("button", { name: "Desk lamp" }).click()
+    await heading("Desk lamp")
+    assert.equal(await card("Pay $24.00?").getByText("Desk lamp").count(), 0)
   })
 
   test("an address that can't be read has a way back", async () => {

@@ -90,3 +90,15 @@ test("asked whether it is there, it answers with nothing", async () => {
   assert.deepEqual(w.sent.map((p) => p.length), [0])
   one.close()
 })
+
+test("says when the picture of a number sent to this window was captured", async () => {
+  const w = world()
+  const one = w.viewing(w.wire, everything)
+  await one.live({ job: "lamp", on: true })
+  w.shoot()
+  assert.equal(one.drawn(1), 0) // the stand-in's pictures carry no time
+  assert.equal(one.drawn(2), undefined)
+  assert.equal(one.drawn("1"), undefined)
+  await one.live({ job: "lamp", on: false })
+  assert.equal(one.drawn(1), undefined)
+})

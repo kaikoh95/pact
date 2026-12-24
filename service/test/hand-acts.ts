@@ -258,8 +258,28 @@ async function places(page: Page) {
 }
 const pause = (ms: number) => new Promise(over => setTimeout(over, ms))
 
-export async function scroll(window: Window, marks: Marks, mark: string | undefined, by: [number, number]): Promise<Did> {
-  const at = mark === undefined ? [WIDTH / 2, HEIGHT / 2] as const : (await target(window, marks, mark)).middle
+export async function drag(window: Window, from: [number, number], to: [number, number]): Promise<Did> {
+  await window.page.mouse.move(...from)
+  await window.page.mouse.down()
+  await window.page.mouse.move(...to, { steps: 8 })
+  await window.page.mouse.up()
+  return { did: true, how: "pointer" }
+}
+
+/** Only into the field the caret is in, and only if that one is private. */
+export async function typeSecret(window: Window, words: string, blank: string[]): Promise<Did> {
+  const named = await window.page.evaluate(() => {
+    const field = document.activeElement
+    if (!(field instanceof HTMLInputElement)) return null
+    return { secret: field.type === "password", name: `${field.labels?.[0]?.textContent ?? ""} ${field.getAttribute("aria-label") ?? ""} ${field.placeholder} ${field.name}` }
+  })
+  if (!named || !(named.secret || blank.some((pattern) => new RegExp(pattern, "iu").test(named.name)))) return { did: false, why: "secret" }
+  await window.page.keyboard.insertText(words)
+  return { did: true, how: "keys" }
+}
+
+export async function scroll(window: Window, marks: Marks, mark: string | undefined, by: [number, number], spot?: [number, number]): Promise<Did> {
+  const at = spot ?? (mark === undefined ? [WIDTH / 2, HEIGHT / 2] as const : (await target(window, marks, mark)).middle)
   const before = await places(window.page)
   await window.page.mouse.move(...at)
   let [x, y] = [by[0] * HEIGHT, by[1] * HEIGHT]

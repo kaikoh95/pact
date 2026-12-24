@@ -8,7 +8,7 @@ import {
 
 export const FILM = fileURLToPath(new URL("film.mp4", import.meta.url))
 
-export async function remake(to: string, o: { seconds?: number; sound?: boolean; fragments?: boolean; times?: number; soundFrom?: number } = {}) {
+export async function remake(to: string, o: { seconds?: number; sound?: boolean; fragments?: boolean; times?: number; soundFrom?: number; soundUntil?: number } = {}) {
   const input = new Input({ formats: ALL_FORMATS, source: new FilePathSource(FILM) })
   const video = (await input.getPrimaryVideoTrack())!, audio = o.sound === false ? null : await input.getPrimaryAudioTrack()
   const target = new BufferTarget()
@@ -30,7 +30,7 @@ export async function remake(to: string, o: { seconds?: number; sound?: boolean;
     }
     if (!audio) continue
     for await (const packet of new EncodedPacketSink(audio).packets()) {
-      if (packet.timestamp >= Math.min(until, length)) break
+      if (packet.timestamp >= Math.min(until, length, o.soundUntil ?? Infinity)) break
       if (packet.timestamp < 0) continue
       await sounds!.add(packet.clone({ timestamp: packet.timestamp + at + (o.soundFrom ?? 0) }), start ? { decoderConfig: sound! } : undefined)
       start = false

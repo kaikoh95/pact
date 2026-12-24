@@ -212,12 +212,18 @@ export type Views = {
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
+export type Finger = { tap: Spot; times?: 2 } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
+export type Spot = [x: number, y: number]
+
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
+  touch: [{ job: string; picture: number; finger: Finger }, void] // on the live picture of that number, while they are in control
+  keys: [{ job: string; back?: number; words?: string; key?: "Return" }, void] // what the phone's keyboard did
+  enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string }, void]
   stop: [{ job: string }, void]
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
@@ -249,6 +255,7 @@ export type Commands = {
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
+  notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
 }
 
 // ---------- On the line ----------
@@ -260,7 +267,7 @@ export type Welcome = { welcome: { key: string } } // kept in this browser only
 
 export type Ask =
   | { id: number; do: keyof Commands; with: unknown }
-  | { watch: Record<string, number> } // every view it is showing now, with the version it has, or 0. The rest stop
+  | { watch: Record<string, number>; hidden?: true } // every view it is showing now, with the version it has, or 0. The rest stop. hidden: nobody can see the window
 /**
  * Changes to a view, applied in order. With a value: set it there. In a list, the place after the last one adds to it.
  * Without a value: take it away. In a list, the later ones move down. An empty path is the whole view.

@@ -76,6 +76,12 @@ test("the packed service starts from what was packed", async t => {
   await new Promise(done => service.once("exit", done))
 })
 
+test("the compiled packages load from what was packed, as the app's build checks it", async () => {
+  const [, flags] = /MacOS\/node" (.*) "\$here\/check-native\.mjs"/.exec(readFileSync(join(repository, "mac/build.sh"), "utf8"))!
+  const { stdout } = await promisify(execFile)(process.execPath, [...flags!.split(" "), join(repository, "mac/check-native.mjs"), packed()])
+  assert.match(stdout, /node-datachannel/)
+})
+
 // Node looks for a package the app doesn't bring along in the folders above it, where anybody could put one.
 test("the packed app asks for no package it doesn't bring along, but for those that are switched off", () => {
   const out = packed()
