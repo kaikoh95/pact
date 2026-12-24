@@ -1,10 +1,11 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
+import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CirclePage, Circles } from "./circles.tsx"
@@ -19,6 +20,7 @@ import { Page } from "./page.tsx"
 import { Passport } from "./passport.tsx"
 import { Recipes } from "./recipes.tsx"
 import { Replay } from "./replay.tsx"
+import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
 import { Settings } from "./settings.tsx"
 import { SetUp } from "./setup.tsx"
@@ -33,17 +35,10 @@ const PLACES: [string, string, IconName][] = [
   ["/settings", "Settings", "settings"],
 ]
 
-const narrow = () => matchMedia("(max-width: 61.99em)")
-const watchNarrow = (changed: () => void) => {
-  const query = narrow()
-  query.addEventListener("change", changed)
-  return () => query.removeEventListener("change", changed)
-}
-
 /** The places. At a phone's bottom edge there are six, with Circles second and Limits as the first line of Settings. Where
  *  circles can't be had, a phone paired with the Mac, Limits stays where it was. */
 function usePlaces() {
-  const phone = useSyncExternalStore(watchNarrow, () => narrow().matches)
+  const phone = useNarrow()
   if (!offered("newCircle")) return PLACES.filter(([to]) => to !== "/circles")
   if (!phone) return PLACES
   const circles = PLACES.find(([to]) => to === "/circles")!
@@ -117,6 +112,7 @@ function route(path: string) {
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
   if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles />
+  if (first === "room" && second) return <RoomPage key={second} id={second} />
   if (first === "history") return <History picked={second} />
   if (first === "recipes") return <Recipes picked={second} />
   if (first === "passport") return <Passport />

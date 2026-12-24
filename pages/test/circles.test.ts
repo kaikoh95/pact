@@ -108,7 +108,7 @@ describe("a new circle and an invitation", () => {
     await dialog().getByRole("textbox", { name: "Your name in it" }).fill("Mia")
     await dialog().getByRole("button", { name: "Join" }).click()
     await dialog().waitFor({ state: "detached" })
-    const card = page.getByRole("group", { name: "Check the three words" })
+    const card = page.getByRole("group", { name: "Compare the three words" })
     for (const word of ["lantern", "maple", "harbour"]) await card.getByText(word).waitFor()
     await card.getByRole("button", { name: "Stop" }).click()
     await card.waitFor({ state: "detached" })
@@ -123,6 +123,12 @@ describe("a new circle and an invitation", () => {
     await page.getByRole("button", { name: "Close" }).click()
     await until(() => sent("stopJoining").length === 1, "close")
     assert.deepEqual(sent("stopJoining"), [{ id: "j2" }])
+  })
+
+  test("says only what is being waited for while the first circle isn't here yet", async () => {
+    await open({ scene: "empty", path: "/circles", before: (stand) => stand.set("joining", [{ id: "j", words: ["one", "two", "three"] }]) })
+    await sees("Compare the three words")
+    assert.equal(await page.getByText(/people you know/).count(), 0)
   })
 
   test("shows the old invitation's words when it is refused", async () => {
@@ -147,6 +153,12 @@ describe("one circle", () => {
     await sees("Ana, with Ember")
   })
 
+  test("leaves the Pact's name out where it is only your own name's", async () => {
+    await open({ path: "/circles/friends", before: (stand) => changeCircle(stand, "friends", (circle) => void (circle.people[0]!.pact = "Ana's Pact")) })
+    await heading("Friends")
+    assert.equal(await page.locator(".circle-side .name").textContent(), "Ana")
+  })
+
   test("makes an invitation with a code to scan, a link to copy, and how long it works", async () => {
     await open({ path: "/circles/friends" })
     await button("Invite someone").click()
@@ -164,6 +176,7 @@ describe("one circle", () => {
     await dialog().getByRole("img", { name: "Code to scan" }).waitFor()
     changeCircle(stand, "friends", (circle) => void (circle.asks = [{ id: "a", name: "Kim", words: ["one", "two", "three"] }]))
     await dialog().getByRole("group", { name: /Kim would like to join/ }).waitFor()
+    assert.equal(await page.locator(".asks-in").count(), 1, "asked once on the screen")
   })
 
   test("lets your Pact send it, as an ordinary job", async () => {

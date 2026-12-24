@@ -1,11 +1,13 @@
 // The circle over the app's own window: what its line says, and when it is solid, see-through or behind the page.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import type { Views } from "../../../service/src/contract.ts"
+import type { Room, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { Circle, TaskList, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
 import { ended } from "../look/words.ts"
-import { go } from "./router.tsx"
+import { useCircles } from "./circles.tsx"
+import { offered } from "./here.tsx"
+import { go, usePath } from "./router.tsx"
 
 export function saying(now: Views["now"] | null | undefined, paused: boolean): { line: string; needs: boolean; mood: Mood; small: boolean } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
@@ -20,6 +22,14 @@ export function saying(now: Views["now"] | null | undefined, paused: boolean): {
   if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
   if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }
   return { line: "Ask Pact", needs: false, mood: "resting", small: true }
+}
+
+function inRoom(room: Room): { line: string; needs: boolean } {
+  const asked = room.steps.find((step) => step.state === "waiting")
+  if (!asked) return { line: "In the room", needs: false }
+  const me = room.people.find((person) => person.you)!.id
+  if (asked.you && asked.answers[me] === undefined) return { line: "Waiting for your yes", needs: true }
+  return { line: `Waiting for ${Math.max(1, asked.of - Object.keys(asked.answers).length)}`, needs: false }
 }
 
 /** Solid at first and when pointed at or reached by keyboard, see-through while the page is used, behind after a click into it. */
@@ -76,6 +86,10 @@ export function Home() {
   const [open, setOpen] = useState(false)
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
+  const circles = useCircles()
+  const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
+  const [, first, id] = usePath().split("/")
+  const room = useView(first === "room" && id && offered("room") ? `room/${id}` : undefined)
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
@@ -83,11 +97,15 @@ export function Home() {
   const said = saying(now, me.paused)
   // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
   const out = stage?.avatar.at === "out"
+  // In a room their avatar is there with the others, so the circle is empty and its line says what the room waits for.
+  const there = room?.state === "in" ? inRoom(room) : undefined
   return (
-    <Circle kind={me.avatar} name={me.pact} line={out && !said.needs ? stage.line : said.line} needs={said.needs} mood={out && !said.needs ? "working" : said.mood} small={said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line} needs={said.needs || !!there?.needs} mood={there ? "away" : out && !said.needs ? "working" : said.mood} small={!there && said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}
+          rooms={rooms}
+          onRoom={(id) => (setOpen(false), go(`/room/${id}`))}
           onJob={(id) => (setOpen(false), go(`/job/${id}`))}
           onAsk={async (words) => {
             const { job } = await send("ask", { words })

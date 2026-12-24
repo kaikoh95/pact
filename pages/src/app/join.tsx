@@ -134,10 +134,10 @@ export function Waiting() {
 function One({ one }: { one: Joining }) {
   const stop = () => send("stopJoining", { id: one.id })
   return (
-    <Card as="section" className="notice joining" aria-label={one.words ? "Check the three words" : "An invitation"} role="group">
+    <Card as="section" className="notice joining" aria-label={one.words ? "Compare the three words" : "An invitation"} role="group">
       {one.words ? (
         <>
-          <h2>Check the three words</h2>
+          <h2>Compare the three words</h2>
           <Words words={one.words} />
           <p>Whoever invited you sees three words too. Compare them, then they let you in.</p>
         </>

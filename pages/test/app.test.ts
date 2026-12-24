@@ -901,7 +901,7 @@ describe("Passport", () => {
     await button("Resume passport").click()
     await sees("Valid")
     assert.deepEqual(sent("pause"), [{ on: true }, { on: false }])
-    assert.equal(await page.getByText(/circle/i).count(), 0)
+    assert.equal(await page.getByRole("main").getByText(/circle/i).count(), 0)
   })
 
   test("takes a new name", async () => {
@@ -1303,7 +1303,7 @@ describe("addresses", () => {
   })
 
   test("that lead nowhere say so", async () => {
-    await open({ path: "/circles" })
+    await open({ path: "/nowhere" })
     await heading("There’s nothing here")
     await page.getByRole("link", { name: "Go to Now" }).click()
     await heading("Now")

@@ -13,6 +13,7 @@ import { Dialog } from "./dialog.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Ask, AvatarPick, Invite, Join, NewCircle, Waiting } from "./join.tsx"
 import { Page } from "./page.tsx"
+import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
 
 const REMOVED = "You are no longer in this circle."
@@ -51,14 +52,16 @@ export function Circles() {
 function List() {
   const circles = useView("circles")
   const [dialog, setDialog] = useState<"new" | "join">()
+  const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
   const asks = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />))
+  const none = circles?.length === 0 && !joining?.length
   return (
-    <Page wide title="Circles" side={circles?.length ? ways : undefined}>
+    <Page wide title="Circles" side={circles && !none ? ways : undefined}>
       {!circles && <Loading />}
       {asks}
       <Waiting />
-      {circles?.length === 0 && (
+      {none && (
         <div className="empty">
           <Icon name="users" size={32} />
           <p>A circle is people you know. Open a room with them and each one’s Pact works on their own Mac.</p>
@@ -96,15 +99,15 @@ export function CirclePage({ id }: { id: string }) {
   return offered("newCircle") ? <One id={id} /> : <AtTheMac />
 }
 
-type Asked = "invite" | "rename" | "me" | "leave" | { remove: Person } | { starter: Person } | { join: string }
+type Asked = "room" | "invite" | "rename" | "me" | "leave" | { remove: Person } | { starter: Person } | { join: string }
 
-function RoomRow({ room }: { room: RoomLine }) {
+export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
   return (
     <li>
       <Link className="card history-row" to={`/room/${room.id}`}>
         <span className="row-words">
           <b>{room.title}</b>
-          <span>{room.people === 1 ? "1 person in it" : `${room.people} people in it`}</span>
+          <span>{circle ? `${circle} · ` : ""}{room.people === 1 ? "1 person in it" : `${room.people} people in it`}</span>
         </span>
         <Chip tone={room.state === "over" ? "soft" : "warm"}>{room.state === "asked" ? "You’re asked" : room.state === "in" ? "Open" : "Over"}</Chip>
       </Link>
@@ -131,7 +134,19 @@ function One({ id }: { id: string }) {
   const mark = marks(circle.people)
   const rooms = [...open(circle), ...circle.rooms.filter((room) => room.state === "over").slice(-3).reverse()]
   return (
-    <Page wide title={circle.name} back={back} sub={count(circle.people.length)}>
+    <Page
+      wide
+      title={circle.name}
+      back={back}
+      sub={count(circle.people.length)}
+      side={
+        !out && circle.people.length > 1 && (
+          <Button look="go" onClick={() => setDialog("room")}>
+            Open a room
+          </Button>
+        )
+      }
+    >
       {circle.note && (
         <Card className="notice">
           <p>{circle.note}</p>
@@ -150,9 +165,10 @@ function One({ id }: { id: string }) {
           </Button>
         </Card>
       )}
-      {circle.asks?.map((ask) => (
+      {dialog !== "invite" && circle.asks?.map((ask) => (
         <Ask key={ask.id} circle={circle} ask={ask} />
       ))}
+      {!out && circle.people.length < 2 && <p className="note">Invite somebody to open a room together.</p>}
       <div className={out ? "circle-columns alone-column" : "circle-columns"}>
         <div className="job-main">
           {rooms.length > 0 && (
@@ -192,7 +208,7 @@ function One({ id }: { id: string }) {
             <div>
               <h2>You here</h2>
               <p>
-                <Name>{`${me.name}, with ${me.pact.replace(`${me.name}'s Pact`, "your Pact")}`}</Name>
+                <Name>{me.pact === `${me.name}'s Pact` ? me.name : `${me.name}, with ${me.pact}`}</Name>
               </p>
               <p className="note">{circle.shows === "words" ? "They see your Pact’s own words." : "They see a plain line about what your Pact does."}</p>
               <Button look="quiet" onClick={() => setDialog("me")}>
@@ -231,6 +247,7 @@ function One({ id }: { id: string }) {
           </aside>
         )}
       </div>
+      {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
       {dialog === "invite" && <Invite circle={circle} onClose={close} />}
       {dialog === "rename" && <Rename circle={circle} onClose={close} />}
       {dialog === "me" && <Me circle={circle} me={me} onClose={close} />}

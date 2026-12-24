@@ -10,7 +10,7 @@ import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
 import { AskBox } from "./ask-box.tsx"
 import { useLargeAvatar } from "./home.tsx"
-import { useCircles } from "./circles.tsx"
+import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask } from "./join.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
@@ -92,8 +92,9 @@ export function Now() {
   const [words, setWords] = useState("")
   const largeAvatar = useLargeAvatar()
   const joins = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)) ?? []
+  const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
-  if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length) {
+  if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length && !rooms.length) {
     return (
       <div className="page hero">
         <span ref={largeAvatar}>
@@ -124,6 +125,16 @@ export function Now() {
       <AskBox words={words} setWords={setWords} />
       {!now && <Loading />}
       {joins}
+      {rooms.length > 0 && (
+        <section aria-labelledby="rooms">
+          <h2 id="rooms">Rooms</h2>
+          <ul className="rows">
+            {rooms.map(({ room, circle }) => (
+              <RoomRow key={room.id} room={room} circle={circle} />
+            ))}
+          </ul>
+        </section>
+      )}
       {now && now.asks.length > 0 && (
         <section aria-labelledby="needs">
           <h2 id="needs">
