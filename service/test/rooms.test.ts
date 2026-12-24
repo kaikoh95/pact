@@ -515,7 +515,7 @@ test("whatever the keeper drops is named after 10 s, and nothing begins: a join,
     return body.kind === "step.answered" ? kind === (body.yes ? "yes" : "no") : body.kind === kind
   }
   const tries: Promise<unknown>[] = [], rooms: string[] = []
-  for (const kind of [...kinds, ...kinds]) {
+  for (const kind of Array.from({ length: 5 }, () => kinds).flat()) {
     const room = await roomOf(c, [ben!, chi!], { by: "all" }, kind === "member.joined" ? [chi!] : [ben!, chi!])
     let step = ""
     if (kind === "yes" || kind === "no") {
@@ -531,9 +531,10 @@ test("whatever the keeper drops is named after 10 s, and nothing begins: a join,
     rooms.push(room)
   }
   const from = performance.now()
-  await until(() => rooms.every(room => /left out what Ben said/.test(chi!.rooms.record(room).trouble()?.words ?? "")), 15_000, "all eight named")
-  t.diagnostic(`8 of 8 named ${Math.round(performance.now() - from)} ms after the last was dropped`)
+  await until(() => rooms.every(room => /left out what Ben said/.test(chi!.rooms.record(room).trouble()?.words ?? "")), 15_000, "all twenty named")
+  t.diagnostic(`20 of 20 named ${Math.round(performance.now() - from)} ms after the last was dropped`)
   await Promise.all(tries)
+  assert.equal(rooms.flatMap(room => Object.values(ana!.rooms.record(room).state().steps)).filter(step => step.begun).length, 0, "nothing begins")
 })
 
 test("two stories, 20 times over: every time both Macs say so, and nothing begins", { timeout: 120_000 }, async t => {
