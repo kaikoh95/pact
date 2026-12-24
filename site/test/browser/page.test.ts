@@ -876,10 +876,16 @@ test("F9: the focus is kept when the drawing fails under it", LIMIT, async t => 
 test("F10: the list says which place is current", LIMIT, async t => {
   const page = await open(t, { reducedMotion: true })
   await past(page)
+  const current = () =>
+    page
+      .locator("#places [aria-current]")
+      .evaluateAll(items => items.map(item => (item as HTMLElement).dataset.to))
+  await go(page, "journey")
+  await until(page, filmLit)
+  assert.deepEqual(await current(), ["journey"])
   await go(page, "faqs")
   await until(page, () => !!document.querySelector("#answers.lit"))
-  const item = page.locator('#places [data-to="faqs"]')
-  assert.equal(await item.getAttribute("aria-current"), "true")
+  assert.deepEqual(await current(), ["faqs"], "and no other")
 })
 
 test("the real drawing starts", LIMIT, async t => {
