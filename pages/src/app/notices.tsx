@@ -7,7 +7,7 @@ import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { notices } from "../wire.ts"
 
 const OFFERED = "pact.notices.offered"
-const HOME = "To get notices on an iPhone, add Pact to your Home Screen: press Share, then “Add to Home Screen”, and open Pact from there."
+const HOME = "To get notices on an iPhone, add Pact to your Home Screen: press Share, then “Add to Home Screen”, and open Pact from there. You pair it once more there."
 const BLOCKED = "Off. Allow notices for Pact in this browser’s settings."
 
 // Since when the page has been looked at. A question older than that was missed.

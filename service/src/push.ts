@@ -9,6 +9,7 @@ export type Subscriber = { id: string; endpoint: string; keys: PushKeys }
 export type Said = "sent" | "gone" | "later"
 
 const AGAIN = 60_000
+const LEFT_OPEN = 2 * 60_000 // a window on the Mac that shows Pact may have nobody in front of it
 
 // Apple's, Google's, Mozilla's and Microsoft's. The Mac calls no other address, whatever a browser says is its own.
 const SERVICES = [/^web\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/]
@@ -39,7 +40,10 @@ export async function wake(endpoint: string, keys: PushKeys, o: { contact: strin
   return answer && (answer.status === 404 || answer.status === 410) ? "gone" : "later"
 }
 
-/** Says when a browser is told: a question waits, no page of theirs is showing, and it wasn't told since they last came. */
+/**
+ * Says when a browser is told of a question, at most once until they come. A paired browser's page that can be seen
+ * means they are there. With nothing to see it in, it is told at once, and with only the Mac's own windows, after a while.
+ */
 export function openNotices(o: {
   subscribers(): Subscriber[]
   forget(id: string): void
@@ -49,11 +53,20 @@ export function openNotices(o: {
   send?(endpoint: string, keys: PushKeys): Promise<Said>
 }) {
   const send = o.send ?? ((endpoint: string, keys: PushKeys) => wake(endpoint, keys, { contact: o.contact, now: o.now() }))
-  const showing = new Set<object>()
+  const showing = new Map<object, boolean>() // each window that shows Pact → whether it is the Mac's own
   const told = new Map<string, { off?: () => void }>() // by browser
+  const unknown = new Set<string>() // questions they haven't come for or been told of
   let waiting = new Set<string>()
+  let soon: (() => void) | undefined // the clock on a window left open
+
+  function stop() {
+    soon?.()
+    soon = undefined
+  }
 
   function come() {
+    stop()
+    unknown.clear()
     for (const one of told.values()) one.off?.()
     told.clear()
   }
@@ -73,21 +86,39 @@ export function openNotices(o: {
     }
   }
 
+  function tellAll() {
+    stop()
+    if (!unknown.size) return
+    unknown.clear()
+    for (const one of o.subscribers()) if (!told.has(one.id)) void tell(one, true)
+  }
+
+  /** After anything changed: who is to be told of what nobody knows yet, and when. */
+  function look() {
+    if (!unknown.size) return stop()
+    if (!showing.size) return tellAll()
+    soon ??= o.later(LEFT_OPEN, tellAll)
+  }
+
+  const phone = () => [...showing.values()].includes(false)
+
   return {
     /** The questions that wait now. */
     asks(ids: string[]) {
-      const fresh = ids.some(id => !waiting.has(id))
+      for (const id of ids) if (!waiting.has(id) && !phone()) unknown.add(id)
       waiting = new Set(ids)
+      for (const id of unknown) if (!waiting.has(id)) unknown.delete(id)
       if (!ids.length) return come() // answered elsewhere
-      if (!fresh || showing.size) return
-      for (const one of o.subscribers()) if (!told.has(one.id)) void tell(one, true)
+      look()
     },
-    /** Whether a window of theirs shows Pact now. */
-    showing(window: object, yes: boolean) {
-      if (!yes) return void showing.delete(window)
-      showing.add(window)
-      come()
+    /** Whether a window shows Pact now. mac: it is one of the Mac's own, which only shows it. */
+    showing(window: object, yes: boolean, mac = false) {
+      if (yes) showing.set(window, mac)
+      else showing.delete(window)
+      if (yes && !mac) return come()
+      look()
     },
+    came: come, // something was done in a window of the Mac's own
     close: come,
   }
 }

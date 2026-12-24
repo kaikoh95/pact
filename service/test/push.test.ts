@@ -60,19 +60,25 @@ test("only the push services that are known, over https, and a pretend one only 
 // ---------- When one is sent ----------
 
 function world(answer: () => "sent" | "gone" | "later" = () => "sent") {
-  const sent: string[] = [], forgot: string[] = [], timers: { ms: number; done(): void; off: boolean }[] = []
+  const sent: string[] = [], forgot: string[] = [], timers: { at: number; ms: number; done(): void; off: boolean }[] = []
+  let now = 0
   let subscribers: Subscriber[] = [{ id: "phone", endpoint: "phone", keys: newPushKeys() }]
   const notices = openNotices({
     subscribers: () => subscribers,
     forget: id => { forgot.push(id); subscribers = subscribers.filter(one => one.id !== id) },
     contact: "https://portal.example", now: () => 0,
-    later: (ms, done) => { const timer = { ms, done, off: false }; timers.push(timer); return () => { timer.off = true } },
+    later: (ms, done) => { const timer = { at: now + ms, ms, done, off: false }; timers.push(timer); return () => { timer.off = true } },
     send: async endpoint => { sent.push(endpoint); return answer() },
   })
   const settle = () => new Promise(done => setImmediate(done))
   const fire = async () => { for (const timer of timers.splice(0)) if (!timer.off) timer.done(); await settle() }
+  const pass = async (ms: number) => {
+    now += ms
+    for (const timer of timers) if (!timer.off && timer.at <= now) { timer.off = true; timer.done() }
+    await settle()
+  }
   const waiting = () => timers.filter(timer => !timer.off).map(timer => timer.ms)
-  return { notices, sent, forgot, settle, fire, waiting }
+  return { notices, sent, forgot, settle, fire, pass, waiting }
 }
 
 test("nothing is sent without a question, or while a page of theirs is showing", async () => {
@@ -133,4 +139,88 @@ test("there is no second try once they have come, or there is nothing left to as
     await w.fire()
     assert.deepEqual(w.sent, ["phone"])
   }
+})
+
+// ---------- While only the Mac's own window shows ----------
+
+const MINUTE = 60_000
+
+/** The Mac's window is open and can be seen, and a question comes. */
+function leftOpen() {
+  const w = world(), window = {}
+  w.notices.showing(window, true, true)
+  w.notices.asks(["a"])
+  return { ...w, window }
+}
+
+test("a question that waits while only the Mac's window shows is told of after two minutes", async () => {
+  const w = leftOpen()
+  await w.pass(MINUTE)
+  assert.deepEqual(w.sent, [])
+  await w.pass(2 * MINUTE)
+  assert.deepEqual(w.sent, ["phone"])
+})
+
+test("one that is answered within a minute sends nothing", async () => {
+  const w = leftOpen()
+  await w.pass(MINUTE)
+  w.notices.came() // the answer is something done in the window
+  w.notices.asks([])
+  await w.pass(10 * MINUTE)
+  assert.deepEqual([w.sent, w.waiting()], [[], []])
+})
+
+test("answered elsewhere, or done something in the window, the two minutes are gone", async () => {
+  for (const come of [(n: ReturnType<typeof openNotices>) => n.asks([]), (n: ReturnType<typeof openNotices>) => n.came()]) {
+    const w = leftOpen()
+    come(w.notices)
+    await w.pass(10 * MINUTE)
+    assert.deepEqual(w.sent, [])
+  }
+})
+
+test("when the Mac locks or its last window goes while a question waits, it is told of then", async () => {
+  const w = leftOpen(), second = {}
+  w.notices.showing(second, true, true)
+  await w.pass(MINUTE / 2)
+  w.notices.showing(w.window, false, true)
+  await w.settle()
+  assert.deepEqual(w.sent, [], "one still shows it")
+  w.notices.showing(second, false, true)
+  await w.settle()
+  assert.deepEqual(w.sent, ["phone"])
+  await w.pass(10 * MINUTE)
+  assert.deepEqual([w.sent, w.waiting()], [["phone"], []])
+})
+
+test("a second question meanwhile doesn't start the two minutes again, and still only one is sent", async () => {
+  const w = leftOpen()
+  await w.pass(1.5 * MINUTE)
+  w.notices.asks(["a", "b"])
+  await w.pass(MINUTE / 2)
+  assert.deepEqual(w.sent, ["phone"])
+  w.notices.asks(["a", "b", "c"])
+  w.notices.showing(w.window, false, true)
+  await w.pass(10 * MINUTE)
+  assert.deepEqual(w.sent, ["phone"])
+})
+
+test("a window that only stays open isn't coming", async () => {
+  const w = leftOpen()
+  await w.pass(3 * MINUTE)
+  w.notices.showing(w.window, true, true)
+  w.notices.asks(["a", "b"])
+  w.notices.showing(w.window, false, true)
+  await w.pass(10 * MINUTE)
+  assert.deepEqual(w.sent, ["phone"])
+})
+
+test("with a phone's page to be seen nothing is sent, however long it waits", async () => {
+  const w = leftOpen(), page = {}
+  w.notices.showing(page, true, false)
+  await w.pass(10 * MINUTE)
+  w.notices.showing(w.window, false, true)
+  w.notices.showing(page, false, false)
+  await w.pass(10 * MINUTE)
+  assert.deepEqual(w.sent, [])
 })

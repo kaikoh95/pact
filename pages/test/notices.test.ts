@@ -164,6 +164,7 @@ describe("notices", () => {
     const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
     const { page } = await open(t, "/settings", { userAgent: iphone })
     await page.getByText("add Pact to your Home Screen").waitFor()
+    await page.getByText("You pair it once more there.").waitFor()
     assert.equal(await page.getByRole("switch", { name: "Tell me when Pact needs me" }).count(), 0)
     assert.equal(await asked(page), 0)
   })

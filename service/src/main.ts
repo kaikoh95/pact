@@ -189,6 +189,7 @@ export async function start(o: {
       server, door, views, files,
       viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
       seen: browsers.seen,
+      came: browsers.came,
       commands: {
         ...browsers.handlers,
         ...settings.handlers,

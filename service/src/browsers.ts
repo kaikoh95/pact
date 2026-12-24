@@ -19,12 +19,13 @@ export function openBrowsers(o: {
 }): {
   handlers: Partial<Handlers>
   seen(window: object, showing: boolean, mac: boolean): void
+  came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void }): void
   close(): void
 } {
   if (!o.at) {
     o.views.provide("browsers", () => null)
-    return { handlers: {}, seen: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   const portal = openPortal({ home: o.home, at, now: o.now })
@@ -45,7 +46,7 @@ export function openBrowsers(o: {
   const off = o.hands.onTold(told => {
     if (told.told !== "awake") return
     awake = told.awake && !told.locked
-    for (const window of macs) notices.showing(window, awake)
+    for (const window of macs) notices.showing(window, awake, true)
     if (awake) portal.check()
   })
 
@@ -109,8 +110,9 @@ export function openBrowsers(o: {
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)
       else macs.delete(window)
-      notices.showing(window, showing && (!mac || awake))
+      notices.showing(window, showing && (!mac || awake), mac)
     },
+    came: notices.came,
     join: line => void portal.onLine((who, sealed) => line.serve(wireOf(sealed), ...ownOf(who))),
     close() {
       off()
