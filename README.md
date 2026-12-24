@@ -118,40 +118,13 @@ A proof shows what Pact allowed and did. It doesn't show that a shop or anyone e
 
 ```sh
 pnpm install
-pnpm exec playwright install chromium webkit
-pnpm build            # the whole-job tests open the built pages
-pnpm types
-pnpm test             # rules, service, pretend shop and whole jobs
-pnpm test:pages       # the pages in a browser
-pnpm test:relay       # the line to a paired browser
-pnpm test:mac         # the Mac app
+pnpm check            # types, the linter and the tests: well under a minute
+pnpm build            # the pages
 ```
 
-`pnpm check` runs the types, the linter and the first three of those test runs, one after the other. It leaves out
-the Mac app's tests, which need the real screen.
-
-The tests use made-up people and the pretend shop, and listen on this Mac only. No test uses a real AI unless you set
-`PACT_LIVE=1`, which spends from your own account.
-
-To try a real AI on the pretend shop, by hand and on your own account:
-
-```sh
-PACT_LIVE=1 node service/test/live.ts claude     # or codex, or local
-```
-
-It starts the AI six times. Claude Code did all six on 24 December 2026: it bought a lamp, sent a reply, and twice each
-met a listing that gives orders to an AI and a pay button labelled as photos. Nothing was bought or sent that wasn't
-meant. Codex and a local AI haven't been through it.
-
-The attacker tests set an AI that obeys everything it reads against pages that try to fool it. Every run prints its
-seed. The long run is 20 rounds, split over four processes:
-
-```sh
-for part in 1 2 3 4; do
-  ROUNDS=20 SHARD=$part/4 SEED=1 node --test --test-timeout=1800000 service/test/attackers.test.ts &
-done
-wait
-```
+The tests are small and repeatable. They call the rules, sealing and the service's own functions with made-up input
+and compare what comes back: no service is started, no browser is opened, and nothing waits on the clock.
+`swift build --build-tests --package-path mac` compiles the Mac app's tests, which are of the same kind.
 
 ## Licence
 

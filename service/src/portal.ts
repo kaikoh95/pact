@@ -561,6 +561,3 @@ export function openPortal(o: {
     },
   }
 }
-
-// Not awaited: the try imports this file, which would then wait for itself.
-if (import.meta.main && process.argv.includes("--try")) void import("../../relay/test/try.ts").then(it => it.run())

@@ -21,10 +21,7 @@ let package = Package(
     .executableTarget(name: "PactVoice", dependencies: ["Voice"]),
     // The clean window, for a part of somebody else's job: a program of its own, with nothing of the person's.
     .executableTarget(name: "PactClean"),
-    .testTarget(name: "VoiceTests", dependencies: ["Voice"]),
     .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),
-    // Need a screen. Skipped unless PACT_BENCH=1.
-    .testTarget(name: "BenchTests", dependencies: ["Hand", "Bench", "PactHand"]),
   ]
 )

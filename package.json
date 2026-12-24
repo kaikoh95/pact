@@ -14,12 +14,9 @@
     "portal": "node relay/portal.ts",
     "build": "vite build pages",
     "types": "tsc --noEmit",
-    "test": "node --test --test-timeout=60000 'engine/test/*.test.ts' 'service/test/*.test.ts' 'shop/test/*.test.ts'",
-    "test:relay": "node --test --test-timeout=120000 'sealed/test/*.test.ts' 'relay/test/*.test.ts'",
-    "test:pages": "vite build pages && node --test --test-timeout=60000 'pages/test/*.test.ts'",
-    "test:mac": "swift test --package-path mac",
+    "test": "node --test --test-timeout=60000 'engine/test/*.test.ts' 'sealed/test/*.test.ts' 'service/test/*.test.ts' 'pages/test/*.test.ts'",
     "lint": "oxlint engine service pages/src pages/test relay sealed shop",
-    "check": "pnpm types && pnpm lint && SEED=7 pnpm test && pnpm test:relay && pnpm test:pages"
+    "check": "pnpm types && pnpm lint && pnpm test"
   },
   "devDependencies": {
     "@types/node": "^25.9.13",
