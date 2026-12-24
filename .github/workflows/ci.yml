@@ -1,0 +1,61 @@
+# Every push and pull request: types, lint and the pure tests.
+# A push to main then deploys the portal, if this repository has its deployment set up:
+#   secrets   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   variables PORTAL, and for signing in SUPABASE_URL, SUPABASE_KEY, PASSPORT_CLIENT, SIGN_IN_NAME
+# A fork without them only runs the check. See "Deploy your own portal" in the README.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PORTAL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Settings from this repository's variables
+        env:
+          PORTAL: ${{ vars.PORTAL }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+          PASSPORT_CLIENT: ${{ vars.PASSPORT_CLIENT }}
+          SIGN_IN_NAME: ${{ vars.SIGN_IN_NAME }}
+        run: |
+          for name in PORTAL SUPABASE_URL SUPABASE_KEY PASSPORT_CLIENT SIGN_IN_NAME; do
+            printf '%s=%s\n' "$name" "${!name}"
+          done > relay/.env
+      - run: pnpm deploy:portal
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
