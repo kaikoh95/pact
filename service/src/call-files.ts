@@ -17,8 +17,9 @@ const asRead = (file: string) => file.startsWith(homedir()) ? `~${file.slice(hom
 export function openCallFiles(o: { private: Private; views: Views; files: Pick<ReturnType<typeof openFiles>, "address"> }) {
   o.views.provide("calls/", (name): CallFile[] => {
     const job = name.slice("calls/".length)
+    const films = (o.private.get("job", job)?.recordings ?? []).flatMap(({ from, started, seconds }) => seconds === undefined ? [] : [{ from, started, seconds }])
     return o.private.list("call").filter(call => call.jobs.includes(job) && existsSync(call.file))
-      .map(({ file, started, seconds, bytes }) => ({ url: o.files.address(file), started, seconds, bytes, file: asRead(file) }))
+      .map(({ file, started, seconds, bytes }) => ({ url: o.files.address(file), started, seconds, bytes, file: asRead(file), films }))
   })
   return {
     /** A call has ended and its file is whole. One without a job is kept too: it is in the folder, and on no page. */

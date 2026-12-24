@@ -12,6 +12,7 @@ import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { NoticesSetting } from "./notices.tsx"
+import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
 
@@ -342,6 +343,7 @@ export function Settings() {
             <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />
             <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />
             <NoticesSetting />
+            <VoiceSettings />
             <Screen />
             <Likes />
           </div>

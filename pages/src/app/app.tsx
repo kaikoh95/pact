@@ -8,6 +8,7 @@ import { Logo } from "../look/logo.tsx"
 import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
+import { CallPage, CallStrip } from "./call.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { offered } from "./here.tsx"
 import { History } from "./history.tsx"
@@ -130,6 +131,7 @@ function route(path: string) {
   if (first === "limits") return <Limits />
   if (first === "settings") return <Settings />
   if (first === "mac") return <Mac />
+  if (first === "call") return <CallPage />
   return <Nowhere />
 }
 
@@ -211,6 +213,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
             {me.lost} no longer answers for you. <Link to="/limits">Change it in Limits</Link>.
           </p>
         )}
+        <CallStrip />
         {me ? route(path) : <Loading />}
       </main>
       {gone}

@@ -542,7 +542,7 @@ export function openCalls(o: {
     }
 
     const self = {
-      id, who,
+      id, who, follow,
       on: (other: Ear) => other === ear,
       end,
       /** Its window has closed. The job goes on, and the call ends unless a window takes it up again. */
@@ -602,6 +602,7 @@ export function openCalls(o: {
           if (language !== undefined && (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language))) throw invalid()
           if (one) {
             if (!one.on(ear)) one.move(who, ear)
+            else if (job !== undefined) one.follow(job) // what they typed during the call became a job: the call is about it now
           } else one = begin(who, ear, job, hold === true, room, language)
           o.views.changed("call")
           return { call: one.id }

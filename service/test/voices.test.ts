@@ -35,7 +35,7 @@ test("it looks once at what the Mac hears and speaks, and lets PactVoice go agai
   const it = opened(t)
   assert.deepEqual(it.view(), { hears: [], speaks: [], speed: 1, hold: false })
   assert.deepEqual(it.asked[0]!.told, [{ languages: true }])
-  it.asked[0]!.heard({ voices: { hears: [{ language: "en", state: "ready", by: "mac" }, { language: "fr", state: "download", by: "mac" }], speaks: [{ language: "en", voice: "Samantha", better: false }], speed: 1, hold: false } })
+  it.asked[0]!.heard({ voices: { hears: [{ language: "en", state: "ready", by: "mac" }, { language: "fr", state: "download", by: "mac" }], speaks: [{ language: "en", voice: "Samantha", better: false }] } })
   await it.settled()
   assert.equal(it.asked[0]!.closed, true)
   assert.deepEqual(it.view().hears.map(one => [one.language, one.state]), [["en", "ready"], ["fr", "download"]])
@@ -44,7 +44,7 @@ test("it looks once at what the Mac hears and speaks, and lets PactVoice go agai
 
 test("a language is downloaded only when asked for, and shows how far it is", async t => {
   const it = opened(t)
-  it.asked[0]!.heard({ voices: { hears: [{ language: "fr", state: "download", by: "mac" }], speaks: [], speed: 1, hold: false } })
+  it.asked[0]!.heard({ voices: { hears: [{ language: "fr", state: "download", by: "mac" }], speaks: [] } })
   await it.voices.handlers.hearIn({ language: "fr" })
   assert.deepEqual(it.asked[1]!.told, [{ load: "fr" }])
   it.asked[1]!.heard({ loading: "fr", done: 0.5 })
@@ -83,5 +83,5 @@ test("a call's sound file is listed on every job it was part of", async t => {
   writeFileSync(file, "sound")
   files.kept({ file, started: 1_000, seconds: 62.5, bytes: 5, jobs: ["j1", "j2"] })
   files.kept({ file: join(it.home, "nothing.m4a"), started: 2_000, seconds: 0, bytes: 0, jobs: ["j1"] })
-  for (const job of ["j1", "j2"]) assert.deepEqual(it.views.value(`calls/${job}`) ?? (it.views.watch(`calls/${job}`, 0, () => {})(), it.views.value(`calls/${job}`)), [{ url: `/file/${file.length}`, started: 1_000, seconds: 62.5, bytes: 5, file }])
+  for (const job of ["j1", "j2"]) assert.deepEqual(it.views.value(`calls/${job}`) ?? (it.views.watch(`calls/${job}`, 0, () => {})(), it.views.value(`calls/${job}`)), [{ url: `/file/${file.length}`, started: 1_000, seconds: 62.5, bytes: 5, file, films: [] }])
 })

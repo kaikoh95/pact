@@ -208,7 +208,7 @@ export type Voices = {
   speed: 0.8 | 1 | 1.25 | 1.5; hold: boolean; spoken?: { cents: number; also: ("book" | "send" | "delete" | "share" | "sign_in")[] }
 }
 /** A call's sound file that a job was part of. */
-export type CallFile = { url: string; started: number; seconds: number; bytes: number; file: string }
+export type CallFile = { url: string; started: number; seconds: number; bytes: number; file: string; films: { from: number; started: number; seconds: number }[] } // films: when each of the job's began, to play both together
 
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }

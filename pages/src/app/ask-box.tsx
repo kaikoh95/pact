@@ -6,6 +6,7 @@ import { Button, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
+import { CallButton } from "./call.tsx"
 
 /** A new job half written. It is kept above the box, which is drawn anew when the page around it changes. */
 export type Wish = { words: string; options: boolean; most: string; record?: boolean }
@@ -72,6 +73,7 @@ export function AskBox({ wish, change, held }: Props) {
         <Button submit look="go" busy={busy} className="round" aria-label="Ask Pact to do it">
           <Icon name="arrow-up" />
         </Button>
+        <CallButton />
       </div>
       <button type="button" className="link small" aria-expanded={wish.options} onClick={() => change({ options: !wish.options })}>
         Options
