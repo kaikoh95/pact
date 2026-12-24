@@ -2285,7 +2285,7 @@ describe("the keyboard keeps its place", () => {
       path: "/job/lamp",
       before: (stand) => stand.change("job/lamp", (job: any) => (job.questions = [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }])),
     })
-    await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
+    await tabTo(card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }))
     await page.keyboard.press("Enter")
     // the card goes with the same news that hands them the window
     await until(() => sent("take").length + sent("answer").length === 1, "the yes")
