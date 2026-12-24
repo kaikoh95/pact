@@ -446,7 +446,8 @@ describe("one job", () => {
     // an old picture would only be in the way of what they do themselves
     await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
-    assert.equal(await seen.count(), 0)
+    // A paired browser keeps the picture: it is what the person works with from there.
+    assert.equal(await seen.count(), atTheMac ? 0 : 1)
   })
 
   test("shows no window for a job that has none, or that has ended", async () => {
