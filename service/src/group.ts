@@ -75,12 +75,11 @@ export async function askTheRoom(o: {
   void waiting.reply.then(got => { back = "gone" in got ? "gone" : "back"; o.wake() })
   /** Takes the card away, once it has begun or nothing will. */
   const close = () => questions.withdraw(job, "moot", one => one.id === waiting.id)
-  const stop = () => questions.withdraw(job, "moot", one => one.id === waiting.id)
-  o.signal.addEventListener("abort", stop)
+  o.signal.addEventListener("abort", close)
   o.save()
   const end = async (is: Asked["is"], why?: "changed" | "withdrawn"): Promise<Asked> => {
     close()
-    o.signal.removeEventListener("abort", stop)
+    o.signal.removeEventListener("abort", close)
     if (why) await group.end(wish.id, why).catch(() => {})
     o.save()
     return { is }
@@ -102,7 +101,7 @@ export async function askTheRoom(o: {
         if (!await o.same()) return end("changed", "changed")
         continue
       }
-      if (now.is === "yes") return { is: "yes", taken: () => back !== undefined, close: () => { o.signal.removeEventListener("abort", stop); close() } }
+      if (now.is === "yes") return { is: "yes", taken: () => back !== undefined, close: () => { o.signal.removeEventListener("abort", close); close() } }
       if (waitingFor() !== title) questions.retitle(waiting.id, title = waitingFor())
       await o.until(() => {
         const next = group.tally(wish.id)
