@@ -19,7 +19,6 @@ import { openCallFiles } from "./call-files.ts"
 import type { Question } from "./contract.ts"
 import { openRoomCalls, type RoomSaid } from "./room-call.ts"
 import { covers } from "./spoken.ts"
-import { openModels } from "./models.ts"
 import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
@@ -41,6 +40,7 @@ import { openDoor, openKeys, ours } from "./keys.ts"
 import { openLine, Sorry, type Handlers } from "./line.ts"
 import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
+import { portalAddress } from "./portal-address.ts"
 import { openPrivate } from "./private.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
@@ -221,11 +221,12 @@ export async function start(o: {
       // 0.3: a second Mac comes into its person's circles through the main one. Another main Mac is picked by hand
       circles: () => ownCircles?.(),
       alone: () => till.alone(),
-      missing: { get: () => store.get("wasMain", "wasMain")?.name, put: name => store.put("wasMain", "wasMain", { id: "wasMain", name }), remove: () => store.remove("wasMain", "wasMain") },
+      was: { get: () => store.get("wasMain", "wasMain"), put: value => store.put("wasMain", "wasMain", value), remove: () => store.remove("wasMain", "wasMain") },
+      both: { get: () => store.get("both", "both"), put: value => store.put("both", "both", value), remove: () => store.remove("both", "both") },
     })
     closing.push(() => macs.close())
     const till = openTill({
-      now, later, month, toMain: macs.toMain,
+      now, later, month, toMain: macs.toMain, both: macs.both,
       local: () => record.spent(store.get("limits", "limits")!.currency, month()),
       currency: () => store.get("limits", "limits")!.currency,
       held: { get: id => store.get("held", id), put: (id, value) => store.put("held", id, value), remove: id => store.remove("held", id), list: () => store.list("held") },
@@ -277,6 +278,7 @@ export async function start(o: {
       mine: {
         person: keys.person.id,
         name: () => store.get("me", "me")!.name,
+        macName,
         limits: settings.limits,
         // what widens power, asked from a paired browser, is written into the person's own record with that browser
         wider: (what, from) => void record.write(record.own, "person", { kind: "wider.asked", what, from }),
@@ -372,10 +374,9 @@ export async function start(o: {
       toMain: () => macs.toMain() && (<T>(what: string, details: unknown) => macs.askMain<T>(what, details)!),
     })
     held = () => several.owe.held()
+    closing.push(store.onChange(kind => { if (kind === "limits") several.owe.limitsChanged() })) // a yes to a share that no longer fits is taken back
     closing.push(() => several.close())
     // ---------- 0.5: calls ----------
-    const models = openModels({ folder: join(home, "models"), changed: () => voices.changed() })
-    closing.push(() => models.close())
     const voices = openVoices({
       private: store, views, voice: listener => openVoice({ program: o.voice ?? voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
       // signed with the limits. On a Mac that isn't the main one, the change goes to the main Mac first
@@ -383,7 +384,6 @@ export async function start(o: {
         now: () => store.get("limits", "limits")!.spoken,
         set: spoken => macs.toMain() ? till.limits({ spoken } as Partial<Limits>) : settings.limits({ spoken }),
       },
-      models: { hears: models.hears, load: models.load },
     })
     closing.push(store.onChange(kind => { if (kind === "limits") voices.changed() }))
     // When the Mac sleeps the call ends as a lost line. On waking it isn't started again by itself.
@@ -441,8 +441,7 @@ export async function start(o: {
     const calls = openCalls({
       // the layer over the work window shows a call's rings, so it looks again when the call changes
       jobs, views: { ...views, changed: name => { views.changed(name); if (name === "call") views.changed("stage") } }, now, later,
-      // Apple's ears first. An open model only where the Mac has nothing for the language and the person has downloaded one.
-      voice: models.hearing(listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), voices.macHears),
+      voice: listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
       record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
       speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,
@@ -545,6 +544,11 @@ export async function start(o: {
         },
         async circle(details) {
           if (details.id !== PRACTICE) {
+            if (details.lostMac !== undefined && macs.toMain()) {
+              // From a Mac that isn't the main one, the main Mac takes it off: it knows the lost Mac in every circle
+              // and holds its line. With the main Mac away, or itself the lost one, it comes off this circle's card here.
+              try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch { /* here, then */ }
+            }
             await circles.handlers.circle!(details)
             // a lost Mac is lost everywhere, and its own line to this Mac ends
             if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
@@ -652,7 +656,7 @@ if (import.meta.main) {
     // A test that starts Pact as a program must not reach for the person's own AIs. Node's test runner sets this.
     const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
     // PACT_PORTAL is for trying it with a meeting point on this Mac
-    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? "https://pact.example.com" : undefined) })
+    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
     const stop = () => void service.close().then(() => process.exit(0), () => process.exit(1))
     process.on("SIGTERM", stop)
     process.on("SIGINT", stop)

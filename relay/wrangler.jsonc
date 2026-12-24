@@ -1,13 +1,17 @@
 {
-  // The meeting point. PORTAL is its own address: a Mac signs for that host, and only that origin's pages may connect.
+  // The meeting point. Nothing of any one deployment is in this file: its settings are in relay/.env, which is never
+  // committed, and "pnpm deploy:portal" gives them to the deploy. See "Deploy your own portal" in the README.
   "name": "pact-portal",
   "main": "./worker.ts",
   "compatibility_date": "2026-12-01",
-  "routes": [{ "pattern": "pact.example.com", "custom_domain": true }],
-  "vars": { "PORTAL": "https://pact.example.com" },
-  "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }],
+  // PORTAL is the portal's own address: a Mac signs for that host, and only that origin's pages may connect. The next
+  // three are the sign-in server's public values, and SIGN_IN_NAME is what the pages call it. While they are empty,
+  // nobody signs in and pairing with a code is the way in.
+  "vars": { "PORTAL": "", "SUPABASE_URL": "", "SUPABASE_KEY": "", "PASSPORT_CLIENT": "", "SIGN_IN_NAME": "" },
+  // ACCOUNT: one account's signed-in Macs that are connected now. It stores nothing.
+  "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }],
   // The portal's own files, built by "vite build pages --mode portal". Every other address is one of its pages.
-  "assets": { "directory": "../pages/dist-portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*"], "not_found_handling": "single-page-application" },
+  "assets": { "directory": "../pages/dist-portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*", "/account/*"], "not_found_handling": "single-page-application" },
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }]
 }

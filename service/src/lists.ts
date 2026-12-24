@@ -705,16 +705,28 @@ export function openLists(o: {
   async function withFile(kept: ListKept, partId: Id, paths: string[]): Promise<ListKept> {
     const at = kept.parts.findIndex(part => part.id === partId), old = kept.parts[at], asked = kept.asks[partId]
     if (!old || !asked || !o.files) throw new Sorry(NOT_UNDERSTOOD)
-    const files: FileLine[] = [...(asked.ask.files ?? [])]
+    const files = await fileLines(kept.id, asked.ask, paths)
+    const again = asPart({ ...asked.ask, files, after: [], minutes: old.minutes, ...(old.from !== undefined && { from: old.from }), ...(old.own && { own: old.own }) }, old.after)
+    if ("no" in again) throw new Sorry(again.no)
+    const part: Part = { ...again.part, ...(old.for && { for: old.for }) }
+    const parts = kept.parts.map(one => one.id === partId ? part : { ...one, after: one.after.map(a => a === partId ? part.id : a) })
+    // what waited for the old part waits for the new one, which makes those new parts too
+    return { ...kept, parts, asks: { ...kept.asks, [part.id]: again.asked } }
+  }
+
+  /** A part's files with these more, each kept where this Mac finds it again. Also for a list over one's own Macs. */
+  async function fileLines(list: Id, ask: PartAsk, paths: string[]): Promise<FileLine[]> {
+    if (!o.files) throw new Sorry(NOT_UNDERSTOOD)
+    const files: FileLine[] = [...(ask.files ?? [])]
     for (const path of paths) {
       let name = basename(path), file = path, type = "application/octet-stream"
       if (extname(path).toLowerCase() === ".pdf") {
         // a PDF's text is taken on this Mac, and a part for pages 1 to 40 has only those
         const pages = await o.files.textOf(path)
-        const [from, to] = pagesFor(`${asked.ask.title}\n${asked.ask.words}`, pages.length)
+        const [from, to] = pagesFor(`${ask.title}\n${ask.words}`, pages.length)
         name = `${name}.txt`
         type = "text/plain"
-        file = o.files.text(kept.id, name, pages.slice(from - 1, to).map((page, i) => `--- Page ${from + i} ---\n${page}`).join("\n\n"))
+        file = o.files.text(list, name, pages.slice(from - 1, to).map((page, i) => `--- Page ${from + i} ---\n${page}`).join("\n\n"))
       } else if (/\.(txt|md|csv|json|tsv)$/i.test(path)) type = "text/plain"
       const line = lineOfFile(file, name, type, newId())
       if (!line) throw new Sorry("That file is too big, or can’t be read. A file can be 100 MB at most.")
@@ -722,12 +734,7 @@ export function openLists(o: {
       o.files.keep(line.print, file)
       files.push(line)
     }
-    const again = asPart({ ...asked.ask, files, after: [], minutes: old.minutes, ...(old.from !== undefined && { from: old.from }), ...(old.own && { own: old.own }) }, old.after)
-    if ("no" in again) throw new Sorry(again.no)
-    const part: Part = { ...again.part, ...(old.for && { for: old.for }) }
-    const parts = kept.parts.map(one => one.id === partId ? part : { ...one, after: one.after.map(a => a === partId ? part.id : a) })
-    // what waited for the old part waits for the new one, which makes those new parts too
-    return { ...kept, parts, asks: { ...kept.asks, [part.id]: again.asked } }
+    return files
   }
 
   const handlers: Pick<Handlers, "getHelp" | "list" | "help" | "checkPart" | "addFile"> = {
@@ -925,7 +932,7 @@ export function openLists(o: {
   look()
 
   return {
-    handlers, several, of, propose,
+    handlers, several, of, propose, fileLines,
     /** The list of a job of this person's own, for its page. */
     forJob(job: Id): WorkList | undefined {
       const kept = store.list("list", job).filter(one => one.job === job).at(-1)

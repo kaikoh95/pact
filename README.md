@@ -69,6 +69,37 @@ meeting point on a free port of 127.0.0.1 and gives Pact that address. Open Pact
 there to get a link to the portal. To let a friend into a job for a while, open the job and press “Let someone in”.
 Ctrl-C stops both.
 
+To sign in on that portal, set `PACT_PASSPORT_CLIENT` to a registration at the sign-in server in `relay/.env` whose
+callback is `http://localhost:4281/`. The portal then runs at exactly that address. Without it, pairing with a code is the way in.
+
+## Deploy your own portal
+
+The portal is one Cloudflare Worker: the meeting point between your Mac and your browsers, and the pages they see. It
+passes sealed packets that it can't open, and it stores no account. Your deployment's settings go in `relay/.env`,
+which is never committed. None of them is a secret.
+
+```sh
+pnpm install
+cp relay/.env.example relay/.env     # then fill it in
+pnpm deploy:portal                   # builds the portal's pages and deploys. Add --dry-run to only see what would be
+pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL in relay/.env
+```
+
+| Setting | What it is |
+| --- | --- |
+| `PORTAL` | Your portal's own address, such as `https://pact.example.com`. The Worker is deployed to that host. |
+| `SUPABASE_URL` | The [Supabase](https://supabase.com) project that people sign in with. |
+| `SUPABASE_KEY` | That project's publishable key. |
+| `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. |
+| `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
+
+Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project
+needs that turned on and the client registered. Leave the sign-in settings empty and the portal offers pairing with a
+code only, which needs no account anywhere.
+
+The app uses the portal it was built for. `PACT_PORTAL` names another one for a single start. Built without a
+`relay/.env`, it has no portal.
+
 ## How it is put together
 
 ```

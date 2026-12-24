@@ -25,6 +25,8 @@ export function openTill(o: {
   /** The line to the main Mac, on a Mac that isn't it. It rejects when the main Mac can't be reached. */
   toMain(): ((said: TillSaid) => Promise<TillAnswer>) | undefined
   setLimits(change: Partial<Limits>): Promise<void>
+  /** Two of the person's Macs both think they are the main one: nobody knows the total until the person picks. */
+  both?(): boolean
 }) {
   // a hold of this Mac's own that outlived a stop of Pact holds nothing any more
   for (const one of o.held.list()) if (one.mine) o.held.remove(one.id)
@@ -57,7 +59,7 @@ export function openTill(o: {
 
   return {
     /** Whether there is more than this Mac to count: it is not the main one, or the main one has heard of another. */
-    active: (): boolean => o.toMain() !== undefined || o.held.list().some(one => !one.mine),
+    active: (): boolean => !!o.both?.() || o.toMain() !== undefined || o.held.list().some(one => !one.mine),
     main: (): boolean => o.toMain() === undefined,
 
     /** Before a payment is decided. Everything else that is paid or held this month, or null: not known. */
@@ -87,6 +89,7 @@ export function openTill(o: {
 
     /** What the gate decides with: the month's total over all the Macs, or null where it isn't known. */
     total(): number | null {
+      if (o.both?.()) return null
       if (!o.toMain()) return o.local() + sum(undefined, true)
       const answers = [...open.values()]
       // the main Mac's answer to the hold that is on. With none on, or none answered, nobody here knows

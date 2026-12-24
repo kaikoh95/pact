@@ -284,8 +284,9 @@ function One({ one }: { one: Joining }) {
   )
 }
 
-/** Somebody came with an invitation. The words on both screens have to be the same. */
-export function Ask({ circle, ask }: { circle: Circle; ask: NonNullable<Circle["asks"]>[number] }) {
+/** Somebody came with an invitation. The words on both screens have to be the same. comparing: in the dialog that
+ *  made the invitation, where the buttons speak of the words. Elsewhere they say what pressing does. */
+export function Ask({ circle, ask, comparing }: { circle: Circle; ask: NonNullable<Circle["asks"]>[number]; comparing?: boolean }) {
   const title = `${cut(ask.name)} would like to join ${cut(circle.name)}`
   const answer = (yes: boolean) => send("letIn", { circle: circle.id, id: ask.id, yes })
   return (
@@ -295,9 +296,9 @@ export function Ask({ circle, ask }: { circle: Circle; ask: NonNullable<Circle["
       <p>Do they see these three words?</p>
       <Words words={ask.words} />
       <div className="buttons end">
-        <Act onPress={() => answer(false)}>They’re not</Act>
+        <Act onPress={() => answer(false)}>{comparing ? "They’re not" : "Not now"}</Act>
         <Act look="go" onPress={() => answer(true)}>
-          They’re the same
+          {comparing ? "They’re the same" : "Let in"}
         </Act>
       </div>
     </Card>
@@ -347,7 +348,7 @@ export function Invite({ circle, onClose }: { circle: Circle; onClose: () => voi
   return (
     <Dialog title={`Invite someone to ${cut(circle.name)}`} onClose={onClose}>
       {asks.map((ask) => (
-        <Ask key={ask.id} circle={circle} ask={ask} />
+        <Ask key={ask.id} circle={circle} ask={ask} comparing />
       ))}
       {!asks.length && made && !old && (
         <>

@@ -23,6 +23,7 @@ export type ShareKept = {
   room: Id; step: Id; job: Id; action: Id
   cents: number; currency: string; pays: Id
   state: "asking" | "agreed" | "said no"
+  over?: true // their yes said that it is over their limit
 }
 declare module "./private.ts" {
   interface Kinds { share: ShareKept; shareHeld: ShareHeld }
@@ -142,6 +143,7 @@ export function openOwe(o: {
       o.record.add(kept.job, signed)
     } else o.record.write(kept.job, "person", body)
     o.record.seal(kept.job)
+    if (yes && over) kept.over = true
   }
 
   /** After their answer: the gate once more, and only then the yes in the room. roomSigned: a phone's own yes there. */
@@ -162,6 +164,25 @@ export function openOwe(o: {
       store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
       close(kept, "stopped", "The room didn’t take your yes")
       if (roomSigned !== undefined) throw error
+    }
+  }
+
+  /**
+   * Their limits changed. A yes that no longer fits them, and never said that it was over, is taken back before the
+   * purchase begins: the room hears a no, which ends the question for everyone.
+   */
+  async function limitsChanged() {
+    for (const kept of store.list("share")) {
+      if (kept.state !== "agreed" || kept.over) continue
+      const asked = record(kept.room)?.state().steps[kept.step]
+      if (!asked || asked.hash !== kept.id || asked.begun || asked.ended !== undefined) continue
+      const { over } = shareFinding(kept.cents, o.limits(), spent(kept.action))
+      if (over !== "one" && over !== "month") continue
+      try { await sayInRoom(kept, false) } catch { continue } // it has begun, or the room is over: what became of it is followed as ever
+      letGo(kept, "not done")
+      try { o.record.write(kept.job, "gate", { kind: "action.done", action: kept.action, result: "failed", evidence: store.keep("", kept.job) }) } catch { /* the hold is gone either way */ }
+      store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
+      close(kept, "stopped", "Your limit is lower now, so your yes was taken back")
     }
   }
 
@@ -251,6 +272,7 @@ export function openOwe(o: {
 
   return {
     ask,
+    limitsChanged: () => void limitsChanged().catch(() => {}),
     shares: (room: Id): Share[] => { const rec = record(room); return rec ? sharesOf(rec.state()) : [] },
     /** Whether this step asks this person for a share: then the room's vote alone is never their yes. */
     owes(room: Id, step: Id): boolean {

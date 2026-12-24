@@ -8,6 +8,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
+import { Account } from "./account.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
@@ -355,6 +356,7 @@ export function Settings() {
               <Icon name="chevron-right" />
             </Link>
           )}
+          <Account />
           <Data />
         </>
       )}

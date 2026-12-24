@@ -87,15 +87,3 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
 AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
-
-## Open models for hearing, downloaded only when asked
-
-Neither is in the app. Where the Mac itself has nothing to hear a language with, Pact offers one of these, with its
-size, and downloads it from `github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/` after the person says yes.
-Read both licences again before Pact is published.
-
-- **SenseVoice** (`sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17`), for Mandarin, Cantonese, Japanese and
-  Korean. FunAudioLLM / FunASR, under the FunASR Model Open Source License. `model.int8.onnx` has SHA-256
-  `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`.
-- **Parakeet TDT 0.6b v3** (`sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`), for 25 European languages. NVIDIA, under
-  CC BY 4.0. `encoder.int8.onnx` has SHA-256 `269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8`.

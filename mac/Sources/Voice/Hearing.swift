@@ -10,7 +10,6 @@ public struct Hears: Codable, Equatable, Sendable {
   public var state: State
   public var bytes: Int? = nil
   public var done: Double? = nil
-  public var by = "mac"
 }
 
 public struct CantHear: Error { public let why: String }

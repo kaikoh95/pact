@@ -2,6 +2,8 @@
 // nothing is asked. The list is in the job's own record, and each taking names the Mac that does it. The other Mac
 // reaches the main one as one of its windows does, so it asks for work, and says what came of it, on that line. If it
 // is off, this Mac does all of it. Nobody else could check, so each part is used with "Nobody else has checked this".
+import { copyFileSync, mkdirSync } from "node:fs"
+import { basename, join as joinPath } from "node:path"
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { whereIs, type ListState } from "../../engine/src/list.ts"
@@ -12,7 +14,7 @@ import type { Commands, PartLine, WorkList } from "./contract.ts"
 import { forAi, form, join } from "./join.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
-import type { PartResult, Starting } from "./parts.ts"
+import type { FileLine, PartAsk, PartResult, Starting } from "./parts.ts"
 import type { Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -132,6 +134,8 @@ export function openOwnLists(o: {
   later(ms: number, done: () => void): () => void
   jobTitle(job: Id): string | undefined
   changed(job: Id): void
+  /** The Mac's own window for choosing, a part's files with what was chosen, where a part reads its files, and where this Mac has one. */
+  files?: { pick(): Promise<string[]>; add(list: Id, ask: PartAsk, paths: string[]): Promise<FileLine[]>; came(part: Id): string; at(print: string): string | undefined }
 }) {
   const store = o.private
   const working = new Map<Hex, { job: Id; stop(): void }>() // by taking
@@ -148,8 +152,17 @@ export function openOwnLists(o: {
   function begin(kept: OwnKept, list: ListState, id: Id) {
     const asked = kept.asks[id]!, one = list.parts[id]!
     const local = !o.parts.busy() && ![...working.values()].some(work => work.job !== "")
-    const there = local ? o.parts : o.mate.free() ? o.mate : undefined
+    // a part with files is done here, on the Mac that has them
+    const files = asked.ask.files ?? []
+    const there = local ? o.parts : !files.length && o.mate.free() ? o.mate : undefined
     if (!there) return
+    if (files.length) {
+      try {
+        const came = o.files!.came(id)
+        mkdirSync(came, { recursive: true, mode: 0o700 })
+        for (const line of files) copyFileSync(o.files!.at(line.print)!, joinPath(came, basename(line.name)))
+      } catch { return } // a file has gone from this Mac: the part stays open, and its person can change it
+    }
     const mac = local ? o.mac() : o.mate.id()
     const taken = write(kept, "pact", { kind: "part.taken", list: kept.id, part: id, ...(mac !== undefined && { mac }) })
     if (!taken) return
@@ -315,6 +328,22 @@ export function openOwnLists(o: {
           signal.addEventListener("abort", wake)
         })
       }
+    },
+    /** Opens the Mac's own window for choosing, and puts what was chosen with a part. A changed part is a new part. */
+    async addFile(listId: unknown, partId: unknown): Promise<void> {
+      const kept = typeof listId === "string" ? store.get("ownList", listId) : undefined
+      if (!kept || !o.files || typeof partId !== "string") throw new Sorry(NOT_UNDERSTOOD)
+      if (kept.state !== "draft" && kept.state !== "going") throw new Sorry("That list has ended.")
+      const old = kept.parts.find(part => part.id === partId), asked = kept.asks[partId], doing = kept.v ? listIn(kept)?.parts[partId] : undefined
+      if (!old || !asked) throw new Sorry(NOT_UNDERSTOOD)
+      if (doing?.taken || doing?.done) throw new Sorry("This part is being done, or is done. Change it first, then add the file.")
+      const paths = await o.files.pick()
+      if (!paths.length) return
+      const again = asPart({ ...asked.ask, files: await o.files.add(kept.id, asked.ask, paths), after: [], minutes: old.minutes }, old.after)
+      if ("no" in again) throw new Sorry(again.no)
+      const parts = kept.parts.map(one => one.id === partId ? again.part : { ...one, after: one.after.map(a => a === partId ? again.part.id : a) })
+      const next = { ...kept, parts, asks: { ...kept.asks, [again.part.id]: again.asked } }
+      return kept.state === "draft" ? save(next) : send(next)
     },
     joined: (list: Id): string | undefined => store.get("ownList", list)?.joined,
     tick,

@@ -425,6 +425,9 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .cluster { display: flex; justify-content: center; min-height: 52px }
 .cluster .face + .face { margin-left: -10px }
 
+/* On a wide window the chosen circle's panel lies beside the list. */
+.circles-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
+.circle-card[aria-current] { outline: 2px solid var(--ink); outline-offset: -2px }
 .circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
 .circle-side { gap: 22px }
@@ -586,3 +589,7 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .call-sound audio:not([controls]) { display: none }
 .call-sound [aria-current] { font-weight: 700 }
 .room-call { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px 10px 20px; border-radius: 24px }
+
+/* Signing in */
+.account-who { display: flex; align-items: center; gap: 14px; min-width: 0 }
+.account-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px }

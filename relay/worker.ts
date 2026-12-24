@@ -2,8 +2,10 @@
 // Text is for the meeting point, binary for the other side. At the Mac's end a packet has the browser's line number in front.
 // It keeps fingerprints of passes, the end of a code, which codes work again and that there has been a list, and nothing else. Nothing here logs.
 import { DurableObject } from "cloudflare:workers"
+import { account, type AccountEnv } from "./account.ts"
+export { Account } from "./account.ts"
 
-type Env = {
+type Env = AccountEnv & {
   PORTAL: string // the portal's own address
   MEETING: DurableObjectNamespace
   ASSETS?: { fetch(request: Request): Promise<Response> }
@@ -59,6 +61,12 @@ export class Meeting extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const side = new URL(request.url).pathname.split("/")[1]
+    // The answer to the Mac's own sign-in, handed on by the portal's page. A Mac that isn't here hears nothing of it.
+    if (side === "link") {
+      const there = this.#macs().length > 0
+      if (there) this.#tell({ link: await request.json() })
+      return refuse(there ? 204 : 503)
+    }
     const pair = new WebSocketPair()
     if (side === "mac") {
       for (const old of this.#macs()) old.close(4409, "another took its place")
@@ -202,6 +210,7 @@ export class Meeting extends DurableObject<Env> {
       const line = this.#about(ws) as Line
       if (!line.once && !prints.includes(line.print)) this.#shut(ws, 4403)
     }
+    this.#tell({ let: true }) // the Mac hears that the list counts from here on, before it tells a browser to come
   }
 
   /** The Mac hears at once, without waiting for the other side to agree that it is over. */
@@ -228,6 +237,10 @@ export class Meeting extends DurableObject<Env> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [, side, meet, ...more] = new URL(request.url).pathname.split("/")
+    if (side === "account") {
+      if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
+      return account(request, env, isMac)
+    }
     if (side !== "mac" && side !== "line") return env.ASSETS ? env.ASSETS.fetch(request) : refuse(404)
     if (!/^[\w-]{22}$/.test(meet ?? "") || more.length) return refuse(404)
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)

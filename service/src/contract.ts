@@ -170,7 +170,8 @@ export type Me = {
 }
 
 /** A phone or another computer that is paired with this Mac. here: it has a line open now. seen: when it last had one. */
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; called?: string; job?: string; may?: "watch" | "control"; until?: number }
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; by?: "account"; // by: let in by signing in, with no code
+  called?: string; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }
 export type Machine = {
@@ -206,10 +207,11 @@ export type Call = {
 } | null
 /** A room's call, for whoever is in the room, on it or not. */
 export type RoomCall = { people: NonNullable<NonNullable<Call>["people"]>; recording: boolean } | null
-export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact"; memory?: number; note?: string } // memory: what an open model needs while calling, said where the Mac has little. note: why a download came to nothing
+export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number }
 /** What the Mac can hear and speak, and how the person likes their calls. spoken: what a yes out loud may answer. Not there: nothing. */
 export type Voices = {
   hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] // better: a larger one is on this Mac
+  old?: true // this Mac's macOS has nothing to hear with: voice needs macOS 26
   speed: 0.8 | 1 | 1.25 | 1.5; hold: boolean; spoken?: { cents: number; also: ("book" | "send" | "delete" | "share" | "sign_in")[] }
 }
 /** A call's sound file that a job was part of. */
@@ -271,7 +273,7 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
 
 /** This Mac among the person's own. role: the main one keeps the limits and the month's total. here: whether the main Mac
  *  is within reach of this other one. joining: the words to compare while it is being added, or why that came to nothing. */
-export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string }; missing?: string } // missing: the Mac that isn't in the month's total, after another main Mac was picked by hand
+export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string }; missing?: string; both?: { name: string; picked?: true } } // missing: the Mac that isn't in the month's total, after another main Mac was picked by hand. both: that Mac and this one both think they are the main one, so each asks before every payment. picked: the person picked the other one
 
 /** Watch and Control in one room, as this person sees it. gave: a row for everyone else in the room, what they may do on
  *  this Mac, and the sentence to read before Control goes on. changed: their Pact's AI is another one since, so its hands
@@ -310,6 +312,7 @@ export type Views = {
   circles: Circle[]
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
+  account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
@@ -353,6 +356,7 @@ export type Commands = {
   saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
+  account: [{ in: true } | { out: true }, { link?: string }] // signs this Mac in to the person's kaikoh.io account, or out. link: where to sign in, for a browser that isn't on the Mac. On the Mac it opens by itself
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
   code: [{ what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }] // home: from a paired browser of one's own, for its copy on the Home Screen: no words, ten minutes. keep: "Keep showing" is ticked from the start. code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
@@ -390,7 +394,7 @@ export type Commands = {
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }] // someone else's, kept among one's own
   // 0.3, one person with several Macs. mac: on the Mac that is added, with the main Mac's code. till: what such a Mac asks of the main one
   // main: on a Mac that isn't the main one, it is from now on. On the main one, it only takes the note about the missing Mac away
-  mac: [{ join: string } | { leave: true } | { main: true }, { words?: string[] }]
+  mac: [{ join: string } | { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }] // both: said by a Mac made the main one by hand to the one before it. main: the person picked the one asked
   // what a person's other Mac asks of the main one: the circles it is in, and to be put on their card in one of them
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]

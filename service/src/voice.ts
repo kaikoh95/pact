@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
-export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact"; memory?: number; note?: string } // memory: what an open model needs while calling, said where the Mac has little. note: why a download came to nothing
+export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number }
 export type Voices = { hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] } // better: a larger one is on this Mac
 
 export type ToVoice =

@@ -2,21 +2,36 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { pair, type Paired } from "../../../sealed/src/browser.ts"
 import { readCode } from "../../../sealed/src/seal.ts"
-import { forget, keep, kept } from "../../../sealed/src/keep.ts"
+import { forget, keep, kept, signedIn } from "../../../sealed/src/keep.ts"
 import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { useSlow, useView } from "../line.ts"
-import { Loading } from "../look/button.tsx"
+import { useAction } from "../look/action.ts"
+import { Button, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
-import { Menu } from "../look/menu.tsx"
+import { Menu, type MenuItem } from "../look/menu.tsx"
+import { config, enterMac, finish, link, macs as findMacs, signOut, start, type Returned } from "./account.ts"
 import { nameOfThis } from "./name.ts"
 import { Second } from "./second.tsx"
 import { Friend } from "./friend.tsx"
 import { enter } from "./way.ts"
 
 const CHOSEN = "pact.mac"
+const OUT = "sign out" // in the menu of Macs, which no meeting point is called
+const RELEASE = "https://github.com/kaikoh95/pact/releases"
+
+/** Lets this signed-in browser in to each of its account's Macs that is here now and that it doesn't reach yet. Nothing: it isn't signed in any more. */
+async function bring(): Promise<Paired[] | undefined> {
+  const here = await findMacs()
+  if (!here) return
+  const have = new Set((await kept()).map((mac) => mac.meet))
+  const let_ = await Promise.all(here.filter((mac) => !have.has(mac.meet)).map((mac) => enterMac(mac).catch(() => undefined)))
+  // Each Mac said what it is called, which is what a choice between several is made by.
+  store(NAMES, JSON.stringify({ ...Object.fromEntries(here.map((mac) => [mac.meet, mac.name])), ...names() }))
+  return let_.filter((mac) => mac !== undefined)
+}
 const NAMES = "pact.names"
 
 const stored = (key: string) => {
@@ -129,10 +144,10 @@ function Notes() {
   ) : null
 }
 
-function WhichMac({ macs, chosen }: { macs: Paired[]; chosen: Paired }) {
+function WhichMac({ macs, chosen, out }: { macs: Paired[]; chosen: Paired; out?: () => void }) {
   const me = useView("me")
   const known = { ...Object.fromEntries(macs.flatMap((mac) => (mac.as ? [[mac.meet, `${mac.of}’s Mac`]] : []))), ...names(), ...(me && { [chosen.meet]: me.mac.name }) }
-  const items = macs.map((mac, i) => ({ id: mac.meet, label: known[mac.meet] ?? `Mac ${i + 1}`, checked: mac.meet === chosen.meet }))
+  const items: MenuItem[] = [...macs.map((mac, i) => ({ id: mac.meet, label: known[mac.meet] ?? `Mac ${i + 1}`, checked: mac.meet === chosen.meet })), ...(out ? [{ id: OUT, label: "Sign out of this browser" }] : [])]
   return (
     <Menu
       className="which-mac"
@@ -140,6 +155,7 @@ function WhichMac({ macs, chosen }: { macs: Paired[]; chosen: Paired }) {
       button={<Icon name="laptop" size={19} />}
       items={items}
       onPick={(meet) => {
+        if (meet === OUT) return out!()
         store(CHOSEN, meet)
         location.assign("/")
       }}
@@ -148,8 +164,9 @@ function WhichMac({ macs, chosen }: { macs: Paired[]; chosen: Paired }) {
 }
 
 let session: ReturnType<typeof enter> | undefined
+let answered = false // what came back from signing in has been used
 
-function Through({ mac, macs, removed }: { mac: Paired; macs: Paired[]; removed: () => void }) {
+function Through({ mac, macs, removed, out }: { mac: Paired; macs: Paired[]; removed: () => void; out?: (() => void) | undefined }) {
   session ??= enter(mac)
   const there = useSyncExternalStore(session.watch, session.there)
   const seen = useRef(false)
@@ -174,21 +191,147 @@ function Through({ mac, macs, removed }: { mac: Paired; macs: Paired[]; removed:
       </Alone>
     )
   }
+  // Signed in, the menu is always there: it is where this browser signs out.
+  const which = (macs.length > 1 || out) && <WhichMac macs={macs} chosen={mac} out={out} />
   return (
     <>
-      {mac.as === "friend" ? <Friend of={mac.of} extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} /> : mac.as === "second" ? <Second extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} of={mac.of} /> : <App extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} />}
+      {mac.as === "friend" ? <Friend of={mac.of} extra={which} /> : mac.as === "second" ? <Second extra={which} of={mac.of} /> : <App extra={which} />}
       <Notes />
     </>
   )
 }
 
-export function Portal({ code }: { code: string | undefined }) {
+/** A Mac asked to sign in, and the person did, here. One press hands the answer to that Mac, which alone can use it. */
+function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }) {
+  const [done, setDone] = useState<boolean>()
+  const [at, setAt] = useState("") // what the sign-in is called, if the portal says
+  const { busy, why, run } = useAction()
+  useEffect(() => void config().then((project) => setAt(project?.name ?? "")), [])
+  if (done) {
+    return (
+      <Alone title="This Mac is signed in">
+        <p>Pact on your Mac now shows your account. You can close this page.</p>
+        <p>
+          <a className="btn plain" href="/">
+            Carry on
+          </a>
+        </p>
+      </Alone>
+    )
+  }
+  return (
+    <Alone title={done === false ? "Your Mac isn’t reachable right now" : "Link this Mac?"}>
+      <p>{done === false ? "Open Pact on it and press Sign in again." : `You signed in${at && ` on ${at}`}. Pact on your Mac is waiting to be signed in to the same account.`}</p>
+      <Problem why={why} />
+      {done === undefined && (
+        <Button look="go" busy={busy} onClick={() => void run(async () => setDone(await link(mac)))}>
+          Link this Mac
+        </Button>
+      )}
+    </Alone>
+  )
+}
+
+/** The first thing a browser with no Mac sees: sign in, or pair with a code instead. The same step as at Luma. */
+function SignIn({ why: first }: { why?: string }) {
+  const [can, setCan] = useState<boolean>()
+  const [at, setAt] = useState("")
+  const [code, setCode] = useState(false)
+  const { busy, why, run } = useAction()
+  useEffect(() => void config().then((project) => (setAt(project?.name ?? ""), setCan(!!project))), [])
+  if (can === undefined) return <Loading />
+  const pairing = <p>On your Mac, open Pact and press “Pair a phone”. Scan the code with this phone, or copy its link and open it here.</p>
+  if (!can) {
+    return (
+      <Alone title="No Mac is paired with this browser">
+        {pairing}
+        <p>
+          <a className="btn go" href="https://pact-landing.kaikoh.io/">
+            What Pact is
+          </a>
+        </p>
+      </Alone>
+    )
+  }
+  return (
+    <Alone title="Sign in to Pact">
+      <p>Sign in or create an account{at && ` on ${at}`}. You’ll return to Pact.</p>
+      <Problem why={why ?? first} />
+      <Button look="go" busy={busy} onClick={() => void run(start)}>
+        {at ? `Continue with ${at}` : "Sign in"}
+      </Button>
+      {code ? (
+        pairing
+      ) : (
+        <Button look="quiet" onClick={() => setCode(true)}>
+          Pair with a code instead
+        </Button>
+      )}
+    </Alone>
+  )
+}
+
+/** Signed in, and none of the account's Macs is here now. The portal keeps no list, so it can't tell a Mac that is off from none at all. */
+function NoMac({ why, look, out }: { why?: string; look: () => void; out: () => void }) {
+  return (
+    <Alone title="Your Mac isn’t reachable right now">
+      <p>Open Pact on it. If it shows “Sign in” in Settings, press it there first.</p>
+      <Problem why={why} />
+      <Button look="go" onClick={look}>
+        Look again
+      </Button>
+      <p>
+        No Mac yet? <a className="link" href={RELEASE}>Get Pact for your Mac</a>, open it and press Sign in.
+      </p>
+      <Button look="quiet" onClick={out}>
+        Sign out
+      </Button>
+    </Alone>
+  )
+}
+
+export function Portal({ code, back }: { code: string | undefined; back?: Returned }) {
   const [macs, setMacs] = useState<Paired[]>()
   const [pairing, setPairing] = useState(code !== undefined)
   const [gone, setGone] = useState<false | "mine" | "visit">(false)
+  // Signing in: whether this browser is, and whether its account's Macs have been looked for.
+  const [account, setAccount] = useState<{ name: string } | null>()
+  const [looked, setLooked] = useState(false)
+  const [why, setWhy] = useState<string>()
+  const linking = back && "mac" in back ? back.mac : undefined
   useEffect(() => {
-    if (!pairing) void kept().then(setMacs, () => setMacs([]))
+    if (pairing || linking) return
+    let over = false
+    void (async () => {
+      const mine = await kept().catch(() => [] as Paired[])
+      let who = await signedIn().catch(() => undefined)
+      // What came back from signing in counts once.
+      const came = answered ? undefined : back
+      answered = true
+      if (came && "code" in came) who = await finish(came).catch((error: Error) => (setWhy(error.message), who))
+      else if (came && !who) setWhy("Signing in didn’t finish. Try again.")
+      if (over) return
+      setMacs(mine)
+      setAccount(who ?? null)
+    })()
+    return () => void (over = true)
   }, [pairing])
+  // Signed in: each of the account's Macs that is here now and that this browser doesn't reach yet lets it in.
+  const look = () => {
+    setLooked(false)
+    setWhy(undefined)
+    void (async () => {
+      const here = await bring()
+      if (here === undefined) setAccount(null)
+      else if (here.length) setMacs(await kept())
+    })()
+      .catch((error: Error) => setWhy(error.message))
+      .finally(() => setLooked(true))
+  }
+  useEffect(() => {
+    if (account) look()
+  }, [account])
+  if (linking) return <LinkMac mac={linking} />
   if (pairing) {
     return (
       <Pairing
@@ -212,7 +355,7 @@ export function Portal({ code }: { code: string | undefined }) {
   if (gone) {
     return (
       <Alone title="This Mac removed this browser">
-        <p>To use it again, pair it from your Mac.</p>
+        <p>To use it again, sign in or pair it from your Mac.</p>
         <p>
           <a className="btn plain" href="/">
             Carry on
@@ -221,19 +364,21 @@ export function Portal({ code }: { code: string | undefined }) {
       </Alone>
     )
   }
-  if (!macs) return <Loading />
+  if (!macs || account === undefined) return <Loading />
+  const out = () => void signOut().finally(() => location.assign("/"))
   if (!macs.length) {
-    return (
-      <Alone title="No Mac is paired with this browser">
-        <p>Pact works on your Mac. To use it here, press “Pair a phone” on your Mac and scan the code.</p>
-        <p>
-          <a className="btn go" href="https://pact-landing.kaikoh.io/">
-            What Pact is
-          </a>
-        </p>
-      </Alone>
-    )
+    if (!account) return <SignIn why={why} />
+    if (!looked) {
+      return (
+        <Alone title="Looking for your Mac">
+          <Loading />
+        </Alone>
+      )
+    }
+    return <NoMac why={why} look={look} out={out} />
   }
   const mac = macs.find((one) => one.meet === stored(CHOSEN)) ?? macs[0]!
-  return <Through mac={mac} macs={macs} removed={() => setGone(mac.as === "friend" ? "visit" : "mine")} />
+  // A browser that came in by signing in and was removed at the Mac is signed out here too, so that it doesn't walk back in by itself.
+  const removed = () => void (mac.account ? signOut().catch(() => {}) : Promise.resolve()).then(() => setGone(mac.as === "friend" ? "visit" : "mine"))
+  return <Through mac={mac} macs={macs} removed={removed} out={account ? out : undefined} />
 }

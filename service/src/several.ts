@@ -173,6 +173,7 @@ export function openSeveral(o: {
   const ownLists = openOwnLists({
     record: o.record, private: store, parts, mate, mac: () => o.keys.person.device, ai: () => o.ais.pick()?.brain.id ?? "", now: o.now, later: o.later,
     jobTitle: job => store.get("job", job)?.title, changed: job => o.views.changed(`job/${job}`),
+    files: { pick, add: (list, ask, paths) => lists.fileLines(list, ask, paths), came: part => join(folder(part), "came"), at: fileAt.at },
   })
 
   // ---------- Lists between Macs ----------
@@ -382,6 +383,7 @@ export function openSeveral(o: {
     /** A file for a part of one's own list, or one more for an own part that is about to be sent. */
     async addFile(details) {
       if (typeof details.job === "string" && await parts.addFile(details.job)) return
+      if (ownLists.has(details.list)) return ownLists.addFile(details.list, details.part)
       return lists.handlers.addFile(details)
     },
 

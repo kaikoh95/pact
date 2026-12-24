@@ -21,6 +21,10 @@ export const ROOM_FULL = `A room holds ${ROOM_HOLDS} people.`
 export const aboutRoom = (people: number, rule: string, left?: string) => ["Room", people === 1 ? "1 person" : `${people} people`, rule, ...(left ? [left] : [])].join(" · ")
 
 /** After another main Mac was picked: which Mac its total doesn't count. */
+/** Two Macs that both think they are the main one, on each of them, until the person has picked on either. */
+export const bothMain = (both: { name: string; picked?: true }) => both.picked
+  ? `${both.name} is your main Mac now. Pact asks before every payment here until you make this a second Mac with its link, above.`
+  : `This Mac and ${both.name} both think they are your main Mac. Pact asks before every payment until you pick one.`
 export const missingMac = (name: string) => `${name} is missing from this month’s total.`
 
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)

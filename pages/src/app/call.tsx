@@ -14,7 +14,7 @@ import { Rings } from "../look/rings.tsx"
 import { Talking } from "../look/talking.tsx"
 import { endCall, goOnCall, heardTone, muteCall, readKeepOpen, startCall, stopSound, useCalling } from "../sound/calling.ts"
 import { away, useFile } from "../wire.ts"
-import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, lastSaid, movedWords, rings, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, lastSaid, NEEDS_26, movedWords, rings, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
 import { useSpokenYes } from "./call-yes.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
@@ -428,8 +428,8 @@ export function VoiceSettings() {
         {voices.hears.length === 0 && (
           <li>
             <span>
-              <span>This Mac can’t hear yet</span>
-              <span className="note">On a call you can type, and Pact answers on the screen.</span>
+              <span>This Mac can’t hear{voices.old ? "" : " yet"}</span>
+              <span className="note">{voices.old ? NEEDS_26 : "On a call you can type, and Pact answers on the screen."}</span>
             </span>
           </li>
         )}

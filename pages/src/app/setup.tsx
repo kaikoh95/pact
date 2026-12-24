@@ -8,6 +8,7 @@ import { Act, Button, Loading, Problem, Switch } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
+import { AccountOffer } from "./account.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { go } from "./router.tsx"
 import { AVATARS, SWITCHES, useAvatar } from "./settings.tsx"
@@ -52,7 +53,12 @@ function Step({ step, title, back, go, waiting, note, children }: { step: Me["se
 function Avatar() {
   const { avatar, pick, why } = useAvatar()
   return (
-    <Step step="avatar" title="Pick your avatar" go={() => send("me", { setUp: "ai" })} note={<p className="note">You can rename it any time.</p>}>
+    <Step step="avatar" title="Pick your avatar" go={() => send("me", { setUp: "ai" })} note={
+        <>
+          <p className="note">You can rename it any time.</p>
+          <AccountOffer />
+        </>
+      }>
       <fieldset className="choices">
         <legend className="hidden">Avatar</legend>
         {[AVATARS[1]!, AVATARS[0]!, AVATARS[2]!].map(([kind, name]) => (

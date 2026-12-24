@@ -36,13 +36,9 @@ sign() { codesign --force --sign "$certificate" --keychain "$keychain" --timesta
 # From the inside out, each with what it needs and no more. Node comes with its maker's signature, which would let
 # others debug it and slip libraries into it.
 sign --entitlements "$here/Node.entitlements" --identifier io.kaikoh.pact.node "$app/Contents/MacOS/node"
-# sherpa-onnx-node's libraries, which the voice detector and the open models load: signed too, before what holds them.
+# sherpa-onnx-node's libraries, which the voice detector loads: signed too, before what holds them.
 while IFS= read -r library; do sign "$library"; done < <(find "$app/Contents/Resources" -path '*sherpa-onnx*' -type f \( -name '*.node' -o -name '*.dylib' \))
 if [[ -f "$app/Contents/MacOS/PactVoice" ]]; then sign --identifier io.kaikoh.pact.voice "$app/Contents/MacOS/PactVoice"; fi
-# PactClean in a sandbox of its own (PactClean.entitlements) only when asked for, until it has been seen to start and to
-# download that way: PACT_CLEAN_SANDBOX=1 mac/build.sh
-clean=(--identifier io.kaikoh.pact.clean)
-if [[ "${PACT_CLEAN_SANDBOX:-}" == 1 ]]; then clean+=(--entitlements "$here/PactClean.entitlements"); fi
-if [[ -f "$app/Contents/MacOS/PactClean" ]]; then sign "${clean[@]}" "$app/Contents/MacOS/PactClean"; fi
+if [[ -f "$app/Contents/MacOS/PactClean" ]]; then sign --identifier io.kaikoh.pact.clean "$app/Contents/MacOS/PactClean"; fi
 sign --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
 codesign --verify --strict --deep "$app"

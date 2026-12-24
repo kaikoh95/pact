@@ -27,7 +27,7 @@ export type Member = { id: string; print: string; key: string } // another Mac o
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string } // not someone who can come in, and what to say about it at the invitation
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
 // A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
 // comes in with it. shown: how often there were words for it. yes: the fingerprint of the card that was said yes to,
 // which isn't asked about again. Another card gets nowhere.
@@ -94,6 +94,7 @@ export function openPortal(o: {
   leaving?(id: string): (() => void) | void
   lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
   guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array): Guest // needed for a circle's codes
+  link?(said: { state?: unknown; code?: unknown }): void // the answer to this Mac's own sign-in, handed on by the portal's page
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -110,6 +111,7 @@ export function openPortal(o: {
   const changes = new Set<() => void>()
   const listeners = new Set<(who: Browser, line: Sealed) => void>()
   const ends = new Map<string, () => void>() // a friend's id → stops the clock on their visit
+  const listed = new Set<(yes: boolean) => void>() // waiting to hear that the meeting point has the list as it is now
 
   let ws: WebSocket | undefined, closed = false, tries = 0
   let asking = 0 // invitations asked for and not made yet: their places are taken
@@ -132,8 +134,9 @@ export function openPortal(o: {
     catch (error) { console.error(`Pact couldn't write down its paired browsers: ${error instanceof Error ? error.name : "unknown"}`) }
   }
 
-  const listed = (b: Kept): Browser => ({
+  const shown = (b: Kept): Browser => ({
     id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen,
+    ...b.by && { by: b.by },
     ...b.what === "second" && { called: b.called },
     ...b.what === "friend" && { job: b.job, may: b.may, until: b.until },
   })
@@ -249,7 +252,7 @@ export function openPortal(o: {
       }
       theirs.onclose()
     }
-    for (const listen of [...listeners]) listen(listed(browser), theirs)
+    for (const listen of [...listeners]) listen(shown(browser), theirs)
   }
 
   // ---------- Pairing ----------
@@ -402,7 +405,9 @@ export function openPortal(o: {
   }
 
   function heard(message: unknown) {
-    const m = Object(message) as { lines?: unknown; came?: unknown; print?: unknown; gone?: unknown; once?: unknown }
+    const m = Object(message) as { lines?: unknown; came?: unknown; print?: unknown; gone?: unknown; once?: unknown; let?: unknown; link?: unknown }
+    if (m.let === true) for (const heard of [...listed]) heard(true)
+    if (m.link) o.link?.(Object(m.link))
     const number = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 0xffffffff
     if (typeof m.once === "string") known.get(m.once)?.(true)
     if (number(m.came) && typeof m.print === "string") came(m.came, m.print)
@@ -418,6 +423,7 @@ export function openPortal(o: {
     hush()
     for (const n of [...lines.keys()]) forget(n)
     for (const answer of [...known.values()]) answer(false)
+    for (const heard of [...listed]) heard(false)
     changed()
     if (closed || code === 4409) return // another service with the same keys has taken its place
     again = later(AGAIN[Math.min(tries++, AGAIN.length - 1)]!, connect)
@@ -530,7 +536,34 @@ export function openPortal(o: {
     subscribers: (what: "mine" | "second" = "mine"): Subscriber[] => saved.browsers.flatMap(b => b.what === what && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
     list(): Browser[] {
       expire()
-      return saved.browsers.map(listed)
+      return saved.browsers.map(shown)
+    },
+    /**
+     * A browser that the person signed in on, let in as a paired one of their own: the same list, the same reach. Whoever
+     * calls this has checked the account. Its id comes back once the meeting point has the list, so that the browser finds the door open.
+     */
+    async admit(said: { print: string; key: string; sign: string; name: string }): Promise<string | undefined> {
+      expire()
+      const { print, key, sign } = said
+      if (!reached() || saved.browsers.length >= BROWSERS || saved.browsers.some(b => b.print === print)) return
+      if (!/^[\w-]{43}$/.test(print) || !/^[\w-]{43}$/.test(key) || !/^[0-9a-f]{64}$/.test(sign)) return
+      const browser: Kept = { id: newId(), print, key, sign, name: plain(said.name) || "A browser", what: "mine", by: "account", seen: o.now() }
+      writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
+      saved.browsers.push(browser)
+      const there = new Promise<boolean>(done => {
+        const heard = (yes: boolean) => { listed.delete(heard); off(); done(yes) }
+        const off = later(ANSWERED, () => heard(false))
+        listed.add(heard)
+      })
+      letIn()
+      changed()
+      if (await there) return browser.id
+      if (remove(b => b === browser)) note()
+    },
+    /** What this Mac shows the portal to say which Mac it is, as at its meeting point. */
+    proof(): { meet: string; line: string; authorization: string } {
+      const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)
+      return { meet: b64(meet), line: saved.me.public, authorization: `Pact ${b64(signer)}.${at}.${b64(signature)}` }
     },
     asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, note }) => ({ id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note } })),
     /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */

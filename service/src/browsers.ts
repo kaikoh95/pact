@@ -8,6 +8,7 @@ import type { Hands } from "./hands.ts"
 import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
+import { openAccount } from "./account.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Friends } from "./friends.ts"
@@ -54,7 +55,8 @@ export function openBrowsers(o: {
     person: string // the id a paired browser of the person's own signs as
     name(): string
     limits(details: Commands["limits"][0], from?: string): Promise<void>
-    wider?(what: "device" | "mac" | "second" | "spoken", from: string): void // writes down what a paired browser asked that widens power
+    macName?(): string // this Mac's, as a signed-in browser is shown it
+    wider?(what: "device" | "mac" | "second" | "spoken" | "signIn", from: string): void // writes down what a paired browser asked that widens power
     mac?: Handlers["mac"]
     ownMac?(details: Commands["ownMac"][0], from: string): Promise<Commands["ownMac"][1]> // 0.3: another Mac of theirs asks to come into a circle, over this paired line
     voice?: Handlers["voice"]
@@ -79,12 +81,14 @@ export function openBrowsers(o: {
 } {
   if (!o.at) {
     o.views.provide("browsers", () => null)
+    o.views.provide("account", () => null)
     return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
     leaving: id => o.friends?.ending(id),
+    link: said => account.linked(said),
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
       if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)
@@ -116,6 +120,13 @@ export function openBrowsers(o: {
   }
 
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  // Signing in to the person's account: a browser signed in to the same one is let in as a paired one of their own.
+  const account = openAccount({
+    home: o.home, at, now: o.now, later, portal, mac: () => o.mine.macName?.() ?? "Mac",
+    changed: () => o.views.changed("account"),
+    added: id => o.mine.wider?.("signIn", id),
+  })
+  o.views.provide("account", account.seen)
   const notices = openNotices({ subscribers: portal.subscribers, forget: id => portal.notices(id, null), contact: at, now: o.now, later })
   // The one who says a second yes is told in the same way, of what waits for them.
   const theirs = openNotices({ subscribers: () => portal.subscribers("second"), forget: id => portal.notices(id, null), contact: at, now: o.now, later })
@@ -168,6 +179,7 @@ export function openBrowsers(o: {
     } else {
       // The same as at the Mac. What widens power is written down with the browser it was asked from.
       own.limits = details => o.mine.limits(details, who.id)
+      own.account = details => account.ask(details, false) // the default browser of the Mac is not where they are
       own.browser = async details => {
         const second = id(details?.id) && details.id === o.second.now()?.from
         await handlers.browser!(details)
@@ -215,6 +227,7 @@ export function openBrowsers(o: {
     return { code: `${at}/#pair=${code}`, until }
   }
   const handlers: Partial<Handlers> = {
+    account: details => account.ask(details, true),
     async code(details) {
       if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
       let visit: Visit = details.what === "friend" ? o.friends!.invite(details) : { what: "mine" }
@@ -264,6 +277,7 @@ export function openBrowsers(o: {
     }),
     close() {
       offFriends?.()
+      account.close()
       off()
       unwatch()
       offSecond()

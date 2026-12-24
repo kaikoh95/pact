@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
-import { missingMac } from "./room-words.ts"
+import { bothMain, missingMac } from "./room-words.ts"
 
 export function YourMacs() {
   const macs = useView("macs")
@@ -38,6 +38,14 @@ export function YourMacs() {
           )}
           {macs.joining?.note && <p className="note" role="status">{macs.joining.note}</p>}
           {macs.missing && <p role="status">{missingMac(macs.missing)}</p>}
+          {macs.both && (
+            <>
+              <p role="status">{bothMain(macs.both)}</p>
+              <div className="buttons">
+                <Act onPress={() => send("mac", { main: true })}>This Mac is the main one</Act>
+              </div>
+            </>
+          )}
         </>
       ) : (
         <>

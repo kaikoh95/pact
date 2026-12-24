@@ -47,14 +47,18 @@ const named = (language: string) => {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language } catch { return language }
 }
 
+/** Hearing is Apple's own, which came with macOS 26. An older Mac is told so, and can still type. */
+export const NEEDS_26 = "Pact’s voice needs macOS 26 or newer. On this Mac you can type, and Pact answers on the screen."
+
 /** Before a call: whether the Mac can hear the page's language. Nothing is downloaded before the person has said so. */
-export function hearing(voices: Pick<Voices, "hears"> | null | undefined, language: string): { ok: true } | { download: string; done?: number } | { cannot: string } {
-  if (!voices || !voices.hears.length) return { ok: true } // the Mac hasn't said yet, or has no ears: the call itself says so
+export function hearing(voices: Pick<Voices, "hears" | "old"> | null | undefined, language: string): { ok: true } | { download: string; done?: number } | { cannot: string } {
+  if (voices?.old) return { cannot: NEEDS_26 }
+  if (!voices || !voices.hears.length) return { ok: true } // the Mac hasn't said yet: the call itself says so
   const one = voices.hears.find(hears => hears.language === language)
   if (one?.state === "ready") return { ok: true }
   if (!one || one.state === "none") return { cannot: `Pact can’t hear ${named(language)} yet. You can type, and it can read to you.` }
   return {
-    download: `Your Mac needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}${one.memory ? ` It needs about ${(one.memory / 1e9).toFixed(1)} GB of memory while you call.` : ""}${one.note ? ` ${one.note}` : ""}`,
+    download: `Your Mac needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}`,
     ...(one.state === "downloading" && { done: one.done ?? 0 }),
   }
 }

@@ -33,9 +33,6 @@ let stalled: TimeInterval = 60
 /// crash: this program clears them at its start, and the hands (Clean.swift) when it has gone. The same word is there.
 let unfinished = ".pact-coming-"
 
-// What a page may take of the Mac. The page's process is looked at every 2 seconds.
-/// More memory than this and the page is ended. The number is ours: big enough for a heavy site, far under what hurts a Mac.
-let mostMemory: UInt64 = 1024 * 1024 * 1024
 /// A page that hasn't started loading this long after it was asked for is stuck in the page before: that one is ended.
 let stuck: TimeInterval = 10
 
@@ -130,18 +127,9 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     view.load(URLRequest(url: url))
   }
 
-  // MARK: What a page may take of the Mac
-
   private var page: pid_t? {
     guard view.responds(to: NSSelectorFromString("_webProcessIdentifier")), let pid = (view.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 else { return nil }
     return pid
-  }
-
-  /// The memory a process holds, as Activity Monitor counts it, compressed memory too. Nothing where macOS doesn't say.
-  private static func memory(_ pid: pid_t) -> UInt64? {
-    var use = rusage_info_v4()
-    let said = withUnsafeMutablePointer(to: &use) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
-    return said == 0 ? use.ri_phys_footprint : nil
   }
 
   /// The page's process is ended, by WebKit where it can, and the window is empty until the next load.
@@ -157,10 +145,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
       due = nil
       endPage()
       view.load(URLRequest(url: asked.url))
-    } else if let page, let memory = Self.memory(page), memory > mostMemory {
-      say(["tooHeavy": view.url?.absoluteString ?? ""])
-      due = nil
-      endPage()
     }
   }
 

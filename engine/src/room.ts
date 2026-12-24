@@ -293,7 +293,9 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (asked.ended || asked.begun) return "That question is over."
       if (at >= asked.step.until) return "It has run out."
       if (!asked.voters.includes(signer) && !sharers(asked.step).includes(signer)) return "That person wasn't asked."
-      return own(asked.answers, signer) === undefined ? null : "They have already answered."
+      // one answer each, but for a yes that is taken back before it begins: a no after a yes, never the other way
+      const before = own(asked.answers, signer)
+      return before === undefined || (before === true && body.yes === false) ? null : "They have already answered."
     }
     case "step.ended":
     case "step.begun":

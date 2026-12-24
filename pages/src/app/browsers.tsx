@@ -17,7 +17,7 @@ export function Remove({ browser, onClose }: { browser: Browser; onClose: () => 
   const above = limits?.second && written({ cents: limits.second.cents, currency: limits.currency }, limits.currency)
   return (
     <Dialog title={`Remove ${browser.what === "second" ? browser.called : browser.name}?`} onClose={onClose}>
-      <p>It is out at once, and has to be paired again to come back.</p>
+      <p>{browser.by === "account" ? "It is out at once, and has to sign in again to come back." : "It is out at once, and has to be paired again to come back."}</p>
       {browser.what === "second" && above && (
         <p>
           <b>
@@ -66,6 +66,7 @@ export function Browsers() {
             <span>
               <b>{browser.name}</b>
               {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
+              {browser.by === "account" && <span className="note">Added by signing in</span>}
               <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
             </span>
             <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>

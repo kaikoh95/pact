@@ -100,7 +100,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "limits.set": { limits },
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
-  "wider.asked": { what: one("device", "mac", "limits", "second", "spoken"), from: id },
+  "wider.asked": { what: one("device", "mac", "limits", "second", "spoken", "signIn"), from: id },
   ...listShapes,
 }
 

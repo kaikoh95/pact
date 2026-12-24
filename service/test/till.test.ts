@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Limits } from "../../engine/src/types.ts"
-import { windowOn } from "../src/macs.ts"
+import { unsettled, windowOn, type Both } from "../src/macs.ts"
 import { openTill, type Held, type TillAnswer, type TillSaid } from "../src/till.ts"
 
 const keep = <T extends { id: string }>() => {
@@ -111,4 +111,14 @@ test("the other Mac speaks to the main one as a window does, and takes its limit
   await assert.rejects(refused, /only on your Mac/)
   window.heard(JSON.stringify({ view: "limits", v: 1, all: { currency: "USD", oneCents: 3000, monthCents: 10_000, usedCents: 777, stopped: [], second: { cents: 1 }, secondName: "Bo" } }))
   assert.deepEqual(got, [{ currency: "USD", oneCents: 3000, monthCents: 10_000 }])
+})
+
+test("two Macs that both think they are the main one: the total isn't known, so every payment asks, until the person picks", () => {
+  let both: Both | undefined = { id: "both", name: "Studio Mac" }
+  const till = openTill({ now: () => 5000, later: () => () => {}, currency: () => "USD", month: () => 1000, local: () => 300, held: keep<Held>(), owed: keep(), toMain: () => undefined, setLimits: async () => {}, both: () => unsettled(both) })
+  assert.deepEqual([till.active(), till.total()], [true, null])
+  both = { ...both, picked: "other" }
+  assert.equal(till.total(), null, "the other one was picked: this one still asks until it is added to it")
+  both = { ...both, picked: "this" }
+  assert.deepEqual([till.active(), till.total()], [false, 300])
 })

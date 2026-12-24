@@ -6,6 +6,7 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useWide } from "../look/narrow.ts"
 import { Menu } from "../look/menu.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
@@ -43,8 +44,13 @@ export function Circles() {
   const [dialog, setDialog] = useState<"new" | "join">()
   const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
-  const asks = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />))
   const none = circles?.length === 0 && !joining?.length
+  // On a wide window the chosen circle's panel lies beside the list: the first one, until another is pressed.
+  const wide = useWide()
+  const [picked, setPicked] = useState<string>()
+  const [inviting, setInviting] = useState(false)
+  const chosen = wide ? circles?.find((circle) => circle.id === picked) ?? circles?.[0] : undefined
+  const asks = circles?.flatMap((circle) => (inviting && circle.id === chosen?.id ? [] : (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)))
   return (
     <Page wide title="Circles" side={circles && !none ? ways : undefined}>
       {!circles && <Loading />}
@@ -60,10 +66,11 @@ export function Circles() {
         </div>
       )}
       {circles && circles.length > 0 && (
+        <div className={chosen ? "circles-beside" : undefined}>
         <ul className="circles" aria-label="Your circles">
           {circles.map((circle) => (
             <li key={circle.id}>
-              <Link className="card circle-card" to={`/circles/${circle.id}`}>
+              <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
                 <span className="cluster" aria-hidden="true">
                   {circle.people.slice(0, 5).map((person) => (
                     <Face key={person.id} kind={person.avatar} size={44} />
@@ -80,6 +87,14 @@ export function Circles() {
             </li>
           ))}
         </ul>
+        {chosen && (chosen.note === REMOVED ? (
+          <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
+            <h2>{cut(chosen.name)}</h2>
+            <p>{chosen.note}</p>
+            <Link to={`/circles/${chosen.id}`}>People and rooms</Link>
+          </aside>
+        ) : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
+        </div>
       )}
       {dialog === "new" && <NewCircle onClose={() => setDialog(undefined)} />}
       {dialog === "join" && <Join onClose={() => setDialog(undefined)} />}
@@ -87,7 +102,7 @@ export function Circles() {
   )
 }
 
-type Asked = "room" | "invite" | "rename" | "me" | "leave" | "again" | "bring" | { remove: Person } | { starter: Person } | { join: string }
+type Asked = "room" | { remove: Person } | { starter: Person } | { join: string }
 
 export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
   return (
@@ -105,8 +120,8 @@ export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
 
 export function CirclePage({ id }: { id: string }) {
   const circle = useView(`circle/${id}`)
-  const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0 // somebody could be brought from another circle
   const [dialog, setDialog] = useState<Asked>()
+  const [inviting, setInviting] = useState(false)
   const close = () => setDialog(undefined)
   const back = { to: "/circles", words: "All circles" }
   if (!circle) {
@@ -118,7 +133,6 @@ export function CirclePage({ id }: { id: string }) {
   }
   const me = circle.people.find((person) => person.you)!
   const starts = circle.starter === me.id
-  const starter = circle.people.find((person) => person.id === circle.starter)
   const out = circle.note === REMOVED
   const mark = marks(circle.people)
   const rooms = [...open(circle), ...circle.rooms.filter((room) => room.state === "over").slice(-3).reverse()]
@@ -154,7 +168,7 @@ export function CirclePage({ id }: { id: string }) {
           </Button>
         </Card>
       )}
-      {dialog !== "invite" && circle.asks?.map((ask) => (
+      {!inviting && circle.asks?.map((ask) => (
         <Ask key={ask.id} circle={circle} ask={ask} />
       ))}
       <Wishes circle={circle} />
@@ -193,69 +207,9 @@ export function CirclePage({ id }: { id: string }) {
             </ul>
           </section>
         </div>
-        {!out && (
-          <aside className="panel gel circle-side" aria-label="This circle">
-            <div>
-              <h2>You here</h2>
-              <p>
-                <Name>{`${me.name}, with ${me.pact === `${me.name}'s Pact` ? Object.fromEntries(AVATARS)[me.avatar] : me.pact}`}</Name>
-              </p>
-              <p className="note">{circle.shows === "words" ? "They see your Pact’s own words." : "They see a plain line about what your Pact does."}</p>
-              <Button look="quiet" onClick={() => setDialog("me")}>
-                Change
-              </Button>
-            </div>
-            <div>
-              {starts ? (
-                <>
-                  <Button onClick={() => setDialog("invite")}>Invite someone</Button>
-                  {circle.invites.map((invite) => (
-                    <p key={invite.id} className="row small">
-                      <span>
-                        An invitation is out until {day(invite.until).toLowerCase()} {time(invite.until)}
-                      </span>
-                      <Act look="quiet" onPress={() => send("circle", { id, uninvite: invite.id })}>
-                        Take back
-                      </Act>
-                    </p>
-                  ))}
-                </>
-              ) : (
-                <p className="note">Only {cut(starter?.name ?? "whoever started it")} can invite people.</p>
-              )}
-            </div>
-            {elsewhere && (
-              <div>
-                <Button onClick={() => setDialog("bring")}>Bring someone from another circle</Button>
-                {circle.wished && <p className="note" role="status">{waitingToBring(cut(starter?.name ?? "whoever started it"))}</p>}
-              </div>
-            )}
-            {!starts && circle.people.length > 1 && (
-              <div>
-                <Button onClick={() => setDialog("again")}>New circle with these people</Button>
-                <p className="note">{starterLost(cut(starter?.name ?? "whoever started it"))}</p>
-              </div>
-            )}
-            <div className="buttons">
-              {starts && (
-                <Button look="quiet" onClick={() => setDialog("rename")}>
-                  Rename
-                </Button>
-              )}
-              <Button look="danger" onClick={() => setDialog("leave")}>
-                Leave
-              </Button>
-            </div>
-          </aside>
-        )}
+        {!out && <CircleSide circle={circle} inviting={setInviting} />}
       </div>
       {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
-      {dialog === "invite" && <Invite circle={circle} onClose={close} />}
-      {dialog === "again" && <NewWithThese circle={circle} onClose={close} />}
-      {dialog === "bring" && <Bring circle={circle} onClose={close} />}
-      {dialog === "rename" && <Rename circle={circle} onClose={close} />}
-      {dialog === "me" && <Me circle={circle} me={me} onClose={close} />}
-      {dialog === "leave" && <Leave circle={circle} me={me} onClose={close} />}
       {typeof dialog === "object" && "join" in dialog && <Join code={dialog.join} onClose={close} />}
       {typeof dialog === "object" && "remove" in dialog && (
         <Sure title={`Remove ${cut(dialog.remove.name)}?`} go={`Remove ${cut(dialog.remove.name)}`} danger onClose={close} onGo={() => send("circle", { id, remove: dialog.remove.id })}>
@@ -268,6 +222,93 @@ export function CirclePage({ id }: { id: string }) {
         </Sure>
       )}
     </Page>
+  )
+}
+
+/** What can be done with one circle: on its own page, and beside the list of circles on a wide window. */
+function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boolean; inviting?: (on: boolean) => void }) {
+  const id = circle.id
+  const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0 // somebody could be brought from another circle
+  const [dialog, setDialogOnly] = useState<"room" | "invite" | "rename" | "me" | "leave" | "again" | "bring">()
+  const setDialog = (next: typeof dialog) => (setDialogOnly(next), inviting?.(next === "invite"))
+  const close = () => setDialog(undefined)
+  const me = circle.people.find((person) => person.you)!
+  const starts = circle.starter === me.id
+  const starter = circle.people.find((person) => person.id === circle.starter)
+  return (
+    <>
+      <aside className="panel gel circle-side" aria-label={beside ? cut(circle.name) : "This circle"}>
+        {beside && (
+          <div>
+            <h2>{cut(circle.name)}</h2>
+            <Link to={`/circles/${id}`}>People and rooms</Link>
+            {circle.people.length > 1 && (
+              <Button look="go" onClick={() => setDialog("room")}>
+                Open a room
+              </Button>
+            )}
+          </div>
+        )}
+        <div>
+          <h2>You here</h2>
+          <p>
+            <Name>{`${me.name}, with ${me.pact === `${me.name}'s Pact` ? Object.fromEntries(AVATARS)[me.avatar] : me.pact}`}</Name>
+          </p>
+          <p className="note">{circle.shows === "words" ? "They see your Pact’s own words." : "They see a plain line about what your Pact does."}</p>
+          <Button look="quiet" onClick={() => setDialog("me")}>
+            Change
+          </Button>
+        </div>
+        <div>
+          {starts ? (
+            <>
+              <Button onClick={() => setDialog("invite")}>Invite someone</Button>
+              {circle.invites.map((invite) => (
+                <p key={invite.id} className="row small">
+                  <span>
+                    An invitation is out until {day(invite.until).toLowerCase()} {time(invite.until)}
+                  </span>
+                  <Act look="quiet" onPress={() => send("circle", { id, uninvite: invite.id })}>
+                    Take back
+                  </Act>
+                </p>
+              ))}
+            </>
+          ) : (
+            <p className="note">Only {cut(starter?.name ?? "whoever started it")} can invite people.</p>
+          )}
+        </div>
+        {elsewhere && (
+          <div>
+            <Button onClick={() => setDialog("bring")}>Bring someone from another circle</Button>
+            {circle.wished && <p className="note" role="status">{waitingToBring(cut(starter?.name ?? "whoever started it"))}</p>}
+          </div>
+        )}
+        {!starts && circle.people.length > 1 && (
+          <div>
+            <Button onClick={() => setDialog("again")}>New circle with these people</Button>
+            <p className="note">{starterLost(cut(starter?.name ?? "whoever started it"))}</p>
+          </div>
+        )}
+        <div className="buttons">
+          {starts && (
+            <Button look="quiet" onClick={() => setDialog("rename")}>
+              Rename
+            </Button>
+          )}
+          <Button look="danger" onClick={() => setDialog("leave")}>
+            Leave
+          </Button>
+        </div>
+      </aside>
+      {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
+      {dialog === "invite" && <Invite circle={circle} onClose={close} />}
+      {dialog === "again" && <NewWithThese circle={circle} onClose={close} />}
+      {dialog === "bring" && <Bring circle={circle} onClose={close} />}
+      {dialog === "rename" && <Rename circle={circle} onClose={close} />}
+      {dialog === "me" && <Me circle={circle} me={me} onClose={close} />}
+      {dialog === "leave" && <Leave circle={circle} me={me} onClose={close} />}
+    </>
   )
 }
 

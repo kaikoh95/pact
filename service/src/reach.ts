@@ -19,6 +19,7 @@ export const VIEWS: Record<string, boolean> = {
   second: true, friends: true, visit: true,
   "sharing/": true, theirs: true, macs: true, // 0.3
   voices: true, "calls/": true, "roomCall/": true, // 0.5
+  account: true,
 }
 
 /** Why each command that stays at the Mac does. Everything else a person's own browser may ask, as the Mac's window may. */
@@ -41,6 +42,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   give: true, keepShowing: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
   work: true, // 0.4
+  account: true,
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }

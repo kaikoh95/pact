@@ -523,13 +523,20 @@ export function openAct(floor: Floor) {
   // ---------- What may stop it ----------
 
   /** A reason not to go on with what was begun when `taken` take-overs had happened. No await: it is asked right before the hands. */
-  const blocked = (job: Going, taken: number) => !!job.end || job.taken.n !== taken || job.said.length > 0 || theirs(job)
+  const blocked = (job: Going, taken: number) => !!job.end || job.taken.n !== taken || job.said.length > 0 || theirs(job) || lentAway(job)
+  /** Jobs in whose window a member of a room is acting right now. */
+  const members = new WeakSet<Going>()
+  /** A member took the hand while the job's own Pact was in the middle of something: it waits until the hand is back,
+   *  and never asks the gate meanwhile, which would refuse it. */
+  const lentAway = (job: Going) => job.lent === true && !members.has(job)
   /** Another window is the current one now than the one it was read in. */
   const moved = (job: Going, reading: Reading) => reading.window !== undefined && job.windows.at(-1) !== reading.window
 
   /** What to answer when it is blocked, once whatever blocks it is over. */
   async function interrupted(job: Going, taken: number, signal: AbortSignal): Promise<Acted> {
-    await floor.until(job, () => !!job.end || !theirs(job), signal)
+    // what the owner says while a member acts is for the owner's own Pact: it stays until that Pact takes it
+    if (members.has(job) && job.said.length && !job.end && !theirs(job)) return notDone("said", "")
+    await floor.until(job, () => !!job.end || !(theirs(job) || lentAway(job)), signal)
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
     job.seenTaken = job.taken.n
     if (job.taken.n !== taken && job.taken.why === "paused") return notDone("taken", refused.paused)
@@ -1584,6 +1591,7 @@ export function openAct(floor: Floor) {
     const either = AbortSignal.any([signal, job.cut.signal])
     const held = await ready(job, either, wanted.knew, wanted.touch !== undefined)
     if (held) return held
+    if (wanted.touch) members.add(job)
     try {
       return await (wanted.act === "open" ? open(job, wanted, either) : press(job, wanted, either))
     } catch (error) {
@@ -1591,6 +1599,8 @@ export function openAct(floor: Floor) {
       console.error(`Pact: an action failed: ${error instanceof Error ? error.name : "unknown"}`)
       // nothing was sent to the hands: what is sent is always answered above
       return notDone("refused", error instanceof Sorry ? answers.notAllowed : refused.unproven)
+    } finally {
+      if (wanted.touch) members.delete(job)
     }
   }
 

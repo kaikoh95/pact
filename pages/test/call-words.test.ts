@@ -1,7 +1,7 @@
 // What a call's screen says and shows, from its view alone. No browser, no sound and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, movedWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, NEEDS_26, movedWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
 
 test("every state has a word: starting, listening, heard, thinking, speaking, muted, away", () => {
   assert.deepEqual(Object.keys(STATE_WORDS).sort(), ["away", "heard", "listening", "muted", "speaking", "starting", "thinking"])
@@ -50,7 +50,7 @@ test("Pact's own sentences are not announced while it speaks them here, and ever
 })
 
 test("without a language: the page says so before anything is downloaded", () => {
-  const hears = [{ language: "en", state: "ready" as const, by: "mac" as const }, { language: "fr", state: "download" as const, by: "mac" as const }, { language: "de", state: "downloading" as const, done: 0.4, by: "mac" as const }]
+  const hears = [{ language: "en", state: "ready" as const }, { language: "fr", state: "download" as const }, { language: "de", state: "downloading" as const, done: 0.4 }]
   assert.deepEqual(hearing({ hears }, "en"), { ok: true })
   assert.deepEqual(hearing({ hears }, "fr"), { download: "Your Mac needs to download French to understand you. Apple doesn’t say how big it is. English takes about 140 MB." })
   assert.deepEqual(hearing({ hears: [{ ...hears[1]!, bytes: 139e6 }] }, "fr"), { download: "Your Mac needs to download French to understand you. It is about 139 MB." })
@@ -110,7 +110,7 @@ test("on a phone: Keep Pact open is said once when the page comes back, and the 
   assert.ok(!phoneSound(state, "on").taken)
 })
 
-test("a Mac with little memory is told what an open model needs, and why a download came to nothing", () => {
-  const told = hearing({ hears: [{ language: "de", state: "download", by: "pact", bytes: 488e6, memory: 1200e6, note: "The download didn't finish." }] }, "de")
-  assert.ok("download" in told && told.download.includes("about 488 MB") && told.download.includes("about 1.2 GB of memory while you call") && told.download.endsWith("The download didn't finish."))
+test("a Mac before macOS 26 is told plainly that voice needs it", () => {
+  assert.deepEqual(hearing({ hears: [], old: true }, "en"), { cannot: NEEDS_26 })
+  assert.ok(NEEDS_26.includes("macOS 26"))
 })

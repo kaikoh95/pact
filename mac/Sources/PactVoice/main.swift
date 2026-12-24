@@ -91,7 +91,7 @@ actor Program {
     }
     if let language = asked.hear { await listen(language) }
     if let language = asked.load {
-      guard #available(macOS 26, *) else { return out.say(Failed(failed: "This Mac can't download languages for Pact.")) }
+      guard #available(macOS 26, *) else { return out.say(Failed(failed: "Hearing needs macOS 26 or newer.")) }
       do {
         try await Hearing(draft: { _ in }).download(language) { out.say(Loading(loading: language, done: $0)) }
       } catch { out.say(Failed(failed: "The download didn't finish.")) }
@@ -116,7 +116,7 @@ actor Program {
   }
 
   private func listen(_ language: String) async {
-    guard #available(macOS 26, *) else { return out.say(Failed(failed: "This Mac can't hear yet.")) }
+    guard #available(macOS 26, *) else { return out.say(Failed(failed: "Hearing needs macOS 26 or newer. You can type.")) }
     let ears = (self.ears as? Hearing) ?? Hearing(draft: { out.say(Draft(draft: $0)) })
     self.ears = ears
     do {

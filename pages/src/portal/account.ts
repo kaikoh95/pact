@@ -1,0 +1,126 @@
+// This browser's sign-in to the person's kaikoh.io account, and what it is for: finding the Macs that are signed in to
+// the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
+// The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
+import { type Paired } from "../../../sealed/src/browser.ts"
+import { forget, forgetSignedIn, keep, kept, keepSignedIn, signedIn, type SignedIn } from "../../../sealed/src/keep.ts"
+import { begin, random, usable, type Project } from "../../../sealed/src/passport.ts"
+import { b64, newKeys, printOf } from "../../../sealed/src/seal.ts"
+import { newSigning } from "../../../sealed/src/sign.ts"
+import { nameOfThis } from "./name.ts"
+
+export type Mac = { meet: string; line: string; name: string }
+/** What came back in the address from signing in. mac: it was a Mac that asked, and this page hands it the answer. */
+export type Returned = { mac: { meet: string; state: string; code: string } } | { code: string; state: string } | { failed: true }
+
+const ASKED = "pact.signin" // only for this tab, until the answer is back
+const LASTS = 600_000
+const home = () => `${location.origin}/`
+
+let asking: Promise<Project | null> | undefined
+/** The sign-in server's public values. Nothing: there is no signing in here, and pairing with a code is the way. */
+export const config = () => asking ??= fetch("/account/config", { cache: "no-store" })
+  .then(async (response) => {
+    const said = response.ok ? ((await response.json()) as Partial<Project>) : undefined
+    return usable(said) ? said : null
+  })
+  .catch(() => null)
+
+/** Read once, as the page opens. It leaves the address at once, so it stays out of history. */
+export function returned(): Returned | undefined {
+  const query = new URLSearchParams(location.search)
+  if (!["code", "state", "error"].some((name) => query.has(name))) return
+  history.replaceState(history.state, "", location.pathname)
+  const code = query.get("code"), state = query.get("state")
+  if (!code || !state || code.length > 1024 || state.length > 200) return { failed: true }
+  const mac = /^mac\.([\w-]{22})\.[\w-]{43}$/.exec(state)
+  return mac ? { mac: { meet: mac[1]!, state, code } } : { code, state }
+}
+
+/** Off to kaikoh.io to sign in or make an account. It comes back to this page. */
+export async function start(): Promise<void> {
+  const project = await config()
+  if (!project) throw new Error("Signing in isn’t available right now. Pair with a code instead.")
+  const state = random(), { url, verifier } = await begin(project, home(), state)
+  try {
+    sessionStorage.setItem(ASKED, JSON.stringify({ state, verifier, until: Date.now() + LASTS }))
+  } catch {
+    throw new Error("Allow this browser to keep data for Pact, then try again.")
+  }
+  location.assign(url)
+}
+
+/** The answer belongs to what this tab asked, or it counts for nothing. */
+export async function finish(back: { code: string; state: string }): Promise<SignedIn> {
+  const failed = new Error("Signing in didn’t finish. Start again in this tab.")
+  let asked: { state?: string; verifier?: string; until?: number } = {}
+  try {
+    asked = Object(JSON.parse(sessionStorage.getItem(ASKED) ?? "{}"))
+    sessionStorage.removeItem(ASKED)
+  } catch { /* nothing was asked */ }
+  const project = await config()
+  if (!project || !asked.verifier || asked.state !== back.state || !(Date.now() <= (asked.until ?? 0))) throw failed
+  const account = await tokens({ code: back.code, verifier: asked.verifier }).catch(() => null)
+  if (!account) throw failed
+  await keepSignedIn(account)
+  return account
+}
+
+/** The portal asks the sign-in server: these pages talk to nobody else. Nothing: it says no. */
+async function tokens(body: { code: string; verifier: string } | { refresh: string }): Promise<SignedIn | null> {
+  const response = await fetch("/account/token", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error("Pact couldn’t reach the sign-in server. Check that you are online.")
+  return (await response.json()) as SignedIn
+}
+
+/** A token that still counts, renewed when it is about to end. One tab at a time: the old one is used up by it. */
+async function token(): Promise<string | undefined> {
+  const renewed = async () => {
+    const account = await signedIn()
+    if (!account) return
+    if (account.tokens.until - Date.now() > 60_000) return account.tokens.access
+    const next = await tokens({ refresh: account.tokens.refresh })
+    if (!next) return void (await forgetSignedIn()) // signed out at kaikoh.io
+    await keepSignedIn(next)
+    return next.tokens.access
+  }
+  return navigator.locks ? navigator.locks.request("pact.account", renewed) : renewed()
+}
+
+async function ask(what: "macs" | "enter" | "out", body: unknown) {
+  const access = await token()
+  if (!access) return
+  return fetch(`/account/${what}`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: JSON.stringify(body) })
+}
+
+/** The account's Macs that are here now. Nothing: this browser is no longer signed in. */
+export async function macs(): Promise<Mac[] | undefined> {
+  const response = await ask("macs", {})
+  if (!response) return
+  if (response.status === 401) return void (await forgetSignedIn())
+  if (!response.ok) throw new Error("Pact couldn’t look for your Mac. Check that you are online.")
+  return ((await response.json()) as { macs: Mac[] }).macs
+}
+
+/** Let in to one Mac, with keys made here for it, and kept as a paired browser is. Nothing: the Mac didn't let it in. */
+export async function enterMac(mac: Mac): Promise<Paired | undefined> {
+  const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32)))
+  const response = await ask("enter", { meet: mac.meet, print: printOf(pass), key: b64(me.public), sign: sign.key, name: nameOfThis() })
+  if (response?.status !== 204) return
+  const paired: Paired = { at: location.origin, meet: mac.meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign, account: true }
+  await keep(paired)
+  return paired
+}
+
+/** Signed out in this browser: its sign-in goes, and so does its way to every Mac that it reached by signing in. */
+export async function signOut(): Promise<void> {
+  await ask("out", {}).catch(() => {}) // at the sign-in server too, tried once
+  await forgetSignedIn()
+  for (const mac of await kept()) if (mac.account) await forget(mac.meet)
+}
+
+/** The answer to a Mac's own sign-in, handed to that Mac. Only it can use it. Whether the Mac was there to take it. */
+export async function link(mac: { meet: string; state: string; code: string }): Promise<boolean> {
+  const response = await fetch("/account/link", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(mac) })
+  return response.ok
+}
