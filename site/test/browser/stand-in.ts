@@ -6,12 +6,14 @@ import { createTelling } from "../../src/journey/telling.ts"
 declare global {
   interface Window {
     calls: unknown[][]
+    /** Loses the drawing, as a graphics chip that does not come back would. */
+    fail: () => void
   }
 }
 
 export async function createJourney(
   _canvas: HTMLCanvasElement,
-  { onStep, onProgress, onAsk, onEnd, still }: JourneyOptions,
+  { onStep, onProgress, onAsk, onEnd, onFail, still }: JourneyOptions,
 ): Promise<Journey> {
   const telling = createTelling({ onStep, onProgress, onAsk, onEnd }, still)
   const note = (...call: unknown[]) => void window.calls.push(call)
@@ -26,6 +28,12 @@ export async function createJourney(
     frame = requestAnimationFrame(loop)
   }
   let frame = requestAnimationFrame(loop)
+
+  window.fail = () => {
+    cancelAnimationFrame(frame)
+    telling.leave()
+    onFail(new Error("lost, by the test"))
+  }
 
   return {
     look: name => note("look", name),

@@ -26,6 +26,97 @@ const overTall = (page: Page) =>
     () => document.querySelector("#stage")!.getBoundingClientRect().height - innerHeight,
   )
 const filmLit = () => !!document.querySelector("#film .frame.lit")
+const circleShows = () => !document.querySelector<HTMLElement>("#round")!.hidden
+const landed = () => {
+  const flyer = document.querySelector<HTMLElement>("#flyer")!
+  return !flyer.hidden && !flyer.classList.contains("flying")
+}
+const scrolledTo = (page: Page) => page.evaluate(() => scrollY)
+const focused = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate(element => element === document.activeElement)
+const tooTall = (page: Page) =>
+  page.evaluate(() => {
+    const stage = document.querySelector<HTMLElement>("#stage")!
+    return stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1
+  })
+const lit = (page: Page) =>
+  page.evaluate(() => [...document.querySelectorAll(".lit")].map(element => element.id || "film"))
+/** The logo, pressed where the page is: a click by the pointer would first scroll to it. */
+const logo = (page: Page) => page.locator("header .brand").dispatchEvent("click")
+/** The circle, then one of its places. */
+const go = async (page: Page, place: string) => {
+  await page.locator("#circle").click()
+  await page.locator(`#places [data-to="${place}"]`).click()
+}
+/** A Pact picked, and the page just past the first screen with the circle there. */
+const past = async (page: Page, kind = "grass") => {
+  await pick(page, kind)
+  await jumpPast(page)
+  await until(page, circleShows)
+}
+
+// The box that goes with each place, and the words above it.
+// id: what lit() calls the box.
+const PLACES = {
+  film: { id: "film", on: "#film .frame", words: "#film h2 + p" },
+  faqs: { id: "answers", on: "#answers", words: "#facts h2" },
+  signup: { id: "email", on: "#email", words: "#soon h2 + p" },
+} as const
+type Place = keyof typeof PLACES
+
+/** How far the middle of the flying avatar is from its seat on a place's box. */
+const offSeat = async (page: Page, place: Place) => {
+  const { on, words } = PLACES[place]
+  const flyer = await box(page, "#flyer")
+  const [x, y] = seatAt(
+    place,
+    "fire",
+    await box(page, on),
+    await box(page, words),
+    await page.locator("#flyer").evaluate(element => (element as HTMLElement).offsetWidth),
+  )
+  return Math.hypot(flyer.x + flyer.width / 2 - x, flyer.y + flyer.height / 2 - y)
+}
+
+/** Waits until one box is outlined and the avatar stands on its seat there: that of the place named, or of whichever it is. */
+const standsAt = async (page: Page, wanted?: Place) => {
+  for (;;) {
+    const outlined = await lit(page)
+    assert.ok(outlined.length <= 1, `more than one box is outlined: ${outlined.join(", ")}`)
+    const names = Object.keys(PLACES) as Place[]
+    const place = names.find(name => PLACES[name].id === outlined[0])
+    if (place && (!wanted || place === wanted) && (await page.evaluate(landed)))
+      if ((await offSeat(page, place)) <= 1) return
+    await page.clock.runFor(20)
+  }
+}
+
+/** The strongest the line is drawn within a few pixels of a point in the window, from 0 to 255. */
+const inkNear = (page: Page, x: number, y: number) =>
+  page.evaluate(
+    ([x, y]) => {
+      const line = document.querySelector<HTMLCanvasElement>("#line")!
+      const r = line.getBoundingClientRect()
+      const sharp = line.width / r.width
+      const copy = new OffscreenCanvas(line.width, line.height)
+      const pen = copy.getContext("2d", { willReadFrequently: true })!
+      pen.drawImage(line, 0, 0)
+      const { data } = pen.getImageData((x - r.x) * sharp - 6, (y - r.y) * sharp - 6, 12, 12)
+      return Math.max(...data.filter((_, i) => i % 4 === 3))
+    },
+    [x, y] as const,
+  )
+
+/** Runs every row, and names each one that fails, so that one failing row doesn't hide the next. */
+const every = async (rows: Record<string, () => Promise<void>>) => {
+  const failed: string[] = []
+  for (const [name, row] of Object.entries(rows))
+    await row().catch((error: Error) => failed.push(`${name}: ${error.message}`))
+  assert.deepEqual(failed, [])
+}
 
 test("the first screen fits the window, and nothing goes sideways", LIMIT, async t => {
   const page = await open(t)
@@ -44,6 +135,28 @@ test("the first screen fits the window, and nothing goes sideways", LIMIT, async
     if (name === "phone" || name === "large") {
       const gap = (await box(page, "#picks legend")).top - (await box(page, "#intro > p")).bottom
       assert.ok(gap >= 8 && gap <= 40.5, `${name}: ${gap} px between the line and the legend`)
+    }
+  }
+
+  // The same again at rest with one Pact.
+  await page.setViewportSize(SIZES.phone)
+  await pick(page, "grass")
+  await logo(page)
+  await page.clock.runFor(300)
+  assert.equal(await state(page), "chosen")
+  for (const [name, size] of Object.entries({ ...SIZES, side: { width: 844, height: 390 } })) {
+    await page.setViewportSize(size)
+    const at = `at rest, ${name}`
+    assert.equal(await sideways(page), 0, `${at}: sideways`)
+    assert.ok((await overTall(page)) <= 0.5, `${at}: the first screen is taller than the window`)
+    for (const button of ['#picks [data-kind="grass"]', "#other", "#pause"]) {
+      const r = await box(page, button)
+      assert.ok(r.height > 0 && r.left >= 0 && r.right <= size.width, `${at}: ${button} across`)
+      assert.ok(r.bottom <= size.height + 0.5, `${at}: ${button} ends below the window`)
+    }
+    if (name === "phone" || name === "large") {
+      const gap = (await box(page, "#picks legend")).top - (await box(page, "#intro > p")).bottom
+      assert.ok(gap >= 8 && gap <= 40.5, `${at}: ${gap} px between the line and the legend`)
     }
   }
   clean(page)
@@ -126,10 +239,26 @@ test("a scroll carries the story, presses Yes, and only then moves the page", LI
   await by(page, 300)
   assert.equal(await top(), -300, "now the page moves")
   clean(page)
+
+  // With reduced motion, as when paused, a scroll walks the story a step at a time.
+  const still = await open(t, { reducedMotion: true })
+  await pick(still, "fire")
+  const captions = [
+    { px: 360, caption: "Your Pact takes it on" },
+    { px: 360, caption: "It uses the AI you already have" },
+    { px: -360, caption: "Your Pact takes it on" },
+  ]
+  for (const { px, caption } of captions) {
+    await by(still, px)
+    await still.clock.runFor(200)
+    assert.equal(await still.locator("#now h2").textContent(), caption, `after ${px} px`)
+  }
+  clean(still)
 })
 
 test("the top of the page is home: their one Pact, never the three again", LIMIT, async t => {
-  const resting = async (page: Page, kind: string, when: string) => {
+  // At rest the page is at its top, except where a row says it is further down.
+  const resting = async (page: Page, kind: string, when: string, atTop = true) => {
     assert.equal(await state(page), "chosen", when)
     for (const selector of ["#intro h1", "#intro > p", "#other", "#pause"])
       assert.ok(await visible(page, selector), `${when}: ${selector} shows`)
@@ -141,6 +270,9 @@ test("the top of the page is home: their one Pact, never the three again", LIMIT
       )
     assert.equal(await page.locator("#pause").getAttribute("aria-label"), "Play", when)
     assert.equal(await visible(page, "#dots"), false, when)
+    if (!atTop) return
+    assert.equal(await scrolledTo(page), 0, `${when}: the page is at the top`)
+    assert.equal((await box(page, "#stage")).top, 0, `${when}: the first screen is in place`)
   }
   const fernFocused = (page: Page) =>
     page.locator('#picks [data-kind="grass"]').evaluate(e => e === document.activeElement)
@@ -188,10 +320,30 @@ test("the top of the page is home: their one Pact, never the three again", LIMIT
   const leapt = await open(t, { reducedMotion: true, random: 0 })
   await jumpPast(leapt)
   await until(leapt, () => !document.querySelector<HTMLElement>("#round")!.hidden)
-  assert.equal(await state(leapt), "chosen")
+  // The page stays where the leap took it, past the first screen.
+  await resting(leapt, "water", "past the first screen", false)
   await jump(leapt, 0)
   await resting(leapt, "water", "back from a leap")
   clean(leapt)
+
+  // In full motion. Home moves nothing here, as the way scrolled is taken back first, so no glide runs.
+  const moving = await open(t)
+  await pick(moving, "grass")
+  await moving.clock.runFor(26_000)
+  assert.equal(await state(moving), "asking")
+  await moving.locator("header .brand").click()
+  await resting(moving, "grass", "home from the question")
+  await moving.clock.runFor(300)
+  await pick(moving, "grass")
+  assert.equal(await state(moving), "telling", "their Pact starts the story")
+  assert.deepEqual(await starts(moving), ["grass", "grass"])
+  await moving.clock.runFor(26_000)
+  await moving.locator("#yes").click()
+  await moving.clock.runFor(15_000)
+  assert.equal(await state(moving), "done")
+  await go(moving, "home")
+  await resting(moving, "grass", "the menu's Home from the end")
+  clean(moving)
 })
 
 test(
@@ -199,27 +351,36 @@ test(
   LIMIT,
   async t => {
     const page = await open(t, { viewport: SIZES.wide })
+    // The circle grows in by a CSS animation, which runs on real time, and the line starts at its middle.
+    await page.locator("#circle").evaluate(circle => (circle.style.transition = "none"))
     await pick(page, "fire")
     await jumpPast(page)
+    // Once it has left the circle's middle, and before it lands.
     await until(page, () => {
-      const flyer = document.querySelector<HTMLElement>("#flyer")!
-      return (
-        !!document.querySelector("#film .frame.lit") &&
-        !flyer.hidden &&
-        !flyer.classList.contains("flying")
-      )
+      const middle = (selector: string) => {
+        const r = document.querySelector(selector)!.getBoundingClientRect()
+        return [r.x + r.width / 2, r.y + r.height / 2] as const
+      }
+      const [a, b] = [middle("#flyer"), middle("#circle")]
+      return !!document.querySelector("#flyer.flying") && Math.hypot(a[0] - b[0], a[1] - b[1]) > 20
     })
+    const middle = async (selector: string) => {
+      const r = await box(page, selector)
+      return [r.x + r.width / 2, r.y + r.height / 2] as const
+    }
+    const flying = await middle("#flyer")
+    const circle = await middle("#circle")
+    await standsAt(page, "film")
+    const seat = await middle("#flyer")
+    // How far along the straight way from the circle to the seat it was: 0 at the one, 1 at the other.
+    const [dx, dy] = [seat[0] - circle[0], seat[1] - circle[1]]
+    const along =
+      ((flying[0] - circle[0]) * dx + (flying[1] - circle[1]) * dy) / (dx * dx + dy * dy)
+    assert.ok(along > 0 && along < 1, `in flight it was ${along} of the way`)
 
-    const flyer = await box(page, "#flyer")
-    const [x, y] = seatAt(
-      "film",
-      "fire",
-      await box(page, "#film .frame"),
-      await box(page, "#film h2 + p"),
-      await page.locator("#flyer").evaluate(element => (element as HTMLElement).offsetWidth),
-    )
-    const off = Math.hypot(flyer.x + flyer.width / 2 - x, flyer.y + flyer.height / 2 - y)
-    assert.ok(off <= 1, `the avatar is ${off} px from its seat`)
+    // The line is faint where it leaves the circle and solid where it reaches the avatar.
+    assert.ok((await inkNear(page, ...circle)) > 0, "the line reaches the circle")
+    assert.ok((await inkNear(page, ...seat)) > 128, "the line reaches the avatar")
 
     // Which of two lies over the other, in the middle of the first.
     const over = await page.evaluate(() => {
@@ -248,33 +409,118 @@ test(
 )
 
 test("both menus work by keyboard, and with reduced motion nothing flies", LIMIT, async t => {
-  const page = await open(t, { viewport: SIZES.wide, reducedMotion: true })
-  const focused = (selector: string) =>
-    page
-      .locator(selector)
-      .first()
-      .evaluate(element => element === document.activeElement)
+  // The film never arrives and is never played, so that what this browser can play doesn't matter.
+  const page = await open(t, {
+    viewport: SIZES.wide,
+    reducedMotion: true,
+    init: () => {
+      HTMLMediaElement.prototype.play = async () => {}
+    },
+  })
+  await page.route("**/*.mp4", () => {})
+  const choose = async (letter: string) => {
+    await page.locator("#circle").focus()
+    for (const key of ["Enter", letter, "Enter"]) await page.keyboard.press(key)
+  }
   await pick(page, "fire")
   await jumpPast(page)
   await until(page, filmLit)
 
-  await page.locator("#circle").focus()
-  for (const key of ["Enter", "f", "Enter"]) await page.keyboard.press(key)
+  await choose("f")
   await until(page, () => !!document.querySelector("#answers.lit"))
-  assert.ok(await focused("#facts summary"), "the focus is on the first question")
+  assert.ok(await focused(page, "#facts summary"), "the focus is on the first question")
   assert.equal(await visible(page, "#flyer"), false)
   assert.equal(await visible(page, "#line"), false)
   assert.equal((await calls(page)).filter(([name]) => name === "out").length, 0)
 
+  await page.locator("#circle").focus()
+  for (const key of ["Enter", "Escape"]) await page.keyboard.press(key)
+  assert.equal(await visible(page, "#places"), false)
+  assert.ok(await focused(page, "#circle"), "Escape puts the focus back on the circle")
+
+  await choose("j")
+  await until(page, filmLit)
+  assert.ok(await focused(page, "#film video"), "the focus is on the film")
+  await choose("s")
+  await until(page, () => !!document.querySelector("#email.lit"))
+  assert.ok(await focused(page, "#email"), "the focus is in the email field")
+  await choose("h")
+  await until(page, () => !document.querySelector(".lit"))
+  assert.equal(await state(page), "chosen")
+  assert.ok(await focused(page, '#picks [data-kind="fire"]'), "the focus is on their Pact")
+
   await page.locator(".appearance-trigger").focus()
   await page.keyboard.press("Enter")
-  assert.ok(await focused('[data-mode="system"]'), "the focus is on System")
+  assert.ok(await focused(page, '[data-mode="system"]'), "the focus is on System")
   for (const key of ["d", "Enter"]) await page.keyboard.press(key)
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark")
   assert.equal(await visible(page, "#appearance-menu"), false)
-  assert.ok(await focused(".appearance-trigger"), "the focus is back on the button")
+  assert.ok(await focused(page, ".appearance-trigger"), "the focus is back on the button")
   clean(page)
 })
+
+test(
+  "the avatar keeps its place through a change of motion, size, place or drawing",
+  LIMIT,
+  async t => {
+    const page = await open(t, { viewport: SIZES.wide })
+    await past(page, "fire")
+    await standsAt(page, "film")
+
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await until(page, () =>
+      ["#flyer", "#line"].every(id => document.querySelector<HTMLElement>(id)!.hidden),
+    )
+    assert.deepEqual(await lit(page), ["film"], "with reduced motion the outline stays")
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await standsAt(page, "film")
+
+    // The narrower window keeps the film as the current place, so only the avatar has to move with its box.
+    for (const size of [{ width: 844, height: 390 }, SIZES.wide, { width: 1100, height: 900 }]) {
+      await page.setViewportSize(size)
+      await page.clock.runFor(1000)
+      // The page keeps its scroll in pixels, so at another size another box may be the current one.
+      await standsAt(page)
+    }
+    await page.setViewportSize(SIZES.wide)
+    await standsAt(page, "film")
+
+    const stops = [
+      { px: 100, place: "faqs" },
+      { px: 100, place: "signup" },
+      { px: -100, place: "faqs" },
+      { px: -100, place: "film" },
+      { px: 100, place: "signup" },
+    ] as const
+    for (const { px, place } of stops) {
+      while ((await lit(page))[0] !== PLACES[place].id) {
+        await by(page, px)
+        await page.clock.runFor(100)
+      }
+      await standsAt(page, place)
+    }
+
+    await page.locator("#email").fill("mum@example.com")
+    await page.locator('#interest [type="submit"]').click()
+    await page.locator("#thanks.shown").waitFor()
+    await until(page, () => {
+      const flyer = document.querySelector<HTMLElement>("#flyer")!
+      return flyer.hidden && !document.querySelector(".lit")
+    })
+
+    while ((await lit(page))[0] !== "film") {
+      await by(page, -100)
+      await page.clock.runFor(100)
+    }
+    await standsAt(page, "film")
+    await page.evaluate(() => window.fail())
+    await page.clock.runFor(1000)
+    for (const selector of ["#flyer", "#line", "#round"])
+      assert.equal(await visible(page, selector), false, `${selector} goes with the drawing`)
+    assert.deepEqual(await lit(page), [])
+    clean(page, /^warning: The drawing stopped/)
+  },
+)
 
 test("an email can be left", LIMIT, async t => {
   const page = await open(t)
@@ -325,8 +571,174 @@ test(
       assert.equal(await visible(bare, `#picks [data-kind="${kind}"]`), false, kind)
     assert.equal(await sideways(bare), 0)
     clean(bare)
+    assert.throws(() => clean(bare, /never said/), /never came/, "a complaint that was due")
+
+    // The outline does without the flight's file.
+    const grounded = await open(t)
+    await grounded.route("**/flight-*.js", route => route.abort())
+    const refused = grounded.waitForEvent("console", message =>
+      message.text().startsWith("The flight didn’t load."),
+    )
+    await past(grounded, "fire")
+    await refused
+    await grounded.clock.runFor(2000)
+    assert.deepEqual(await lit(grounded), ["film"], "F3: the outline shows without the flight")
+    assert.equal(await visible(grounded, "#flyer"), false)
+    clean(grounded, /^error: Failed to load resource/, /^warning: The flight didn’t load/)
   },
 )
+
+// Faults that are known and not yet fixed. Each is switched on with its fix, and then folds into the test it belongs to.
+const due = (finding: string) => ({ ...LIMIT, todo: `${finding}, switched on with the fix` })
+
+test("R1: at rest the page sits where the story is", due("R1"), async t => {
+  await every({
+    "after a flick down, home is one step above the first slide": async () => {
+      const page = await open(t, { random: 0.5 })
+      await by(page, 400)
+      await by(page, 700)
+      await page.clock.runFor(200)
+      await by(page, -400)
+      await page.clock.runFor(200)
+      assert.equal(await state(page), "chosen")
+      assert.equal(await scrolledTo(page), 0)
+    },
+    "a story started from a home far down the page sits one step down": async () => {
+      const page = await open(t, { random: 0 })
+      await jumpPast(page)
+      await until(page, circleShows)
+      const run = () => parseFloat(document.body.style.getPropertyValue("--run"))
+      await jump(page, await page.evaluate(run))
+      assert.equal((await box(page, "#stage")).top, 0)
+      assert.equal(await state(page), "chosen")
+      await page.clock.runFor(200)
+      assert.equal(await scrolledTo(page), 0, "at rest it is at the top")
+      assert.equal((await box(page, "#stage")).top, 0)
+      await page.locator("#pause").click()
+      await page.clock.runFor(200)
+      assert.equal(await scrolledTo(page), 360)
+    },
+  })
+})
+
+test("R2: Play on a half-scrolled home isn't undone", due("R2"), async t => {
+  const page = await open(t, { reducedMotion: true })
+  await past(page)
+  await logo(page)
+  await page.clock.runFor(300)
+  await go(page, "faqs")
+  await page.clock.runFor(400)
+  await jump(page, 300)
+  await page.locator("#pause").click()
+  assert.equal(await state(page), "telling", "Play starts the story")
+  await by(page, -300)
+  await page.clock.runFor(200)
+  assert.equal(await state(page), "telling")
+})
+
+test("R3: a pick right after a scroll up starts the story", due("R3"), async t => {
+  const page = await open(t)
+  await by(page, 20)
+  await by(page, -20)
+  await pick(page, "grass")
+  assert.equal(await state(page), "telling", "the pick starts the story")
+  await page.clock.runFor(200)
+  assert.equal(await state(page), "telling")
+})
+
+test("R4: the end of a glide knows where the page is", due("R4"), async t => {
+  await every({
+    "a glide interrupted to the top ends at home": async () => {
+      const page = await open(t, { reducedMotion: true })
+      await past(page)
+      await go(page, "faqs")
+      await jump(page, 0)
+      await page.clock.runFor(400)
+      assert.equal(await state(page), "chosen")
+    },
+    "Play right after the logo gets its room above": async () => {
+      const page = await open(t, { reducedMotion: true })
+      await past(page)
+      await logo(page)
+      await page.locator("#pause").click()
+      await page.clock.runFor(400)
+      assert.equal(await state(page), "telling")
+      assert.equal(await scrolledTo(page), 360)
+    },
+  })
+})
+
+test("R7: going home by tap doesn't make the Pact hop", due("R7"), async t => {
+  const page = await open(t, { reducedMotion: true })
+  await pick(page, "grass")
+  await jump(page, 0)
+  await page.clock.runFor(200)
+  assert.equal(await state(page), "chosen")
+  const look = (await calls(page)).findLast(([name]) => name === "look")
+  assert.notEqual(look?.[1], "grass", "the last Pact the drawing was told to look at")
+})
+
+test("R9: with enlarged text the Home key still goes home", due("R9"), async t => {
+  const page = await open(t)
+  await page.evaluate(() => (document.documentElement.style.fontSize = "40px"))
+  await pick(page, "grass")
+  assert.ok(await tooTall(page), "the first screen is too tall for the window")
+  await page.keyboard.press("Home")
+  await page.clock.runFor(200)
+  assert.equal(await state(page), "chosen")
+})
+
+test("F3: the outline shows while the flight is still on its way", due("F3"), async t => {
+  const page = await open(t)
+  let asked = false
+  await page.route("**/flight-*.js", () => {
+    asked = true
+  })
+  await past(page, "fire")
+  await page.clock.runFor(2000)
+  assert.ok(asked, "the flight was asked for")
+  assert.deepEqual(await lit(page), ["film"])
+  assert.equal(await visible(page, "#flyer"), false)
+  clean(page)
+})
+
+test("F7: the field being typed in is the current place", due("F7"), async t => {
+  const page = await open(t, { viewport: SIZES.large })
+  await past(page)
+  await until(page, filmLit)
+  const reached = () => {
+    const r = document.querySelector("#email")!.getBoundingClientRect()
+    return !!document.querySelector("#answers.lit") && r.top >= 0 && r.bottom <= innerHeight
+  }
+  while (!(await page.evaluate(reached))) {
+    await by(page, 50)
+    await page.clock.runFor(100)
+  }
+  await page.locator("#email").evaluate(email => email.focus({ preventScroll: true }))
+  await page.clock.runFor(200)
+  assert.deepEqual(await lit(page), ["email"])
+})
+
+test("F9: the focus is kept when the drawing fails under it", due("F9"), async t => {
+  const page = await open(t)
+  await past(page)
+  await page.locator("#circle").focus()
+  await page.evaluate(() => window.fail())
+  await page.clock.runFor(200)
+  const kept = () =>
+    document.activeElement !== document.body && !!document.activeElement?.checkVisibility()
+  assert.ok(await page.evaluate(kept), "the focus is on something that shows")
+  clean(page, /^warning: The drawing stopped/)
+})
+
+test("F10: the list says which place is current", due("F10"), async t => {
+  const page = await open(t, { reducedMotion: true })
+  await past(page)
+  await go(page, "faqs")
+  await until(page, () => !!document.querySelector("#answers.lit"))
+  const item = page.locator('#places [data-to="faqs"]')
+  assert.equal(await item.getAttribute("aria-current"), "true")
+})
 
 test("the real drawing starts", LIMIT, async t => {
   const page = await open(t, {

@@ -118,12 +118,13 @@ export async function open(t: TestContext, opening: Opening = {}): Promise<Page>
   return page
 }
 
-/** Nothing went wrong on the page. expected allows one complaint that the browser or the page is meant to make. */
-export function clean(page: Page, expected?: RegExp): void {
+/** Nothing went wrong on the page but what was expected: each complaint the browser or the page is meant to make has to come, once. */
+export function clean(page: Page, ...expected: RegExp[]): void {
   const left = [...problems.get(page)!]
-  if (expected) {
-    const i = left.findIndex(problem => expected.test(problem))
-    if (i >= 0) left.splice(i, 1)
+  for (const complaint of expected) {
+    const i = left.findIndex(problem => complaint.test(problem))
+    assert.ok(i >= 0, `the complaint ${complaint} never came`)
+    left.splice(i, 1)
   }
   assert.deepEqual(left, [])
 }
