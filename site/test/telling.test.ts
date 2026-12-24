@@ -135,3 +135,41 @@ test("going back past the question takes the yes back", () => {
   )
   assert.ok(near(telling.story.t, 25.1), `${telling.story.t}`)
 })
+
+test("reduced motion switched on part-way", () => {
+  const { telling, calls, run } = recorded()
+  telling.begin()
+  run(5)
+  calls.length = 0
+  telling.setStill(true)
+  assert.deepEqual(calls, [
+    ["step", 1],
+    ["progress", 1],
+  ])
+  assert.ok(near(telling.story.t, 5.7), `${telling.story.t}`)
+})
+
+test("switched on at the question", () => {
+  const { telling, calls, run } = recorded()
+  telling.begin()
+  run(60)
+  calls.length = 0
+  const story = telling.story
+  telling.setStill(true)
+  assert.deepEqual(calls, [])
+  assert.equal(telling.story, story)
+})
+
+test("after leaving, nothing is said", () => {
+  const { telling, calls, run } = recorded()
+  telling.begin()
+  telling.pause()
+  telling.leave()
+  calls.length = 0
+  telling.goTo(3)
+  run(1)
+  assert.deepEqual(calls, [])
+  telling.begin()
+  run(2)
+  assert.ok(near(telling.story.t, 2), `${telling.story.t}`)
+})
