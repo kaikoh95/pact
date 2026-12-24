@@ -72,12 +72,13 @@ const offSeat = async (page: Page, place: Place) => {
   const { on, words } = PLACES[place]
   const flyer = await box(page, "#flyer")
   // The part of the window the seat is kept in, as the flight reads it.
-  const room = await page.evaluate(() => ({
-    h: innerHeight,
-    top:
-      document.querySelector<HTMLElement>("#round")!.offsetTop +
-      document.querySelector<HTMLElement>("#circle")!.offsetHeight,
-  }))
+  const room = await page.evaluate(() => {
+    const round = document.querySelector<HTMLElement>("#round")!
+    const circle = document.querySelector<HTMLElement>("#circle")!
+    const left = round.offsetLeft + circle.offsetLeft
+    const top = round.offsetTop + circle.offsetHeight
+    return { h: innerHeight, top, left, right: left + circle.offsetWidth }
+  })
   const [x, y] = seatAt(
     place,
     "fire",
@@ -531,26 +532,25 @@ test(
 )
 
 test("an avatar whose box is out of the window is in the circle", LIMIT, async t => {
-  // So low a window that the film can leave it before the answers are enough in view to take over.
-  const page = await open(t, { viewport: { width: 568, height: 280 } })
+  // So low a window that the answers can leave it before the email field is enough in view to take over.
+  const page = await open(t, { viewport: { width: 320, height: 260 } })
   await past(page, "fire")
-  while ((await lit(page))[0] !== "film") {
+  while ((await lit(page))[0] !== "answers") {
     await by(page, 20)
     await page.clock.runFor(100)
   }
-  await standsAt(page, "film")
-  // What the circle takes of the window's top, and half the avatar.
-  const free = await page.evaluate(
-    () =>
-      document.querySelector<HTMLElement>("#round")!.offsetTop +
-      document.querySelector<HTMLElement>("#circle")!.offsetHeight,
-  )
+  await standsAt(page, "faqs")
+  // Beside the circle the whole window is free, down to its top edge. Half the avatar, to bring it out again.
   const half = (await box(page, "#flyer")).width / 2
-  /** Scrolls until the film's box ends so far below the circle, and lets any flight land. */
+  assert.ok(
+    (await box(page, "#flyer")).right < (await box(page, "#circle")).left,
+    "it is beside the circle",
+  )
+  /** Scrolls until the answers' box ends so far below the window's top, and lets any flight land. */
   const showing = async (px: number) => {
-    await by(page, (await box(page, "#film .frame")).bottom - free - px)
+    await by(page, (await box(page, "#answers")).bottom - px)
     await page.clock.runFor(2000)
-    assert.deepEqual(await lit(page), ["film"], `${px} px showing: the outline`)
+    assert.deepEqual(await lit(page), ["answers"], `${px} px showing: the outline`)
   }
   const inCircle = async (when: string) => {
     assert.equal(await visible(page, "#flyer"), false, `${when}: the flying avatar`)
@@ -565,7 +565,7 @@ test("an avatar whose box is out of the window is in the circle", LIMIT, async t
   await inCircle("less than half an avatar back")
   await showing(Math.round(half) + 4)
   assert.ok(await page.evaluate(landed), "half an avatar back, it is out again")
-  assert.ok((await offSeat(page, "film")) <= 1, "and on its seat")
+  assert.ok((await offSeat(page, "faqs")) <= 1, "and on its seat")
   clean(page)
 })
 

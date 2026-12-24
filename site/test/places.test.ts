@@ -78,7 +78,7 @@ test("where no box is enough in view", () => {
 })
 
 // Whole pages in page coordinates, built from the sizes in style.css. C to E are like enlarged text on a low window.
-// free is how much of the window's top the circle takes, size what the flying avatar's canvas measures, and across where the boxes stand sideways.
+// free is how much of the window's top the circle takes, circle where its sides are, size what the flying avatar's canvas measures, and across where the boxes stand sideways.
 type Page = {
   name: string
   h: number
@@ -88,16 +88,18 @@ type Page = {
   signup: [number, number]
   length: number
   free: number
+  circle: [left: number, right: number]
   size: number
   across: [left: number, right: number]
 }
 // prettier-ignore
 const PAGES: Page[] = [
-  { name: "A 1440x900", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, size: 72, across: [160, 1280] },
-  { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256, free: 90, size: 48, across: [16, 424] },
-  { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700, free: 72, size: 48, across: [16, 424] },
-  { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900, free: 72, size: 48, across: [16, 424] },
-  { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, size: 48, across: [16, 424] },
+  { name: "A 1440x900", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, circle: [670.5, 769.5], size: 72, across: [160, 1280] },
+  { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256, free: 90, circle: [181, 259], size: 48, across: [16, 424] },
+  { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
+  { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
+  { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
+  { name: "F like A, its film under the circle", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, circle: [670.5, 769.5], size: 72, across: [700, 1280] },
 ]
 
 // tall is the window at its largest, when the browser's bars are away.
@@ -254,7 +256,7 @@ function sitting(page: Page, place: Boxed, kind: Avatar, y: number) {
   const [left, right] = page.across
   const box = { left, right, top: at - y, bottom: at - y + height }
   const text = { left: left + 90, right: right - 90, top: box.top - 70, bottom: box.top - 40 }
-  const room = { h: page.h, top: page.free }
+  const room = { h: page.h, top: page.free, left: page.circle[0], right: page.circle[1] }
   const [x, middle, size] = seatAt(place, kind, box, text, page.size, room)
   return { box, room, x, middle, size }
 }
@@ -275,9 +277,11 @@ test("the avatar's seat is in the window at every place", () => {
           }
           const { box, room, x, middle, size } = sitting(page, place, kind, y)
           const was = on
-          on = onBox(box, room, size, was, false)
-          // How much of the box shows under the circle.
-          const shows = Math.min(box.bottom, page.h) - Math.max(box.top, page.free)
+          on = onBox(box, room, [x, middle, size, 1], was, false)
+          // What is free for an avatar there: below the circle if it would pass under it, the whole window beside it.
+          const under = x - size / 2 < room.right && x + size / 2 > room.left
+          const free = under ? page.free : 0
+          const shows = Math.min(box.bottom, page.h) - Math.max(box.top, free)
           // Across the left side of the outline, which stands 6 px around the box, and nowhere past it at either end.
           const onOutline =
             x - size / 2 <= box.left &&
@@ -285,7 +289,7 @@ test("the avatar's seat is in the window at every place", () => {
             middle + size / 2 >= box.top - 6 &&
             middle - size / 2 <= box.bottom
           const right = on
-            ? middle >= page.free && middle <= page.h && onOutline
+            ? (middle - size / 2 >= free || middle === box.bottom) && middle <= page.h && onOutline
             : shows <= 0 || (!was && shows < size / 2)
           if (!right && !wrong.has(page.name))
             wrong.set(page.name, `${kind} at ${place}, y ${y}, ${on ? "out" : "home"}: middle ${middle}, shows ${shows}`) // prettier-ignore

@@ -10,10 +10,14 @@ const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, signup: 13 }
 // Where the avatar's middle is, how big it is and how solid.
 export type Seat = [x: number, y: number, size: number, solid: number]
 type Edges = { left: number; right: number; top: number; bottom: number }
-// The window: its height, and how much of its top the round window takes.
-type Room = { h: number; top: number }
+// The window: its height, and the round window in it, by where it ends and where its sides are.
+type Room = { h: number; top: number; left: number; right: number }
+// Where the free part of the window starts for an avatar that wide with its middle at x: below the circle where it would
+// pass under it, and at the window's top beside it.
+const freeTop = (x: number, size: number, { top, left, right }: Room) =>
+  x - size / 2 < right && x + size / 2 > left ? top : 0
 // The seat on a box, kept clear of the words above it. width is what the avatar's canvas measures.
-// With room given it stays in the window: once the box's top has gone up behind the circle, it slides down the box's side.
+// With room given it stays in the window: once the box's top has gone up past what is free, it slides down the box's side.
 export function seatAt(
   name: Boxed,
   kind: Avatar,
@@ -31,8 +35,11 @@ export function seatAt(
   if (text.right > x && text.left < x + a)
     y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
   let middle = y + a / 2
-  // Whole below the circle, but never past the box's bottom.
-  if (room) middle = Math.max(middle, Math.min(room.top + a / 2, box.bottom, room.h - a / 2))
+  // Whole in the free part, but never past the box's bottom.
+  if (room) {
+    const free = freeTop(x + a / 2, a, room)
+    middle = Math.max(middle, Math.min(free + a / 2, box.bottom, room.h - a / 2))
+  }
   return [x + a / 2, middle, a, 1]
 }
 // Whether the avatar sits on its box. With the box wholly out of the free part of the window it is in the circle instead,
@@ -41,12 +48,12 @@ export function seatAt(
 export function onBox(
   box: { top: number; bottom: number },
   room: Room,
-  size: number,
+  [x, , size]: Seat,
   was: boolean,
   gliding: boolean,
 ): boolean {
   if (gliding) return true
-  const shows = Math.min(box.bottom, room.h) - Math.max(box.top, room.top)
+  const shows = Math.min(box.bottom, room.h) - Math.max(box.top, freeTop(x, size, room))
   return shows >= size / 2 || (was && shows > 0)
 }
 // The part of the speed it has that goes its new way, measured by the length of that way: none when it is turned back.
@@ -121,8 +128,12 @@ export function createFlight({
     const r = circle.getBoundingClientRect()
     return [...middle(r), r.width, Number(getComputedStyle(circle).opacity)]
   }
-  // Where the circle ends, whatever its arrival does to its size.
-  const room = () => ({ h: innerHeight, top: round.offsetTop + circle.offsetHeight })
+  // Where the circle is, whatever its arrival does to its size.
+  const room = () => {
+    const left = round.offsetLeft + circle.offsetLeft
+    const top = round.offsetTop + circle.offsetHeight
+    return { h: innerHeight, top, left, right: left + circle.offsetWidth }
+  }
   function seat(name: Boxed, time?: number): Seat {
     const box = read!(time)!,
       text = above[name].getBoundingClientRect()
@@ -135,9 +146,9 @@ export function createFlight({
     const box = read!(time)
     // A box that has gone: the page is about to name another place.
     if (!box) return place === "home" ? "home" : named
-    const size = seat(named, time)[2],
+    const there = seat(named, time),
       gliding = round.classList.contains("gliding")
-    return onBox(box, room(), size, place !== "home", gliding) ? named : "home"
+    return onBox(box, room(), there, place !== "home", gliding) ? named : "home"
   }
   let goal: Seat | null = null
   const end = (time?: number) =>

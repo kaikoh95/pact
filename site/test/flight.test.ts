@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { eased, onBox, paceOf, seatAt, turn, via } from "../src/flight.ts"
-import type { Turn } from "../src/flight.ts"
+import type { Seat, Turn } from "../src/flight.ts"
 import type { Avatar } from "../src/journey/light.ts"
 import { curve, soft } from "../src/journey/path.ts"
 import type { Boxed, Spot } from "../src/places.ts"
@@ -106,35 +106,49 @@ test("where it sits", () => {
   }
 })
 
-// The window is 900 high, and its top 111 are the circle's. The box is 630 high; the words end 48 above it.
-test("where it sits once its place has gone up behind the circle", () => {
+// A window 1440 wide and 900 high, the circle in its middle down to 111. BESIDE is a circle over the avatar's place.
+const MIDDLE = { h: 900, top: 111, left: 670.5, right: 769.5 }
+const OVER = { h: 900, top: 111, left: 190, right: 289 }
+
+// The box is 630 high, the words end 48 above it, and the avatar at its left corner spans 138.4 to 210.4 across.
+test("where it sits as its box goes up", () => {
   const rows: {
     name: string
-    place: Boxed
+    room: typeof MIDDLE
     top: number
-    seat: [x: number, y: number, size: number, solid: number]
+    middle: number
   }[] = [
-    { name: "as ever while it fits under the circle", place: "film", top: 186, seat: [174.4, 148.6, 72, 1] }, // prettier-ignore
-    { name: "no higher than whole under the circle", place: "film", top: 100, seat: [174.4, 147, 72, 1] }, // prettier-ignore
-    { name: "down the side of a box that starts above the window", place: "film", top: -300, seat: [174.4, 147, 72, 1] }, // prettier-ignore
-    { name: "but never past the box's bottom", place: "film", top: -500, seat: [174.4, 130, 72, 1] }, // prettier-ignore
+    { name: "where the Journey press leaves the film, it stands on the edge", room: MIDDLE, top: 127, middle: 89.6 }, // prettier-ignore
+    { name: "beside the circle, up to where its head meets the window's top", room: MIDDLE, top: 74, middle: 36.6 }, // prettier-ignore
+    { name: "then its head stays at the top", room: MIDDLE, top: 40, middle: 36 },
+    { name: "down the side of a box that starts above the window", room: MIDDLE, top: -300, middle: 36 }, // prettier-ignore
+    { name: "but never past the box's bottom", room: MIDDLE, top: -600, middle: 30 },
+    { name: "under the circle, as ever while it fits below it", room: OVER, top: 186, middle: 148.6 }, // prettier-ignore
+    { name: "under the circle, no higher than whole below it", room: OVER, top: 127, middle: 147 },
+    { name: "under the circle, down the side", room: OVER, top: -300, middle: 147 },
+    { name: "under the circle, never past the box's bottom", room: OVER, top: -500, middle: 130 },
   ]
   for (const row of rows) {
     const box = { left: 160, right: 1280, top: row.top, bottom: row.top + 630 }
     const text = { left: 400, right: 1040, top: row.top - 78, bottom: row.top - 48 }
-    near(seatAt(row.place, "fire", box, text, 72, { h: 900, top: 111 }), row.seat, row.name)
+    const [x, middle] = seatAt("film", "fire", box, text, 72, row.room)
+    near([x, middle], [174.4, row.middle], row.name)
   }
 })
 
-// The window is 900 high, its top 111 are the circle's, and the avatar measures 72: half of it is 36.
+// The avatar measures 72, so half of it is 36. Under the circle the free part of the window starts at 111, beside it at 0.
 test("with its box out of sight it is in the circle", () => {
-  const rows: { name: string; box: [top: number, height: number]; was: boolean; gliding?: boolean; on: boolean }[] = [
+  const rows: { name: string; room?: typeof MIDDLE; box: [top: number, height: number]; was: boolean; gliding?: boolean; on: boolean }[] = [
     { name: "gone up behind the circle", box: [-519, 630], was: true, on: false },
     { name: "gone above the window", box: [-900, 630], was: true, on: false },
     { name: "a pixel of it left under the circle: it stays", box: [-518, 630], was: true, on: true },
     { name: "a pixel back: not yet", box: [-518, 630], was: false, on: false },
     { name: "almost half the avatar back: not yet", box: [-484, 630], was: false, on: false },
     { name: "half the avatar back under the circle", box: [-483, 630], was: false, on: true },
+    { name: "beside the circle, a pixel short of the window's top: it stays", room: MIDDLE, box: [-629, 630], was: true, on: true },
+    { name: "beside the circle, gone only above the window", room: MIDDLE, box: [-630, 630], was: true, on: false },
+    { name: "beside the circle, half the avatar back below the top", room: MIDDLE, box: [-594, 630], was: false, on: true },
+    { name: "beside the circle, almost half: not yet", room: MIDDLE, box: [-595, 630], was: false, on: false },
     { name: "gone below the window", box: [900, 630], was: true, on: false },
     { name: "a pixel of it left at the bottom: it stays", box: [899, 630], was: true, on: true },
     { name: "a pixel in from below: not yet", box: [899, 630], was: false, on: false },
@@ -143,10 +157,10 @@ test("with its box out of sight it is in the circle", () => {
     { name: "a glide flies ahead of the page, above", box: [-900, 630], was: false, gliding: true, on: true },
     { name: "and below", box: [2000, 630], was: false, gliding: true, on: true },
   ] // prettier-ignore
-  for (const { name, box, was, gliding = false, on } of rows) {
+  for (const { name, room = OVER, box, was, gliding = false, on } of rows) {
     const [top, height] = box
-    const room = { h: 900, top: 111 }
-    assert.equal(onBox({ top, bottom: top + height }, room, 72, was, gliding), on, name)
+    const seat: Seat = [174.4, 0, 72, 1]
+    assert.equal(onBox({ top, bottom: top + height }, room, seat, was, gliding), on, name)
   }
 })
 
