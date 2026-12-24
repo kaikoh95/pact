@@ -87,13 +87,15 @@ export function stretched(track: Track, told: Told, world: World): Track {
 // So at rest there is as much page above as there is story behind, and one step more, which leads up to home: no less, and no more,
 // or a scroll back up would reach the first slide early and then change nothing. On the first screen there is nothing above.
 // Moving along it while the first screen stays put can't be seen.
+// The top is home: within a slip of it the resting screen sits there, held or not. Where it wasn't, that nudge is seen.
 export function seated(track: Track, told: Told, world: World): Track {
   const { state, index } = told
-  if (track.moving || world.gliding || track.at > track.run || !world.drawing || told.tall)
-    return track
-  if (state === "plain") return track
+  const resting = state === "intro" || state === "chosen"
+  const unheld = track.at > track.run
+  if (track.moving || world.gliding || !world.drawing || told.tall) return track
+  if (state === "plain" || (unheld && !(resting && track.at <= SLIP * EACH))) return track
   let above = 0
-  if (state !== "intro" && state !== "chosen") {
+  if (!resting) {
     const behind = state === "done" && index === COUNT - 1 ? COUNT : index
     above = (behind + 1) * EACH
     // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
@@ -102,6 +104,8 @@ export function seated(track: Track, told: Told, world: World): Track {
   if (!world.fingers)
     return { ...track, at: above, run: above + room(told, track.owed), unseated: false }
   // Under a finger the page stays where it is, held as far as it would be there, and the seat is owed.
+  // Holding a page that wasn't held would move the first screen, so that waits too.
+  if (unheld) return { ...track, unseated: true }
   return { ...track, run: track.at + room(told, track.owed), unseated: above !== track.at }
 }
 

@@ -507,6 +507,39 @@ test("the page isn't seated under a finger, and is once the last one lifts", () 
   assert.equal(lift.do, "start", "a seat that is owed starts the timer at the lift")
 })
 
+test("the top is home: within a slip of it the resting screen sits there, held or not", () => {
+  const chosen: Partial<Told> = { state: "chosen" }
+  type Row = {
+    name: string
+    at: number
+    rising?: boolean
+    told?: Partial<Told>
+    world?: Partial<World>
+    want: [at: number, run: number, unseated: boolean]
+  }
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "stopped just short on the way up", at: 20, rising: true, want: [0, 4860, false] },
+    { name: "the same, not on the way up", at: 20, want: [0, 4860, false] },
+    { name: "before a pick too", at: 20, told: { state: "intro" }, want: [0, 4860, false] },
+    { name: "past the slip it is left", at: 30, want: [30, 0, false] },
+    { name: "under a finger it is owed", at: 20, world: { fingers: 1 }, want: [20, 0, true] },
+    { name: "not during a glide", at: 20, world: { gliding: true }, want: [20, 0, false] },
+    { name: "not with enlarged text", at: 20, told: { ...chosen, tall: true }, want: [20, 0, false] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const on = track(row.at, { run: 0, rising: row.rising ?? false })
+    const got = rested(on, told({ ...chosen, ...row.told }), world(row.world))
+    const stands = [got.at, got.run, got.unseated]
+    if (stands.join() !== row.want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(wrong, {}, "where these rows left the page instead: at, run, unseated")
+  // Where the page isn't held, a rest still leaves no seat owed.
+  const below = rested(track(700, { run: 360, unseated: true }), told(), world())
+  assert.equal(below.unseated, false, "nothing is owed further down")
+})
+
 test("starting over, and coming back by a reload", () => {
   // prettier-ignore
   const rows: { name: string; at: number; want: number }[] = [
