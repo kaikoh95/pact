@@ -276,12 +276,7 @@ for (const button of document.querySelectorAll("#picks button")) {
 }
 
 yesButton.addEventListener("click", answer)
-$("#again").addEventListener("click", () => {
-  startOver()
-  press(kind)
-})
 $("#other").addEventListener("click", () => pickAnother())
-$("#restart").addEventListener("click", () => pickAnother())
 back.addEventListener("click", () => journey.goTo(index - 1))
 $("#next").addEventListener("click", () => (index === last ? show("done") : journey.goTo(index + 1)))
 
@@ -444,7 +439,7 @@ addEventListener("scroll", () => {
 
 // ---------- The avatar's round window ----------
 
-// It arrives once the journey's last line has gone past the top, and from then on it stays, as the way around the page.
+// It arrives once the first screen's last line has gone past the top, and from then on it stays, as the way around the page.
 // The drawing fills it, and is told who is in there and how they feel.
 const FIRST_LOOK = 1500
 let feeling = null
@@ -472,7 +467,7 @@ function settle() {
 const use = target => round.classList.toggle("behind", !round.contains(target))
 
 function appear() {
-  if (!journey || !round.hidden || $(".preview").getBoundingClientRect().bottom > 0) return
+  if (!journey || !round.hidden || bar.getBoundingClientRect().bottom > 0) return
   kind = someone()
   round.hidden = false
   arrived = performance.now()
@@ -481,7 +476,7 @@ function appear() {
   fit()
 }
 
-new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe($(".preview"))
+new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe(bar)
 
 circle.addEventListener("pointerenter", () => { pointed = true; startle() })
 circle.addEventListener("pointerleave", () => { pointed = false; settle() })

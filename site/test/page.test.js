@@ -104,8 +104,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.deepEqual(await page.locator("#steps li b").allInnerTexts(), TITLES)
     for (const line of ["It finds what’s on your machine and picks the right one for each part.", "Your Pact looks away until you’re done.", "Ana’s Pact makes sure the lamp really arrived, so yours isn’t marking its own work."]) assert.ok(await shown(page.getByText(line)), line)
     assert.ok(await shown(page.locator("#steps li").nth(9)))
-    assert.ok(await shown(page.getByText("Preview only. Still a work in progress.")))
-    for (const name of ["Ember", "Home", "Pause", "Play the film"]) assert.equal(await shown(button(page, name)), false, name)
+    for (const name of ["Ember", "Pick another Pact", "Pause", "Play the film"]) assert.equal(await shown(button(page, name)), false, name)
     assert.equal(await shown(appearance(page)), false, "a switch that would do nothing")
     assert.ok(await shown(page.getByRole("link", { name: "Play the film" })))
     await page.getByRole("textbox", { name: "Email" }).fill("mum@example.com")
@@ -316,44 +315,38 @@ describe("page", { concurrency: 6 }, () => {
     }
   })
 
-  test("play it again keeps the avatar, and another can be picked", async t => {
+  test("another can be picked at the end, and the same drawing carries on", async t => {
     const page = await open(t, { standIn: QUICK })
     await toDone(page, "Fern")
     assert.ok(await shown(page.getByRole("heading", { name: "Pact", exact: true })))
     assert.ok(await shown(page.getByText("The layer above all")))
-    await button(page, "Play it again").click()
-    assert.equal(await focused(page), "words")
-    await state(page, "asking")
-    assert.deepEqual(await calls(page, "start"), ["grass", "grass"])
-    await button(page, "Yes").click()
-    await state(page, "done")
-
     await button(page, "Pick another Pact").click()
     await state(page, "intro", { ready: true })
     await page.waitForFunction(() => document.activeElement.dataset.kind === "grass")
     assert.equal((await calls(page, "intro")).length, 1)
     await toQuestion(page, "Dew")
-    assert.deepEqual(await calls(page, "start"), ["grass", "grass", "water"], "the same drawing carries on")
+    assert.deepEqual(await calls(page, "start"), ["grass", "water"])
   })
 
-  test("home, beside pause, goes back to the first screen from anywhere in the journey", async t => {
+  test("Pick another Pact stands before Pause, and goes back to the three choices from anywhere", async t => {
     const page = await open(t, { standIn: SLOW })
-    const home = button(page, "Home"), pause = button(page, "Pause")
-    assert.equal(await shown(home), false, "they are already there")
-    const begun = async name => { await pick(page, name); await state(page, "telling") }
+    const other = button(page, "Pick another Pact"), pause = button(page, "Pause")
+    assert.equal(await shown(other), false, "they are choosing already")
+    assert.deepEqual(await page.locator("#controls button").evaluateAll(all => all.map(el => el.id)), ["other", "pause"])
+    assert.equal(await page.locator("#again, #restart, .preview").count(), 0)
+    assert.doesNotMatch(await page.locator("body").textContent(), /preview only/i)
     const back = async kind => {
-      await home.click()
+      await other.click()
       await state(page, "intro", { ready: true })
       await page.waitForFunction(kind => document.activeElement.dataset.kind === kind, kind)
-      assert.equal(await shown(home), false)
+      assert.equal(await shown(other), false)
       assert.ok(await shown(pause), "it moves again")
     }
-    await begun("Fern")
-    const [left, right] = [await home.boundingBox(), await pause.boundingBox()]
-    assert.ok(right.x - left.x - left.width > 0 && right.x - left.x - left.width < 16 && Math.abs(left.y - right.y) < 1, JSON.stringify([left, right]))
+    await pick(page, "Fern")
+    await state(page, "telling")
     await pause.click()
     await back("grass")
-    await begun("Dew")
+    await pick(page, "Dew")
     await dot(page, 7).click()
     await state(page, "asking")
     await back("water")
@@ -362,33 +355,42 @@ describe("page", { concurrency: 6 }, () => {
 
   // Where the things along the bottom are: the middle of each, top to bottom and side to side.
   const row = (page, ...names) => page.evaluate(names => names.map(name => {
-    const el = name === "preview" ? document.querySelector(".preview") : document.querySelector(`#${name}`)
+    const el = document.querySelector(`#${name}`)
     const box = el.getBoundingClientRect()
     return { name, seen: el.checkVisibility({ visibilityProperty: true }), left: box.left, right: box.right, top: box.top, bottom: box.bottom, middle: (box.top + box.bottom) / 2 }
   }), names)
   const level = boxes => boxes.every(box => box.seen && Math.abs(box.middle - boxes[0].middle) <= 1)
 
-  for (const [width, height] of [[1440, 900], [1024, 768]]) {
-    test(`everything along the bottom shares one row at ${width} by ${height}`, async t => {
+  for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 1024], [440, 956], [956, 374], [667, 331]]) {
+    test(`the two buttons stand at the right end, and stay there, at ${width} by ${height}`, async t => {
       const page = await open(t, { width, height, standIn: QUICK })
-      const [before] = await row(page, "pause")
-      await toDone(page)
-      for (const end of ["done"]) {
-        const found = await row(page, "preview", "again", "other", "restart", "pause")
-        const [preview, again, other, home, pause] = found
-        assert.ok(level(found), `${end} ${JSON.stringify(found)}`)
-        assert.ok(Math.abs((again.left + other.right) / 2 - width / 2) <= 1, "the two buttons are in the middle of the page")
-        assert.ok(preview.right < again.left && home.left > other.right && preview.left < 60 && pause.right > width - 60, JSON.stringify(found))
-        assert.ok(Math.abs(pause.middle - before.middle) <= 1, "it never moved")
+      const edge = await page.locator(".appearance").evaluate(el => el.getBoundingClientRect().right)
+      const look = async label => {
+        const [other, pause, dots] = await row(page, "other", "pause", "dots")
+        assert.ok(level([other, pause]), `${label} ${JSON.stringify([other, pause])}`)
+        assert.ok(Math.abs(pause.right - edge) <= 1 && other.right < pause.left && pause.left - other.right < 16, `${label} ${JSON.stringify([other, pause, edge])}`)
+        assert.equal(await page.locator("#other").innerText(), "Pick another Pact")
+        if (dots.seen) {
+          if (width >= 960) assert.ok(level([dots, pause]) && dots.right < other.left, `one row with the steps: ${JSON.stringify([dots, other])}`)
+          else assert.ok(dots.bottom <= other.top, `a row of their own under the steps: ${JSON.stringify([dots, other])}`)
+        }
+        return pause
       }
+      await toQuestion(page)
+      const before = await look("asking")
+      await button(page, "Yes").click()
+      await state(page, "done")
+      const end = await look("done")
+      assert.ok(Math.abs(end.middle - before.middle) <= 1 && Math.abs(end.right - before.right) <= 1, "the pair never moved")
       await page.emulateMedia({ reducedMotion: "reduce" })
-      await button(page, "Play it again").click()
+      await button(page, "Pick another Pact").click()
+      await pick(page)
       await state(page, "telling")
-      const found = await row(page, "preview", "back", "next", "restart")
-      assert.ok(level(found) && Math.abs(found[0].middle - before.middle) <= 1, JSON.stringify(found))
-      assert.ok(Math.abs((found[1].left + found[2].right) / 2 - width / 2) <= 1, JSON.stringify(found))
-      const [dots] = await row(page, "dots")
-      assert.ok(dots.seen && dots.bottom <= found[1].top, "the steps sit above the row")
+      const [other, pause, back, next, dots] = await row(page, "other", "pause", "back", "next", "dots")
+      assert.ok(other.seen && !pause.seen && Math.abs(other.right - edge) <= 1, JSON.stringify([other, pause]))
+      assert.ok(Math.abs((back.left + next.right) / 2 - width / 2) <= 1 && dots.bottom <= back.top, JSON.stringify([back, next, dots]))
+      if (width >= 960) assert.ok(level([back, next, other]), JSON.stringify([back, other]))
+      else assert.ok(back.bottom <= other.top, JSON.stringify([back, other]))
     })
   }
 
@@ -400,7 +402,6 @@ describe("page", { concurrency: 6 }, () => {
       const same = async (what, side, wanted) => { const found = (await box(what))[side]; assert.ok(Math.abs(found - wanted) <= 1, `${what} ${side} is at ${found}, not ${wanted}, at ${width}`) }
       assert.equal(logo.left, 16)
       assert.equal(width - theme.right, 16)
-      await same(".preview", "left", logo.left)
       await same("#pause", "right", theme.right)
       await pick(page)
       await state(page, "telling")
@@ -409,20 +410,14 @@ describe("page", { concurrency: 6 }, () => {
       await state(page, "asking")
       await button(page, "Yes").click()
       await state(page, "done")
-      const found = await row(page, "again", "other", "preview", "restart", "pause")
-      const [again, other, preview, home, pause] = found
-      assert.ok(level([again, other]) && level([preview, home, pause]), JSON.stringify(found))
-      assert.ok(again.bottom <= Math.min(preview.top, pause.top) && preview.right <= home.left && home.right <= pause.left, JSON.stringify(found))
-      assert.ok(Math.abs((again.left + other.right) / 2 - width / 2) <= 1, "the two buttons are in the middle")
-      await same(".preview", "left", logo.left)
       await same("#pause", "right", theme.right)
       const word = await box("#done .word")
       assert.ok(Math.abs((word.left + word.right) / 2 - width / 2) <= 1, "so is the logo")
     }
   })
 
-  test("home, pause and play it again are icons, each with its name", async t => {
-    for (const width of [390, 1440]) {
+  test("Pause is an icon with its name, and Pick another Pact says its words at every width", async t => {
+    for (const width of [320, 390, 1440]) {
       const page = await open(t, { width, standIn: QUICK })
       const look = name => button(page, name).evaluate(el => {
         const box = el.getBoundingClientRect(), icons = [...el.querySelectorAll("svg")].filter(icon => icon.checkVisibility() && icon.getBoundingClientRect().width > 14)
@@ -433,7 +428,7 @@ describe("page", { concurrency: 6 }, () => {
       await button(page, "Pause").click()
       assert.deepEqual(await look("Play"), icon("Play"))
       await toDone(page)
-      for (const name of ["Home", "Pause", "Play it again"]) assert.deepEqual(await look(name), icon(name))
+      assert.deepEqual(await look("Pause"), icon("Pause"))
       assert.equal(await button(page, "Pick another Pact").innerText(), "Pick another Pact")
     }
   })
@@ -445,7 +440,7 @@ describe("page", { concurrency: 6 }, () => {
       const check = async label => {
         const { low, next } = await page.evaluate(() => {
           const bottom = el => el.getBoundingClientRect().bottom
-          const things = [...document.querySelectorAll("h1, #intro > p, #picks, #words > *, #stage button, .preview")].filter(el => el.checkVisibility({ visibilityProperty: true }))
+          const things = [...document.querySelectorAll("h1, #intro > p, #picks, #words > *, #stage button, #bar")].filter(el => el.checkVisibility({ visibilityProperty: true }))
           return { low: things.filter(el => bottom(el) > innerHeight + .5).map(el => `${el.id || el.className || el.tagName} by ${Math.round(bottom(el) - innerHeight)}`), next: document.querySelector("#film h2").getBoundingClientRect().top - innerHeight }
         })
         assert.deepEqual(low, [], label)
@@ -838,21 +833,20 @@ describe("page", { concurrency: 6 }, () => {
   test("starting over starts at the top of the page again, wherever the scrolling had got to", async t => {
     const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
     await page.mouse.move(500, 400)
-    for (const name of ["Home", "Play it again", "Pick another Pact"]) {
+    for (const yes of [false, true]) {
       await scroll(page, 200)
       await scroll(page, EACH * 5)
-      if (name !== "Home") {
+      if (yes) {
         await scroll(page, EACH + 4)
         await button(page, "Yes").click()
         await scroll(page, EACH * 3 + 4)
         await state(page, "done")
       }
       assert.ok(await page.evaluate(() => scrollY) > 1000)
-      await button(page, name).click()
-      await state(page, name === "Play it again" ? "telling" : "intro")
+      await button(page, "Pick another Pact").click()
+      await state(page, "intro")
       assert.equal(await page.evaluate(() => scrollY), 0)
       assert.ok(await stays(page))
-      if (name === "Play it again") await button(page, "Home").click()
     }
   })
 
@@ -895,7 +889,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await shown(round(page)), false)
     const before = await tall()
     const past = extra => page.evaluate(extra => {
-      const line = document.querySelector(".preview").getBoundingClientRect().bottom - document.querySelector("#stage").getBoundingClientRect().top
+      const line = document.querySelector("#bar").getBoundingClientRect().bottom - document.querySelector("#stage").getBoundingClientRect().top
       scrollTo({ top: document.querySelector("#after").getBoundingClientRect().top + scrollY - document.querySelector("#stage").offsetHeight + line + extra, behavior: "instant" })
     }, extra)
     await past(-4)
@@ -1128,7 +1122,7 @@ describe("page", { concurrency: 6 }, () => {
       const check = async label => {
         const { under, room } = await page.evaluate(() => {
           const box = document.querySelector("#circle").getBoundingClientRect(), hit = el => { const one = el.getBoundingClientRect(); return one.left < box.right && one.right > box.left && one.top < box.bottom && one.bottom > box.top }
-          const words = [...document.querySelectorAll(".brand, .appearance, h1, #intro > p, #picks legend, #picks button, #caption, #ask, #done, #dots, #mid, #controls, .preview")]
+          const words = [...document.querySelectorAll(".brand, .appearance, h1, #intro > p, #picks legend, #picks button, #caption, #ask, #done, #dots, #mid, #controls")]
           return { under: words.filter(el => el.checkVisibility({ visibilityProperty: true }) && hit(el)).map(el => el.id || el.className || el.tagName), room: window.calls.filter(call => call[0] === "resize").at(-1)[1].top - box.bottom }
         })
         assert.deepEqual(under, [], `${label} at ${width} by ${height}`)
@@ -1247,7 +1241,7 @@ describe("page", { concurrency: 6 }, () => {
 
   test("reduced motion moves only when asked", async t => {
     const page = await open(t, { standIn: QUICK, reducedMotion: "reduce" })
-    for (const name of ["Home", "Pause", "Back", "Next"]) assert.equal(await shown(button(page, name)), false, name)
+    for (const name of ["Pick another Pact", "Pause", "Back", "Next"]) assert.equal(await shown(button(page, name)), false, name)
     await pick(page)
     await page.waitForTimeout(300)
     assert.equal(await dot(page, 1).getAttribute("aria-current"), "step")
@@ -1503,15 +1497,6 @@ describe("page", { concurrency: 6 }, () => {
     await feels(page, "calm")
   })
 
-  test("on a phone the preview line keeps room for itself beside Home and Pause", async t => {
-    for (const width of [360, 375, 390, 412]) {
-      const page = await open(t, { width, height: 800, standIn: SLOW })
-      await pick(page)
-      const room = await page.locator(".preview").evaluate(el => el.clientWidth)
-      assert.ok(room >= 132, `${room} pixels at ${width}`)
-    }
-  })
-
   test("the whole path works by keyboard alone", async t => {
     const page = await open(t, { standIn: QUICK })
     const tabTo = async (name, key = "Tab") => {
@@ -1573,7 +1558,7 @@ describe("page", { concurrency: 6 }, () => {
             const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
             const seen = el => el.checkVisibility({ visibilityProperty: true })
             const rect = el => el.getBoundingClientRect()
-            const words = [...document.querySelectorAll("header .brand, header .appearance, h1, #intro > p, #picks, #caption, #ask, #done, #dots, #mid, #controls, .preview")]
+            const words = [...document.querySelectorAll("header .brand, header .appearance, h1, #intro > p, #picks, #caption, #ask, #done, #dots, #mid, #controls")]
               .filter(el => seen(el) && rect(el).height > 0)
             const clashes = []
             words.forEach((a, i) => words.slice(i + 1).forEach(b => {
@@ -1626,7 +1611,9 @@ describe("page", { concurrency: 6 }, () => {
       await state(page, "done")
       assert.deepEqual(await small(), [], "done")
       await page.emulateMedia({ reducedMotion: "reduce" })
-      await button(page, "Play it again").click()
+      await button(page, "Pick another Pact").click()
+      await pick(page)
+      await state(page, "telling")
       assert.deepEqual(await small(), [], "reduced")
     })
   }

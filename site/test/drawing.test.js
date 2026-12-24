@@ -434,7 +434,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await press(step(10))
     await press("#next")
     assert.equal(await now(page), "done")
-    await press("#again", step(6), "#next")
+    await press("#other", '#picks [data-kind="fire"]', step(6), "#next")
     assert.equal(await current(page), 7)
     assert.equal(await now(page), "asking", "a new run asks again")
   })
