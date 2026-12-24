@@ -2,6 +2,20 @@ import { menu } from "./menu.ts"
 import { KINDS, another, arrives, atTop, rests, starts } from "./pact.ts"
 import type { Mine, State } from "./pact.ts"
 import { createPlaces } from "./places.ts"
+import {
+  EACH,
+  REST,
+  SLIP,
+  fresh,
+  reached,
+  rested,
+  restores,
+  scrolled,
+  seated,
+  startedOver,
+  stretched,
+} from "./scroll.ts"
+import type { Act, Told, Track, World } from "./scroll.ts"
 import type { Flight } from "./flight.ts"
 import type { Journey, JourneyOptions } from "./journey/journey.ts"
 import type { Avatar } from "./journey/light.ts"
@@ -70,7 +84,7 @@ function show(state: State) {
   if (state !== "asking") unpress()
   keepFocus()
   fit()
-  reach(state)
+  keep(reached(track, told(), world()))
   if (state === "done") appear()
 }
 
@@ -185,7 +199,7 @@ function fit() {
 const events: Pick<JourneyOptions, "onStep" | "onProgress" | "onAsk" | "onEnd" | "onFail"> = {
   onStep(next) {
     setStep(next)
-    seat()
+    keep(seated(track, told(), world()))
   },
   onProgress: setProgress,
   onAsk(open) {
@@ -236,12 +250,12 @@ function within<T extends { destroy(): void }>(limit: number, promise: Promise<T
 async function open() {
   root.classList.add("loading")
   stage.dataset.state = "intro"
-  stretch()
+  keep(stretched(track, told(), world()))
   try {
     journey = await within(LIMIT, load($<HTMLCanvasElement>("#stage canvas")))
     fit()
     gone()
-    if (owed > SLIP) begin(starts("scroll", stateNow(), mine, Math.random)!)
+    if (track.owed > SLIP) begin(starts("scroll", stateNow(), mine, Math.random)!)
   } catch (error) {
     console.warn("The drawing could not start.", error)
     show("plain")
@@ -266,7 +280,7 @@ function resume() {
 function begin(picked: Avatar) {
   mine = { ...mine, kind: picked }
   agreed = false
-  owed = 0
+  track = { ...track, owed: 0 }
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
   journey!.start(picked, pickButton(picked).textContent.trim())
@@ -379,207 +393,78 @@ stillWanted.addEventListener("change", () => {
 
 // A scroll moves the journey along, or back. The first screen stays where it is while there is anything left to scroll through.
 // The browser scrolls as it always does. The page is only longer, and this follows along.
-const EACH = 360 // pixels for each step, on every screen, because a flick is as long on a small one
-const WAIT = 900 // pixels to spare for what is left of a flick that is let go
-const SLIP = 0.08 // of a step: less than this isn't a scroll yet
-const REST = 150 // milliseconds without scrolling: it has stopped
-const LONG = 1200 // milliseconds: a scroll that goes on for longer than this counts again
-let at = Math.max(0, scrollY)
-let run = 0 // how far down the page the first screen stays where it is
-let owed = 0 // steps scrolled that haven't moved anything yet
+// The rules are in scroll.ts. This reads the page for them, and does what they say.
+let track = fresh(Math.max(0, scrollY))
 let stopping: ReturnType<typeof setTimeout> | number = 0
-let landed = 0
-let down = true // which way the last scroll went
-let rising = false // whether the page's last movement was upward
-let heading = 1 // which way the scroll that has arrived was going
-let against = 0 // pixels scrolled the other way since
 
-// Paused, or with reduced motion, it goes from one still picture to the next.
-const stepwise = () => paused || stillWanted.matches
-const left = () => (stepwise() ? (agreed ? steps.length : askAt) - index - owed : journey!.left())
 // Enlarged text, or the plain version: the first screen has to move to be read.
 const tooTall = () => stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1
 
-// How much further it can be scrolled before the first screen goes along: all that is left of the story, the question included.
-function ahead() {
-  if (tooTall()) return 0
-  const after = (last - askAt) * EACH + WAIT // the steps after the question
-  switch (stage.dataset.state) {
-    case "intro":
-    case "chosen":
-      return (steps.length + 1) * EACH + WAIT
-    case "telling":
-      return Math.max(0, left()) * EACH + (agreed ? WAIT : after)
-    case "asking":
-      return after
-    default:
-      return 0
-  }
-}
+const told = (): Told => ({
+  state: stateNow(),
+  index,
+  agreed,
+  // Paused, or with reduced motion, it goes from one still picture to the next.
+  stepwise: paused || stillWanted.matches,
+  tall: tooTall(),
+  left: journey ? journey.left() : 0,
+})
+const world = (): World => ({ now: performance.now(), h: innerHeight, gliding, drawing: !!journey })
 
-function hold(until: number) {
-  run = until
-  document.body.style.setProperty("--run", `${run}px`)
-  remember()
-}
-
-// A place where the first screen is held belongs to a story that a reload won't have, so the browser isn't to go back there. Further down it may.
-// At the very top nothing is said, or this would undo the browser's own going back before it has happened.
-function remember() {
-  if (!at) return
-  const wanted = at <= run && !tooTall() ? "manual" : "auto"
-  if (history.scrollRestoration !== wanted) history.scrollRestoration = wanted
-}
-
-// Nothing ever moves under someone who is reading further down.
-function stretch() {
-  if (!gliding && at <= run) hold(at + ahead())
-}
-
-// What has played by itself needn't be scrolled through on the way down, but it can be scrolled back through.
-// So there is always as much page above as there is story behind, and one step more, which leads up to home.
-// Moving along it while the first screen stays put can't be seen.
-function seat() {
-  if (stopping || gliding || at > run || !journey || tooTall()) return
-  const state = stage.dataset.state
-  if (state !== "telling" && state !== "asking" && state !== "done") return
-  const behind = state === "done" && index === last ? steps.length : index
-  // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
-  if (!behind && rising && at > SLIP * EACH) return
-  const above = (behind + 1) * EACH
-  if (at >= above) return
-  hold(above + ahead())
-  scrollTo({ top: (at = above), behavior: "instant" })
-  remember()
-}
-
-// A scroll that gets down to the question or to the end stops there, and what is left of it is let go.
-function reach(state: State) {
-  if (state !== "telling") owed = 0
-  if (!stopping) {
-    stretch()
-    seat()
-  } else if (state !== "telling" && down) land()
+// followed: the page is there already. Otherwise a new place is one to go to.
+function keep(next: Track, followed = false) {
+  const was = track
+  track = next
+  if (next.run !== was.run) document.body.style.setProperty("--run", `${next.run}px`)
+  if (!followed && next.at !== was.at) scrollTo({ top: next.at, behavior: "instant" })
+  const wanted = restores(next, tooTall())
+  if (wanted && history.scrollRestoration !== wanted) history.scrollRestoration = wanted
 }
 
 function rest() {
-  clearTimeout(stopping)
-  stopping = landed = 0
-  // Up at the very top is home. Asked first, because seat() would move the page back down.
+  // Up at the very top is home. Asked first, because the page would be moved back down.
   // Not during a glide, which going home would end.
-  if (!gliding && atTop(at, rising, tooTall(), SLIP * EACH)) {
-    const whose = rests("top", stateNow(), mine, Math.random)
-    if (whose) return homeWith(whose)
-  }
-  stretch()
-  seat()
+  const top = !gliding && atTop(track.at, track.rising, tooTall(), SLIP * EACH)
+  const whose = top ? rests("top", stateNow(), mine, Math.random) : null
+  if (whose) homeWith(whose)
+  else keep(rested(track, told(), world()))
 }
 
-// A scroll has arrived, going down (1) or up (-1). What is left of it that way is let go.
-function land(way = 1) {
-  landed = performance.now()
-  heading = way
-  against = 0
-}
-
-// The way that was scrolled while the first screen stayed put is taken back. That can't be seen.
+// The way that was scrolled while the first screen stayed put is taken back.
 function startOver() {
   clearTimeout(stopping)
-  stopping = landed = owed = 0
   unpress()
-  const top = at - Math.min(at, run)
-  hold(0)
-  if (top !== at) scrollTo({ top: (at = top), behavior: "instant" })
-  remember()
+  keep(startedOver(track))
 }
 
-function go(by: number) {
-  const state = stage.dataset.state
-  if (by < 0) unpress()
-  if (state === "done" && by > 0) return
-  if (state === "asking") {
-    owed = by > 0 ? Math.max(0, owed) + by : Math.min(0, owed)
-    if (by > 0) {
-      if (owed <= SLIP) return
-      owed = 0
-      land() // the rest of this flick mustn't run on through the next steps
+function carryOut(act: Act) {
+  switch (act.do) {
+    case "begin":
+      return begin(starts("scroll", stateNow(), mine, Math.random)!)
+    case "yes":
       return pressYes()
-    }
+    case "push":
+      return journey!.push(act.by)
+    case "step":
+      if (act.leave) show("telling")
+      if (act.to !== null) journey!.goTo(act.to)
+      if (act.end) show("done")
   }
-  if (!stepwise()) {
-    journey!.push(by)
-    // It has asked for all that is left. The drawing takes a moment to get there, but the scroll has arrived.
-    if (by > 0 && journey!.left() < 0.001) land()
-    return
-  }
-  const from = state === "done" ? steps.length : index
-  owed = from ? owed + by : Math.max(0, owed + by)
-  const whole = Math.trunc(owed)
-  // Paused on the way to the question, a scroll down shows the question.
-  if (state === "telling" && from === askAt && !agreed && whole > 0) {
-    owed = 0
-    return journey!.goTo(askAt)
-  }
-  const to = Math.min(Math.max(from + whole, 0), agreed ? steps.length : Math.max(from, askAt))
-  owed = to === from + whole ? owed - whole : 0
-  if (to === from) return
-  if (from > index) show("telling")
-  if (index !== Math.min(to, last) || from > index) journey!.goTo(Math.min(to, last))
-  if (to > last) show("done")
 }
 
 addEventListener(
   "scroll",
   () => {
-    const to = Math.max(0, scrollY)
-    if (Math.abs(to - at) < 1) return
-    rising = to < at
-    // A leap to somewhere else on the page isn't scrolling through it.
-    if (gliding || Math.abs(to - at) > innerHeight) {
-      // One that comes up from below into where the first screen is held has arrived there, like a scroll that does:
-      // what is left of it, such as the browser's own glide to the top slowing down, is let go.
-      if (!gliding) {
-        if (at > run && to <= run) {
-          land(-1)
-          down = false
-        }
-        // It has come to rest only once these leaps have stopped too, and then the page is brought into step with the story.
-        // So has a leap to the very top, which is home.
-        if ((landed && heading < 0 && to < at) || to <= SLIP * EACH) {
-          clearTimeout(stopping)
-          stopping = setTimeout(rest, REST)
-        }
-      }
-      at = to
-      remember()
-      return
+    const { track: next, act, settle, up } = scrolled(track, Math.max(0, scrollY), told(), world())
+    if (next === track) return // less than a pixel
+    // Kept before anything is done: the drawing calls straight back, and finds the page as it is now.
+    keep(next, true)
+    if (settle) {
+      clearTimeout(stopping)
+      stopping = setTimeout(rest, REST)
     }
-    if (!stopping) stretch()
-    const by = (Math.min(to, run) - Math.min(at, run)) / EACH
-    if (at > run && to <= run) land(-1)
-    const onward = (to - at) * heading
-    at = to
-    remember()
-    clearTimeout(stopping)
-    stopping = setTimeout(rest, REST)
-    if (landed) {
-      // The first screen holds still for the rest of the flick, however far that goes. A scroll the other way is a new one.
-      against = onward < 0 ? against - onward : 0
-      if (against <= SLIP * EACH && performance.now() - landed < LONG)
-        return at <= run && hold(Math.max(run, at + WAIT))
-      landed = 0
-      stretch()
-    }
-    if (!by) return
-    down = by > 0
-    const state = stateNow()
-    if (state !== "intro" && state !== "chosen") return go(by)
-    // At rest, only a scroll while the first screen is held starts the story. From half-way off the page it just scrolls.
-    if (state === "chosen" && at > run) return
-    owed = Math.max(0, owed + by)
-    if (owed <= SLIP || !journey) return
-    begin(starts("scroll", state, mine, Math.random)!)
-    land()
+    if (up) unpress()
+    carryOut(act)
   },
   { passive: true },
 )
@@ -602,8 +487,9 @@ addEventListener("keydown", event => {
   if (!whose) return
   event.preventDefault()
   homeWith(whose)
-  scrollTo({ top: (at = 0), behavior: "instant" })
-  stretch() // from further down the page, the first screen is held only once the page is at the top
+  scrollTo({ top: 0, behavior: "instant" })
+  track = { ...track, at: 0 }
+  keep(stretched(track, told(), world())) // from further down the page, the first screen is held only once the page is at the top
   pickButton(whose).focus({ preventScroll: true })
 })
 
@@ -744,14 +630,14 @@ function glide(target: HTMLElement) {
   startle()
   // It sets off at once, however much of the journey was still to be scrolled through.
   if (target === stage) startOver()
-  else if (at < run) hold(at)
+  else if (track.at < track.run) keep({ ...track, run: track.at })
   if (target === stage) scrollTo({ top: 0, behavior })
   else target.scrollIntoView({ block: "start", behavior })
   whenStill(() => {
     gliding = false
     round.classList.remove("gliding")
     settle()
-    stretch()
+    keep(stretched(track, told(), world()))
     finder.arrived()
   })
 }
@@ -936,7 +822,7 @@ buildSteps()
 setStep(0)
 new ResizeObserver(() => {
   fit()
-  if (!stopping) stretch()
+  if (!track.moving) keep(stretched(track, told(), world()))
 }).observe(stage)
 new ResizeObserver(fit).observe(words)
 new ResizeObserver(fit).observe(intro.querySelector("p")!)
