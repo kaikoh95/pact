@@ -45,7 +45,8 @@ async function open(options: Open = {}) {
   page.setDefaultTimeout(4000)
   page.on("pageerror", (error) => troubles.push(String(error)))
   page.on("console", (message) => {
-    if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text())
+    // The last two are what a file says that was on its way when a test took the service away.
+    if (message.type() === "error" && !/WebSocket|ERR_CONNECTION|ERR_EMPTY_RESPONSE/.test(message.text())) troubles.push(message.text())
   })
   dropped.length = 0
   page.on("requestfailed", (request) => dropped.push(`${request.url()} ${request.failure()?.errorText}`))

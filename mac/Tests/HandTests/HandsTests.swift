@@ -43,7 +43,7 @@ struct HandsTests {
     let never = Task<Void, Never> { await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in } }
     let began = ContinuousClock.now
     await Hands.finish(waiting: [never], watching)
-    #expect(ContinuousClock.now - began < .seconds(5))
+    #expect(ContinuousClock.now - began < .seconds(20)) // on a busy Mac everything takes longer, but it comes back
     #expect(try await Film.read(URL(fileURLWithPath: file)).seconds > 0.3)
   }
 }

@@ -10,9 +10,9 @@ for (const page of ["index.html", "stage.html"]) {
   if (!existsSync(join(repository, "pages/dist", page))) throw new Error("The pages aren't built. Run pnpm build first.")
 }
 
-const never = /(\.map|\.md|\.DS_Store|\.test\.[cm]?[jt]s)$/
-function copy(from, to, leave) {
-  cpSync(from, to, { recursive: true, dereference: true, filter: path => path === from || (!never.test(path) && !leave.test(path.slice(from.length))) })
+const never = /(\.map|\.md|\.test\.[cm]?[jt]s|\/\.[^/]+)$/
+function copy(from, to, leave = () => false) {
+  cpSync(from, to, { recursive: true, dereference: true, filter: path => path === from || (!never.test(path) && !leave(path.slice(from.length))) })
   prune(to)
 }
 function prune(folder) {
@@ -24,7 +24,7 @@ mkdirSync(out, { recursive: true })
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
 const code = ["service/src", "engine/src", "sealed/src"]
 const models = existsSync(join(repository, "service/models")) ? ["service/models"] : []
-for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one), /^$/)
+for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))
 
 /** The packages a file imports. Imports of types only are gone when it runs. */
 function imports(source) {
@@ -55,6 +55,14 @@ for (const one of code) {
   }
 }
 
+// .ts never runs from node_modules, so none of it is needed there.
+const unneeded = /(\.[cm]?ts|\/tsconfig\.json)$|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/
+/** What nothing here asks for, in packages that bring along far more than they run with. */
+const spare = {
+  mediabunny: /^\/(src|dist\/bundles)(\/|$)/,
+  "node-datachannel": /^\/(src|CMakeLists\.txt|rollup\.config\.mjs|dist\/(cjs|esm\/index\.mjs|esm\/polyfill))(\/|$)/,
+}
+
 const packed = new Map() // where a package was put -> where it came from
 /** What Node would find from a folder of the packed app. */
 function packedFor(name, to) {
@@ -66,6 +74,7 @@ function packedFor(name, to) {
 
 while (wanted.length) {
   const { name, from, to, needed } = wanted.shift()
+  if (name.startsWith("@types/")) continue // types only: nothing of them runs
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)
@@ -76,8 +85,7 @@ while (wanted.length) {
   // One version lies on top, where everybody finds it. Another goes under whoever needs it, as npm lays them out.
   const place = join(there ? to : out, "node_modules", name)
   packed.set(place, at)
-  // .ts never runs from node_modules, so none of it is needed there.
-  copy(at, place, /(\.[cm]?ts$)|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/)
+  copy(at, place, path => unneeded.test(path) || spare[name]?.test(path))
   const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"))
   for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, to: place, needed: true })
   for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, to: place, needed: false })
