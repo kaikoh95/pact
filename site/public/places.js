@@ -30,12 +30,12 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }) {
   function find(time) {
     const h = innerHeight
     const { bottom, rects } = measure(time)
-    if (bottom > .5 * h) return "home"
+    if (bottom > (current === "home" ? .44 : .5) * h) return "home"
     // The page ends before the last places get near the reading line, so over its last stretch the line goes down to meet them.
     const rest = Math.max(0, document.body.offsetHeight - h - scrollY)
     const line = h * (1 - .6 * Math.min(rest / (.4 * h), 1))
     const slack = .06 * h
-    let nearest = "home", least = Infinity, stays = null
+    let nearest = "home", least = Infinity, stays = null, any = "home", near = Infinity
     for (const [name, rect] of Object.entries(rects)) {
       if (!rect) continue
       const shown = seen(rect), needed = enough(name, rect)
@@ -43,8 +43,12 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }) {
       // The current one needs only half as much.
       if (name === current && shown >= needed / 2) stays = distance
       if (shown >= needed && distance < least) [nearest, least] = [name, distance]
+      if (shown > 0 && distance < near) [any, near] = [name, distance]
     }
-    return stays !== null && stays <= least + slack ? current : nearest
+    if (stays !== null && stays <= least + slack) return current
+    // Past the first screen, a stretch where no box is enough in view isn't home.
+    if (nearest !== "home" || bottom > 0) return nearest
+    return rects[current] && seen(rects[current]) > 0 ? current : any
   }
 
   // Looking starts at once, so that a choice made early is judged as any other. Nothing shows until the circle has been seen.
@@ -101,7 +105,7 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }) {
       publish("home")
     },
     choose(name) {
-      held = name
+      held = name !== "home" && !boxes[name].checkVisibility() ? "home" : name
       lastY = scrollY   // before the page sets off
       ask()   // the page may have nowhere to go, and then no scroll comes
     },

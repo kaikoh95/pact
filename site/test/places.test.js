@@ -110,7 +110,7 @@ describe("places", { concurrency: 4 }, () => {
   })
 
   // Fifty pixels at a time: up until nothing is outlined, down to the end, and up again.
-  const travel = page => page.evaluate(async () => {
+  const travel = (page, by = 50) => page.evaluate(async by => {
     const now = () => { const el = document.querySelector(".lit"); return el ? el.id || el.classList[0] : "home" }
     const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
     let seen = [], last = now(), answers = 0
@@ -121,7 +121,7 @@ describe("places", { concurrency: 4 }, () => {
     const go = async (by, until) => {
       seen = []
       answers = 0
-      for (let step = 0; step < 300 && !until(); step++) {
+      for (let step = 0; step < 600 && !until(); step++) {
         scrollBy({ top: by, behavior: "instant" })
         await frames()
         if (now() === "answers") answers++
@@ -129,11 +129,11 @@ describe("places", { concurrency: 4 }, () => {
       return { seen, answers }
     }
     const end = () => scrollY >= document.documentElement.scrollHeight - innerHeight - 1
-    await go(-50, () => now() === "home")
-    const down = await go(50, end)
-    const up = await go(-50, () => now() === "home")
+    await go(-by, () => now() === "home")
+    const down = await go(by, end)
+    const up = await go(-by, () => now() === "home")
     return { down, up }
-  })
+  }, by)
 
   for (const [width, height, opened] of [[1440, 900], [1280, 800], [768, 1024], [440, 956], [844, 390], [844, 390, true], [1440, 1400]]) {
     test(`scrolling changes the place once each way at ${width}\u00d7${height}${opened ? ", both answers open" : ""}`, async t => {
@@ -145,6 +145,21 @@ describe("places", { concurrency: 4 }, () => {
       assert.deepEqual(down.seen, ["frame", "answers", "email"])
       assert.deepEqual(up.seen, ["answers", "frame", "home"])
       assert.ok(down.answers >= 2 && up.answers >= 2, `the FAQs had ${down.answers} steps down and ${up.answers} up`)
+    })
+  }
+
+  // With enlarged text on a low window there are stretches where no box is enough in view: the place doesn't go home there.
+  for (const [width, height, size] of [[844, 390, "200%"], [667, 375, "200%"], [932, 430, "200%"], [667, 375, "150%"]]) {
+    test(`no home between two places at ${width}\u00d7${height} with text at ${size}`, async t => {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await page.evaluate(size => { document.documentElement.style.fontSize = size }, size)
+      await past(page, "Ember")
+      // With text this large the film may start too low to be in view yet.
+      await page.locator(".frame").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await placed(page, ".frame")
+      const { down, up } = await travel(page, 10)
+      assert.deepEqual(down.seen, ["frame", "answers", "email"])
+      assert.deepEqual(up.seen, ["answers", "frame", "home"])
     })
   }
 
@@ -163,6 +178,34 @@ describe("places", { concurrency: 4 }, () => {
       assert.deepEqual(await lit(page), [id], `ten pixels back from ${id}`)
     }
   })
+
+  // The home page's last screen and the film share a border, which has slack like the others.
+  for (const [width, height] of [[768, 1024], [440, 956], [390, 844], [360, 640], [1440, 1400]]) {
+    test(`it doesn\u2019t flicker between home and the film at ${width}\u00d7${height}`, async t => {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await past(page, "Ember")
+      await placed(page, ".frame")
+      // Both ways over it: going down the outline comes, going up it goes. Then ten pixels back and forth.
+      const changes = await page.evaluate(async () => {
+        const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const by = async top => (scrollBy({ top, behavior: "instant" }), await frames())
+        const lit = () => !!document.querySelector(".lit")
+        const found = []
+        for (const [way, before] of [[1, false], [-1, true]]) {
+          while (lit() !== before) await by(-10 * way)
+          while (lit() === before) await by(2 * way)
+          let count = 0, last = lit()
+          for (let i = 0; i < 10; i++) {
+            await by((i % 2 ? 10 : -10) * way)
+            if (lit() !== last) [count, last] = [count + 1, lit()]
+          }
+          found.push(count)
+        }
+        return found
+      })
+      assert.deepEqual(changes, [0, 0], "changes going down and going up")
+    })
+  }
 
   test("a leap to the film: the circle arrives first, the outline after", async t => {
     const page = await open(t, { standIn: SLOW })
@@ -267,6 +310,34 @@ describe("places", { concurrency: 4 }, () => {
     await settled(page)
     await frames(page, 20)
     assert.deepEqual(await lit(page), [])
+  })
+
+  test("once the email is sent, Sign up from the menu is home at once", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await past(page, "Ember")
+    await page.locator(".lit").waitFor()
+    await menu(page, "Sign up")
+    await settled(page)
+    await placed(page, "#email")
+    await page.locator("#email").fill("mum@example.com")
+    await page.locator("#email").press("Enter")
+    await placed(page, null)
+    // Every new place is written down, so an outline on the hidden field for any frame would be too.
+    const signUp = async () => {
+      await note(page)
+      await menu(page, "Sign up")
+      await settled(page)
+      await frames(page, 20)
+      return page.evaluate(() => window.seen.map(one => one[0]))
+    }
+    await menu(page, "Home")
+    await settled(page)
+    await placed(page, null)
+    assert.deepEqual(await signUp(), [], "from home")
+    await menu(page, "FAQs")
+    await settled(page)
+    await placed(page, "#answers")
+    assert.deepEqual(await signUp(), ["home"], "from the FAQs")
   })
 
   // Counts each box's measurements, and the frames the finder asks for.
