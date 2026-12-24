@@ -1,8 +1,9 @@
 // Phones and other computers that are paired with this Mac: what a window can do about them, and the window that each
 // of them is. Without a portal's address there is no meeting point, and nothing is asked of any.
-import { say, type Sealed } from "../../sealed/src/seal.ts"
+import { PIECE, say, SMALLEST, type Sealed } from "../../sealed/src/seal.ts"
 import type { Views as Seen } from "./contract.ts"
 import type { Hands } from "./hands.ts"
+import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal } from "./portal.ts"
 import { reachOf, type Reach } from "./reach.ts"
@@ -34,6 +35,12 @@ export function openBrowsers(o: { home: string; at?: string; now(): number; view
       file: data => sealed.send(1, data),
       picture: piece => sealed.send(2, piece),
       signal: text => sealed.send(3, text),
+      sound: message => sealed.send(4, message),
+      together: TOGETHER,
+      spread: bits => {
+        sealed.piece = bits ? SMALLEST : PIECE
+        sealed.pace = bits
+      },
       get behind() { return sealed.behind },
       close: () => sealed.close(),
       enter: hello => Object(hello).paired === true ? { key: "" } : null, // the seal has already said who it is
@@ -44,6 +51,7 @@ export function openBrowsers(o: { home: string; at?: string; now(): number; view
       else if (kind === 1) wire.onfile(data)
       else if (kind === 2) wire.onpicture?.(Buffer.from(data))
       else if (kind === 3) wire.onsignal?.(say(data))
+      else if (kind === 4) wire.onsound?.(data)
     }
     sealed.ondrain = () => wire.ondrain()
     sealed.onclose = () => wire.onclose()

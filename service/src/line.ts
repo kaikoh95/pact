@@ -7,6 +7,7 @@ import type { Commands, Tell } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
 import { everything, type Reach } from "./reach.ts"
+import { SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
 
@@ -27,6 +28,10 @@ export type Wire = {
   file?(data: Uint8Array): void // only where a file can't be fetched by its address
   picture?(piece: Uint8Array): void // of a live picture
   signal?(text: string): void // about a direct line: only for a window that isn't on this Mac
+  sound?(message: Uint8Array): void // of a call
+  together?: number // how many packets of sound go in one message of this line. Unless said, one
+  spread?(bits: number): void // keep what isn't sound to this many bits a second, or with 0 as fast as it goes
+  onsound?: (message: Uint8Array) => void
   onpicture?: (data: Buffer) => void
   onsignal?: (text: string) => void
   readonly behind: boolean // it hasn't taken what it was sent: views wait until it has
@@ -170,6 +175,7 @@ export function openLine(o: {
       } catch (error) { failed(error) }
     }
     wire.onpicture = data => { try { if (welcome) viewer?.heard(data) } catch (error) { failed(error) } }
+    wire.onsound = message => { try { if (welcome) viewer?.sounded(message) } catch (error) { failed(error) } }
     wire.onsignal = text => { try { if (welcome) viewer?.signal(text) } catch (error) { failed(error) } }
     wire.ondrain = () => {
       try {
@@ -199,6 +205,7 @@ export function openLine(o: {
         ws.send(text)
       },
       picture: piece => { if (ws.readyState === ws.OPEN) ws.send(piece) },
+      sound: packet => { if (ws.readyState === ws.OPEN) ws.send(Buffer.concat([Buffer.of(SOUND), packet])) },
       close: code => ws.close(code),
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
@@ -208,7 +215,8 @@ export function openLine(o: {
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
       if (ws.readyState !== ws.OPEN) return
-      if (binary) wire.onpicture?.(data as Buffer)
+      // What is said about a picture is 4 bytes at most, so sound can't be taken for it.
+      if (binary) (data as Buffer).length > 4 && (data as Buffer)[0] === SOUND ? wire.onsound?.((data as Buffer).subarray(1)) : wire.onpicture?.(data as Buffer)
       else wire.onmessage(String(data))
     })
   }

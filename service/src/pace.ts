@@ -11,6 +11,7 @@ type Out = { n: number; bytes: number; at: number; had: number; hadAt: number }
 
 export class Pace {
   rate: number
+  ceiling = HIGHEST // while a call is on, what the line was found to carry when it began
   #out: Out[] = []
   #had = 0 // bytes that have arrived
   #hadAt = 0
@@ -28,6 +29,12 @@ export class Pace {
   sent(n: number, bytes: number, now: number) {
     if (!this.#out.length) this.#hadAt = now
     this.#out.push({ n, bytes, at: now, had: this.#had, hadAt: this.#hadAt })
+  }
+
+  /** The last piece of picture n has left only now: what came before was waited for here, not on the line. */
+  left(n: number, now: number) {
+    const out = this.#out.find(one => one.n === n)
+    if (out) out.at = now
   }
 
   /** Everything up to n has arrived. The new rate, if it has changed by a tenth since it was last told. */
@@ -50,7 +57,7 @@ export class Pace {
       next = Math.max(this.rate * 0.7, Math.min(this.rate, speed * 0.8))
       this.#late = 0
     } else if (late < 40 && (last.bytes > 3000 || this.rate < START)) next = this.rate * 1.02 // gently: what is too much only shows once it has queued
-    this.rate = Math.max(LOWEST, Math.min(HIGHEST, next))
+    this.rate = Math.max(LOWEST, Math.min(this.ceiling, HIGHEST, next))
     if (Math.abs(this.rate - this.#told) > this.#told * 0.1) return this.#told = Math.round(this.rate)
   }
 }

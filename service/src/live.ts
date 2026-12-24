@@ -11,6 +11,8 @@ const PIECE = 32_768 - HEAD // so that a piece is one packet on a sealed line
 const LONGEST = 1280
 const BEHIND = 200 // ms without room before the others stop waiting for it: under 5 a second
 const SILENT = 1500 // ms without an answer on the direct line before it is given up
+const SMALL = 4096 - HEAD // while a call is on, so that a sound never waits for more than this
+const SPREAD = 0.6 // and at this much of what the line can carry
 const DRY = 1000 // ms without a picture that was asked for, with nothing on its way, before it is asked for again
 
 export type Way = "meeting" | "direct"
@@ -20,6 +22,8 @@ export type Live = {
   back(): void
   fresh(): void // the browser can't show what comes next without a whole picture
   drained(): void // the line that was behind has room again
+  calling(on: boolean): void // a call is on: pictures give way to sound
+  rate(): number // bits a second that the line is taken to carry
   to(window: number): void // the same watcher, another window: the numbers go on
   stop(): void
 }
@@ -28,16 +32,21 @@ export type Watch = {
   may(): boolean // asked right before anything is sent
   meeting(piece: Uint8Array): void
   behind?(): boolean // the meeting point's line can't take more now: pieces wait here, not in it
+  spread?(bits: number): void // for the meeting point's line, which keeps a pace itself: during a call, else 0
+  after?: (ms: number, done: () => void) => () => void
   moved(way: Way): void
   now?: () => number
   every?: (ms: number, tick: () => void) => () => void
 }
 
-type Viewer = Watch & {
+type Viewer = Omit<Watch, "spread"> & {
+  spreads?: Watch["spread"] | undefined
   pace: Pace; n: number; way: Way; send(piece: Uint8Array): void; waits: Uint8Array[]
   wants: boolean // nothing until a picture that can be shown by itself
   full?: number; left?: boolean // since when it has had no room, and whether the others have stopped waiting
   heard: number
+  spread: number // bits a second while a call is on, else 0
+  resting?: (() => void) | undefined // the direct line: the next piece waits
 }
 type Camera = { add(o: Watch): Live }
 const cameras = new WeakMap<Hands, Camera>()
@@ -45,6 +54,7 @@ const cameras = new WeakMap<Hands, Camera>()
 function openCamera(hands: Hands, o: Watch): Camera {
   const now = o.now ?? Date.now
   const every = o.every ?? ((ms: number, tick: () => void) => { const timer = setInterval(tick, ms); return () => clearInterval(timer) })
+  const after = o.after ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const viewers: Viewer[] = [] // the last one in says which window it is
   let window: number | null = null, asked = 0, got = 0, rate = 0, stop: (() => void) | undefined
 
@@ -64,14 +74,16 @@ function openCamera(hands: Hands, o: Watch): Camera {
 
   function ask() {
     const waited = watching().filter(v => !v.left)
-    while (waited.length && asked < MOST && waited.every(v => !v.waits.length && v.pace.waiting + asked < most(v.pace.rtt))) {
+    const atOnce = waited.some(v => v.spread) ? 1 : MOST
+    while (waited.length && asked < atOnce && waited.every(v => !v.waits.length && v.pace.waiting + asked < most(v.pace.rtt))) {
       asked++
       tellHands("liveNext", {})
     }
   }
 
   function pace() {
-    const rates = watching().filter(v => !v.left).map(v => v.pace.rate)
+    for (const v of watching()) if (v.spread && v.spread > v.pace.rate * SPREAD) slow(v, v.pace.rate * SPREAD)
+    const rates = watching().filter(v => !v.left).map(v => v.spread || v.pace.rate)
     const next = Math.min(...rates)
     if (!rates.length || Math.abs(next - rate) <= rate * 0.1) return
     rate = Math.round(next)
@@ -79,10 +91,26 @@ function openCamera(hands: Hands, o: Watch): Camera {
   }
 
   function flush(v: Viewer) {
-    while (v.waits.length && !(v.way === "meeting" && v.behind?.())) {
+    while (!v.resting && v.waits.length && !(v.way === "meeting" && v.behind?.())) {
       if (!v.may()) { v.waits = []; v.wants = true; return }
-      v.send(v.waits.shift()!)
+      const piece = v.waits.shift()!
+      v.send(piece)
+      if (piece[0]! & 2) {
+        v.pace.left(new DataView(piece.buffer, piece.byteOffset).getUint32(1), now())
+        if (v.pace.waiting === 1) v.heard = now()
+      }
+      if (v.spread && v.way === "direct") v.resting = after(piece.length * 8000 / v.spread, () => { v.resting = undefined; flush(v); ask() })
     }
+  }
+
+  function slow(v: Viewer, spread: number) {
+    v.spread = Math.round(spread)
+    v.spreads?.(v.spread)
+  }
+
+  function rest(v: Viewer) {
+    v.resting?.()
+    v.resting = undefined
   }
 
   function picture(data: Buffer) {
@@ -97,9 +125,10 @@ function openCamera(hands: Hands, o: Watch): Camera {
       if (v.wants && !fresh || !v.may()) continue
       v.wants = false
       const n = ++v.n
-      for (let at = 0; at < h264.length; at += PIECE) {
-        const part = h264.subarray(at, at + PIECE), piece = new Uint8Array(HEAD + part.length), head = new DataView(piece.buffer)
-        piece[0] = +fresh | (at + PIECE >= h264.length ? 2 : 0)
+      const size = v.spread ? SMALL : PIECE
+      for (let at = 0; at < h264.length; at += size) {
+        const part = h264.subarray(at, at + size), piece = new Uint8Array(HEAD + part.length), head = new DataView(piece.buffer)
+        piece[0] = +fresh | (at + size >= h264.length ? 2 : 0)
         head.setUint32(1, n)
         head.setFloat64(5, ms)
         piece.set(part, HEAD)
@@ -121,7 +150,10 @@ function openCamera(hands: Hands, o: Watch): Camera {
     v.way = way
     v.send = send
     v.waits = []
+    rest(v)
+    const { ceiling } = v.pace
     v.pace = new Pace({ start: v.pace.rate })
+    v.pace.ceiling = ceiling
     v.full = undefined
     v.left = false
     freshFor(v)
@@ -132,7 +164,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
   function tick() {
     const here = watching()
     for (const v of here) {
-      if (v.way === "direct" && v.pace.waiting && now() - v.heard > SILENT) move(v, "meeting", v.meeting)
+      if (v.way === "direct" && v.pace.waiting && !v.waits.length && now() - v.heard > SILENT) move(v, "meeting", v.meeting)
       if (!full(v)) {
         v.full = undefined
         if (v.left) { v.left = false; freshFor(v) }
@@ -151,7 +183,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
 
   return {
     add(watch) {
-      const v: Viewer = { ...watch, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now() }
+      const { spread: spreads, ...kept } = watch
+      const v: Viewer = { ...kept, spreads, spread: 0, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now() }
       viewers.push(v)
       stop ??= every(50, tick)
       if (v.window === window) { freshFor(v); ask() }
@@ -167,6 +200,17 @@ function openCamera(hands: Hands, o: Watch): Camera {
         back: () => { if (v.way === "direct") move(v, "meeting", v.meeting) },
         fresh: () => { if (viewers.includes(v)) freshFor(v) },
         drained: () => { flush(v); ask() },
+        rate: () => v.pace.rate,
+        calling(on) {
+          if (on === !!v.spread) return
+          rest(v)
+          v.pace.ceiling = on ? v.pace.rate : Infinity
+          slow(v, on ? v.pace.rate * SPREAD : 0)
+          rate = 0 // so that the hands are told, however little it changes
+          pace()
+          flush(v)
+          ask()
+        },
         to(window) {
           if (!viewers.includes(v)) return
           viewers.push(...viewers.splice(viewers.indexOf(v), 1)) // whoever looked last says which window it is
@@ -178,6 +222,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
         stop() {
           const at = viewers.indexOf(v)
           if (at < 0) return
+          rest(v)
           viewers.splice(at, 1)
           if (!viewers.length) { stop?.(); stop = undefined }
           if (!watching().length) point(viewers.at(-1)?.window ?? null)

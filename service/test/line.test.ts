@@ -7,15 +7,16 @@ import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { WebSocket } from "ws"
 import { openDoor } from "../src/keys.ts"
-import { Sorry, openLine, type Handlers } from "../src/line.ts"
+import { Sorry, openLine, type Handlers, type Wire } from "../src/line.ts"
+import type { Viewer } from "../src/viewing.ts"
 import { openViews } from "../src/views.ts"
 
-async function serving(t: TestContext, commands: Partial<Handlers> = {}) {
+async function serving(t: TestContext, commands: Partial<Handlers> = {}, viewer?: (wire: Wire) => Viewer) {
   const home = mkdtempSync(join(tmpdir(), "pact-line-"))
   const server = createServer()
   const door = openDoor(home, { now: Date.now })
   const views = openViews()
-  const line = openLine({ server, door, views, commands })
+  const line = openLine({ server, door, views, commands, ...(viewer && { viewing: viewer }) })
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done))
   const sockets: WebSocket[] = []
   t.after(() => { line.close(); views.close(); for (const socket of sockets) socket.terminate(); server.closeAllConnections(); server.close(); rmSync(home, { recursive: true, force: true }) })
@@ -25,7 +26,7 @@ async function serving(t: TestContext, commands: Partial<Handlers> = {}) {
     sockets.push(socket)
     const heard: any[] = []
     let next: (() => void) | undefined
-    socket.on("message", data => { heard.push(JSON.parse(String(data))); next?.() })
+    socket.on("message", (data, binary) => { if (!binary) { heard.push(JSON.parse(String(data))); next?.() } })
     const closed = new Promise<number>(done => { socket.on("close", done); socket.on("error", () => done(0)) })
     await new Promise<void>(done => { socket.on("open", () => done()); socket.on("error", () => done()) })
     return {
@@ -156,4 +157,24 @@ test("a window that never reads what it is sent is let go", async t => {
   for (n = 1; n <= 40; n++) { views.changed("me"); await new Promise(done => setTimeout(done, 5)) }
   window.socket.resume()
   assert.equal(await window.closed, 1006)
+})
+
+test("sound and what is said about pictures share the window's line and are told apart", async t => {
+  const heard: [what: string, bytes: number[]][] = []
+  let spoke: ((packet: Uint8Array) => void) | undefined
+  const { welcomed } = await serving(t, {}, wire => {
+    spoke = packet => wire.sound!(packet)
+    return { live: async () => {}, signal: () => {}, drained: () => {}, close: () => {}, call: () => {}, speak: () => {}, listen: () => {}, heard: data => void heard.push(["picture", [...data]]), sounded: data => void heard.push(["sound", [...data]]) }
+  })
+  const window = await welcomed()
+  const got: number[][] = []
+  window.socket.on("message", (data, binary) => { if (binary) got.push([...(data as Buffer)]) })
+  window.socket.send(Buffer.from([0, 0, 0, 128]))
+  window.socket.send(Buffer.from([128, 0, 0, 0, 0, 7, 0, 1, 9]))
+  window.socket.send(Buffer.from([1]))
+  while (heard.length < 3) await new Promise(done => setImmediate(done))
+  assert.deepEqual(heard, [["picture", [0, 0, 0, 128]], ["sound", [0, 0, 0, 0, 7, 0, 1, 9]], ["picture", [1]]])
+  spoke!(new Uint8Array([0, 0, 0, 0, 1, 0, 0]))
+  while (!got.length) await new Promise(done => setImmediate(done))
+  assert.deepEqual(got, [[128, 0, 0, 0, 0, 1, 0, 0]])
 })

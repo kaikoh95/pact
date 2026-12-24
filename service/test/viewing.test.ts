@@ -4,6 +4,7 @@ import test from "node:test"
 import type { Hands } from "../src/hands.ts"
 import type { Wire } from "../src/line.ts"
 import { everything } from "../src/reach.ts"
+import { bundle, unbundle, writePacket } from "../src/sound.ts"
 import { openViewing } from "../src/viewing.ts"
 
 function world() {
@@ -88,5 +89,35 @@ test("asked whether it is there, it answers with nothing", async () => {
   await one.live({ job: "lamp", on: true })
   one.heard(Buffer.alloc(0))
   assert.deepEqual(w.sent.map((p) => p.length), [0])
+  one.close()
+})
+
+const sound = (number: number) => writePacket({ voice: 0, number, opus: new Uint8Array([number, 1, 2]) })
+
+test("sound goes to a window over its line, three to a message from a browser away, and what comes back is heard", () => {
+  const w = world()
+  const messages: Uint8Array[] = []
+  const one = w.viewing({ ...w.wire, sound: (message: Uint8Array) => void messages.push(message), together: 3 } as Wire, everything)
+  for (const n of [1, 2, 3]) one.speak(sound(n))
+  assert.deepEqual(messages.map(unbundle), [[sound(1), sound(2), sound(3)]])
+  const heard: Uint8Array[] = []
+  one.listen(packet => heard.push(packet))
+  one.sounded(bundle([sound(4), sound(5)]))
+  one.sounded(new Uint8Array([9, 9]))
+  assert.deepEqual(heard, [sound(4), sound(5)])
+  one.close()
+})
+test("while a call is on the window's line is kept to a pace, with a picture or without, and let go after", async () => {
+  const w = world()
+  const spread: number[] = []
+  const one = w.viewing({ ...w.wire, spread: (bits: number) => void spread.push(bits) } as Wire, everything)
+  one.call(true)
+  assert.equal(spread.at(-1), 600_000)
+  await one.live({ job: "lamp", on: true })
+  assert.equal(spread.at(-1), 600_000)
+  await one.live({ job: "lamp", on: false })
+  assert.equal(spread.at(-1), 600_000, "the call goes on")
+  one.call(false)
+  assert.equal(spread.at(-1), 0)
   one.close()
 })

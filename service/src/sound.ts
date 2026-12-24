@@ -6,6 +6,10 @@
 /** before: the packet with the number before this one, sent along where the line can lose some. */
 export type Packet = { voice: number; number: number; opus: Uint8Array; before?: Uint8Array }
 
+// On a window's own line, where pictures also come as they are, a packet of sound begins with this: no piece of a picture does.
+export const SOUND = 128
+export const TOGETHER = 3 // packets in one message of the sealed line: 40 ms of waiting, and a third of the messages
+
 const HEAD = 7
 const MOST = 1500 // bytes of one packet: more is not sound of 20 ms
 
