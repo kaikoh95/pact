@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import fs from "node:fs/promises"
 import { syncBuiltinESMExports } from "node:module"
@@ -333,4 +334,25 @@ test("a build that can't be put in place keeps the old site", async t => {
     assert.equal(where[0] === join("site", "index.html"), row.kept === "in its place", row.name)
     if (row.kept === "in its place") assert.deepEqual(await fs.readdir(home), ["site"], row.name)
   }
+})
+
+test("what an interrupted build leaves is ignored by git", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url))
+  const left = "site/dist.build-Ab12Cd/next/main.js"
+  const { status } = spawnSync("git", ["check-ignore", "--quiet", left], { cwd: root })
+  assert.equal(status, 0, left)
+})
+
+test("every browser test file is run", async () => {
+  const given = await readFile(new URL("../package.json", import.meta.url), "utf8")
+  const { scripts } = JSON.parse(given) as { scripts: Record<string, string> }
+  const named = scripts["test:browser"]?.split(" ") ?? []
+  const files = (await readdir(new URL("browser", import.meta.url))).filter(name =>
+    name.endsWith(".test.ts"),
+  )
+  assert.ok(files.length, "there are browser tests")
+  assert.deepEqual(
+    files.map(name => `test/browser/${name}`).filter(path => !named.includes(path)),
+    [],
+  )
 })

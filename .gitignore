@@ -6,6 +6,7 @@ node_modules/
 dist/
 dist-portal/
 .preview/
+dist.build-*/
 coverage/
 test-results/
 playwright-report/
