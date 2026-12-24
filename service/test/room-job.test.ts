@@ -186,7 +186,7 @@ test("the price changes after three of five said yes: none of those count, and a
   assert.equal((await chi!.window.view(`room/${room}`, r => r.steps[0]?.state === "ended")).steps[0]!.why, "changed")
   assert.equal((await chi!.window.view(`room/${room}`)).steps.length, 1, "nothing new before Ana has said")
   await ana!.window.ask("answer", { question: again.id, yes: true })
-  const next = await s.view(ben!, q => q.title === "Pay $33.00?")
+  const next = await s.view(ben!, q => q.title === "Pay $33.00?" && Object.keys(q.answers).length) // her yes comes right after the question
   assert.deepEqual(Object.keys(next.answers), [f.ids.Ana])
   // and after the last yes, before it is pressed
   await s.vote(ben!)
