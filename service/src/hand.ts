@@ -59,7 +59,9 @@ export type Did =
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }]
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
-  open: [{ bundle?: string; url?: string; window?: number; borrow?: boolean }, { window: Window }] // an address goes to the given window, or else gets a window of its own. An app shows the window it has, or a new one. When they are busy there, it fails with why "busy"
+  open: [{ bundle?: string; url?: string; window?: number; borrow?: boolean; clean?: { part: string; door: number; folder: string } }, { window: Window }] // an address goes to the given window, or else gets a window of its own. An app shows the window it has, or a new one. When they are busy there, it fails with why "busy"
+  // clean: in the clean window of this part, app "pact.clean": signed in to nothing, out only through the doorway on this port, downloads into folder
+  cleanEnd: [{ part: string }, void] // its windows close, and what it stored is gone
   see: [{ window: number; picture?: { longest: number; tags: boolean }; blank: string[]; settle: number; all?: boolean }, Sight]
   // blank: names of private fields, as patterns. settle: wait up to this many ms for it to stop changing.
   // Only what shows in the window now, unless all: then also what has to be scrolled to
@@ -99,6 +101,7 @@ export type Told =
   | { told: "usable"; window: number } // once, after busy or away: keys can go to this window now, or it is on the screen again
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
+  | { told: "downloaded"; part: string; file: string; from: string } // by a clean window, once for each file
 
 // ---------- On the line ----------
 // Pictures of a live window are binary messages: u8 flags (1: can be shown by itself), u8 0, u32 window, f64 ms since

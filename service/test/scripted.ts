@@ -185,7 +185,7 @@ export function pretendHands(pages: Record<string, () => Page>) {
     watch: () => {}, stage: () => {}, openSwitch: () => {}, recordNext: () => {}, reveal: () => {},
     live: () => {}, liveNext: () => {}, liveChange: () => {}, // no picture: the live tests bring hands of their own
     record: () => ({ started: 0 }), recordEnd: () => ({ seconds: 0, bytes: 0 }),
-    still: () => ({ picture: "c3RpbGw=" }), icon: () => ({ picture: "aWNvbg==" }), trash: () => ({ bytes: 0 }),
+    still: () => ({ picture: "c3RpbGw=" }), icon: () => ({ picture: "aWNvbg==" }), trash: () => ({ bytes: 0 }), cleanEnd: () => {},
   }
 
   async function answer(request: Request) {
