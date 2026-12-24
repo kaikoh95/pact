@@ -104,3 +104,8 @@ test("every model the app takes along is named in mac/THIRD-PARTY.md", () => {
   const list = readFileSync(join(repository, "mac/THIRD-PARTY.md"), "utf8")
   assert.deepEqual(existsSync(models) ? readdirSync(models).filter(name => !list.includes(name)) : [], [])
 })
+
+// build.sh runs this with the signed Node. Run here too, so that leaving a needed file out doesn't wait for a build.
+test("the compiled packages load from what was packed", () => {
+  execFileSync(process.execPath, [join(repository, "mac/check-native.mjs"), packed()], { stdio: "pipe", timeout: 20_000 })
+})
