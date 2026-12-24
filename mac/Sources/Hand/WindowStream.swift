@@ -41,6 +41,7 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
   private let stopped: @Sendable () -> Void
   private let queue = DispatchQueue(label: "pact.stream")
   private let stream = OSAllocatedUnfairLock<SCStream?>(uncheckedState: nil)
+  private let stops = OSAllocatedUnfairLock(initialState: 0)
 
   private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void) {
     self.profile = profile
@@ -60,6 +61,7 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
   }
 
   func start(_ window: Seen) async throws {
+    let before = stops.withLock { $0 }
     // Without the switch, asking for the list of windows would ask the person.
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
     let (filter, configuration) = try await target(window)
@@ -68,6 +70,11 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     if profile.sound { try made.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
     stream.withLockUnchecked { $0 = made }
     try await made.startCapture()
+    // macOS can't stop a stream that is only starting: it runs on. So one stopped meanwhile is stopped now.
+    if stops.withLock({ $0 }) != before {
+      stream.withLockUnchecked { if $0 === made { $0 = nil } }
+      try? await made.stopCapture()
+    }
   }
 
   func aim(_ window: Seen) async throws {
@@ -78,6 +85,7 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
   }
 
   func stop() async {
+    stops.withLock { $0 += 1 }
     let made = stream.withLockUnchecked { one in defer { one = nil }; return one }
     try? await made?.stopCapture()
   }
