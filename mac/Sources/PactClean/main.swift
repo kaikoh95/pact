@@ -2,7 +2,7 @@
 // of anybody's: a store of its own that is gone with the program, no way out but the service's doorway, nothing to open
 // but web addresses, and no answer to any question for a password or a certificate. It never comes to the front.
 //
-// PactClean --door <port> --folder <for downloads> --url <address> [--windowless]
+// PactClean --door <port> --folder <for downloads> [--url <address>] [--windowless]. The hands give no address at the start.
 // In: one line of {"open": address} at a time. It ends when that ends. Out: one line of JSON for each thing that happens.
 import AppKit
 import Network
@@ -40,18 +40,20 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   private var coming: [ObjectIdentifier: (download: WKDownload, path: String, from: String)] = [:]
   private var saved: (bytes: Int64, files: Int) = (0, 0)
   private var watch: Timer?
+  private var ready = false, waiting: String?
 
   init(folder: String) { self.folder = folder }
 
   private static func web(_ url: URL?) -> Bool { ["http", "https", "about", "blob", "data"].contains(url?.scheme?.lowercased() ?? "") }
 
   func open(_ address: String) {
+    guard ready else { return waiting = address }
     guard let url = URL(string: address), let scheme = url.scheme?.lowercased() else { return say(["refused": ""]) }
     guard scheme == "http" || scheme == "https" else { return say(["refused": scheme]) }
     view.load(URLRequest(url: url))
   }
 
-  func start(door: NWEndpoint.Port, address: String, windowless: Bool) {
+  func start(door: NWEndpoint.Port, address: String?, windowless: Bool) {
     let config = WKWebViewConfiguration()
     let store = WKWebsiteDataStore.nonPersistent()
     var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: door))
@@ -83,7 +85,11 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     if view.responds(to: NSSelectorFromString("_setCanUseCredentialStorage:")) { view.setValue(false, forKey: "canUseCredentialStorage") }
     if !windowless { show() }
 
-    let go = { [self] in open(address) }
+    // What is asked for before the list is in waits for it.
+    let go = { [self] in
+      ready = true
+      if let first = waiting ?? address { open(first) }
+    }
     #if DEBUG
     // Only to show that the test of the list can tell when there is none.
     if ProcessInfo.processInfo.environment["PACT_CLEAN_NO_LIST"] != nil { return go() }
@@ -254,13 +260,13 @@ while let name = rest.first {
     rest.removeFirst()
   }
 }
-guard let door = given["--door"].flatMap(UInt16.init).flatMap({ NWEndpoint.Port(rawValue: $0) }), door.rawValue > 0, let folder = given["--folder"], let address = given["--url"]
-else { stop("Usage: PactClean --door <port> --folder <folder> --url <address>") }
+guard let door = given["--door"].flatMap(UInt16.init).flatMap({ NWEndpoint.Port(rawValue: $0) }), door.rawValue > 0, let folder = given["--folder"]
+else { stop("Usage: PactClean --door <port> --folder <folder>") }
 
 let app = NSApplication.shared
 app.setActivationPolicy(windowless ? .prohibited : .accessory)
 let clean = Clean(folder: folder)
-clean.start(door: door, address: address, windowless: windowless)
+clean.start(door: door, address: given["--url"], windowless: windowless)
 
 listen(clean)
 app.run()

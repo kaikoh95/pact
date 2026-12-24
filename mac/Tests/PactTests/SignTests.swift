@@ -34,7 +34,7 @@ struct SignTests {
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.copyItem(at: Self.mac.appending(path: "Info.plist"), to: app.appending(path: "Contents/Info.plist"))
-    for name in ["Pact", "node", "PactVoice"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: programs.appending(path: name)) }
+    for name in ["Pact", "node", "PactVoice", "PactClean"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: programs.appending(path: name)) }
 
     #expect(try Self.run("/bin/bash", [Self.mac.appending(path: "sign.sh").path, app.path]).0 == 0)
     #expect(try Self.run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path]).0 == 0)
@@ -45,6 +45,10 @@ struct SignTests {
     let voice = programs.appending(path: "PactVoice")
     #expect(try Self.entitlements(voice) == [])
     #expect(try Self.run("/usr/bin/codesign", ["-d", "-r-", voice.path]).1.contains("identifier \"io.kaikoh.pact.voice\" and certificate leaf"))
+    // The clean window runs a stranger's page: no right at all either.
+    let clean = programs.appending(path: "PactClean")
+    #expect(try Self.entitlements(clean) == [])
+    #expect(try Self.run("/usr/bin/codesign", ["-d", "-r-", clean.path]).1.contains("identifier \"io.kaikoh.pact.clean\" and certificate leaf"))
   }
 
   /// Node may load libraries that aren't Apple's. That mustn't let another program put one of its own in.

@@ -26,9 +26,14 @@ public enum Windows {
     return listed(entries, apps: apps, own: getpid(), bundle: bundle).map { describe($0, apps[$0.pid]!, front: $0.id == first) }
   }
 
-  private static func apps(of entries: [Entry]) -> [pid_t: App] {
+  private static let clean = App(bundle: Cleans.bundle, name: Cleans.name, regular: true)
+
+  /// Whose process this is, as the service knows apps.
+  static func bundle(of pid: pid_t) -> String { Cleans.has(pid) ? Cleans.bundle : Running.app(pid)?.bundleIdentifier ?? "" }
+
+  static func apps(of entries: [Entry]) -> [pid_t: App] {
     var apps: [pid_t: App] = [:]
-    for pid in Set(entries.map(\.pid)) { apps[pid] = Running.once(pid).map(App.init) }
+    for pid in Set(entries.map(\.pid)) { apps[pid] = Cleans.has(pid) ? clean : Running.once(pid).map(App.init) }
     return apps
   }
 
@@ -58,7 +63,7 @@ public enum Windows {
 
   /// On the screen or away: nil only once it has closed.
   static func there(_ id: CGWindowID) -> Seen? {
-    if let entry = entry(id) { return Seen(id: id, pid: entry.pid, bundle: Running.app(entry.pid)?.bundleIdentifier ?? "", frame: entry.frame) }
+    if let entry = entry(id) { return Seen(id: id, pid: entry.pid, bundle: bundle(of: entry.pid), frame: entry.frame) }
     return isAway(id) ? Screen.away(id) : nil
   }
 
@@ -131,10 +136,10 @@ public enum Windows {
   // MARK: - Asking the Mac
 
   static func isBrowser(_ pid: pid_t) -> Bool {
-    Running.app(pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
+    Cleans.has(pid) || Running.app(pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
   }
 
-  private static func app(_ pid: pid_t) -> App? { Running.app(pid).map(App.init) }
+  private static func app(_ pid: pid_t) -> App? { Cleans.has(pid) ? clean : Running.app(pid).map(App.init) }
 
   private static func entries(_ options: CGWindowListOption, _ window: CGWindowID) -> [Entry] {
     let all = CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []

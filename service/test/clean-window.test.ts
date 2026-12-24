@@ -47,9 +47,9 @@ async function doorway(site: number, names: Record<string, () => string[]> = {})
   return { ...one, dialled }
 }
 
-function open(door: number, url: string, env: Record<string, string> = {}) {
+function open(door: number, url?: string, env: Record<string, string> = {}) {
   const folder = mkdtempSync(join(scratch, "part-"))
-  const child = spawn(program, ["--windowless", "--door", String(door), "--folder", folder, "--url", url], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...env } })
+  const child = spawn(program, ["--windowless", "--door", String(door), "--folder", folder, ...(url ? ["--url", url] : [])], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...env } })
   closing.push(() => child.kill("SIGKILL"))
   const told: Record<string, string>[] = []
   let rest = ""
@@ -170,6 +170,17 @@ describe("the clean window", { skip: built }, () => {
     assert.ok(times > 1, "it was looked up again")
     assert.equal(hidden.connections, 0)
     assert.deepEqual([...new Set(door.dialled)], [`${FAR}:80`])
+    await one.end()
+  })
+
+  test("given the address by its input at once, loads it only with the list of blocked addresses in", async () => {
+    const hidden = await server()
+    const site = await server((request, reply) => request.url === "/" ? html(reply, tries(["127.0.0.1", "localhost"], hidden.port)) : void reply.end())
+    const door = await doorway(site.port)
+    const one = open(door.port)
+    one.go("http://hotels.example/")
+    await one.until(() => site.said().includes("done"), "the page didn't get through its list", 40_000)
+    assert.equal(hidden.connections, 0)
     await one.end()
   })
 

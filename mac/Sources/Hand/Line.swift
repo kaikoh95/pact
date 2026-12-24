@@ -56,6 +56,7 @@ public actor Line {
       socket = nil
       task.cancel(with: .goingAway, reason: nil)
       await hands.stopLive()
+      await hands.endCleans()
       if wasAsked || ContinuousClock.now - began >= Self.worked { tries = 0 }
       try? await Task.sleep(for: delays[min(tries, delays.count - 1)])
       tries += 1

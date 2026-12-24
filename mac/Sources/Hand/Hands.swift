@@ -34,6 +34,8 @@ public actor Hands {
   private var usable: Usable?
   // Task 5: watching, recording and the switches, made when first needed.
   private var made: Watching?
+  /// The clean windows of parts of other people's jobs.
+  private lazy var cleans = Cleans(say: say)
 
   public init(say: @escaping @Sendable (Told) -> Void) {
     self.say = say
@@ -63,8 +65,26 @@ public actor Hands {
 
   /// Waits for what is under way.
   public func end() async {
+    await endCleans()
     // Task 5: and finishes the recordings, without waiting for a request that hangs.
     await Self.finish(waiting: Array(last.values), made)
+  }
+
+  /// No service, no clean window: nothing goes on in one that nobody asks for.
+  func endCleans() async { await cleans.end() }
+
+  /// The window of a part's program, once it has one.
+  private func open(clean ask: Ask.Clean, _ url: String, in window: Int?) async throws -> Window {
+    if let window, try cleans.part(of: Windows.find(window).pid) != ask.part { throw Windows.gone }
+    let pid = try cleans.open(ask, url: url)
+    if let window { return try Windows.describe(window) }
+    for _ in 0..<100 {
+      let own = Screen.windows(of: pid)
+      if let id = Windows.order().first(where: own.contains) { return try Windows.describe(Int(id)) }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    await cleans.end(part: ask.part)
+    throw Sorry("Pact couldn't make a clean window.")
   }
 
   // Task 5: back within 5 seconds, whatever hangs.
@@ -138,6 +158,7 @@ public actor Hands {
     case .apps: return Apps(Opening.apps())
     // MARK: - Task 5: open
     case .open(let ask):
+      if let clean = ask.clean { return ["window": try await open(clean: clean, ask.url ?? "", in: ask.window)] }
       do {
         let opened = try await Opening.open(ask)
         if let id = CGWindowID(exactly: opened.id), let seen = Screen.window(id) { Deeds.shared.acted(seen.pid, window: id) }
@@ -147,6 +168,7 @@ public actor Hands {
         await waitFor(Int(busy.window), focusedCounts: busy.given)
         throw Sorry("busy") // exactly this: there is no window to answer with
       }
+    case .cleanEnd(let ask): await cleans.end(part: ask.part); return Nothing()
     // MARK: - Task 5: watch
     case .watch(let ask):
       if ask.windows.isEmpty { await marks.reset() }
