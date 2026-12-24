@@ -172,7 +172,11 @@ describe("places", { concurrency: 4 }, () => {
     const page = await open(t, { standIn: SLOW, width: 440, height: 956 })
     await past(page, "Ember")
     await page.locator(".lit").waitFor()
-    await page.evaluate(() => scrollBy({ top: 160, behavior: "instant" }))
+    // Just past where the email field takes over, wherever the page's layout puts that.
+    for (let step = 0; step < 80 && !(await lit(page)).includes("email"); step++) {
+      await page.evaluate(() => scrollBy({ top: 10, behavior: "instant" }))
+      await frames(page, 2)
+    }
     await placed(page, "#email")
     await frames(page, 3)
     await page.evaluate(() => document.querySelectorAll("#answers details").forEach(one => (one.open = true)))

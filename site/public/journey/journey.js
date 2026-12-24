@@ -10,8 +10,8 @@ const FASTEST = 6;   // steps a second, however hard someone scrolls
 const ENOUGH = .3, AWAKE = 17.8;   // the story waits while less of it than this is in view, and where in its turns the avatar in the circle is once it has calmed down
 
 export async function createJourney(canvas, options) {
-  const { circle, slots, safe, onStep, onProgress, onAsk, onEnd, onFail } = options, pen = circle?.getContext("2d");
-  let { dark, still } = options, L, cast, scene = null;
+  const { circle, flyer, slots, safe, onStep, onProgress, onAsk, onEnd, onFail } = options, inside = circle?.getContext("2d"), beyond = flyer?.getContext("2d");
+  let { dark, still } = options, away = false, L, cast, scene = null;
   let mode = "intro", kind = null, called, story = fresh(), pushed = 0, since = 0, now = 0, view = null, step = 0, filled = -1, open = false, ended = false;
   let paused = false, inView = true, showing = true, mood = null, own = null, felt = 0, startled = -1e9, face = null, frame = 0, last = 0, limit = SHARPEST, ready = false, lost = false, over = false, turn = 0, wait = 0;
   const look = { water: 0, fire: 0, grass: 0 }; let looked = null;
@@ -45,8 +45,8 @@ export async function createJourney(canvas, options) {
 
   // The avatar in the page's own round window. It is drawn on the big canvas and copied before anyone sees it there, so there is one set of pictures and one graphics chip in use.
   function drawFace() {
-    if (!pen || !mood) return; face ??= createFace(L, own);
-    const px = Math.round((circle.clientWidth || 1) * Math.min(window.devicePixelRatio || 1, 2)), [left, top] = [canvas.width, canvas.height].map((all) => Math.floor((all - px) / 2)); if (circle.width !== px || circle.height !== px) circle.width = circle.height = px;
+    const pen = away ? beyond : inside; if (!pen || !mood) return; face ??= createFace(L, own); const to = pen.canvas;
+    const px = Math.round((to.clientWidth || 1) * Math.min(window.devicePixelRatio || 1, 2)), [left, top] = [canvas.width, canvas.height].map((all) => Math.floor((all - px) / 2)); if (to.width !== px || to.height !== px) to.width = to.height = px;
     L.begin(now, { x: 0, y: 0, zoom: px / 200 / ratio() }, dark); face.draw(mood, now - felt, now, still || paused, now - startled, dark);
     pen.clearRect(0, 0, px, px); pen.drawImage(canvas, left, top, px, px, 0, 0, px, px); L.clear();
   }
@@ -148,6 +148,10 @@ export async function createJourney(canvas, options) {
       if (what === mood && name === own) return; if (name !== own) { own = name; face = null; }
       if (what !== mood) { const was = mood; mood = what; felt = now; startled = -1e9; if (was === "surprised" && what) { felt = now - AWAKE; startled = now; } }
       refresh();
+    },
+    out(yes) {
+      if (yes === away || !beyond) return; away = yes; const { canvas: old } = yes ? inside : beyond; old.width = old.width;
+      if (lost || over) return; if (moving()) { drawFace(); if (showing) draw(0); } else once();
     },
     start: begin, goTo, answer, setStill, destroy,
     // Moves it on or back by a number of steps, smoothly, and says how many are left before it stops.

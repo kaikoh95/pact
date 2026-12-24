@@ -152,9 +152,10 @@ const events = {
   onEnd: state => show(state ?? "telling"),
   onFail(error) {
     console.warn("The drawing stopped.", error)
+    finder.close()
+    flight?.stop()
     journey = kind = null
     round.hidden = true
-    finder.close()
     show("plain")
   },
 }
@@ -162,7 +163,7 @@ const events = {
 async function load(canvas) {
   const { createJourney } = await import("./journey/journey.js")
   const slots = () => Object.fromEntries(KINDS.map(name => [name, pickButton(name).getBoundingClientRect()]))
-  return createJourney(canvas, { circle: circle.firstElementChild, slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
+  return createJourney(canvas, { circle: circle.firstElementChild, flyer: $("#flyer"), slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
 }
 
 // A drawing that arrives after the limit is thrown away.
@@ -304,6 +305,7 @@ pauseButton.addEventListener("click", () => {
 
 stillWanted.addEventListener("change", () => {
   journey?.setStill(stillWanted.matches)
+  flight?.again()
   if (!stillWanted.matches && !paused) journey?.play()
   keepFocus()
   fit()
@@ -551,12 +553,19 @@ function appear() {
   use(circle)
   feel("calm")
   fit()
-  finder.open()
+  // The outline works alone if the flight can't be fetched.
+  wings().then(made => { flight = made }, error => console.warn("The flight didn’t load.", error)).then(() => journey && finder.open())
 }
 
 // The three places the page can point at, each with the box that is outlined.
 const boxes = { film: $("#film .frame"), faqs: $("#answers"), signup: $("#email") }
-const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: () => {} })
+let flight = null
+// The avatar's flight is fetched when the circle arrives: nothing before that needs it.
+async function wings() {
+  const { createFlight } = await import("./flight.js")
+  return createFlight({ circle, flyer: $("#flyer"), line: $("#line"), after: $("#after"), above: { film: $("#film > p"), faqs: $("#facts h2"), signup: $("#soon > p") }, still: () => stillWanted.matches, kind: () => face, out: yes => journey?.out(yes) })
+}
+const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: (name, box) => flight?.to(name, box) })
 
 new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe(bar)
 

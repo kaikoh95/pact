@@ -2,13 +2,14 @@
 const ASK = 6
 const LAST = 9
 
-export async function createJourney(canvas, { circle, slots, safe, dark, still, onStep, onProgress, onAsk, onEnd }) {
+export async function createJourney(canvas, { circle, flyer, slots, safe, dark, still, onStep, onProgress, onAsk, onEnd }) {
   const mode = window.standIn ?? {}
   if (mode.fail) throw new Error("stand-in: no drawing")
   if (mode.hang) await new Promise(done => { window.releaseDrawing = done })
 
   const calls = window.calls = []
   window.circle = circle
+  window.flyer = flyer
   const pen = canvas.getContext("2d")
   let index = 0, part = 0, asked = false, said = false, ended = false, paused = false, timer = 0, started = false
 
@@ -73,6 +74,7 @@ export async function createJourney(canvas, { circle, slots, safe, dark, still, 
   return {
     look: kind => note("look", kind),
     mood: (what, name) => note("mood", what, name),
+    out: yes => note("out", yes),
     start(kind, name) { note("start", kind, name); said = asked = ended = false; started = true; enter(0) },
     intro() { note("intro"); clearTimeout(timer); paused = said = asked = ended = false; index = part = 0; started = false; draw() },
     play() { note("play"); paused = false; wait() },
