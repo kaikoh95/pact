@@ -426,3 +426,28 @@ test("whoever waited and left hasn't used the code up", async () => {
   assert.deepEqual(back.lines.map(([, print]) => print), [printOf(code)])
   back.ws.close()
 })
+
+test("a code that works again lets the same pass in until its time, also one who waited with it while the Mac was away", async () => {
+  const m = await mac(), pass = newPass(), until = Date.now() + 2500
+  m.ws.send(JSON.stringify({ once: { print: printOf(pass), until, again: true } }))
+  assert.equal((await m.json()).once, printOf(pass))
+  for (let i = 0; i < 2; i++) {
+    const got = await line(m.keys, pass)
+    assert.equal(await got.text(), "here")
+    assert.equal((await m.json()).print, printOf(pass))
+    got.ws.close()
+    await m.json() // gone
+  }
+  m.ws.close()
+  const waits = await line(m.keys, pass), too = await line(m.keys, pass)
+  assert.equal(await waits.text(), "away")
+  const back = await macOpen(local, m.keys)
+  assert.equal(((await back.json()).lines as unknown[]).length, 2)
+  assert.deepEqual([await waits.text(), await too.text()], ["here", "away"]) // "too" was told "away" first
+  assert.equal(await too.text(), "here")
+  await new Promise(done => setTimeout(done, until - Date.now() + 200))
+  assert.equal(await lineDial(local, m.keys.meet, pass), 403)
+  waits.ws.close()
+  too.ws.close()
+  back.ws.close()
+})
