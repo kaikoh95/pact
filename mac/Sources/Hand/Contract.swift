@@ -158,7 +158,7 @@ public enum Ask {
   public struct Glance: Decodable, Sendable { public var window: Int; public var at: Frame }
   public struct Press: Decodable, Sendable { public var window: Int; public var mark: String }
   public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String; public var borrow: Bool? }
-  public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var right: Bool?; public var seen: Double? }
+  public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var right: Bool?; public var seen: Double?; public var mark: String? }
   public struct Drag: Decodable, Sendable { public var window: Int; public var from, to: [Double]; public var seen: Double? }
   public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear, borrow: Bool?; public var secret: Bool?; public var blank: [String]? }
   public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String; public var borrow: Bool? }
