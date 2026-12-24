@@ -71,15 +71,21 @@ actor Watch {
     lookAtFront()
   }
 
-  /// Waits until a watched window showed nothing new for `quiet`, or for `most`. False if it has no stream,
+  static func settled(now: Duration, newest: Duration, acted: Duration?, quiet: Duration) -> Bool {
+    now - max(newest, acted ?? newest) >= quiet
+  }
+
+  /// Waits until a watched window showed nothing new for `quiet`, counted from its last change or Pact's last act in
+  /// it, or for `most`. False if it has no stream,
   /// so that the caller has to look for itself.
   func settle(_ window: CGWindowID, quiet: Duration = .milliseconds(300), most: Duration) async -> Bool {
     let asked = ContinuousClock.now - began
     guard changes.newest(window) != nil else { return false }
+    let acted = deeds.lastAct(window).map { $0 - began }
     while !Task.isCancelled {
       let now = ContinuousClock.now - began
       guard let newest = changes.newest(window), now - asked < most else { break }
-      if now - max(newest, asked) >= quiet { break }
+      if Self.settled(now: now, newest: newest, acted: acted, quiet: quiet) { break }
       try? await Task.sleep(for: .milliseconds(50))
     }
     return true
