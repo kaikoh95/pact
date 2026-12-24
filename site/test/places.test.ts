@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { seatAt } from "../src/flight.ts"
+import { onBox, seatAt } from "../src/flight.ts"
 import { currentPlace, decide, moved } from "../src/places.ts"
-import type { Box, Choice, Now, Spot, View } from "../src/places.ts"
+import type { Avatar } from "../src/journey/light.ts"
+import type { Box, Boxed, Choice, Now, Spot, View } from "../src/places.ts"
 
 // A box as where its top is in the window and how high it is; null: not shown.
 type At = [top: number, height: number] | null
@@ -247,43 +248,61 @@ test("a page that got shorter isn't the visitor moving it", () => {
   for (const row of rows) assert.equal(moved(row.from, row.to, row.furthest), row.moved, row.name)
 })
 
-// DISAGREES with the plan, which said the seat's middle is between the free top and h wherever the place isn't home.
-// A box that has wholly gone up behind the circle, as at the end of page C or across the gap of page E, can't have that
-// and keep the seat on it: there the seat stops at the box's bottom, as the plan's "never past the box's bottom edge" says.
-// And a box still below the window, kept from the way up, has the seat above it as ever.
+// A box of a page as it stands in the window at y, with its words above it, and the seat on it.
+function sitting(page: Page, place: Boxed, kind: Avatar, y: number) {
+  const [at, height] = page[place]
+  const [left, right] = page.across
+  const box = { left, right, top: at - y, bottom: at - y + height }
+  const text = { left: left + 90, right: right - 90, top: box.top - 70, bottom: box.top - 40 }
+  const room = { h: page.h, top: page.free }
+  const [x, middle, size] = seatAt(place, kind, box, text, page.size, room)
+  return { box, room, x, middle, size }
+}
+
 test("the avatar's seat is in the window at every place", () => {
   const wrong = new Map<string, string>()
   for (const page of PAGES)
     for (const kind of ["fire", "water"] as const)
       for (let offset = 0; offset < 10; offset++) {
         const { down, up } = walk(page, offset)
-        let place: Spot = "home"
+        let place: Spot = "home",
+          on = false
         for (const y of [...down, ...up]) {
           place = currentPlace(scrolledTo(page, y), place)
-          if (place === "home") continue
-          const [at, height] = page[place]
-          const [left, right] = page.across
-          const box = { left, right, top: at - y, bottom: at - y + height }
-          const text = { left: left + 90, right: right - 90, top: box.top - 70, bottom: box.top - 40 } // prettier-ignore
-          const [x, middle, size] = seatAt(place, kind, box, text, page.size, {
-            h: page.h,
-            top: page.free,
-          })
-          const inWindow =
-            box.bottom < page.free
-              ? middle === box.bottom
-              : box.top > page.h || (middle >= page.free && middle <= page.h)
+          if (place === "home") {
+            on = false
+            continue
+          }
+          const { box, room, x, middle, size } = sitting(page, place, kind, y)
+          const was = on
+          on = onBox(box, room, size, was, false)
+          // How much of the box shows under the circle.
+          const shows = Math.min(box.bottom, page.h) - Math.max(box.top, page.free)
           // Across the left side of the outline, which stands 6 px around the box, and nowhere past it at either end.
           const onOutline =
             x - size / 2 <= box.left &&
             x + size / 2 >= box.left &&
             middle + size / 2 >= box.top - 6 &&
             middle - size / 2 <= box.bottom
-          if (!(inWindow && onOutline) && !wrong.has(page.name))
-            wrong.set(page.name, `${kind} at ${place}, y ${y}: middle ${middle}`)
+          const right = on
+            ? middle >= page.free && middle <= page.h && onOutline
+            : shows <= 0 || (!was && shows < size / 2)
+          if (!right && !wrong.has(page.name))
+            wrong.set(page.name, `${kind} at ${place}, y ${y}, ${on ? "out" : "home"}: middle ${middle}, shows ${shows}`) // prettier-ignore
         }
       }
-  assert.deepEqual(Object.fromEntries(wrong), {}, "pages with the seat out of the window or off its box") // prettier-ignore
+  assert.deepEqual(Object.fromEntries(wrong), {}, "pages with the avatar where it can't be seen")
+})
+
+test("the seat moves no faster than the page where it starts to slide", () => {
+  const page = PAGES[0]!
+  let before = sitting(page, "film", "fire", 900)
+  for (let y = 901; y <= 1800; y++) {
+    const after = sitting(page, "film", "fire", y)
+    assert.ok(Math.abs(after.middle - before.middle) <= 2, `the middle jumps at y ${y}`)
+    assert.equal(after.x, before.x, `x changes at y ${y}`)
+    before = after
+  }
 })
 
 // Safari's bars come back as the page goes up, so the window is lower that way than on the way down. The page itself is

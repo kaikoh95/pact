@@ -35,6 +35,20 @@ export function seatAt(
   if (room) middle = Math.max(middle, Math.min(room.top + a / 2, box.bottom, room.h - a / 2))
   return [x + a / 2, middle, a, 1]
 }
+// Whether the avatar sits on its box. With the box wholly out of the free part of the window it is in the circle instead,
+// which never stands empty while nobody can see the avatar. was: it has been on the box. It comes out again once half the
+// avatar's size of the box is back, so it can't flap at the edge. A glide flies ahead of the page, to the seat.
+export function onBox(
+  box: { top: number; bottom: number },
+  room: Room,
+  size: number,
+  was: boolean,
+  gliding: boolean,
+): boolean {
+  if (gliding) return true
+  const shows = Math.min(box.bottom, room.h) - Math.max(box.top, room.top)
+  return shows >= size / 2 || (was && shows > 0)
+}
 // The part of the speed it has that goes its new way, measured by the length of that way: none when it is turned back.
 // Above 3 it would overshoot and come back.
 export function paceOf([vx, vy]: Point, [dx, dy]: Point) {
@@ -91,7 +105,9 @@ export function createFlight({
 }: FlightOptions) {
   const round = circle.parentElement!,
     pen = line.getContext("2d")!
-  let place: Spot = "home",
+  // named is the page's current place. place is where the avatar is going: there, or home while that box is out of sight.
+  let named: Spot = "home",
+    place: Spot = "home",
     flight: Leg | null = null,
     frame = 0,
     last = 0,
@@ -105,12 +121,23 @@ export function createFlight({
     const r = circle.getBoundingClientRect()
     return [...middle(r), r.width, Number(getComputedStyle(circle).opacity)]
   }
+  // Where the circle ends, whatever its arrival does to its size.
+  const room = () => ({ h: innerHeight, top: round.offsetTop + circle.offsetHeight })
   function seat(name: Boxed, time?: number): Seat {
     const box = read!(time)!,
       text = above[name].getBoundingClientRect()
-    // Where the circle ends, whatever its arrival does to its size.
-    const room = { h: innerHeight, top: round.offsetTop + circle.offsetHeight }
-    return seatAt(name, kind(), box, text, flyer.offsetWidth, room)
+    // Hidden, the canvas measures nothing, but its style still says how wide it will be.
+    const width = flyer.offsetWidth || parseFloat(getComputedStyle(flyer).width)
+    return seatAt(name, kind(), box, text, width, room())
+  }
+  function where(time?: number): Spot {
+    if (named === "home") return "home"
+    const box = read!(time)
+    // A box that has gone: the page is about to name another place.
+    if (!box) return place === "home" ? "home" : named
+    const size = seat(named, time)[2],
+      gliding = round.classList.contains("gliding")
+    return onBox(box, room(), size, place !== "home", gliding) ? named : "home"
   }
   let goal: Seat | null = null
   const end = (time?: number) =>
@@ -207,10 +234,13 @@ export function createFlight({
       pen.stroke()
     }
   }
+  // Looks again at where it should be, and keeps the line and the seat with the page.
   const redraw = () => {
-    if (away && !flight && !drawing)
+    if ((away || named !== "home") && !drawing)
       drawing = requestAnimationFrame(time => {
         drawing = 0
+        const next = where(time)
+        if (next !== place) return go(next)
         if (!away || flight) return
         if (seatAgain) {
           seatAgain = false
@@ -231,14 +261,15 @@ export function createFlight({
   addEventListener("scroll", reseat, { passive: true })
   addEventListener("resize", reseat)
   new ResizeObserver(reseat).observe(after)
-  function to(name: Spot, box: BoxRead | null) {
+  // A glide that ends where no scroll follows is noticed by the class it takes off the round window.
+  new MutationObserver(reseat).observe(round, { attributeFilter: ["class"] })
+  function go(spot: Spot) {
     if (away && !flight) {
       const r = flyer.getBoundingClientRect()
       at = [...middle(r), r.width, 1]
     }
-    place = name
-    read = box
-    const next = turn(name, away, still())
+    place = spot
+    const next = turn(spot, away, still())
     if (next === "settle") return settle()
     if (next === "stay") return
     if (!away) {
@@ -255,5 +286,13 @@ export function createFlight({
     put(at!)
     if (!frame) frame = requestAnimationFrame(step)
   }
-  return { to, again: () => to(place, read), stop: settle }
+  function to(name: Spot, box: BoxRead | null) {
+    named = name
+    read = box
+    const spot = where()
+    // Already on its way home, it goes on as it is.
+    if (spot === "home" && place === "home" && flight && !still()) return
+    go(spot)
+  }
+  return { to, again: () => to(named, read), stop: settle }
 }

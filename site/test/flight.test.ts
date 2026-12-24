@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { eased, paceOf, seatAt, turn, via } from "../src/flight.ts"
+import { eased, onBox, paceOf, seatAt, turn, via } from "../src/flight.ts"
 import type { Turn } from "../src/flight.ts"
 import type { Avatar } from "../src/journey/light.ts"
 import { curve, soft } from "../src/journey/path.ts"
@@ -123,6 +123,30 @@ test("where it sits once its place has gone up behind the circle", () => {
     const box = { left: 160, right: 1280, top: row.top, bottom: row.top + 630 }
     const text = { left: 400, right: 1040, top: row.top - 78, bottom: row.top - 48 }
     near(seatAt(row.place, "fire", box, text, 72, { h: 900, top: 111 }), row.seat, row.name)
+  }
+})
+
+// The window is 900 high, its top 111 are the circle's, and the avatar measures 72: half of it is 36.
+test("with its box out of sight it is in the circle", () => {
+  const rows: { name: string; box: [top: number, height: number]; was: boolean; gliding?: boolean; on: boolean }[] = [
+    { name: "gone up behind the circle", box: [-519, 630], was: true, on: false },
+    { name: "gone above the window", box: [-900, 630], was: true, on: false },
+    { name: "a pixel of it left under the circle: it stays", box: [-518, 630], was: true, on: true },
+    { name: "a pixel back: not yet", box: [-518, 630], was: false, on: false },
+    { name: "almost half the avatar back: not yet", box: [-484, 630], was: false, on: false },
+    { name: "half the avatar back under the circle", box: [-483, 630], was: false, on: true },
+    { name: "gone below the window", box: [900, 630], was: true, on: false },
+    { name: "a pixel of it left at the bottom: it stays", box: [899, 630], was: true, on: true },
+    { name: "a pixel in from below: not yet", box: [899, 630], was: false, on: false },
+    { name: "almost half the avatar in: not yet", box: [865, 630], was: false, on: false },
+    { name: "half the avatar in from below", box: [864, 630], was: false, on: true },
+    { name: "a glide flies ahead of the page, above", box: [-900, 630], was: false, gliding: true, on: true },
+    { name: "and below", box: [2000, 630], was: false, gliding: true, on: true },
+  ] // prettier-ignore
+  for (const { name, box, was, gliding = false, on } of rows) {
+    const [top, height] = box
+    const room = { h: 900, top: 111 }
+    assert.equal(onBox({ top, bottom: top + height }, room, 72, was, gliding), on, name)
   }
 })
 
