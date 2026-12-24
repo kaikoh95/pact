@@ -449,9 +449,13 @@ describe("page", { concurrency: 6 }, () => {
       await check("intro")
       await toQuestion(page)
       await check("asking")
+      // Held still after the yes, or the quick drawing is at its end before it can be looked at.
+      await page.evaluate(() => { window.standIn.tick = 60000 })
       await button(page, "Yes").click()
       await state(page, "telling")
       await check("telling")
+      await page.evaluate(() => { window.standIn.tick = 20 })
+      await dot(page, 10).click()
       await state(page, "done")
       await check("done")
     })
