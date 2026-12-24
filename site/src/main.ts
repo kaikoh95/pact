@@ -501,8 +501,8 @@ addEventListener("keydown", event => {
   )
     return
   if ((event.target as Element).closest("input, textarea, video, [role=menu]")) return
-  if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state!) || tooTall()) return
-  const whose = rests("home", stateNow(), mine, Math.random)
+  // With enlarged text too: a scroll to the top doesn't go home then, because the story is read there.
+  const whose = rests("key", stateNow(), mine, Math.random)
   if (!whose) return
   event.preventDefault()
   homeWith(whose)

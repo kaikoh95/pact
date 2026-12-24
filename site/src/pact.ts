@@ -26,13 +26,15 @@ export function starts(
 
 /** Whose first screen goes to rest now, showing that one Pact, or null when nothing changes. */
 export function rests(
-  why: "home" | "past" | "top",
+  why: "home" | "key" | "past" | "top",
   state: State,
   mine: Mine,
   chance: () => number,
 ): Avatar | null {
   if (state === "plain" || state === "chosen") return null
   if (why === "home") return mine.kind ?? mine.had
+  // The Home key is the page’s only during a story. Elsewhere the browser’s own goes to the top.
+  if (why === "key") return state === "intro" ? null : (mine.kind ?? mine.had)
   // The three are still showing when the first screen has gone past only if it was leapt over, and no story started.
   if (why === "past")
     return state === "intro" ? (mine.had ?? mine.kind ?? byChance(chance())) : null

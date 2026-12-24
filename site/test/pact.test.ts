@@ -55,7 +55,7 @@ test("whose story starts", () => {
 
 type Rest = {
   name: string
-  why: "home" | "past" | "top"
+  why: "home" | "key" | "past" | "top"
   state: State
   mine: Mine
   roll: number | null
@@ -81,6 +81,12 @@ test("whose first screen goes to rest", () => {
     { name: "Home after “Pick another Pact”", why: "home", state: "intro", mine: pacts(null, "grass"), roll: null, expected: "grass" },
     { name: "Home on a first visit only goes to the top", why: "home", state: "intro", mine: pacts(), roll: null, expected: null },
     { name: "Home when already at rest only goes to the top", why: "home", state: "chosen", mine: pacts("fire"), roll: null, expected: null },
+    { name: "the Home key in the story", why: "key", state: "telling", mine: pacts("fire"), roll: null, expected: "fire" },
+    { name: "the Home key at the question", why: "key", state: "asking", mine: pacts("fire"), roll: null, expected: "fire" },
+    { name: "the Home key at the end", why: "key", state: "done", mine: pacts("fire"), roll: null, expected: "fire" },
+    { name: "the Home key outside a story is the browser's", why: "key", state: "intro", mine: pacts(null, "grass"), roll: null, expected: null },
+    { name: "the Home key at rest is the browser's", why: "key", state: "chosen", mine: pacts("fire"), roll: null, expected: null },
+    { name: "the Home key without the drawing is the browser's", why: "key", state: "plain", mine: pacts("fire"), roll: null, expected: null },
     { name: "without the drawing Home rests nothing", why: "home", state: "plain", mine: pacts("fire", "grass"), roll: null, expected: null },
     { name: "without the drawing a leap rests nothing", why: "past", state: "plain", mine: pacts("fire", "grass"), roll: null, expected: null },
     { name: "without the drawing the top rests nothing", why: "top", state: "plain", mine: pacts("fire", "grass"), roll: null, expected: null },
