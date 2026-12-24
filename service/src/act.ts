@@ -6,6 +6,7 @@ import { decide, placeOff } from "../../engine/src/gate.ts"
 import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
+import { notPaid, payRefused } from "./paid.ts"
 import type { Act, Action, Body, Device, Event, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
@@ -1050,6 +1051,12 @@ export function openAct(floor: Floor) {
 
   /** The receipt, with the fingerprint of what showed afterwards. */
   function receipt(job: Going, deed: Deed, result: Result, evidence: string) {
+    // a pay press counts as paid unless the window afterwards shows a refusal or an error
+    const unpaid = result === "done" && deed.reading.meaning === "pay" && payRefused(evidence)
+    if (unpaid) {
+      result = "failed"
+      floor.tell(job, notPaid(deed.reading.money && written(deed.reading.money, floor.limits().currency), deed.reading.place))
+    }
     const waited = floor.record.state(job.id).deeds[deed.id]?.action.step
     if (waited !== undefined) floor.group(job.kept.room!).done(waited, result, print(evidence, newId())).catch(() => {})
     try {

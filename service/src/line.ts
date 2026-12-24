@@ -7,7 +7,7 @@ import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
 import type { Commands, Tell } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
-import { everything, type Reach } from "./reach.ts"
+import { COMMANDS, everything, type Reach } from "./reach.ts"
 import { SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
@@ -135,6 +135,8 @@ export function openLine(o: {
         // A finger names the picture it was on by this line's own number for it.
         : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
+      // what this window may never ask says so, whether or not this version has it
+      if (!command && Object.hasOwn(COMMANDS, name) && !reach.may(name as keyof Commands, isRecord(details) ? details : {})) return tell({ id, ok: false, why: "You can do that only on your Mac." })
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
       if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: "You can do that only on your Mac." })
