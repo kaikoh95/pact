@@ -11,7 +11,7 @@ actor Live {
   /// Where the private fields are, in points from the window's top left.
   typealias Places = @Sendable (Seen, Private) async throws -> [Frame]
 
-  private static let rate = 15, mostAsked = 8
+  private static let rate = 15, mostAsked = 8, kept = 120
   /// An app tells where its fields are a moment after it has drawn them there.
   private static let tells = 0.1
   /// With nothing new for this long, the window is as it was drawn last.
@@ -36,8 +36,12 @@ actor Live {
   private var read: [Frame] = [], since = 0.0
   /// When the next may go.
   private var due = 0.0
+  /// What the pictures sent lately looked like, by the time said of each, for a finger that was on one.
+  private var shown: [(ms: Double, look: Look, window: CGSize)] = []
   private var wake: AsyncStream<Void>.Continuation?
   private var pump: Task<Void, Never>?
+  /// Which start or end is the last one. One that was overtaken goes no further.
+  private var turn = 0
 
   init(make: @escaping MakeFrames = WindowStream.make, find: @escaping @Sendable (Int) throws -> Seen = Windows.find,
        places: @escaping Places = Live.places, send: @escaping @Sendable (Data) async -> Void) {
@@ -55,10 +59,13 @@ actor Live {
 
   /// No window ends it.
   func start(window: Int?, longest: Int, rate: Int, blank: [String]) async throws {
-    await end()
-    guard let window else { return }
+    turn += 1
+    let mine = turn
+    await stop()
+    guard mine == turn, let window else { return }
     watched = Watched(window: window, longest: longest, rate: rate, hidden: try Private(blank))
     try await open()
+    guard mine == turn else { return }
     let (stream, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     pump = Task { [weak self] in
@@ -77,12 +84,18 @@ actor Live {
   }
 
   func end() async {
+    turn += 1
+    await stop()
+  }
+
+  private func stop() async {
     pump?.cancel()
     wake?.finish()
     pump = nil
     wake = nil
     watched = nil
     asked = 0
+    shown = []
     await close()
   }
 
@@ -97,13 +110,16 @@ actor Live {
   /// The stream of the window as it is now, at its own shape.
   private func open() async throws {
     guard let watched else { return }
+    let mine = turn
     let seen = try find(watched.window)
     let size = Self.size(of: seen.frame, longest: watched.longest)
     // Read before the first picture is drawn, so that picture can be used.
-    read = try await places(seen, watched.hidden)
-    since = Self.now
-    encoder = try Encoder(width: size.width, height: size.height, rate: watched.rate)
-    fresh = true
+    let fields = try await places(seen, watched.hidden), then = Self.now
+    let encoder = try await aside { try Encoder(width: size.width, height: size.height, rate: watched.rate) }
+    guard mine == turn else { return }
+    if let rate = self.watched?.rate, rate != watched.rate { encoder.set(rate: rate) }
+    self.encoder = encoder
+    (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
     let made = make(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
@@ -115,6 +131,7 @@ actor Live {
     aimed = seen.frame
     sent = 0
     try await made.start(seen)
+    if mine != turn { await made.stop() } // ended while it was only starting
   }
 
   private func poked() { wake?.yield() }
@@ -135,6 +152,7 @@ actor Live {
         // Moved or another size: the stream is cut to where it was, so it starts again.
         if frames == nil || seen.frame != aimed {
           await close()
+          try Task.checkCancellation() // ended, or another window, meanwhile
           try await open()
           continue
         }
@@ -148,6 +166,7 @@ actor Live {
         let one = ready
         let began = Self.now
         let now = try await places(seen, watched.hidden)
+        try Task.checkCancellation()
         if Picture.moved(read, now) {
           read = now
           since = Self.now
@@ -165,7 +184,9 @@ actor Live {
         due = max(due, began - 0.005) + 1 / Double(Self.rate)
         asked -= 1
         fresh = false
-        await send(message(h264, window: watched.window, drawn: one.at))
+        let ms = Self.since1970(one.at)
+        shown = shown.suffix(Self.kept - 1) + [(ms, Look(one.buffer), aimed.size)]
+        await send(message(h264, window: watched.window, ms: ms))
       } catch is CancellationError {
         return
       } catch {
@@ -204,14 +225,62 @@ actor Live {
     }
   }
 
+  private static func since1970(_ drawn: Double) -> Double { ((Date().timeIntervalSince1970 - (now - drawn)) * 1000).rounded() }
+
+  /// Whether the window still looks as it did around `at` (points from its top left) in the picture of that time. No,
+  /// if it isn't watched or that picture is too long ago. The private fields are black in what was sent, and are left out.
+  func unchanged(window: Int, since ms: Double, at: CGPoint) -> Bool {
+    guard watched?.window == window, let then = shown.last(where: { $0.ms == ms }), then.window == aimed.size,
+          let now = latest.withLockUnchecked({ $0.last }) else { return false }
+    return then.look.same(as: Look(now.buffer), around: at, in: aimed.size, but: read)
+  }
+
   /// u8 flags (1: can be shown by itself), u8 0, u32 window, f64 ms since 1970, then the H.264.
-  private func message(_ h264: (data: Data, fresh: Bool), window: Int, drawn: Double) -> Data {
+  private func message(_ h264: (data: Data, fresh: Bool), window: Int, ms: Double) -> Data {
     var out = Data([h264.fresh ? 1 : 0, 0])
     withUnsafeBytes(of: UInt32(window).bigEndian) { out.append(contentsOf: $0) }
-    let ms = ((Date().timeIntervalSince1970 - (Self.now - drawn)) * 1000).rounded()
     withUnsafeBytes(of: ms.bitPattern.bigEndian) { out.append(contentsOf: $0) }
     out.append(h264.data)
     return out
+  }
+}
+
+/// A picture as the mean brightness of each square of 8 by 8 of its pixels.
+private struct Look {
+  let width, height: Int, squares: [UInt8]
+  private static let side = 8
+
+  init(_ buffer: CVPixelBuffer) {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), side = Self.side
+    let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+    let width = CVPixelBufferGetWidthOfPlane(buffer, 0) / side, height = CVPixelBufferGetHeightOfPlane(buffer, 0) / side
+    var squares = [UInt8](repeating: 0, count: width * height)
+    for y in 0..<height {
+      for x in 0..<width {
+        var sum = 0
+        for down in 0..<side { for along in 0..<side { sum += Int(luma[(y * side + down) * row + x * side + along]) } }
+        squares[y * width + x] = UInt8(sum / (side * side))
+      }
+    }
+    (self.width, self.height, self.squares) = (width, height, squares)
+  }
+
+  /// The 48 by 48 pixels around the place. A blinking caret changes a square or two, a changed button many.
+  func same(as other: Look, around at: CGPoint, in window: CGSize, but hidden: [Frame]) -> Bool {
+    guard width == other.width, height == other.height, window.width > 0 else { return false }
+    let scale = min(Double(width * Self.side) / window.width, Double(height * Self.side) / window.height)
+    let cx = Int(at.x * scale) / Self.side, cy = Int(at.y * scale) / Self.side
+    var changed = 0
+    for y in max(0, cy - 3)..<min(height, cy + 3) {
+      for x in max(0, cx - 3)..<min(width, cx + 3) {
+        let point = CGPoint(x: (Double(x * Self.side) + 4) / scale, y: (Double(y * Self.side) + 4) / scale)
+        if hidden.contains(where: { point.x >= $0.x - 8 && point.x <= $0.x + $0.w + 8 && point.y >= $0.y - 8 && point.y <= $0.y + $0.h + 8 }) { continue }
+        if abs(Int(squares[y * width + x]) - Int(other.squares[y * width + x])) > 8 { changed += 1 }
+      }
+    }
+    return changed < 3
   }
 }
 

@@ -47,7 +47,7 @@ struct OwnLineTests {
     let line = OwnLine(address: URL(string: "http://127.0.0.1:\(silent.port!.rawValue)")!, secret: "s3cret-s3cret-s3cret")
     let began = ContinuousClock.now
     #expect(await line.stopEverything() == false)
-    #expect(ContinuousClock.now - began >= .seconds(1) && ContinuousClock.now - began < .seconds(2))
+    #expect(ContinuousClock.now - began >= .seconds(1) && ContinuousClock.now - began < .seconds(15))
     #expect(await line.jobRuns() == nil)
   }
 

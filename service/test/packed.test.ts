@@ -76,6 +76,12 @@ test("the packed service starts from what was packed", async t => {
   await new Promise(done => service.once("exit", done))
 })
 
+test("the compiled packages load from what was packed, as the app's build checks it", async () => {
+  const [, flags] = /MacOS\/node" (.*) "\$here\/check-native\.mjs"/.exec(readFileSync(join(repository, "mac/build.sh"), "utf8"))!
+  const { stdout } = await promisify(execFile)(process.execPath, [...flags!.split(" "), join(repository, "mac/check-native.mjs"), packed()])
+  assert.match(stdout, /node-datachannel/)
+})
+
 // Node looks for a package the app doesn't bring along in the folders above it, where anybody could put one.
 test("the packed app asks for no package it doesn't bring along, but for those that are switched off", () => {
   const out = packed()
@@ -84,7 +90,8 @@ test("the packed app asks for no package it doesn't bring along, but for those t
     if (!/\.[cm]?js$/.test(path)) continue
     const file = join(out, "node_modules", path)
     const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
-    for (const [, name] of source.matchAll(/(?:\brequire\(|\bimport\(|\bfrom\s+|^\s*import\s+)\s*["']([^"'\n]+)["']/gm)) {
+    // "from" only at the start of a statement: the word stands in messages too.
+    for (const [, name] of source.matchAll(/(?:\brequire\(|\bimport\(|^\s*(?:import|export)\b[^"'`();=]*?\bfrom\s*|^\s*import\s*)\s*["']([^"'\n]+)["']/gm)) {
       if (name!.startsWith(".") || isBuiltin(name!)) continue
       const at = name!.split("/").slice(0, name!.startsWith("@") ? 2 : 1).join("/")
       let folder = dirname(file)

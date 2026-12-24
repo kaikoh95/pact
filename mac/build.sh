@@ -59,7 +59,7 @@ cp "$repository/site/public/assets/figtree-OFL.txt" "$resources/licences/figtree
 said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths "$resources/service/src/main.ts" --app)" || true
 [[ "$said" == *'"ready"'* ]] || { echo "The packed service doesn't start." >&2; exit 1; }
 
-"$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths "$here/check-native.mjs" "$resources"
+"$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths --experimental-import-meta-resolve "$here/check-native.mjs" "$resources"
 
 # macOS goes by the app's requirement: a new app has to meet the old one's, or the permissions are lost.
 if [[ -d "$out/Pact.app" ]]; then

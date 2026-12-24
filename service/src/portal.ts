@@ -13,6 +13,7 @@ import { b64, meetOf, newKeys, passOf, printOf, say, seal, threeOf, unb64, write
 import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
+import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
@@ -21,7 +22,7 @@ export type Member = { id: string; print: string; key: string } // another Mac o
 /** Someone who came with a circle's code. letIn: the person said yes, and the line is theirs to go on with. */
 export type Guest = { name: string; letIn(line: Sealed): void }
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
 type Code = { secret: Uint8Array; until: number; visit: Visit }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: { secret: string; until: number; visit: Visit }[] } // codes: only those that outlast a restart
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; sealed?: Sealed; here?: boolean; ask?: string }
@@ -409,6 +410,25 @@ export function openPortal(o: {
       if (asks.has(id)) return answer(id, false)
       if (remove(b => b.id === id)) writeSafe(path, JSON.stringify(saved)) // out already, even if this fails
     },
+    /** The key this browser subscribes to notices with, made the first time it is wanted. */
+    pushKey(id: string): string | undefined {
+      const browser = saved.browsers.find(b => b.id === id)
+      if (!browser) return
+      if (!browser.push) {
+        browser.push = newPushKeys()
+        note()
+      }
+      return browser.push.public
+    },
+    /** Where this browser's push service wakes it, or nothing: it wants no notices. */
+    notices(id: string, endpoint: string | null): void {
+      const browser = saved.browsers.find(b => b.id === id)
+      if (!browser || (browser.endpoint ?? null) === endpoint) return
+      if (endpoint === null) delete browser.endpoint
+      else browser.endpoint = endpoint
+      writeSafe(path, JSON.stringify(saved))
+    },
+    subscribers: (): Subscriber[] => saved.browsers.flatMap(b => b.what === "mine" && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
     list(): Browser[] {
       expire()
       return saved.browsers.map(listed)

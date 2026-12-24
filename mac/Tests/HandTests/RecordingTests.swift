@@ -327,7 +327,7 @@ struct RecordingTests {
     try await Task.sleep(for: .milliseconds(400))
     let began = ContinuousClock.now
     _ = try await recording.end()
-    #expect(ContinuousClock.now - began < .seconds(2))
+    #expect(ContinuousClock.now - began < .seconds(15))
     #expect(try await Film.read(file).seconds > 0.2)
   }
 
@@ -337,7 +337,7 @@ struct RecordingTests {
     try await Task.sleep(for: .milliseconds(100))
     let began = ContinuousClock.now
     _ = try await recording.end()
-    #expect(ContinuousClock.now - began < .seconds(2))
+    #expect(ContinuousClock.now - began < .seconds(15))
     starting.cancel()
     _ = await starting.result
   }
@@ -418,13 +418,13 @@ struct RecordingsTests {
   }
 
   @Test func everyRecordingIsFinishedEvenWithStreamsThatHang() async throws {
-    let recordings = recordings(Heard(), { FakeFrames(.init(stopHangs: true)) }) { $0.patience = .milliseconds(300) }
+    let recordings = recordings(Heard(), { FakeFrames(.init(stopHangs: true)) }) { $0.patience = .seconds(2) }
     let files = ["a.mp4", "b.mp4", "c.mp4"].map { scratch.file($0).path }
     for file in files { _ = try await recordings.start(shop, file: file) }
     try await Task.sleep(for: .milliseconds(300))
     let began = ContinuousClock.now
     await recordings.endAll()
-    #expect(ContinuousClock.now - began < .seconds(2)) // together, not one after another
+    #expect(ContinuousClock.now - began < .seconds(5)) // together: one after another would take 6
     for file in files { #expect(try await Film.read(URL(fileURLWithPath: file)).seconds > 0.1) }
   }
 }

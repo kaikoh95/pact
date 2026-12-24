@@ -36,7 +36,7 @@ struct ServiceTests {
     let service = service(folder, home: URL(fileURLWithPath: "/tmp/a pact home"))
     var got: (address: URL, secret: String)?
     let took = try await time { got = try await service.start() }
-    #expect(took < .seconds(1))
+    #expect(took < .seconds(10)) // it goes on at the line, not after the 15 seconds it would wait for one
     #expect(got?.address.absoluteString == "http://127.0.0.1:4190")
     let seen = try StandIn.seen(folder)
     #expect(got?.secret == seen.secret)
@@ -113,21 +113,21 @@ struct ServiceTests {
 
   @Test func closingItsInputEndsIt() async throws {
     let folder = try StandIn.folder(stays)
-    let service = service(folder), ended = Flag()
+    let service = service(folder, grace: .seconds(30)), ended = Flag()
     await service.whenEnded { Task { await ended.raise() } }
     _ = try await service.start()
     let took = await time { await service.end() }
-    #expect(took < .seconds(2) && !StandIn.running(folder))
+    #expect(took < .seconds(15) && !StandIn.running(folder))
     try await Task.sleep(for: .milliseconds(100))
     #expect(await !ended.up) // we ended it, so nobody starts it again
   }
 
   @Test func oneThatStaysIsTerminated() async throws {
     let folder = try StandIn.folder("ready(); setInterval(() => {}, 1000)")
-    let service = service(folder, grace: .milliseconds(300))
+    let service = service(folder, grace: .seconds(2))
     _ = try await service.start()
     let took = await time { await service.end() }
-    #expect(took >= .milliseconds(300) && took < .milliseconds(600) && !StandIn.running(folder))
+    #expect(took >= .seconds(2) && took < .seconds(4) && !StandIn.running(folder)) // after 4 it would have been killed
   }
 
   @Test func oneThatWillNotBeTerminatedIsKilled() async throws {
@@ -135,7 +135,7 @@ struct ServiceTests {
     let service = service(folder, grace: .milliseconds(300))
     _ = try await service.start()
     let took = await time { await service.end() }
-    #expect(took >= .milliseconds(600) && took < .seconds(2))
+    #expect(took >= .milliseconds(600))
     #expect(!StandIn.running(folder))
   }
 

@@ -37,6 +37,23 @@ extension Acts {
     }
   }
 
+  /// A finger held and moved. Both ends are in the window, and what lies at the start is this window's.
+  static func drag(_ ask: Ask.Drag) async throws -> Did {
+    let seen = try ready(ask.window)
+    guard ask.from.count == 2, ask.to.count == 2 else { throw Sorry("That isn't a place in the window.") }
+    let from = CGPoint(x: seen.frame.minX + ask.from[0], y: seen.frame.minY + ask.from[1])
+    let to = CGPoint(x: seen.frame.minX + ask.to[0], y: seen.frame.minY + ask.to[1])
+    guard seen.frame.contains(from), seen.frame.contains(to), var hit = try await element(at: from, of: seen) else { return .not(.covered) }
+    if inAnotherWindow(chain(hit), than: seen) {
+      guard let own = try await ownElement(at: from, of: seen) else { return .not(.covered) }
+      hit = own
+    }
+    guard let window = Windows.element(seen).map(Element.init), chain(hit).contains(window) else { return .not(.covered) }
+    guard Touch.hasPointer else { return .not(.notAllowed) }
+    try await Touch.drag(seen, from: from, to: to)
+    return .did(.pointer)
+  }
+
   /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
   private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws -> Did {
     guard Touch.hasPointer else { return .not(.notAllowed) }

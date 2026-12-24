@@ -10,6 +10,7 @@ import type { Reach } from "./reach.ts"
 
 export type Viewer = {
   live(details: { job: string; on: boolean }): Promise<void>
+  drawn(picture: unknown): number | undefined // when the picture of that number, of those sent to this window, was captured
   heard(data: Buffer): void // about the pictures
   signal(text: string): void // about the direct line
   drained(): void
@@ -76,6 +77,7 @@ export function openViewing(o: {
         direct(one)
       },
       heard,
+      drawn: picture => (typeof picture === "number" ? now?.live.drawn(picture) : undefined),
       signal(text) {
         let said: { answer?: unknown; candidate?: unknown; mid?: unknown }
         try { said = Object(JSON.parse(text)) } catch { return }

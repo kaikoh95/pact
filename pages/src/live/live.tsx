@@ -2,17 +2,22 @@
 // drawn, or where this browser can't show them, the last still picture stands there.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { answerPicture, onPicture, send, useLine, useView } from "../line.ts"
-import { Button } from "../look/button.tsx"
+import { Act, Button, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
+import { away } from "../wire.ts"
+import { fingers, keyboard } from "./fingers.ts"
+import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
 import { screen } from "./screen.ts"
 
 const BEAT = 500
 const OLD = 2000 // without an answer for this long, what shows is not now
 
 /** A picture's own width over its height, for the page to give it that shape. */
-const shape = ({ target }: { target: EventTarget }) => {
+const shape = ({ target, currentTarget }: { target: EventTarget; currentTarget: HTMLElement }) => {
   const image = target as HTMLImageElement
-  if (image.naturalHeight) image.style.setProperty("--shape", String(image.naturalWidth / image.naturalHeight))
+  if (!image.naturalHeight) return
+  image.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`
+  currentTarget.style.setProperty("--shape", String(image.naturalWidth / image.naturalHeight))
 }
 
 const visible = () => document.visibilityState === "visible"
@@ -39,8 +44,45 @@ function Bar({ job, line }: { job: string; line: string }) {
   )
 }
 
-export function Live({ job, line: words, still, onPress }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined }) {
+/** Fingers, the keyboard and the private field: for a phone, while they have the window. */
+function Hands({ job, box, canvas, shown }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number }) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  const what = useTypeHere(job)
+  const [why, setWhy] = useState<string>()
+  // Each goes as it comes, without waiting for the one before: the Mac does them in the order they were sent.
+  const tell = (sent: Promise<unknown>) => void sent.then(() => setWhy(undefined), (error: Error) => setWhy(error.message))
+
+  useEffect(() => fingers(box, canvas, shown, (finger, picture) => tell(send("touch", { job, picture, finger }))), [box, canvas, job])
+  useEffect(() => keyboard(field.current!, (keys) => tell(send("keys", { job, ...keys }))), [job])
+  // Once they hand back, the private field goes.
+  useEffect(() => () => typeHere(undefined), [job])
+
+  return (
+    <>
+      <textarea ref={field} className="live-keys" aria-label="Keyboard for the Mac" autoCapitalize="off" autoCorrect="on" />
+      <div className="buttons">
+        {/* Focused straight from the tap, or iOS shows no keyboard. */}
+        <Button icon="keyboard" onClick={() => field.current!.focus()}>
+          Keyboard
+        </Button>
+        <Button icon="lock" aria-pressed={!!what} onClick={() => typeHere(what ? undefined : job)}>
+          Private field
+        </Button>
+      </div>
+      <Problem why={why} />
+    </>
+  )
+}
+
+export function Live({ job, line: words, still, onPress, control }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you" }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const showing = useRef(0)
+  const [offer, setOffer] = useState(false)
+  const fingering = away() && control === "you"
+  // The private field needs no picture: a question opens it too.
+  const what = useTypeHere(job)
+  useEffect(() => (fingering ? () => typeHere(undefined) : undefined), [fingering])
   const line = useLine()
   const shown = useSyncExternalStore(watch, visible)
   const [paused, setPaused] = useState(false)
@@ -55,7 +97,7 @@ export function Live({ job, line: words, still, onPress }: { job: string; line: 
     const one = screen(canvas.current!, {
       arrived: (n, over) => answerPicture(number(n), over as "line" | "direct"),
       lost: () => answerPicture(new Uint8Array(1), "line"),
-      drawn: () => setDrawn(true),
+      drawn: (n) => ((showing.current = n), setDrawn(true)),
     })
     const off = onPicture((piece, over) => {
       heard = Date.now()
@@ -78,12 +120,22 @@ export function Live({ job, line: words, still, onPress }: { job: string; line: 
 
   return (
     <div className="seen live">
-      <div className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} onClick={onPress} onLoad={shape}>
+      <div ref={box} className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={onPress ?? (away() && control === "pact" ? () => setOffer(true) : undefined)} onLoad={shape}>
         {!drawn && still}
         {/* For eyes only: a screen reader has the steps, which say what happens. */}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
         {drawn && (old || line !== "open") && !paused && <p className="live-old" role="status">Seeing what was there a moment ago</p>}
       </div>
+      {offer && control === "pact" && (
+        <div className="live-offer" role="status">
+          <span>Take over to use your finger here.</span>
+          <Act look="go" icon="hand" onPress={() => send("take", { job })}>
+            Take over
+          </Act>
+        </div>
+      )}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} />}
+      {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && (
         <>
           <Bar job={job} line={words} />

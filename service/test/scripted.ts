@@ -176,7 +176,7 @@ export function pretendHands(pages: Record<string, () => Page>) {
       const hit = page.controls.find(one => one.at.join() === at.join())
       return { words: hit ? page.shows[hit.mark] ?? hit.name : "" }
     },
-    press: done, choose: done, point: done, keys: done, scroll: done, front: done,
+    press: done, choose: done, point: done, drag: done, keys: done, scroll: done, front: done,
     type: ({ window, mark, words, clear }) => {
       const hit = found(window).controls.find(one => one.mark === mark)
       if (hit) hit.value = clear ? words : `${hit.value ?? ""}${words}`

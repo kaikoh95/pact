@@ -42,5 +42,28 @@ extension OnScreen {
       #expect(await ours.end() == "0")
       page.server.close()
     }
+
+    /// Whenever it is stopped while it starts, no more comes of it.
+    @Test func aStreamStoppedWhileItStartsIsOff() async throws {
+      try await Rig.ready()
+      let page = try await Rig.page()
+      let (ours, window) = try await Rig.window(page.url + "?me=stopped&moving=1", x: 80, y: 80)
+      for wait in [10, 20, 30, 60, 100, 150, 250] {
+        try Presence.check()
+        let came = OSAllocatedUnfairLock(initialState: 0)
+        let stream = WindowStream.make(Profile(width: 640, height: 400, rate: 15, sound: false), { _ in came.withLock { $0 += 1 } }, {})
+        let starting = Task { try await stream.start(window) }
+        try await Task.sleep(for: .milliseconds(wait))
+        await stream.stop()
+        _ = await starting.result
+        try await Rig.wait(0.3)
+        let before = came.withLock { $0 }
+        try await Rig.wait(0.7)
+        print("STOPPED after \(wait) ms: \(before) came, then \(came.withLock { $0 } - before) more")
+        #expect(came.withLock { $0 } == before, "stopped after \(wait) ms")
+      }
+      #expect(await ours.end() == "0")
+      page.server.close()
+    }
   }
 }

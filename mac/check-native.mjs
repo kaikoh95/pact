@@ -4,14 +4,18 @@
 import { existsSync, readdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 
 const resources = resolve(process.argv[2])
-const require = createRequire(join(resources, "service/src/main.ts"))
+const service = join(resources, "service/src/main.ts")
+// As the service asks for each: a package can bring one file for import and another for require, and only one is packed.
+const require = createRequire(service)
+const load = name => import(import.meta.resolve(name, pathToFileURL(service)))
 const packed = name => existsSync(join(resources, "node_modules", name, "package.json"))
 const done = []
 
 if (packed("node-datachannel")) {
-  const { PeerConnection, cleanup } = require("node-datachannel")
+  const { PeerConnection, cleanup } = await load("node-datachannel")
   // An offer of a line, from this Mac to nobody: it takes a key and a certificate of its own to write one.
   const peer = new PeerConnection("check", { iceServers: [], bindAddress: "127.0.0.1" })
   const offer = new Promise(done => peer.onLocalDescription(done))

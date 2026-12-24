@@ -163,6 +163,8 @@ describe("Replay in a paired browser", () => {
       ["cut", () => cutOff(join(mine, "cut.mp4"))],
       ["silent", () => remake(join(mine, "silent.mp4"), { sound: false })],
       ["second", () => remake(join(mine, "second.mp4"), { seconds: 1 })],
+      ["sound stops early", () => remake(join(mine, "early.mp4"), { soundUntil: 7 })],
+      ["sound starts late", () => remake(join(mine, "late.mp4"), { soundFrom: 5, soundUntil: 35 })],
     ] as const) {
       const file = await make()
       const { page } = await open(t, "/job/bought/replay", (stand) => stand.films.set("recording", file))

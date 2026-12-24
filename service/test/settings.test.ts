@@ -20,6 +20,12 @@ function setting(t: TestContext) {
   const clock = { now: new Date(2026, 11, 24, 12).getTime() }
   const told = new Set<(told: Told) => void>(), presence = new Set<(here: boolean) => void>()
   const asked: unknown[][] = []
+  const timers: { ms: number; done: () => void }[] = []
+  const later = (ms: number, done: () => void) => {
+    const timer = { ms, done }
+    timers.push(timer)
+    return () => { const at = timers.indexOf(timer); if (at >= 0) timers.splice(at, 1) }
+  }
   const hands = {
     here: false, mac: undefined as Hands["mac"],
     onTold: (listen: (told: Told) => void) => { told.add(listen); return () => told.delete(listen) },
@@ -35,7 +41,7 @@ function setting(t: TestContext) {
     const record = openRecord(home, keys, () => clock.now), store = openPrivate(home), views = openViews()
     opened.push(record, store, views)
     followStore(views, store, record)
-    const settings = openSettings({ record, private: store, hands: hands as unknown as Hands, views, keys, now: () => clock.now, firstName: () => "Ana", macName: () => "Ana's Mac", currency: () => "NZD" })
+    const settings = openSettings({ record, private: store, hands: hands as unknown as Hands, views, keys, now: () => clock.now, later, firstName: () => "Ana", macName: () => "Ana's Mac", currency: () => "NZD" })
     function look<K extends keyof Views>(name: K) {
       let value: unknown
       const stop = views.watch(name, 0, (message: Tell) => { if ("all" in message) value = message.all })
@@ -47,7 +53,7 @@ function setting(t: TestContext) {
   t.after(() => { for (const one of opened.splice(0).reverse()) one.close(); rmSync(home, { recursive: true, force: true }) })
   const connect = () => { hands.here = true; hands.mac = { name: "Ana's MacBook", system: "26.0" }; for (const listen of presence) listen(true) }
   const say = (message: Told) => { for (const listen of told) listen(message) }
-  return { home, keys, clock, open, connect, say, asked, hands }
+  return { home, keys, clock, open, connect, say, asked, hands, timers }
 }
 
 const own = (record: ReturnType<typeof openRecord>) => record.entries(record.own).map(entry => entry.event.body.kind)
@@ -248,4 +254,78 @@ test("stopping everything reaches whoever runs the jobs even when nothing can be
   await commands.pause!({ on: true })
   assert.equal(look("me").paused, true)
   assert.equal(Object.values(record.state(record.own).passports)[0]!.paused, true)
+})
+
+test("what is remembered names the job it came from as that job is called now, and not once it is forgotten", async t => {
+  const { open } = setting(t)
+  const { look, store, views } = open()
+  const job = { title: "Lamp" } as never
+  store.put("job", "j", job, "j")
+  store.put("like", "l", { id: "l", words: "Likes brass", at: 1, job: "j" })
+  let told: unknown
+  views.watch("likes", 0, (_, value) => { told = value })
+  assert.deepEqual(look("likes"), [{ id: "l", words: "Likes brass", at: 1, from: "Lamp" }])
+  store.put("job", "j", { title: "Study lamp" } as never, "j")
+  await turn()
+  assert.equal((told as { from?: string }[])[0]!.from, "Study lamp", "a window that is looking hears of it")
+  store.forget("j")
+  await turn()
+  assert.deepEqual(told, [{ id: "l", words: "Likes brass", at: 1 }])
+})
+
+test("what 0.1 kept with a job's name is tied to that job, or loses the name", t => {
+  const { open } = setting(t)
+  const first = open()
+  first.store.put("job", "j", { id: "j", title: "Lamp" } as never, "j")
+  first.store.put("like", "a", { id: "a", words: "Likes brass", at: 1, from: "Lamp" } as never)
+  first.store.put("like", "b", { id: "b", words: "Likes oak", at: 2, from: "A job forgotten since" } as never)
+  first.close()
+  const again = open()
+  assert.deepEqual(again.store.list("like"), [{ id: "a", words: "Likes brass", at: 1, job: "j" }, { id: "b", words: "Likes oak", at: 2 }])
+})
+
+test("words that are too long say which, and how many fit", async t => {
+  const { open } = setting(t)
+  const { do: commands } = open()
+  const long = (n: number) => "x".repeat(n + 1)
+  await assert.rejects(commands.me!({ name: long(100) }), { message: "That name is too long. Up to 100 letters fit." })
+  await assert.rejects(commands.me!({ pact: long(60) }), { message: "That name is too long. Up to 60 letters fit." })
+  await assert.rejects(commands.like!({ words: long(500) }), { message: "What you wrote is too long. Up to 500 letters fit." })
+  await assert.rejects(commands.limits!({ people: ["Mo", long(200)] }), { message: "That name is too long. Up to 200 letters fit." })
+  await assert.rejects(commands.limits!({ off: [long(200)] }), { message: "That address is too long. Up to 200 letters fit." })
+})
+
+test("what was used this month starts again when the month turns under an open page", async t => {
+  const { open, keys, clock, timers, say } = setting(t)
+  const { record, views } = open()
+  clock.now = new Date(2026, 11, 31, 23, 59).getTime()
+  const job = newId()
+  record.write(job, "person", {
+    kind: "pact.opened", terms: { goal: "g", members: [keys.person.id], opened: 1, until: clock.now + 1e9 },
+    devices: [{ id: keys.person.device, name: "A Mac", key: keys.person.key }], gate: keys.gate.key,
+  })
+  record.write(job, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: "fire", ai: "" } })
+  record.write(job, "person", { kind: "grant.given", grant: { id: "g", from: keys.person.id, to: keys.pact.id, limits: "p", until: clock.now + 1e8 } })
+  record.write(job, "pact", { kind: "action.asked", action: { id: "a", grant: "g", act: "press", meaning: "pay", where: { app: "a" }, money: { cents: 2400, currency: "NZD" }, what: "p" } })
+  record.seal(job)
+  record.write(job, "gate", { kind: "action.decided", action: "a", outcome: "allow", reason: "allowed_ahead" })
+  assert.equal(timers.length, 0, "nothing waits while nobody looks")
+
+  let used: number | undefined
+  const stop = views.watch("limits", 0, (_, value) => { used = (value as Views["limits"]).usedCents })
+  assert.equal(used, 2400)
+  assert.deepEqual(timers.map(timer => timer.ms), [60_000])
+  clock.now += 60_000
+  timers.shift()!.done()
+  await turn()
+  assert.equal(used, 0)
+  assert.deepEqual(timers.map(timer => timer.ms), [2 ** 31 - 1], "a month is longer than one timer can wait")
+
+  // a timer stands still while the Mac sleeps
+  clock.now = new Date(2027, 1, 1, 8).getTime()
+  say({ told: "awake", awake: true, locked: false } as Told)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0]!.ms, 2 ** 31 - 1)
+  stop()
+  assert.equal(timers.length, 0)
 })
