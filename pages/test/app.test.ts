@@ -1243,6 +1243,24 @@ describe("set-up", () => {
     await heading("Pick your avatar")
   })
 
+  test("keeps the button by what it goes on from in a wide window, under a title that stays put, and at the bottom of a phone", async () => {
+    const places = async (setUp: string) => {
+      stand.change("me", (me: any) => (me.setUp = setUp))
+      await heading({ avatar: "Pick your avatar", ai: "Your AI is ready", switches: "Turn on two switches" }[setUp]!)
+      return page.locator(".setup").evaluate((all) => {
+        const box = (one: Element) => one.getBoundingClientRect(), go = [...all.children].at(-1)!
+        return { above: box(all.firstElementChild!).top, title: box(all.querySelector("h1")!).top, gap: box(go).top - box(go.previousElementSibling!).bottom, under: innerHeight - box(go).bottom }
+      })
+    }
+    await open({ scene: "setup", width: 1280, height: 900 })
+    const wide = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(wide.every(({ title, gap }) => title === wide[0]!.title && gap >= 16 && gap <= 40), JSON.stringify(wide))
+    assert.ok(Math.abs(wide[0]!.above - wide[0]!.under) < 50, `as much above as below: ${JSON.stringify(wide[0])}`)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const narrow = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(narrow.every(({ under }) => under >= 16 && under <= 40), JSON.stringify(narrow))
+  })
+
   test("offers where to get an AI when there is none", async () => {
     await open({
       scene: "setup",

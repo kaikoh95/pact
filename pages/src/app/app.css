@@ -361,10 +361,16 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .dots span[data-on] { background: #f7ae22; scale: 1.25 }
 .setup h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.125rem) }
 .setup-body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; margin-top: 8px }
-.setup-body > .face { align-self: center; margin-top: 8px }
+.setup-body > .face { align-self: center; margin: 16px 0 8px }
 .setup-body > .act { align-self: center; align-items: center }
 .setup > .btn { width: 100%; min-height: 52px; margin-top: auto; font-size: 1.0625rem }
 .setup .problem { justify-content: center }
+/* In a wide window the button follows what it goes on from, and the longest step stands in the middle. */
+@media (min-width: 40em) {
+  .setup { padding-top: max(16px, (100dvh - 44rem) / 2) }
+  [data-app] .setup { padding-top: max(40px, (100dvh - 44rem) / 2) }
+  .setup > .btn { margin-top: 10px }
+}
 .choices { display: flex; flex-direction: column; gap: 12px; border: 0; min-width: 0 }
 .choice { position: relative; display: flex; align-items: center; gap: 16px; min-height: 84px; padding: 12px 22px; border-radius: 26px; text-align: left }
 label.choice { cursor: pointer }
