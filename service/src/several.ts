@@ -129,7 +129,7 @@ export function openSeveral(o: {
   })
 
   const lists = openLists({
-    rooms, circles: o.circles, private: store, parts, window: () => window(`check-${newId()}`), now: o.now, later: o.later,
+    rooms, circles: o.circles, private: store, parts, window: () => window(`check-${newId()}`), now: o.now,
     ai: () => o.ais.pick()?.brain.id ?? "", paused: () => me()?.paused === true,
     jobTitle: job => store.get("job", job)?.title,
     changed({ room, job, helping }) {

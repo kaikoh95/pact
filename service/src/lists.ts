@@ -80,7 +80,8 @@ export function openLists(o: {
   read?(ask: PartAsk, result: PartResult): Promise<{ right: boolean; why: string } | null>
 }) {
   const store = o.private
-  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  // its own clock for looking again, which keeps nothing open and which no test's held clock runs
+  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); timer.unref(); return () => clearTimeout(timer) })
   const rooms = new Set<Id>(o.rooms.list().map(room => room.id))
   const queue = new Map<Id, Promise<void>>()
   const tried = new Map<string, number>() // what was refused, and the record's length then: not tried again until it has grown
