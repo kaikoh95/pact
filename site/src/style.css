@@ -1393,18 +1393,22 @@ details p {
 }
 
 /* ---------- The current place ---------- */
-/* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names. */
+/* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names.
+   On the pale page the outline's hue is darkened until it reaches 3 to 1 against --bottom; the glow keeps the colour. */
 :root[data-pact="fire"] {
   --pact: 255 92 56;
+  --outline: light-dark(#ec5534, #ff5c38);
 }
 :root[data-pact="water"] {
   --pact: 41 148 255;
+  --outline: light-dark(#268aed, #2994ff);
 }
 :root[data-pact="grass"] {
   --pact: 115 199 51;
+  --outline: light-dark(#589827, #73c733);
 }
 .lit {
-  outline: 2px solid rgb(var(--pact));
+  outline: 2px solid var(--outline);
   outline-offset: 4px;
   box-shadow:
     var(--lift, 0 0 #0000),
@@ -1423,7 +1427,7 @@ details p {
   outline-offset: 3px;
   box-shadow:
     0 0 0 8px var(--bottom),
-    0 0 0 10px rgb(var(--pact)),
+    0 0 0 10px var(--outline),
     0 0 18px 11px rgb(var(--pact) / 0.7);
   animation: none;
 }
