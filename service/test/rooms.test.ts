@@ -600,3 +600,20 @@ test("Ben and Chi kept apart and shown different prices: Chi's yes to $1.00 does
   await pause(300)
   assert.equal(ben!.rooms.record(room).state().steps[q.id]!.answers[c.id(chi!)], undefined)
 })
+
+test("what one member signs in another's name is put nowhere, counted nowhere and accuses nobody", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  const step = await ask(ana!, room)
+  await until(() => same([ana!, ben!, chi!], room))
+  const s = ana!.rooms.record(room).state(), before = ana!.head(room)
+  const key = ben!.circles.of(c.circle).keys // Ben signs in Chi's name
+  const forged = write(room, "forged", { as: "person", id: c.id(chi!), device: chi!.circles.of(c.circle).keys.person.device },
+    { kind: "step.answered", step, asked: s.steps[step]!.hash, yes: true }, key.person.secret, { n: s.n, head: s.heads[s.n]! }) as Event<RoomBody>
+  for (const m of [ana!, chi!]) m.rooms.heard(c.circle, { member: c.id(ben!), mac: key.person.device }, { event: forged })
+  await pause(10_500)
+  assert.equal(ana!.head(room), before, "not in the record")
+  assert.equal(chi!.rooms.record(room).trouble(), undefined, "and Ana's Mac isn't said to have left it out")
+})
