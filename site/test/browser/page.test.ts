@@ -331,6 +331,8 @@ test("the top of the page is home: their one Pact, never the three again", LIMIT
   await page.keyboard.press("Home")
   await resting(page, "grass", "after the Home key")
   assert.ok(await fernFocused(page), "Fern has the focus after the Home key")
+  const hop = (await calls(page)).findLast(([name]) => name === "look")
+  assert.equal(hop?.[1], "grass", "a focus from the keyboard makes it hop")
   clean(page)
 
   const leapt = await open(t, { reducedMotion: true, random: 0 })
@@ -754,18 +756,37 @@ test("R9: with enlarged text the Home key still goes home", LIMIT, async t => {
   assert.equal(await state(page), "chosen")
 })
 
-test("Next right after a scroll up isn't undone", LIMIT, async t => {
+test("a press right after a scroll up isn't undone", LIMIT, async t => {
   // Back and Next show only with reduced motion.
   const page = await open(t, { reducedMotion: true })
   await pick(page, "grass")
   await page.clock.runFor(200)
   assert.equal(await scrolledTo(page), 360, "on the first step")
-  await by(page, -340)
-  await page.locator("#next").click()
-  await page.clock.runFor(200)
-  assert.equal(await state(page), "telling")
-  assert.equal(await page.locator("#now h2").textContent(), "Your Pact takes it on")
-  assert.equal(await scrolledTo(page), 720)
+  const dot = (step: number) =>
+    page
+      .locator("#dots button")
+      .nth(step - 1)
+      .click()
+  // Each press comes with no clock run after the scroll up, so the rest is still waiting.
+  const rows = [
+    { name: "Next", from: null, up: () => by(page, -340), press: "#next", at: 720 },
+    { name: "Back", from: 3, up: () => jump(page, 0), press: "#back", at: 720 },
+    { name: "a dot", from: 3, up: () => jump(page, 0), press: 5, at: 1800 },
+    { name: "Yes", from: 7, up: () => jump(page, 0), press: "#yes", at: 2880 },
+  ]
+  for (const { name, from, up, press, at } of rows) {
+    if (from) {
+      await dot(from)
+      await page.clock.runFor(200)
+    }
+    await up()
+    if (typeof press === "number") await dot(press)
+    else await page.locator(press).click()
+    await page.clock.runFor(200)
+    assert.equal(await state(page), "telling", name)
+    assert.equal(await scrolledTo(page), at, name)
+  }
+  clean(page)
 })
 
 // One finger down, or none.
