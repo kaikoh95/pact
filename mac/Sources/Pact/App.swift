@@ -80,7 +80,7 @@ import Hand
     keeper.changed = { [weak self] in self?.show($0) }
     // Read beside opening the window. Nothing of Pact's runs before it is known.
     let bundle = Bundle.main.bundleURL, began = ContinuousClock.now
-    let whole = Task.detached(priority: .userInitiated) { bundle.pathExtension != "app" || Whole.holds(bundle) }
+    let whole = Task.detached(priority: .userInitiated) { await bundle.pathExtension == "app" ? Whole.holds(bundle) : true }
     Task {
       await hands.onStage { [weak self] window in await self?.keep(over: window) }
       let holds = await whole.value

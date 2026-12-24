@@ -4,6 +4,7 @@
 // It is no defence against somebody who signs the whole app anew: macOS then takes it for another app, and gives it
 // none of Pact's permissions.
 import Foundation
+import Hand
 import Security
 
 enum Whole {
@@ -13,9 +14,11 @@ enum Whole {
   ///
   /// The app's own seal says who each program inside has to be signed by, but not whether that program is as it was
   /// signed. Each is read for that on its own: asked for in one go (kSecCSCheckNestedCode), macOS takes twice as long.
-  static func holds(_ url: URL) -> Bool {
-    let programs = (try? FileManager.default.contentsOfDirectory(at: url.appending(path: "Contents/MacOS"), includingPropertiesForKeys: nil)) ?? []
-    return ([url] + programs).allSatisfy(asSigned)
+  static func holds(_ url: URL) async -> Bool {
+    await aside {
+      let programs = (try? FileManager.default.contentsOfDirectory(at: url.appending(path: "Contents/MacOS"), includingPropertiesForKeys: nil)) ?? []
+      return ([url] + programs).allSatisfy(asSigned)
+    }
   }
 
   private static func asSigned(_ url: URL) -> Bool {

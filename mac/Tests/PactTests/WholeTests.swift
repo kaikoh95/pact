@@ -21,12 +21,12 @@ struct WholeTests {
     return app
   }
 
-  @Test func holdsAsItWasSigned() throws {
-    #expect(Whole.holds(try app()))
+  @Test func holdsAsItWasSigned() async throws {
+    #expect(await Whole.holds(try app()))
   }
 
   @Test(arguments: ["a changed file", "a file more", "a file less", "another program inside", "a byte of the program inside"])
-  func doesNotHoldAfter(_ change: String) throws {
+  func doesNotHoldAfter(_ change: String) async throws {
     let app = try app()
     let resources = app.appending(path: "Contents/Resources"), main = resources.appending(path: "service/main.ts")
     switch change {
@@ -43,6 +43,6 @@ struct WholeTests {
       try FileManager.default.removeItem(at: node)
       try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/false"), to: node)
     }
-    #expect(!Whole.holds(app))
+    #expect(await !Whole.holds(app))
   }
 }
