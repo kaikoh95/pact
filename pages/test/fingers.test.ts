@@ -95,6 +95,20 @@ async function fingers(stand: Stand, count: number) {
 const near = (got: At, want: At) => assert.ok(Math.abs(got[0] - want[0]) <= 0.02 && Math.abs(got[1] - want[1]) <= 0.02, `${got} is not ${want}`)
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms)) // a finger that rests, which is what is tested
 
+/** The page's text and all it has put by. */
+const everythingKept = (page: Page) => page.evaluate(async () => {
+      let all = document.body.innerText + JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((done) => { const open = indexedDB.open(name!); open.onsuccess = () => done(open.result) })
+        for (const store of db.objectStoreNames) {
+          const values = await new Promise<unknown[]>((done) => { const got = db.transaction(store).objectStore(store).getAll(); got.onsuccess = () => done(got.result) })
+          all += JSON.stringify(values)
+        }
+        db.close()
+      }
+      return all
+    })
+
 describe("fingers on the live picture", () => {
   test("do nothing but offer to take over while Pact is in control; after that the first tap arrives", async t => {
     const { stand, page, finger } = await open(t, false)
@@ -238,18 +252,23 @@ describe("fingers on the live picture", () => {
     await page.getByText("It’s in the field.").waitFor()
     assert.deepEqual(sent(stand).map((one) => [one.do, (one.with as { words: string }).words === card]), [["enter", true]])
     assert.equal(await field.inputValue(), "")
-    const kept = await page.evaluate(async () => {
-      let all = document.body.innerText + JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
-      for (const { name } of await indexedDB.databases()) {
-        const db = await new Promise<IDBDatabase>((done) => { const open = indexedDB.open(name!); open.onsuccess = () => done(open.result) })
-        for (const store of db.objectStoreNames) {
-          const values = await new Promise<unknown[]>((done) => { const got = db.transaction(store).objectStore(store).getAll(); got.onsuccess = () => done(got.result) })
-          all += JSON.stringify(values)
-        }
-        db.close()
-      }
-      return all
-    })
+    const kept = await everythingKept(page)
     assert.ok(!kept.includes("5556"), "something kept what was typed")
+  })
+
+  test("a line that drops while the private field is on its way keeps nothing and sends nothing again", async t => {
+    const card = "4000 0566 5566 5556"
+    const { stand, page } = await open(t)
+    await page.getByRole("button", { name: "Private field" }).click()
+    const field = page.locator(".live-private input")
+    stand.hold("enter") // never answered
+    await field.fill(card)
+    await page.getByRole("button", { name: "Put it in" }).click()
+    await fingers(stand, 1)
+    stand.drop()
+    await page.locator(".live-private .problem, .live-private [role=alert]").first().waitFor()
+    assert.equal(await field.inputValue(), "")
+    assert.ok(!(await everythingKept(page)).includes("5556"), "something kept what was typed")
+    assert.equal(sent(stand).length, 1)
   })
 })
