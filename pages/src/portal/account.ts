@@ -13,6 +13,7 @@ export type Mac = { meet: string; line: string; name: string }
 export type Returned = { mac: { meet: string; state: string; code: string } } | { code: string; state: string } | { failed: true }
 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
+const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
 const LASTS = 600_000
 const home = () => `${location.origin}/`
 
@@ -123,4 +124,58 @@ export async function signOut(): Promise<void> {
 export async function link(mac: { meet: string; state: string; code: string }): Promise<boolean> {
   const response = await fetch("/account/link", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(mac) })
   return response.ok
+}
+
+/** "Add a Mac": a code for the person to type in Pact on that Mac. The Mac's own sign-in address comes back under it,
+ *  once, and this tab goes there and returns to "Link this Mac?". show: the code, or nothing once it has ended or never
+ *  came. What comes back ends the waiting. */
+export function addMac(show: (code: string | undefined) => void): () => void {
+  let ws: WebSocket | undefined, over = false
+  const end = () => {
+    if (!over) show(undefined)
+    over = true
+    clearTimeout(late)
+    clearInterval(beat)
+    ws?.close()
+  }
+  const late = setTimeout(end, LASTS)
+  const beat = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("?"), 30_000) // answered with "!", so the line isn't dropped as idle
+  void (async () => {
+    const access = await token(), project = await config()
+    if (over || !access || !project) return end()
+    ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/account/add`, ["pact.add", access])
+    ws.onclose = end
+    ws.onmessage = (event) => {
+      if (over || event.data === "!") return
+      const said = Object(JSON.parse(String(event.data))) as { code?: unknown; meet?: unknown; url?: unknown }
+      if (typeof said.code === "string") return show(said.code)
+      // Only to the sign-in server, whatever was sent.
+      if (typeof said.meet !== "string" || typeof said.url !== "string" || !said.url.startsWith(`${project.url}/auth/v1/oauth/authorize?`)) return
+      over = true
+      try {
+        sessionStorage.setItem(ADDING, said.meet)
+      } catch { /* it still links, and the person looks for the Mac themselves */ }
+      location.assign(said.url)
+    }
+  })().catch(end)
+  return () => {
+    over = true
+    end()
+  }
+}
+
+/** Whether this tab's "Add a Mac" is at that step: a Mac's meeting point while it is being linked, "linked" after. Read once. */
+export function adding(step: string): boolean {
+  try {
+    const is = sessionStorage.getItem(ADDING) === step
+    if (is) sessionStorage.removeItem(ADDING)
+    return is
+  } catch {
+    return false
+  }
+}
+export const addingDone = () => {
+  try {
+    sessionStorage.setItem(ADDING, "linked")
+  } catch { /* the person looks for the Mac themselves */ }
 }

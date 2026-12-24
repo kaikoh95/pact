@@ -592,4 +592,6 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 
 /* Signing in */
 .account-who { display: flex; align-items: center; gap: 14px; min-width: 0 }
+.account-code { max-width: 24rem; margin-inline: auto }
+.add-code { letter-spacing: .12em; user-select: all }
 .account-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px }

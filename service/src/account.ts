@@ -25,6 +25,9 @@ const AGAIN = [1000, 5000, 15_000, 60_000]
 const PING = 45_000
 const UNAVAILABLE = "Signing in isn't available right now. Check that this Mac is online, then try again."
 const NOT_FINISHED = "Signing in didn't finish. Try again."
+const WRONG_CODE = "That code isn't right, or its time is over. Check the code on the portal page and type it again."
+const TOO_MANY = "Too many wrong codes. Get a new code at the portal in ten minutes."
+const OTHER_ACCOUNT = "That was a different account from the one that showed the code, so this Mac wasn't linked. Sign in with the same account there, then get a new code."
 
 export function openAccount(o: {
   home: string
@@ -47,7 +50,7 @@ export function openAccount(o: {
   const show = o.show ?? (address => void execFile("/usr/bin/open", [address], () => {}))
   let project: Project | undefined, asking: Promise<Project | undefined> | undefined
   let kept: Kept | undefined
-  let asked: { state: string; verifier: string; until: number } | undefined
+  let asked: { state: string; verifier: string; until: number; account?: string } | undefined // account: the only one it may be for
   let why: string | undefined
   let tried = 0 // when the portal was last asked for the sign-in server's values
   let ws: WebSocket | undefined, closed = false, tries = 0
@@ -170,12 +173,16 @@ export function openAccount(o: {
 
   // ---------- Signing in ----------
 
-  async function signIn(here: boolean) {
+  async function request() {
     const with_ = await config()
     if (!with_) throw new Sorry(UNAVAILABLE)
     // The Mac's meeting point is in it, so that the portal's page knows which Mac to hand the answer to.
     const state = `mac.${o.portal.proof().meet}.${random()}`
-    const { url, verifier } = await begin(with_, back, state)
+    return { state, ...await begin(with_, back, state) }
+  }
+
+  async function signIn(here: boolean) {
+    const { state, url, verifier } = await request()
     asked = { state, verifier, until: o.now() + ASKED_LASTS }
     why = undefined
     o.changed()
@@ -184,12 +191,37 @@ export function openAccount(o: {
     return {}
   }
 
-  async function finish(code: string, verifier: string) {
+  /** With the code that a signed-in page of the portal shows: the same request, but no browser opens here. The
+   *  address goes to that page through the portal, which says whose page it is, and the rest is as ever. */
+  async function byCode(typed: string) {
+    const code = typed.toUpperCase().replace(/[^A-Z0-9]/g, "")
+    if (code.length !== 6) throw new Sorry(WRONG_CODE)
+    const { state, url, verifier } = await request()
+    const { meet, authorization } = o.portal.proof()
+    const response = await fetch(`${o.at}/account/code/${meet}`, {
+      method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify({ code, url }), signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined)
+    if (response?.status === 400 || response?.status === 404) throw new Sorry(WRONG_CODE)
+    if (response?.status === 429) throw new Sorry(TOO_MANY)
+    const said = response?.ok ? Object(await response.json().catch(() => undefined)) as { account?: unknown } : {}
+    if (typeof said.account !== "string") throw new Sorry(UNAVAILABLE)
+    asked = { state, verifier, until: o.now() + ASKED_LASTS, account: said.account }
+    why = undefined
+    o.changed()
+    return {}
+  }
+
+  async function finish(code: string, verifier: string, only?: string) {
     try {
       const with_ = await config()
       const tokens = with_ && await exchange(with_, back, code, verifier)
       const who = tokens && await accountOf(tokens.access, with_!)
       if (!tokens || !who) throw new Error()
+      if (only !== undefined && who.id !== only) {
+        void end(with_!, tokens.access) // nothing of the other account's sign-in stays
+        why = OTHER_ACCOUNT
+        return o.changed()
+      }
       if (kept && kept.id !== who.id) out() // another account: whoever came in by the old one goes
       save({ ...who, tokens })
       keepFresh()
@@ -217,12 +249,13 @@ export function openAccount(o: {
       return { ...asked && o.now() <= asked.until && { asked: true as const }, ...why !== undefined && { why }, ...called }
     },
     async ask(details, here) {
-      const said = Object(details) as { in?: unknown; out?: unknown }
+      const said = Object(details) as { in?: unknown; out?: unknown; code?: unknown }
       if (said.out === true) {
         const was = out()
         if (was && project) void end(project, was.tokens.access)
         return {}
       }
+      if (typeof said.code === "string" && said.code.length <= 40) return byCode(said.code)
       if (said.in !== true) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       return signIn(here)
     },
@@ -231,7 +264,7 @@ export function openAccount(o: {
       // Only the answer to what this Mac itself asked, once, while it is still waited for.
       if (!mine || said.state !== mine.state || o.now() > mine.until || typeof said.code !== "string") return
       asked = undefined
-      void finish(said.code, mine.verifier)
+      void finish(said.code, mine.verifier, mine.account)
     },
     close() {
       closed = true

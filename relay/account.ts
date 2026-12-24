@@ -15,15 +15,32 @@ export type AccountEnv = {
 type Mac = { meet: string; line: string; name: string } // what a browser needs to reach it through its meeting point
 
 const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/
+// "Add a Mac": a signed-in page shows a code, and the Mac that is given it sends its own sign-in address to that page.
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE = /^[A-HJKMNP-Z2-9]{6}$/ // none that reads as another
+const CODE_LASTS = 600_000
+const TRIES = 5 // wrong codes from one Mac, while the meeting point is awake
+const ADD = "add" // the one Account that holds the pages that wait with a code. No account is called that
 const ANSWERED = 10_000
 const OPEN = 1
 const refuse = (status: number) => new Response(null, { status })
 const answer = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "cache-control": "no-store" } })
 const short = (value: unknown, most: number): value is string => typeof value === "string" && value.length > 0 && value.length <= most
+const protocols = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(",").map(one => one.trim())
+function newCode() {
+  let code = ""
+  while (code.length < 6) {
+    const n = crypto.getRandomValues(new Uint8Array(1))[0]!
+    if (n < 248) code += LETTERS[n % 31] // each letter as likely as the next
+  }
+  return code
+}
 
-/** One account's Macs that are here now. It keeps nothing: when the last line closes, nothing is left of it. */
+/** One account's Macs that are here now. It keeps nothing: when the last line closes, nothing is left of it.
+ *  The one called "add" holds instead the signed-in pages that wait with a code for a Mac: the code and the account are
+ *  with the page's open line and nowhere else, so both are gone when the line closes, the code is used or its time is over. */
 export class Account extends DurableObject<AccountEnv> {
   #asked = new Map<number, (yes: boolean) => void>() // browsers that wait for a Mac's answer, while their request is open
+  #tried = new Map<string, { n: number; until: number }>() // wrong codes, by the Mac that sent them. In memory only
 
   constructor(ctx: DurableObjectState, env: AccountEnv) {
     super(ctx, env)
@@ -43,6 +60,35 @@ export class Account extends DurableObject<AccountEnv> {
       return new Response(null, { status: 101, webSocket: pair[0] })
     }
     if (what === "macs") return answer({ macs: this.#macs().map(ws => ws.deserializeAttachment() as Mac) })
+    if (what === "add") {
+      const id = url.searchParams.get("id")!
+      for (const old of this.ctx.getWebSockets(id)) old.close(4409, "another took its place") // one code for an account at a time
+      let code = newCode()
+      while (this.ctx.getWebSockets(code).length) code = newCode()
+      const until = Date.now() + CODE_LASTS, pair = new WebSocketPair()
+      this.ctx.acceptWebSocket(pair[1], [code, id])
+      pair[1].serializeAttachment({ id, until })
+      pair[1].send(JSON.stringify({ code }))
+      return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "pact.add" } })
+    }
+    if (what === "code") {
+      const mac = await request.json() as { code: string; meet: string; url: string }
+      const now = Date.now(), tried = this.#tried.get(mac.meet)
+      if (tried && tried.until > now && tried.n >= TRIES) return refuse(429)
+      // Nothing is awaited from here to the end, so a code can't be used twice in the same moment.
+      const page = this.ctx.getWebSockets(mac.code).find(ws => ws.readyState === OPEN)
+      const waits = page?.deserializeAttachment() as { id: string; until: number } | undefined
+      if (!page || !waits || waits.until <= now) {
+        // A wrong code and one whose time is over are refused the same way.
+        if (this.#tried.size > 10_000) this.#tried.clear()
+        this.#tried.set(mac.meet, tried && tried.until > now ? { ...tried, n: tried.n + 1 } : { n: 1, until: now + CODE_LASTS })
+        page?.close(1000)
+        return refuse(404)
+      }
+      page.send(JSON.stringify({ meet: mac.meet, url: mac.url }))
+      page.close(1000) // it works once
+      return answer({ account: waits.id }) // the Mac takes the sign-in only if it is for this account
+    }
     if (what !== "enter") return refuse(404)
     const browser = await request.json() as { meet: string }
     const mac = this.ctx.getWebSockets(browser.meet).find(ws => ws.readyState === OPEN)
@@ -93,6 +139,31 @@ export async function account(request: Request, env: AccountEnv, isMac: (request
     const to = new URL("https://account/mac")
     to.search = String(new URLSearchParams({ meet: meet!, line: line!, name }))
     return of(who.id).fetch(new Request(to, request))
+  }
+
+  // "Add a Mac", the page's side: a signed-in page waits with a code. A browser can't send a header with a WebSocket,
+  // so its token is the second protocol, which is in no address and no log.
+  if (what === "add") {
+    if (meet !== undefined || request.headers.get("origin") !== portal.origin || protocols(request)[0] !== "pact.add") return refuse(403)
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)
+    const who = await whose(protocols(request)[1] ?? "")
+    if (!who) return refuse(who === null ? 401 : 503)
+    return of(ADD).fetch(new Request(`https://account/add?id=${who.id}`, request))
+  }
+
+  // The Mac's side: it was given the code, and sends its own sign-in address for the page that shows it. Only an
+  // address at the sign-in server that comes back to this portal for that Mac is passed on.
+  if (what === "code") {
+    if (!MEET.test(meet ?? "") || request.method !== "POST") return refuse(404)
+    if (!(Number(request.headers.get("content-length")) <= 16_384)) return refuse(413)
+    if (!await isMac(request, meet!, portal.host)) return refuse(403)
+    let mac: { code?: unknown; url?: unknown }
+    try { mac = Object(await request.json()) } catch { return refuse(400) }
+    if (typeof mac.code !== "string" || !CODE.test(mac.code) || !short(mac.url, 2000) || !URL.canParse(mac.url)) return refuse(400)
+    const asks = new URL(mac.url), sent = asks.searchParams
+    if (asks.origin + asks.pathname !== `${project.url}/auth/v1/oauth/authorize` || sent.get("client_id") !== project.client || sent.get("redirect_uri") !== `${portal.origin}/`
+      || !new RegExp(`^mac\\.${meet}\\.[\\w-]{43}$`).test(sent.get("state") ?? "")) return refuse(400)
+    return of(ADD).fetch(new Request("https://account/code", { method: "POST", body: JSON.stringify({ code: mac.code, meet, url: mac.url }) }))
   }
 
   if (meet !== undefined || request.method !== "POST" || request.headers.get("origin") !== portal.origin) return refuse(403)
