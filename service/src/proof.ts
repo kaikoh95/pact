@@ -32,6 +32,8 @@ export function openProof(o: {
   settled?: (job: Id) => Promise<unknown> // whatever is still being written about an ended job
   roomPart?: (job: Id) => Proof["room"] // what the room of a job says about what it was asked for it
   room?: Room; clone?: (from: string, to: string) => Promise<void> // clone: a copy that takes no room, or it throws
+  /** The sound files of this job's calls that no other job uses. They go to the Trash with it. */
+  calls?(job: string): string[]
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
   const room = o.room ?? roomIn
@@ -167,6 +169,8 @@ export function openProof(o: {
     const files = join(o.home, "files"), stills = stillsOf(kept.id)
     for (const name of existsSync(files) ? readdirSync(files) : []) if (name.startsWith(stills)) remove(files, join(files, name))
     if (kept.picture) remove(files, kept.picture)
+    const sounds = (o.calls?.(kept.id) ?? []).filter(file => inside(o.folder, file) && existsSync(file))
+    if (sounds.length && hands.here) await hands.ask("trash", { files: sounds }, { ms: 5000 }).catch(() => {})
     if (signed) record.drop(kept.id)
     store.forget(kept.id)
   }

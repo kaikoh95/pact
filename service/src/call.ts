@@ -1,12 +1,12 @@
 // A call with their own Pact. Sound comes from one window, PactVoice turns it into words and words into sound, and
 // this decides nothing that a press couldn't: all it does to a job goes through the same handlers as a press.
-import { mkdirSync } from "node:fs"
-import { join } from "node:path"
-import { roomNeeded, type Room } from "./recordings.ts"
+import { mkdirSync, renameSync } from "node:fs"
+import { callName } from "./call-files.ts"
+import { freeFile, roomNeeded, type Room } from "./recordings.ts"
 import { answerTo, openAloud, reading, type Line } from "./aloud.ts"
 import type { Call, Caption, Commands, Job, Question } from "./contract.ts"
 import type { RoomCalls } from "./room-call.ts"
-import { openSpokenYes } from "./spoken.ts"
+import { heardCounts, openSpokenYes, SIGNED_WITHIN } from "./spoken.ts"
 import { newId } from "./keys.ts"
 import { hideText } from "./private-fields.ts"
 import { meant, ownWords, wordsFor, type Meant } from "./phrases.ts"
@@ -65,7 +65,7 @@ export function openCalls(o: {
   later(ms: number, done: () => void): () => void
   language?(): string
   /** Where a call's sound is kept, if the person has recording on. */
-  record?: { on(): boolean; folder: string; room: Room; first?(): boolean }
+  record?: { on(): boolean; folder: string; room: Room; first?(): boolean; title?(job: string): string | undefined }
   /** For a test: when each thing happened. No words. */
   timing?(what: string): void
   speed?(): number // how fast Pact speaks: 0.8, 1, 1.25 or 1.5
@@ -111,7 +111,7 @@ export function openCalls(o: {
     }
     let aloud = openAloud({ now: o.now, language, on: who === "mac" ? "mac" : "phone", read })
     const jobsOn = new Set<string>() // every job this call was about, for its sound file
-    let file: string | undefined
+    let file: string | undefined, named = false
     const timers = new Map<string, () => void>()
     let pending = 0 // what was said that still waits to go to the job
     let over = false
@@ -148,8 +148,9 @@ export function openCalls(o: {
       }
       if (!recording) {
         mkdirSync(o.record.folder, { recursive: true, mode: 0o700 })
-        const when = new Date(since).toISOString().slice(0, 19).replace("T", " ").replaceAll(":", ".")
-        voice.say({ record: file = join(o.record.folder, `${when} Call.m4a`) })
+        // Named by its job, as a film is. A call that began before there was one gets its name when it ends.
+        named = job !== undefined
+        voice.say({ record: file = freeFile(o.record.folder, callName(since, job === undefined ? undefined : o.record.title?.(job) ?? ""), ".m4a") })
         recording = true
         leg?.recording(true)
         changed()
@@ -234,7 +235,15 @@ export function openCalls(o: {
       // The file is whole only after the call has ended.
       if ("recorded" in message && file !== undefined) {
         // Pact may be closing by now. A file that can't be written down is still in the folder.
-        try { o.recorded?.({ file, ...message.recorded, jobs: [...jobsOn] }) } catch (error) {
+        try {
+          const [first] = jobsOn
+          if (!named && first !== undefined && o.record) {
+            const to = freeFile(o.record.folder, callName(since, o.record.title?.(first) ?? ""), ".m4a")
+            renameSync(file, to)
+            file = to
+          }
+          o.recorded?.({ file, ...message.recorded, jobs: [...jobsOn] })
+        } catch (error) {
           console.error(`Pact couldn't write down a call's sound file: ${error instanceof Error ? error.name : "unknown"}`)
         }
         file = undefined
@@ -345,10 +354,16 @@ export function openCalls(o: {
         if (answered === "press" || !question) return answer(question ? say.pressIt(question.yes, who === "mac" ? "mac" : "phone") : say.sorry)
         // It shows for a moment, with Not now. Then it counts as a press would, if that question is still the one asked.
         heardYes = { question: question.id, until: o.now() + YES_SHOWS }
-        after("yes", YES_SHOWS, () => {
+        // On the Mac the service signs it. A phone signs it with its own key, once it has shown: until then it waits.
+        if (who === "mac") after("yes", YES_SHOWS, () => {
           heardYes = undefined
           changed()
           void o.spoken!.yes(question.id).catch(error => answer(error instanceof Sorry ? error.message : say.failed))
+        })
+        else after("yes", YES_SHOWS + SIGNED_WITHIN, () => {
+          heardYes = undefined
+          changed()
+          answer(say.pressIt(question.yes, "phone"))
         })
         return changed()
       }
@@ -543,6 +558,17 @@ export function openCalls(o: {
 
     const self = {
       id, who, follow,
+      /** A phone has signed the yes that was heard. True once, and only for the window the call is on. */
+      signs(from: string, question: string): boolean {
+        if (!heardCounts(heardYes, who, from, question, o.now())) return false
+        notNow()
+        return true
+      },
+      /** A signed yes out loud wasn't enough: the question is still there, for a press. */
+      press(question: string) {
+        const asked = seen?.questions.find(one => one.id === question)
+        if (asked) answer(say.pressIt(asked.yes, who === "mac" ? "mac" : "phone"))
+      },
       on: (other: Ear) => other === ear,
       end,
       /** Its window has closed. The job goes on, and the call ends unless a window takes it up again. */
@@ -618,9 +644,21 @@ export function openCalls(o: {
     gone(ear: Ear) {
       if (one?.on(ear)) one.lost()
     },
+    /** Whether the call on this browser heard a yes to this question that it may now sign as spoken. True once. */
+    signs: (from: string, question: string) => one?.signs(from, question) ?? false,
+    press: (question: string) => one?.press(question),
+    /** The Mac sleeps: the call ends as a lost line does, and nothing starts it again on waking. */
+    slept() {
+      void one?.end()
+    },
+    /** What the layer over the work window shows of a call: rings on the avatar. */
+    stage: (): "listening" | "speaking" | undefined => one ? onStage(one.view()!) : undefined,
     async close() {
       await one?.end()
     },
   }
 }
 export type Calls = ReturnType<typeof openCalls>
+
+/** The rings on the avatar over the work window: two while Pact speaks, one while it listens. */
+export const onStage = (call: Pick<NonNullable<Call>, "state">): "listening" | "speaking" => call.state === "speaking" ? "speaking" : "listening"

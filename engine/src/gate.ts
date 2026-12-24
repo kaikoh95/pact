@@ -1,5 +1,6 @@
 // The gate: plain code that says what may be done. The order of its checks matters, and it stops at the first that applies.
 import { messagePlaces } from "./messaging.ts"
+import { spokenCovers } from "./spoken.ts"
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Action, Grant, Limits, Outcome, Reason, Where } from "./types.ts"
 
@@ -52,6 +53,8 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   const second = deed.second || (pays && limits.second !== undefined && (trouble === "amount_unclear" || !(price! <= limits.second.cents)))
 
   if (deed.answer) {
+    // A yes that was heard counts only for what they chose, and never where a question is about something unusual.
+    if (deed.spoken && (second || trouble !== undefined || !spokenCovers(limits.spoken, deed, limits.currency, overJob(state, deed)))) return ask("needs_press")
     if (deed.answer !== "over") {
       // where the question said that the amount or the month's total isn't known, a plain yes is to that
       if (trouble === "month_unknown" && !deed.knewUnknown) return ask(trouble)

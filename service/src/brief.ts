@@ -201,7 +201,7 @@ export const refused: Record<Reason, string> = {
   person_in_control: "They have taken over. Nothing was done.", paused: "They have paused Pact. Nothing was done.",
   no_grant: "This job may not do anything more.", expired: "This job's time is over.", closed: "This job has ended.",
   needs_second: "Someone they trust has to say yes to this as well, and hasn't. Go on with the rest, or finish and say where things stand.",
-  needs_group: "The room has to say yes to this first.", month_unknown: "That needs their yes.",
+  needs_group: "The room has to say yes to this first.", month_unknown: "That needs their yes.", needs_press: "That needs their yes.",
   for_asker: "That stays with the person who asked. Go as far as the last step before it, and hand in what they need for it.",
   outside: "That is outside what this part may use, so nothing was done. Go on without it.",
   already_decided: "That was already decided. Do it again if it is still needed.", unproven: "Pact couldn't write this down, so it wasn't done. Try again.",

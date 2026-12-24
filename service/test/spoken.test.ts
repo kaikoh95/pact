@@ -5,7 +5,7 @@ import type { Action, Reason } from "../../engine/src/types.ts"
 import { covers, openSpokenYes, spokenShape, WORDS, type Spoken } from "../src/spoken.ts"
 
 const action = (more: Partial<Action> = {}): Action => ({ id: "a1", grant: "g1", act: "press", meaning: "pay", where: { app: "com.apple.Safari", site: "lamps.example" }, money: { cents: 2000, currency: "USD" }, what: "00", ...more })
-const deed = (more: Partial<Action> = {}, reason: Reason = "needs_yes", rest: { also?: string; second?: true } = {}) => ({ action: action(more), reason, ...rest })
+const deed = (more: Partial<Action> = {}, reason: Reason = "needs_yes", rest: { also?: "month_unknown"; second?: true } = {}) => ({ action: action(more), reason, ...rest })
 const setting: Spoken = { cents: 2000, also: ["book"] }
 
 test("what a spoken yes may answer", () => {

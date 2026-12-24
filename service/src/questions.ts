@@ -8,7 +8,7 @@ import type { Private } from "./private.ts"
 
 export type Asking = Omit<Question, "id" | "job" | "jobTitle" | "at">
 /** signed and from: a paired browser's own yes, and the device it is. guest: who says a second yes. */
-export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id }
+export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id; spoken?: true } // spoken: the service itself heard it on a call
 /** Why a question was taken away before it was answered. */
 export type Withdrawn = "steered" | "taken" | "paused" | "ended" | "moot"
 export type Reply = Answer | { gone: Withdrawn }

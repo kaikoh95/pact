@@ -817,11 +817,17 @@ export function openAct(floor: Floor) {
     const over = deed.reason === "over_limit" || deed.reason === "over_month"
     const sign = { log: job.id, action: deed.id, asked: floor.record.state(job.id).deeds[deed.id]!.hash, ...(over && { over: true as const }) }
     const asked = floor.questions.ask(job.id, { ...question(job, wanted, deed), sign }, {
-      heard: ({ yes, ahead, signed, from }) => {
-        const body = { kind: "action.answered" as const, action: deed.id, yes, ...(yes && over && { over: true }) }
+      heard: ({ yes, ahead, signed, from, spoken }) => {
+        const aloud = yes && spoken === true
+        const body = { kind: "action.answered" as const, action: deed.id, yes, ...(yes && over && !aloud && { over: true }), ...(aloud && { spoken: true as const }) }
         if (from) theirOwn(job.id, from, signed, body)
         else floor.record.write(job.id, "person", body)
         floor.record.seal(job.id)
+        // The gate says what a yes out loud may cover. Where it isn't enough, that is written and the question stays, for a press.
+        if (aloud && decide(floor.record.state(job.id), deed.id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).reason === "needs_press") {
+          floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "ask", reason: "needs_press" })
+          throw new Sorry("Please press it instead.")
+        }
         if (yes && ahead) allowAhead(deed.reading)
         const { meaning, to, where } = deed.reading
         if (yes && meaning === "send" && to) floor.store.put("known", sentId(where, to), { name: to })
@@ -1585,7 +1591,7 @@ const plainly: Record<Reason, string> = {
   over_month: "It would go over your limit for the month", amount_unclear: "The amount wasn't clear", declined: "You said no", drafts_only: "You send your messages yourself",
   messages_off: "You don't let Pact send messages", switched_off: "You have switched it off there", person_in_control: "You took over", paused: "You paused Pact",
   no_grant: "It had no permission for this", expired: "The job had run out of time", closed: "The job had ended", already_decided: "It was already decided",
-  unproven: "Pact couldn't write it down", needs_second: "It needed a second yes", needs_group: "The room hasn't said yes",
+  unproven: "Pact couldn't write it down", needs_second: "It needed a second yes", needs_group: "The room hasn't said yes", needs_press: "It needed a press",
   month_unknown: "Pact couldn't reach your main Mac", for_asker: "That stays with the person who asked", outside: "It is outside what this part may use",
 }
 
