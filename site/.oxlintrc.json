@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    // Short names are reused on purpose in this code, in small scopes.
+    "eslint/no-shadow": "off",
+    // Small helpers are kept beside the code that uses them, whether or not they read its variables.
+    "unicorn/consistent-function-scoping": "off"
+  },
+  "env": { "builtin": true, "node": true },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "env": { "browser": true, "node": false }
+    }
+  ],
+  "ignorePatterns": ["dist", "public", "node_modules"]
+}

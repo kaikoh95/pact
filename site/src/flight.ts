@@ -155,6 +155,7 @@ export function createFlight({
     pen.beginPath()
     for (let u = 0; u <= 40; u++) {
       const [x, y] = path.at((path.length * u) / 40)
+      // oxlint-disable-next-line eslint/no-unused-expressions -- the ternary picks which of the two calls to make
       u ? pen.lineTo(x, y) : pen.moveTo(x, y)
     }
     for (const [wide, strong] of [

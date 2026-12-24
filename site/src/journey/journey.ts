@@ -454,6 +454,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       if (yes === away || !beyond) return
       away = yes
       const { canvas: old } = (yes ? inside : beyond)!
+      // oxlint-disable-next-line eslint/no-self-assign -- setting a canvas's width, even to the same number, empties it
       old.width = old.width
       if (lost || over) return
       if (moving()) {

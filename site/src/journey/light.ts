@@ -415,6 +415,7 @@ export async function light(
   }
   const asks = gl.getExtension("KHR_parallel_shader_compile")
   const finish = async (p: WebGLProgram): Promise<Program> => {
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- asks only says whether to wait; the other half of the condition is what changes
     while (asks && !gl.getProgramParameter(p, asks.COMPLETION_STATUS_KHR))
       await new Promise(look => setTimeout(look, 8))
     if (!gl.getProgramParameter(p, gl.LINK_STATUS))
@@ -731,6 +732,7 @@ export async function light(
           const body = tail + (1 - tail) * Math.sin((Math.min(1, s * 1.5) * Math.PI) / 2),
             bulb = (head - 1) * Math.exp(-(((b - u) / (wide * 2.6)) ** 2)),
             shape = (body + bulb) * (1 - drop) + head * drop,
+            // oxlint-disable-next-line eslint/no-underscore-dangle -- the underscore keeps it apart from the function near(); names are left as they are
             near_ = tip && Math.min(1, Math.max(0, (b - u) / (wide * 14))),
             w = wide * (shape + (1 - shape) * even) * (1 - tip * 0.8 * (1 - near_) ** 1.5),
             out = w * 1.7 + reach

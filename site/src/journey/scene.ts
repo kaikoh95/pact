@@ -219,6 +219,7 @@ function pieces(m: Moving, kind: Tint, t: number, wide: number) {
     } else if (id === 2) {
       px += 9 * Math.sin(s * 9 + i)
       py += 26 * s
+      // oxlint-disable-next-line oxc/approx-constant -- Math.PI would change the built numbers, and four places are plenty for a leaf
       size = (6 + 5.5 * r(6)) * Math.sin(3.1416 * Math.min(1, age * 1.15 + 0.12))
     } else {
       py -= 22 * s
