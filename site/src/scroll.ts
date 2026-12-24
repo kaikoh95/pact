@@ -208,6 +208,16 @@ export function reached(track: Track, told: Told, world: World): Track {
   return told.state !== "telling" && next.down ? land(next, world.now) : next
 }
 
+/**
+ * A pick, Play or a press on their Pact has begun a story. The rest that was waiting is forgotten, or it would send the page home again,
+ * and the page goes to the first step with its room above, wherever it was. With enlarged text nothing is held: only a glide lands, at the top.
+ */
+export function pressed(track: Track, told: Told, world: World): Track {
+  const still = { ...track, moving: false, landed: null, rising: false }
+  if (told.tall) return world.gliding ? { ...still, at: 0 } : still
+  return { ...still, at: EACH, run: EACH + room(told, track.owed) }
+}
+
 /** The page has stopped. Whether that is home has to be asked first, because this can move the page back down. */
 export function rested(track: Track, told: Told, world: World): Track {
   const still = { ...track, moving: false, landed: null }

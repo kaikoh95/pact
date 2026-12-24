@@ -7,6 +7,7 @@ import {
   REST,
   SLIP,
   fresh,
+  pressed,
   reached,
   rested,
   restores,
@@ -293,6 +294,7 @@ function begin(picked: Avatar) {
 function press(picked: Avatar) {
   resume()
   begin(picked)
+  holdFirstScreen()
   focusWords()
 }
 
@@ -430,6 +432,18 @@ function rest() {
   const whose = top ? rests("top", stateNow(), mine, Math.random) : null
   if (whose) homeWith(whose)
   else keep(rested(track, told(), world()))
+}
+
+// A press that begins a story. What was on its way, a rest or a glide, would undo it.
+function holdFirstScreen() {
+  clearTimeout(stopping)
+  const before = world()
+  if (before.gliding) endGlide()
+  keep(pressed(track, told(), before))
+  if (!before.gliding) return
+  // The page's own jump ends a glide, also where keep() saw no reason to move.
+  scrollTo({ top: track.at, behavior: "instant" })
+  finder.arrived()
 }
 
 // The way that was scrolled while the first screen stayed put is taken back.
@@ -625,6 +639,14 @@ function whenStill(then: () => void) {
   watching = requestAnimationFrame(look)
 }
 
+// The glide is over, or cut short.
+function endGlide() {
+  cancelAnimationFrame(watching)
+  gliding = false
+  round.classList.remove("gliding")
+  settle()
+}
+
 function glide(target: HTMLElement) {
   const behavior: ScrollBehavior = stillWanted.matches ? "auto" : "smooth"
   gliding = true
@@ -636,9 +658,7 @@ function glide(target: HTMLElement) {
   if (target === stage) scrollTo({ top: 0, behavior })
   else target.scrollIntoView({ block: "start", behavior })
   whenStill(() => {
-    gliding = false
-    round.classList.remove("gliding")
-    settle()
+    endGlide()
     keep(stretched(track, told(), world()))
     finder.arrived()
   })

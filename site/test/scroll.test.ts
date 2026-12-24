@@ -6,6 +6,7 @@ import {
   ASK,
   COUNT,
   fresh,
+  pressed,
   reached,
   rested,
   restores,
@@ -340,6 +341,41 @@ test("at rest the page sits exactly where the story is, also when it was further
     if (stands.join() !== row.want.join()) wrong[row.name] = stands
   }
   assert.deepEqual(wrong, {}, "where these rows left the page instead")
+})
+
+test("a press that begins a story puts the first screen where it is held", () => {
+  type Row = {
+    name: string
+    told?: Partial<Told>
+    world?: Partial<World>
+    track: Track
+    want: [at: number, run: number]
+  }
+  // The page is told of the story once it has begun: on its first step, six steps before the question, room 4140.
+  const begun: Partial<Told> = { index: 0, left: 6 }
+  const tall: Partial<Told> = { ...begun, tall: true }
+  const gliding: Partial<World> = { gliding: true }
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "a pick right after a scroll up", track: track(0, { run: 4860, moving: true, rising: true }), want: [360, 4500] },
+    { name: "Play on a half-scrolled home that wasn't held", track: track(300, { run: 0 }), want: [360, 4500] },
+    { name: "during the glide to the top", world: gliding, track: track(120, { rising: true }), want: [360, 4500] },
+    { name: "from further down the held part, with a flick arriving", track: track(2000, { run: 3000, moving: true, landed: 9900 }), want: [360, 4500] },
+    { name: "enlarged text leaves the page alone", told: tall, track: track(300, { moving: true, rising: true }), want: [300, 0] },
+    { name: "enlarged text, but a glide lands at the top", told: tall, world: gliding, track: track(120, { rising: true }), want: [0, 0] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const got = pressed(row.track, told({ ...begun, ...row.told }), world(row.world))
+    const stands = [got.at, got.run, got.moving, got.landed, got.rising]
+    const want = [...row.want, false, null, false]
+    if (stands.join() !== want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(
+    wrong,
+    {},
+    "where these rows left the page instead: at, run, moving, landed, rising",
+  )
 })
 
 test("starting over, and coming back by a reload", () => {
