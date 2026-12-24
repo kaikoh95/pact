@@ -449,6 +449,19 @@ addEventListener("scroll", () => {
   if (Math.abs(to - at) < 1) return
   // A leap to somewhere else on the page isn't scrolling through it.
   if (gliding || Math.abs(to - at) > innerHeight) {
+    // One that comes up from below into where the first screen is held has arrived there, like a scroll that does:
+    // what is left of it, such as the browser's own glide to the top slowing down, is let go.
+    if (!gliding) {
+      if (at > run && to <= run) {
+        land(-1)
+        down = false
+      }
+      // It has come to rest only once these leaps have stopped too, and then the page is brought into step with the story.
+      if (landed && heading < 0 && to < at) {
+        clearTimeout(stopping)
+        stopping = setTimeout(rest, REST)
+      }
+    }
     at = to
     remember()
     return

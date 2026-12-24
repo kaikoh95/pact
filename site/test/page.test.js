@@ -1141,6 +1141,142 @@ describe("page", { concurrency: 6 }, () => {
     assert.deepEqual(await calls(page, "goTo"), [4])
   })
 
+  // The story at its end and the page far down, at Sign up.
+  const atSignUp = async page => {
+    await toDone(page, "Ember")
+    await page.locator("#soon").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await page.waitForTimeout(220)
+    await page.mouse.move(100, 300)
+    return (await calls(page, "push")).length
+  }
+  const endStillShows = async (page, pushed) => {
+    assert.deepEqual((await calls(page, "push")).slice(pushed), [], "nothing of the story is taken back")
+    await state(page, "done")
+    assert.equal(await step(page), 10)
+    assert.ok(await stays(page))
+    await scroll(page, -EACH)
+    assert.ok((await calls(page, "push")).slice(pushed).some(by => by < 0), "and scrolling up from there still goes back into it")
+  }
+
+  for (const [width, height] of [[1440, 900], [440, 956]]) {
+    // The browser's own glide to the top, here by the Home key in a field, is partly fast enough to read as a leap. Its slow end mustn't read as a scroll.
+    test(`the browser's own glide back from the email field stops at the first screen, with the end showing, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: QUICK })
+      const pushed = await atSignUp(page)
+      await page.getByRole("textbox", { name: "Email" }).fill("mum@example.com")
+      await page.keyboard.press("Home")
+      await still(page)
+      await page.waitForTimeout(400)
+      await endStillShows(page, pushed)
+    })
+
+    // The same glide made by script, so that its leap and its slow end are the same every time.
+    test(`a glide up that leaps into the story and then slows leaves the end showing, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: QUICK })
+      const pushed = await atSignUp(page)
+      await page.evaluate(async () => {
+        scrollTo({ top: 600, behavior: "instant" })
+        for (let i = 0; i < 12; i++) {
+          await new Promise(requestAnimationFrame)
+          scrollBy({ top: -50, behavior: "instant" })
+        }
+      })
+      await page.waitForTimeout(400)
+      await endStillShows(page, pushed)
+    })
+
+    test(`a leap to the very top, with no slow end, leaves the story ready to be scrolled back into, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: QUICK })
+      const pushed = await atSignUp(page)
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+      await page.waitForTimeout(400)
+      await endStillShows(page, pushed)
+    })
+  }
+
+  // The same glide, made by script, with the question arriving in the middle of it, as when the story is playing.
+  test("a glide back up stays let go when the story reaches the question during it", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await pick(page)
+    await page.mouse.move(100, 300)
+    await scroll(page, 200)
+    await scroll(page, EACH)   // the last scroll went down
+    await page.locator("#soon").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await page.waitForTimeout(220)
+    const pushed = (await calls(page, "push")).length
+    await page.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame)
+      scrollTo({ top: 600, behavior: "instant" })
+      await frame()
+      await frame()
+      document.querySelectorAll("#dots button")[6].click()
+      for (let i = 0; i < 8; i++) {
+        scrollBy({ top: -40, behavior: "instant" })
+        await frame()
+      }
+    })
+    await page.waitForTimeout(300)
+    assert.equal((await calls(page, "push")).length, pushed)
+    await state(page, "asking")
+  })
+
+  // Steady scrolling is never swallowed, even where a frame or two of it is larger than the window.
+  const arrives = async page => {
+    await still(page)
+    await page.waitForTimeout(500)
+    assert.ok(await page.evaluate(() => window.big > innerHeight), "one frame was larger than the window")
+    assert.equal(await answers(page), 1)
+    assert.ok(await step(page) >= 8, `at step ${await step(page)}`)
+    assert.ok(await stays(page))
+  }
+  const measure = page => page.evaluate(() => {
+    window.big = 0
+    let y = scrollY
+    addEventListener("scroll", () => { window.big = Math.max(window.big, Math.abs(scrollY - y)); y = scrollY })
+  })
+  const steady = async (page, ticks) => {
+    for (const by of ticks) {
+      await page.mouse.wheel(0, by)
+      await page.waitForTimeout(16)
+    }
+  }
+
+  test("a steady wheel goes on counting after the page was busy for a moment, 844 by 390", async t => {
+    const page = await open(t, { standIn: SLOW, width: 844, height: 390 })
+    await pick(page)
+    await page.mouse.move(400, 200)
+    await measure(page)
+    // Busy for 120 ms is eight ticks of 60 pixels in one frame.
+    await steady(page, [...Array(11).fill(60), 480])
+    for (let i = 0; i < 400 && await step(page) < 8 && await stays(page); i++) await steady(page, [60])
+    await arrives(page)
+  })
+
+  test("a scroll bar pulled fast and then slowly goes on counting, 1440 by 900", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await pick(page)
+    await measure(page)
+    await page.evaluate(async () => {
+      scrollBy({ top: 1000, behavior: "instant" })
+      for (let i = 0; i < 220; i++) {
+        await new Promise(requestAnimationFrame)
+        scrollBy({ top: 24, behavior: "instant" })
+      }
+    })
+    await arrives(page)
+  })
+
+  for (const [width, height] of [[844, 390], [1440, 900], [440, 956]]) {
+    test(`a wheel tick larger than the window, then small ones, goes on counting, ${width} by ${height}`, async t => {
+      const page = await open(t, { standIn: SLOW, width, height })
+      await pick(page)
+      await page.mouse.move(width / 2, height / 2)
+      await measure(page)
+      await steady(page, [height + 40, ...Array(60).fill(100)])
+      await arrives(page)
+    })
+  }
+
   // A player can only rewind a film that answers for parts of itself, as Cloudflare does.
   const inParts = page => page.route("**/*.mp4", route => {
     const film = readFileSync(new URL(`../public${new URL(route.request().url()).pathname}`, import.meta.url))
