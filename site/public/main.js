@@ -31,7 +31,7 @@ const darkWanted = matchMedia("(prefers-color-scheme: dark)")
 
 let journey = null
 let kind = null   // the Pact: picked, or given by a scroll down
-let choosing = false   // asked for another one and not given one yet, so none is known
+let had = null   // the one they had when they asked for another
 let index = 0
 let agreed = false
 let paused = false
@@ -48,6 +48,7 @@ function show(state) {
   keepFocus()
   fit()
   reach(state)
+  if (state === "done") appear()
 }
 
 const focusWords = () => (words.checkVisibility() ? words : $("#plain")).focus({ preventScroll: true })
@@ -185,7 +186,7 @@ async function open() {
   try {
     journey = await within(LIMIT, load($("#stage canvas")))
     fit()
-    appear()
+    gone()
     if (owed > SLIP) begin(someone())
   } catch (error) {
     console.warn("The drawing could not start.", error)
@@ -214,7 +215,6 @@ const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]
 
 function begin(picked) {
   kind = picked
-  choosing = false
   agreed = false
   owed = 0
   setStep(0)
@@ -263,21 +263,20 @@ function unpress() {
 }
 
 function pickAnother() {
-  const was = kind
-  kind = null   // until another is picked, Home has no story to start again
-  choosing = true
+  had = kind
+  kind = null   // until one is picked, a scroll down gives one by chance
   startOver()
   setPaused(false)
   journey.intro()
   show("intro")
-  pickButton(was).focus()
+  pickButton(had).focus()
 }
 
-// Home: to the top, and with a Pact already known its story starts again. Only "Pick another Pact" shows the three choices.
+// Home: to the top, where the story of their Pact starts again: the one they have, or had before they asked for another.
 function home() {
   finder.choose("home")
   glide(stage)
-  if (journey && kind) press(kind)
+  if (journey && (kind ?? had)) press(kind ?? had)
 }
 
 for (const button of document.querySelectorAll("#picks button")) {
@@ -509,7 +508,7 @@ addEventListener("keydown", event => {
 
 // ---------- The avatar's round window ----------
 
-// It arrives once the first screen's last line has gone past the top, and from then on it stays, as the way around the page.
+// It arrives when the story ends, or once the first screen has gone past the top, and from then on it stays, as the way around the page.
 // The drawing fills it, and is told who is in there and how they feel.
 const FIRST_LOOK = 1500
 let feeling = null
@@ -544,10 +543,7 @@ function settle() {
 const use = target => round.classList.toggle("behind", !round.contains(target))
 
 function appear() {
-  if (!journey || !round.hidden || bar.getBoundingClientRect().bottom > 0) return
-  // Whoever comes with the circle counts as theirs, unless they are busy choosing another: then it is only a face.
-  if (choosing) face = someone()
-  else kind = someone()
+  if (!journey || !round.hidden) return
   round.hidden = false
   arrived = performance.now()
   use(circle)
@@ -555,6 +551,14 @@ function appear() {
   fit()
   // The outline works alone if the flight can't be fetched.
   wings().then(made => { flight = made }, error => console.warn("The flight didn’t load.", error)).then(() => journey && finder.open())
+}
+
+// The first screen's last line has gone past the top. Whoever comes back up finds the story of their Pact there, never the three:
+// those show only until one is picked. Without one they get one by chance, and after asking for another, the one they had.
+function gone() {
+  if (!journey || bar.getBoundingClientRect().bottom > 0) return
+  if (stage.dataset.state === "intro") begin(had ?? someone())
+  appear()
 }
 
 // The three places the page can point at, each with the box that is outlined.
@@ -567,7 +571,7 @@ async function wings() {
 }
 const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: (name, box) => flight?.to(name, box) })
 
-new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe(bar)
+new IntersectionObserver(gone, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe(bar)
 
 circle.addEventListener("pointerenter", () => { pointed = true; startle() })
 circle.addEventListener("pointerleave", () => { pointed = false; settle() })

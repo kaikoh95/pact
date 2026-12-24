@@ -149,15 +149,16 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #intro > p { max-width: 34em; margin-block: clamp(8px, 2svh, 22px) clamp(8px, 2svh, 28px); color: var(--soft); font-size: clamp(1.0625rem, .95rem + .4vw, 1.3rem) }
 #picks { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1080px }
 #picks legend { width: 100%; text-align: center; font-size: 1rem; font-weight: 600; color: var(--soft) }
-#picks small { display: inline-block; margin-left: .35em; font-size: inherit; font-weight: 400 }
 #picks > div { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 20px); min-height: 110px; padding-top: 4px }
 #picks button { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-bottom: 10px; border-radius: 32px; -webkit-tap-highlight-color: transparent }
 #picks button:focus-visible { outline-offset: -3px }
 #picks span { overflow-wrap: normal; max-width: 100%; min-width: min(7.5rem, 100%); padding: .45em .6em; border-radius: 999px; font-weight: 650; line-height: 1.3; transition: translate .2s }
 #picks button:is(:hover, :focus-visible) span { translate: 0 -5px }
-/* On a tall screen the avatars stand close under "Pick your Pact", with the spare room shared above and below. */
+/* On a tall screen it all stands together, "Pick your Pact" close under the line before it, with the spare room shared above the headline and below the three. */
 @media (max-aspect-ratio: 1) {
-  #picks { max-height: calc(38vw + 8.5rem); margin-block: auto; padding-top: 14px }
+  #stage[data-state="intro"] #intro { justify-content: center }
+  #intro > p { margin-bottom: clamp(8px, 12svh - 64px, 40px) }
+  #picks { max-height: calc(38vw + 8.5rem); padding-top: 14px }
 }
 /* Very large text on a narrow screen: the three stand under each other, so that no name breaks. These ems grow with the browser's text size. */
 @media (max-width: 17em) {
