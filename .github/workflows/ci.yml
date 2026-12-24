@@ -1,4 +1,4 @@
-# Every push and pull request: types, lint and the pure tests, on GitHub's own machine.
+# Every push and pull request: types, lint and the pure tests, on GitHub's own machine. Nothing here deploys.
 # To deploy your own portal, see "Deploy your own portal" in the README (pnpm deploy:portal).
 name: CI
 on:
@@ -27,16 +27,3 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
-
-  # After a push to main passes the check, ask the deployment's own repository to deploy, if this repository is
-  # set up for that (variable DEPLOY_REPOSITORY, secret DEPLOY_TOKEN). Runs on GitHub's machine and only sends the request.
-  deploy:
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_REPOSITORY != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - env:
-          GH_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-          REPOSITORY: ${{ vars.DEPLOY_REPOSITORY }}
-        run: gh workflow run pact.yml -R "$REPOSITORY" -f operation=deploy
