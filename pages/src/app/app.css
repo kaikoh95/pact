@@ -403,3 +403,13 @@ label.choice { cursor: pointer }
 @media (max-width: 61.99em) { .rail .which-mac { margin-left: 8px } }
 
 .copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }
+
+/* Someone who says a second yes: one column, and nothing else around it. */
+.second-page { grid-column: 1 / -1; width: 100%; min-width: 0 }
+.second-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 40rem; margin: 0 auto; padding: 18px 20px 0 }
+main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem; margin: 0 auto; padding: 20px 20px 80px }
+.second-ask { display: flex; flex-direction: column; gap: 6px; padding: 22px }
+.second-amount { font-size: 2rem; font-weight: 700 }
+.second-site { font-weight: 600; overflow-wrap: anywhere }
+.lost { margin: 0 0 14px; padding: 12px 20px; border-radius: 18px; font-weight: 600 }
+.stack { display: flex; flex-direction: column; gap: 8px }

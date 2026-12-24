@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react"
 import { open, type Paired } from "../../../sealed/src/browser.ts"
 import { askForFile, readFilePiece, FILM_PART, type FilmAsk } from "../../../sealed/src/files.ts"
 import { say, type Sealed } from "../../../sealed/src/seal.ts"
+import { signEntry } from "../../../sealed/src/sign.ts"
 import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
 import { comeBy, NoFilm, type PieceOptions, type Wire } from "../wire.ts"
@@ -196,6 +197,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
 
   comeBy({
     away: true,
+    sign: (log, by, body) => signEntry(mac.sign, log, by, body),
     notices: noticesFor(mac.meet),
     open: openWire,
     hello: () => ({ paired: true }),

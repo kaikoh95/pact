@@ -6,7 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Blank, Kind, Limits, Private, Recipe, RecipeStep, Result, Why } from "../../engine/src/types.ts"
+import type { Blank, Entry, Event, Kind, Limits, Private, Recipe, RecipeStep, Result, Why } from "../../engine/src/types.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -58,7 +58,7 @@ export type Question = {
   id: string
   job: string
   jobTitle: string
-  kind: "yes" | "open" | "yours" // a yes or no, a question in words, or something only they can do
+  kind: "yes" | "open" | "yours" | "second" // a yes or no, a question in words, something only they can do, or waiting for someone else's yes
   title: string // "Pay $24.00?"
   lines: string[] // "Lamp A, arrives Friday", "Within your $30.00 limit"
   yes: string // "Pay", "Take over"
@@ -69,6 +69,9 @@ export type Question = {
   spot?: Box // it stands beside this
   keep?: Box[] // on money: where else the amount stands, the nearest to the button first. The card keeps off them if there is a way
   at: number
+  /** What a paired browser signs its answer about: the job's record, the action in it, and, for a second yes, the entry that asked. */
+  sign?: { log: string; action: string; asked: string; over?: true }
+  entry?: Entry // of a second yes: the signed entry that asks for the action
 }
 
 /** One film of a job. A job has several if it had no window for a while, or if Pact was restarted. */
@@ -127,10 +130,11 @@ export type Me = {
   currency: string // the one they pay in
   mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
   you: "mine" | "friend" | "second" // what this window may do
+  lost?: string // who said a second yes and has left: what is above the amount waits until this is changed on the Mac
 }
 
 /** A phone or another computer that is paired with this Mac. here: it has a line open now. seen: when it last had one. */
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; job?: string; may?: "watch" | "control"; until?: number }
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; called?: string; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }
 export type Machine = {
@@ -174,13 +178,15 @@ export type Views = {
   now: { jobs: JobLine[]; asks: Question[] }
   history: JobLine[]
   recipes: RecipeLine[]
-  limits: Limits & { usedCents: number; stopped: Stopped[] }
+  limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true }
   machine: Machine // measured only while somebody is looking at it
   ais: Ai[]
   likes: Like[]
   settings: Settings
   stage: Stage
-  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
+  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null // signer: what this paired browser signs as. asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
+  /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
+  second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
@@ -191,7 +197,8 @@ export type Spot = [x: number, y: number]
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
-  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
+  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event }, void] // signed: from a paired browser, where the question has sign
+  second: [{ ask: string; yes: boolean; signed: Event }, void] // the second yes, or no
   take: [{ job: string }, void]
   touch: [{ job: string; picture: number; finger: Finger }, void] // on the live picture of that number, while they are in control
   keys: [{ job: string; back?: number; words?: string; key?: "Return" }, void] // what the phone's keyboard did
@@ -205,7 +212,7 @@ export type Commands = {
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings
   ai: [{ id: string; use: boolean; model?: string | null }, void]
-  limits: [Partial<Limits>, void]
+  limits: [Partial<Omit<Limits, "second">> & { second?: Limits["second"] | null }, void] // second: null takes it away, on the Mac only
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]
@@ -216,7 +223,7 @@ export type Commands = {
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
-  code: [{ what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
+  code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
   notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices

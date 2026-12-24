@@ -15,6 +15,7 @@ import { openDoor } from "../../service/src/keys.ts"
 import { openLine } from "../../service/src/line.ts"
 import { openViews } from "../../service/src/views.ts"
 import { startLocal, type Local } from "./local.ts"
+import { nobody } from "./nobody.ts"
 import { narrow } from "./narrow.ts"
 import { socketFor } from "./visit.ts"
 
@@ -33,14 +34,14 @@ async function world(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), "pact-narrow-"))
   const views = openViews(), files = openFiles(), said: number[] = []
   const hands = { onTold: () => () => {} } as unknown as Hands
-  const browsers = openBrowsers({ home, at: network.at, now: Date.now, views, hands })
+  const browsers = openBrowsers({ ...nobody, home, at: network.at, now: Date.now, views, hands })
   const line = openLine({ server: createServer(), door: openDoor(home, { now: Date.now }), views, files, commands: { ...browsers.handlers, async say({ words }) { said.push(words.length) } } })
   browsers.join(line)
   let history = { n: 0, long: "", picture: "" }
   views.provide("history", () => history)
 
   const { code } = await browsers.handlers.code!({ what: "mine" })
-  const done = pair(network.at, code.split("#pair=")[1]!, { name: "Phone", sign: "" }, { socket: socketFor(network.at), words: () => {} })
+  const done = pair(network.at, code.split("#pair=")[1]!, { name: "Phone" }, { socket: socketFor(network.at), words: () => {} })
   const watch = views.watch("browsers", 0, (_, view) => {
     const ask = (view as { asks: { id: string }[] }).asks[0]
     if (ask) void browsers.handlers.pair!({ id: ask.id, yes: true })

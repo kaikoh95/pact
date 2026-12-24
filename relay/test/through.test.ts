@@ -47,13 +47,13 @@ test("someone photographed the code and is faster: the person's phone says so, a
   let theirs: Sealed | undefined
   const feed = seal({
     pattern: "XKpsk3", role: "initiator", me: newKeys(), them: c.mac, secret: c.secret, meet: c.meet,
-    hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: "Ana's phone", sign: "" })),
+    hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: "Ana's phone", sign: "0".repeat(64) })),
     put: p => other.ws.send(p), broken() {}, ready: line => { theirs = line },
   })
   feed(new Uint8Array(await other.binary()))
 
   let words = 0
-  await assert.rejects(pair(local.at, code, { name: "Ana's phone", sign: "" }, { socket: socketFor(local.at), words: () => { words++ } }), { message: "That code didn't work. It may be used or too old. Ask your Mac for a new one." })
+  await assert.rejects(pair(local.at, code, { name: "Ana's phone" }, { socket: socketFor(local.at), words: () => { words++ } }), { message: "That code didn't work. It may be used or too old. Ask your Mac for a new one." })
   assert.equal(words, 0, "the person's phone shows no words, so those on the Mac are on no screen of theirs")
   await changed(w.portal, () => w.portal.asks().length)
   assert.equal(w.portal.asks()[0]!.words.length, 3)
@@ -74,7 +74,7 @@ test("a second scan of a code gets nowhere", async t => {
   const w = world(t)
   const v = await visit(w.portal, local.at)
   await v.done
-  await assert.rejects(pair(local.at, v.code, { name: "b", sign: "" }, { socket: socketFor(local.at), words() {} }), /used or too old/)
+  await assert.rejects(pair(local.at, v.code, { name: "b" }, { socket: socketFor(local.at), words() {} }), /used or too old/)
   assert.equal(w.portal.list().length, 1)
 })
 

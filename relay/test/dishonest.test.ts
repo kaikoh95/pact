@@ -140,7 +140,7 @@ test("a relay answers the pairing itself: neither screen ever shows words", asyn
   }
   const { code } = await codeFor(w.portal)
   let words = 0
-  await assert.rejects(pair(w.relay.at, code, { name: NAME, sign: "" }, { socket: socketFor(w.relay.at), words: () => { words++ } }), /Ask your Mac for a new code/)
+  await assert.rejects(pair(w.relay.at, code, { name: NAME }, { socket: socketFor(w.relay.at), words: () => { words++ } }), /Ask your Mac for a new code/)
   assert.deepEqual([words, w.portal.asks(), w.portal.list()], [0, [], []])
 })
 
@@ -155,7 +155,7 @@ test("a relay that pairs with the pass it saw, and no secret, gets no question o
     if (binary) return feed!(new Uint8Array(data))
     feed = seal({
       pattern: "XKpsk3", role: "initiator", me: newKeys(), them: c.mac, secret: new Uint8Array(16), meet: c.meet,
-      hello: new TextEncoder().encode(JSON.stringify({ print: printOf("x"), name: NAME, sign: "" })),
+      hello: new TextEncoder().encode(JSON.stringify({ print: printOf("x"), name: NAME, sign: "0".repeat(64) })),
       put: p => attacker.send(p), broken() {}, ready() {},
     })
   })

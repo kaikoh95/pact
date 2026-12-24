@@ -25,13 +25,13 @@ const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone",
 test("your own browser may see everything, and do all but what only the Mac may", () => {
   const mine = reachOf("mine")
   for (const name of ["me", "now", "history", "recipes", "limits", "machine", "ais", "likes", "settings", "stage", "browsers", "job/abc", "recipe/abc", "draft/abc/steps"]) assert.ok(mine.view(name), name)
-  const no = ["switch", "show", "door", "code", "pair"]
+  const no = ["switch", "show", "door", "code", "pair", "second"]
   for (const command of namesIn("Commands") as (keyof Commands)[]) {
     const details = command === "code" ? { what: "mine" } : {}
     assert.equal(mine.may(command, details), !no.includes(command), command)
   }
-  assert.ok(!mine.may("limits", { second: { cents: 1_000_000 } }), "the second yes can't be changed from away")
-  assert.ok(mine.may("limits", { oneCents: 5 }))
+  assert.ok(!mine.view("second"), "what waits for someone else")
+  assert.ok(mine.may("limits", { second: { cents: 1 } }), "whether it gets looser is for the settings to say")
 })
 
 test("something new is never open by accident", () => {
@@ -40,13 +40,19 @@ test("something new is never open by accident", () => {
   for (const command of ["", "wipe", "constructor", "__proto__", "toString"]) assert.ok(!mine.may(command as keyof Commands, {}), command)
 })
 
-test("a friend and a second are refused everything until they are built", () => {
-  for (const what of ["friend", "second"] as const) {
-    const theirs = reachOf(browser(what))
-    for (const name of namesIn("Views")) assert.ok(!theirs.view(name.endsWith("/") ? `${name}abc` : name), `${what} ${name}`)
-    for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(!theirs.may(command, {}), `${what} ${command}`)
-  }
+test("a friend is refused everything until that is built", () => {
+  const theirs = reachOf(browser("friend"))
+  for (const name of namesIn("Views")) assert.ok(!theirs.view(name.endsWith("/") ? `${name}abc` : name), name)
+  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(!theirs.may(command, {}), command)
   assert.ok(reachOf(browser("mine")).view("now"))
+})
+
+test("who says a second yes may see what waits for them, say it, and leave, and nothing else", () => {
+  const theirs = reachOf(browser("second"))
+  for (const name of namesIn("Views")) assert.equal(theirs.view(name.endsWith("/") ? `${name}abc` : name), name === "second", name)
+  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(theirs.may(command, {}), command === "second" || command === "notices", command)
+  assert.ok(theirs.may("browser", { id: "b", end: true }), "itself")
+  assert.ok(!theirs.may("browser", { id: "c", end: true }) && !theirs.may("browser", null), "nobody else")
 })
 
 test("a browser away from the Mac isn't told the words another one is waiting with", () => {

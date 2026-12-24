@@ -55,7 +55,7 @@ export async function codeFor(portal: ReturnType<typeof openPortal>, visit: Visi
 export async function visit(portal: ReturnType<typeof openPortal>, at: string, o: { name?: string; yes?: boolean; visit?: Visit } = {}) {
   const { code } = await codeFor(portal, o.visit)
   let onPhone: number[] = []
-  const done = pair(at, code, { name: o.name ?? "Phone", sign: "" }, { socket: socketFor(at), words: three => { onPhone = three } })
+  const done = pair(at, code, { name: o.name ?? "Phone" }, { socket: socketFor(at), words: three => { onPhone = three } })
   done.catch(() => {}) // the caller looks at it, once the Mac has answered
   await changed(portal, () => portal.asks().length)
   const asked = portal.asks()[0]!

@@ -1,5 +1,6 @@
 // The phones and other browsers that can reach this Mac: who they are, when they were last here, and Remove.
 import { useState } from "react"
+import { written } from "../../../engine/src/money.ts"
 import type { Browser } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -10,11 +11,21 @@ import { away } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Pair } from "./pair.tsx"
 
-function Remove({ browser, onClose }: { browser: Browser; onClose: () => void }) {
+/** What follows when the one who says a second yes is removed, in words. */
+export function Remove({ browser, onClose }: { browser: Browser; onClose: () => void }) {
   const { busy, why, run } = useAction()
+  const limits = useView("limits")
+  const above = limits?.second && written({ cents: limits.second.cents, currency: limits.currency }, limits.currency)
   return (
-    <Dialog title={`Remove ${browser.name}?`} onClose={onClose}>
+    <Dialog title={`Remove ${browser.what === "second" ? browser.called : browser.name}?`} onClose={onClose}>
       <p>It is out at once, and has to be paired again to come back.</p>
+      {browser.what === "second" && above && (
+        <p>
+          <b>
+            {browser.called} then no longer says yes as well. Purchases over {above} ask only you.
+          </b>
+        </p>
+      )}
       <Problem why={why} />
       <div className="buttons end">
         <Button onClick={onClose}>Cancel</Button>
@@ -55,11 +66,14 @@ export function Browsers() {
             <Icon name="laptop" size={22} />
             <span>
               <b>{browser.name}</b>
+              {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
               <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
             </span>
-            <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>
-              Remove
-            </Button>
+            {!(away() && browser.what === "second") && (
+              <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>
+                Remove
+              </Button>
+            )}
           </Card>
         ))}
       </ul>

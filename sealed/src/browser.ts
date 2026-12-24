@@ -1,9 +1,10 @@
 // A browser's side: pairing with a code, and a sealed line that comes back by itself when there is a reason to.
 // While the page is hidden it sends nothing of its own. It looks again when the page is shown or the network is back.
+import { newSigning, type Signing } from "./sign.ts"
 import { b64, newKeys, passOf, printOf, readCode, say, seal, threeOf, unb64, type Keys, type Sealed } from "./seal.ts"
 
-/** What a browser keeps for one Mac. It has keys of its own for each. */
-export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string }
+/** What a browser keeps for one Mac. It has keys of its own for each. as and of: it is there to say a second yes, for this person. */
+export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second"; of?: string }
 
 export type Socket = {
   readonly readyState: number
@@ -29,11 +30,11 @@ const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 const browserSocket: Dial = (url, protocols) => new WebSocket(url, protocols)
 const lineTo = (at: string, meet: string) => `${at.replace(/^http/, "ws")}/line/${meet}`
 
-export function pair(at: string, code: string, about: { name: string; sign: string }, o: { words(three: number[]): void; socket?: Dial }): Promise<Paired> {
+export function pair(at: string, code: string, about: { name: string }, o: { words(three: number[]): void; socket?: Dial }): Promise<Paired> {
   return new Promise((done, fail) => {
     const c = readCode(code)
     if (!c) return fail(new Error("That isn’t a code from Pact."))
-    const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), meet = b64(c.meet)
+    const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), meet = b64(c.meet)
     const ws = (o.socket ?? browserSocket)(lineTo(at, meet), ["pact.1", passOf(c.secret)])
     ws.binaryType = "arraybuffer"
     let feed: ((packet: Uint8Array) => void) | undefined, over = false
@@ -51,16 +52,17 @@ export function pair(at: string, code: string, about: { name: string; sign: stri
       if (event.data !== "here") return
       feed = seal({
         pattern: "XKpsk3", role: "initiator", me, them: c.mac, secret: c.secret, meet: c.meet,
-        hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: about.sign })),
+        hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: sign.key })),
         put: packet => { if (!over) ws.send(packet as Uint8Array<ArrayBuffer>) },
         broken: () => stop(DROPPED),
         ready(line, { hash }) {
           line.onmessage = (_, data) => {
-            let yes = false
-            try { yes = JSON.parse(say(data)).paired === true } catch { /* not a yes */ }
-            if (!yes) return stop("The Mac said no.")
+            let told: { paired?: unknown; as?: unknown; of?: unknown } = {}
+            try { told = Object(JSON.parse(say(data))) } catch { /* not a yes */ }
+            if (told.paired !== true) return stop("The Mac said no.")
             over = true
-            done({ at, meet, mac: b64(c.mac), pass, me: { secret: b64(me.secret), public: b64(me.public) } })
+            done({ at, meet, mac: b64(c.mac), pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign,
+              ...(told.as === "second" && { as: "second", of: typeof told.of === "string" ? told.of : "" }) })
             ws.close()
           }
           o.words(threeOf(hash))
