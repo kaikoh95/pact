@@ -39,17 +39,22 @@ async function interest(request: Request, env: Env): Promise<number> {
 
   const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })
   if (!success) return 429
-  return await add(email, env) ? 204 : 503
+  return (await add(email, env)) ? 204 : 503
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname !== "/interest") return env.ASSETS.fetch(request)   // the 404 page
+    if (new URL(request.url).pathname !== "/interest") return env.ASSETS.fetch(request) // the 404 page
     const status = await interest(request, env)
     const headers = { "cache-control": "no-store", ...(status === 405 && { allow: "POST" }) }
     // Without scripts the browser shows whatever comes back, so it goes to the page's own thank you.
-    if (request.headers.get("sec-fetch-mode") !== "navigate") return new Response(null, { status, headers })
-    if (status === 204) return new Response(null, { status: 303, headers: { ...headers, location: "/#thanks" } })
-    return new Response("That didn’t go through. Please go back and try again.", { status, headers: { ...headers, "content-type": "text/plain; charset=utf-8" } })
+    if (request.headers.get("sec-fetch-mode") !== "navigate")
+      return new Response(null, { status, headers })
+    if (status === 204)
+      return new Response(null, { status: 303, headers: { ...headers, location: "/#thanks" } })
+    return new Response("That didn’t go through. Please go back and try again.", {
+      status,
+      headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
+    })
   },
 }

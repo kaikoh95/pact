@@ -9,8 +9,18 @@ import worker from "./worker.ts"
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const types: Record<string, string> = {
-  ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".ico": "image/vnd.microsoft.icon", ".jpg": "image/jpeg", ".js": "text/javascript; charset=utf-8",
-  ".mp4": "video/mp4", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".woff2": "font/woff2", ".xml": "application/xml",
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/vnd.microsoft.icon",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".mp4": "video/mp4",
+  ".png": "image/png",
+  ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+  ".xml": "application/xml",
 }
 const HTML = "text/html; charset=utf-8"
 
@@ -21,8 +31,15 @@ export function headerRules(text: string): Rule[] {
   const rules: Rule[] = []
   for (const line of text.split("\n")) {
     if (!line.trim()) continue
-    if (!/^\s/.test(line)) rules.push({ match: new RegExp(`^${line.trim().replaceAll("*", ".*")}$`), headers: [] })
-    else rules.at(-1)?.headers.push([line.slice(0, line.indexOf(":")).trim(), line.slice(line.indexOf(":") + 1).trim()])
+    if (!/^\s/.test(line))
+      rules.push({ match: new RegExp(`^${line.trim().replaceAll("*", ".*")}$`), headers: [] })
+    else
+      rules
+        .at(-1)
+        ?.headers.push([
+          line.slice(0, line.indexOf(":")).trim(),
+          line.slice(line.indexOf(":") + 1).trim(),
+        ])
   }
   return rules
 }
@@ -46,22 +63,44 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
   async function pass(request: IncomingMessage, response: ServerResponse) {
     const origin = `http://127.0.0.1:${request.socket.localPort}`
     // A stand-in for the list: it takes each email and keeps nothing.
-    if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest") return response.writeHead(204).end()
+    if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest")
+      return response.writeHead(204).end()
     const bare = request.method === "GET" || request.method === "HEAD"
-    const lost = async () => new Response(await readFile(join(root, "404.html")), { status: 404, headers: { "content-type": HTML } })
-    const env = { SUPABASE_URL: origin, SUPABASE_KEY: "local", LIMIT: { limit: async () => ({ success: true }) }, ASSETS: { fetch: lost } }
-    const init = { method: request.method, headers: request.headers, ...(!bare && { body: request, duplex: "half" }) } as RequestInit
+    const lost = async () =>
+      new Response(await readFile(join(root, "404.html")), {
+        status: 404,
+        headers: { "content-type": HTML },
+      })
+    const env = {
+      SUPABASE_URL: origin,
+      SUPABASE_KEY: "local",
+      LIMIT: { limit: async () => ({ success: true }) },
+      ASSETS: { fetch: lost },
+    }
+    const init = {
+      method: request.method,
+      headers: request.headers,
+      ...(!bare && { body: request, duplex: "half" }),
+    } as RequestInit
     const reply = await worker.fetch(new Request(new URL(request.url ?? "/", origin), init), env)
-    response.writeHead(reply.status, Object.fromEntries(reply.headers)).end(Buffer.from(await reply.arrayBuffer()))
+    response
+      .writeHead(reply.status, Object.fromEntries(reply.headers))
+      .end(Buffer.from(await reply.arrayBuffer()))
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse) {
     let path = ""
-    try { path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname) } catch {}
+    try {
+      path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname)
+    } catch {}
     const found = await find(path)
-    if (path !== "/interest") for (const rule of rules) if (rule.match.test(path)) for (const [name, value] of rule.headers) response.setHeader(name, value)
+    if (path !== "/interest")
+      for (const rule of rules)
+        if (rule.match.test(path))
+          for (const [name, value] of rule.headers) response.setHeader(name, value)
     if (!found) return pass(request, response).catch(() => response.writeHead(500).end())
-    if (path.endsWith(".html")) return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
+    if (path.endsWith(".html"))
+      return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
     const { file, info } = found
 
     // As on Cloudflare: a browser keeps each file, but asks whether there is a newer one before it uses it.
@@ -77,7 +116,9 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
   }
 
   const server = createServer((request, response) => void answer(request, response))
-  await new Promise<void>((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", done))
+  await new Promise<void>((done, fail) =>
+    server.once("error", fail).listen(port, "127.0.0.1", done),
+  )
   return server
 }
 
@@ -88,7 +129,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let making = Promise.resolve()
   const again = () => {
     clearTimeout(due)
-    due = setTimeout(() => { making = making.then(() => build()).catch(error => console.error("The site could not be made.", error)) }, 60)
+    due = setTimeout(() => {
+      making = making
+        .then(() => build())
+        .catch(error => console.error("The site could not be made.", error))
+    }, 60)
   }
   for (const folder of ["src", "public"]) watch(here(folder), { recursive: true }, again)
   const server = await serve()

@@ -1,10 +1,15 @@
-@font-face { font-family: Figtree; src: url(assets/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap }
+@font-face {
+  font-family: Figtree;
+  src: url(assets/figtree.woff2) format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light dark;
   --ink: light-dark(#2b2524, #f6eeec);
   --soft: light-dark(#675b5a, #bdb0b5);
-  --line: light-dark(rgba(90, 60, 50, .14), rgba(255, 235, 225, .14));
+  --line: light-dark(rgba(90, 60, 50, 0.14), rgba(255, 235, 225, 0.14));
   --top: light-dark(#fbf2ee, #141016);
   --bottom: light-dark(#f8ece8, #141016);
   --glow: light-dark(#fffaf7, #241b26);
@@ -12,385 +17,1509 @@
   --edge: clamp(16px, 3vw, 36px);
   --ring: clamp(60px, min(4vw + 60px, 11svh), 100px);
 }
-:root[data-theme="light"] { color-scheme: light }
-:root[data-theme="dark"] { color-scheme: dark }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
 
-* { box-sizing: border-box; margin: 0; padding: 0 }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 /* Wherever the page glides to, it stops just under the round window. */
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bottom); scroll-padding-top: calc(var(--ring) + 28px) }
-body { position: relative; font: 1.125rem/1.5 Figtree, system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; overflow-wrap: break-word }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
-button:disabled { cursor: default }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
-#words:focus, #soon:focus { outline: none }
-h1, h2 { text-wrap: balance }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bottom);
+  scroll-padding-top: calc(var(--ring) + 28px);
+}
+body {
+  position: relative;
+  font:
+    1.125rem/1.5 Figtree,
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+#words:focus,
+#soon:focus {
+  outline: none;
+}
+h1,
+h2 {
+  text-wrap: balance;
+}
 /* Only where enlarged text leaves a single word wider than the screen. */
-@media (max-width: 11em) { h1, h2 { hyphens: auto } }
-p { text-wrap: pretty }
-svg { display: block; fill: currentColor }
-.lucide { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-[hidden] { display: none !important }
-.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-fieldset { border: 0; min-width: 0 }
+@media (max-width: 11em) {
+  h1,
+  h2 {
+    hyphens: auto;
+  }
+}
+p {
+  text-wrap: pretty;
+}
+svg {
+  display: block;
+  fill: currentColor;
+}
+.lucide {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[hidden] {
+  display: none !important;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
 
 /* Soft frosted gel, as in the film */
 .gel {
-  background: linear-gradient(light-dark(rgba(255, 253, 252, .97), rgba(52, 42, 54, .94)), light-dark(rgba(255, 247, 243, .95), rgba(36, 29, 39, .94)));
-  border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14));
-  box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .26), rgba(0, 0, 0, .35)), 0 18px 44px -18px light-dark(rgba(120, 66, 44, .38), rgba(0, 0, 0, .7)), inset 0 0 22px light-dark(rgba(255, 226, 212, .5), rgba(255, 215, 235, .05));
+  background: linear-gradient(
+    light-dark(rgba(255, 253, 252, 0.97), rgba(52, 42, 54, 0.94)),
+    light-dark(rgba(255, 247, 243, 0.95), rgba(36, 29, 39, 0.94))
+  );
+  border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    0 0 0 1px light-dark(rgba(214, 160, 136, 0.26), rgba(0, 0, 0, 0.35)),
+    0 18px 44px -18px light-dark(rgba(120, 66, 44, 0.38), rgba(0, 0, 0, 0.7)),
+    inset 0 0 22px light-dark(rgba(255, 226, 212, 0.5), rgba(255, 215, 235, 0.05));
 }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 48px; min-width: 48px; padding: .5em 1.4em; border-radius: 999px; font-weight: 600; font-size: 1rem; line-height: 1.25; text-decoration: none; color: var(--ink); transition: translate .2s, filter .2s }
-.btn:hover:not(:disabled) { translate: 0 -1px; filter: brightness(1.03) }
-.btn:disabled { opacity: .45 }
-.icon { width: 3rem; height: 3rem; padding: 0 }
-.icon svg { width: 1.25rem; height: 1.25rem }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0.5em 1.4em;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25;
+  text-decoration: none;
+  color: var(--ink);
+  transition:
+    translate 0.2s,
+    filter 0.2s;
+}
+.btn:hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: brightness(1.03);
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+.icon {
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+}
+.icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
 /* On the pale page the gel needs a firmer rim to read as a button. */
-:is(.btn, #picks span).gel { box-shadow: 0 0 0 1px light-dark(rgba(150, 100, 80, .24), rgba(0, 0, 0, .35)), 0 2px 4px light-dark(rgba(120, 66, 44, .08), rgba(0, 0, 0, .3)), 0 14px 30px -16px light-dark(rgba(120, 66, 44, .45), rgba(0, 0, 0, .7)), inset 0 0 18px light-dark(rgba(255, 226, 212, .6), rgba(255, 215, 235, .05)) }
-.btn.go.pressed { translate: 0 1px; filter: brightness(.9); box-shadow: inset 0 3px 8px rgba(120, 70, 10, .35) }
-.btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 20px -8px rgba(240, 160, 20, .7) }
+:is(.btn, #picks span).gel {
+  box-shadow:
+    0 0 0 1px light-dark(rgba(150, 100, 80, 0.24), rgba(0, 0, 0, 0.35)),
+    0 2px 4px light-dark(rgba(120, 66, 44, 0.08), rgba(0, 0, 0, 0.3)),
+    0 14px 30px -16px light-dark(rgba(120, 66, 44, 0.45), rgba(0, 0, 0, 0.7)),
+    inset 0 0 18px light-dark(rgba(255, 226, 212, 0.6), rgba(255, 215, 235, 0.05));
+}
+.btn.go.pressed {
+  translate: 0 1px;
+  filter: brightness(0.9);
+  box-shadow: inset 0 3px 8px rgba(120, 70, 10, 0.35);
+}
+.btn.go {
+  color: #2b2524;
+  background: linear-gradient(#ffe2a6, #ffc95c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 8px 20px -8px rgba(240, 160, 20, 0.7);
+}
 
 /* The first screen, with the header lying over it, stays where it is while the journey is scrolled through. The page is longer by that much, which main.js sets. */
-.held::after { content: ""; display: block; height: var(--run, 0px) }
-.held > * { position: sticky; top: 0 }
-body > .held { position: absolute; z-index: 4; inset: 0 0 auto; pointer-events: none }
+.held::after {
+  content: "";
+  display: block;
+  height: var(--run, 0px);
+}
+.held > * {
+  position: sticky;
+  top: 0;
+}
+body > .held {
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
 
 /* ---------- Header. Its middle 120px stays empty. ---------- */
-header { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr); align-items: center; padding: 14px var(--edge) }
-header > * { pointer-events: auto }
-.brand { justify-self: start; padding-block: 7px; margin-block: -7px; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
+header {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 120px) minmax(max-content, 1fr);
+  align-items: center;
+  padding: 14px var(--edge);
+}
+header > * {
+  pointer-events: auto;
+}
+.brand {
+  justify-self: start;
+  padding-block: 7px;
+  margin-block: -7px;
+  font-size: 1.875rem;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
 /* The logo is the P of the word. Its eyes and its full stop are pictures of their own, so that they can move. */
-.word { display: inline-flex; align-items: baseline; gap: .02em }
+.word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.02em;
+}
 /* Its size is set here in full. Left to the picture, one Safari version makes the whole logo as wide as the picture's file. */
-.p { flex: none; position: relative; width: calc(.87em * 723 / 922); height: .87em; translate: 0 .045em }
-.p img { position: absolute }
-.p img:first-child { inset: 0; width: 100%; height: 100% }
-.shut { left: 27.66%; top: 21.69%; width: 56.71%; height: auto; opacity: 0; animation: blink 6s linear infinite }
-.stop { left: 59.47%; top: 76.14%; width: 30.43%; height: auto; transform-origin: 50% 100%; animation: hop 6s 2s infinite }
-.act { display: inline-block }
-@keyframes blink { 0%, 61.9% { opacity: 0 } 62%, 64.5% { opacity: 1 } 64.6%, 100% { opacity: 0 } }
+.p {
+  flex: none;
+  position: relative;
+  width: calc(0.87em * 723 / 922);
+  height: 0.87em;
+  translate: 0 0.045em;
+}
+.p img {
+  position: absolute;
+}
+.p img:first-child {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.shut {
+  left: 27.66%;
+  top: 21.69%;
+  width: 56.71%;
+  height: auto;
+  opacity: 0;
+  animation: blink 6s linear infinite;
+}
+.stop {
+  left: 59.47%;
+  top: 76.14%;
+  width: 30.43%;
+  height: auto;
+  transform-origin: 50% 100%;
+  animation: hop 6s 2s infinite;
+}
+.act {
+  display: inline-block;
+}
+@keyframes blink {
+  0%,
+  61.9% {
+    opacity: 0;
+  }
+  62%,
+  64.5% {
+    opacity: 1;
+  }
+  64.6%,
+  100% {
+    opacity: 0;
+  }
+}
 /* No higher than a quarter of itself, or it hits the bowl of the P. */
 @keyframes hop {
-  0%, 30% { translate: 0; scale: 1; animation-timing-function: ease-out }
-  33.5% { translate: 0 -26%; scale: .96 1.05; animation-timing-function: ease-in }
-  37% { translate: 0; scale: 1 }
-  38.5% { translate: 0; scale: 1.14 .84 }
-  41%, 100% { translate: 0; scale: 1 }
+  0%,
+  30% {
+    translate: 0;
+    scale: 1;
+    animation-timing-function: ease-out;
+  }
+  33.5% {
+    translate: 0 -26%;
+    scale: 0.96 1.05;
+    animation-timing-function: ease-in;
+  }
+  37% {
+    translate: 0;
+    scale: 1;
+  }
+  38.5% {
+    translate: 0;
+    scale: 1.14 0.84;
+  }
+  41%,
+  100% {
+    translate: 0;
+    scale: 1;
+  }
 }
 /* The end: the P stands in the middle, its full stop drops in, then it makes room for the rest of its name. */
-#done .p { animation: aside .75s .95s cubic-bezier(.65, 0, .3, 1) backwards }
-#done .act { animation: out .75s .95s cubic-bezier(.65, 0, .3, 1) backwards }
-#done .stop { animation: drop .5s .45s backwards, hop 6s 2s infinite }
-@keyframes aside { from { translate: .68em .045em } }
-@keyframes out { from { translate: -50% 0; clip-path: inset(-20% 0 -20% 100%) } to { clip-path: inset(-20% 0 -20% 0) } }
-@keyframes drop {
-  0% { translate: 0 -400%; opacity: 0; animation-timing-function: ease-in }
-  20% { opacity: 1 }
-  60% { translate: 0; scale: 1; animation-timing-function: ease-out }
-  72% { scale: 1.14 .84 }
-  80% { translate: 0 -22%; scale: 1; animation-timing-function: ease-in }
-  100% { translate: 0 }
+#done .p {
+  animation: aside 0.75s 0.95s cubic-bezier(0.65, 0, 0.3, 1) backwards;
 }
-:root:has(#stage.paused) .word * { animation-play-state: paused }
+#done .act {
+  animation: out 0.75s 0.95s cubic-bezier(0.65, 0, 0.3, 1) backwards;
+}
+#done .stop {
+  animation:
+    drop 0.5s 0.45s backwards,
+    hop 6s 2s infinite;
+}
+@keyframes aside {
+  from {
+    translate: 0.68em 0.045em;
+  }
+}
+@keyframes out {
+  from {
+    translate: -50% 0;
+    clip-path: inset(-20% 0 -20% 100%);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}
+@keyframes drop {
+  0% {
+    translate: 0 -400%;
+    opacity: 0;
+    animation-timing-function: ease-in;
+  }
+  20% {
+    opacity: 1;
+  }
+  60% {
+    translate: 0;
+    scale: 1;
+    animation-timing-function: ease-out;
+  }
+  72% {
+    scale: 1.14 0.84;
+  }
+  80% {
+    translate: 0 -22%;
+    scale: 1;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: 0;
+  }
+}
+:root:has(#stage.paused) .word * {
+  animation-play-state: paused;
+}
 
 /* One round button at the edge of the page, and a small menu under it. */
-.appearance { grid-column: 3; justify-self: end; position: relative }
-.appearance button { display: flex; align-items: center; gap: .6875rem; font-size: .875rem; font-weight: 650; touch-action: manipulation }
-.appearance .appearance-trigger { justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--glow) }
-.appearance-trigger:is(:hover, [aria-expanded="true"]) { border-color: var(--soft) }
-.appearance svg { flex: none; width: 1.125rem; height: 1.125rem }
-.appearance-trigger span { display: none }
+.appearance {
+  grid-column: 3;
+  justify-self: end;
+  position: relative;
+}
+.appearance button {
+  display: flex;
+  align-items: center;
+  gap: 0.6875rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.appearance .appearance-trigger {
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--glow);
+}
+.appearance-trigger:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--soft);
+}
+.appearance svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.appearance-trigger span {
+  display: none;
+}
 :root[data-theme="light"] .mode-light,
 :root[data-theme="dark"] .mode-dark,
-:root:not([data-theme]) .mode-light { display: block }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .mode-light { display: none }
-  :root:not([data-theme]) .mode-dark { display: block }
+:root:not([data-theme]) .mode-light {
+  display: block;
 }
-#appearance-menu { position: absolute; top: calc(100% + .5625rem); right: 0; width: min(9.875rem, 100vw - 20px); max-height: calc(100dvh - 90px); overflow: auto; padding: .375rem; border: 1px solid var(--line); border-radius: 1.1875rem; background: var(--glow); box-shadow: 0 14px 32px light-dark(rgba(120, 66, 44, .12), rgba(0, 0, 0, .33)) }
-#appearance-menu button { width: 100%; min-height: 2.75rem; padding: 0 .75rem; border-radius: .8125rem }
-#appearance-menu [aria-checked="true"] { background: light-dark(rgba(90, 60, 50, .09), rgba(255, 235, 225, .13)) }
-#appearance-menu button:hover { background: light-dark(rgba(90, 60, 50, .05), rgba(255, 235, 225, .07)) }
-#appearance-menu svg:last-child { margin-left: auto }
-#appearance-menu [aria-checked="false"] svg:last-child { visibility: hidden }
-.appearance button:focus-visible { outline-width: 2px }
-#appearance-menu button:focus-visible { outline-offset: -2px }
-#appearance-menu:not([hidden]) { animation: reveal .15s ease-out }
-@keyframes reveal { from { opacity: 0; translate: 0 -5px } }
-html:not(.js) .appearance { display: none }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .mode-light {
+    display: none;
+  }
+  :root:not([data-theme]) .mode-dark {
+    display: block;
+  }
+}
+#appearance-menu {
+  position: absolute;
+  top: calc(100% + 0.5625rem);
+  right: 0;
+  width: min(9.875rem, 100vw - 20px);
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+  padding: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 1.1875rem;
+  background: var(--glow);
+  box-shadow: 0 14px 32px light-dark(rgba(120, 66, 44, 0.12), rgba(0, 0, 0, 0.33));
+}
+#appearance-menu button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: 0.8125rem;
+}
+#appearance-menu [aria-checked="true"] {
+  background: light-dark(rgba(90, 60, 50, 0.09), rgba(255, 235, 225, 0.13));
+}
+#appearance-menu button:hover {
+  background: light-dark(rgba(90, 60, 50, 0.05), rgba(255, 235, 225, 0.07));
+}
+#appearance-menu svg:last-child {
+  margin-left: auto;
+}
+#appearance-menu [aria-checked="false"] svg:last-child {
+  visibility: hidden;
+}
+.appearance button:focus-visible {
+  outline-width: 2px;
+}
+#appearance-menu button:focus-visible {
+  outline-offset: -2px;
+}
+#appearance-menu:not([hidden]) {
+  animation: reveal 0.15s ease-out;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 -5px;
+  }
+}
+html:not(.js) .appearance {
+  display: none;
+}
 
 /* The avatar's round window. It floats over the page, and whatever is being used is in front: the window, or the page, which then shows through it. */
-#round { position: fixed; z-index: 3; inset: 12px 16px auto; display: grid; justify-items: center; pointer-events: none }
-#round > * { pointer-events: auto }
-#circle { position: relative; width: var(--ring); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); transform-origin: 50% 0; transition: opacity .25s, scale .55s cubic-bezier(.3, 1.5, .5, 1); touch-action: manipulation; -webkit-tap-highlight-color: transparent }
-#circle::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px light-dark(#fff, rgba(255, 255, 255, .5)), inset 0 -8px 16px light-dark(rgba(200, 120, 90, .16), rgba(0, 0, 0, .3)) }
-@starting-style { #circle { opacity: 0; scale: .2 } }
-.behind:not(.gliding) #circle[aria-expanded="false"] { opacity: .35 }
+#round {
+  position: fixed;
+  z-index: 3;
+  inset: 12px 16px auto;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+#round > * {
+  pointer-events: auto;
+}
+#circle {
+  position: relative;
+  width: var(--ring);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 34% 24%,
+    light-dark(#fff, #4a3f4e),
+    light-dark(#fdf1ec, #2a2230) 70%
+  );
+  box-shadow:
+    0 0 0 1px light-dark(rgba(200, 130, 105, 0.5), rgba(0, 0, 0, 0.5)),
+    0 12px 28px -8px light-dark(rgba(120, 66, 44, 0.5), rgba(0, 0, 0, 0.8));
+  transform-origin: 50% 0;
+  transition:
+    opacity 0.25s,
+    scale 0.55s cubic-bezier(0.3, 1.5, 0.5, 1);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#circle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2px light-dark(#fff, rgba(255, 255, 255, 0.5)),
+    inset 0 -8px 16px light-dark(rgba(200, 120, 90, 0.16), rgba(0, 0, 0, 0.3));
+}
+@starting-style {
+  #circle {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+.behind:not(.gliding) #circle[aria-expanded="false"] {
+  opacity: 0.35;
+}
 /* Its list, as in the app. */
-#places { width: min(100%, 22rem); max-height: calc(100dvh - var(--ring) - 38px); overflow: auto; margin-top: 10px; padding: 8px; border-radius: 26px; background: light-dark(rgba(255, 251, 249, .84), rgba(44, 35, 47, .86)); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3) }
-#places button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; width: 100%; min-height: 50px; padding: 0 16px; border-radius: 18px; text-align: left; font-size: 1rem; touch-action: manipulation }
-#places b { font-weight: 650 }
-#places span { color: var(--soft); font-weight: 500 }
-#places button:is(:hover, :focus-visible) { background: light-dark(rgba(90, 60, 50, .06), rgba(255, 235, 225, .08)) }
-#places button:focus-visible { outline-width: 2px; outline-offset: -2px }
-#places:not([hidden]) { animation: reveal .15s ease-out }
+#places {
+  width: min(100%, 22rem);
+  max-height: calc(100dvh - var(--ring) - 38px);
+  overflow: auto;
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 26px;
+  background: light-dark(rgba(255, 251, 249, 0.84), rgba(44, 35, 47, 0.86));
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+}
+#places button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  border-radius: 18px;
+  text-align: left;
+  font-size: 1rem;
+  touch-action: manipulation;
+}
+#places b {
+  font-weight: 650;
+}
+#places span {
+  color: var(--soft);
+  font-weight: 500;
+}
+#places button:is(:hover, :focus-visible) {
+  background: light-dark(rgba(90, 60, 50, 0.06), rgba(255, 235, 225, 0.08));
+}
+#places button:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+#places:not([hidden]) {
+  animation: reveal 0.15s ease-out;
+}
 @media (prefers-reduced-transparency: reduce) {
-  .behind #circle[aria-expanded] { opacity: 1 !important }
-  #places { background: var(--glow) }
+  .behind #circle[aria-expanded] {
+    opacity: 1 !important;
+  }
+  #places {
+    background: var(--glow);
+  }
 }
 
 /* ---------- Stage ---------- */
 /* The stage is the whole first screen, also what shows behind a phone's own bars, and its buttons stay above those. It only grows when enlarged text needs it. */
-#stage { display: grid; grid-template: "main" 1fr "bar" auto / minmax(0, 1fr); min-height: 100lvh; padding-bottom: calc(100lvh - 100svh); background: linear-gradient(var(--top), var(--bottom) 100svh) }
+#stage {
+  display: grid;
+  grid-template: "main" 1fr "bar" auto / minmax(0, 1fr);
+  min-height: 100lvh;
+  padding-bottom: calc(100lvh - 100svh);
+  background: linear-gradient(var(--top), var(--bottom) 100svh);
+}
 /* The wide, soft light behind the avatars. It reaches a little further down than the stage and fades out inside its own box, so it has no edge. */
-#stage::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: clamp(720px, 124svh, 1500px); background: radial-gradient(closest-side, var(--glow) 15%, color-mix(in srgb, var(--glow) 55%, transparent) 55%, transparent); pointer-events: none }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
-#intro { grid-area: main; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: max(var(--ring) + 28px, 5.25rem) 16px 8px; text-align: center }
-h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12svh), 6rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
-#intro > p { max-width: 34em; margin-block: clamp(8px, 2svh, 22px) clamp(8px, 2svh, 28px); color: var(--soft); font-size: clamp(1.0625rem, .95rem + .4vw, 1.3rem) }
-#picks { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1080px }
-#picks legend { width: 100%; text-align: center; font-size: 1rem; font-weight: 600; color: var(--soft) }
-#picks > div { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 20px); min-height: 110px; padding-top: 4px }
-#picks button { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-bottom: 10px; border-radius: 32px; -webkit-tap-highlight-color: transparent }
-#picks button:focus-visible { outline-offset: -3px }
-#picks span { overflow-wrap: normal; max-width: 100%; min-width: min(7.5rem, 100%); padding: .45em .6em; border-radius: 999px; font-weight: 650; line-height: 1.3; transition: translate .2s }
-#picks button:is(:hover, :focus-visible) span { translate: 0 -5px }
+#stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(720px, 124svh, 1500px);
+  background: radial-gradient(
+    closest-side,
+    var(--glow) 15%,
+    color-mix(in srgb, var(--glow) 55%, transparent) 55%,
+    transparent
+  );
+  pointer-events: none;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#intro {
+  grid-area: main;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: max(var(--ring) + 28px, 5.25rem) 16px 8px;
+  text-align: center;
+}
+h1 {
+  max-width: 13.5em;
+  font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12svh), 6rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+#intro > p {
+  max-width: 34em;
+  margin-block: clamp(8px, 2svh, 22px) clamp(8px, 2svh, 28px);
+  color: var(--soft);
+  font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.3rem);
+}
+#picks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1080px;
+}
+#picks legend {
+  width: 100%;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+#picks > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.5vw, 20px);
+  min-height: 110px;
+  padding-top: 4px;
+}
+#picks button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-radius: 32px;
+  -webkit-tap-highlight-color: transparent;
+}
+#picks button:focus-visible {
+  outline-offset: -3px;
+}
+#picks span {
+  overflow-wrap: normal;
+  max-width: 100%;
+  min-width: min(7.5rem, 100%);
+  padding: 0.45em 0.6em;
+  border-radius: 999px;
+  font-weight: 650;
+  line-height: 1.3;
+  transition: translate 0.2s;
+}
+#picks button:is(:hover, :focus-visible) span {
+  translate: 0 -5px;
+}
 /* On a tall screen it all stands together, "Pick your Pact" close under the line before it, with the spare room shared above the headline and below the three. */
 @media (max-aspect-ratio: 1) {
-  #stage[data-state="intro"] #intro { justify-content: center }
-  #intro > p { margin-bottom: clamp(8px, 12svh - 64px, 40px) }
-  #picks { max-height: calc(38vw + 8.5rem); padding-top: 14px }
+  #stage[data-state="intro"] #intro {
+    justify-content: center;
+  }
+  #intro > p {
+    margin-bottom: clamp(8px, 12svh - 64px, 40px);
+  }
+  #picks {
+    max-height: calc(38vw + 8.5rem);
+    padding-top: 14px;
+  }
 }
 /* Very large text on a narrow screen: the three stand under each other, so that no name breaks. These ems grow with the browser's text size. */
 @media (max-width: 17em) {
-  #picks { max-height: none }
-  #picks > div { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(170px, 1fr) }
+  #picks {
+    max-height: none;
+  }
+  #picks > div {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(170px, 1fr);
+  }
 }
 
-#words { grid-area: main; align-self: end; display: grid; justify-items: center; min-width: 0; padding: max(var(--ring) + 20px, 4.75rem) 16px 6px; text-align: center; visibility: hidden; position: relative; pointer-events: none }
-#words > * { pointer-events: auto }
-#words h2 { font-size: clamp(1.55rem, 1.1rem + 1.6vw, 2.5rem); font-weight: 720; letter-spacing: -.03em; line-height: 1.12 }
-#words p { color: var(--soft); font-size: 1.15rem; line-height: 1.45 }
-#words h2 + p { margin-top: .4em }
-#caption { display: grid; align-items: end; max-width: 44rem }
-#caption > * { grid-area: 1 / 1 }
-.sizer { visibility: hidden }
-#ask { width: min(100%, 30rem); padding: clamp(18px, 3vw, 28px); border-radius: 30px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .78), 0 22px 50px -18px light-dark(rgba(150, 92, 40, .42), rgba(0, 0, 0, .75)), inset 0 0 22px light-dark(rgba(255, 232, 206, .6), rgba(255, 215, 235, .05)) }
-.buttons { display: grid; justify-content: center; grid-template-columns: minmax(0, 14rem); margin-top: 1.1rem }
-#ask h2 { font-size: clamp(1.45rem, 1.2rem + .9vw, 2rem) }
-#ask .btn { padding-inline: .75em }
-#end #done h2 { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
+#words {
+  grid-area: main;
+  align-self: end;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  padding: max(var(--ring) + 20px, 4.75rem) 16px 6px;
+  text-align: center;
+  visibility: hidden;
+  position: relative;
+  pointer-events: none;
+}
+#words > * {
+  pointer-events: auto;
+}
+#words h2 {
+  font-size: clamp(1.55rem, 1.1rem + 1.6vw, 2.5rem);
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+#words p {
+  color: var(--soft);
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+#words h2 + p {
+  margin-top: 0.4em;
+}
+#caption {
+  display: grid;
+  align-items: end;
+  max-width: 44rem;
+}
+#caption > * {
+  grid-area: 1 / 1;
+}
+.sizer {
+  visibility: hidden;
+}
+#ask {
+  width: min(100%, 30rem);
+  padding: clamp(18px, 3vw, 28px);
+  border-radius: 30px;
+  box-shadow:
+    0 0 0 2px rgba(247, 190, 80, 0.78),
+    0 22px 50px -18px light-dark(rgba(150, 92, 40, 0.42), rgba(0, 0, 0, 0.75)),
+    inset 0 0 22px light-dark(rgba(255, 232, 206, 0.6), rgba(255, 215, 235, 0.05));
+}
+.buttons {
+  display: grid;
+  justify-content: center;
+  grid-template-columns: minmax(0, 14rem);
+  margin-top: 1.1rem;
+}
+#ask h2 {
+  font-size: clamp(1.45rem, 1.2rem + 0.9vw, 2rem);
+}
+#ask .btn {
+  padding-inline: 0.75em;
+}
+#end #done h2 {
+  font-size: clamp(3.5rem, 2rem + 6vw, 7rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
 /* At the end the steps are gone, so upright the words would sit right on the two buttons. */
-@media (orientation: portrait) and (max-width: 59.98em) { #end { padding-bottom: clamp(16px, 4svh, 36px) } }
+@media (orientation: portrait) and (max-width: 59.98em) {
+  #end {
+    padding-bottom: clamp(16px, 4svh, 36px);
+  }
+}
 
 /* Narrow: the steps, then Back and Next where they show, then the two buttons at the right edge, each in a row of its own. */
-#bar { grid-area: bar; position: relative; display: flex; flex-wrap: wrap; align-content: flex-end; align-items: center; gap: 8px 12px; min-width: 0; padding: 0 var(--edge) 14px }
+#bar {
+  grid-area: bar;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 0 var(--edge) 14px;
+}
 /* The first and the last step end right on the page's edges. */
-#dots { --wide: min(100% + 4px, 34rem); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: var(--wide); margin-inline: calc((100% - var(--wide)) / 2); visibility: hidden }
-#dots button { display: grid; align-items: center; height: 44px; padding: 0 2px; border-radius: 10px }
-#dots button:focus-visible { outline-offset: -2px }
-#dots i { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: light-dark(rgba(90, 60, 50, .58), rgba(255, 235, 225, .42)); transition: height .2s }
-#dots i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--k, 0)) }
-#dots button:hover i, #dots [aria-current] i { height: 10px; border-radius: 5px }
-#dots [aria-current] i { box-shadow: inset 0 0 0 1.5px var(--ink) }
-#mid, #controls { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px }
-#mid { display: none; justify-content: center }
-#controls { justify-content: flex-end; min-height: 48px }
+#dots {
+  --wide: min(100% + 4px, 34rem);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: var(--wide);
+  margin-inline: calc((100% - var(--wide)) / 2);
+  visibility: hidden;
+}
+#dots button {
+  display: grid;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px;
+  border-radius: 10px;
+}
+#dots button:focus-visible {
+  outline-offset: -2px;
+}
+#dots i {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: light-dark(rgba(90, 60, 50, 0.58), rgba(255, 235, 225, 0.42));
+  transition: height 0.2s;
+}
+#dots i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--k, 0));
+}
+#dots button:hover i,
+#dots [aria-current] i {
+  height: 10px;
+  border-radius: 5px;
+}
+#dots [aria-current] i {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+#mid,
+#controls {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#mid {
+  display: none;
+  justify-content: center;
+}
+#controls {
+  justify-content: flex-end;
+  min-height: 48px;
+}
 /* Wide: one row, with the steps in the middle of the page whatever stands beside them. */
 @media (min-width: 60em) {
-  #bar { display: grid; grid-template-columns: minmax(15.5rem, 1fr) minmax(0, 34rem) minmax(15.5rem, 1fr); grid-template-rows: auto minmax(48px, auto); column-gap: 20px; row-gap: 6px; padding-bottom: 22px }
-  #dots, #mid { grid-area: 2 / 2 }
-  #dots { margin: 0; width: 100% }
-  #controls { grid-area: 2 / 3; justify-self: end }
+  #bar {
+    display: grid;
+    grid-template-columns: minmax(15.5rem, 1fr) minmax(0, 34rem) minmax(15.5rem, 1fr);
+    grid-template-rows: auto minmax(48px, auto);
+    column-gap: 20px;
+    row-gap: 6px;
+    padding-bottom: 22px;
+  }
+  #dots,
+  #mid {
+    grid-area: 2 / 2;
+  }
+  #dots {
+    margin: 0;
+    width: 100%;
+  }
+  #controls {
+    grid-area: 2 / 3;
+    justify-self: end;
+  }
 }
 /* Short, such as the smallest phones: everything is a little smaller, so it still fits. */
 @media (max-height: 33em) {
-  h1 { font-size: clamp(1.75rem, min(9.6vw, 11svh), 4rem) }
-  #intro > p { font-size: 1rem; line-height: 1.4 }
-  #picks legend { font-size: .875rem }
-  #words h2, #ask h2 { font-size: 1.25rem }
-  #words p { font-size: 1rem }
-  #end #done h2 { font-size: 3rem }
-  #ask { padding: 14px 16px 16px; border-radius: 26px }
-  .buttons { margin-top: .75rem }
-  #bar { padding-bottom: 10px }
+  h1 {
+    font-size: clamp(1.75rem, min(9.6vw, 11svh), 4rem);
+  }
+  #intro > p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  #picks legend {
+    font-size: 0.875rem;
+  }
+  #words h2,
+  #ask h2 {
+    font-size: 1.25rem;
+  }
+  #words p {
+    font-size: 1rem;
+  }
+  #end #done h2 {
+    font-size: 3rem;
+  }
+  #ask {
+    padding: 14px 16px 16px;
+    border-radius: 26px;
+  }
+  .buttons {
+    margin-top: 0.75rem;
+  }
+  #bar {
+    padding-bottom: 10px;
+  }
 }
 /* Short and wide, such as a phone on its side: the words on the left, the avatars and the drawing on the right, and the steps and buttons below. */
 @media (min-width: 35em) and (max-height: 30em) {
-  :root { --top-row: calc(2.75rem + 22px) }
-  #stage[data-state="intro"] #intro { display: grid; grid-template: "." 1fr "title" auto "line" auto "." 1fr / minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; column-gap: calc(var(--ring) + 12px); padding: var(--top-row) var(--edge) 4px; text-align: left }
-  #intro h1 { grid-area: title; font-size: clamp(1.5rem, min(4.8vw, 13svh), 4rem) }
-  #intro > p { grid-area: line; margin-bottom: 0 }
-  #picks { grid-area: 1 / 2 / -1; max-height: none; margin: 0 }
-  #words { align-self: center; justify-self: start; justify-items: start; width: 45%; padding: var(--top-row) 0 4px var(--edge); text-align: left }
+  :root {
+    --top-row: calc(2.75rem + 22px);
+  }
+  #stage[data-state="intro"] #intro {
+    display: grid;
+    grid-template: "." 1fr "title" auto "line" auto "." 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    column-gap: calc(var(--ring) + 12px);
+    padding: var(--top-row) var(--edge) 4px;
+    text-align: left;
+  }
+  #intro h1 {
+    grid-area: title;
+    font-size: clamp(1.5rem, min(4.8vw, 13svh), 4rem);
+  }
+  #intro > p {
+    grid-area: line;
+    margin-bottom: 0;
+  }
+  #picks {
+    grid-area: 1 / 2 / -1;
+    max-height: none;
+    margin: 0;
+  }
+  #words {
+    align-self: center;
+    justify-self: start;
+    justify-items: start;
+    width: 45%;
+    padding: var(--top-row) 0 4px var(--edge);
+    text-align: left;
+  }
   /* What is drawn there fades out before it reaches the words. */
-  #stage:not([data-state="intro"], [data-state="plain"]) canvas { mask: linear-gradient(90deg, transparent 40%, #000 52%) }
+  #stage:not([data-state="intro"], [data-state="plain"]) canvas {
+    mask: linear-gradient(90deg, transparent 40%, #000 52%);
+  }
   /* The button starts where the words do. */
-  .buttons { justify-content: start }
+  .buttons {
+    justify-content: start;
+  }
 }
 
 /* Wider than tall and too narrow for the wide layout, such as a phone on its side: the steps and the two buttons share one row, from edge to edge. */
 @media (orientation: landscape) and (max-width: 59.98em) {
-  #bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; column-gap: 12px; row-gap: 0 }
-  #dots { grid-area: 1 / 1; width: calc(100% + 2px); margin-inline: -2px 0 }
-  #controls { grid-area: 1 / 2; justify-self: end }
-  #mid { grid-area: 2 / 1; justify-content: flex-start }
+  #bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: end;
+    column-gap: 12px;
+    row-gap: 0;
+  }
+  #dots {
+    grid-area: 1 / 1;
+    width: calc(100% + 2px);
+    margin-inline: -2px 0;
+  }
+  #controls {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  #mid {
+    grid-area: 2 / 1;
+    justify-content: flex-start;
+  }
 }
 /* With Back and Next there are two rows: the steps, and under them all the buttons. */
 @media (orientation: landscape) and (max-width: 59.98em) and (prefers-reduced-motion: reduce) {
-  #dots { grid-column: 1 / -1; width: calc(100% + 4px); margin-inline: -2px }
-  #controls { grid-area: 2 / 2 }
+  #dots {
+    grid-column: 1 / -1;
+    width: calc(100% + 4px);
+    margin-inline: -2px;
+  }
+  #controls {
+    grid-area: 2 / 2;
+  }
 }
 /* A phone on its side, short of height. */
 @media (min-width: 35em) and (max-width: 59.98em) and (max-height: 30em) {
-  #bar { padding-bottom: 4px }
-  #ask { padding-block: 10px 12px }
-  .buttons { margin-top: .5rem }
+  #bar {
+    padding-bottom: 4px;
+  }
+  #ask {
+    padding-block: 10px 12px;
+  }
+  .buttons {
+    margin-top: 0.5rem;
+  }
 }
 /* So low that the question only fits with its words in a wider column and everything closer together. */
 @media (min-width: 35em) and (max-width: 59.98em) and (max-height: 20em) {
-  :root { --top-row: calc(2.75rem + 14px) }
-  #words { width: 50%; padding-bottom: 0 }
-  #ask { padding: 8px 14px }
-  #ask h2 { font-size: 1.125rem }
-  #words h2 + p { margin-top: .2em }
-  .buttons { margin-top: 6px }
-  #ask .btn { min-height: 44px }
+  :root {
+    --top-row: calc(2.75rem + 14px);
+  }
+  #words {
+    width: 50%;
+    padding-bottom: 0;
+  }
+  #ask {
+    padding: 8px 14px;
+  }
+  #ask h2 {
+    font-size: 1.125rem;
+  }
+  #words h2 + p {
+    margin-top: 0.2em;
+  }
+  .buttons {
+    margin-top: 6px;
+  }
+  #ask .btn {
+    min-height: 44px;
+  }
 }
 
 /* ---------- What each state shows ---------- */
-#stage:not([data-state="intro"], [data-state="plain"]) #intro { display: none }
-#stage:is([data-state="telling"], [data-state="asking"], [data-state="done"]) #words { visibility: visible }
+#stage:not([data-state="intro"], [data-state="plain"]) #intro {
+  display: none;
+}
+#stage:is([data-state="telling"], [data-state="asking"], [data-state="done"]) #words {
+  visibility: visible;
+}
 #stage:not([data-state="telling"]) #caption,
 #stage:not([data-state="asking"]) #ask,
 #stage:not([data-state="done"]) #end,
 #stage:not([data-state="plain"]) #plain,
 #stage[data-state="intro"] :is(#dots, #other),
-#stage[data-state="done"] #dots { display: none }
-#stage:is([data-state="telling"], [data-state="asking"]) #dots { visibility: visible }
+#stage[data-state="done"] #dots {
+  display: none;
+}
+#stage:is([data-state="telling"], [data-state="asking"]) #dots {
+  visibility: visible;
+}
 
-.when-paused, .paused .when-playing, #back, #next { display: none }
-.paused .when-paused { display: block }
+.when-paused,
+.paused .when-playing,
+#back,
+#next {
+  display: none;
+}
+.paused .when-paused {
+  display: block;
+}
 @media (prefers-reduced-motion: reduce) {
-  #pause { display: none }
-  #stage:is([data-state="telling"], [data-state="asking"]) #mid { display: flex }
-  #stage:is([data-state="telling"], [data-state="asking"]) :is(#back, #next) { display: inline-flex }
+  #pause {
+    display: none;
+  }
+  #stage:is([data-state="telling"], [data-state="asking"]) #mid {
+    display: flex;
+  }
+  #stage:is([data-state="telling"], [data-state="asking"]) :is(#back, #next) {
+    display: inline-flex;
+  }
   /* Back and Next take the middle of the row, so the steps move up. */
-  #stage:is([data-state="telling"], [data-state="asking"]) #dots { grid-row: 1 }
-  #stage[data-state="asking"] #next { visibility: hidden }
+  #stage:is([data-state="telling"], [data-state="asking"]) #dots {
+    grid-row: 1;
+  }
+  #stage[data-state="asking"] #next {
+    visibility: hidden;
+  }
   /* The canvas keeps its short fade from one still picture to the next. */
-  *:not(canvas), *::before { transition: none !important; animation: none !important }
+  *:not(canvas),
+  *::before {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* Forced colours take away every background and shadow, so shapes need real edges. */
 @media (forced-colors: active) {
-  .btn.go { border: 3px solid ButtonText }
-  #dots i { border: 1px solid CanvasText }
-  #dots i::after { forced-color-adjust: none; background: CanvasText }
-  #circle { border: 2px solid ButtonText }
-  #appearance-menu [aria-checked="true"]:not(:focus-visible) { outline: 2px solid CanvasText; outline-offset: -4px }
+  .btn.go {
+    border: 3px solid ButtonText;
+  }
+  #dots i {
+    border: 1px solid CanvasText;
+  }
+  #dots i::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  #circle {
+    border: 2px solid ButtonText;
+  }
+  #appearance-menu [aria-checked="true"]:not(:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
+  }
 }
 
 /* The plain version: no drawing, so the story is a picture and a list. */
-#stage[data-state="plain"] { display: block; min-height: 0; padding-bottom: 0 }
-#stage[data-state="plain"] :is(canvas, #picks, #words, #dots, #mid, #controls) { display: none }
-#stage[data-state="plain"] #intro { padding-bottom: 0 }
-#plain { display: grid; justify-items: center; gap: clamp(28px, 5vw, 56px); padding: clamp(24px, 4vw, 48px) 16px }
-#plain img { display: block; width: min(100%, 1120px); height: auto; aspect-ratio: 2048 / 860; object-fit: cover; object-position: 50% 72%; border-radius: 28px }
-#steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0 36px; width: min(100%, 1120px); list-style: none; counter-reset: step }
-#steps li { counter-increment: step; padding: 20px 0 22px; border-top: 1px solid var(--line) }
-#steps li::before { content: counter(step); display: block; font-size: .875rem; font-weight: 700; color: var(--soft) }
-#steps b { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em; line-height: 1.25; margin-bottom: .3em }
-#steps span { display: block; color: var(--soft); font-size: 1.0625rem }
+#stage[data-state="plain"] {
+  display: block;
+  min-height: 0;
+  padding-bottom: 0;
+}
+#stage[data-state="plain"] :is(canvas, #picks, #words, #dots, #mid, #controls) {
+  display: none;
+}
+#stage[data-state="plain"] #intro {
+  padding-bottom: 0;
+}
+#plain {
+  display: grid;
+  justify-items: center;
+  gap: clamp(28px, 5vw, 56px);
+  padding: clamp(24px, 4vw, 48px) 16px;
+}
+#plain img {
+  display: block;
+  width: min(100%, 1120px);
+  height: auto;
+  aspect-ratio: 2048 / 860;
+  object-fit: cover;
+  object-position: 50% 72%;
+  border-radius: 28px;
+}
+#steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0 36px;
+  width: min(100%, 1120px);
+  list-style: none;
+  counter-reset: step;
+}
+#steps li {
+  counter-increment: step;
+  padding: 20px 0 22px;
+  border-top: 1px solid var(--line);
+}
+#steps li::before {
+  content: counter(step);
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--soft);
+}
+#steps b {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin-bottom: 0.3em;
+}
+#steps span {
+  display: block;
+  color: var(--soft);
+  font-size: 1.0625rem;
+}
 
 /* While the drawing loads: the headline, the sentence and quiet space. */
-.loading #stage { display: grid; min-height: 100lvh }
-.loading #stage :is(#plain, #words) { display: none }
-.loading #stage #picks { display: flex; visibility: hidden }
-.loading #stage #controls { display: flex; visibility: hidden }
+.loading #stage {
+  display: grid;
+  min-height: 100lvh;
+}
+.loading #stage :is(#plain, #words) {
+  display: none;
+}
+.loading #stage #picks {
+  display: flex;
+  visibility: hidden;
+}
+.loading #stage #controls {
+  display: flex;
+  visibility: hidden;
+}
 
 /* ---------- Film and what comes next ---------- */
 /* At least a full screen, so the journey can always scroll out of view. It lies over the end of the stage's light. */
-#after { position: relative; min-height: 100lvh }
-#film, #soon { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: clamp(104px, 11vw, 160px) 16px 0 }
-#after h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
-#film > p, #soon p { max-width: 42em; margin-top: 14px; color: var(--soft) }
-#film > p:empty { margin: 0 }
+#after {
+  position: relative;
+  min-height: 100lvh;
+}
+#film,
+#soon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  padding: clamp(104px, 11vw, 160px) 16px 0;
+}
+#after h2 {
+  font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+#film > p,
+#soon p {
+  max-width: 42em;
+  margin-top: 14px;
+  color: var(--soft);
+}
+#film > p:empty {
+  margin: 0;
+}
 /* Never taller than what is left of the screen under the round window. */
-.frame { position: relative; width: min(100%, 1120px, (100svh - var(--ring) - 44px) * 16 / 9); margin-top: clamp(44px, 4vw, 48px); aspect-ratio: 16 / 9; border-radius: 28px; overflow: hidden; background: light-dark(#f6e9e4, #241b26); --lift: 0 30px 70px -30px light-dark(rgba(122, 70, 48, .45), rgba(0, 0, 0, .8)), 0 8px 26px -12px light-dark(rgba(122, 70, 48, .2), rgba(0, 0, 0, .6)); box-shadow: var(--lift) }
-video { display: block; width: 100%; height: 100%; object-fit: cover }
-video:focus-visible { outline-offset: -4px }
-#roll { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: clamp(68px, 9vw, 104px); aspect-ratio: 1; height: max-content; border-radius: 50%; color: var(--ink); transition: scale .2s }
-#roll:hover { scale: 1.06 }
-#roll svg { width: 40%; height: 40%; translate: 6% 0 }
+.frame {
+  position: relative;
+  width: min(100%, 1120px, (100svh - var(--ring) - 44px) * 16 / 9);
+  margin-top: clamp(44px, 4vw, 48px);
+  aspect-ratio: 16 / 9;
+  border-radius: 28px;
+  overflow: hidden;
+  background: light-dark(#f6e9e4, #241b26);
+  --lift:
+    0 30px 70px -30px light-dark(rgba(122, 70, 48, 0.45), rgba(0, 0, 0, 0.8)),
+    0 8px 26px -12px light-dark(rgba(122, 70, 48, 0.2), rgba(0, 0, 0, 0.6));
+  box-shadow: var(--lift);
+}
+video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+video:focus-visible {
+  outline-offset: -4px;
+}
+#roll {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: clamp(68px, 9vw, 104px);
+  aspect-ratio: 1;
+  height: max-content;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: scale 0.2s;
+}
+#roll:hover {
+  scale: 1.06;
+}
+#roll svg {
+  width: 40%;
+  height: 40%;
+  translate: 6% 0;
+}
 /* Without scripts, or if they never arrive, a plain link plays the film. */
-html:not(.js) #roll, .js .frame > a { display: none }
-.frame > a { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; white-space: nowrap }
-details { width: min(100%, 44rem); margin-top: 22px }
-summary { display: inline-flex; align-items: center; gap: .5em; min-height: 44px; padding: 0 1em; border-radius: 999px; font-weight: 600; font-size: 1rem; cursor: pointer; list-style: none }
-summary::-webkit-details-marker { display: none }
-summary::after { content: ""; width: .45em; height: .45em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -.12em }
-details[open] summary::after { rotate: 225deg; translate: 0 .1em }
-details p { margin-top: 8px; color: var(--soft); text-align: left }
-#facts { display: grid; grid-template-columns: minmax(0, 40rem); justify-content: center; gap: 12px; padding: clamp(96px, 13vw, 180px) 16px 0 }
-#facts h2 { margin-bottom: clamp(14px, 2vw, 24px); text-align: center }
+html:not(.js) #roll,
+.js .frame > a {
+  display: none;
+}
+.frame > a {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+details {
+  width: min(100%, 44rem);
+  margin-top: 22px;
+}
+summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 44px;
+  padding: 0 1em;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  translate: 0 -0.12em;
+}
+details[open] summary::after {
+  rotate: 225deg;
+  translate: 0 0.1em;
+}
+details p {
+  margin-top: 8px;
+  color: var(--soft);
+  text-align: left;
+}
+#facts {
+  display: grid;
+  grid-template-columns: minmax(0, 40rem);
+  justify-content: center;
+  gap: 12px;
+  padding: clamp(96px, 13vw, 180px) 16px 0;
+}
+#facts h2 {
+  margin-bottom: clamp(14px, 2vw, 24px);
+  text-align: center;
+}
 /* One outline goes around both answers. */
-#answers { display: grid; gap: 12px; border-radius: 26px }
-#facts details { width: auto; margin: 0; border-radius: 26px }
-#facts summary { display: flex; justify-content: space-between; min-height: 60px; padding: 8px 24px; border-radius: 26px; font-size: 1.125rem; font-weight: 650; line-height: 1.3 }
-#facts summary::after { flex: none; width: .5em; height: .5em }
-#facts details p { margin: 0; padding: 0 24px 20px }
-#facts [open] p { animation: reveal .2s ease-out }
-#soon { padding-block: clamp(96px, 13vw, 180px) clamp(110px, 16vw, 220px) }
-#interest { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: min(100%, 32rem); margin-top: 28px }
-#interest div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; width: 100% }
-#interest label { font-size: 1rem; font-weight: 600 }
-#email { flex: 1 1 13rem; min-width: 0; min-height: 48px; padding: .5em 1.3em; border: 1.5px solid light-dark(#8d7a74, #83757f); border-radius: 999px; font: inherit; font-size: 1rem; color: var(--ink); background: var(--glow) }
-#email[aria-invalid] { border: 2.5px solid light-dark(#a8321f, #ff9a85) }
-#soon #interest p { font-size: .875rem }
+#answers {
+  display: grid;
+  gap: 12px;
+  border-radius: 26px;
+}
+#facts details {
+  width: auto;
+  margin: 0;
+  border-radius: 26px;
+}
+#facts summary {
+  display: flex;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 8px 24px;
+  border-radius: 26px;
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+#facts summary::after {
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+}
+#facts details p {
+  margin: 0;
+  padding: 0 24px 20px;
+}
+#facts [open] p {
+  animation: reveal 0.2s ease-out;
+}
+#soon {
+  padding-block: clamp(96px, 13vw, 180px) clamp(110px, 16vw, 220px);
+}
+#interest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: min(100%, 32rem);
+  margin-top: 28px;
+}
+#interest div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+#interest label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+#email {
+  flex: 1 1 13rem;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.5em 1.3em;
+  border: 1.5px solid light-dark(#8d7a74, #83757f);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--glow);
+}
+#email[aria-invalid] {
+  border: 2.5px solid light-dark(#a8321f, #ff9a85);
+}
+#soon #interest p {
+  font-size: 0.875rem;
+}
 /* Easy to hit, without moving the words around it. */
-#interest a { padding: .875rem .5rem; margin: 0 -.5rem }
-#soon #interest [role="status"] { font-size: 1rem; color: var(--ink) }
-#soon #interest [role="status"]:empty { margin: 0 }
-#thanks { display: none; font-weight: 600 }
-#soon #thanks { color: var(--ink) }
-#thanks:is(:target, .shown) { display: block }
-#soon:has(#thanks:target) #interest { display: none }
+#interest a {
+  padding: 0.875rem 0.5rem;
+  margin: 0 -0.5rem;
+}
+#soon #interest [role="status"] {
+  font-size: 1rem;
+  color: var(--ink);
+}
+#soon #interest [role="status"]:empty {
+  margin: 0;
+}
+#thanks {
+  display: none;
+  font-weight: 600;
+}
+#soon #thanks {
+  color: var(--ink);
+}
+#thanks:is(:target, .shown) {
+  display: block;
+}
+#soon:has(#thanks:target) #interest {
+  display: none;
+}
 
 /* ---------- The current place ---------- */
 /* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names. */
+/* Kept on one line each: the formatter's added semicolon would change the value as it is built, by one space. */
+/* prettier-ignore */
 :root[data-pact="fire"] { --pact: 255 92 56 }
+/* prettier-ignore */
 :root[data-pact="water"] { --pact: 41 148 255 }
+/* prettier-ignore */
 :root[data-pact="grass"] { --pact: 115 199 51 }
-.lit { outline: 2px solid rgb(var(--pact)); outline-offset: 4px; box-shadow: var(--lift, 0 0 #0000), 0 0 16px 3px rgb(var(--pact) / .7); animation: lit .25s }
+.lit {
+  outline: 2px solid rgb(var(--pact));
+  outline-offset: 4px;
+  box-shadow:
+    var(--lift, 0 0 #0000),
+    0 0 16px 3px rgb(var(--pact) / 0.7);
+  animation: lit 0.25s;
+}
 /* An animation, not a transition: an outline that is only see-through would show in forced colours. */
-@keyframes lit { from { outline-color: transparent } }
+@keyframes lit {
+  from {
+    outline-color: transparent;
+  }
+}
 /* The keyboard's ring stays as it is on the field, and the Pact's ring goes around it. */
-#email.lit:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 8px var(--bottom), 0 0 0 10px rgb(var(--pact)), 0 0 18px 11px rgb(var(--pact) / .7); animation: none }
+#email.lit:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 8px var(--bottom),
+    0 0 0 10px rgb(var(--pact)),
+    0 0 18px 11px rgb(var(--pact) / 0.7);
+  animation: none;
+}
 @media (forced-colors: active) {
-  .lit { outline-color: Highlight }
-  #email.lit:focus-visible { outline-color: CanvasText; border-color: Highlight }
+  .lit {
+    outline-color: Highlight;
+  }
+  #email.lit:focus-visible {
+    outline-color: CanvasText;
+    border-color: Highlight;
+  }
 }
 
 /* ---------- The avatar out of its circle ---------- */
 /* It flies to the current place on a canvas of its own, and a line of light on another ties it to the circle it left. The line lies over the page’s boxes, under the avatar and the circle. */
-#facts h2 { justify-self: center }
-#line { z-index: 1; inset: 0 auto auto 0; height: 100lvh; overflow-anchor: none }
-#flyer { z-index: 2; inset: 0 auto auto 0; width: 48px; height: 48px; transform-origin: 0 0; overflow-anchor: none }
-#flyer.flying { position: fixed; z-index: 3 }
-#interest { margin-top: 36px }
+#facts h2 {
+  justify-self: center;
+}
+#line {
+  z-index: 1;
+  inset: 0 auto auto 0;
+  height: 100lvh;
+  overflow-anchor: none;
+}
+#flyer {
+  z-index: 2;
+  inset: 0 auto auto 0;
+  width: 48px;
+  height: 48px;
+  transform-origin: 0 0;
+  overflow-anchor: none;
+}
+#flyer.flying {
+  position: fixed;
+  z-index: 3;
+}
+#interest {
+  margin-top: 36px;
+}
 /* Room for it above the film and the form: Safari draws the film's own buttons in both top corners. */
-@media (min-width: 48em) and (min-height: 30em) { #flyer { width: 72px; height: 72px } #interest { margin-top: 52px } .frame { margin-top: clamp(28px, 4vw, 48px) } }
-.out #circle::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--pact) / .6), rgb(var(--pact) / .2) 60%, transparent) }
+@media (min-width: 48em) and (min-height: 30em) {
+  #flyer {
+    width: 72px;
+    height: 72px;
+  }
+  #interest {
+    margin-top: 52px;
+  }
+  .frame {
+    margin-top: clamp(28px, 4vw, 48px);
+  }
+}
+.out #circle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--pact) / 0.6),
+    rgb(var(--pact) / 0.2) 60%,
+    transparent
+  );
+}
 
 /* ---------- The two small pages: privacy, and an address that isn't there ---------- */
-a.brand { color: inherit; text-decoration: none }
-.note { max-width: 44rem; margin: 0 auto; padding: clamp(32px, 7vw, 88px) clamp(20px, 5vw, 36px) 120px }
-.note h1, .lost h1 { font-size: clamp(2.25rem, 1.4rem + 3vw, 3.5rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.08 }
-.note h2 { margin-top: 2.25rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -.02em }
-.note p { margin-top: .5rem; color: var(--soft) }
-.note h1 + p { margin-top: 1rem; font-size: 1.25rem; color: var(--ink) }
-.note .when { margin-top: 3rem; font-size: .875rem }
-:is(.note, #interest) a { color: inherit; text-underline-offset: .18em }
-.lost { display: grid; justify-items: center; align-content: center; min-height: calc(100svh - 160px); padding: 24px 20px 60px; text-align: center }
-.lost img { width: min(240px, 27svh); height: auto }
-.lost p { max-width: 32em; margin: 12px 0 28px; color: var(--soft) }
+a.brand {
+  color: inherit;
+  text-decoration: none;
+}
+.note {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(32px, 7vw, 88px) clamp(20px, 5vw, 36px) 120px;
+}
+.note h1,
+.lost h1 {
+  font-size: clamp(2.25rem, 1.4rem + 3vw, 3.5rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+.note h2 {
+  margin-top: 2.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.note p {
+  margin-top: 0.5rem;
+  color: var(--soft);
+}
+.note h1 + p {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+.note .when {
+  margin-top: 3rem;
+  font-size: 0.875rem;
+}
+:is(.note, #interest) a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+.lost {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: calc(100svh - 160px);
+  padding: 24px 20px 60px;
+  text-align: center;
+}
+.lost img {
+  width: min(240px, 27svh);
+  height: auto;
+}
+.lost p {
+  max-width: 32em;
+  margin: 12px 0 28px;
+  color: var(--soft);
+}

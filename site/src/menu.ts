@@ -32,7 +32,9 @@ export function menu(picker: HTMLElement, selected: () => number) {
       return close(true)
     }
     const active = options.indexOf(event.target as HTMLElement)
-    let index = options.findIndex(option => option.textContent.trim()[0]!.toLowerCase() === key.toLowerCase())
+    let index = options.findIndex(
+      option => option.textContent.trim()[0]!.toLowerCase() === key.toLowerCase(),
+    )
     if (key === "Home") index = 0
     if (key === "End") index = options.length - 1
     if (key === "ArrowDown") index = (active + 1) % options.length
@@ -42,8 +44,12 @@ export function menu(picker: HTMLElement, selected: () => number) {
     options[index]!.focus()
   })
 
-  const outside = (event: Event) => { if (!list.hidden && !picker.contains(event.target as Node)) close() }
+  const outside = (event: Event) => {
+    if (!list.hidden && !picker.contains(event.target as Node)) close()
+  }
   document.addEventListener("pointerdown", outside, true)
   document.addEventListener("focusin", outside)
-  addEventListener("pageshow", event => { if (event.persisted) close() })
+  addEventListener("pageshow", event => {
+    if (event.persisted) close()
+  })
 }
