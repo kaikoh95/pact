@@ -2,11 +2,13 @@
 import { useState, type FormEvent } from "react"
 import type { Question as Asked } from "../../../service/src/contract.ts"
 import type { Private } from "../../../engine/src/types.ts"
-import { send } from "../line.ts"
+import { usePart } from "../app/help.tsx"
+import { offered } from "../app/here.tsx"
+import { send, useView } from "../line.ts"
 import { typeHere } from "../live/private.tsx"
 import { away } from "../wire.ts"
 import { useAction } from "./action.ts"
-import { Button, Problem } from "./button.tsx"
+import { Act, Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { useKeepPlace } from "./keep.ts"
 
@@ -26,6 +28,8 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
   // What the room would read: the last line can be changed before it goes.
   const theirs = question.kind === "room" ? question.lines.at(-1) : undefined
   const [line, setLine] = useState(theirs ?? "")
+  // Exactly what would leave this Mac, to be read and changed before it goes.
+  const [leaving, setLeaving] = useState(question.shows ?? "")
   const Title = `h${level}` as const
   const stuck = busy || answered
   // Once it goes: to Hand back if they took over, or else the next question or the heading.
@@ -46,7 +50,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           typeHere(question.job, question.private)
           open?.()
         })
-      : answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}) })))
+      : answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}), ...(question.kind === "leaves" && leaving !== question.shows ? { words: leaving } : {}) })))
   const say = (event: FormEvent) => {
     event.preventDefault()
     if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
@@ -73,6 +77,15 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           The room will read this
           <input className="field" value={line} maxLength={500} onChange={(event) => setLine(event.target.value)} />
         </label>
+      )}
+      {question.kind === "leaves" && (
+        <>
+          <label className="labelled">
+            Exactly this goes
+            <textarea className="field" rows={Math.min(12, leaving.split("\n").length + 2)} value={leaving} onChange={(event) => setLeaving(event.target.value)} />
+          </label>
+          <AddFile job={question.job} />
+        </>
       )}
       {question.private && (
         <p className="ask-kept">
@@ -118,5 +131,16 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
       </div>
       <Problem why={why} />
     </div>
+  )
+}
+
+/** A file of this Mac to go with a part. */
+function AddFile({ job }: { job: string }) {
+  const part = usePart(useView(`job/${job}`)?.part)
+  if (!offered("addFile") || !part.list || !part.line) return null
+  return (
+    <Act icon="plus" onPress={() => send("addFile", { job, list: part.list!.id, part: part.line!.id })}>
+      Add a file
+    </Act>
   )
 }

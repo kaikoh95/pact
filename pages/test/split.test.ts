@@ -402,3 +402,48 @@ describe("what is disputed or used without a check", () => {
     })
   }
 })
+
+/** An own part: a helper's Pact does it in their own places, and nothing goes without their press. */
+const own = (question: Record<string, unknown>) => (stand: StandIn) => {
+  mine(stand)
+  stand.change("job/part", (job: any) => void (job.questions = [{ id: "o1", job: "part", jobTitle: "", at: 1, ...question }]))
+}
+const leaves = own({ kind: "leaves", title: "This would go to Ben", lines: [], shows: "Flight NZ 123, **Tuesday**\nSeat <img src=x onerror=alert(1)>", yes: "Send to Ben", no: "Not this" })
+
+describe("an own part", () => {
+  test("asks first, naming the places", async () => {
+    await open({ path: "/job/part", before: own({ kind: "own", title: "Let your Pact do this?", lines: ["Ben asks for: your flight’s number.", "It uses Mail, signed in as you."], yes: "Let my Pact do it", no: "Not this" }) })
+    await sees("It uses Mail, signed in as you.")
+    await button("Let my Pact do it").click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "o1", yes: true }])
+  })
+
+  test("shows all of what would go, as text, and sends it unchanged", async () => {
+    await open({ path: "/job/part", before: leaves })
+    const box = page.getByRole("textbox", { name: "Exactly this goes" })
+    assert.equal(await box.inputValue(), "Flight NZ 123, **Tuesday**\nSeat <img src=x onerror=alert(1)>")
+    assert.equal(await page.locator("main img[src=x]").count(), 0)
+    await button("Send to Ben").click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "o1", yes: true }])
+  })
+
+  test("sends what was changed, and takes a file", async () => {
+    await open({ path: "/job/part", before: leaves })
+    await button("Add a file").click()
+    await until(() => sent("addFile").length === 1, "addFile")
+    assert.deepEqual(sent("addFile"), [{ job: "part", list: "l1", part: "p3" }])
+    await page.getByRole("textbox", { name: "Exactly this goes" }).fill("Flight NZ 123")
+    await button("Send to Ben").click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "o1", yes: true, words: "Flight NZ 123" }])
+  })
+
+  test("keeps it all with Not this", async () => {
+    await open({ path: "/job/part", before: leaves })
+    await button("Not this").click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "o1", yes: false }])
+  })
+})
