@@ -123,9 +123,16 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hue) }
 .who[data-who="you"]::before { background: #f3a81a }
 .seen { display: grid; gap: 10px; justify-items: start }
-.live-screen { position: relative; width: 100% }
+/* As large as the picture shows: a finger is placed by it. */
+.live-screen { position: relative; width: min(100%, calc(70vh * var(--shape, 1.5))); margin-inline: auto }
 .live-screen[data-press] { cursor: pointer }
-.live-screen img, .live-screen canvas { display: block; margin-inline: auto; width: min(100%, calc(70vh * var(--shape, 1.5))); height: auto; aspect-ratio: var(--shape, auto); border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
+.live-screen img, .live-screen canvas { display: block; width: 100%; height: auto; border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
+.live-screen[data-fingers] { overflow: hidden; border-radius: 20px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.live-screen[data-fingers] canvas { transform-origin: 0 0 }
+.live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
+.live-private { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100% }
+.live-private .field { flex: 1; min-width: 0 }
 .live-old { position: absolute; inset: auto 12px 12px; padding: 6px 14px; border-radius: 999px; text-align: center; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: .875rem }
 .live-bar { display: flex; align-items: center; gap: 10px; width: 100%; font-size: .9375rem }
 .chat { display: flex; flex-direction: column; gap: 8px }

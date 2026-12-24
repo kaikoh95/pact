@@ -52,7 +52,8 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     if (!found) throw new Sorry("This job has no window open.")
     const [, , width, height] = found.frame
     const at = ([x, y]: [number, number]): [number, number] => [Math.round(x * width), Math.round(y * height)]
-    if (by) return did(await o.hands.ask("scroll", { window, at: at(from), by }))
+    // A finger moves shares of the picture; the hands count both ways in window heights.
+    if (by) return did(await o.hands.ask("scroll", { window, at: at(from), by: [Math.round((by[0] * width * 10_000) / height) / 10_000, by[1]] }))
     // What they saw is what they meant: without knowing which picture that was, nothing is done.
     if (seen === undefined) throw new Sorry(CHANGED)
     if (to) return did(await o.hands.ask("drag", { window, from: at(from), to: at(to), seen }))

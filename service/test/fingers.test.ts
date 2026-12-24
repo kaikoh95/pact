@@ -31,7 +31,8 @@ test("each finger is what the Mac would do with it, at the same place in the win
     { do: "point", with: { window: 7, at: [0, 600], times: 2, seen: 1000 } },
     { do: "point", with: { window: 7, at: [80, 60], right: true, seen: 1000 } },
     { do: "drag", with: { window: 7, from: [80, 300], to: [720, 300], seen: 1000 } },
-    { do: "scroll", with: { window: 7, at: [400, 300], by: [0.25, -0.5] } },
+    // The hands count both ways in window heights.
+    { do: "scroll", with: { window: 7, at: [400, 300], by: [0.3333, -0.5] } },
   ])
 })
 
