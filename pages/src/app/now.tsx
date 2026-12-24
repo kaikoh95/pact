@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { AT_THE_MAC, offered } from "./here.tsx"
+import { NoticesOffer } from "./notices.tsx"
 import { Picture } from "./picture.tsx"
 import { Act, Card, Chip, Loading } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
@@ -97,6 +98,7 @@ export function Now() {
         </span>
         <h1>What can I do for you?</h1>
         <p>I’ll ask before I pay or send</p>
+        <NoticesOffer />
         <Notices />
         <AskBox words={words} setWords={setWords} />
         <ul className="examples" aria-label="For example">
@@ -116,6 +118,7 @@ export function Now() {
   const working = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
   return (
     <Page title="Now">
+      <NoticesOffer />
       <Notices />
       <AskBox words={words} setWords={setWords} />
       {!now && <Loading />}

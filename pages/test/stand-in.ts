@@ -378,6 +378,8 @@ function effects(store: Store, command: string, details: any): unknown {
           else if (details.use && ai.state === "in use") ai.state = "ready"
         }
       })
+    case "notices":
+      return
     case "limits":
       return store.change("limits", (limits) => void Object.assign(limits as object, details))
     case "settings":

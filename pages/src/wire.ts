@@ -34,7 +34,18 @@ export type PieceOptions = {
   part?(bytes: Uint8Array<ArrayBuffer>): void // what has come of it, in order, as it comes
 }
 
+/** "home": only once the page is on the Home Screen. "blocked": the browser was told no. */
+export type NoticeState = "off" | "on" | "blocked" | "home"
+export type Notices = {
+  state(): NoticeState
+  watch(changed: () => void): () => void
+  look(key: string): Promise<void> // how things stand, and the Mac is told again where to reach this browser
+  on(key: string): Promise<void> // call it straight from a press, so that the browser may ask
+  off(): Promise<void>
+}
+
 export type Way = {
+  notices?: Notices | undefined // only a browser away from the Mac has them
   away: boolean // a browser that is not on the Mac
   open(): Wire
   hello(): Hello["hello"] | undefined // nothing: the window has a code or a key of its own to say
@@ -78,3 +89,4 @@ export const hello = () => way.hello()
 export const useFile = (address: string | undefined) => way.useFile(address)
 export const piece = (url: string, i: number, size: FilmSize, o?: PieceOptions) => way.piece(url, i, size, o)
 export const plays = () => way.play
+export const notices = () => way.notices
