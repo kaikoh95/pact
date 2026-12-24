@@ -16,6 +16,7 @@ import { openDoor } from "../../service/src/keys.ts"
 import { openLine } from "../../service/src/line.ts"
 import { openViews } from "../../service/src/views.ts"
 import { startLocal, type Local } from "./local.ts"
+import { nobody } from "./nobody.ts"
 import { clock, socketFor, talk } from "./visit.ts"
 
 let local: Local
@@ -41,7 +42,7 @@ async function world(t: TestContext) {
   views.provide("stage", () => null)
   const hands = { onTold: (listen: (told: Told) => void) => { tellHands = listen; return () => {} } } as unknown as Hands
   const time = clock()
-  const browsers = openBrowsers({ home, at: local.at, now: Date.now, later: time.later, views, hands, pretendPush: `http://127.0.0.1:${(service.address() as AddressInfo).port}` })
+  const browsers = openBrowsers({ ...nobody, home, at: local.at, now: Date.now, later: time.later, views, hands, pretendPush: `http://127.0.0.1:${(service.address() as AddressInfo).port}` })
   const server = createServer(), door = openDoor(home, { now: Date.now })
   const line = openLine({ server, door, views, commands: browsers.handlers, seen: browsers.seen, came: browsers.came })
   browsers.join(line)
@@ -56,7 +57,7 @@ async function world(t: TestContext) {
   /** A phone, paired the way a person does it, with its page on the line. */
   async function phone() {
     const { code } = await browsers.handlers.code!({ what: "mine" })
-    const paired = pair(local.at, code.split("#pair=")[1]!, { name: "Phone", sign: "" }, { socket: socketFor(local.at), words: () => {} })
+    const paired = pair(local.at, code.split("#pair=")[1]!, { name: "Phone" }, { socket: socketFor(local.at), words: () => {} })
     paired.catch(() => {})
     views.watch("browsers", 0, () => {})()
     const off = views.watch("browsers", 0, () => {})

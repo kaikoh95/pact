@@ -41,7 +41,7 @@ function world() {
 }
 
 const mac = newKeys(), phone = newKeys(), meet = new Uint8Array(16).fill(4), pass = "p".repeat(43)
-const paired: Paired = { at: "https://portal.example", meet: b64(meet), mac: b64(mac.public), me: { secret: b64(phone.secret), public: b64(phone.public) }, pass }
+const paired: Paired = { at: "https://portal.example", meet: b64(meet), mac: b64(mac.public), me: { secret: b64(phone.secret), public: b64(phone.public) }, pass, sign: { key: "0".repeat(64), secret: "1".repeat(64) } }
 
 /** The Mac's end of the handshake that the browser has just begun on this wire. */
 function answer(wire: Wire) {
@@ -204,13 +204,13 @@ const code = writeCode({ meet, mac: mac.public, secret: new Uint8Array(16).fill(
 function pairing() {
   const w = world()
   let shown: number[] | undefined
-  const done = pair("http://127.0.0.1:1", code, { name: "Phone", sign: "" }, { socket: w.socket, words: three => { shown = three } })
+  const done = pair("http://127.0.0.1:1", code, { name: "Phone" }, { socket: w.socket, words: three => { shown = three } })
   return { w, done, shown: () => shown }
 }
 
 test("something that isn't a code is said so before anything is dialled", async () => {
   const w = world()
-  await assert.rejects(pair("http://127.0.0.1:1", "nope", { name: "Phone", sign: "" }, { socket: w.socket, words() {} }), /isn’t a code/)
+  await assert.rejects(pair("http://127.0.0.1:1", "nope", { name: "Phone" }, { socket: w.socket, words() {} }), /isn’t a code/)
   assert.equal(w.wires.length, 0)
 })
 

@@ -14,11 +14,11 @@ import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
-export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }
+export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[] } // a browser that waits for the person's yes
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[] }
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; sealed?: Sealed; here?: boolean; ask?: string }
 
@@ -56,7 +56,7 @@ function load(path: string): Saved {
 /** What a browser says about itself while it pairs. Its name is shown to the person, so it can't reorder or swamp what is around it. */
 function aboutOf(hello: Uint8Array) {
   const { print, name, sign } = JSON.parse(say(hello)) as { print?: unknown; name?: unknown; sign?: unknown }
-  if (typeof print !== "string" || !/^[\w-]{43}$/.test(print) || typeof name !== "string" || typeof sign !== "string" || !/^[0-9a-f]{0,130}$/i.test(sign)) throw new Error("not a browser")
+  if (typeof print !== "string" || !/^[\w-]{43}$/.test(print) || typeof name !== "string" || typeof sign !== "string" || !/^[0-9a-f]{64}$/.test(sign)) throw new Error("not a browser")
   const plain = [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
   return { print, sign, name: plain || "A browser" }
 }
@@ -66,6 +66,8 @@ export function openPortal(o: {
   at: string // the portal's address
   now(): number
   later?(ms: number, done: () => void): () => void
+  owner?(): string // the person's name, for a browser that is there to say a second yes for them
+  paired?(browser: { id: string; key: string; name: string }, visit: Visit): void // someone was let in. key: the one they sign with
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -76,7 +78,7 @@ export function openPortal(o: {
   const lines = new Map<number, Line>() // by the number the meeting point gave
   const codes = new Map<string, { secret: Uint8Array; until: number; visit: Visit }>() // by the fingerprint of the pass
   const known = new Map<string, (there: boolean) => void>() // codes the meeting point hasn't said it knows yet
-  const asks = new Map<string, Asking & { until: number; off(): void; keep(): Kept; answer(yes: boolean): void }>()
+  const asks = new Map<string, Asking & { until: number; off(): void; keep(): Kept; answer(yes: boolean): void; visit: Visit }>()
   const changes = new Set<() => void>()
   const listeners = new Set<(who: Browser, line: Sealed) => void>()
   const ends = new Map<string, () => void>() // a friend's id → stops the clock on their visit
@@ -103,6 +105,7 @@ export function openPortal(o: {
 
   const listed = (b: Kept): Browser => ({
     id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen,
+    ...b.what === "second" && { called: b.called },
     ...b.what === "friend" && { job: b.job, may: b.may, until: b.until },
   })
 
@@ -221,10 +224,12 @@ export function openPortal(o: {
       keep: () => ({
         id, print, key, name, sign, what: visit.what, seen: o.now(),
         ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
+        ...visit.what === "second" && { called: visit.name },
       }),
+      visit,
       answer(yes) {
         done()
-        sealed.send(0, JSON.stringify({ paired: yes }))
+        sealed.send(0, JSON.stringify({ paired: yes, ...yes && visit.what === "second" && { as: "second", of: o.owner?.() } }))
         if (!yes) shut(n)
       },
     })
@@ -248,6 +253,7 @@ export function openPortal(o: {
     }
     saved.browsers.push(browser)
     watchClock(browser)
+    o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, waiting.visit)
     letIn() // before the browser hears of it, so that it can come at once
     waiting.answer(true)
     changed()
@@ -392,7 +398,9 @@ export function openPortal(o: {
       else browser.endpoint = endpoint
       writeSafe(path, JSON.stringify(saved))
     },
-    subscribers: (): Subscriber[] => saved.browsers.flatMap(b => b.what === "mine" && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
+    /** The key this browser signs with. */
+    signsWith: (id: string) => saved.browsers.find(b => b.id === id)?.sign,
+    subscribers: (what: "mine" | "second" = "mine"): Subscriber[] => saved.browsers.flatMap(b => b.what === what && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
     list(): Browser[] {
       expire()
       return saved.browsers.map(listed)

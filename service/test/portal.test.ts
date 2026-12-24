@@ -175,7 +175,7 @@ test("a line that the service closes is closed at the meeting point, and the bro
 test("an unanswered question is a no after two minutes, and a yes that comes late does nothing", async t => {
   const { meeting, portal, time } = await world(t)
   const { code } = await portal.code({ what: "mine" })
-  const done = pair(meeting.at, code, { name: "Phone", sign: "" }, { socket: socketFor(meeting.at), words() {} })
+  const done = pair(meeting.at, code, { name: "Phone" }, { socket: socketFor(meeting.at), words() {} })
   done.catch(() => {})
   await changed(portal, () => portal.asks().length)
   const { id } = portal.asks()[0]!
@@ -189,7 +189,7 @@ test("an unanswered question is a no after two minutes, and a yes that comes lat
 test("a yes after the Mac slept through the two minutes lets nobody in", async t => {
   const { meeting, portal, time } = await world(t)
   const { code } = await portal.code({ what: "mine" })
-  const done = pair(meeting.at, code, { name: "Phone", sign: "" }, { socket: socketFor(meeting.at), words() {} })
+  const done = pair(meeting.at, code, { name: "Phone" }, { socket: socketFor(meeting.at), words() {} })
   done.catch(() => {})
   await changed(portal, () => portal.asks().length)
   time.jump(120_001) // no timer has had its turn
@@ -201,7 +201,7 @@ test("a yes after the Mac slept through the two minutes lets nobody in", async t
 test("a browser that leaves takes its question with it", async t => {
   const { meeting, portal } = await world(t)
   const { code } = await portal.code({ what: "mine" })
-  const done = pair(meeting.at, code, { name: "Phone", sign: "" }, { socket: socketFor(meeting.at), words() {} })
+  const done = pair(meeting.at, code, { name: "Phone" }, { socket: socketFor(meeting.at), words() {} })
   done.catch(() => {})
   await changed(portal, () => portal.asks().length)
   meeting.mac()!.send(JSON.stringify({ gone: meeting.lines()[0] }))
@@ -212,7 +212,7 @@ test("the Mac holds a code to its time itself, whatever the meeting point lets t
   const { meeting, portal, time } = await world(t)
   const { code } = await codeFor(portal)
   time.jump(120_001)
-  await assert.rejects(pair(meeting.at, code, { name: "Late", sign: "" }, { socket: socketFor(meeting.at), words() {} }), /used or too old/)
+  await assert.rejects(pair(meeting.at, code, { name: "Late" }, { socket: socketFor(meeting.at), words() {} }), /used or too old/)
   assert.deepEqual(portal.asks(), [])
 })
 
@@ -226,7 +226,7 @@ test("a browser's name can't move the words around it, and can't be endless", as
 test("a yes that can't be written down lets nobody in", async t => {
   const { meeting, portal, home } = await world(t)
   const { code } = await codeFor(portal)
-  const done = pair(meeting.at, code, { name: "Phone", sign: "" }, { socket: socketFor(meeting.at), words() {} })
+  const done = pair(meeting.at, code, { name: "Phone" }, { socket: socketFor(meeting.at), words() {} })
   done.catch(() => {})
   await changed(portal, () => portal.asks().length)
   mkdirSync(join(home, "portal.json.new")) // where the file is written first

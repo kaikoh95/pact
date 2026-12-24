@@ -120,7 +120,10 @@ export async function start(o: {
     const views = openViews()
     closing.push(() => views.close())
     followStore(views, store, record)
-    storeViews(views, { record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined })
+    storeViews(views, {
+      record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined,
+      guest: id => store.get("known", `second ${id}`)?.name,
+    })
 
     let port = 0
     const server = createServer((request, response) => {
@@ -141,9 +144,11 @@ export async function start(o: {
     const hands = openHands(server, o.secret ?? randomBytes(32).toString("base64url"))
     closing.push(() => hands.close())
     const door = openDoor(home, { secret: o.secret, now })
+    let browsers: ReturnType<typeof openBrowsers> | undefined
     const settings = openSettings({
       record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
+      second: () => browsers?.second.who(),
     })
 
     let runs = (): number[] => [] // the AIs' own processes, once there are jobs
@@ -168,6 +173,7 @@ export async function start(o: {
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
     const jobs = openJobs({
+      second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
       home, record, private: store, hands, views, keys, now, later, ais, recipes,
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
@@ -183,8 +189,22 @@ export async function start(o: {
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
     })
 
-    const browsers = openBrowsers({ home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush })
-    closing.push(() => browsers.close())
+    const opened = browsers = openBrowsers({
+      home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
+      mine: {
+        person: keys.person.id,
+        name: () => store.get("me", "me")!.name,
+        limits: settings.limits,
+        answer: jobs.answer,
+        // a yes or a no of theirs. What waits for someone else is only taken back, and nothing is let through by that
+        signed: question => typeof question === "string" && (store.get("question", question) as { kind?: string; sign?: unknown } | undefined)?.kind === "yes",
+      },
+      second: {
+        now: settings.second, set: settings.setSecond, watch: settings.onSecond, answer: jobs.seconded,
+        called: { get: id => store.get("known", `second ${id}`)?.name, put: (id, name) => store.put("known", `second ${id}`, { name }) },
+      },
+    })
+    closing.push(() => opened.close())
     let address = ""
     const line = openLine({
       server, door, views, files,

@@ -1,5 +1,5 @@
 // What needs the person. Each question is kept, shown beside what it is about, and answered or taken away once.
-import type { Id } from "../../engine/src/types.ts"
+import type { Device, Event, Id } from "../../engine/src/types.ts"
 import type { Question } from "./contract.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -7,7 +7,8 @@ import { visible } from "./private-fields.ts"
 import type { Private } from "./private.ts"
 
 export type Asking = Omit<Question, "id" | "job" | "jobTitle" | "at">
-export type Answer = { yes: boolean; words?: string; ahead?: boolean }
+/** signed and from: a paired browser's own yes, and the device it is. guest: who says a second yes. */
+export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id }
 /** Why a question was taken away before it was answered. */
 export type Withdrawn = "steered" | "taken" | "paused" | "ended" | "moot"
 export type Reply = Answer | { gone: Withdrawn }

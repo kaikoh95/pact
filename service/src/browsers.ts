@@ -1,10 +1,12 @@
 // Phones and other computers that are paired with this Mac: what a window can do about them, and the window that each
 // of them is. Without a portal's address there is no meeting point, and nothing is asked of any.
 import { say, type Sealed } from "../../sealed/src/seal.ts"
-import type { Browser, Views as Seen } from "./contract.ts"
+import type { Device, Limits } from "../../engine/src/types.ts"
+import type { Browser, Commands, Views as Seen } from "./contract.ts"
+import type { Seconding } from "./jobs.ts"
 import type { Hands } from "./hands.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
-import { openPortal } from "./portal.ts"
+import { openPortal, type Visit } from "./portal.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Views } from "./views.ts"
@@ -16,8 +18,23 @@ export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
   pretendPush?: string // the origin of a push service on this Mac, for tests
+  mine: {
+    person: string // the id a paired browser of the person's own signs as
+    name(): string
+    limits(details: Commands["limits"][0], remote: boolean): Promise<void>
+    answer(details: Commands["answer"][0], from: Device): void
+    signed(question: string): boolean // whether an answer to it has to be signed
+  }
+  second: {
+    now(): Limits["second"]
+    set(second: Limits["second"]): void
+    watch(listen: () => void): () => void
+    answer(details: Commands["second"][0], guest: string): void
+    called: { get(id: string): string | undefined; put(id: string, name: string): void }
+  }
 }): {
   handlers: Partial<Handlers>
+  second: Seconding
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void }): void
@@ -25,20 +42,57 @@ export function openBrowsers(o: {
 } {
   if (!o.at) {
     o.views.provide("browsers", () => null)
-    return { handlers: {}, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
-  const portal = openPortal({ home: o.home, at, now: o.now })
+  const portal = openPortal({
+    home: o.home, at, now: o.now, owner: o.mine.name,
+    // The one who says a second yes counts from their pairing, and takes the place of who did before.
+    paired({ id, key }, visit) {
+      if (visit.what !== "second") return
+      o.second.called.put(id, visit.name)
+      for (const other of portal.list()) if (other.what === "second" && other.id !== id) portal.end(other.id)
+      o.second.set({ cents: visit.cents, from: id, key })
+    },
+  })
   const seen = (): Seen["browsers"] => ({ list: portal.list(), asks: portal.asks() })
   o.views.provide("browsers", seen)
-  portal.onChange(() => o.views.changed("browsers"))
+  const changes = new Set<() => void>()
+  const tellChanged = () => { for (const look of [...changes]) look() }
+  const offSecond = o.second.watch(tellChanged)
+  portal.onChange(() => {
+    o.views.changed("browsers")
+    o.views.changed("me")
+    o.views.changed("limits")
+    o.views.changed("second")
+    tellChanged()
+  })
+
+  /** Who says a second yes, and whether their browser is still paired. */
+  function who() {
+    const second = o.second.now()
+    if (!second) return
+    return { id: second.from, key: second.key, name: o.second.called.get(second.from) ?? "Someone", here: portal.list().some(one => one.id === second.from) }
+  }
 
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const notices = openNotices({ subscribers: portal.subscribers, forget: id => portal.notices(id, null), contact: at, now: o.now, later })
+  // The one who says a second yes is told in the same way, of what waits for them.
+  const theirs = openNotices({ subscribers: () => portal.subscribers("second"), forget: id => portal.notices(id, null), contact: at, now: o.now, later })
+  let forThem: NonNullable<Seen["second"]>["asks"] = []
+  o.views.provide("second", (): Seen["second"] => ({ guest: o.second.now()?.from ?? "", asks: forThem }))
   const unwatch = o.views.watch("now", 0, (_, value) => {
     const now = value as Seen["now"] | undefined
-    if (now) notices.asks(now.asks.map(ask => ask.id))
+    if (!now) return
+    // Waiting for someone else is nothing the person is needed for.
+    notices.asks(now.asks.filter(ask => !ask.entry).map(ask => ask.id))
+    const waiting = now.asks.filter(ask => ask.kind === "second" && ask.entry)
+    forThem = waiting.map(ask => ({ id: ask.id, at: ask.at, entry: ask.entry!, thing: [...ask.jobTitle].slice(0, 60).join("") }))
+    theirs.asks(waiting.map(ask => ask.id))
+    o.views.changed("second")
   })
+
+  const secondWindows = new WeakSet<object>()
 
   // A window of the Mac's own shows nothing to anybody while the Mac is locked or asleep.
   const macs = new Set<object>()
@@ -50,22 +104,46 @@ export function openBrowsers(o: {
     if (awake) portal.check()
   })
 
-  /** What a browser of one's own is shown and may set about its own notices. */
+  /** What a paired browser is shown, and the commands that mean that browser and no other. */
   function ownOf(who: Browser): [Reach, Partial<Handlers>] {
     const reach = reachOf(who)
-    if (who.what !== "mine") return [reach, {}]
-    return [{
-      ...reach,
-      show<T>(name: string, value: T): T {
-        const seen = reach.show(name, value)
-        return name === "browsers" && seen ? { ...seen, push: portal.pushKey(who.id) } : seen
-      },
-    }, {
+    if (who.what === "friend") return [reach, {}]
+    const view = who.what === "mine" ? "browsers" : "second"
+    const signer = { person: o.mine.person, device: who.id }
+    const own: Partial<Handlers> = {
       async notices({ endpoint }) {
         if (endpoint !== null && (typeof endpoint !== "string" || !pushAllowed(endpoint, o.pretendPush))) throw new Sorry("Pact can't send notices through this browser.")
         portal.notices(who.id, endpoint)
       },
-    }]
+    }
+    if (who.what === "second") {
+      own.second = async details => {
+        if (o.second.now()?.from !== who.id) throw new Sorry("You don't say a second yes for this Mac any more.")
+        o.second.answer(details, who.id)
+      }
+      own.browser = async details => {
+        if (details.id !== who.id || details.end !== true) throw new Sorry(NOT_UNDERSTOOD)
+        portal.end(who.id)
+      }
+    } else {
+      own.limits = details => o.mine.limits(details, true)
+      own.browser = async details => {
+        if (id(details.id) && details.id === o.second.now()?.from) throw new Sorry("You can only change this on your Mac.")
+        return handlers.browser!(details)
+      }
+      own.answer = async details => {
+        const sign = portal.signsWith(who.id)
+        if (!sign || (o.mine.signed(details?.question) && !details.signed)) throw new Sorry("That answer wasn't signed by this browser.")
+        o.mine.answer(details, { id: who.id, name: who.name, key: sign })
+      }
+    }
+    return [{
+      ...reach,
+      show<T>(name: string, value: T): T {
+        const seen = reach.show(name, value)
+        return name === view && seen ? { ...seen, push: portal.pushKey(who.id), ...(name === "browsers" && { signer }) } : seen
+      },
+    }, own]
   }
 
   /** A sealed line as the window it is. Kind 0 is the line's words, kind 1 is files. */
@@ -91,33 +169,61 @@ export function openBrowsers(o: {
     return wire
   }
 
+  const handlers: Partial<Handlers> = {
+    async code(details) {
+      if (details.what === "friend") throw new Sorry("Friends come in a later version.")
+      let visit: Visit = { what: "mine" }
+      if (details.what === "second") {
+        const { cents, name } = details
+        const called = typeof name === "string" ? name.trim() : ""
+        if (!Number.isSafeInteger(cents) || cents < 0 || !called || called.length > 40) throw new Sorry(NOT_UNDERSTOOD)
+        if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
+        visit = { what: "second", cents, name: called }
+      }
+      const { code, until } = await portal.code(visit)
+      return { code: `${at}/#pair=${code}`, until }
+    },
+    async pair(details) {
+      if (!id(details.id) || typeof details.yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+      portal.answer(details.id, details.yes)
+    },
+    async browser(details) {
+      if (!id(details.id) || details.end !== true) throw new Sorry(NOT_UNDERSTOOD)
+      const second = details.id === o.second.now()?.from
+      portal.end(details.id)
+      // Ended by the person: what was above the amount asks only them from now on.
+      if (second) o.second.set(undefined)
+    },
+  }
+
   return {
-    handlers: {
-      async code(details) {
-        if (details.what !== "mine") throw new Sorry("Friends come in a later version.")
-        const { code, until } = await portal.code({ what: "mine" })
-        return { code: `${at}/#pair=${code}`, until }
-      },
-      async pair(details) {
-        if (!id(details.id) || typeof details.yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
-        portal.answer(details.id, details.yes)
-      },
-      async browser(details) {
-        if (!id(details.id) || details.end !== true) throw new Sorry(NOT_UNDERSTOOD)
-        portal.end(details.id)
+    handlers,
+    second: {
+      who,
+      watch(listen) {
+        changes.add(listen)
+        return () => void changes.delete(listen)
       },
     },
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)
       else macs.delete(window)
-      notices.showing(window, showing && (!mac || awake), mac)
+      // A paired browser of the one who says a second yes is theirs, not the person's.
+      const audience = !mac && secondWindows.has(window) ? theirs : notices
+      audience.showing(window, showing && (!mac || awake), mac)
     },
     came: notices.came,
-    join: line => void portal.onLine((who, sealed) => line.serve(wireOf(sealed), ...ownOf(who))),
+    join: line => void portal.onLine((who, sealed) => {
+      const wire = wireOf(sealed)
+      if (who.what === "second") secondWindows.add(wire)
+      line.serve(wire, ...ownOf(who))
+    }),
     close() {
       off()
       unwatch()
+      offSecond()
       notices.close()
+      theirs.close()
       portal.close()
     },
   }

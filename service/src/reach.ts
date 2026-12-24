@@ -14,6 +14,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
   stage: true, browsers: true, "job/": true, "recipe/": true, "draft/": true,
+  second: false, // only for the one who says a second yes
 }
 
 /** Every command, and whether your own browser may ask for it. */
@@ -23,7 +24,8 @@ export const COMMANDS: Record<keyof Commands, May> = {
   switch: false, show: false, door: false, // only mean something at the Mac
   live: true, touch: true, keys: true, enter: true,
   notices: true, // for itself: the Mac's own windows have no such command
-  limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
+  limits: true, // from a browser a second yes can only be made stricter, which the settings see to
+  second: false,
   code: false, pair: false, // another browser of one's own is added at the Mac
 }
 
@@ -49,5 +51,13 @@ const mine: Reach = {
   },
 }
 
-/** A friend and a second are refused everything until Tasks 7 and 8 say what is theirs. */
-export const reachOf = (who: "mine" | Browser): Reach => who === "mine" || who.what === "mine" ? mine : nothing
+/** Who says a second yes: what waits for them, their answer, their own notices, and leaving. */
+const second = (id: string): Reach => ({
+  view: name => name === "second",
+  show: (_, value) => value,
+  may: (command, details) => command === "second" || command === "notices" ||
+    (command === "browser" && typeof details === "object" && details !== null && (details as Record<string, unknown>).id === id),
+})
+
+/** A friend is refused everything until Task 8 says what is theirs. */
+export const reachOf = (who: "mine" | Browser): Reach => who === "mine" || who.what === "mine" ? mine : who.what === "second" ? second(who.id) : nothing

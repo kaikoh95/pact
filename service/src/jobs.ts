@@ -4,7 +4,7 @@ import { existsSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node
 import { basename, join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
-import type { Id, Limits, Money, Print, Private as Theirs, Result } from "../../engine/src/types.ts"
+import type { Device, Hex, Id, Limits, Money, Print, Private as Theirs, Result } from "../../engine/src/types.ts"
 import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, News, Run, Use } from "./brains/brain.ts"
@@ -100,6 +100,12 @@ type Deps = {
   limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
   own?: (address: string) => boolean // whether it is Pact's own
+  second?: Seconding // who says a second yes, if a browser can say one
+}
+
+export type Seconding = {
+  who(): { id: Id; key: Hex; name: string; here: boolean } | undefined // here: their browser is still paired
+  watch(changed: () => void): () => void
 }
 
 const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
@@ -939,7 +945,8 @@ function openFloor(o: Deps) {
     }
   }
 
-  function answer({ question, yes, words, ahead }: Commands["answer"][0]) {
+  /** from: the paired browser that answers, which signed its yes itself. */
+  function answer({ question, yes, words, ahead, signed }: Commands["answer"][0], from?: Device) {
     const id = text(question, 100)
     if ((yes !== undefined && typeof yes !== "boolean") || (ahead !== undefined && typeof ahead !== "boolean")) throw sorry()
     const said = words === undefined ? undefined : hideText(theirWords(words).trim())
@@ -947,7 +954,7 @@ function openFloor(o: Deps) {
     const job = jobs.get(store.get("question", id)?.job ?? "")
     if (job) expire(job)
     const open = store.get("question", id) as Question | undefined
-    questions.answer(id, { yes: yes ?? true, ...(said !== undefined && { words: said }), ...(ahead && { ahead }) })
+    questions.answer(id, { yes: yes ?? true, ...(said !== undefined && { words: said }), ...(ahead && { ahead }), ...(from && { from, signed }) })
     if (!job || job.end) return
     if (said !== undefined && open?.kind === "open") {
       job.heard.push(said)
@@ -1023,7 +1030,16 @@ function openFloor(o: Deps) {
 
   // ---------- What acting needs ----------
 
+  /** The second yes, or no, of the one the person trusts. Their browser signed it. */
+  function seconded({ ask, yes, signed }: Commands["second"][0], guest: Id) {
+    const open = store.get("question", text(ask, 100)) as Question | undefined
+    if (open?.kind !== "second" || typeof yes !== "boolean") throw sorry()
+    questions.answer(open.id, { yes, signed, guest })
+  }
+
   const floor = {
+    second: () => o.second?.who(),
+    onSecond: (changed: () => void) => o.second?.watch(changed) ?? (() => {}),
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
@@ -1100,6 +1116,8 @@ function openFloor(o: Deps) {
   }
 
   return {
+    answer,
+    seconded,
     floor,
     handlers,
     act: actor.act,

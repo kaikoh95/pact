@@ -175,6 +175,7 @@ const newest = (a: JobKept, b: JobKept) => b.started - a.started
 export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined // what a device is really called, which a job's record doesn't say
+  guest?: (id: string) => string | undefined // what the owner calls them
 }): void {
   const { record, private: store, files } = o
 
@@ -206,6 +207,7 @@ export function storeViews(views: Views, o: {
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
         said: print => store.get("print", print)?.text,
         ...(o.device && { device: o.device }),
+        ...(o.guest && { guest: o.guest }),
       }),
       labels: job.labels ?? { allowed: "enforced", happened: "claimed" },
       proof: record.checked(id),

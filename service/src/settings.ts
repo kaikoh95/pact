@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto"
 import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Like, Me, Settings, Stopped, Switches } from "./contract.ts"
+import type { Commands, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
@@ -62,7 +62,15 @@ export function openSettings(o: {
   record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   firstName: () => string; macName: () => string; currency: () => string
   later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
-}): { handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean } {
+  second?: () => { name: string; here: boolean } | undefined // who says a second yes
+}): {
+  handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
+  /** remote: asked by a paired browser, from which a second yes can only be made stricter. */
+  limits(details: Commands["limits"][0], remote: boolean): Promise<void>
+  second(): Limits["second"]
+  setSecond(second: Limits["second"]): void
+  onSecond(listen: () => void): () => void
+} {
   const { record, private: store, hands, views, keys } = o
   const paused = new Set<(on: boolean) => void>()
   let switches: Switches = { see: false, click: false, mic: false }
@@ -96,9 +104,48 @@ export function openSettings(o: {
   const me = () => store.get("me", "me")!
   const printed = createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
 
+  const changedSecond = new Set<() => void>()
   function setLimits(limits: Limits) {
     record.write(record.own, "person", { kind: "limits.set", limits })
     store.put("limits", "limits", limits)
+  }
+
+  function setSecond(second: Limits["second"]) {
+    const { second: _, ...rest } = store.get("limits", "limits")!
+    setLimits({ ...rest, ...(second && { second }) })
+    views.changed("limits")
+    views.changed("me")
+    for (const listen of changedSecond) listen()
+  }
+
+  /** From a browser elsewhere, which may be a stolen one: the same person, with the same or a lower amount. */
+  function stricter(details: Record<string, unknown>) {
+    const now = store.get("limits", "limits")!.second
+    if (!now) return !Object.hasOwn(details, "second")
+    if (Object.hasOwn(details, "currency") && details.currency !== store.get("limits", "limits")!.currency) return false
+    if (!Object.hasOwn(details, "second")) return true
+    const next = Object(details.second) as Record<string, unknown>
+    return Object.keys(next).length === 3 && next.from === now.from && next.key === now.key && whole(next.cents) && (next.cents as number) <= now.cents
+  }
+
+  async function changeLimits(details: Commands["limits"][0], remote: boolean) {
+    for (const [list, what] of [[details?.people, "That name"], [details?.off, "That address"]] as const) {
+      if (Array.isArray(list)) for (const one of list) fits(one, 200, what)
+    }
+    if (remote && !stricter(Object(details))) throw new Sorry("You can only change this on your Mac.")
+    const { second, ...rest } = Object(details) as Record<string, unknown>
+    const limits = { ...store.get("limits", "limits")!, ...checked(rest, limitsShape) } as Limits
+    if (second === undefined) setLimits(limits)
+    // Who it is comes from their pairing. Here only the amount changes, or it is taken away.
+    else {
+      const now = limits.second, next = Object(second) as Record<string, unknown>
+      if (second !== null && !(now && next.from === now.from && next.key === now.key && whole(next.cents))) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+      const { second: _, ...without } = limits
+      setLimits({ ...without, ...(second !== null && { second: { ...now!, cents: next.cents as number } }) })
+      views.changed("me")
+      for (const listen of changedSecond) listen()
+    }
+    if ((details as { currency?: unknown }).currency !== undefined) views.changed("me")
   }
 
   /** The passport goes into the person's own log once, when they have chosen what is on it. */
@@ -110,7 +157,8 @@ export function openSettings(o: {
 
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
-    return { ...rest, you: "mine", paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
+    const second = o.second?.()
+    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {
@@ -127,7 +175,8 @@ export function openSettings(o: {
     const limits = store.get("limits", "limits")!
     const stopped: Stopped[] = store.list("job").flatMap(job => store.list("step", job.id).flatMap(step =>
       step.state === "refused" ? [{ at: step.at, job: job.id, jobTitle: job.title, words: step.reason ?? step.words }] : []))
-    return { ...limits, usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+    const second = o.second?.()
+    return { ...limits, ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
   }, changed => {
     // one timer, for when the month turns under an open page. No timer waits longer than 24 days
     let cancel = () => {}
@@ -170,13 +219,7 @@ export function openSettings(o: {
     async settings(details) {
       store.put("settings", "settings", { ...store.get("settings", "settings")!, ...checked(details, settingsShape) })
     },
-    async limits(details) {
-      for (const [list, what] of [[details?.people, "That name"], [details?.off, "That address"]] as const) {
-        if (Array.isArray(list)) for (const one of list) fits(one, 200, what)
-      }
-      setLimits({ ...store.get("limits", "limits")!, ...checked(details, limitsShape) })
-      if (details.currency !== undefined) views.changed("me")
-    },
+    limits: details => changeLimits(details, false),
     async like(details) {
       fits(details?.words, 500, "What you wrote")
       const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })
@@ -215,6 +258,13 @@ export function openSettings(o: {
   }
 
   return {
+    limits: changeLimits,
+    second: () => store.get("limits", "limits")!.second,
+    setSecond,
+    onSecond(listen: () => void) {
+      changedSecond.add(listen)
+      return () => void changedSecond.delete(listen)
+    },
     handlers,
     /** Proves them again, and says once whether they had to be put back. */
     limitsPutBack() {

@@ -2,9 +2,9 @@
 // the checkpoints that catch them being rewritten.
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { append, check, write as signEvent } from "../../engine/src/record.ts"
+import { append, authentic, check, write as signEvent } from "../../engine/src/record.ts"
 import { accepts, add, read, type State } from "../../engine/src/state.ts"
-import type { Body, Entry, Id, Kept, Signer } from "../../engine/src/types.ts"
+import type { Body, Entry, Event, Id, Kept, Signer } from "../../engine/src/types.ts"
 import { newId, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import { openDatabase } from "./private.ts"
@@ -17,6 +17,8 @@ export type Ledger = {
   own: Id
   write<B extends Body>(log: Id, as: "person" | "pact" | "gate", body: B): Entry<B> // throws Refused with the reason
   seal(log: Id): void
+  /** Adds what someone else signed, such as a paired browser, if the record's own rules take it. */
+  add(log: Id, event: Event): Entry
   state(log: Id): State
   entries(log: Id): Entry[] // frozen
   checked(log: Id): { entries: number; ok: boolean; problem?: string } // against the kept copy
@@ -103,11 +105,14 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
   }
 
   function write<B extends Body>(id: Id, as: keyof typeof signers, body: B): Entry<B> {
-    const log = open(id)
+    const signer = signers[as]
+    return put(id, signEvent(id, newId(), signer.by, body, signer.secret))
+  }
+
+  function put<B extends Body>(id: Id, event: Event<B>): Entry<B> {
+    const log = open(id), body = event.body
     // Checked once, before the first thing added since the start: nothing is built on a record that was changed.
     if (log.entries.length && !checked(id).ok) throw new Refused("This job's record was changed, so nothing more is added to it.")
-    const signer = signers[as]
-    const event = signEvent(id, newId(), signer.by, body, signer.secret)
     const at = now()
     const why = accepts(log.state, event, at)
     if (why !== null) throw new Refused(why)
@@ -158,6 +163,12 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
   return {
     own,
     write,
+    add(id, event) {
+      const { state, entries } = open(id)
+      const keys = { members: state.terms?.members ?? [], devices: state.devices, passports: state.passports, guests: state.guests }
+      if (event?.log !== id || entries.some(entry => entry.event.nonce === event.nonce) || !authentic(keys, event)) throw new Refused("That answer wasn't signed by this browser.")
+      return put(id, event)
+    },
     seal(id) {
       const { state, entries } = open(id)
       if (!state.n) return

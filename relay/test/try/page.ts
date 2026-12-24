@@ -11,7 +11,7 @@ history.replaceState(null, "", location.pathname) // the code has done its part
 try {
   let paired = (await kept())[0]
   if (code) {
-    paired = await pair(location.origin, code, { name: "Try browser", sign: "" }, { words: three => show("words", three.map(i => wordlist[i]).join(" ")) })
+    paired = await pair(location.origin, code, { name: "Try browser" }, { words: three => show("words", three.map(i => wordlist[i]).join(" ")) })
     await keep(paired)
   }
   if (!paired) throw new Error("Open the address that the try printed.")

@@ -10,6 +10,7 @@ import { Icon } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { Menu } from "../look/menu.tsx"
 import { nameOfThis } from "./name.ts"
+import { Second } from "./second.tsx"
 import { enter } from "./way.ts"
 
 const CHOSEN = "pact.mac"
@@ -52,7 +53,7 @@ function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) 
   useEffect(() => {
     if (begun.current) return
     begun.current = true
-    pair(location.origin, code, { name: nameOfThis(), sign: "" }, { words: (three) => setWords(three.map((i) => wordlist[i]!)) })
+    pair(location.origin, code, { name: nameOfThis() }, { words: (three) => setWords(three.map((i) => wordlist[i]!)) })
       .then(async (mac) => {
         await keep(mac)
         done(mac)
@@ -107,7 +108,7 @@ function Notes() {
 
 function WhichMac({ macs, chosen }: { macs: Paired[]; chosen: Paired }) {
   const me = useView("me")
-  const known = { ...names(), ...(me && { [chosen.meet]: me.mac.name }) }
+  const known = { ...Object.fromEntries(macs.flatMap((mac) => (mac.as === "second" ? [[mac.meet, `${mac.of}’s Mac`]] : []))), ...names(), ...(me && { [chosen.meet]: me.mac.name }) }
   const items = macs.map((mac, i) => ({ id: mac.meet, label: known[mac.meet] ?? `Mac ${i + 1}`, checked: mac.meet === chosen.meet }))
   return (
     <Menu
@@ -134,24 +135,25 @@ function Through({ mac, macs, removed }: { mac: Paired; macs: Paired[]; removed:
     if (there === "removed") void forget(mac.meet).then(removed)
   }, [there])
   if (there === "removed") return null
+  const theirs = mac.as === "second" ? `${mac.of}’s Mac` : "Your Mac"
   // With no page from before there is nothing to keep, so it says where things are.
   if (!seen.current) {
     if (there === "away") {
       return (
-        <Alone title="Your Mac is away">
+        <Alone title={mac.as === "second" ? `${mac.of}’s Mac is away` : "Your Mac is away"}>
           <p>Check that it is on and online. This page carries on by itself.</p>
         </Alone>
       )
     }
     return (
-      <Alone title={there === "gone" ? "Your Mac can’t be reached" : "Looking for your Mac"}>
+      <Alone title={there === "gone" ? `${theirs} can’t be reached` : `Looking for ${theirs.replace("Your", "your")}`}>
         {there === "gone" ? <p>Check that you are online. Pact is trying again.</p> : <Loading />}
       </Alone>
     )
   }
   return (
     <>
-      <App extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} />
+      {mac.as === "second" ? <Second extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} of={mac.of} /> : <App extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} />}
       <Notes />
     </>
   )
