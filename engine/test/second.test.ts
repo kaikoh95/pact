@@ -109,7 +109,9 @@ test("5: the answers of a device that is taken out go with it, except a no, and 
   assert.equal(r.state.steps[begun]!.answers.ben, true)
   r.answer("ben", waits, false)
   assert.equal(r.is(waits), "no")
-  r.refused("person", "ben", answering(r, mac, false), /already/)
+  // a yes may be taken back before the step begins
+  r.answer("ben", mac, false)
+  assert.equal(r.is(mac), "no")
 })
 
 test("5: a no given by a device that is taken out stays, also while the step still waits", () => {
