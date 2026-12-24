@@ -106,6 +106,8 @@ type Deps = {
   recording?: (job: Id) => boolean // whether a film of it is running
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
+  /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
+  theirs?: { firstRun(recipe: Id | undefined): boolean; quoted(recipe: Id | undefined): string | undefined }
 }
 
 export type Seconding = {
@@ -555,7 +557,7 @@ function openFloor(o: Deps) {
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
-      ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }) } }),
+      ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }), ...(o.theirs?.quoted(job.kept.follows.recipe) !== undefined && { quoted: o.theirs.quoted(job.kept.follows.recipe)! }) } }),
       ...(job.kept.asked && { asked: job.kept.asked }),
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
       ...(job.onCall && { onCall: true as const }),
@@ -1072,6 +1074,7 @@ function openFloor(o: Deps) {
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
     allow: o.allow,
+    firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false, // someone else's recipe that hasn't worked here yet
     owner: (window: number) => owners.get(window),
     changes: () => changes,
     locked() {

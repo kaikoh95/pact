@@ -28,6 +28,8 @@ export type Viewer = {
 export function openViewing(o: {
   hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded">
   direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
+  /** The window that somebody in a room shows from their Mac, asked for as the job "far/<room>/<person>". */
+  far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
 }) {
   return (wire: Wire, reach: Reach): Viewer => {
     const sound = soundWay({ send: message => wire.sound?.(message), together: wire.together ?? 1 })
@@ -82,6 +84,16 @@ export function openViewing(o: {
         const { job, on } = details
         if (typeof job !== "string" || job.length > 100 || typeof on !== "boolean") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
         if (!on) return void (now?.job === job && stop())
+        if (job.startsWith("far/")) {
+          // somebody else's window: its pictures come from their Mac as they are, and only what is said about them goes back
+          if (now?.job === job) return now.live.fresh()
+          stop()
+          const [, room = "", person = ""] = job.split("/")
+          const theirs = o.far?.(room, person, piece => wire.picture?.(piece))
+          if (!theirs) throw new Sorry("Nothing is shown to you there.")
+          now = { job, window: 0, off: [], live: { ...theirs, direct() {}, back() {}, drained() {}, calling() {}, rate: () => 0, drawn: () => undefined, to() {} } }
+          return
+        }
         const window = o.jobs.window(job)
         if (window === undefined) throw new Sorry("This job has no window open.")
         if (now?.job === job) return now.live.fresh()

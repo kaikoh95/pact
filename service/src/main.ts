@@ -38,6 +38,10 @@ import { openRecord } from "./record.ts"
 import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
+import { openLive } from "./live.ts"
+import { openShares } from "./shares.ts"
+import { openSharedRecipes } from "./shared-recipes.ts"
+import { newId } from "./keys.ts"
 
 const PORT = 4180
 /** PactVoice lies beside the app's own Node. From the source it is where a build of mac/ leaves it. */
@@ -183,8 +187,10 @@ export async function start(o: {
     let recordings: ReturnType<typeof openRecordings> | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
+    let fromOthers: ReturnType<typeof openSharedRecipes> | undefined // 0.3: recipes from one's circles, once they are open
     let rooms: ReturnType<typeof openRooms> | undefined
     const jobs = openJobs({
+      theirs: { firstRun: id => fromOthers?.firstRun(id) ?? false, quoted: id => fromOthers?.quoted(id) },
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
       circleOf: room => rooms?.circleOf(room),
@@ -254,11 +260,43 @@ export async function start(o: {
       record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn },
     })
     closing.push(() => void calls.close())
+    // 0.3, Watch and Control in a room: who may see or use the window of this room's job, and whose turn it is
+    const sharing = openShares({
+      now, later, circles: withPractice(circles, practice.under), rooms: shared,
+      words: circle => everyCircle().find(one => one.id === circle)?.shows === "words",
+      window: jobs.window, holds: jobs.holds, recording: job => films.on(job),
+      live: watch => openLive({ hands, ...watch, moved() {} }),
+      act: (job, wanted) => jobs.act(job, wanted, new AbortController().signal),
+      frame: async window => {
+        const found = (await hands.ask("windows", {})).windows.find(one => one.id === window)
+        return found && [found.frame[2], found.frame[3]]
+      },
+      changed: room => views.changed(`sharing/${room}`),
+    })
+    closing.push(() => sharing.close())
+    views.provide("sharing/", name => sharing.view(name.slice("sharing/".length)))
+
+    // 0.3, recipes in a circle: what goes is shown first, and what comes is checked and kept apart until it is taken
+    const theirs = openSharedRecipes({
+      circles: { list: () => circles.list().filter(c => c.id !== PRACTICE), of: id => circles.of(id), onChange: listen => circles.onChange(listen) },
+      mine: id => recipes.own(id),
+      adopt: recipe => recipes.adopt(recipe),
+      names: () => [store.get("me", "me")!.name, firstName(), ...circles.list().flatMap(c => c.people.map(p => p.name))],
+      theirs: { get: id => store.get("theirs", id), put: (id, value) => store.put("theirs", id, value), list: () => store.list("theirs") },
+      sent: { get: id => store.get("sent", id), put: (id, value) => store.put("sent", id, value), list: () => store.list("sent") },
+      newId, now,
+      changed: () => views.changed("theirs"),
+    })
+    fromOthers = theirs
+    closing.push(() => theirs.close())
+    views.provide("theirs", () => theirs.list())
+    jobs.onEnded((job, outcome) => { if (outcome !== "stopped") theirs.ended(store.get("job", job)?.recipe, outcome === "done") })
+
     let address = ""
     const line = openLine({
       calls,
       server, door, views, files,
-      viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
+      viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
       seen: browsers.seen,
       came: browsers.came,
       commands: {
@@ -289,6 +327,9 @@ export async function start(o: {
         ...ais.handlers,
         ...recipes.handlers,
         ...proof.handlers,
+        ...sharing.handlers,
+        ...theirs.handlers,
+        keepRecipe: details => theirs.keep(details),
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
       },

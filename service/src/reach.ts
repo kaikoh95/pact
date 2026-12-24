@@ -15,6 +15,8 @@ export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
   stage: true, browsers: true, call: true, joining: false, circles: false, "room/": false, "circle/": false, helping: false, "job/": true, "recipe/": true, "draft/": true,
   second: false, // only for the one who says a second yes
+  "sharing/": false, // 0.3: Watch and Control are the Mac's, as its circles are
+  theirs: false, // 0.3: recipes from one's circles
 }
 
 /** Every command, and whether your own browser may ask for it. */
@@ -29,6 +31,8 @@ export const COMMANDS: Record<keyof Commands, May> = {
   second: false,
   code: false, pair: false, // another browser of one's own is added at the Mac
   newCircle: false, invite: false, joinCircle: false, stopJoining: false, tryRoom: false, openRoom: false, room: false, vote: false, check: false, getHelp: false, list: false, help: false, checkPart: false, addFile: false, paid: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
+  share: false, reach: false, // 0.3: Watch and Control in a room
+  sendRecipe: false, keepRecipe: false, // 0.3: recipes in a circle
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
