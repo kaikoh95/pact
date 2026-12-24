@@ -128,19 +128,22 @@ test("a scroll carries the story, presses Yes, and only then moves the page", LI
   clean(page)
 })
 
-// The home screen with one Pact is built apart from this: switched on once it is merged.
-const HOME = { ...LIMIT, todo: "switched on once the home screen is merged" }
-
-test("the top of the page is home: their one Pact, never the three again", HOME, async t => {
-  const resting = async (page: Page, kind: string) => {
-    assert.equal(await state(page), "chosen")
+test("the top of the page is home: their one Pact, never the three again", LIMIT, async t => {
+  const resting = async (page: Page, kind: string, when: string) => {
+    assert.equal(await state(page), "chosen", when)
     for (const selector of ["#intro h1", "#intro > p", "#other", "#pause"])
-      assert.ok(await visible(page, selector), `${selector} shows`)
+      assert.ok(await visible(page, selector), `${when}: ${selector} shows`)
     for (const other of ["water", "fire", "grass"])
-      assert.equal(await visible(page, `#picks [data-kind="${other}"]`), other === kind, other)
-    assert.equal(await page.locator("#pause").getAttribute("aria-label"), "Play")
-    assert.equal(await visible(page, "#dots"), false)
+      assert.equal(
+        await visible(page, `#picks [data-kind="${other}"]`),
+        other === kind,
+        `${when}: ${other}`,
+      )
+    assert.equal(await page.locator("#pause").getAttribute("aria-label"), "Play", when)
+    assert.equal(await visible(page, "#dots"), false, when)
   }
+  const fernFocused = (page: Page) =>
+    page.locator('#picks [data-kind="grass"]').evaluate(e => e === document.activeElement)
   const starts = async (page: Page) =>
     (await calls(page)).filter(([name]) => name === "start").map(([, kind]) => kind)
 
@@ -149,27 +152,37 @@ test("the top of the page is home: their one Pact, never the three again", HOME,
   assert.deepEqual(await starts(page), ["grass"])
   await jump(page, 0)
   await page.clock.runFor(200)
-  await resting(page, "grass")
+  await resting(page, "grass", "after a jump to the top")
   assert.ok((await calls(page)).some(([name]) => name === "intro"))
 
-  await page.locator("#pause").click()
-  assert.equal(await state(page), "telling")
-  assert.deepEqual(await starts(page), ["grass", "grass"])
+  const play = async (times: number) => {
+    await page.locator("#pause").click()
+    assert.equal(await state(page), "telling")
+    assert.deepEqual(await starts(page), Array(times).fill("grass"))
+  }
+  await play(2)
+  for (let i = 0; i < 4; i++) {
+    await by(page, -100)
+    await page.clock.runFor(200)
+  }
+  await resting(page, "grass", "after a scroll up in small moves")
+  await play(3)
 
   await page.locator("#other").click()
   for (const kind of ["water", "fire", "grass"])
     assert.ok(await visible(page, `#picks [data-kind="${kind}"]`), `${kind} shows`)
-  assert.ok(
-    await page.locator('#picks [data-kind="grass"]').evaluate(e => e === document.activeElement),
-    "Fern has the focus",
-  )
+  assert.ok(await fernFocused(page), "Fern has the focus")
 
   await page.locator("header .brand").click()
-  await resting(page, "grass")
+  await resting(page, "grass", "after the logo")
   await page.clock.runFor(300) // the glide to the top has to be over before a scroll counts
   await by(page, 400)
   assert.equal(await state(page), "telling")
-  assert.deepEqual(await starts(page), ["grass", "grass", "grass"])
+  assert.deepEqual(await starts(page), Array(4).fill("grass"))
+
+  await page.keyboard.press("Home")
+  await resting(page, "grass", "after the Home key")
+  assert.ok(await fernFocused(page), "Fern has the focus after the Home key")
   clean(page)
 
   const leapt = await open(t, { reducedMotion: true, random: 0 })
@@ -177,7 +190,7 @@ test("the top of the page is home: their one Pact, never the three again", HOME,
   await until(leapt, () => !document.querySelector<HTMLElement>("#round")!.hidden)
   assert.equal(await state(leapt), "chosen")
   await jump(leapt, 0)
-  await resting(leapt, "water")
+  await resting(leapt, "water", "back from a leap")
   clean(leapt)
 })
 
