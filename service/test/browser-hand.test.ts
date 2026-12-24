@@ -7,7 +7,8 @@ import { join } from "node:path"
 import { after, before, describe, test, type TestContext } from "node:test"
 import { chromium, type Browser } from "playwright"
 import type { Control, Sight, Told } from "../src/hand.ts"
-import { openHands as serviceEnd } from "../src/hands.ts"
+import { openFingers } from "../src/fingers.ts"
+import { openHands as serviceEnd, type Hands } from "../src/hands.ts"
 import { privateNames } from "../src/private-fields.ts"
 import { openHands } from "./browser-hand.ts"
 
@@ -695,4 +696,21 @@ test("a point that says what should be there does nothing when something else li
   assert.deepEqual(await log(hands, window), [])
   assert.deepEqual(await ask("point", { window, mark: one, at: [120, 50], times: 2 }), { did: true, how: "pointer" })
   assert.equal((await log(hands, window))[0], "one")
+})
+
+// Two quick taps are a press and then the second click of a double click: not three presses.
+test("two taps press a counter twice, and select a word", async t => {
+  const { ask, open, hands } = await bench(t, { "/": `<button style="position:absolute;left:100px;top:100px;width:200px;height:100px" onclick="window.count = (window.count || 0) + 1">+</button>
+<p style="position:absolute;left:100px;top:300px;margin:0;font-size:40px">quickly brown</p>` })
+  const window = await open()
+  const [, , width, height] = (await ask("windows", {})).windows.find(one => one.id === window)!.frame
+  const fingers = openFingers({ hands: { ask } as Hands, jobs: { window: () => window, holds: () => true } })
+  const twice = async (x: number, y: number) => {
+    await fingers.touch({ job: "a", picture: 1, finger: { tap: [x / width, y / height] } }, 1)
+    await fingers.touch({ job: "a", picture: 1, finger: { tap: [x / width, y / height], again: true } }, 1)
+  }
+  await twice(200, 150)
+  assert.equal(await hands.page(window).evaluate(() => (globalThis as { count?: number }).count), 2)
+  await twice(150, 325)
+  assert.equal(await hands.page(window).evaluate(() => String(getSelection()).trim()), "quickly")
 })

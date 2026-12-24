@@ -19,8 +19,10 @@ const spot = (value: unknown, least = 0): [number, number] => {
   return [share(value[0], least), share(value[1], least)]
 }
 
-export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> }) {
-  const queues = new Map<string, Promise<unknown>>()
+export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds">; queues?: Map<string, Promise<unknown>> }) {
+  const queues = o.queues ?? new Map<string, Promise<unknown>>() // the last of each job's line, while it has one
+  // A scroll that waits for its turn and is last in its job's line: the next one at the same place is added to it.
+  const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
   function inTurn<T>(job: unknown, work: (window: number) => Promise<T>): Promise<T> {
     if (typeof job !== "string" || job.length > 100) throw bad()
     const mine = async () => {
@@ -30,8 +32,11 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
       if (window === undefined) throw new Sorry("This job has no window open.")
       return work(window)
     }
+    scrolls.delete(job)
     const done = (queues.get(job) ?? Promise.resolve()).then(mine, mine)
-    queues.set(job, done.catch(() => {}))
+    const last: Promise<void> = done.then(() => forget(), () => forget())
+    const forget = () => void (queues.get(job) === last && queues.delete(job))
+    queues.set(job, last)
     return done
   }
 
@@ -40,14 +45,18 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     throw new Sorry(answer.why === "gone" ? CHANGED : answer.why === "locked" ? "Your Mac is locked." : "Your Mac couldn't do that there.")
   }
 
-  async function act(window: number, finger: Finger, seen: number | undefined) {
+  function read(finger: Finger) {
     const one = Object(finger) as Record<string, unknown>
     const kind = (["tap", "hold", "drag", "scroll"] as const).find((name) => name in one)
     if (!kind) throw bad()
     const from = spot(one[kind])
     const to = kind === "drag" ? spot(one.to) : undefined
     const by = kind === "scroll" ? spot(one.by, -1) : undefined
-    if (one.times !== undefined && one.times !== 2) throw bad()
+    if (one.again !== undefined && one.again !== true) throw bad()
+    return { kind, from, to, by, again: one.again === true }
+  }
+
+  async function act(window: number, { kind, from, to, by, again }: ReturnType<typeof read>, seen: number | undefined) {
     const found = (await o.hands.ask("windows", {})).windows.find((w) => w.id === window)
     if (!found) throw new Sorry("This job has no window open.")
     const [, , width, height] = found.frame
@@ -57,12 +66,27 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     // What they saw is what they meant: without knowing which picture that was, nothing is done.
     if (seen === undefined) throw new Sorry(CHANGED)
     if (to) return did(await o.hands.ask("drag", { window, from: at(from), to: at(to), seen }))
-    did(await o.hands.ask("point", { window, at: at(from), ...(one.times === 2 && { times: 2 as const }), ...(kind === "hold" && { right: true }), seen }))
+    did(await o.hands.ask("point", { window, at: at(from), ...(again && { again: true as const }), ...(kind === "hold" && { right: true }), seen }))
   }
 
   return {
     async touch({ job, finger }: Commands["touch"][0], seen?: number) {
-      await inTurn(job, (window) => act(window, finger, seen))
+      const what = read(finger)
+      if (!what.by) return void (await inTurn(job, (window) => act(window, what, seen)))
+      const from = String(what.from), waiting = scrolls.get(job)
+      if (waiting?.from === from) {
+        waiting.by[0] += what.by[0]
+        waiting.by[1] += what.by[1]
+        return void (await waiting.done)
+      }
+      const by = what.by
+      const done = inTurn(job, (window) => {
+        // Under way: what comes now waits for the next one.
+        if (scrolls.get(job)?.by === by) scrolls.delete(job)
+        return act(window, what, seen)
+      })
+      scrolls.set(job, { from, by, done })
+      await done
     },
 
     async keys({ job, back = 0, words = "", key }: Commands["keys"][0]) {

@@ -29,7 +29,7 @@ enum Touch {
   }
 
   /// With ⌘ held, because without it an inactive window drops the first click. `at` is on the screen.
-  static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws {
+  static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false, again: Bool = false) async throws {
     let source = source()
     func one(_ type: CGEventType, _ count: Int) {
       let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: right ? .right : .left)
@@ -40,7 +40,7 @@ enum Touch {
     }
     one(.mouseMoved, 0)
     try await Task.sleep(for: .milliseconds(20))
-    for count in 1...max(1, times) {
+    for count in again ? 2...2 : 1...max(1, times) {
       one(right ? .rightMouseDown : .leftMouseDown, count)
       try await Task.sleep(for: .milliseconds(30))
       one(right ? .rightMouseUp : .leftMouseUp, count)

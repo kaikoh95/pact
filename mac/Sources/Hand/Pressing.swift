@@ -50,14 +50,17 @@ extension Acts {
     }
     guard let window = Windows.element(seen).map(Element.init), chain(hit).contains(window) else { return .not(.covered) }
     guard Touch.hasPointer else { return .not(.notAllowed) }
+    // A page sees no button held while we move (the system says none is), so a slider is only pressed where the finger
+    // was lifted, which takes it there.
+    if chain(hit).contains(where: { $0.role == "AXSlider" }) { return try await click(seen, at: to) }
     try await Touch.drag(seen, from: from, to: to)
     return .did(.pointer)
   }
 
   /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
-  private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws -> Did {
+  private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false, again: Bool = false) async throws -> Did {
     guard Touch.hasPointer else { return .not(.notAllowed) }
-    try await Touch.click(window, at: at, times: times, right: right)
+    try await Touch.click(window, at: at, times: times, right: right, again: again)
     return .did(.pointer)
   }
 
@@ -121,8 +124,8 @@ extension Acts {
                            role: hit.role, words: hit.get(kAXValueAttribute, as: String.self)) { return .not(.gone) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
     let link = within.contains { $0.role == "AXLink" }
-    let times = ask.times ?? 1, right = ask.right ?? false
-    if times > 1 || right { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right) }
+    let times = ask.times ?? 1, right = ask.right ?? false, again = ask.again ?? false
+    if times > 1 || right || again { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right, again: again) }
     // The nearest control. Only a drawing or a map, which is none, gets the pointer at this very place.
     for element in within {
       guard let role = element.role, Naming.hasRole(role) else { continue }
