@@ -36,21 +36,27 @@ if there "$old"; then
   if there "$installed"; then remove "$old"; else /bin/mv "$old" "$installed"; fi
 fi
 
+# Whether a program inside this app is running. Which program each process runs: lsof knows it for this person's own,
+# whatever the process calls itself, and ps names the others'. Nothing is asked to quit: that would make macOS ask
+# for a permission.
+open_in() {
+  { /usr/sbin/lsof -w -d txt -Fn 2>/dev/null || true; /bin/ps -axww -o comm= || true; } |
+    PACT_INSIDE="$1/" /usr/bin/awk '
+      BEGIN { inside = ENVIRON["PACT_INSIDE"] }
+      /^p[0-9]+$/ { program = 1; next }
+      index($0, inside) == 1 { found = 1 }
+      /^n/ { if (program && index($0, "n" inside) == 1) found = 1; program = 0 }
+      END { if (found) print "yes" }'
+}
+# The build is taken away at the end, which it mustn't be under a Pact that runs from it.
+[[ -z "$(open_in "$app")" ]] || stop "Pact is open from this build. Quit it, then run this again."
+
 replaces=""
 if there "$installed"; then
   replaces=yes
   [[ ! -L "$installed" && -d "$installed" && "$(identifier "$installed")" == io.kaikoh.pact ]] ||
     stop "Something else called Pact.app is in $apps. Move it away first."
-  # Which program each process runs: lsof knows it for this person's own, whatever the process calls itself, and
-  # ps names the others'. Nothing is asked to quit: that would make macOS ask for a permission.
-  running="$({ /usr/sbin/lsof -w -d txt -Fn 2>/dev/null || true; /bin/ps -axww -o comm= || true; } |
-    PACT_INSIDE="$installed/" /usr/bin/awk '
-      BEGIN { inside = ENVIRON["PACT_INSIDE"] }
-      /^p[0-9]+$/ { program = 1; next }
-      index($0, inside) == 1 { found = 1 }
-      /^n/ { if (program && index($0, "n" inside) == 1) found = 1; program = 0 }
-      END { if (found) print "yes" }')"
-  [[ -z "$running" ]] || stop "Pact is open. Quit it, then run this again."
+  [[ -z "$(open_in "$installed")" ]] || stop "Pact is open. Quit it, then run this again."
   "$here/meets.sh" "$installed" "$app" 2>/dev/null ||
     stop "This build is signed differently from the Pact in $apps, so macOS would ask for its two switches again. If you want it all the same, move $apps/Pact.app to the Trash first."
 fi

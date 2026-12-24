@@ -158,6 +158,17 @@ describe("mac/install.sh", { skip: process.platform !== "darwin" && "only a Mac 
     assert.equal(open.exitCode ?? open.signalCode, null, "it was sent no signal")
   })
 
+  test("while Pact is open from the build itself, the build is not taken away", async t => {
+    const at = places(t)
+    app(at.build)
+    const open = spawn(join(at.build, "Contents/MacOS/Pact"), ["60"], { stdio: "ignore", argv0: "somebody" })
+    t.after(() => open.kill("SIGKILL"))
+    await new Promise((started, failed) => open.once("spawn", () => started(undefined)).once("error", failed))
+
+    refuses(at, [at.build], "Pact is open from this build. Quit it, then run this again.")
+    assert.equal(open.exitCode ?? open.signalCode, null, "it was sent no signal")
+  })
+
   test("another app called Pact is never replaced", t => {
     const at = places(t)
     app(at.installed, { identifier: "com.example.pact" })
