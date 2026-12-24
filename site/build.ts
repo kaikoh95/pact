@@ -45,12 +45,29 @@ async function wire(out: string, to: List | undefined): Promise<void> {
   await writeFile(headers, rules.replace(CONNECT, `${CONNECT} ${to.url}`))
 }
 
+/** This site's own address, which is the portal's: PORTAL. Without it the addresses in the pages have no host, which is enough for a preview. */
+export function home(): string {
+  const portal = setting("PORTAL")
+  return portal ? new URL(portal).origin : ""
+}
+
+const NAMES_ITSELF = ["index.html", "privacy.html", "sitemap.xml", "robots.txt"]
+
+/** Writes the site's own address where a page, the sitemap or robots.txt names it in full. */
+async function address(out: string, at: string): Promise<void> {
+  for (const name of NAMES_ITSELF) {
+    const file = join(out, name)
+    await writeFile(file, (await readFile(file, "utf8")).replaceAll("%PORTAL%", at))
+  }
+}
+
 /** Writes the site into an empty folder: the static files as they are, the styles and the scripts made small. */
-async function make(out: string, from: string, to: List | undefined): Promise<void> {
+async function make(out: string, from: string, to: List | undefined, at: string): Promise<void> {
   const source = (path: string) => join(from, path)
   // A picture or a film that hasn't changed keeps its time, and with it its ETag.
   await cp(source("public"), out, { recursive: true, preserveTimestamps: true })
   await wire(out, to)
+  await address(out, at)
   const shared = {
     bundle: true,
     minify: true,
@@ -87,7 +104,12 @@ async function make(out: string, from: string, to: List | undefined): Promise<vo
  * Leaves exactly the site in `out`. It is made in a fresh folder beside `out` and put in place only
  * when it is whole, so a build that fails changes nothing. Without a list the page has no email form.
  */
-export async function build(out = here("dist"), from = here("."), sends?: List): Promise<void> {
+export async function build(
+  out = here("dist"),
+  from = here("."),
+  sends?: List,
+  at = "",
+): Promise<void> {
   const to = resolve(out)
   await mkdir(dirname(to), { recursive: true })
   const beside = await mkdtemp(`${to}.build-`)
@@ -97,7 +119,7 @@ export async function build(out = here("dist"), from = here("."), sends?: List):
     const next = join(beside, "next"),
       before = join(beside, "before")
     await mkdir(next)
-    await make(next, from, sends)
+    await make(next, from, sends, at)
     const had = await rename(to, before).then(
       () => true,
       (error: NodeJS.ErrnoException) => {
@@ -115,4 +137,4 @@ export async function build(out = here("dist"), from = here("."), sends?: List):
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-  await build(undefined, undefined, list())
+  await build(undefined, undefined, list(), home())

@@ -47,7 +47,7 @@ export function noticesFor(meet: string): Notices | undefined {
       if (typeof asked !== "string") return
       if (asked === meet || !asked) return go("/")
       chooseMac(asked)
-      location.assign("/")
+      location.assign(import.meta.env.BASE_URL)
     })
     navigator.serviceWorker.startMessages()
   }

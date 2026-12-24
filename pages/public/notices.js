@@ -8,7 +8,7 @@ addEventListener("notificationclick", (event) => {
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
       // Which Mac asked is in the address this worker was registered for: /n/<meet>/
       const mac = new URL(registration.scope).pathname.split("/")[2] ?? ""
-      if (!open.length) return clients.openWindow(mac ? `/#mac=${mac}` : "/")
+      if (!open.length) return clients.openWindow(mac ? `/portal/#mac=${mac}` : "/portal/")
       open[0].postMessage({ now: mac })
       return open[0].focus()
     }),

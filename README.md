@@ -64,7 +64,7 @@ Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings
 
 `pnpm shop` starts the pretend shop.
 
-`pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds both sets of pages, runs the
+`pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds the Mac's pages, the landing site and the portal's pages, runs the
 meeting point on a free port of 127.0.0.1 and gives Pact that address. Open Pact's pages as above and pair a browser
 there to get a link to the portal. To let a friend into a job for a while, open the job and press “Let someone in”.
 Ctrl-C stops both.
@@ -74,25 +74,25 @@ callback is `http://localhost:4281/`. The portal then runs at exactly that addre
 
 ## Deploy your own portal
 
-The portal is one Cloudflare Worker: the meeting point between your Mac and your browsers, and the pages they see. It
+The portal is one Cloudflare Worker at one address: the landing site ([`site/`](site/README.md)) at `/`, the pages your
+browsers see at `/portal`, and the meeting point between your Mac and those browsers. It
 passes sealed packets that it can't open, and it stores no account. Your deployment's settings go in `relay/.env`,
 which is never committed. None of them is a secret.
 
 ```sh
-pnpm install
+pnpm install && pnpm --dir site install
 cp relay/.env.example relay/.env     # then fill it in
-pnpm deploy:portal                   # builds the portal's pages and deploys. Add --dry-run to only see what would be
+pnpm deploy:portal                   # builds the landing site and the portal's pages, and deploys. Add --dry-run to only see what would be
 pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL in relay/.env
 ```
 
 | Setting | What it is |
 | --- | --- |
-| `PORTAL` | Your portal's own address, such as `https://pact.example.com`. The Worker is deployed to that host. |
-| `SUPABASE_URL` | The [Supabase](https://supabase.com) project that people sign in with. |
+| `PORTAL` | Your portal's own address, such as `https://pact.example.com`. The Worker is deployed to that host, and the landing site names it as its own. |
+| `SUPABASE_URL` | The [Supabase](https://supabase.com) project that people sign in with. The landing site's email form uses it too. |
 | `SUPABASE_KEY` | That project's publishable key. |
-| `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. |
+| `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. A sign-in that comes back there is sent on to `/portal/`. |
 | `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
-| `LANDING` | Only for the website: its own address. `pnpm deploy:landing` sends [`site/`](site/README.md#deploy) there as static files. |
 
 Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project
 needs that turned on and the client registered. Leave the sign-in settings empty and the portal offers pairing with a

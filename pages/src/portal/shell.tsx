@@ -19,6 +19,7 @@ import { Friend } from "./friend.tsx"
 import { enter } from "./way.ts"
 
 const CHOSEN = "pact.mac"
+const HOME = import.meta.env.BASE_URL // "/portal/": "/" is the landing page
 const OUT = "sign out", ADD = "add a mac" // in the menu of Macs, which no meeting point is called
 const RELEASE = "https://github.com/kaikoh95/pact/releases"
 
@@ -76,7 +77,7 @@ export function Invitation({ code }: { code: string }) {
     <Alone title="You’re invited to a circle">
       <p>Pact is an app that does things on your Mac for you, and asks before it pays or sends.</p>
       <p>Open it in Pact on a Mac: Circles, then “I have an invitation”, and paste the link there.</p>
-      <CopyLink link={`${location.origin}/#join=${code}`} />
+      <CopyLink link={`${location.origin}${HOME}#join=${code}`} />
       <p>It works once.</p>
       <p>Get Pact</p>
     </Alone>
@@ -103,7 +104,7 @@ function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) 
       <Alone title="This didn’t pair">
         <p role="alert">{why}</p>
         <p>
-          <a className="btn plain" href="/">
+          <a className="btn plain" href={HOME}>
             Carry on
           </a>
         </p>
@@ -158,7 +159,7 @@ function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; 
         if (meet === OUT) return out!()
         if (meet === ADD) return add!()
         store(CHOSEN, meet)
-        location.assign("/")
+        location.assign(HOME)
       }}
     />
   )
@@ -214,7 +215,7 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
       <Alone title="This Mac is signed in">
         <p>Pact on your Mac now shows your account. You can close this page.</p>
         <p>
-          <a className="btn plain" href="/">
+          <a className="btn plain" href={HOME}>
             Carry on
           </a>
         </p>
@@ -236,7 +237,7 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
               if (handed && adding(mac.meet)) {
                 addingDone()
                 store(CHOSEN, mac.meet)
-                return location.assign("/")
+                return location.assign(HOME)
               }
               setDone(handed)
             })
@@ -263,7 +264,7 @@ function SignIn({ why: first }: { why?: string }) {
       <Alone title="No Mac is paired with this browser">
         {pairing}
         <p>
-          <a className="btn go" href="https://pact-landing.kaikoh.io/">
+          <a className="btn go" href="/">
             What Pact is
           </a>
         </p>
@@ -411,7 +412,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
         done={(mac) => {
           store(CHOSEN, mac.meet)
           // A page that already has a line starts over, on the new one.
-          if (session) location.assign("/")
+          if (session) location.assign(HOME)
           else setPairing(false)
         }}
       />
@@ -429,7 +430,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
       <Alone title="This Mac removed this browser">
         <p>To use it again, sign in or pair it from your Mac.</p>
         <p>
-          <a className="btn plain" href="/">
+          <a className="btn plain" href={HOME}>
             Carry on
           </a>
         </p>
@@ -437,7 +438,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     )
   }
   if (!macs || account === undefined) return <Loading />
-  const out = () => void signOut().finally(() => location.assign("/"))
+  const out = () => void signOut().finally(() => location.assign(HOME))
   if (account && add) return <AddMac back={() => setAdd(false)} />
   // Also with another Mac already here: the one just added is waited for, so that the page opens on it.
   if (account && !looked && (added || !macs.length)) {

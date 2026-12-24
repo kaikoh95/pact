@@ -234,6 +234,21 @@ export class Meeting extends DurableObject<Env> {
   }
 }
 
+/**
+ * "/" is the landing page, and also where a sign-in comes back to: that address is registered at the sign-in server. So a
+ * return goes on to the portal with what it brought. Under /portal every address that isn't a file is the portal's one page.
+ */
+async function pages(request: Request, env: Env): Promise<Response> {
+  if (!env.ASSETS) return refuse(404)
+  const url = new URL(request.url), query = url.searchParams
+  if (url.pathname === "/" && ((query.has("code") && query.has("state")) || query.has("error"))) {
+    return new Response(null, { status: 302, headers: { location: `/portal/${url.search}`, "cache-control": "no-store", "referrer-policy": "no-referrer" } })
+  }
+  const found = await env.ASSETS.fetch(request)
+  if (found.status !== 404 || !url.pathname.startsWith("/portal/")) return found
+  return env.ASSETS.fetch(new Request(new URL("/portal/", url), request))
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [, side, meet, ...more] = new URL(request.url).pathname.split("/")
@@ -241,7 +256,7 @@ export default {
       if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
       return account(request, env, isMac)
     }
-    if (side !== "mac" && side !== "line") return env.ASSETS ? env.ASSETS.fetch(request) : refuse(404)
+    if (side !== "mac" && side !== "line") return pages(request, env)
     if (!/^[\w-]{22}$/.test(meet ?? "") || more.length) return refuse(404)
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)
     const portal = new URL(env.PORTAL)

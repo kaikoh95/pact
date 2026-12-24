@@ -9,6 +9,7 @@ import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
+import { portalPages } from "./portal-address.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Friends } from "./friends.ts"
@@ -224,7 +225,7 @@ export function openBrowsers(o: {
 
   const code = async (visit: Visit) => {
     const { code, until } = await portal.code(visit)
-    return { code: `${at}/#pair=${code}`, until }
+    return { code: `${portalPages(at)}#pair=${code}`, until }
   }
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),

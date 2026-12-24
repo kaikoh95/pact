@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
   const portal = mode === "portal"
   return {
     root: here,
+    base: portal ? "/portal/" : "/", // the portal shares its address with the landing page, which has "/"
     plugins: [react(), ...(portal ? [asIndex()] : [])],
     publicDir: portal ? "public" : false, // the portal's security headers
     // The avatars, the font and the logo come from the landing page. There is no dev server: the service only

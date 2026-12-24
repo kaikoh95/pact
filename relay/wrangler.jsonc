@@ -1,5 +1,5 @@
 {
-  // The meeting point. Nothing of any one deployment is in this file: its settings are in relay/.env, which is never
+  // The landing site, the portal and the meeting point. Nothing of any one deployment is in this file: its settings are in relay/.env, which is never
   // committed, and "pnpm deploy:portal" gives them to the deploy. See "Deploy your own portal" in the README.
   "name": "pact-portal",
   "main": "./worker.ts",
@@ -11,7 +11,8 @@
   // ACCOUNT: one account's signed-in Macs that are connected now. It stores nothing.
   "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }, { "name": "ACCOUNT", "class_name": "Account" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }],
-  // The portal's own files, built by "vite build pages --mode portal". Every other address is one of its pages.
-  "assets": { "directory": "../pages/dist-portal", "binding": "ASSETS", "run_worker_first": ["/mac/*", "/line/*", "/account/*"], "not_found_handling": "single-page-application" },
+  // One folder, put together by relay/build.ts: the landing site at "/" and the portal's pages under /portal. The Worker
+  // answers "/" itself only to send a returning sign-in on, and /portal to give every address there the portal's page.
+  "assets": { "directory": "../site/dist", "binding": "ASSETS", "run_worker_first": ["/", "/portal/*", "!/portal/assets/*", "/mac/*", "/line/*", "/account/*"], "not_found_handling": "404-page" },
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }]
 }

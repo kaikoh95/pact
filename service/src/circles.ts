@@ -24,6 +24,7 @@ import { newId, openKeys, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { nameOf, openMesh, pour, socketFrom, type From, type Mesh, type Peer } from "./mesh.ts"
 import { openPortal, plain, type Visit } from "./portal.ts"
+import { portalPages } from "./portal-address.ts"
 import type { Private } from "./private.ts"
 
 /** Something that one Mac of the circle is still to get: the last words, or an invitation to another circle. */
@@ -1270,7 +1271,7 @@ export function openCircles(o: {
         arm()
       }
       changed(c.kept.id)
-      return { code: `${at}/#join=${code}`, until }
+      return { code: `${portalPages(at!)}#join=${code}`, until }
     },
 
     async joinCircle(details) {

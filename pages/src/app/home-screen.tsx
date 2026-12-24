@@ -23,7 +23,7 @@ export function AddToHome() {
       const got = await send("code", { what: "mine", home: true })
       // The copy opens with the address this page has when it is added, unless a manifest names another.
       document.querySelector('link[rel="manifest"]')?.remove()
-      history.replaceState(history.state, "", `/${new URL(got.code).hash}`)
+      history.replaceState(history.state, "", `${import.meta.env.BASE_URL}${new URL(got.code).hash}`)
       setUntil(got.until)
     })
   return (

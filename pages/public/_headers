@@ -1,7 +1,12 @@
-/*
+# Added after the landing page's own rules, which are for every address: each of those is taken off here first.
+/portal/*
+  ! Content-Security-Policy
+  ! X-Content-Type-Options
+  ! Referrer-Policy
+  ! Permissions-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; media-src blob:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
-/assets/*
+/portal/assets/*
   Cache-Control: public, max-age=31536000, immutable

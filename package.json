@@ -13,7 +13,6 @@
     "shop": "node shop/serve.ts",
     "portal": "node relay/portal.ts",
     "deploy:portal": "node relay/deploy.ts",
-    "deploy:landing": "node site/deploy.ts",
     "build": "vite build pages",
     "types": "tsc --noEmit",
     "test": "node --test --test-timeout=60000 'engine/test/*.test.ts' 'sealed/test/*.test.ts' 'service/test/*.test.ts' 'pages/test/*.test.ts'",
