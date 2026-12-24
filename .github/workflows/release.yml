@@ -1,0 +1,59 @@
+# The Mac app, built on a runner of the repository's own (labelled pact-runner), never on GitHub's machines.
+# Runs for a version tag (v1.2.3) or by hand, and attaches Pact-<version>-mac-arm64.dmg and .zip to that release.
+# The runner needs Xcode's tools, Node, pnpm, and the signing files of this deployment in ~/.pact/signing
+# (mac/sign.sh makes them on a first local build, in mac/dist/signing; keep the same ones so macOS keeps the app's permissions).
+name: Mac app
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to attach the app to, such as v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository_owner == github.actor || github.event_name == 'push'
+    runs-on: [self-hosted, pact-runner]
+    timeout-minutes: 40
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm install --frozen-lockfile
+      - name: This deployment's portal, for the app to use
+        env:
+          PORTAL: ${{ vars.PORTAL }}
+        run: printf 'PORTAL=%s\n' "$PORTAL" > relay/.env
+      - name: The signing files that belong to this deployment
+        run: |
+          test -f "$HOME/.pact/signing/made" || { echo "No signing files in ~/.pact/signing on this runner."; exit 1; }
+          mkdir -p mac/dist && cp -R "$HOME/.pact/signing" mac/dist/signing
+      - run: pnpm build
+      - run: bash mac/build.sh
+      - run: codesign --verify --deep --strict mac/dist/Pact.app
+      - name: Pack
+        run: |
+          version="${TAG#v}"
+          mkdir -p mac/dist/release
+          ditto -c -k --keepParent mac/dist/Pact.app "mac/dist/release/Pact-$version-mac-arm64.zip"
+          hdiutil create -volname Pact -srcfolder mac/dist/Pact.app -ov -format UDZO "mac/dist/release/Pact-$version-mac-arm64.dmg"
+          # The disk image carries the same signature as the app inside it.
+          s="$PWD/mac/dist/signing"
+          cert="$(/usr/bin/openssl x509 -in "$s/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+          HOME="$s/home" CFFIXED_USER_HOME="$s/home" codesign --force --sign "$cert" --keychain "$s/pact.keychain-db" --timestamp=none "mac/dist/release/Pact-$version-mac-arm64.dmg"
+          HOME="$s/home" CFFIXED_USER_HOME="$s/home" codesign --verify "mac/dist/release/Pact-$version-mac-arm64.dmg"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Pact ${TAG#v}" --notes "Mac app, Apple silicon." --verify-tag
+          gh release upload "$TAG" mac/dist/release/Pact-*-mac-arm64.dmg mac/dist/release/Pact-*-mac-arm64.zip --clobber
