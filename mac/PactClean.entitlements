@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The clean window talks to a stranger's page: it gets none of the helper's files. Not yet seen to start and to
+       download like this, so mac/sign.sh signs with it only when PACT_CLEAN_SANDBOX=1 is set. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- Out through the service's doorway on this Mac, and nothing comes in. -->
+  <key>com.apple.security.network.client</key><true/>
+  <!-- Where a part's downloads go, when Pact's folder is the usual one. With PACT_HOME elsewhere it can't save. -->
+  <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+  <array><string>/Library/Application Support/Pact/parts/</string></array>
+</dict>
+</plist>

@@ -49,6 +49,50 @@ export function isNear(address: string): boolean {
   return !global.check(address, "ipv6") || special.check(address, "ipv6")
 }
 
+/**
+ * What one clean window may hold of the service at a time. A page is a stranger's: without these it filled the threads
+ * that look names up for the whole service, and kept thousands of connections that nobody ended.
+ */
+export const LIMITS = {
+  /** Names looked up at once. Node looks up on 4 threads that the whole service shares, and a lookup can't be stopped. */
+  lookups: 2,
+  /** How long a connection waits for its name, its turn included. */
+  lookupMs: 5_000,
+  /** The window's connections at once. A page with much on it keeps some dozens; one over is closed as it comes. */
+  connections: 128,
+  /** A connection that carried nothing either way for this long is closed. Long, for pages that wait for an answer. */
+  idleMs: 10 * 60_000,
+}
+
+/**
+ * At most `most` pieces of work at a time, in the order asked for. Whoever leaves before its turn never starts. Whoever
+ * leaves while its work runs gets nothing, but the place stays taken until the work itself is over.
+ */
+export function turns(most: number) {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return function take<T>(work: () => Promise<T>): { done: Promise<T | undefined>; leave(): void } {
+    let leave = () => {}
+    const done = new Promise<T | undefined>(tell => {
+      const start = () => {
+        running++
+        work().then(tell, () => tell(undefined)).finally(() => {
+          running--
+          if (running < most) waiting.shift()?.()
+        })
+      }
+      leave = () => {
+        const at = waiting.indexOf(start)
+        if (at >= 0) waiting.splice(at, 1)
+        tell(undefined)
+      }
+      if (running < most) start()
+      else waiting.push(start)
+    })
+    return { done, leave }
+  }
+}
+
 export type Doorway = { port: number; close(): void }
 
 export async function openDoorway(o: {
@@ -58,6 +102,7 @@ export async function openDoorway(o: {
 } = {}): Promise<Doorway> {
   const look = o.lookup ?? (async (name: string) => (await lookup(name, { all: true })).map(one => one.address))
   const dial = o.dial ?? ((host: string, port: number) => ({ host, port }))
+  const turn = turns(LIMITS.lookups)
   const open = new Set<Duplex>()
   let closed = false
   const keep = (socket: Duplex) => {
@@ -67,17 +112,30 @@ export async function openDoorway(o: {
     socket.on("close", () => open.delete(socket))
   }
 
-  /** A connection to this host, or nothing: every address its name stands for has to be far. */
-  async function reach(host: string, port: number): Promise<Socket | undefined> {
+  /** What a name stands for, or nothing: when its turn doesn't come in time, or whoever asked has gone. */
+  async function named(host: string, client: Duplex): Promise<string[]> {
+    const asked = turn(() => look(host))
+    const late = setTimeout(asked.leave, LIMITS.lookupMs)
+    client.once("close", asked.leave)
+    try { return await asked.done ?? [] } finally {
+      clearTimeout(late)
+      client.off("close", asked.leave)
+    }
+  }
+
+  /** A connection to this host for this client, or nothing: every address its name stands for has to be far. */
+  async function reach(host: string, port: number, client: Duplex): Promise<Socket | undefined> {
     if (!host || !PORTS.has(port)) return
-    const all = isIP(host) ? [host] : await look(host).catch(() => [])
+    const all = isIP(host) ? [host] : await named(host, client)
     if (!all.length || all.some(isNear)) return
     for (const address of all) {
+      if (client.destroyed) return
       const out = await new Promise<Socket | undefined>(done => {
         const socket = connect(dial(address, port))
         keep(socket)
-        socket.setTimeout(10_000, () => socket.destroy())
-        socket.once("connect", () => { socket.setTimeout(0); done(socket) })
+        socket.on("timeout", () => socket.destroy())
+        socket.setTimeout(10_000)
+        socket.once("connect", () => { socket.setTimeout(LIMITS.idleMs); done(socket) })
         socket.once("close", () => done(undefined))
       })
       if (out) return out
@@ -86,7 +144,8 @@ export async function openDoorway(o: {
 
   async function tunnel({ url }: IncomingMessage, socket: Duplex, head: Buffer) {
     const [, host, port] = /^(\[[^\]]+\]|[^:[\]@/]+):(\d{1,5})$/.exec(url ?? "") ?? []
-    const out = await reach(host?.replace(/^\[|\]$/g, "") ?? "", Number(port))
+    const out = await reach(host?.replace(/^\[|\]$/g, "") ?? "", Number(port), socket)
+    if (socket.destroyed) return void out?.destroy()
     if (!out) return socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     socket.write("HTTP/1.1 200 OK\r\n\r\n")
     out.write(head)
@@ -100,7 +159,8 @@ export async function openDoorway(o: {
     const no = () => reply.writeHead(403, { connection: "close" }).end()
     const url = URL.parse(asked.url ?? "")
     if (url?.protocol !== "http:" || url.username || url.password) return no()
-    const out = await reach(url.hostname.replace(/^\[|\]$/g, ""), Number(url.port || 80))
+    const out = await reach(url.hostname.replace(/^\[|\]$/g, ""), Number(url.port || 80), asked.socket)
+    if (asked.socket.destroyed) return void out?.destroy()
     if (!out) return no()
     const headers = Object.fromEntries(Object.entries(asked.headers).filter(([name]) => !name.startsWith("proxy-") && name !== "connection"))
     // What a far site answers, or a request asks for, can be something Node throws on. Only this one exchange ends with it.
@@ -119,6 +179,7 @@ export async function openDoorway(o: {
   }
 
   const server = createServer((asked, reply) => void forward(asked, reply).catch(() => reply.destroy()))
+  server.maxConnections = LIMITS.connections
   server.on("connection", keep)
   server.on("connect", (asked, socket, head) => void tunnel(asked, socket, head).catch(() => socket.destroy()))
   await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", done) })
