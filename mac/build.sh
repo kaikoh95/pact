@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 repository="$(dirname "$here")"
 
 out="$here/dist"
-swift_flags=(--package-path "$here" -c release --product Pact)
+swift_flags=(--package-path "$here" -c release)
 case "${1:-}" in
   "") ;;
   --trial) out="$here/dist/trial"; swift_flags+=(--scratch-path "$here/.build/trial" -Xswiftc -DPACT_TRIAL) ;;
@@ -34,8 +34,11 @@ contents="$app/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources/licences" "$stage/Pact.iconset" "$stage/home"
 
-swift build "${swift_flags[@]}"
-cp "$(swift build "${swift_flags[@]}" --show-bin-path)/Pact" "$contents/MacOS/Pact"
+# PactVoice is the Mac's ears and mouth, which the service starts.
+for product in Pact PactVoice; do
+  swift build "${swift_flags[@]}" --product "$product"
+  cp "$(swift build "${swift_flags[@]}" --show-bin-path)/$product" "$contents/MacOS/$product"
+done
 cp -X "$node" "$contents/MacOS/node"
 cp "$here/Info.plist" "$contents/Info.plist"
 
