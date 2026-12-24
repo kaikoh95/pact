@@ -95,7 +95,7 @@ Ctrl-C stops both.
 The service listens on this Mac only. An AI gets Pact's tools and nothing else: it can't click, type or read a file by
 itself. What a page says is never taken as something you said.
 
-The plans and the design are in `docs/`.
+The plans and the design are kept outside this repository for now.
 
 ## Check a proof
 
