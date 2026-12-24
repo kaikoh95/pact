@@ -84,7 +84,8 @@ test("the packed app asks for no package it doesn't bring along, but for those t
     if (!/\.[cm]?js$/.test(path)) continue
     const file = join(out, "node_modules", path)
     const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
-    for (const [, name] of source.matchAll(/(?:\brequire\(|\bimport\(|\bfrom\s+|^\s*import\s+)\s*["']([^"'\n]+)["']/gm)) {
+    // "from" only at the start of a statement: the word stands in messages too.
+    for (const [, name] of source.matchAll(/(?:\brequire\(|\bimport\(|^\s*(?:import|export)\b[^"'`();=]*?\bfrom\s*|^\s*import\s*)\s*["']([^"'\n]+)["']/gm)) {
       if (name!.startsWith(".") || isBuiltin(name!)) continue
       const at = name!.split("/").slice(0, name!.startsWith("@") ? 2 : 1).join("/")
       let folder = dirname(file)

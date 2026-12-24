@@ -1,7 +1,7 @@
 // The layer over the window Pact is using. This puts the pieces where geometry.ts says, as presence.ts says they
 // should look, and hands the light to light/layer.ts. The circle and the question are the app's own.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react"
-import type { Kind, Private } from "../../../engine/src/types.ts"
+import type { Kind } from "../../../engine/src/types.ts"
 import { hear, inApp, tell } from "../bridge.ts"
 import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
@@ -144,17 +144,11 @@ export function Layer() {
   useEffect(() => { drawn.current = "" }, [drawing])
 
   // ---------- Commands ----------
-  // What only they could do is kept, so that handing back can say which step was theirs.
-  const theirs = useRef<Private>(undefined)
-  if (question?.private && question.job === stage?.job) theirs.current = question.private
   const take = async () => {
     await send("take", { job: stage!.job })
     happen({ tookOver: true })
   }
-  const back = async () => {
-    await send("back", { job: stage!.job, ...(theirs.current && { did: theirs.current }) })
-    theirs.current = undefined
-  }
+  const back = () => send("back", { job: stage!.job })
   const steer = (from: HTMLElement) => {
     const box = from.getBoundingClientRect()
     if (drawing && drawing !== "cannot") drawing.steer([box.x + box.width / 2, box.y])

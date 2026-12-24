@@ -6,6 +6,7 @@ import { send } from "../line.ts"
 import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
+import { useKeepPlace } from "./keep.ts"
 
 const KEPT: Record<Private, string> = {
   password: "Pact won’t see your password. It covers its eyes until you hand back.",
@@ -24,6 +25,8 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
   const [line, setLine] = useState(theirs ?? "")
   const Title = `h${level}` as const
   const stuck = busy || answered
+  // Once it goes: to Hand back if they took over, or else the next question or the heading.
+  const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
 
   const answer = (work: () => Promise<unknown>) =>
     void run(async () => {
@@ -39,7 +42,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
   }
 
   return (
-    <div className="ask" role="group" aria-label={question.title}>
+    <div ref={card} className="ask" role="group" aria-label={question.title} tabIndex={-1}>
       {question.jobTitle &&
         (open ? (
           <button type="button" className="ask-job link" onClick={open}>

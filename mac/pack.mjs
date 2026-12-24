@@ -74,6 +74,7 @@ function packedFor(name, to) {
 
 while (wanted.length) {
   const { name, from, to, needed } = wanted.shift()
+  if (name.startsWith("@types/")) continue // types only: nothing of them runs
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)
@@ -86,6 +87,6 @@ while (wanted.length) {
   packed.set(place, at)
   copy(at, place, path => unneeded.test(path) || spare[name]?.test(path))
   const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"))
-  for (const dependency of Object.keys(own.dependencies ?? {})) if (!dependency.startsWith("@types/")) wanted.push({ name: dependency, from: at, to: place, needed: true })
+  for (const dependency of Object.keys(own.dependencies ?? {})) wanted.push({ name: dependency, from: at, to: place, needed: true })
   for (const dependency of Object.keys({ ...own.optionalDependencies, ...own.peerDependencies })) wanted.push({ name: dependency, from: at, to: place, needed: false })
 }

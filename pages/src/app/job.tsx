@@ -20,15 +20,14 @@ import { go, Link } from "./router.tsx"
 import { WhyList } from "./why.tsx"
 
 function Controls({ job }: { job: Job }) {
-  const private_ = job.questions.find((question) => question.private)?.private
   return (
     <div className="buttons">
       {job.control === "you" ? (
-        <Act key="back" look="go" icon="hand" onPress={() => send("back", { job: job.id, ...(private_ ? { did: private_ } : {}) })}>
+        <Act key="back" data-turn="back" next="[data-turn]" look="go" icon="hand" onPress={() => send("back", { job: job.id })}>
           Hand back
         </Act>
       ) : (
-        <Act key="take" icon="hand" onPress={() => send("take", { job: job.id })}>
+        <Act key="take" data-turn="take" next="[data-turn]" icon="hand" onPress={() => send("take", { job: job.id })}>
           Take over
         </Act>
       )}
@@ -167,7 +166,7 @@ function SaveRecipe({ job, onClose }: { job: Job; onClose: () => void }) {
       <form onSubmit={save}>
         <label className="labelled">
           Name
-          <input className="field" value={name} onChange={(event) => setName(event.target.value)} />
+          <input className="field" maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
         </label>
         <fieldset>
           <legend>Kind</legend>
@@ -283,7 +282,7 @@ function Body({ job }: { job: Job }) {
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
       <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
-      <span>With {job.ai}</span>
+      {job.ai && <span>With {job.ai}</span>}
     </div>
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe

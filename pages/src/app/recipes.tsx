@@ -90,7 +90,7 @@ function Rename({ recipe }: { recipe: RecipeLine }) {
   }
   return (
     <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setName(undefined)}>
-      <input className="field" aria-label="Name" autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+      <input className="field" aria-label="Name" maxLength={100} autoFocus value={name} onChange={(event) => setName(event.target.value)} />
       <Button submit look="go" busy={busy}>
         Save
       </Button>

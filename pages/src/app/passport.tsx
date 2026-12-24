@@ -7,7 +7,7 @@ import { Icon } from "../look/icon.tsx"
 import { Page } from "./page.tsx"
 
 /** A name shown with a way to change it. */
-export function Named({ value, label, button, onSave }: { value: string; label: string; button: string; onSave: (value: string) => Promise<unknown> }) {
+export function Named({ value, label, button, most, onSave }: { value: string; label: string; button: string; most: number; onSave: (value: string) => Promise<unknown> }) {
   const [editing, setEditing] = useState<string>()
   const { busy, why, run } = useAction()
   if (editing === undefined) {
@@ -25,7 +25,7 @@ export function Named({ value, label, button, onSave }: { value: string; label: 
   }
   return (
     <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setEditing(undefined)}>
-      <input className="field" aria-label={label} autoFocus value={editing} onChange={(event) => setEditing(event.target.value)} />
+      <input className="field" aria-label={label} autoFocus maxLength={most} value={editing} onChange={(event) => setEditing(event.target.value)} />
       <Button submit look="go" busy={busy}>
         Save
       </Button>
@@ -58,7 +58,7 @@ export function Passport() {
                 {me.paused ? "Paused" : "Valid"}
               </Chip>
               <p className="note">Made on this Mac. The key never leaves it.</p>
-              <Named value={me.name} label="Your name" button="Change your name" onSave={(name) => send("me", { name })} />
+              <Named value={me.name} label="Your name" button="Change your name" most={100} onSave={(name) => send("me", { name })} />
             </section>
             <Act look={me.paused ? "go" : "plain"} icon={me.paused ? "play" : "pause"} onPress={() => send("pause", { on: !me.paused })}>
               {me.paused ? "Resume passport" : "Pause passport"}

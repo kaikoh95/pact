@@ -189,7 +189,7 @@ test("a card typed by the person is found nowhere: not in what Pact keeps, says 
   s.hands.tell({ told: "touched", window: 1, how: "type" })
   await s.window.ask("say", { job: s.job, words: `my card is ${card}` })
   assert.ok(!s.hands.asked.slice(before).some(one => ["see", "still", "glance"].includes(one.do)), "nothing is read while it is theirs")
-  await s.window.ask("back", { job: s.job, did: "card" })
+  await s.window.ask("back", { job: s.job })
   const got = await call
   assert.match(got.window!, /1 field "Card number", private/)
   assert.equal((await s.ai.call("look")).words, answers.steered("my card is ••••"), "what they said comes with the next call, without the number")
@@ -668,6 +668,185 @@ test("a call the AI gives up on takes its question with it, and nothing is press
   await s.view(j => j.questions.length === 0 && j.state === "working")
   await assert.rejects(s.window.ask("answer", { question: question.id, yes: true }), /isn't asking/)
   assert.equal(s.hands.acts().length, 0)
+})
+
+// ---------- Stopped after the press ----------
+
+const mail = (): Page => ({ title: "Write", controls: [control("button", "Send", { at: [10, 80, 120, 30] })], words: ["To Mia: see you at six"] })
+
+/** A press that is with the hands when they say Stop, and what the job says once the hands have answered. */
+async function stoppedMidway(t: TestContext, what: string, o: { pages?: Record<string, () => Page>; page?: string; answers?: object } = {}) {
+  const s = await going(t, { ...(o.pages && { pages: o.pages }) })
+  const from = o.page ? await s.ai.call("open", { address: o.page, say: "Going there" }) : s.got
+  let release!: () => void
+  s.hands.on("press", (_: unknown, usual: () => any) => new Promise<any>(done => { release = () => done(o.answers ?? usual()) }))
+  const call = s.press(from, what)
+  if (what !== 'button "Add to basket"') await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await s.hands.heard("press")
+  await s.window.ask("stop", { job: s.job })
+  release()
+  await call
+  return s
+}
+const inHistory = async (s: Going, line: string) => (await s.window.view("history", list => list.some(job => job.line === line))).find(job => job.id === s.job)!
+
+test("stopped while a payment is on its way, the job says it was paid", async t => {
+  const s = await stoppedMidway(t, 'button "Pay now"')
+  const says = "Stopped. $24.00 was already paid at shop.example."
+  const line = await inHistory(s, says)
+  assert.equal(line.cents, 2400)
+  const job = await s.view(j => j.result === says)
+  assert.equal(job.state, "stopped")
+  assert.deepEqual(job.chat.filter(message => message.about === "result").map(message => message.words), [says])
+  await s.window.ask("say", { job: s.job, words: "what happened?" })
+  await s.ai.brain.ran(2)
+  assert.ok(s.ai.brain.runs[1]!.brief.includes(says), "the job that goes on from it knows")
+})
+
+test("stopped while a payment is on its way that may or may not arrive, the job says that", async t => {
+  const s = await stoppedMidway(t, 'button "Pay now"', { answers: { did: false, why: "unsure" } })
+  await inHistory(s, "Stopped. It may or may not have paid $24.00 at shop.example.")
+})
+
+test("stopped while a message is on its way, the job says it was sent", async t => {
+  const s = await stoppedMidway(t, 'button "Send"', { pages: { "https://mail.example/write": mail }, page: "https://mail.example/write" })
+  await inHistory(s, "Stopped. The message was already sent.")
+})
+
+test("stopped while a step that only looked or typed is on its way, the job says nothing more", async t => {
+  const s = await stoppedMidway(t, 'button "Add to basket"')
+  await s.view(j => j.steps.some(step => step.words === "Pressing it" && step.state === "done"))
+  const job = await s.view()
+  assert.equal(job.line, "Stopped")
+  assert.equal(job.result, undefined)
+})
+
+test("stopped some time after paying, the job says it was paid", async t => {
+  const s = await going(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await call
+  await s.window.ask("stop", { job: s.job })
+  await inHistory(s, "Stopped. $24.00 was already paid at shop.example.")
+})
+
+/** A job that has paid, still going. */
+async function paid(t: TestContext) {
+  const s = await going(t)
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await call
+  return s
+}
+const PAID = "$24.00 was already paid at shop.example."
+
+test("a job whose AI stops without a word after paying says it was paid, before the reason", async t => {
+  const s = await paid(t)
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  await inHistory(s, `It didn't work. ${PAID}`)
+  const job = await s.view(j => j.state === "failed")
+  assert.equal(job.result, `It didn't work. ${PAID}\n\nThe AI stopped without saying why.`)
+})
+
+test("a job that fails while a payment is on its way says it was paid, once that is heard of", async t => {
+  const s = await going(t)
+  let release!: () => void
+  s.hands.on("press", (_: unknown, usual: () => any) => new Promise<any>(done => { release = () => done(usual()) }))
+  const call = s.press(s.got, 'button "Pay now"')
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+  await s.hands.heard("press")
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  s.ai.brain.runs[0]!.news({ is: "quiet" })
+  await s.view(j => j.state === "failed")
+  release()
+  await call
+  await inHistory(s, `It didn't work. ${PAID}`)
+  const job = await s.view(j => j.result?.startsWith("It didn't work. "))
+  assert.equal(job.result, `It didn't work. ${PAID}\n\nThe AI stopped without saying why.`)
+})
+
+test("a job whose seven days are over after paying says it was paid", async t => {
+  let now = Date.now()
+  const ai = puppet(), hands = pretendHands({ [SHOP]: lamp })
+  const s = await pact(t, { brains: [ai.brain], hands, now: () => now })
+  const { job } = await s.window.ask("ask", { words: "Buy a lamp" })
+  const got = await ai.call("open", { address: SHOP, say: "Opening the shop" })
+  const pressing = ai.call("press", { number: number(got, 'button "Pay now"'), say: "Paying" })
+  const [question] = (await s.window.view(`job/${job}`, j => j.questions.length)).questions
+  await s.window.ask("answer", { question: question!.id, yes: true })
+  await pressing
+  now += WEEK + 1000
+  await s.time.pass(86_400_000)
+  const over = await s.window.view(`job/${job}`, j => j.ended)
+  assert.equal(over.result, `Stopped. ${PAID}\n\nThis job ran out of time after 7 days`)
+})
+
+// ---------- Who typed what ----------
+
+const theirs = (s: { home: string }, job: string) => entries(s.home, job).flatMap(e => e.event.body.kind === "private.done" ? [e.event.body.what] : [])
+
+test("a card they said Not now to is never written down as typed, whatever a window says when they hand back later", async t => {
+  const s = await going(t)
+  const call = s.ai.call("hand_over", { what: "card", say: "Enter your card details" })
+  await s.window.ask("answer", { question: (await s.asked()).id, yes: false })
+  await call
+  await s.window.ask("take", { job: s.job })
+  await s.window.ask("back", { job: s.job, did: "card" } as never)
+  assert.deepEqual(theirs(s, s.job), [])
+})
+
+test("taking over by the Take over button for a step of their own, the step is theirs, once", async t => {
+  const s = await going(t)
+  const call = s.ai.call("hand_over", { what: "card", say: "Enter your card details" })
+  await s.asked()
+  await s.window.ask("take", { job: s.job })
+  await s.window.ask("back", { job: s.job })
+  await call
+  assert.deepEqual(theirs(s, s.job), ["card"])
+  await s.window.ask("take", { job: s.job })
+  await s.window.ask("back", { job: s.job })
+  assert.deepEqual(theirs(s, s.job), ["card"], "a later take-over is for something else")
+})
+
+test("after a restart in the middle of their step, handing back still says which it was", async t => {
+  const first = puppet()
+  const hands = pretendHands({ [SHOP]: lamp })
+  const s = await pact(t, { brains: [first.brain], hands })
+  const { job } = await s.window.ask("ask", { words: "a lamp" })
+  await first.running
+  const call = first.call("hand_over", { what: "password", say: "Sign in" }).catch(() => {})
+  const [question] = (await s.window.view(`job/${job}`, j => j.questions.length)).questions
+  await s.window.ask("answer", { question: question!.id, yes: true })
+  await s.window.view(`job/${job}`, j => j.control === "you")
+  await s.close()
+  await call
+  const again = await pact(t, { brains: [puppet().brain], home: s.home })
+  await again.window.ask("back", { job })
+  assert.deepEqual(theirs(again, job), ["password"])
+})
+
+test("a wish, or anything said, that is too long says how much fits", async t => {
+  const s = await going(t)
+  const long = "x".repeat(4001), says = /What you wrote is too long\. Up to 4,000 letters fit\./
+  await assert.rejects(s.window.ask("ask", { words: long }), says)
+  await assert.rejects(s.window.ask("say", { job: s.job, words: long }), says)
+  const call = s.ai.call("ask", { question: "Which one?" })
+  await assert.rejects(s.window.ask("answer", { question: (await s.asked()).id, words: long }), says)
+  await s.window.ask("stop", { job: s.job })
+  await call
+})
+
+test("a title is cut between whole letters as a reader counts them", async t => {
+  const s = await going(t)
+  const family = "👨‍👩‍👧‍👦", long = "a".repeat(38) + "👍🏽" + family + " and more"
+  const { job } = await s.window.ask("ask", { words: long })
+  assert.equal((await s.window.view(`job/${job}`)).title, "a".repeat(38) + "👍🏽" + family)
+  await s.ai.brain.ran(2)
+  await s.ai.call("plan", { title: "é".repeat(59) + family + "x", steps: ["Look"] })
+  const planned = await s.window.view("now", now => now.jobs.some(one => one.title.startsWith("é")))
+  assert.ok(planned.jobs.find(one => one.title.startsWith("é"))!.title.isWellFormed())
+  assert.equal(planned.jobs.find(one => one.title.startsWith("é"))!.title, "é".repeat(59) + family)
 })
 
 const running = () => scripted(async () => new Promise<string>(() => {}))
