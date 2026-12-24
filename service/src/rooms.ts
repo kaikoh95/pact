@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto"
 import { newKeys, print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
 import { append, write } from "../../engine/src/record.ts"
-import { acceptsRoom, applyRoom, follows, forked, gone, late, readRoom, take, tally, without, type Cards, type RoomState, type Theirs } from "../../engine/src/room.ts"
+import { acceptsRoom, applyRoom, follows, forked, full, gone, late, readRoom, take, tally, without, type Cards, type RoomState, type Theirs } from "../../engine/src/room.ts"
 import type { Device, Entry, Event, Hex, Id, Kind, RoomBody, RoomTerms, Rule, Seen, Signer, Step } from "../../engine/src/types.ts"
 import { readBetween, type Between, type Card } from "./between.ts"
 import type { Circles } from "./circles.ts"
@@ -35,6 +35,10 @@ const BACK = 10_000 // how long what was signed here is waited for
 const LEFT_OUT = 10_000 // how long the keeper has for what somebody else signed
 const AWAY = 60_000 // how long it is away before the others may go on without it
 const BEAT = 500
+// What another member can make this Mac hold has a bound.
+const EARLY = 1000 // entries ahead of what is here
+const WAITING = 200 // things one person signed that the keeper hasn't put in
+const ON = 20 // rooms that are on, for each person who opens them
 const NOT_HERE = "That room isn’t here any more."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
@@ -115,6 +119,10 @@ export function openRooms(o: {
   const over = (r: Live) => r.state.status === "closed" || o.now() >= r.state.terms!.until ||
     (o.now() >= r.state.terms!.join && named(r).filter(m => !r.state.members[m]!.left && r.state.members[m]!.joined).length < 2) ||
     r.kept.trouble !== undefined || me(r) === undefined || r.state.members[r.kept.me]?.left === true
+
+  /** How many rooms that are on this person opened. One whose opener told two stories is kept on until its time. */
+  const onBy = (circleId: Id, opener: Id): number => [...live.values()].filter(r => r.kept.circle === circleId && keeper(r) === opener &&
+    (!over(r) || r.kept.trouble !== undefined && o.now() < r.state.terms!.until)).length
 
   // ---------- Saying ----------
 
@@ -218,6 +226,7 @@ export function openRooms(o: {
   function entry(r: Live, from: Id, one: Entry<RoomBody>) {
     if (one.n <= r.state.n) return one.hash === r.state.heads[one.n] ? undefined : fork(r, one)
     if (keeping(r)) return // only this Mac makes them
+    if (one.n - r.state.n > (r.state.n >= full ? 1 : EARLY)) return
     r.ahead.set(one.n, one)
     let took = false
     for (let next = r.ahead.get(r.state.n + 1); next && !r.kept.trouble; next = r.ahead.get(r.state.n + 1)) {
@@ -247,6 +256,8 @@ export function openRooms(o: {
     const c = o.circles.of(circleId)
     const body = first.event.body
     if (body.kind !== "room.opened" || !body.terms?.members?.some(m => m.id === c.me) || !body.terms.members.every(m => c.cards[m.id])) return
+    // one more isn't taken in until another is over. It is offered again at the next line
+    if (onBy(circleId, first.event.by.id) >= ON) return
     const state = readRoom([])
     const problem = take(state, first, { now: o.now(), cards: cards(circleId) })
     if (problem !== null && typeof problem === "object" && "card" in problem) return void c.mesh.send(from, { want: { cards: [problem.card] } })
@@ -268,7 +279,9 @@ export function openRooms(o: {
   /** What somebody else signed, which the keeper has to put in. */
   function event(r: Live, from: Id, one: Event<RoomBody>) {
     if (keeping(r)) return void order(r, one, from)
-    if (!Object.hasOwn(r.state.nonces, one.nonce) && acceptsRoom(r.state, one, Math.max(o.now(), r.state.at)) === null) r.heard.set(one.nonce, { event: one, at: o.now() })
+    if (Object.hasOwn(r.state.nonces, one.nonce) || acceptsRoom(r.state, one, Math.max(o.now(), r.state.at)) !== null) return
+    if ([...r.heard.values()].filter(h => h.event.by.id === one.by.id).length >= WAITING) return
+    r.heard.set(one.nonce, { event: one, at: o.now() })
   }
 
   function heard(circleId: Id, from: { member: Id; mac: Id }, m: Between) {
@@ -509,6 +522,7 @@ export function openRooms(o: {
         after = { log: old.kept.id, n: old.state.n, head: old.state.heads[old.state.n]!, still }
         people = named(old).filter(m => m !== c.me && !old.state.members[m]!.left) // who was away is asked in too
       }
+      if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${ON} rooms open. Close one first.`)
       const members = [c.me, ...new Set(people.filter(m => m !== c.me))].map(id => {
         const card = c.cards[id]
         if (!card) throw new Sorry("That person isn’t in the circle.")
@@ -616,6 +630,16 @@ export function openRooms(o: {
       const next = r.ahead.get(r.state.n + 1)
       if (next) entry(r, keeper(r), next)
       takeOut(r, c)
+      dropGone(r, c)
+    }
+  }
+
+  /** Whoever the circle no longer has is taken out of the rooms this Mac opened, as by hand. */
+  function dropGone(r: Live, c: ReturnType<Circles["of"]>) {
+    // taken out oneself, this Mac says nothing more
+    if (!keeping(r) || over(r) || me(r) === undefined || !c.cards[c.me]) return
+    for (const member of named(r)) {
+      if (!c.cards[member] && !r.state.members[member]!.left) put(r, "person", { kind: "member.left", member, why: "removed" }).catch(() => {})
     }
   }
 
@@ -659,6 +683,8 @@ export function openRooms(o: {
       const r = live_(room)
       return {
         sign: (as: "person" | "pact", body: RoomBody) => put(r, as, body),
+        /** How much is waiting to be put in, for tests. */
+        held: () => ({ ahead: r.ahead.size, heard: r.heard.size }),
         /** Asks the room as this person's Pact. The lines are what the room reads beside the title and the site. */
         ask(body: RoomBody & { kind: "step.asked" }, said: string[]) {
           const salt = newId(), text = JSON.stringify(said), of = print(text, salt)

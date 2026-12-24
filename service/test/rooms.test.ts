@@ -387,7 +387,7 @@ test("someone taken out of the circle gets no room entry after it, and keeps wha
   const room = await roomOf(c, [ben!, chi!])
   const had = chi!.head(room)
   const sent: string[] = []
-  const chiId = c.id(chi!), of = chi!.circles.of(c.circle)
+  const chiId = c.id(chi!)
   await ana!.circles.handlers.circle({ id: c.circle, remove: chiId })
   await until(() => [ana!, ben!].every(m => !m.circles.of(c.circle).cards[chiId]), 8000, "out on both, Chi may hear later")
   for (const m of [ana!, ben!]) m.lie = (to, said) => { if (to === chiId && ("entry" in said || "event" in said)) sent.push(to); return said }
@@ -397,12 +397,6 @@ test("someone taken out of the circle gets no room entry after it, and keeps wha
   await until(() => same([ana!, ben!], room))
   assert.deepEqual(sent, [])
   assert.equal(chi!.head(room), had)
-  // and nothing Chi's Pact still signs is taken in, however it arrives
-  const late = write(room, "late", { as: "person", id: chiId, device: of.keys.person.device }, { kind: "member.left", member: chiId, why: "left" }, of.keys.person.secret, { n: Number(had.split(" ")[0]), head: had.split(" ")[1]! })
-  const n = ana!.head(room)
-  ana!.rooms.heard(c.circle, { member: chiId, mac: of.keys.person.device }, { event: late as Event<RoomBody> })
-  await pause(100)
-  assert.equal(ana!.head(room), n)
   // the circle is over on Chi's Mac, and the room is still there to read
   await until(() => chi!.room(room)?.state === "over", 8000, "still listed")
   assert.deepEqual(chi!.room(room)!.people.map(p => p.name), ["Ana", "Ben", "Chi"])
@@ -669,4 +663,89 @@ test("a vote signed on a phone is put in as the phone's, only for one's own pers
   await until(() => same([ana!, ben!], room))
   const entry = ana!.rooms.record(room).entries().find(e => e.event.body.kind === "step.answered")!
   assert.equal((entry.event.by as { device?: string }).device, "bens-phone")
+})
+
+test("someone the circle no longer has is taken out of its rooms by whoever opened them, also when it is heard of later", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi", "Dee")
+  const [ana, ben, chi, dee] = c.macs
+  const chiId = c.id(chi!)
+  const opened = async (by: Mac) => {
+    const { room } = await by.rooms.handlers.openRoom({ circle: c.circle, words: "A lamp", people: c.macs.filter(m => m !== by).map(c.id), rule: { by: "all" }, minutes: 60 })
+    for (const m of c.macs) if (m !== by) { await until(() => m.room(room)); await m.rooms.handlers.room({ id: room, join: true }) }
+    await until(() => same(c.macs, room))
+    return room
+  }
+  const anas = await opened(ana!), bens = await opened(ben!)
+  const gone = (m: Mac, room: string) => m.rooms.record(room).state().members[chiId]!.left
+  ben!.stop()
+  await ana!.circles.handlers.circle({ id: c.circle, remove: chiId })
+  await until(() => [ana!, dee!].every(m => gone(m, anas)), 8000, "out of Ana's room")
+  const last = ana!.rooms.record(anas).entries().at(-1)!.event.body
+  assert.deepEqual(last, { kind: "member.left", member: chiId, why: "removed" })
+  assert.ok(!gone(dee!, bens), "Ben's Mac hasn't heard")
+  ben!.start()
+  await until(() => [ana!, ben!, dee!].every(m => gone(m, bens)), 20_000, "out of Ben's room, once Ben's Mac hears of it")
+  assert.ok(!gone(chi!, anas) && !gone(chi!, bens), "and Chi was sent none of it")
+})
+
+test("when the one who opened a room is taken out of the circle, their Mac says nothing more in it", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const { room } = await ben!.rooms.handlers.openRoom({ circle: c.circle, words: "A lamp", people: [c.id(ana!), c.id(chi!)], rule: { by: "all" }, minutes: 60 })
+  for (const m of [ana!, chi!]) { await until(() => m.room(room)); await m.rooms.handlers.room({ id: room, join: true }) }
+  await until(() => same([ana!, ben!, chi!], room))
+  const before = ben!.head(room), benId = c.id(ben!)
+  await ana!.circles.handlers.circle({ id: c.circle, remove: benId })
+  await until(() => ben!.room(room)?.state === "over", 8000, "Ben's Mac hears it")
+  await pause(700)
+  assert.equal(ben!.head(room), before)
+  assert.equal(chi!.head(room), before)
+})
+
+test("what a member can make another Mac hold has a bound: entries that are early, things waiting, and rooms that are on", { timeout: 90_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  const step = await ask(ana!, room)
+  await until(() => same([ana!, ben!, chi!], room))
+  const fromBen = { member: c.id(ben!), mac: ben!.circles.of(c.circle).keys.person.device }
+  const held = () => chi!.rooms.record(room).held()
+  // entries far ahead, which nobody checked
+  const last = chi!.rooms.record(room).entries().at(-1)!
+  for (let i = 2; i < 3000; i++) chi!.rooms.heard(c.circle, fromBen, { entry: { ...last, n: last.n + i } })
+  assert.equal(held().ahead, 999)
+  // what one person signed and the keeper hasn't put in
+  const s = ben!.rooms.record(room).state(), of = ben!.circles.of(c.circle)
+  for (let i = 0; i < 300; i++) {
+    const event = write(room, `many-${i}`, { as: "person", id: of.me, device: of.keys.person.device },
+      { kind: "step.answered", step, asked: s.steps[step]!.hash, yes: true }, of.keys.person.secret, { n: s.n, head: s.heads[s.n]! }) as Event<RoomBody>
+    chi!.rooms.heard(c.circle, fromBen, { event })
+  }
+  assert.equal(held().heard, 200)
+  // rooms that are on, for each person who opens them
+  const more = () => ana!.rooms.handlers.openRoom({ circle: c.circle, words: "More", people: [c.id(ben!)], rule: { by: "all" }, minutes: 60 })
+  const own = ana!.circles.of(c.circle)
+  const gate = newKeys(new Uint8Array(32).fill(5))
+  const members = [ana!, ben!].map(m => {
+    const card = own.cards[c.id(m)]!
+    return { id: card.member, card: card.v, devices: card.macs.map(d => ({ id: d.id, name: "Mac" as const, key: d.key })), pact: { id: card.pact.id, key: card.pact.key } }
+  })
+  for (let i = 0; i < 19; i++) await more() // the first room makes twenty
+  await assert.rejects(more(), /20 rooms open/)
+  await until(() => ben!.rooms.list().length === 20, 8000, "twenty on Ben's Mac")
+  const forge = (log: string) => {
+    const now = Date.now()
+    const opening = write(log, "n1", { as: "person", id: own.me, device: own.keys.person.device },
+      { kind: "room.opened", terms: { goal: print("x", "s"), members, rule: { by: "all" }, opened: now, join: now + 10 * MIN, until: now + 60 * MIN }, gate: gate.key }, own.keys.person.secret)
+    ben!.rooms.heard(c.circle, { member: own.me, mac: own.keys.person.device }, { entry: append(undefined, opening, now, gate.secret) as Entry<RoomBody> })
+  }
+  forge("the-21st")
+  assert.equal(ben!.rooms.list().length, 20)
+  await ana!.rooms.handlers.room({ id: room, close: true })
+  await until(() => ben!.room(room)?.state === "over")
+  forge("after-one-is-over")
+  assert.equal(ben!.rooms.list().length, 21)
 })

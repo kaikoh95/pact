@@ -107,7 +107,7 @@ const inAll = 20 // devices one person adds
 const open = 10 // questions of one person at once
 const asks = 100 // questions of one person with one Pact key
 const ever = 200 // questions of one person in all, whatever keys they bring
-const full = 5000 // entries, after which nothing new is asked or added
+export const full = 5000 // entries, after which nothing new is asked or added
 
 // take() tells these two apart from the other rules
 const unseen = "What they had seen isn't in this record."
