@@ -2284,7 +2284,8 @@ describe("small things", () => {
 
   test("an address that can't be read has a way back", async () => {
     await open({ path: "/job/%" })
-    await heading("There’s nothing here")
+    // a meeting point writes the address out whole first, so there it names a job there isn't
+    await heading(atTheMac ? "There’s nothing here" : "That job isn’t here")
     await page.getByRole("link", { name: "Go to Now" }).click()
     await heading("Now")
   })
