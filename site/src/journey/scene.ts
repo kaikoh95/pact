@@ -76,7 +76,6 @@ const PANEL: Rect = [...page(800, 232), 580 * UNIT, 706 * UNIT],
       [1102, 632, 242],
     ] as [number, number, number][]
   ).map(([x, y, w]): Rect => [...page(x, y), w * UNIT, 84 * UNIT])
-// (i > 1) is true or false and counts as 1 or 0 here. The cast only tells the type checker that this is meant.
 const DIGITS = [
   ...Array.from({ length: 16 }, (_, i): [number, number, number] => [
     877 + 25 * i + 17 * Math.floor(i / 4),
@@ -84,7 +83,7 @@ const DIGITS = [
     16.35 + i * 0.07,
   ]),
   ...[0, 1, 2, 3].map((i): [number, number, number] => [
-    881 + 27 * i + 24 * ((i > 1) as boolean & number),
+    881 + 27 * i + 24 * Number(i > 1),
     674,
     17.55 + i * 0.083,
   ]),
