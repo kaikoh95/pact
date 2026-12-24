@@ -574,6 +574,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
       }
       if ("watch" in message) {
         stand.watches.push(message.watch)
+        stand.hidden = "hidden" in message && message.hidden === true
         watching.set(socket, new Set(Object.keys(message.watch)))
         for (const [name, had] of Object.entries(message.watch)) {
           if (withheld(name)) continue
@@ -689,6 +690,7 @@ export async function standIn(options: { scene?: Scene; port?: number; dist?: st
     commands: [] as { do: string; with: Record<string, unknown> }[],
     hellos: [] as Hello["hello"][],
     watches: [] as Record<string, number>[],
+    hidden: false, // what a window last said of itself
     lives: [] as { do: string; with: Record<string, unknown> }[],
     lost: new Set<string>(), // files that aren't there, for a paired browser
     fetched: [] as string[], // the file of every piece one has asked for

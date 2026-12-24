@@ -168,6 +168,27 @@ describe("notices", () => {
     assert.equal(await asked(page), 0)
   })
 
+  test("a window of the Mac's own says when it can't be seen, so that a phone is told instead", async t => {
+    const stand = await standIn()
+    t.after(() => stand.close())
+    const context = await browser.newContext()
+    t.after(() => context.close())
+    const page = await context.newPage()
+    await page.goto(stand.url("/"))
+    await page.locator(".rail").waitFor()
+    await until(() => stand.watches.length, "watching")
+    assert.equal(stand.hidden, false)
+    const turn = (to: string) => page.evaluate(to => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => to })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, to)
+    await turn("hidden")
+    await until(() => stand.hidden, "hidden")
+    assert.ok(Object.keys(stand.watches.at(-1)!).includes("now"), "a window on the Mac keeps watching")
+    await turn("visible")
+    await until(() => !stand.hidden, "shown again")
+  })
+
   test("an empty push shows exactly “Pact needs you”, a second adds none, and opening the page takes it away", async t => {
     const stand = await standIn({ portal: { at: local.at, home } })
     t.after(() => stand.close())
