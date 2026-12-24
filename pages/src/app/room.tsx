@@ -224,8 +224,6 @@ function YourPact({ room }: { room: Room }) {
   const now = useView("now")
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
-  const mine = new Set(room.mine.jobs.map((job) => job.id))
-  const needs = now?.asks.filter((ask) => mine.has(ask.job)) ?? []
   function ask(event: FormEvent) {
     event.preventDefault()
     if (words.trim()) void run(async () => (await send("ask", { words: words.trim(), room: room.id }), setWords("")))
@@ -233,18 +231,21 @@ function YourPact({ room }: { room: Room }) {
   return (
     <section aria-labelledby="mine">
       <h2 id="mine">Your Pact</h2>
-      {needs.length > 0 && (
-        <div className="asks">
-          {needs.map((one) => (
-            <Question key={one.id} question={one} open={() => go(`/job/${one.job}`)} />
-          ))}
-        </div>
-      )}
       {room.mine.jobs.length > 0 && (
+        // One place for each job: what it asks while it asks, else how far it is.
         <ul className="rows">
-          {room.mine.jobs.map((job) => (
-            <JobRow key={job.id} job={job} />
-          ))}
+          {room.mine.jobs.map((job) => {
+            const needs = now?.asks.filter((one) => one.job === job.id) ?? []
+            return needs.length ? (
+              <li key={job.id} className="rows">
+                {needs.map((one) => (
+                  <Question key={one.id} question={one} open={() => go(`/job/${job.id}`)} />
+                ))}
+              </li>
+            ) : (
+              <JobRow key={job.id} job={job} />
+            )
+          })}
         </ul>
       )}
       <form className="say gel" onSubmit={ask}>

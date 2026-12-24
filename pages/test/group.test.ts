@@ -88,6 +88,33 @@ describe("your own Pact in the room", () => {
     await page.getByRole("region", { name: "Your Pact" }).getByRole("group", { name: "Pay $24.00?" }).waitFor()
   })
 
+  test("shows a job that asks as its card alone, and as its row again where the card was", async () => {
+    await open({
+      path: "/room/lamps",
+      before: (stand) => {
+        const asking = stand.get<Now>("now").asks[0]!.job
+        stand.change<Room>("room/lamps", (room) => void room.mine.jobs.push(
+          { id: asking, title: "Desk lamp", line: "Waiting for your yes", state: "waiting", started: 1, room: "lamps" },
+          { id: "other", title: "Compare bulbs", line: "Comparing", state: "working", started: 0, room: "lamps" },
+        ))
+      },
+    })
+    const mine = page.getByRole("region", { name: "Your Pact" })
+    const card = mine.getByRole("group", { name: "Pay $24.00?" })
+    await card.waitFor()
+    assert.equal(await mine.getByRole("heading", { name: "Desk lamp" }).count(), 0, "no row beside its card")
+    await mine.getByRole("heading", { name: "Compare bulbs" }).waitFor()
+    // under the section's own heading, so that a page that is now shorter doesn't count as a move
+    const under = async (one: typeof card) => (await one.boundingBox())!.y - (await mine.getByRole("heading", { name: "Your Pact" }).boundingBox())!.y
+    const before = await under(card)
+    await card.getByRole("button", { name: "Pay", exact: true }).click()
+    const row = mine.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Desk lamp" }) })
+    await row.waitFor()
+    const after = await under(row)
+    assert.ok(Math.abs(after - before) < 2, `in the card’s place: ${before}, ${after}`)
+    await card.waitFor({ state: "detached" })
+  })
+
   const reads = (stand: StandIn) =>
     stand.change<Now>("now", (now) => void Object.assign(now.asks[0]!, { kind: "room", title: "Pay $31.00?", lines: ["lamps.example", "Buy now", "Lamp C is the cheapest"], yes: "Ask the room, then pay", no: "Not now" }))
 
