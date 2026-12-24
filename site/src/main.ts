@@ -443,6 +443,8 @@ function seat() {
   const state = stage.dataset.state
   if (state !== "telling" && state !== "asking" && state !== "done") return
   const behind = state === "done" && index === last ? steps.length : index
+  // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
+  if (!behind && rising && at > SLIP * EACH) return
   const above = (behind + 1) * EACH
   if (at >= above) return
   hold(above + ahead())
@@ -463,7 +465,8 @@ function rest() {
   clearTimeout(stopping)
   stopping = landed = 0
   // Up at the very top is home. Asked first, because seat() would move the page back down.
-  if (atTop(at, rising, tooTall(), SLIP * EACH)) {
+  // Not during a glide, which going home would end.
+  if (!gliding && atTop(at, rising, tooTall(), SLIP * EACH)) {
     const whose = rests("top", stateNow(), mine, Math.random)
     if (whose) return homeWith(whose)
   }
