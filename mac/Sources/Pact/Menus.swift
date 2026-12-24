@@ -37,8 +37,18 @@ import AppKit
   }
 
   /// Under Pact's mark in the menu bar.
-  static func bar(target: AnyObject?, open: Selector, stop: Selector) -> NSMenu {
-    menu("Pact", [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
-                  item("Quit Pact", #selector(NSApplication.terminate(_:)))])
+  static func bar(target: AnyObject?, open: Selector, stop: Selector, call: (muted: Bool, mute: Selector, end: Selector)? = nil) -> NSMenu {
+    menu("Pact", callItems(call, target) + [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
+                                           item("Quit Pact", #selector(NSApplication.terminate(_:)))])
   }
+
+  /// While a call is on, the menu says so first, with Mute and End.
+  private static func callItems(_ call: (muted: Bool, mute: Selector, end: Selector)?, _ target: AnyObject?) -> [NSMenuItem] {
+    guard let call else { return [] }
+    let says = NSMenuItem(title: titles(muted: call.muted)[0], action: nil, keyEquivalent: "")
+    says.isEnabled = false
+    return [says, item(titles(muted: call.muted)[1], call.mute, "", target), item(titles(muted: call.muted)[2], call.end, "", target), .separator()]
+  }
+
+  static func titles(muted: Bool) -> [String] { [muted ? "On a call, muted" : "On a call", muted ? "Unmute" : "Mute", "End"] }
 }

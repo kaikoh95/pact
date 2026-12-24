@@ -14,6 +14,7 @@ export type FromApp =
   | { pointer: [x: number, y: number] | null } // the layer: where the pointer is over the window, up to 30 times a second. null: not over it
   | { clicked: "page" | "outside" } // the layer: in the window but not on the layer, or anywhere else
   | { go: string } // the window: show this address
+  | { call: "mute" | "end" } // the window: the menu bar's Mute and End, for the call that is on in this page
 
 type Handler = { postMessage(message: ToApp): void }
 const app = (globalThis as { webkit?: { messageHandlers?: { pact?: Handler } } }).webkit?.messageHandlers?.pact

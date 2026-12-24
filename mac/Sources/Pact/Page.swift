@@ -29,6 +29,8 @@ import WebKit
     store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: nowhere)!))]
     configuration.websiteDataStore = store
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+    // A call's sound plays as soon as Pact speaks: the tap on Call was the person's say.
+    configuration.mediaTypesRequiringUserActionForPlayback = []
     view = PageView(frame: .zero, configuration: configuration)
     super.init()
     configuration.userContentController.add(Listener(self), name: "pact")
@@ -82,6 +84,16 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { crashed() }
+
+  /// The microphone, for a call: only Pact's own window at Pact's own address. macOS still asks the person once.
+  func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+    Self.mayHear(kind, host: origin.host, port: origin.port, mainFrame: frame.isMainFrame, microphone: type == .microphone, ours: address) ? .grant : .deny
+  }
+
+  /// A page from another address or port, a frame inside a page, the layer over other apps and the camera are each refused.
+  nonisolated static func mayHear(_ kind: PageKind, host: String, port: Int, mainFrame: Bool, microphone: Bool, ours: URL) -> Bool {
+    kind == .window && mainFrame && microphone && host == ours.host() && port == ours.port
+  }
 
   /// Loaded again, at most three times in a minute.
   func crashed(at now: ContinuousClock.Instant = .now) {

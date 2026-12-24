@@ -39,8 +39,8 @@ struct SignTests {
     #expect(try Self.run("/bin/bash", [Self.mac.appending(path: "sign.sh").path, app.path]).0 == 0)
     #expect(try Self.run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path]).0 == 0)
     #expect(try Self.entitlements(programs.appending(path: "node")) == ["com.apple.security.cs.allow-jit", "com.apple.security.cs.disable-library-validation"])
-    // Nothing yet: the microphone comes back with calls.
-    #expect(try Self.entitlements(app) == [])
+    // Only the microphone, for a call.
+    #expect(try Self.entitlements(app) == ["com.apple.security.device.audio-input"])
     // The ears and mouth open no microphone and load nothing: signed by us, with no right at all.
     let voice = programs.appending(path: "PactVoice")
     #expect(try Self.entitlements(voice) == [])

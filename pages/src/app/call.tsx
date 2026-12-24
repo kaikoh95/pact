@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import type { Call, Job, Voices } from "../../../service/src/contract.ts"
+import { hear } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Loading, Problem, Switch } from "../look/button.tsx"
@@ -94,6 +95,15 @@ function useCallKeeper(call: Call | undefined) {
   useEffect(() => {
     if (state === "heard") heardTone()
   }, [state])
+  // The Mac's menu bar has Mute and End. It asks the page, because the call is this window's.
+  const muted = call?.muted ?? false, on = !!call
+  useEffect(() => {
+    if (!on) return
+    return hear((message) => {
+      if (!("call" in message)) return
+      void (message.call === "end" ? endCall() : muteCall(!muted)).catch(() => {})
+    })
+  }, [on, muted])
   return calling
 }
 

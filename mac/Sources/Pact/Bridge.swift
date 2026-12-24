@@ -39,14 +39,18 @@ enum ToApp: Equatable {
   }
 }
 
+enum CallAsk: String { case mute, end }
+
 enum FromApp {
   case pointer(CGPoint?), clicked(Clicked), go(String)
+  case call(CallAsk) // the window: what the menu bar asks of the call that is on in it
 
   var detail: [String: Any] {
     switch self {
     case .pointer(let at): ["pointer": at.map { [Double($0.x), Double($0.y)] as Any } ?? NSNull()]
     case .clicked(let place): ["clicked": place.rawValue]
     case .go(let address): ["go": address]
+    case .call(let ask): ["call": ask.rawValue]
     }
   }
 }
