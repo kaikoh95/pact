@@ -133,7 +133,7 @@ test("what a friend in control does is signed by them, goes through the gate, an
 
   // paying asks the owner, and their no is a no
   const pay = ben.ask("touch", tapped("t3"))
-  const question = (await w.window.view(`job/${w.job}`, job => job.questions.length)).questions[0]
+  const question = (await w.window.view(`job/${w.job}`, job => job.questions.length)).questions[0]!
   assert.equal(question.title, "Let Ben pay $31.00?")
   await w.window.ask("answer", { question: question.id, yes: false })
   assert.deepEqual([(await pay).ok, (await pay).why], [false, "Ana said no."])
