@@ -15,15 +15,29 @@ func stop(_ words: String) -> Never {
   exit(1)
 }
 
+/// Nothing told is longer than this: an address can be a whole file (data:), and a line goes through the hands to the service.
+let mostSigns = 2000
+
 func say(_ line: [String: String]) {
-  guard var bytes = try? JSONSerialization.data(withJSONObject: line, options: .withoutEscapingSlashes) else { return }
+  guard var bytes = try? JSONSerialization.data(withJSONObject: line.mapValues { String($0.prefix(mostSigns)) }, options: .withoutEscapingSlashes) else { return }
   bytes.append(0x0A)
   try? FileHandle.standardOutput.write(contentsOf: bytes)
 }
 
-// What a part may download: 10 files, 100 MB in all.
+// What a part may download: 10 files, 100 MB in all, those still coming counted with those saved.
 let mostBytes: Int64 = 100 * 1024 * 1024
 let mostFiles = 10
+/// A download that hasn't grown for this long is stopped: a server that goes silent would keep its file there for the whole part.
+let stalled: TimeInterval = 60
+/// What a download is called until it is whole. Whatever has this name in a part's folder is unfinished, also after a
+/// crash: this program clears them at its start, and the hands (Clean.swift) when it has gone. The same word is there.
+let unfinished = ".pact-coming-"
+
+// What a page may take of the Mac. The page's process is looked at every 2 seconds.
+/// More memory than this and the page is ended. The number is ours: big enough for a heavy site, far under what hurts a Mac.
+let mostMemory: UInt64 = 1024 * 1024 * 1024
+/// A page that hasn't started loading this long after it was asked for is stuck in the page before: that one is ended.
+let stuck: TimeInterval = 10
 
 // WebKit goes past a proxy to this Mac and to addresses written as numbers: these it may not load at all.
 let near = [
@@ -72,6 +86,14 @@ func isNear(_ host: String) -> Bool {
   if let method = class_getInstanceMethod(AVSpeechSynthesizer.self, NSSelectorFromString("speakUtterance:")) { method_setImplementation(method, imp_implementationWithBlock(silent)) }
   let unshown: @convention(block) (AnyObject, NSRect, AnyObject?, UInt) -> Void = { _, _, _, _ in }
   if let method = class_getInstanceMethod(NSSharingServicePicker.self, NSSelectorFromString("showRelativeToRect:ofView:preferredEdge:")) { method_setImplementation(method, imp_implementationWithBlock(unshown)) }
+  // A colour field brought up the Mac's colour picker, which also wrote its settings to the helper's disk. WebKit shows
+  // it in a popover, and nothing of this program's needs one. The colour panel itself is never put on the screen either:
+  // as a method of its own, since the one it has is every window's.
+  if let method = class_getInstanceMethod(NSPopover.self, NSSelectorFromString("showRelativeToRect:ofView:preferredEdge:")) { method_setImplementation(method, imp_implementationWithBlock(unshown)) }
+  for name in ["orderFront:", "makeKeyAndOrderFront:"] {
+    let selector = NSSelectorFromString(name)
+    if let method = class_getInstanceMethod(NSColorPanel.self, selector) { class_replaceMethod(NSColorPanel.self, selector, imp_implementationWithBlock(silent), method_getTypeEncoding(method)) }
+  }
 }
 
 @MainActor
@@ -79,10 +101,22 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   private let folder: String
   private var view: WKWebView!
   private var window: NSWindow?
-  private var coming: [ObjectIdentifier: (download: WKDownload, path: String, from: String)] = [:]
+  private struct Coming {
+    let download: WKDownload
+    let path, name, from: String // where it is until it is whole, what it will be called, where it came from
+    let order: Int
+    var size: Int64 = 0
+    var grew = ProcessInfo.processInfo.systemUptime
+  }
+  private var coming: [ObjectIdentifier: Coming] = [:]
+  private var began = 0
   private var saved: (bytes: Int64, files: Int) = (0, 0)
   private var watch: Timer?
   private var ready = false, waiting: String?
+  /// What was asked for and hasn't started loading yet, and until when it may take.
+  private var due: (url: URL, by: TimeInterval)?
+  /// The page's process was ended by this program: that it has gone is not told as a failure.
+  private var ended = false
 
   init(folder: String) { self.folder = folder }
 
@@ -92,7 +126,42 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     guard ready else { return waiting = address }
     guard let url = URL(string: address), let scheme = url.scheme?.lowercased() else { return say(["refused": ""]) }
     guard scheme == "http" || scheme == "https" else { return say(["refused": scheme]) }
+    due = (url, ProcessInfo.processInfo.systemUptime + stuck)
     view.load(URLRequest(url: url))
+  }
+
+  // MARK: What a page may take of the Mac
+
+  private var page: pid_t? {
+    guard view.responds(to: NSSelectorFromString("_webProcessIdentifier")), let pid = (view.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 else { return nil }
+    return pid
+  }
+
+  /// The memory a process holds, as Activity Monitor counts it, compressed memory too. Nothing where macOS doesn't say.
+  private static func memory(_ pid: pid_t) -> UInt64? {
+    var use = rusage_info_v4()
+    let said = withUnsafeMutablePointer(to: &use) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
+    return said == 0 ? use.ri_phys_footprint : nil
+  }
+
+  /// The page's process is ended, by WebKit where it can, and the window is empty until the next load.
+  private func endPage() {
+    ended = true
+    let end = NSSelectorFromString("_killWebContentProcessAndResetState")
+    if view.responds(to: end) { view.perform(end) } else if let page { kill(page, SIGKILL) }
+  }
+
+  private func look() {
+    if let asked = due, ProcessInfo.processInfo.systemUptime > asked.by {
+      // Once: the new page has a process of its own, and nothing of the old one's is in its way.
+      due = nil
+      endPage()
+      view.load(URLRequest(url: asked.url))
+    } else if let page, let memory = Self.memory(page), memory > mostMemory {
+      say(["tooHeavy": view.url?.absoluteString ?? ""])
+      due = nil
+      endPage()
+    }
   }
 
   func start(door: NWEndpoint.Port, address: String?, windowless: Bool) {
@@ -126,6 +195,9 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     if view.responds(to: NSSelectorFromString("_setPageMuted:")) { view.setValue(1, forKey: "pageMuted") }
     if view.responds(to: NSSelectorFromString("_setCanUseCredentialStorage:")) { view.setValue(false, forKey: "canUseCredentialStorage") }
     if !windowless { show() }
+    // What an earlier program for this part left unfinished, if it was killed.
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(unfinished) { try? FileManager.default.removeItem(atPath: "\(folder)/\(name)") }
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { self.look() } }
 
     // What is asked for before the list is in waits for it.
     let go = { [self] in
@@ -166,9 +238,13 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     self.window = window
   }
 
-  /// Unfinished downloads go with the program.
+  /// Unfinished downloads go with the program, and so does anything AppKit kept of it for the next time. Only where the
+  /// program stands alone: inside the app its preferences are the app's own, and those stay.
   func end() {
     for one in coming.values { try? FileManager.default.removeItem(atPath: one.path) }
+    guard Bundle.main.bundleIdentifier == nil else { return }
+    UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.processName)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
   // MARK: Where it may go
@@ -209,13 +285,19 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
   }
 
+  /// The page's process answers: what was asked for is on its way.
+  func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { (due, ended) = (nil, false) }
+
   func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { say(["loaded": view.url?.absoluteString ?? ""]) }
 
   func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
     say(["failed": ((error as NSError).userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? ""])
   }
 
-  func webViewWebContentProcessDidTerminate(_ view: WKWebView) { say(["failed": view.url?.absoluteString ?? ""]) }
+  func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
+    if ended { return ended = false }
+    say(["failed": view.url?.absoluteString ?? ""])
+  }
 
   // MARK: What a page may ask of the person: nothing
 
@@ -237,36 +319,51 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   func webView(_ view: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
   func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-    let from = response.url?.absoluteString ?? ""
-    if response.expectedContentLength > mostBytes - saved.bytes || saved.files + coming.count >= mostFiles {
+    // What a page made itself (blob:, data:) came from that page. A data: address is the file itself.
+    let made = ["blob", "data"].contains(response.url?.scheme?.lowercased() ?? "")
+    let from = String(((made ? view.url : response.url)?.absoluteString ?? "").prefix(mostSigns))
+    if response.expectedContentLength > mostBytes - held() || saved.files + coming.count >= mostFiles {
       say(["tooBig": from])
       return nil
     }
+    // Cut first: a dot that the cut brought to the front would hide the file.
     var name = String((suggestedFilename as NSString).lastPathComponent.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init))
-    name = String(String(name.drop { $0 == "." || $0 == " " }).suffix(120))
+    name = String(String(name.suffix(120)).drop { $0 == "." || $0 == " " })
     if name.isEmpty || name.contains("/") { name = "file" }
-    var path = "\(folder)/\(name)", n = 1
-    while FileManager.default.fileExists(atPath: path) || coming.values.contains(where: { $0.path == path }) {
-      n += 1
-      path = "\(folder)/\(n) \(name)"
-    }
-    coming[ObjectIdentifier(download)] = (download, path, from)
+    let path = "\(folder)/\(unfinished)\(UUID().uuidString)"
+    began += 1
+    coming[ObjectIdentifier(download)] = Coming(download: download, path: path, name: name, from: from, order: began)
     watching()
     return URL(fileURLWithPath: path)
   }
 
   private static func size(_ path: String) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int64) ?? 0 }
 
-  /// A file that didn't say how big it is, or said less, is stopped on the way.
+  /// The bytes of what is saved and of everything that is coming, together.
+  private func held() -> Int64 { coming.values.reduce(saved.bytes) { $0 + $1.size } }
+
+  private func drop(_ key: ObjectIdentifier, as word: String) {
+    guard let one = coming.removeValue(forKey: key) else { return }
+    one.download.cancel { _ in MainActor.assumeIsolated { try? FileManager.default.removeItem(atPath: one.path) } }
+    say([word: one.from])
+  }
+
+  /// A file that didn't say how big it is, or said less, is stopped on the way: the newest first, when all together are
+  /// over. So is one that has stopped growing.
   private func watching() {
     guard watch == nil else { return }
     watch = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
       MainActor.assumeIsolated {
-        for (key, one) in self.coming where self.saved.bytes + max(Self.size(one.path), one.download.progress.completedUnitCount) > mostBytes {
-          self.coming[key] = nil
-          one.download.cancel { _ in MainActor.assumeIsolated { try? FileManager.default.removeItem(atPath: one.path) } }
-          say(["tooBig": one.from])
+        let now = ProcessInfo.processInfo.systemUptime
+        for (key, one) in self.coming {
+          let size = max(Self.size(one.path), one.download.progress.completedUnitCount)
+          if size > one.size {
+            self.coming[key]?.size = size
+            self.coming[key]?.grew = now
+          }
         }
+        for (key, one) in self.coming where now - one.grew > stalled { self.drop(key, as: "failed") }
+        for one in self.coming.values.sorted(by: { $0.order > $1.order }) where self.held() > mostBytes { self.drop(ObjectIdentifier(one.download), as: "tooBig") }
         if self.coming.isEmpty {
           self.watch?.invalidate()
           self.watch = nil
@@ -278,20 +375,30 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   func downloadDidFinish(_ download: WKDownload) {
     guard let one = coming.removeValue(forKey: ObjectIdentifier(download)) else { return }
     let size = Self.size(one.path)
-    guard saved.bytes + size <= mostBytes else {
+    guard held() + size <= mostBytes else {
       try? FileManager.default.removeItem(atPath: one.path)
       return say(["tooBig": one.from])
     }
+    // Only now under its own name, beside what is already there.
+    var path = "\(folder)/\(one.name)", n = 1
+    while FileManager.default.fileExists(atPath: path) {
+      n += 1
+      path = "\(folder)/\(n) \(one.name)"
+    }
+    guard (try? FileManager.default.moveItem(atPath: one.path, toPath: path)) != nil else {
+      try? FileManager.default.removeItem(atPath: one.path)
+      return say(["failed": one.from])
+    }
     saved = (saved.bytes + size, saved.files + 1)
-    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: one.path)
-    var url = URL(fileURLWithPath: one.path), values = URLResourceValues()
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    var url = URL(fileURLWithPath: path), values = URLResourceValues()
     values.quarantineProperties = [
       kLSQuarantineAgentNameKey as String: "Pact",
       kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
       kLSQuarantineDataURLKey as String: one.from,
     ]
-    guard (try? url.setResourceValues(values)) != nil else { return _ = try? FileManager.default.removeItem(atPath: one.path) }
-    say(["downloaded": one.path, "from": one.from])
+    guard (try? url.setResourceValues(values)) != nil else { return _ = try? FileManager.default.removeItem(atPath: path) }
+    say(["downloaded": path, "from": one.from])
   }
 
   func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

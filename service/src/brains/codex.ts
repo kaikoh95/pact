@@ -101,7 +101,7 @@ export function codex(o: Options): Brain {
       }
     },
 
-    run({ brief, wish, model, use, news }) {
+    run({ brief, wish, model, folder, use, news }) {
       const cut = new AbortController()
       let server: ReturnType<typeof talk> | undefined
       let thread: string | undefined
@@ -224,7 +224,7 @@ export function codex(o: Options): Brain {
       void (async () => {
         await server.hello()
         const started = await server.ask("thread/start", {
-          ...(model !== undefined && { model }), ephemeral: true, isolatedDynamicTools: true, environments: [], approvalPolicy: "never", sandbox: "read-only",
+          ...(model !== undefined && { model }), ...(folder !== undefined && { cwd: folder }), ephemeral: true, isolatedDynamicTools: true, environments: [], approvalPolicy: "never", sandbox: "read-only",
           baseInstructions: brief, developerInstructions: "", // it wants both, and the brief says it all
           dynamicTools: tools.map(tool => ({ type: "function", name: tool.name, description: tool.about, inputSchema: tool.takes })),
         })

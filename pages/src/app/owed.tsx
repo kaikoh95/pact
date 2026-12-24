@@ -1,11 +1,12 @@
 // Who owes what after something was bought together. Pact moves no money between friends: paying back is an ordinary
 // job, and only whoever paid says that it came.
 import type { Room, Share } from "../../../service/src/contract.ts"
-import { send } from "../line.ts"
+import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { cut } from "../look/people.tsx"
 import { money } from "../look/words.ts"
+import { signedRoom } from "./phone-sign.ts"
 import { go } from "./router.tsx"
 
 export function Owed({ room }: { room: Room }) {
@@ -34,6 +35,7 @@ function Owes({ share, room, me }: { share: Share; room: Room; me: string | unde
   const from = share.from === me ? "You" : name(share.from)
   const to = share.to === me ? "you" : name(share.to)
   const { busy, why, run } = useAction()
+  const signer = useView("browsers")?.signer
   const back = () =>
     void run(async () => {
       const started = await send("ask", { words: `Pay ${name(share.to)} back ${amount}. It was for: ${step.title.replace(/\?$/, "")}`, room: room.id })
@@ -50,7 +52,7 @@ function Owes({ share, room, me }: { share: Share; room: Room; me: string | unde
           Pay {name(share.to)} back
         </Button>
       )}
-      {!share.paid && share.to === me && <Act onPress={() => send("paid", { room: room.id, step: share.step, member: share.from })}>I got it</Act>}
+      {!share.paid && share.to === me && <Act onPress={() => send("paid", { room: room.id, step: share.step, member: share.from, ...signedRoom(room, signer, { kind: "share.paid", step: share.step, member: share.from }) })}>I got it</Act>}
       <Problem why={why} />
     </li>
   )

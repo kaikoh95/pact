@@ -36,6 +36,16 @@ public final class Cleans: @unchecked Sendable {
     (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent().appendingPathComponent("PactClean")
   }
 
+  /// What a program that has gone, however it went, left behind: downloads that never became whole, which PactClean
+  /// keeps under this name until they are (the same word is in its main.swift), and what AppKit kept of a program of
+  /// that name for its next start. In the app there is no such thing: there its preferences are the app's own.
+  static func clear(_ folder: String) {
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(".pact-coming-") {
+      try? FileManager.default.removeItem(atPath: "\(folder)/\(name)")
+    }
+    UserDefaults.standard.removePersistentDomain(forName: "PactClean")
+  }
+
   func part(of pid: pid_t) -> String? { parts.withLock { $0.first { $0.value.process.processIdentifier == pid }?.key } }
 
   /// The part's program on its way to the address.
@@ -63,12 +73,15 @@ public final class Cleans: @unchecked Sendable {
         while let end = one.rest.firstIndex(of: 0x0A) {
           let line = one.rest[one.rest.startIndex..<end]
           if let got = try? JSONDecoder().decode([String: String].self, from: line), let file = got["downloaded"], let from = got["from"] {
-            say(.downloaded(part: part, file: file, from: from))
+            say(.downloaded(part: part, file: file, from: String(from.prefix(2000))))
           }
           one.rest.removeSubrange(one.rest.startIndex...end)
         }
       }
-      one.process.terminationHandler = { Self.note($0.processIdentifier, false) }
+      one.process.terminationHandler = { [folder = ask.folder] in
+        Self.note($0.processIdentifier, false)
+        Self.clear(folder)
+      }
       do { try one.process.run() } catch { throw Sorry("Pact couldn't make a clean window.") }
       Self.note(one.process.processIdentifier, true)
       parts[ask.part] = one

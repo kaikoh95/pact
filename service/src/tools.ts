@@ -203,6 +203,7 @@ export function openTools(floor: Floor, actor: Actor) {
     if (job.end) return { words: answers.ended, ended: true }
     const told = [...job.notices.splice(0), acted.words]
     if (!acted.sight) return { words: told.filter(Boolean).join("\n") }
+    if (job.kept.part) floor.part?.saw(job, acted.sight) // what a row of a part may be read from
     const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
     if (window === "" && acted.words !== answers.same) told.push(answers.same)
     return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
@@ -349,7 +350,8 @@ export function openTools(floor: Floor, actor: Actor) {
     const either = AbortSignal.any([signal, job.cut.signal])
     const knew = job.seenTaken // what it had heard of when it called
     // calls for one job go one after the other
-    const work = job.queue.then(() => run(job, tool, details as Call, knew, either)).catch((error: unknown): Got => {
+    const usual = () => run(job, tool, details as Call, knew, either)
+    const work = job.queue.then(() => job.kept.part && floor.part ? floor.part.tool(job, tool, details as Call, either, usual) : usual()).catch((error: unknown): Got => {
       if (job.end || either.aborted) return { words: answers.ended, ended: true }
       console.error(`Pact: a tool failed: ${error instanceof Error ? error.name : "unknown"}`)
       return { words: error instanceof Sorry ? answers.notAllowed : refused.unproven }

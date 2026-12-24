@@ -8,6 +8,7 @@ import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { day } from "../look/words.ts"
 import { Markdown } from "./markdown.tsx"
+import { signedIn } from "./phone-sign.ts"
 
 type Part = NonNullable<Job["part"]>
 type Mine = Views["helping"]["mine"]
@@ -65,6 +66,7 @@ export function YourPart({ job }: { job: Job }) {
 /** In the room: the offer while they are asked, and the way out while they help. */
 export function Helping({ list, room }: { list: WorkList; room: Room }) {
   const asker = cut(room.people.find((person) => person.id === list.asker)?.name ?? "Someone")
+  const signer = useView("browsers")?.signer
   if (list.state !== "going") return null
   if (list.you === "asked") return <Offer list={list} room={room} asker={asker} />
   if (list.you !== "helping") return null
@@ -73,7 +75,7 @@ export function Helping({ list, room }: { list: WorkList; room: Room }) {
       <p>
         You’re helping {asker} with {list.title}.
       </p>
-      <Act onPress={() => send("help", { room: room.id, list: list.id, yes: false })}>Stop helping</Act>
+      <Act onPress={() => send("help", { room: room.id, list: list.id, yes: false, ...signedIn(room, list, signer, { kind: "help.ended", list: list.id }) })}>Stop helping</Act>
     </Card>
   )
 }
@@ -86,7 +88,9 @@ function Offer({ list, room, asker }: { list: WorkList; room: Room; asker: strin
   const [until] = useState(() => Date.now() + MONTH)
   const { minutes, keep } = { ...usual, ...own }
   const title = `Help ${asker}?`
-  const answer = (yes: boolean) => send("help", { room: room.id, list: list.id, yes, ...(yes && { minutes, keep, ...(next && { always: until }) }) })
+  const signer = useView("browsers")?.signer
+  // a yes is written in the room's record as theirs; a "Not now" before any yes writes nothing there
+  const answer = (yes: boolean) => send("help", { room: room.id, list: list.id, yes, ...(yes && { minutes, keep, ...(next && { always: until }), ...signedIn(room, list, signer, { kind: "help.offered", list: list.id }) }) })
   return (
     <Card as="section" className="notice invited" role="group" aria-label={title}>
       <h2>{title}</h2>

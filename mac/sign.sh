@@ -37,6 +37,10 @@ sign() { codesign --force --sign "$certificate" --keychain "$keychain" --timesta
 # others debug it and slip libraries into it.
 sign --entitlements "$here/Node.entitlements" --identifier io.kaikoh.pact.node "$app/Contents/MacOS/node"
 if [[ -f "$app/Contents/MacOS/PactVoice" ]]; then sign --identifier io.kaikoh.pact.voice "$app/Contents/MacOS/PactVoice"; fi
-if [[ -f "$app/Contents/MacOS/PactClean" ]]; then sign --identifier io.kaikoh.pact.clean "$app/Contents/MacOS/PactClean"; fi
+# PactClean in a sandbox of its own (PactClean.entitlements) only when asked for, until it has been seen to start and to
+# download that way: PACT_CLEAN_SANDBOX=1 mac/build.sh
+clean=(--identifier io.kaikoh.pact.clean)
+if [[ "${PACT_CLEAN_SANDBOX:-}" == 1 ]]; then clean+=(--entitlements "$here/PactClean.entitlements"); fi
+if [[ -f "$app/Contents/MacOS/PactClean" ]]; then sign "${clean[@]}" "$app/Contents/MacOS/PactClean"; fi
 sign --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
 codesign --verify --strict --deep "$app"

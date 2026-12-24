@@ -7,7 +7,7 @@
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
 import type { Blank, Entry, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
-import type { PartAsk } from "./parts.ts"
+import type { PartAsk, PartResult } from "./parts.ts"
 import type { TheirsLine } from "./shared-recipes.ts"
 export type { Why }
 
@@ -37,10 +37,13 @@ export type JobLine = {
 }
 
 export type PartLine = { id: string; n: number; title: string; state: "waiting" | "open" | "working" | "checking" | "right" | "used" | "disputed" | "stuck"
-  minutes: number; who?: string; mac?: string; ai?: string; found?: number; of?: number; after: number[]; from?: number; for?: string; own?: string[]; checks: { by: string; how: "form" | "looked" | "read" | "person"; right: boolean; why?: string; ai?: string }[]; note?: string; times: { taken?: number; done?: number } }
+  minutes: number; who?: string; mac?: string; ai?: string; found?: number; of?: number; after: number[]; from?: number; for?: string; own?: string[]; checks: { by: string; how: "form" | "looked" | "read" | "person"; right: boolean; why?: string; ai?: string; at?: number }[]; note?: string; times: { taken?: number; done?: number; used?: number }
+  done?: string } // done: the entry that handed it in, which a phone names when it signs "It's right" or "Something's wrong"
 export type WorkList = { id: string; room?: string; job?: string; asker: string; title: string; parts: PartLine[]; state: "draft" | "going" | "done" | "stopped"; you: "asker" | "asked" | "helping" | "no"; helpers: string[]
   asks?: Record<string, PartAsk & { mentions: string[] }>       // the asker's own, and a helper's own part
-  stuck?: { part: string; words: string } }
+  stuck?: { part: string; words: string }
+  /** What a phone signs with the circle's own key: the room's record, and for a draft the very list that Send would sign. */
+  sign?: { log: string; circle: string; made?: object } }
 export type Share = { step: string; from: string; to: string; cents: number; currency: string; paid: boolean }
 
 /** The few steps a person follows. An AI suggests them, and they change as the job does. */
@@ -345,7 +348,7 @@ export type Commands = {
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
   forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too
-  saveProof: [{ job: string } | { room: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
+  saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
@@ -373,6 +376,9 @@ export type Commands = {
   checkPart: [{ room: string; list: string; part: string; right: boolean; why?: string; signed?: Event }, void]
   addFile: [{ job: string; list?: string; part?: string }, void] // opens the Mac's own window for choosing
   paid: [{ room: string; step: string; member: string; signed?: Event }, void]
+  /** 0.4: a second Mac of the same person asks its main Mac for a part to do, and says what came of the last one. Nothing is pushed at it. */
+  work: [{ free: boolean; mac?: string; done?: { id: string; result: PartResult | null } },
+    { work?: { id: string; ask: PartAsk; before: { title: string; result: PartResult }[]; minutes: number; list: string; part: string; wrong?: string }; unwork?: string[] }]
   // 0.3, Watch and Control in a room. One switch at a time: each is off until it is turned on
   share: [{ room: string; person: string; watch?: boolean; control?: boolean; minutes?: number } | { room: string; keep: boolean }, void] // keep: keep it showing while one uses the window oneself
   reach: [{ room: string; person: string; point?: Spot; words?: string; key?: "Return"; pass?: true }, void] // in a window somebody gave control of. pass: lets the hand go

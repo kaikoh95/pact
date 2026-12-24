@@ -98,6 +98,14 @@ export function mentions(ask: Pick<PartAsk, "title" | "words">, names: string[])
   return found
 }
 
+/** Which pages of a document a part is about, from 1: "pages 1 to 40" in its words, or else all of them. */
+export function pagesFor(words: string, count: number): [from: number, to: number] {
+  const said = /\bpages?\s+(\d{1,5})(?:\s*(?:to|-|–|—|through)\s*(\d{1,5}))?/i.exec(words)
+  if (!said) return [1, count]
+  const from = Math.max(1, Math.min(count, Number(said[1]))), to = Math.max(from, Math.min(count, Number(said[2] ?? said[1])))
+  return [from, to]
+}
+
 // ---------- A recipe for several ----------
 
 /** A list as a recipe keeps it: the parts, their words, columns, times and what waits for what. Never who did them, their

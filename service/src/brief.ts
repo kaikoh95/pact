@@ -165,7 +165,7 @@ export const tools = [
     say: text('What you are doing there, in two to six words, such as "Choosing the date"'),
   }, ["do"]),
   // 0.4, a job for several people. The first two are for a job whose person has asked friends to help, the rest for one part of somebody else's job.
-  tool("split", "Share the work with the friends they asked to help, as a list of parts. Only when each part is several minutes' work. Three pages to open aren't. They see the list and send it themselves. Never put paying, booking, sending, deleting, sharing or signing in into a part.", {
+  tool("split", "Share the work with the friends they asked to help, or with their own second Mac if they have one, as a list of parts. Only when each part is several minutes' work. Three pages to open aren't. They see the list and send it themselves. Never put paying, booking, sending, deleting, sharing or signing in into a part.", {
     title: text("What the list is about, in one to four words"),
     parts: {
       type: "array", minItems: 1, maxItems: 50, description: "The parts, in order",

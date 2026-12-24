@@ -169,6 +169,9 @@ public actor Hands {
         throw Sorry("busy") // exactly this: there is no window to answer with
       }
     case .cleanEnd(let ask): await cleans.end(part: ask.part); return Nothing()
+    // 0.4: files that go with a part
+    case .pick: return ["files": await Files.pick()]
+    case .textOf(let ask): return ["pages": try Files.text(of: ask.file)]
     // MARK: - Task 5: watch
     case .watch(let ask):
       if ask.windows.isEmpty { await marks.reset() }

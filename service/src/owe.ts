@@ -39,3 +39,19 @@ export function sharesOf(state: RoomState): Share[] {
 export function usedCents(state: RoomState): number {
   return Object.values(state.steps).reduce((sum, asked) => sum + (asked.begun && asked.done?.result !== "failed" ? asked.step.money?.cents ?? 0 : 0), 0)
 }
+
+// ---------- A share, as its own person is asked about it ----------
+
+export type ShareHeld = { id: Id; cents: number; currency: string; at: number }
+
+/** What this Mac holds for shares its person said yes to and that aren't paid or let go yet: it counts in their month. */
+export const heldCents = (held: ShareHeld[], currency: string, since: number, but?: Id): number =>
+  held.reduce((sum, one) => sum + (one.id !== but && one.currency === currency && one.at >= since ? one.cents : 0), 0)
+
+/** Why a share doesn't fit the limits of the one who owes it, as their question says it, or what it is within. */
+export function shareFinding(cents: number, limits: { oneCents: number; monthCents: number }, spentCents: number | null): { over?: "one" | "month" | "unknown"; left: number | null } {
+  const left = spentCents === null ? null : limits.monthCents - spentCents
+  if (cents > limits.oneCents) return { over: "one", left }
+  if (left === null) return { over: "unknown", left }
+  return cents > left ? { over: "month", left } : { left }
+}

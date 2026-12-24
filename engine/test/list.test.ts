@@ -4,9 +4,10 @@ import { accepts, read } from "../src/state.ts"
 import * as rooms from "../src/room.ts"
 import { checkStep, partOf } from "../src/room.ts"
 import { checkers, mayDo, whereIs } from "../src/list.ts"
+import { listSays, verdict } from "../src/verify.ts"
 import type { Body, Entry, JobBody, ListBody, Part, RoomBody, Signer } from "../src/types.ts"
 import { gatekeeper, job, keys, Log, pact, person, secretOf } from "./fixtures.test.ts"
-import { fingerprint, HOUR, NAMES, Room, room, step, who } from "./rooms.fixtures.test.ts"
+import { fingerprint, HOUR, NAMES, Room, room, salt, step, who } from "./rooms.fixtures.test.ts"
 
 type As = "person" | "pact" | "gate"
 const part = (id: string, more: Partial<Part> = {}): Part => ({ id, title: fingerprint, ask: fingerprint, after: [], minutes: 30, ...more })
@@ -581,4 +582,24 @@ test("the form: a place of an own part is a whole name, never an ending", () => 
   const own = (name: string) => made([part("p1", { own: [name], for: ["ben"] })])
   for (const name of ["com", "com.", ".com", "example"]) r.refused("person", "ana", own(name), /whole name/)
   for (const name of ["www.com", "mail.example", "com.apple.Mail"]) assert.equal(r.why("person", "ana", own(name)), null, name)
+})
+
+// ---------- The proof of a list ----------
+
+test("a list's proof: what was signed is told, results are compared with their fingerprints, and a changed one is caught", () => {
+  const l = new Listed([part("p1"), part("p2")])
+  const done = l.do("ben")
+  l.check("chi", done, "right")
+  const proof = { pact: 1 as const, lists: ["l1"], room: partOf(l.r.entries, ["l1"]) }
+  const plain = listSays(proof)
+  assert.ok(plain.ok, plain.lines.join(" "))
+  assert.ok(plain.lines.includes("2 parts, 1 settled. The list hasn't ended.") && plain.lines.includes("1 checked by somebody else."), plain.lines.join(" "))
+  assert.ok(plain.lines.at(-1)!.startsWith("The file holds no words"))
+  // only what was handed in fits its fingerprint
+  assert.ok(listSays({ ...proof, results: { [done]: { contents: "x", salt } } }).ok)
+  assert.deepEqual(listSays({ ...proof, results: { [done]: { contents: "y", salt } } }), { ok: false, lines: ["A result is not what was handed in."] })
+  assert.equal(listSays({ ...proof, results: { ["0".repeat(64)]: { contents: "x", salt } } }).ok, false)
+  assert.equal(listSays({ ...proof, lists: ["l9"] }).ok, false)
+  assert.equal(listSays({ ...proof, room: proof.room.filter((_, i) => i !== 3) }).ok, false)
+  assert.deepEqual(verdict(proof), plain)
 })

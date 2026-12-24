@@ -1,6 +1,7 @@
 // A job for several people, as whoever asked sees it: the list before it is sent, and how each part stands after.
 // Titles, words, notes and reasons may be somebody else's: they are only ever shown as text.
 import { useState, type FormEvent } from "react"
+import type { ListBody } from "../../../engine/src/types.ts"
 import type { PartAsk } from "../../../service/src/parts.ts"
 import type { Commands, PartLine, Room, WorkList } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -12,6 +13,7 @@ import { cut } from "../look/people.tsx"
 import { time } from "../look/words.ts"
 import { useCircles } from "./circles.tsx"
 import { Dialog } from "./dialog.tsx"
+import { signedIn } from "./phone-sign.ts"
 import { Link } from "./router.tsx"
 
 type State = PartLine["state"]
@@ -109,6 +111,8 @@ export function YourList({ list }: { list: WorkList }) {
   const { name, people } = useNames(list)
   const [dialog, setDialog] = useState<Asking>()
   const { why, run } = useAction()
+  const room = useView(list.room ? `room/${list.room}` : undefined) ?? undefined
+  const signer = useView("browsers")?.signer
   const draft = list.state === "draft"
   const going = list.state === "going"
   if (list.state === "stopped") return null
@@ -180,7 +184,7 @@ export function YourList({ list }: { list: WorkList }) {
         {draft && (
           <>
             <Act onPress={() => send("list", { list: list.id, stop: true })}>Not now</Act>
-            <Act look="go" onPress={() => send("list", { list: list.id, send: true })}>
+            <Act look="go" onPress={() => send("list", { list: list.id, send: true, ...(list.sign?.made && signedIn(room, list, signer, list.sign.made as ListBody)) })}>
               Send
             </Act>
           </>

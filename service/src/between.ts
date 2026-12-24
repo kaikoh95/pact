@@ -115,16 +115,23 @@ export type BetweenLists =
   | { ask: { list: Id; part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string } } // asker to whoever has it
   | { result: { list: Id; part: Id; done: Hex; result: PartResult; salt: string; ask?: PartAsk; askSalt?: string } } // helper to asker, and asker to who checks, with ask
   | { reason: { list: Id; part: Id; done: Hex; words: string; salt: string } } // of a check, to the asker and the doer
+  | { get: { id: number; print: Print; at: number } } // asks for one piece of something large. Answered only for what was meant for that member
+  | { piece: { id: number; at: number; b64: string } } // at most 24,000 bytes, which are 32,000 signs
+  | { large: { print: Print; salt: string; bytes: number } } // a message over 32 KB goes as a file of its own, named by its print
 
 const strings = (most: number, length: number): Check => few(most, upTo(length))
-const askShape: Check = fields({ title: upTo(200), words: upTo(4 * 20_000), columns: maybe(strings(20, 500)), rows: maybe(strings(2000, 500)), files: maybe(few(10, object)) })
+const fileLine: Check = fields({ name: upTo(120), type: upTo(100), bytes: whole, print: hex(64), salt: upTo(64) })
+const askShape: Check = fields({ title: upTo(200), words: upTo(4 * 20_000), columns: maybe(strings(20, 500)), rows: maybe(strings(2000, 500)), files: maybe(few(10, fileLine)) })
 const resultShape: Check = fields({
   rows: maybe(few(2000, fields({ cells: strings(20, 500), from: upTo(2000), seen: strings(40, 2000) }))), text: maybe(upTo(1_000_000)),
-  pages: strings(2000, 2000), files: maybe(few(10, object)), note: maybe(upTo(4000)), whole: bool,
+  pages: strings(2000, 2000), files: maybe(few(10, fileLine)), note: maybe(upTo(4000)), whole: bool,
 })
 Object.assign(said, {
   titles: { titles: fields({ list: short, title: upTo(200), all: few(50, fields({ part: short, title: upTo(200), salt: upTo(64) })) }) },
   ask: { ask: fields({ list: short, part: short, ask: askShape, salt: upTo(64), before: few(50, fields({ title: upTo(200), result: resultShape })), wrong: maybe(upTo(WORDS)) }) },
   result: { result: fields({ list: short, part: short, done: hex(64), result: resultShape, salt: upTo(64), ask: maybe(askShape), askSalt: maybe(upTo(64)) }) },
   reason: { reason: fields({ list: short, part: short, done: hex(64), words: upTo(WORDS), salt: upTo(64) }) },
+  get: { get: fields({ id: whole, print: hex(64), at: whole }) },
+  piece: { piece: fields({ id: whole, at: whole, b64: v => typeof v === "string" && v.length <= 32_000 && /^[A-Za-z0-9+/]*={0,2}$/.test(v) }) },
+  large: { large: fields({ print: hex(64), salt: upTo(64), bytes: whole }) },
 })

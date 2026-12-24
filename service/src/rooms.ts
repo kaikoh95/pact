@@ -82,6 +82,7 @@ export function openRooms(o: {
   later?(ms: number, done: () => void): () => void
   jobs?(room: Id): JobLine[] // this person's own jobs for a room
   wait?(): number // how long a voter's Mac waits before it confirms, for tests
+  currency?(): string // the person's own money, for what a room may spend together
   /** A dishonest Mac, for tests: what it sends to this person instead, or nothing. */
   lie?(to: Id, m: Between): Between | undefined
   /** A dishonest keeper, for tests: whether it leaves this one out. */
@@ -100,9 +101,11 @@ export function openRooms(o: {
   }
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const wait = o.wait ?? (() => 1000 + Math.random() * 4000)
+  const mostIn = () => o.currency?.() ?? "USD"
   const live = new Map<Id, Live>()
   const listeners = new Set<(room: Id) => void>()
   const waiting = new Map<Id, (entry: Entry<RoomBody>) => void>() // by nonce: who waits for what they signed
+  const refusing = new Map<Id, (why: string) => void>() // by nonce: the same, for the keeper's "refused"
   const doing = new Set<Id>(), gaveUp = new Set<Id>() // steps: being pressed now, and given up before anything was
   const told = new Set<Id>() // steps of one's own whose outcome has been said once
   const followed = new Map<Id, { mesh: unknown; off(): void }>() // by circle
@@ -210,6 +213,7 @@ export function openRooms(o: {
     for (const entry of r.entries) {
       waiting.get(entry.event.nonce)?.(entry)
       waiting.delete(entry.event.nonce)
+      refusing.delete(entry.event.nonce)
       r.heard.delete(entry.event.nonce)
     }
     r.kept.outbox = r.kept.outbox.filter(event => !Object.hasOwn(r.state.nonces, event.nonce))
@@ -423,6 +427,16 @@ export function openRooms(o: {
       }
       return
     }
+    if ("refused" in m) {
+      // only the Mac that keeps the order says so, and only of what this Mac signed and still waits for
+      for (const r of live.values()) {
+        if (r.kept.circle !== circleId || keeper(r) !== from.member || !r.kept.outbox.some(one => one.nonce === m.refused)) continue
+        r.kept.outbox = r.kept.outbox.filter(one => one.nonce !== m.refused)
+        save(r)
+        refusing.get(m.refused)?.(m.why)
+      }
+      return
+    }
     if ("said" in m) {
       const r = of(m.said.room)
       if (!r || !inIt(r, from.member) || r.kept.chat.some(line => line.id === m.said.id)) return
@@ -459,6 +473,7 @@ export function openRooms(o: {
     const back = new Promise<Entry<RoomBody>>((done, fail) => {
       const off = later(BACK, () => {
         waiting.delete(made.nonce)
+        refusing.delete(made.nonce)
         // what hasn't begun in time mustn't begin later by itself
         if (body.kind === "step.begun") {
           r.kept.outbox = r.kept.outbox.filter(one => one.nonce !== made.nonce)
@@ -467,6 +482,8 @@ export function openRooms(o: {
         fail(new Sorry(`${nameOf(r, keeper(r))}’s Mac hasn’t answered.`))
       })
       waiting.set(made.nonce, one => { off(); done(one) })
+      // the keeper said no: whoever lost a race hears it at once, not after the wait
+      refusing.set(made.nonce, why => { off(); waiting.delete(made.nonce); refusing.delete(made.nonce); fail(new Sorry(why.slice(0, 200))) })
     })
     send(r, "all", { event: made })
     if (words) send(r, "all", words)
@@ -615,6 +632,8 @@ export function openRooms(o: {
       const terms: RoomTerms = {
         goal: print(words, salt), members, rule: old && rule.by === "leader" && !after!.still.includes(rule.leader) ? { by: "all" } : rule,
         opened: at, join: at + JOINING, until: at + Math.min(details.minutes * 60_000, 7 * DAY), ...after && { after },
+        // 0.4: what all steps together may cost. A room that goes on keeps the most it had
+        ...(old ? old.state.terms!.most && { most: old.state.terms!.most } : Number.isSafeInteger(details.mostCents) && details.mostCents! > 0 && { most: { cents: details.mostCents!, currency: mostIn() } }),
       }
       const made = write(id, newId(), { as: "person", id: c.me, device: c.keys.person.device }, { kind: "room.opened", terms, gate: gate.key }, c.keys.person.secret) as Event<RoomBody>
       const state = readRoom([])
@@ -848,7 +867,8 @@ export function openRooms(o: {
     record(room: Id) {
       const r = live_(room)
       return {
-        sign: (as: "person" | "pact", body: RoomBody) => put(r, as, body),
+        /** signed: what a phone of theirs signed, which has to be exactly this. */
+        sign: (as: "person" | "pact", body: RoomBody, signed?: unknown) => put(r, as, body, as === "person" ? fromPhone(r, signed, body) : undefined),
         /** How much is waiting to be put in, for tests. */
         held: () => ({ ahead: r.ahead.size, heard: r.heard.size }),
         /** Asks the room as this person's Pact. The lines are what the room reads beside the title and the site. */
