@@ -93,6 +93,8 @@ type Row = {
   listStatus?: number
   unreachable?: boolean
   unset?: boolean
+  unbound?: boolean
+  atOnce?: boolean
   status: number
   allow?: string
   kept: number
@@ -130,6 +132,8 @@ const answers: Row[] = [
   { name: "the list can't be reached", unreachable: true, status: 503, kept: 1, asked: true },
   { name: "no SUPABASE_URL", unset: true, status: 503, kept: 0, asked: true },
   { name: "the limiter itself fails", broken: true, status: 503, kept: 0, asked: true },
+  { name: "the limiter throws at once", atOnce: true, status: 503, kept: 0, asked: false },
+  { name: "no LIMIT", unbound: true, status: 503, kept: 0, asked: false },
 ]
 
 test("every answer it can give", async t => {
@@ -140,6 +144,11 @@ test("every answer it can give", async t => {
     made.unreachable = row.unreachable ? new TypeError("fetch failed") : null
     const { tries, given } = env({ room: row.room, broken: row.broken })
     if (row.unset) delete (given as Partial<Env>).SUPABASE_URL
+    if (row.unbound) delete (given as Partial<Env>).LIMIT
+    if (row.atOnce)
+      given.LIMIT.limit = () => {
+        throw new Error("the limiter is down")
+      }
     const answer = await send(row.fields ?? good, row.headers, given, row.method)
     assert.equal(answer.status, row.status, row.name)
     assert.equal(answer.headers.get("allow"), row.allow ?? null, row.name)
@@ -232,6 +241,7 @@ test("no email is ever logged", async t => {
   made.unreachable = new Error("couldn't keep mum@example.com")
   answered.push(await send(good))
   answered.push(await send(good, navigate))
+  answered.push(await send(good, undefined, env({ broken: true }).given))
 
   assert.equal(said.length, 0, "something was logged")
   for (const answer of answered) {
