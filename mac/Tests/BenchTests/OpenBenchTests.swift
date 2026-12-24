@@ -96,3 +96,31 @@ extension OnScreen {
     }
   }
 }
+
+extension OnScreen {
+  struct FirstOpenBenchTests {
+    /// Nothing of the browser has been read yet and the person's app is in front: it took 6.8 s.
+    @Test func theFirstOpenFromBehindIsQuick() async throws {
+      let person = Borrow.front()
+      try await Stage.with(.chromium, "n=3") { stage in
+        try await Task.sleep(for: .seconds(1))
+        if Borrow.front() != person { await Borrow.bringBack(person) }
+        try await Task.sleep(for: .seconds(1))
+        var mac = Opening.Mac.this
+        let pid = try stage.seen.pid
+        mac.running = { _ in pid }
+        mac.start = { _ in throw Sorry("The bench starts nothing.") }
+        try Presence.check()
+        let json = #"{"url":"http://127.0.0.1:\#(stage.server.port)/?n=3&me=first","bundle":"\#(OpenBenchTests.browser)"}"#
+        let began = ContinuousClock.now
+        _ = try await Opening.open(try JSONDecoder().decode(Ask.Open.self, from: Data(json.utf8)), on: mac)
+        let took = ContinuousClock.now - began
+        print("OPEN first, from behind: \(took)")
+        #expect(took < .seconds(2))
+        for _ in 0..<50 where try await stage.server.events("first").isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(try await !stage.server.events("first").isEmpty)
+      }
+      if Borrow.front() != person { await Borrow.bringBack(person) }
+    }
+  }
+}

@@ -219,6 +219,18 @@ extension Opening.Mac {
     hasField: { id in (try? Windows.find(Int(id))).flatMap(Address.field(of:)) != nil },
     go: { url, id, asked, sent in
       let window = try Windows.find(Int(id))
+      // A window just made shows nothing that could be taken for the new page. Its tree isn't woken or asked for its
+      // address: a browser that is behind may not build one for seconds (measured: 6 s waited for nothing). Its
+      // title, which is the window's own, says that the page has come.
+      if Deeds.shared.wasMade(id) {
+        let title = { Windows.element(window).map(Element.init)?.get(kAXTitleAttribute, as: String.self) }
+        let was = title()
+        let did = try await Address.go(url, in: window, asked: asked)
+        sent()
+        guard case .did = did else { return did }
+        for _ in 0..<20 where title() == was { try await Task.sleep(for: .milliseconds(100)) }
+        return did
+      }
       _ = await Tree.wake(window)
       let before = try? Windows.describe(Int(id)).url
       let did = try await Address.go(url, in: window, asked: asked)
