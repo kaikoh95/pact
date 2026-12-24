@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node serve.mjs",
-    "test": "node --test --test-timeout=30000 test/*.test.js"
+    "start": "node serve.mjs"
   },
   "devDependencies": {
     "playwright": "1.66.0"

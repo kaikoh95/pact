@@ -6,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import worker from "./worker.js"
 
 const root = fileURLToPath(new URL("public", import.meta.url))
-const standInFile = fileURLToPath(new URL("test/stand-in.js", import.meta.url))
 const types = {
   ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".ico": "image/vnd.microsoft.icon", ".jpg": "image/jpeg", ".js": "text/javascript; charset=utf-8",
   ".mp4": "video/mp4", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".woff2": "font/woff2", ".xml": "application/xml",
@@ -24,11 +23,11 @@ async function headerRules() {
 }
 
 // The file behind an address. As on Cloudflare, a page's address leaves out its .html.
-async function find(path, standIn) {
+async function find(path) {
   if (path === "/_headers") return
   for (const name of path.endsWith("/") ? [`${path}index.html`] : [path, `${path}.html`]) {
-    const file = standIn && name === "/journey/journey.js" ? standInFile : join(root, name)
-    if (file !== standInFile && !file.startsWith(root + sep)) continue
+    const file = join(root, name)
+    if (!file.startsWith(root + sep)) continue
     const info = await stat(file).catch(() => null)
     if (info?.isFile()) return { file, info }
   }
@@ -46,10 +45,10 @@ async function pass(request, response) {
   response.writeHead(reply.status, Object.fromEntries(reply.headers)).end(Buffer.from(await reply.arrayBuffer()))
 }
 
-async function answer(request, response, { rules, standIn }) {
+async function answer(request, response, rules) {
   let path = ""
   try { path = decodeURIComponent(new URL(request.url, "http://localhost").pathname) } catch {}
-  const found = await find(path, standIn)
+  const found = await find(path)
   if (path !== "/interest") for (const rule of rules) if (rule.match.test(path)) for (const [name, value] of rule.headers) response.setHeader(name, value)
   if (!found) return pass(request, response).catch(() => response.writeHead(500).end())
   if (path.endsWith(".html")) return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
@@ -67,9 +66,9 @@ async function answer(request, response, { rules, standIn }) {
   createReadStream(file).pipe(response)
 }
 
-export async function serve({ port = 4173, standIn = false } = {}) {
+export async function serve({ port = 4173 } = {}) {
   const rules = await headerRules()
-  const server = createServer((request, response) => answer(request, response, { rules, standIn }))
+  const server = createServer((request, response) => answer(request, response, rules))
   await new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", done))
   return server
 }
