@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
@@ -253,6 +253,7 @@ test("now has what is going and what needs the person, history what has ended, n
 test("one job: its steps, chat, questions, recording, why and proof", async t => {
   const { keys, record, store, job, look, views, home } = kept(t)
   assert.equal(look("job/none"), null)
+  writeFileSync(join(home, "a.mp4"), "a film")
   job("a", { recordings: [{ file: join(home, "a.mp4"), started: 1, from: 0, seconds: 3, bytes: 10 }, { file: join(home, "b.mp4"), started: 2, from: 3 }] })
   record.write("a", "person", {
     kind: "pact.opened", terms: { goal: "p", members: [keys.person.id], opened: 1, until: 9999 },
@@ -294,4 +295,26 @@ test("recipes, one recipe, and the AIs", t => {
   assert.deepEqual(look("recipe/r"), recipe)
   assert.equal(look("recipe/none"), null)
   assert.equal(look("ais")[0].name, "An AI")
+})
+
+test("a job names its recipe only while the recipe is there", t => {
+  const { store, job, look } = kept(t)
+  job("a", { state: "done", recipe: "r" })
+  assert.equal(look("job/a").recipe, undefined)
+  store.put("recipe", "r", { id: "r", name: "Lamp" } as never)
+  assert.equal(look("job/a").recipe, "r")
+  store.remove("recipe", "r")
+  assert.equal(look("job/a").recipe, undefined, "so that it can be saved again")
+})
+
+test("a film is shown only while its file is there, and comes back when it does", t => {
+  const { home, job, look } = kept(t)
+  const file = join(home, "a.mp4")
+  writeFileSync(file, "a film")
+  job("a", { state: "done", recordings: [{ file, started: 1, from: 0, seconds: 3, bytes: 6 }] })
+  assert.equal(look("job/a").recordings.length, 1)
+  renameSync(file, join(home, "in-the-trash"))
+  assert.deepEqual(look("job/a").recordings, [])
+  renameSync(join(home, "in-the-trash"), file)
+  assert.equal(look("job/a").recordings.length, 1)
 })

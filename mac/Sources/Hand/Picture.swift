@@ -140,16 +140,18 @@ enum Picture {
     let (image, scale) = try await take(window, longest: .max)
     let area = CGRect(x: (at.x - around) * scale, y: (at.y - around) * scale, width: (at.w + 2 * around) * scale, height: (at.h + 2 * around) * scale)
     guard let part = image.cropping(to: area.integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))) else { return "" }
-    return try read(part)
+    return try await read(part)
   }
 
-  static func read(_ image: CGImage) throws -> String {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.automaticallyDetectsLanguage = true
-    request.usesLanguageCorrection = false
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+  static func read(_ image: CGImage) async throws -> String {
+    try await aside {
+      let request = VNRecognizeTextRequest()
+      request.recognitionLevel = .accurate
+      request.automaticallyDetectsLanguage = true
+      request.usesLanguageCorrection = false
+      try VNImageRequestHandler(cgImage: image).perform([request])
+      return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+    }
   }
 
   /// The first reading takes ten times as long as the rest, so one is done ahead.
@@ -157,7 +159,7 @@ enum Picture {
     Task.detached {
       let context = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-      _ = try? read(context.makeImage()!)
+      _ = try? await read(context.makeImage()!)
     }
   }()
 }

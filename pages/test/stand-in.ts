@@ -355,8 +355,9 @@ function effects(store: Store, command: string, details: any): unknown {
     case "take":
     case "back": {
       const you = command === "take"
-      line(details.job, (job) => Object.assign(job, { state: you ? "yours" : "working", line: you ? "You’re in control" : "Carrying on" }))
+      // The service says both at once. Here who has it comes first, so that nothing says so before it is.
       store.change<Job>(`job/${details.job}`, (job) => void (job.control = you ? "you" : "pact"))
+      line(details.job, (job) => Object.assign(job, { state: you ? "yours" : "working", line: you ? "You’re in control" : "Carrying on" }))
       return
     }
     case "stop":

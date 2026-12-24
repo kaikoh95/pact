@@ -21,8 +21,7 @@ struct WholeTests {
     return app
   }
 
-  /// macOS waits, inside the check, for work of its own. Asked many times at once on the threads of Swift's tasks,
-  /// that work never got its turn.
+  /// Asked many times at once, the check must not stand on the threads of Swift's tasks: it waits for work of its own.
   @Test func askedFromManyPlacesAtOnceItStillAnswers() async throws {
     let app = try app()
     let all = await withTaskGroup(of: Bool.self) { group in

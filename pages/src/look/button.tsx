@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react"
 import { useAction } from "./action.ts"
+import { useKeepPlace } from "./keep.ts"
 import { Icon, type IconName } from "./icon.tsx"
 
 export type ButtonLook = "plain" | "go" | "quiet" | "danger"
@@ -25,11 +26,12 @@ export function Problem({ why }: { why: string | undefined }) {
   ) : null
 }
 
-/** A button that asks the service for one thing, with what went wrong under it. */
-export function Act({ onPress, children, ...rest }: Omit<Props, "onClick" | "busy"> & { onPress: () => unknown }) {
+/** A button that asks the service for one thing, with what went wrong under it. next: where the keyboard goes if this goes. */
+export function Act({ onPress, next, children, ...rest }: Omit<Props, "onClick" | "busy"> & { onPress: () => unknown; next?: string }) {
   const { busy, why, run } = useAction()
+  const place = useKeepPlace<HTMLSpanElement>(next)
   return (
-    <span className="act">
+    <span ref={place} className="act">
       <Button {...rest} busy={busy} onClick={() => void run(onPress)}>
         {children}
       </Button>

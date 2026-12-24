@@ -33,7 +33,7 @@ export function Bar({ stage, place, why, onSteer, onTake, onBack }: Props) {
           <input className="field" aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />
         </form>
       )}
-      <Button look={yours ? "go" : "plain"} busy={control.busy} onClick={() => void control.run(yours ? onBack : onTake)}>{yours ? "Hand back" : "Take over"}</Button>
+      <Button data-turn={yours ? "back" : "take"} look={yours ? "go" : "plain"} busy={control.busy} onClick={() => void control.run(yours ? onBack : onTake)}>{yours ? "Hand back" : "Take over"}</Button>
       <Button busy={stop.busy} onClick={() => void stop.run(() => send("stop", { job: stage.job }))}>Stop</Button>
       <Problem why={stop.why ?? control.why ?? say.why ?? why} />
     </section>
