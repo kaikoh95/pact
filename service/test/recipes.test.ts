@@ -704,3 +704,34 @@ test("an AI that takes over from a recipe can press Return before its first look
   assert.doesNotMatch(got.words, /Nothing is open yet/)
   assert.equal(hands.asked.filter(a => a.do === "keys").length, 1)
 })
+
+for (const [how, plan, theirs, kept] of [
+  ["the AI planned as theirs", ["Open your account", "Sign in by hand", "Look around"], [2], ["Open your account", "You type your password", "Look around"]],
+  ["nobody planned", ["Open your account", "Sign in", "Look around"], undefined, ["Open your account", "You type your password", "Sign in", "Look around"]],
+] as const) {
+  test(`a recipe of steps marks a private step that ${how} as the person's own`, async t => {
+    const at = "https://lamps.example/account"
+    const first = await service(t, { hands: shop({ [at]: account() }) })
+    const { job } = await first.window.ask("ask", { words: "Sign me in" })
+    await first.ai.call("plan", { title: "Sign in", steps: plan, ...(theirs && { yours: theirs }) })
+    const got = await first.ai.call("open", { address: at, say: "Opening", step: 1 })
+    const handing = first.ai.call("type", { number: number(got, 'field "Password"'), words: "x", say: "Over to you", step: 2 })
+    await first.yes(job)
+    await first.view(job, j => j.control === "you")
+    await first.window.ask("back", { job })
+    await handing
+    await first.ai.call("finish", { result: "Signed in.", done: true })
+    await first.view(job, j => j.state === "done")
+    const recipe = await save(first, job, "steps", "Sign in")
+    const { steps } = await recipeView(first, recipe)
+    assert.deepEqual(steps.map(step => step.words), kept) // what the recipe's page shows
+    assert.deepEqual(steps.map(step => step.yours).filter(Boolean), ["password"])
+    await first.close()
+
+    const s = await service(t, { home: first.home })
+    const again = await use(s, recipe)
+    assert.deepEqual((await s.view(again)).plan.map(step => step.who), kept.map(words => words === "You type your password" ? "you" : "pact"))
+    await s.ai.running
+    assert.match(s.ai.brain.runs[0]!.brief, /- Theirs alone, so use hand_over: You type your password/)
+  })
+}

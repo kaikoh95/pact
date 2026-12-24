@@ -469,6 +469,9 @@ export function openAct(floor: Floor) {
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
     if (job.taken.n !== taken) record("done")
     else forget()
+    // for a recipe of steps, which is made of the plan
+    const at = job.kept.plan.findIndex(one => one.state === "doing")
+    if (what !== "other" && job.taken.n !== taken && at >= 0) (job.kept.privates ??= []).push({ at, what })
     floor.save(job)
     if (job.taken.n === taken) return interrupted(job, taken, signal)
     const after = await look(job, signal)
@@ -1088,6 +1091,7 @@ export function openAct(floor: Floor) {
     if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone("refused", answers.private)
     const fills = wanted.act === "type" || wanted.act === "choose" || (wanted.act === "keys" && !/^\s*(tab|escape|esc|shift\+tab)\s*$/i.test(wanted.keys))
     if (secret && (fills || secret === "check")) {
+      floor.reached(job, wanted.step)
       return handOver(job, secret, handWords[secret], signal, { sight: from, control: control! })
     }
     if (wanted.act === "choose") {

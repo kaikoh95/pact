@@ -10,7 +10,7 @@ import type { Draft } from "./contract.ts"
 import type { Control, Sight } from "./hand.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
-import type { Private, RecipeKept } from "./private.ts"
+import type { JobKept, Private, RecipeKept } from "./private.ts"
 import { hide, hideText, privateField } from "./private-fields.ts"
 import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
@@ -73,6 +73,12 @@ const pressed = (did: Did[]) => did.filter(d => d.control && (d.act === "press" 
 
 // ---------- Keeping ----------
 
+/** The plan, with what they did alone where they did it. It takes the place of a step the AI had planned as theirs. */
+const planned = ({ plan, privates = [] }: JobKept) => plan.flatMap((step, at) => {
+  const alone = [...new Set(privates.filter(one => one.at === at).map(one => one.what))].map(yours => ({ yours }))
+  return alone.length && step.who === "you" ? alone : [...alone, step.words]
+})
+
 /** filled: what stands in its blanks this time. */
 export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[]; filled: Record<string, string> }
 
@@ -99,7 +105,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       return cannot("Pact can't tell whether one step happened, so it can't repeat this exactly.")
     }
     const { recipe: { about, needs, blanks, steps }, stood } = recipeWith({
-      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish, theirs: [store.get("me", "me")!.name],
+      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: planned(kept), did, wish: kept.wish, theirs: [store.get("me", "me")!.name],
     })
     const note = kind === "exact" && didSomeThemselves(record, job) && { note: "You did part of this yourself. Pact can't repeat that part, so its AI may have to help there." }
     return { draft: { about, needs, blanks, steps, ...note }, stood }
