@@ -7,7 +7,7 @@ import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../e
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import { notPaid, payRefused } from "./paid.ts"
-import type { Act, Action, Body, Device, Event, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
+import type { Act, Action, Body, Device, Event, Find, Id, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
 import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
@@ -22,7 +22,9 @@ import { difference, shown } from "./tools.ts"
 /** A thing's number, or how a recipe finds it. */
 export type On = number | Find
 /** say, why and step are what the person reads. knew: how often they had taken over, as far as the AI had heard when it called. */
-export type Wanted = { say?: string; why?: string; step?: number; knew?: number } & (
+/** touch: a member of a room does it in this window, which its owner gave them control of. Their Mac signed that touch,
+ *  it is in this job's record, and the gate writes the action for it under their own grant (0.3). */
+export type Wanted = { say?: string; why?: string; step?: number; knew?: number; touch?: { id: Id; grant: Id } } & (
   | { act: "open"; address?: string; app?: string }
   | { act: "press"; on: On }
   | { act: "choose"; on: On; option: string }
@@ -312,8 +314,12 @@ export function openAct(floor: Floor) {
   const theirs = (job: Going) => job.you || floor.paused()
 
   /** Steps 1 and 2: what ends a call before it starts, if anything does. */
-  async function ready(job: Going, signal: AbortSignal, knew?: number): Promise<Acted | undefined> {
-    if (theirs(job) && !job.end) await floor.until(job, () => !!job.end || !theirs(job), signal)
+  async function ready(job: Going, signal: AbortSignal, knew?: number, lent = false): Promise<Acted | undefined> {
+    // whoever was lent the window isn't held up by what its owner's own AI has or hasn't heard of
+    if (lent) return job.end || signal.aborted ? notDone("ended", answers.ended) : undefined
+    // while a member of a room has the hand in it, its own AI waits
+    const held = () => theirs(job) || job.lent === true
+    if (held() && !job.end) await floor.until(job, () => !!job.end || !held(), signal)
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
     // they took over or paused since it last saw the window, or it asked for this before it had heard: it starts from a fresh look
     if (job.taken.n !== job.seenTaken || (knew !== undefined && knew !== job.seenTaken)) {
@@ -705,12 +711,13 @@ export function openAct(floor: Floor) {
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
     const id = newId()
     const action: Action = {
-      id, grant: job.grant, act: wanted.act as Act, meaning: reading.meaning, where: reading.where, ...(reading.money && { money: reading.money }),
+      id, grant: wanted.touch?.grant ?? job.grant, act: wanted.act as Act, meaning: reading.meaning, where: reading.where, ...(reading.money && { money: reading.money }),
+      ...(wanted.touch && { touch: wanted.touch.id }),
       ...(reading.to && { to: reading.to }), what: floor.store.keep(reading.identity, job.id),
       // in a room, what is weighty or unsure waits for the group, except signing in
       ...(job.kept.room !== undefined && reading.meaning !== "sign_in" && (weighty.has(reading.meaning) || reading.meaning === "unsure") && { step: newId() }),
     }
-    floor.record.write(job.id, "pact", { kind: "action.asked", action })
+    floor.record.write(job.id, wanted.touch ? "gate" : "pact", { kind: "action.asked", action }) // a touch's action is the gate's to write
     return { id, reading, ...settle(job, id, reading) }
   }
 
@@ -1563,7 +1570,7 @@ export function openAct(floor: Floor) {
     const job = floor.job(id)
     if (!job) return notDone("ended", answers.ended)
     const either = AbortSignal.any([signal, job.cut.signal])
-    const held = await ready(job, either, wanted.knew)
+    const held = await ready(job, either, wanted.knew, wanted.touch !== undefined)
     if (held) return held
     try {
       return await (wanted.act === "open" ? open(job, wanted, either) : press(job, wanted, either))

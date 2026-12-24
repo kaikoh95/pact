@@ -5,6 +5,7 @@ import { open, type Socket } from "../../sealed/src/browser.ts"
 import { say, type Sealed } from "../../sealed/src/seal.ts"
 import type { Id } from "../../engine/src/types.ts"
 import { readBetween, type Between, type Mac } from "./between.ts"
+import { againAfter } from "./cards.ts"
 
 // own: a Mac of the same person. owes: what it is still to get, so it is kept dialled until it has it.
 // going: it is out, or this Mac is: the line is good for that and nothing else
@@ -82,6 +83,7 @@ export function openMesh(o: {
   const dials = new Map<string, Dialled>()
   const waiting = new Map<string, string[]>()
   const turned = new Map<string, number>()
+  const rounds = new Map<string, number>() // how often a Mac that turned this one away for good was dialled once more
   const retries = new Set<() => void>()
   const listeners = new Set<(from: From, m: Between) => void>()
   const picturing = new Set<(from: From, b: Uint8Array) => void>()
@@ -122,6 +124,16 @@ export function openMesh(o: {
     if (!wanted() || tries > TRIES) {
       hangUp(mac)
       if (peer) o.refused?.({ member: peer.member, mac: peer.mac.id })
+      // It may only not have the newest card yet, as when this Mac was just put on its person's card. So it is dialled
+      // again by itself a few times, later each time, and not only when this Mac next wakes.
+      const round = rounds.get(mac) ?? 0, wait = peer && !peer.going ? againAfter(round) : undefined
+      if (wait === undefined) return
+      rounds.set(mac, round + 1)
+      const off = o.later(wait, () => {
+        retries.delete(off)
+        if (!closed && peers.has(mac) && !newest(mac)) dial(mac)
+      })
+      retries.add(off)
       return
     }
     hangUp(mac, true)
@@ -182,6 +194,7 @@ export function openMesh(o: {
     for (const text of waiting.get(mac) ?? []) sealed.send(0, text)
     waiting.delete(mac)
     turned.delete(mac)
+    rounds.delete(mac)
     touch(mac)
     o.met?.(from)
     o.changed?.()
@@ -303,6 +316,7 @@ export function openMesh(o: {
     },
     /** Something changed here, or the Mac has just started or woken up: everyone is dialled. */
     wake() {
+      rounds.clear()
       for (const mac of peers.keys()) dial(mac)
     },
     /** Says it on every line that is there, and dials nobody. */

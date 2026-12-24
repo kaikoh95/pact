@@ -4,6 +4,7 @@
 // A Mac takes in what it is told only if it is signed by the right one: a list by a Mac of the starter in the list
 // before it, a card by a key on the card before it. Macs tell each other which numbers they have, and send what the
 // other one lacks. What a Mac is owed, such as the last words to one who is out, is kept until it says that it has it.
+import { randomBytes } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { basename, join } from "node:path"
 import { x25519 } from "@noble/curves/ed25519.js"
@@ -11,14 +12,15 @@ import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { WebSocket } from "ws"
 import { canon } from "../../engine/src/canon.ts"
-import { sign, signed } from "../../engine/src/crypto.ts"
-import type { Id, Kind, Seen } from "../../engine/src/types.ts"
+import { newKeys, sign, signed } from "../../engine/src/crypto.ts"
+import type { Hex, Id, Kind, Seen } from "../../engine/src/types.ts"
 import { open } from "../../sealed/src/browser.ts"
 import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from "../../sealed/src/seal.ts"
 import { words } from "../../sealed/src/words.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
-import { newId, openKeys, type Keyring } from "./keys.ts"
+import { afterTwo, isOut, twoNote, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
+import { newId, openKeys, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { nameOf, openMesh, pour, socketFrom, type From, type Mesh, type Peer } from "./mesh.ts"
 import { openPortal, plain, type Visit } from "./portal.ts"
@@ -53,6 +55,17 @@ export type Coming = {
   leaving?: true // they stopped waiting after the card had gone: it is still to be said that they leave
 }
 
+/** What a person's other Mac gets from one of theirs to start a circle on itself: who they are in it, their Pact's keys
+ *  there, which all their Macs share, and the lists and cards. */
+export type OwnStart = { member: Id; pact: { id: Id; key: Hex; secret: Hex }; lists: Signed<List>[]; cards: Record<Id, Signed<Card>[]>; lefts: Signed<Left>[] }
+/** How a Mac asks the main Mac of its person, over the line that it was added with. */
+export type AskMain = <T>(what: string, details: unknown) => Promise<T>
+declare module "./private.ts" {
+  interface Kinds {
+    ownMac: { id: Id; folder: string } // a circle of the main Mac that this Mac is coming into, with the folder its keys are in
+  }
+}
+
 const LASTS = 24 * 3_600_000 // how long an invitation works
 const AGAIN = [1000, 2000, 5000, 15_000] // between tries to come in, longer each time until something arrives
 const PING = 45_000
@@ -66,7 +79,6 @@ const TRIES = 3 // how often an invitation may be shut before words, before it i
 const WORDS = 20 // how often it may show new words. The other side holds to this too, and nobody has to take its word for it
 const NO_PORTAL = "Circles need Pact's meeting point, and this Mac was given none."
 const NO_GOOD = "That invitation didn’t work. It may be used or too old. Ask for a new one."
-const two = (whose: string) => `${whose} sent two different versions with one number. Pact kept the one it had.`
 const OUT = "You are no longer in this circle."
 const SHUT = "Nobody in this circle lets this Mac in. You may have been taken out."
 const BROKEN = "Pact can't open this circle on this Mac."
@@ -267,7 +279,8 @@ export function openCircles(o: {
     while (from > 0 && !has(all[from])) from-- // the ones since they were taken out
     while (has(all[from - 1])) from--
     const lists = all.slice(from).slice(-100)
-    const signers = new Set([...lists.map(s => s.what.starter), ...left ? [left.what.member] : []])
+    // a Mac of one's own that was taken off the card learns it from the card that no longer has it
+    const signers = new Set([...lists.map(s => s.what.starter), ...left ? [left.what.member] : [], ...member === meOf(c) ? [member] : []])
     const cards = [...signers].flatMap(member => (c.kept.cards[member] ?? []).filter(s => s.what.v <= (seen[member] ?? 0)))
     return { last: { lists, cards: cards.slice(-200), ...left && { left } } }
   }
@@ -299,7 +312,8 @@ export function openCircles(o: {
 
   /** After something was taken in or written here: kept, and in force. */
   function settle(c: Live) {
-    if (!c.kept.over && !inList(c.kept, meOf(c))) {
+    // not on the list, or they left on another Mac of theirs, or their newest card no longer has this Mac
+    if (!c.kept.over && isOut(listOf(c.kept), c.kept.lefts.map(l => l.what.member), cardOf(c.kept, meOf(c)), meOf(c), c.kept.gone ? undefined : c.keys?.person.device)) {
       c.kept.over = true
       c.kept.note = OUT
       delete c.kept.noted
@@ -399,7 +413,7 @@ export function openCircles(o: {
   /** Everyone is told of two versions once, so that they see it too. */
   const told = new Set<string>()
   function tellTwo(c: Live, m: Between, about: Id | "list") {
-    c.kept.note = two(nameIn(c.kept, about === "list" ? listOf(c.kept).starter : about))
+    c.kept.note = twoNote(nameIn(c.kept, about === "list" ? listOf(c.kept).starter : about), about === "list" ? "list" : "card")
     c.kept.noted = about
     save(c)
     changed(c.kept.id)
@@ -441,7 +455,10 @@ export function openCircles(o: {
     let took = false, refused = false
     for (const s of lists) {
       const got = takeList(c.kept, s)
-      if (got === "two") tellTwo(c, { lists: [s] }, "list")
+      if (got === "two") {
+        tellTwo(c, { lists: [s] }, "list")
+        mend(c, s.what)
+      }
       took ||= got === "taken"
     }
     for (const s of cards) {
@@ -458,12 +475,34 @@ export function openCircles(o: {
     return took
   }
 
+  /** Two lists with one number that this person's two Macs signed as the starter: this Mac signs the one that follows,
+   *  which keeps every removal. The other Mac works out the same one. */
+  function mend(c: Live, other: List) {
+    const now = listOf(c.kept), me = meOf(c)
+    if (!c.keys || c.kept.over || c.kept.gone || now.starter !== me || other.starter !== me || other.v !== now.v) return
+    const before = c.kept.lists.at(-2)?.what
+    const next = afterTwo(now, other, before?.v === now.v - 1 ? before : undefined)
+    const out = now.members.filter(m => !next.members.some(still => still.id === m.id)).map(m => m.id)
+    try { write(c, { name: next.name, members: next.members }, lastTo(c, out)) }
+    catch { console.error("Pact: the list after two with one number couldn't be signed.") }
+  }
+
+  const setKeys = (c: Live, keys: Keyring) => {
+    writeSafe(join(c.kept.folder, "keys.json"), JSON.stringify(keys))
+    c.keys = keys
+  }
+
   function heard(c: Live, from: From, m: Between) {
     // whoever is out, or has left, is heard no more
     if (!membersOf(c.kept).some(one => one.id === from.member)) return
     const reply = (one: Between) => c.mesh?.send(from.member, one)
     if ("know" in m) {
       if (m.know.list === 0) return c.mesh?.pour(from, welcome(c, m.know.cards)) // they are only now coming in
+      // Another Mac of this person that has their newest card gets their Pact's key, if it changed since the first card:
+      // a lost Mac was taken off, and whoever did it made the new key
+      const mine = cardOf(c.kept, meOf(c))
+      if (from.member === meOf(c) && c.keys && mine && c.keys.pact.key === mine.pact.key && (Object.hasOwn(m.know.cards, from.member) ? m.know.cards[from.member]! : 0) >= mine.v &&
+        c.kept.cards[from.member]!.some(s => s.what.pact.key !== mine.pact.key)) reply({ pact: { key: c.keys.pact.key, secret: c.keys.pact.secret } })
       const lists = c.kept.lists.filter(s => s.what.v > m.know.list)
       for (const list of lists) reply({ lists: [list] })
       c.mesh?.pour(from, chains(c, m.know.cards))
@@ -479,6 +518,14 @@ export function openCircles(o: {
       return
     }
     if ("left" in m) return takeLeft(c, m.left)
+    if ("pact" in m) {
+      // only from a Mac of this person, and only the key that their newest card names
+      const mine = cardOf(c.kept, meOf(c))
+      if (from.member !== meOf(c) || !c.keys || !mine || m.pact.key !== mine.pact.key || m.pact.key === c.keys.pact.key) return
+      if (newKeys(new Uint8Array(Buffer.from(m.pact.secret, "hex"))).key !== m.pact.key) return
+      setKeys(c, { ...c.keys, pact: { id: c.keys.pact.id, key: m.pact.key, secret: m.pact.secret } })
+      return changed(c.kept.id)
+    }
     if ("last" in m) {
       c.mesh?.answer(from, { has: "last" }) // before it is taken in, which may end this line
       // the cards twice: a list is checked with them, and a new member's card with the list
@@ -585,6 +632,27 @@ export function openCircles(o: {
     const now = cardOf(c.kept, meOf(c))!
     if (now.v >= VERSIONS) throw new Sorry(OFTEN)
     if (takeCard(c.kept, signedBy("card", { ...now, ...change, v: now.v + 1 }, c.keys!)) !== "taken") throw new Sorry(NOT_UNDERSTOOD)
+    settle(c)
+    announce(c)
+  }
+
+  /** A Mac of this person is lost: it is taken off their card here, and their Pact gets a new key, because the lost Mac
+   *  has the old one. The lost Mac is owed the card that says so. */
+  function lose(c: Live, mac: Id) {
+    const now = cardOf(c.kept, meOf(c))!, lost = now.macs.find(one => one.id === mac)
+    if (!lost || mac === c.keys!.person.device) throw new Sorry("That isn’t another Mac of yours in this circle.")
+    if (now.v >= VERSIONS) throw new Sorry(OFTEN)
+    const pact = { id: c.keys!.pact.id, ...newKeys(new Uint8Array(randomBytes(32))) }
+    const next = withoutMac(now, mac, pact.key)
+    if (!next) throw new Sorry(NOT_UNDERSTOOD)
+    const card = signedBy("card", next, c.keys!), before = c.keys!
+    setKeys(c, { ...before, pact }) // written down before the card names it
+    if (takeCard(c.kept, card) !== "taken") {
+      setKeys(c, before)
+      throw new Sorry(NOT_UNDERSTOOD)
+    }
+    const seen = Object.fromEntries(Object.keys(c.kept.cards).map(m => [m, cardOf(c.kept, m)!.v]))
+    c.kept.owed = [...c.kept.owed ?? [], { member: meOf(c), mac: lost, until: o.now() + OWED, last: { upTo: listOf(c.kept).v, seen } }]
     settle(c)
     announce(c)
   }
@@ -1021,11 +1089,66 @@ export function openCircles(o: {
     return folder
   }
 
+  // ---------- A person's other Mac ----------
+
+  let asking = false
+  /** On a Mac that has a main Mac: comes into each circle that the main Mac is in and this one isn't, as one more Mac
+   *  on the same card. Called whenever there is a line to the main Mac, or its circles changed. */
+  async function fromMain(ask: AskMain) {
+    if (!at || asking || closed) return
+    asking = true
+    try {
+      const theirs = (await ask<{ circles?: unknown }>("ownMac", { list: true })).circles
+      if (!Array.isArray(theirs)) return
+      // one that was begun, and that the main Mac is no longer in
+      for (const begun of o.private.list("ownMac")) {
+        if (theirs.includes(begun.id) && !live.has(begun.id)) continue
+        o.private.remove("ownMac", begun.id)
+        if (!live.has(begun.id)) rmSync(begun.folder, { recursive: true, force: true })
+      }
+      for (const id of theirs) if (typeof id === "string" && !live.has(id) && !closed) await comeOwn(id, ask)
+    } catch { /* the main Mac is away, or said no: the next line tries again */ } finally {
+      asking = false
+    }
+  }
+
+  /** Keys and a meeting point of this Mac's own for the circle, as for anyone who comes in. The main Mac signs the card
+   *  that has them, and gives what starts the circle here. The folder is written down first, so that a Pact that stops
+   *  in between asks again with the same keys, and is one Mac on the card, not two. */
+  async function comeOwn(id: Id, ask: AskMain) {
+    const begun = o.private.get("ownMac", id), folder = begun?.folder ?? makeFolder()
+    if (!begun) o.private.put("ownMac", id, { id, folder })
+    const made = openKeys(folder, "Mac")
+    let c: Live | undefined
+    const portal = meetingPoint(folder, (hello, visit, them) => guest(c!, hello, visit, them))
+    try {
+      const own = portal.own()
+      const mac: Mac = { id: made.person.device, key: made.person.key, line: own.line, meet: own.meet }
+      const { start } = await ask<{ start?: OwnStart }>("ownMac", { circle: id, mac })
+      const list = start?.lists?.at(-1)?.what, mine = start && start.cards?.[start.member]?.at(-1)?.what
+      const good = start && list?.circle === id && list.members.some(m => m.id === start.member) && mine?.macs.some(one => one.id === mac.id && one.key === mac.key) &&
+        typeof start.pact?.id === "string" && typeof start.pact.key === "string" && typeof start.pact.secret === "string" && mine.pact.key === start.pact.key && Array.isArray(start.lefts)
+      if (!good || live.has(id) || closed) throw new Error("not a start")
+      // who this person is in the circle, and their Pact's keys there, in the place of the ones just made
+      const keys: Keyring = { ...made, person: { ...made.person, id: start.member }, pact: { id: start.pact.id, key: start.pact.key, secret: start.pact.secret } }
+      writeSafe(join(folder, "keys.json"), JSON.stringify(keys))
+      c = newCircleLive({ id, folder, me: start.member, lists: start.lists, cards: start.cards, lefts: start.lefts, shows: "plain" }, { keys, portal })
+      live.set(id, c)
+      reach(c)
+      settle(c)
+      announce(c)
+      o.private.remove("ownMac", id)
+    } catch (error) {
+      if (!c) portal.close()
+      throw error
+    }
+  }
+
   /** Folders that belong to no circle and nobody who is coming in. Only those with a name that Pact gives. */
   function sweep() {
     const home = join(o.home, "circles")
     if (!existsSync(home)) return
-    const kept = new Set([...o.private.list("circle"), ...o.private.list("joining")].map(one => basename(one.folder)))
+    const kept = new Set([...o.private.list("circle"), ...o.private.list("joining"), ...o.private.list("ownMac")].map(one => basename(one.folder)))
     for (const found of readdirSync(home, { withFileTypes: true })) {
       if (!found.isDirectory() || !/^[\w-]{22}$/.test(found.name) || kept.has(found.name)) continue
       dropCards(o.private, found.name)
@@ -1052,7 +1175,24 @@ export function openCircles(o: {
     return found.id
   }
 
-  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "stopJoining" | "letIn" | "circle"> = {
+  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "stopJoining" | "letIn" | "circle" | "ownMac"> = {
+    /** Asked by another Mac of this person, over the line it was added with: which circles there are, and to be one
+     *  more Mac on their card in one of them. Asked again with the same Mac, it gets the same again. */
+    async ownMac(details) {
+      if ("list" in details) return { circles: [...live.values()].filter(c => shown(c) && c.keys).map(c => c.kept.id) }
+      needPortal()
+      const c = live_(details.circle), given = Object(details.mac) as Record<string, unknown>
+      const now = cardOf(c.kept, meOf(c))!
+      const next = withMac(now, { id: String(given.id), key: String(given.key), line: String(given.line), meet: String(given.meet) })
+      if (!next) throw new Sorry("That Mac can’t be added to this circle.")
+      if (next !== now) recard(c, { macs: next.macs })
+      const start: OwnStart = {
+        member: meOf(c), pact: c.keys!.pact, lists: c.kept.lists.slice(-100), lefts: c.kept.lefts,
+        cards: Object.fromEntries(Object.entries(c.kept.cards).filter(([member]) => inList(c.kept, member))),
+      }
+      return { start }
+    },
+
     async newCircle(details) {
       needPortal()
       const circle = name(details.name), mine = name(details.me?.name), look = avatar(details.me?.avatar)
@@ -1155,6 +1295,14 @@ export function openCircles(o: {
         uninvite(c) // an invitation from before is for the circle as it was
         write(c, { members: listOf(c.kept).members.filter(m => m.id !== gone) }, lastTo(c, [gone]))
       }
+      if (details.lostMac !== undefined) lose(c, String(details.lostMac))
+      if (details.phone !== undefined) {
+        // a paired browser's signing key for this circle goes on the card, once
+        const given = Object(details.phone) as Record<string, unknown>, now = cardOf(c.kept, meOf(c))!
+        const next = withPhone(now, { id: String(given.id), key: String(given.key) })
+        if (!next) throw new Sorry(NOT_UNDERSTOOD)
+        if (next !== now) recard(c, { phones: next.phones })
+      }
       if (details.leave) depart(c)
     },
   }
@@ -1194,9 +1342,11 @@ export function openCircles(o: {
     })
     const note = !c.kept.over && list.starter !== me && c.turned.size && !c.met.size ? SHUT : c.kept.note
     const brought = c.kept.brought && c.kept.brought.until > o.now() ? c.kept.brought : undefined
+    const mine = c.kept.over ? [] : cardOf(c.kept, me)?.macs ?? []
+    const myMacs = mine.length > 1 ? mine.map(mac => ({ id: mac.id, ...mac.id === c.keys?.person.device && { you: true as const } })) : undefined
     return {
       id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites, rooms: rooms?.lines(c.kept.id) ?? [],
-      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, shows: c.kept.shows,
+      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...myMacs && { myMacs }, shows: c.kept.shows,
     }
   }
 
@@ -1241,6 +1391,29 @@ export function openCircles(o: {
       }
     },
     attach(hooks: NonNullable<typeof rooms>): void { rooms = hooks },
+    /** On a Mac that has a main Mac: there is a line to it, or its circles changed. */
+    fromMain: (ask: AskMain): void => void fromMain(ask),
+    /** Paired browsers that were removed from this Mac: their keys go off this person's card in every circle. */
+    unphone(phones: Id[]): void {
+      for (const c of live.values()) {
+        const now = c.keys && shown(c) ? cardOf(c.kept, meOf(c)) : undefined
+        if (!now || withoutPhones(now, phones) === now) continue
+        try { recard(c, { phones: withoutPhones(now, phones).phones }) }
+        catch { console.error("Pact: a removed phone couldn't be taken off a card.") }
+      }
+    },
+    /** What this person's Pact says its AI is, on their card in every circle. A name the card can't take changes nothing. */
+    ai(name: string): void {
+      for (const c of live.values()) {
+        const now = c.keys && !c.kept.gone && !c.kept.over && !c.broken ? cardOf(c.kept, meOf(c)) : undefined
+        if (!now || now.pact.ai === name || (name !== "" && plain(name) !== name) || now.v >= VERSIONS) continue
+        try {
+          if (takeCard(c.kept, signedBy("card", { ...now, pact: { ...now.pact, ai: name }, v: now.v + 1 }, c.keys!)) !== "taken") continue
+          settle(c)
+          announce(c)
+        } catch { /* the next change of AI, or the next start, tries again */ }
+      }
+    },
     /** A room's line changed, so the circle's view did. */
     touched: changed,
     onChange(listen: (circle: Id) => void): () => void {

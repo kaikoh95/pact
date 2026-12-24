@@ -38,7 +38,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   code: true, pair: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true,
-  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, // 0.3
+  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }

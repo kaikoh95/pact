@@ -332,6 +332,8 @@ export function openTools(floor: Floor, actor: Actor) {
       }
       // 0.4: a list of parts for the friends they asked. It is its own file's to answer
       case "split": case "parts": return floor.several ? floor.several(job.id, tool, d, signal) : { words: "Nobody can help here yet. Go on by yourself." }
+      // 0.3: the window that somebody in the room gave this person control of. It is its own file's to answer
+      case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
       default:
         await job.picturing // its last picture

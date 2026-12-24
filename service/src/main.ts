@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
+import { aiName } from "./ai-name.ts"
 import { openCalls } from "./call.ts"
 import { openVoice } from "./voice.ts"
 import { openCallFiles } from "./call-files.ts"
@@ -32,10 +33,10 @@ import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
 import { openFriends } from "./friends.ts"
 import { openFingers } from "./fingers.ts"
-import { openJobs } from "./jobs.ts"
+import { openJobs, type Floor } from "./jobs.ts"
 import { openViewing } from "./viewing.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
-import { openLine, Sorry } from "./line.ts"
+import { openLine, Sorry, type Handlers } from "./line.ts"
 import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
 import { openPrivate } from "./private.ts"
@@ -47,7 +48,12 @@ import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 import { openLive } from "./live.ts"
 import { openShares } from "./shares.ts"
+import { openFarTool } from "./far-tool.ts"
+import { openMemberHands } from "./member-hands.ts"
+import { clean, privateNames } from "./private-fields.ts"
+import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
+import { openOwnMacs } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
 import { openTill } from "./till.ts"
 import { openSharedRecipes } from "./shared-recipes.ts"
@@ -192,7 +198,8 @@ export async function start(o: {
       return () => { stopped = true; clearTimeout(timer) }
     })
 
-    const ais = openAis({ brains: o.brains ?? [], private: store, now, later, changed: () => views.changed("ais") })
+    let aiChanged = () => {} // 0.3: the cards follow the AI in use, once the circles are open
+    const ais = openAis({ brains: o.brains ?? [], private: store, now, later, changed: () => { views.changed("ais"); aiChanged() } })
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
     let recordings: ReturnType<typeof openRecordings> | undefined
@@ -200,12 +207,17 @@ export async function start(o: {
     closing.push(() => recipes.close())
     // 0.3, one person with several Macs: this Mac's line to the main one if it has one, and one limit over them all
     const month = () => { const from = new Date(now()); from.setDate(1); from.setHours(0, 0, 0, 0); return from.getTime() }
+    let ownCircles: (() => void) | undefined // 0.3: this Mac comes into the main Mac's circles, once the circles are open
     const macs = openMacs({
       at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
       kept: { get: () => store.get("main", "main"), put: value => store.put("main", "main", value), remove: () => store.remove("main", "main") },
       limits: all => void settings.limits(all).catch(() => {}),
-      line: () => till.line(),
+      line: () => { till.line(); ownCircles?.() },
       changed: () => views.changed("macs"),
+      // 0.3: a second Mac comes into its person's circles through the main one. Another main Mac is picked by hand
+      circles: () => ownCircles?.(),
+      alone: () => till.alone(),
+      missing: { get: () => store.get("wasMain", "wasMain")?.name, put: name => store.put("wasMain", "wasMain", { id: "wasMain", name }), remove: () => store.remove("wasMain", "wasMain") },
     })
     closing.push(() => macs.close())
     const till = openTill({
@@ -239,6 +251,7 @@ export async function start(o: {
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
+      twoStories: room => rooms?.twoStories(room),
       roomPart: job => {
         const room = store.get("job", job)?.room
         if (room === undefined) return
@@ -258,6 +271,12 @@ export async function start(o: {
         // what widens power, asked from a paired browser, is written into the person's own record with that browser
         wider: (what, from) => void record.write(record.own, "person", { kind: "wider.asked", what, from }),
         mac: details => macs.handlers.mac!(details),
+        // 0.3: which paired line each of their other Macs came into a circle through, for when one is lost
+        async ownMac(details, from) {
+          const got = await ownCircleHandler(details)
+          if ("circle" in details && got.start) ownMacs?.came(details.circle, details.mac.id, from)
+          return got
+        },
         voice: details => voices.handlers.voice(details),
         answer: jobs.answer,
         // a yes or a no of theirs. What waits for someone else is only taken back, and nothing is let through by that
@@ -269,14 +288,44 @@ export async function start(o: {
       },
     })
     closing.push(() => opened.close())
+    let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
+    let ownMacs: ReturnType<typeof openOwnMacs> | undefined
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
+    ownCircleHandler = circles.handlers.ownMac!
+    ownMacs = openOwnMacs({
+      kept: { put: (id, value) => store.put("cameBy", id, value), remove: id => store.remove("cameBy", id), list: () => store.list("cameBy") },
+      end: browser => void opened.handlers.browser!({ id: browser, end: true }).catch(() => {}),
+      lose: (circle, mac) => void circles.handlers.circle!({ id: circle, lostMac: mac }).catch(() => {}),
+    })
+    ownCircles = () => circles.fromMain(macs.ask)
+    ownCircles()
+    // 0.3: a paired browser that is removed here goes off this person's card in every circle
+    let paired: Set<string> | undefined
+    closing.push(views.watch("browsers", 0, (_, value) => {
+      const list = (value as { list?: { id: string; what: string }[] } | null | undefined)?.list
+      if (!list) return
+      const now = new Set(list.filter(one => one.what === "mine").map(one => one.id))
+      const removed = [...paired ?? []].filter(id => !now.has(id))
+      paired = now
+      if (removed.length) circles.unphone(removed)
+    }))
     const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => practice.close())
     practice.resume()
     const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
+    // 0.3: while a room that this Mac opened is on, the Mac doesn't fall asleep by itself. Practice needs nobody's Mac
+    let stays = false
+    const stay = (again = false) => {
+      const on = shared.list().some(room => room.circle !== PRACTICE) && shared.keepsOne()
+      if (on === stays && !again) return
+      stays = on
+      void hands.ask("stay", { on }).catch(() => {}) // without the hands it is said again when they are back
+    }
+    closing.push(shared.onChange(() => stay()), hands.onHere(here => { if (here) stay(true) }))
+    stay()
     shared.onChange(id => {
       views.changed(`room/${id}`)
       jobs.roomChanged(id)
@@ -290,6 +339,12 @@ export async function start(o: {
     views.provide("circle/", name => everyCircle().find(circle => `circle/${circle.id}` === name) ?? null)
     const circleChanged = (id: string) => { views.changed("joining"); views.changed("circles"); views.changed(`circle/${id}`) }
     circles.onChange(circleChanged)
+    // 0.3: each card says what its Pact's AI is, for the sentence that is read before Control goes on
+    const sayAi = () => { try { circles.ai(aiName(ais.list())) } catch (error) { console.error(`Pact couldn't put its AI's name on a card: ${error instanceof Error ? error.name : "unknown"}`) } }
+    aiChanged = sayAi
+    circles.onChange(sayAi) // a circle that was just started or joined
+    closing.push(store.onChange(kind => { if (kind === "ai") sayAi() }))
+    sayAi()
     practice.under.onChange(circleChanged)
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     // 0.4, a job for several people: lists of parts between Macs, parts done in the clean window, and shares
@@ -358,7 +413,34 @@ export async function start(o: {
     })
     closing.push(() => void calls.close())
     // 0.3, Watch and Control in a room: who may see or use the window of this room's job, and whose turn it is
+    const jobFloor = (jobs as unknown as { floor: Floor }).floor
+    // a member's touches are in this Mac's own record: they are a guest of the room's job, as 0.2's friend is
+    const memberHands = openMemberHands({
+      record, now, newId,
+      grant: job => jobFloor.job(job)?.grant,
+      lend(job, on) {
+        const going = jobFloor.job(job)
+        if (!going || going.lent === on) return
+        going.lent = on
+        // what its own AI knew of the window is from before somebody else used it: it starts from a fresh look
+        if (!on) going.taken = { n: going.taken.n + 1, why: "taken" }
+        jobFloor.save(going)
+        jobFloor.wake(going)
+      },
+    })
     const sharing = openShares({
+      hands: memberHands,
+      typing: jobs.typing,
+      doing: job => { try { return Object.values(record.state(job).deeds).slice(-6).map(({ action }) => ({ act: action.act, place: action.where.site ?? action.where.app })) } catch { return [] } },
+      async see(job) {
+        const window = jobs.window(job)
+        return window === undefined ? undefined : clean(await hands.ask("see", { window, settle: 0, blank: privateNames }))
+      },
+      shown(job, sight) { const going = jobFloor.job(job); if (going) going.sight = sight },
+      given(room, owner) {
+        const name = shared.list().find(one => one.id === room)?.people.find(person => person.id === owner)?.name ?? "Someone"
+        for (const line of kept.jobsIn(room)) jobFloor.job(line.id)?.notices.push(`${name} gave you control of the window on their Mac. Use their_window to look at it and to use it.`)
+      },
       now, later, circles: withPractice(circles, practice.under), rooms: shared,
       words: circle => everyCircle().find(one => one.id === circle)?.shows === "words",
       window: jobs.window, holds: jobs.holds, recording: job => films.on(job),
@@ -371,6 +453,8 @@ export async function start(o: {
       changed: room => views.changed(`sharing/${room}`),
     })
     closing.push(() => sharing.close())
+    // 0.3: a Pact uses the window that somebody gave its person control of, by itself
+    jobs.theirWindow(openFarTool({ room: job => store.get("job", job)?.room, givers: sharing.givers, line: sharing.pact, shown: sight => shown(sight) }))
     closing.push(store.onChange(kind => { if (kind === "job") sharing.look() })) // what a room reads of a job follows the job
     views.provide("sharing/", name => sharing.view(name.slice("sharing/".length)))
 
@@ -414,7 +498,12 @@ export async function start(o: {
           return circles.handlers.invite!(details)
         },
         async circle(details) {
-          if (details.id !== PRACTICE) return circles.handlers.circle!(details)
+          if (details.id !== PRACTICE) {
+            await circles.handlers.circle!(details)
+            // a lost Mac is lost everywhere, and its own line to this Mac ends
+            if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
+            return
+          }
           if (!details.leave) throw new Sorry("Practice can only be removed.")
           shared.forget(PRACTICE)
           practice.remove()

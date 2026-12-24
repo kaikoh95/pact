@@ -56,6 +56,7 @@ export function openBrowsers(o: {
     limits(details: Commands["limits"][0], from?: string): Promise<void>
     wider?(what: "device" | "mac" | "second" | "spoken", from: string): void // writes down what a paired browser asked that widens power
     mac?: Handlers["mac"]
+    ownMac?(details: Commands["ownMac"][0], from: string): Promise<Commands["ownMac"][1]> // 0.3: another Mac of theirs asks to come into a circle, over this paired line
     voice?: Handlers["voice"]
     answer(details: Commands["answer"][0], from: Device): void
     signed(question: string): boolean // whether an answer to it has to be signed
@@ -186,6 +187,8 @@ export function openBrowsers(o: {
         if ("join" in details) o.mine.wider?.("mac", who.id)
         return got
       }
+      const { ownMac } = o.mine
+      if (ownMac) own.ownMac = details => ownMac(details, who.id)
       if (voice) own.voice = async details => {
         await voice(details)
         if (details.spoken) o.mine.wider?.("spoken", who.id)

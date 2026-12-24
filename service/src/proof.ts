@@ -31,6 +31,7 @@ export function openProof(o: {
   home: string; folder: string; private: Private; record: Ledger; hands: Hands; now: () => number
   settled?: (job: Id) => Promise<unknown> // whatever is still being written about an ended job
   roomPart?: (job: Id) => Proof["room"] // what the room of a job says about what it was asked for it
+  twoStories?: (room: Id) => string | undefined // the proof that a room's keeper told two stories, as a file's text
   room?: Room; clone?: (from: string, to: string) => Promise<void> // clone: a copy that takes no room, or it throws
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
@@ -54,8 +55,16 @@ export function openProof(o: {
     return `${JSON.stringify({ pact: 1, entries: record.entries(id), ...(room && { room }) } satisfies Proof, null, 2)}\n`
   }
 
-  async function saveProof({ job: id }: Commands["saveProof"][0]) {
-    const kept = job(id)
+  async function saveProof(details: Commands["saveProof"][0]) {
+    if ("room" in details) {
+      const proof = o.twoStories?.(text(details.room))
+      if (proof === undefined) throw new Sorry("There is no proof to save for this room.")
+      const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(now())} two stories`, ".json")
+      write(file, proof)
+      await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same
+      return { file: asRead(file) }
+    }
+    const kept = job(details.job)
     if (record.state(kept.id).status === "new") throw new Sorry("Pact no longer has the record of this job.")
     record.seal(kept.id) // a record that was changed is not handed out as proof
     // not named after the wish, which the proof itself keeps to itself

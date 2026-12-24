@@ -121,6 +121,13 @@ export function openTill(o: {
       await o.setLimits(change)
     },
 
+    /** This Mac was made the main one by hand. Its total starts from what it has itself paid, which is in its own
+     *  record: what the Mac before it was still to be told is nobody's to hear any more. */
+    alone(): void {
+      for (const one of o.owed.list()) o.owed.remove(one.id)
+      open.clear()
+    },
+
     /** There is a line to the main Mac again. */
     line: () => void flush(),
   }

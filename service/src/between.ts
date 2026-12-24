@@ -26,6 +26,7 @@ export type Between =
   | { shared: { room: Id; may: "watch" | "control" | null; until: number } } | { do: number; with: unknown } | { did: number; got: unknown }
   // only between Macs of one person
   | { hold: { id: Id; at: number; cents: number; currency: string } } | { held: Id; spentCents: number } | { spent: { id: Id; at: number; cents: number; currency: string; result: Result } } | { free: Id } | { limits: Limits; v: number }
+  | { pact: { key: Hex; secret: Hex } } // their Pact's new key in this circle, after a lost Mac was taken off the card
   | BetweenLists
 
 export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 passes
@@ -87,6 +88,7 @@ const ownOnly: Record<string, Record<string, Check>> = {
   spent: { spent: fields({ ...money, result: one("done", "failed", "unknown") }) },
   free: { free: short },
   limits: { limits: object, v: whole },
+  pact: { pact: fields({ key: hex(64), secret: hex(64) }) },
 }
 
 /** The message, "unknown" for one from a later version, or null. own: the other Mac is one of the same person's. */

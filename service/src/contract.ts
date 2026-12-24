@@ -236,22 +236,24 @@ export type Circle = {
   asks?: { id: string; name: string; words: string[]; by?: string; note?: string }[]
   invites: { id: string; until: number; note?: string }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
   brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
+  myMacs?: { id: string; you?: true }[] // this person's own Macs on their card here, when there is more than one. you: this Mac
 }
 
 /** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
  *  waiting: what to say until then. note: why it came to nothing. */
 export type Joining = { id: string; words?: string[]; waiting?: string; note?: string }
 
-export type Trouble = { words: string; goOn?: true }
+export type Trouble = { words: string; goOn?: true; proof?: true } // proof: two stories were told, and Save proof gives both signed entries
 export type GroupQuestion = {
   step: string; by: string; title: string; lines: string[]; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
-  sign: { log: string; asked: string; circle: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
+  sign: { log: string; asked: string; circle: string; seen: { n: number; head: string }; me: string; done?: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
   checked: Record<string, "right" | "wrong">
   why?: "changed" | "withdrawn" | "left" // of one that ended: the price or place changed, the asker's Pact took it back, someone left
   disputed?: true // somebody who looked says it's wrong, which outweighs any number of right
   gone?: string[] // whose lost device isn't counted
   early?: true // asked before everyone had time to join
   late?: number // by how long the beginning came after the time it gives
+  lateAt?: number // the time it gives. It reached this Mac at lateAt + late
 }
 export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a room names them
   rule: Rule; opener: string; until: number; people: (Person & { state: "asked" | "in" | "left" })[]
@@ -262,7 +264,7 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
 
 /** This Mac among the person's own. role: the main one keeps the limits and the month's total. here: whether the main Mac
  *  is within reach of this other one. joining: the words to compare while it is being added, or why that came to nothing. */
-export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string } }
+export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string }; missing?: string } // missing: the Mac that isn't in the month's total, after another main Mac was picked by hand
 
 /** Watch and Control in one room, as this person sees it. gave: a row for everyone else in the room, what they may do on
  *  this Mac, and the sentence to read before Control goes on. changed: their Pact's AI is another one since, so its hands
@@ -275,6 +277,7 @@ export type Sharing = {
   hand?: { who: string; pact: boolean }
   signs: Record<string, { line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean }>
   recording: string[]
+  keeps: boolean // the window still goes out while its owner uses it themselves
 }
 
 export type Views = {
@@ -340,7 +343,7 @@ export type Commands = {
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
   forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too
-  saveProof: [{ job: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
+  saveProof: [{ job: string } | { room: string }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
@@ -358,7 +361,8 @@ export type Commands = {
   vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there
   check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
-  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
+  // lostMac: the id of another Mac of one's own, from myMacs, which is taken off the card. phone: one's own paired browser, with the signing key it made for this circle
+  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; lostMac?: string; phone?: { id: string; key: string } }, void]
   notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }
@@ -368,13 +372,16 @@ export type Commands = {
   addFile: [{ job: string; list?: string; part?: string }, void] // opens the Mac's own window for choosing
   paid: [{ room: string; step: string; member: string; signed?: Event }, void]
   // 0.3, Watch and Control in a room. One switch at a time: each is off until it is turned on
-  share: [{ room: string; person: string; watch?: boolean; control?: boolean; minutes?: number }, void]
+  share: [{ room: string; person: string; watch?: boolean; control?: boolean; minutes?: number } | { room: string; keep: boolean }, void] // keep: keep it showing while one uses the window oneself
   reach: [{ room: string; person: string; point?: Spot; words?: string; key?: "Return"; pass?: true }, void] // in a window somebody gave control of. pass: lets the hand go
   // 0.3, recipes in a circle. Only the flow goes: never a login, nor any way into a Mac
   sendRecipe: [{ recipe: string; circle: string; see?: true }, { shown: Draft & { name: string } }] // see: only shows what would go
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }] // someone else's, kept among one's own
   // 0.3, one person with several Macs. mac: on the Mac that is added, with the main Mac's code. till: what such a Mac asks of the main one
-  mac: [{ join: string } | { leave: true }, { words?: string[] }]
+  // main: on a Mac that isn't the main one, it is from now on. On the main one, it only takes the note about the missing Mac away
+  mac: [{ join: string } | { leave: true } | { main: true }, { words?: string[] }]
+  // what a person's other Mac asks of the main one: the circles it is in, and to be put on their card in one of them
+  ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 

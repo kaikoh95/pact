@@ -42,6 +42,7 @@ export type Going = {
   brain?: string // whose AI is running
   closing?: Id // the question asked for an AI that stopped talking
   you: boolean // the person has the window
+  lent?: boolean // 0.3: a member of a room has the hand in its window, and its own AI waits
   /** Counts take-overs and pauses: what was begun before one is never finished after it. */
   taken: { n: number; why: "taken" | "paused" }
   seenTaken: number // that count when the AI was last given a window
@@ -1065,6 +1066,7 @@ function openFloor(o: Deps) {
     },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>), // 0.4: the tools split and parts
+    theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>), // 0.3: the tool their_window
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     own: (address: string) => o.own?.(address) ?? false,
@@ -1149,6 +1151,8 @@ function openFloor(o: Deps) {
     handlers,
     /** 0.4: who answers the tools split and parts of a job's AI. */
     several(answer: NonNullable<typeof floor.several>) { floor.several = answer },
+    /** 0.3: who answers the tool their_window of a job's AI. */
+    theirWindow(answer: NonNullable<typeof floor.theirWindow>) { floor.theirWindow = answer },
     /** Something happened in a room: its jobs look again. */
     roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,

@@ -189,6 +189,7 @@ public enum Ask {
   public struct Trash: Decodable, Sendable { public var files: [String] }
   public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String] }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
+  public struct Stay: Decodable, Sendable { public var on: Bool } // keep the Mac from falling asleep by itself, while a room it opened is on
 }
 
 /// A request that couldn't be read. With a number it can still be answered.
@@ -200,6 +201,7 @@ public enum Request: Sendable {
   case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
   case cleanEnd(Ask.CleanEnd)
+  case stay(Ask.Stay)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
 
   private typealias Reader = @Sendable (Data) throws -> Request
@@ -216,6 +218,7 @@ public enum Request: Sendable {
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "cleanEnd": with(Request.cleanEnd),
+    "stay": with(Request.stay),
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -247,7 +250,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay: nil
     }
   }
 }

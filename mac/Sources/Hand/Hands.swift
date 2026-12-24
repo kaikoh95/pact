@@ -194,6 +194,8 @@ public actor Hands {
     case .trash(let ask): return ["bytes": try Opening.trash(ask.files)]
     // MARK: - Task 5: reveal
     case .reveal(let ask): try Opening.reveal(ask.file); return Nothing()
+    // MARK: - 0.3: a room this Mac opened is on
+    case .stay(let ask): Stay.shared.set(ask.on); return Nothing()
     // MARK: - live picture
     case .live(let ask): try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank); return Nothing()
     case .liveNext: await living.next(); return Nothing()

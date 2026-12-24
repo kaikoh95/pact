@@ -86,6 +86,7 @@ export type Do = {
   icon: [{ bundle: string }, { picture: string }]
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
+  stay: [{ on: boolean }, void] // 0.3: the Mac doesn't fall asleep by itself while a room it opened is on. Closing the lid still wins
   live: [{ window: number | null; longest: number; rate: number; blank: string[] }, void] // a live picture of one window. It takes the place of the last. null ends it
   liveNext: [Record<string, never>, void] // one more, please. They add up to at most 6
   liveChange: [{ rate?: number; fresh?: true }, void] // bits a second. fresh: the next can be shown by itself

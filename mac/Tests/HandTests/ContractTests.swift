@@ -32,6 +32,7 @@ struct ContractTests {
     #"{"id":26,"do":"liveChange","with":{"fresh":true}}"#,
     #"{"id":27,"do":"drag","with":{"window":3,"from":[1,2],"to":[3,4],"seen":5}}"#,
     #"{"id":28,"do":"cleanEnd","with":{"part":"one"}}"#,
+    #"{"id":29,"do":"stay","with":{"on":true}}"#,
     #"{"id":29,"do":"open","with":{"url":"http://a.example/","clean":{"part":"one","door":5,"folder":"/x"}}}"#,
   ]
 

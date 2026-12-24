@@ -2,28 +2,30 @@
 // one on: Watch shows the window that this room's job works in, Control lets that person, and their Pact, use it.
 // One hand at a time. It ends by its time, by End, when the room is over, when either leaves it or the circle, and
 // when the line is lost. Whoever a window is shown to also sees whose turn it is. "Recording" shows to all.
-import type { Id } from "../../engine/src/types.ts"
+import type { Hex, Id } from "../../engine/src/types.ts"
 import type { Acted, Wanted } from "./act.ts"
 import type { Between, Card } from "./between.ts"
 import type { JobLine, Room, Sharing } from "./contract.ts"
-import { far, notDone, type Far, type FarAsk, type FarWanted } from "./far.ts"
+import { far, notDone, type Far, type FarActed, type FarAsk, type FarWanted } from "./far.ts"
+import type { Sight } from "./hand.ts"
+import { newId, type Keyring } from "./keys.ts"
 import { Sorry } from "./line.ts"
+import { readFar, signFar, type MemberHands } from "./member-hands.ts"
+import { goesOut, lineFor, LINES, type Doing } from "./share-rules.ts"
 import type { From, Mesh } from "./mesh.ts"
 
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 const HAND = 5000 // how long a hand that does nothing keeps its turn
 export const START = Uint8Array.of(1), STOP = Uint8Array.of(0) // what a watching Mac says about the pictures, beside a picture's number
 
-/** The ten lines a Pact shows of itself to a room unless its person lets its own words through. */
-export const LINES = ["Reading", "Comparing", "Filling something in", "Choosing", "Opening something", "Asking the room", "Waiting for a yes", "Waiting", "Yours now", "Resting"] as const
+export { LINES }
 type Sign = Sharing["signs"][string]
 
 /** What a room reads of a job: one of the ten lines, never a name or a price. */
-export function signOf(job: JobLine | undefined, own: boolean, recording: boolean): Sign {
+export function signOf(job: JobLine | undefined, own: boolean, recording: boolean, doing: Doing = []): Sign {
   if (!job || job.state === "done" || job.state === "stopped" || job.state === "failed") return { line: "Resting", mood: "resting", recording }
   const mood = job.state === "yours" ? "yours" : job.state === "working" ? "working" : "waiting"
-  const fixed = job.state === "yours" ? "Yours now" : job.state === "working" ? "Reading" : job.state === "waiting" ? "Waiting" : /^Waiting for \d/.test(job.line) ? "Asking the room" : "Waiting for a yes"
-  return { line: own ? job.line.slice(0, 200) : fixed, mood, recording }
+  return { line: own ? job.line.slice(0, 200) : lineFor(job, doing), mood, recording }
 }
 
 /** What the owner reads before Control goes on. ai: what that person's Pact says its AI is. */
@@ -32,7 +34,7 @@ export const sentence = (name: string, ai: string) =>
 
 type Grant = { watch: boolean; control: boolean; until: number; ai: string }
 type Stream = { arrived(n: number): void; fresh(): void; to(window: number): void; stop(): void }
-type Circle = { me: Id; mesh?: Mesh | undefined; cards: Record<Id, Card> }
+type Circle = { me: Id; mesh?: Mesh | undefined; cards: Record<Id, Card>; keys?: Keyring }
 
 export function openShares(o: {
   now(): number
@@ -52,6 +54,18 @@ export function openShares(o: {
   act(job: Id, wanted: Wanted): Promise<Acted>
   /** A window's width and height, for a finger that names a share of the picture. */
   frame?(window: number): Promise<[width: number, height: number] | undefined>
+  /** They are typing something private into that job's window, which never goes out. */
+  typing?(job: Id): boolean
+  /** The last few things a job did, for which of the ten lines it shows. */
+  doing?(job: Id): Doing
+  /** What that job's window shows now, with private fields blanked, for a member's Pact that has control. */
+  see?(job: Id): Promise<Sight | undefined>
+  /** What a member's Pact was last shown of that job's window: the numbers it names are from there. */
+  shown?(job: Id, sight: Sight): void
+  /** A member's signed touches in this Mac's own record. Without it they are told apart in words only. */
+  hands?: MemberHands
+  /** Somebody gave this person control of their window, so this person's Pact can use it. */
+  given?(room: Id, owner: Id): void
   changed(room: Id): void
 }) {
   const gave = new Map<Id, Map<Id, Grant>>() // by room, by person: what they may do here
@@ -63,6 +77,8 @@ export function openShares(o: {
   const looking = new Map<string, { room: Id; take(piece: Uint8Array): void }>() // by circle and owner: a window here that watches
   const fars = new Map<string, Far>() // by room and owner
   const followed = new Map<Id, { mesh: unknown; offs: (() => void)[] }>()
+  const keeping = new Set<Id>() // rooms whose window still goes out while its owner uses it themselves
+  const entered = new Map<string, { job: Id; key: Hex }[]>() // by room and person: where they are a guest in this Mac's record
   let beat: (() => void) | undefined, closed = false
 
   const room = (id: Id) => o.rooms.list().find(one => one.id === id)
@@ -81,11 +97,20 @@ export function openShares(o: {
       streams.delete(at)
     }
   }
+  /** The turn of whoever had the hand ends in the record too. */
+  const handBack = (roomId: Id) => { for (const all of entered) if (all[0].startsWith(`${roomId} `)) for (const one of all[1]) o.hands?.back(one.job) }
   function letGo(roomId: Id, who?: Id) {
     const hand = hands.get(roomId)
     if (!hand || (who !== undefined && hand.who !== who)) return
     hand.off()
     hands.delete(roomId)
+    handBack(roomId)
+  }
+  /** For good: the room is over, or one of the two left it or the circle. Their visit ends in the record. */
+  function out(roomId: Id, person: Id, why: "time" | "left") {
+    const at = `${roomId} ${person}`
+    for (const one of entered.get(at) ?? []) o.hands?.out(one.job, one.key, why)
+    entered.delete(at)
   }
 
   /** Takes back what a person may do here, and tells them. Nothing of the window goes to them after this returns. */
@@ -119,8 +144,14 @@ export function openShares(o: {
     for (const [roomId, all] of [...gave]) {
       const r = room(roomId), c = r && circle(r.circle)
       for (const [person, grant] of [...all]) {
-        if (!r || !c || !inIt(r, c.me) || !inIt(r, person) || !c.cards[person] || o.now() >= grant.until || c.mesh?.here(person) === false) end(roomId, person)
+        const gone = !r || !c || !inIt(r, c.me) || !inIt(r, person) || !c.cards[person]
+        if (gone || o.now() >= grant.until || c.mesh?.here(person) === false) end(roomId, person)
+        if (gone) out(roomId, person, !r || r.state === "over" ? "time" : "left")
       }
+    }
+    for (const at of [...entered.keys()]) {
+      const [roomId, person] = at.split(" ") as [Id, Id], r = room(roomId), c = r && circle(r.circle)
+      if (!r || !c || !inIt(r, c.me) || !inIt(r, person) || !c.cards[person]) out(roomId, person, !r || r.state === "over" ? "time" : "left")
     }
     for (const [roomId, all] of [...got]) {
       const r = room(roomId), c = r && circle(r.circle)
@@ -134,6 +165,7 @@ export function openShares(o: {
       tell(r)
     }
     for (const id of [...signs.keys()]) if (room(id)?.state !== "in") signs.delete(id)
+    for (const id of [...keeping]) if (room(id)?.state !== "in") keeping.delete(id)
     atItsTime()
   }
 
@@ -142,13 +174,18 @@ export function openShares(o: {
     const c = circle(r.circle)
     if (!c || !inIt(r, c.me)) return void said.delete(r.id)
     const job = jobOf(r)
-    const sign = signOf(job, o.words?.(r.circle) ?? false, job !== undefined && o.recording(job.id))
+    const sign = signOf(job, o.words?.(r.circle) ?? false, job !== undefined && o.recording(job.id), job && o.doing?.(job.id))
     const text = JSON.stringify(sign)
     if (said.get(r.id) === text) return
     said.set(r.id, text)
     for (const person of r.people) if (person.id !== c.me && person.state === "in") c.mesh?.send(person.id, { now: { room: r.id, ...sign } })
     o.changed(r.id)
   }
+
+  /** What signs this Mac's touches in somebody else's window: its own key in that circle, and its Pact's. */
+  const signer = (c: Circle): Pick<Parameters<typeof far>[0], "sign"> => c.keys ? {
+    sign: (signing, wanted, pact) => signFar({ signing, wanted, pact, person: c.keys!.person.secret, pactKey: c.keys!.pact.secret, ids: [newId(), newId(), newId(), newId()] }),
+  } : {}
 
   // ---------- One hand ----------
 
@@ -158,13 +195,14 @@ export function openShares(o: {
     if (hand && (hand.who !== who || hand.pact !== pact)) return false
     hand?.off()
     const next = { who, pact, busy: hand?.busy ?? 0, off: () => {} }
-    next.off = o.later(HAND, () => { if (hands.get(roomId) === next && !next.busy) { hands.delete(roomId); o.changed(roomId) } })
+    next.off = o.later(HAND, () => { if (hands.get(roomId) === next && !next.busy) { hands.delete(roomId); handBack(roomId); o.changed(roomId) } })
     hands.set(roomId, next)
     if (!hand) o.changed(roomId)
     return true
   }
 
-  async function asked(circleId: Id, from: Id, ask: FarAsk): Promise<Acted> {
+  async function asked(circleId: Id, sender: From, ask: FarAsk): Promise<FarActed> {
+    const from = sender.member
     const r = room(ask.room), c = circle(circleId), grant = gave.get(ask.room)?.get(from)
     if (!r || !c || r.circle !== circleId || !grant?.control || o.now() >= grant.until || !inIt(r, from)) return notDone("You can't use that window.")
     if ("pass" in ask) {
@@ -172,12 +210,20 @@ export function openShares(o: {
       o.changed(ask.room)
       return { how: "done" }
     }
-    const pact = ask.as === "pact", name = c.cards[from]?.name ?? "Someone"
+    const pact = ask.as === "pact", card = c.cards[from], name = card?.name ?? "Someone"
     // their AI is another one than the owner was told of: its hands wait until the owner has seen the new name
     if (pact && (c.cards[from]?.pact.ai ?? "") !== grant.ai) return notDone(`${r.people.find(p => p.you)?.name ?? "The owner"} hasn't seen ${name}'s new AI yet.`)
     const job = jobOf(r), window = job && o.window(job.id)
     if (!job || window === undefined) return notDone("There is no window to use yet.")
     if (o.holds(job.id)) return notDone(`${r.people.find(p => p.you)?.name ?? "The owner"} is using it now.`)
+    if ("look" in ask) {
+      // only looking: nobody's turn, and nothing for the record
+      if (!pact || !o.see) return notDone(NOT_UNDERSTOOD)
+      const sight = await o.see(job.id).catch(() => undefined)
+      if (!sight) return notDone("Pact couldn't read that window just now.")
+      o.shown?.(job.id, sight)
+      return { how: "done", sight }
+    }
     if (!takes(ask.room, from, pact)) {
       const hand = hands.get(ask.room)!
       return notDone(`${c.cards[hand.who]?.name ?? "Someone"}${hand.pact ? "’s Pact" : ""} is using it now.`)
@@ -187,6 +233,21 @@ export function openShares(o: {
     try {
       let wanted = ask.wanted as FarWanted
       if (typeof wanted !== "object" || wanted === null || typeof wanted.act !== "string") return notDone(NOT_UNDERSTOOD)
+      // what is opened on a Mac is its owner's and their own Pact's to choose
+      if (wanted.act === "open") return notDone("Only its owner opens something on that Mac.")
+      let touch: { id: Id; grant: Id } | undefined
+      if (o.hands) {
+        // they are a guest of this job in this Mac's own record, and each touch is signed on their Mac with their key
+        const mac = card?.macs.find(one => one.id === sender.mac)
+        if (!card || !mac) return notDone("You can't use that window.")
+        const signing = o.hands.enter(job.id, { key: mac.key, pact: card.pact.key }, Math.min(grant.until, r.until))
+        const at = `${ask.room} ${from}`
+        if (!entered.get(at)?.some(one => one.job === job.id && one.key === mac.key)) entered.set(at, [...entered.get(at) ?? [], { job: job.id, key: mac.key }])
+        if (pact && !signing.pact) return notDone(`${name}’s Pact can use this window only from the Mac it first used it from.`)
+        const signed = readFar(ask.signed, { signing, wanted: ask.wanted, pact })
+        if (!signed) return { ...notDone("That wasn't signed for this window."), sign: { log: signing.log, guest: signing.guest } }
+        touch = { id: o.hands.touch(job.id, signing.guest, signed), grant: signing.grant }
+      }
       if ("share" in wanted) {
         const [x, y] = wanted.share, frame = await o.frame?.(window)
         if (!frame || !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return notDone(NOT_UNDERSTOOD)
@@ -194,7 +255,8 @@ export function openShares(o: {
       }
       // the owner reads who it was in each step
       const who = `${name}${pact ? "’s Pact" : ""}`
-      const acted = await o.act(job.id, { ...wanted, say: `${who}: ${String(wanted.say ?? "used the window").slice(0, 200)}` })
+      const acted = await o.act(job.id, { ...wanted, say: `${who}: ${String(wanted.say ?? "used the window").slice(0, 200)}`, ...touch && { touch } })
+      if (pact && acted.sight) o.shown?.(job.id, acted.sight)
       // what the window shows goes back only to a Pact, which has to read it to use it. A person has the picture
       return { how: acted.how, ...acted.words !== undefined && { words: acted.words }, ...acted.why && { why: acted.why }, ...pact && acted.sight && { sight: acted.sight } }
     } catch (error) {
@@ -214,7 +276,9 @@ export function openShares(o: {
       const { room: id, may, until } = m.shared, r = room(id)
       if (!r || r.circle !== circleId || !r.people.some(p => p.id === from.member)) return
       if (may === null || until <= o.now() || !inIt(r, c.me) || !inIt(r, from.member)) return lose(id, from.member)
+      const news = may === "control" && got.get(id)?.get(from.member)?.may !== "control"
       got.set(id, new Map(got.get(id)).set(from.member, { may, until }))
+      if (news) o.given?.(id, from.member)
       atItsTime()
       return o.changed(id)
     }
@@ -230,7 +294,7 @@ export function openShares(o: {
       const ask = m.with as FarAsk | null
       const answer = (acted: Acted) => c.mesh?.send(from.member, { did: m.do, got: acted })
       if (typeof ask !== "object" || ask === null || typeof ask.room !== "string") return void answer(notDone(NOT_UNDERSTOOD))
-      return void asked(circleId, from.member, ask).then(answer, () => answer(notDone("The other Mac couldn't do that.")))
+      return void asked(circleId, from, ask).then(answer, () => answer(notDone("The other Mac couldn't do that.")))
     }
     if ("did" in m) for (const [at, one] of fars) if (at.endsWith(` ${from.member}`)) one.heard(m)
   }
@@ -256,7 +320,8 @@ export function openShares(o: {
       const stream = o.live({
         window,
         // asked right before anything is sent: while the owner has the window themselves, nothing of it goes out
-        may: () => !closed && streams.get(at)?.stream === stream && mayOf(gave.get(roomId)?.get(from.member)) !== null && o.now() < gave.get(roomId)!.get(from.member)!.until && !o.holds(job!.id),
+        may: () => !closed && streams.get(at)?.stream === stream && mayOf(gave.get(roomId)?.get(from.member)) !== null && o.now() < gave.get(roomId)!.get(from.member)!.until &&
+          goesOut({ holds: o.holds(job!.id), keeps: keeping.has(roomId), typing: o.typing?.(job!.id) ?? false }),
         meeting: piece => c.mesh?.pictures(from, piece),
       })
       streams.set(at, { room: roomId, member: from.member, stream })
@@ -288,7 +353,15 @@ export function openShares(o: {
   return {
     handlers: {
       /** One switch for one person: Watch or Control, on or off. Control lets them see the window too. */
-      async share({ room: id, person, watch, control, minutes }: { room: string; person: string; watch?: boolean; control?: boolean; minutes?: number }): Promise<void> {
+      async share(details: { room: string; person: string; watch?: boolean; control?: boolean; minutes?: number } | { room: string; keep: boolean }): Promise<void> {
+        if ("keep" in details) {
+          // keep it showing while one uses the window oneself: for everyone who may see it, until it is turned off or the room is over
+          if (!room(details.room) || typeof details.keep !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+          if (details.keep) keeping.add(details.room)
+          else keeping.delete(details.room)
+          return o.changed(details.room)
+        }
+        const { room: id, person, watch, control, minutes } = details
         const r = room(id), c = r && circle(r.circle)
         if (!r || !c || (watch !== undefined && typeof watch !== "boolean") || (control !== undefined && typeof control !== "boolean") || (minutes !== undefined && !(minutes > 0))) throw new Sorry(NOT_UNDERSTOOD)
         if (!inIt(r, c.me)) throw new Sorry("Join that room first.")
@@ -310,7 +383,7 @@ export function openShares(o: {
         const r = room(id), c = r && circle(r.circle), mesh = c?.mesh
         if (!r || !mesh || got.get(id)?.get(person)?.may !== "control") throw new Sorry("You can't use that window.")
         const at = `${id} ${person}`
-        const line = fars.get(at) ?? far({ mesh, owner: person, room: id, as: "person", later: o.later })
+        const line = fars.get(at) ?? far({ mesh, owner: person, room: id, as: "person", later: o.later, ...signer(c!) })
         fars.set(at, line)
         if (pass) return line.pass()
         const wanted: FarWanted | undefined = Array.isArray(point) && point.length === 2 ? { act: "point", share: [Number(point[0]), Number(point[1])] }
@@ -322,13 +395,18 @@ export function openShares(o: {
       },
     },
     /** One's own Pact in the window that this person gave control of. */
-    pact(id: Id, owner: Id): Pick<Far, "act" | "pass"> | undefined {
-      const r = room(id), mesh = r && circle(r.circle)?.mesh
+    pact(id: Id, owner: Id): Pick<Far, "act" | "look" | "pass"> | undefined {
+      const r = room(id), c = r && circle(r.circle), mesh = c?.mesh
       if (!mesh || got.get(id)?.get(owner)?.may !== "control") return
       const at = `${id} ${owner} pact ${owner}` // found by its owner when an answer comes
-      const line = fars.get(at) ?? far({ mesh, owner, room: id, as: "pact", later: o.later })
+      const line = fars.get(at) ?? far({ mesh, owner, room: id, as: "pact", later: o.later, ...signer(c!) })
       fars.set(at, line)
       return line
+    },
+    /** Who gave this person control of their window in a room, for this person's own Pact. */
+    givers(id: Id): { id: Id; name: string }[] {
+      const r = room(id)
+      return [...got.get(id) ?? []].filter(([, mine]) => mine.may === "control").map(([owner]) => ({ id: owner, name: r?.people.find(p => p.id === owner)?.name ?? "Someone" }))
     },
     /** A window of this Mac's own pages looks at what that person shows. Nothing comes unless they allow it. */
     watch(id: Id, owner: Id, take: (piece: Uint8Array) => void): Stream | undefined {
@@ -371,6 +449,7 @@ export function openShares(o: {
         ...hand && { hand: { who: hand.who, pact: hand.pact } },
         signs: all,
         recording: Object.entries(all).filter(([, sign]) => sign.recording).map(([person]) => person),
+        keeps: keeping.has(id),
       }
     },
     heard, pictures, look,
@@ -382,6 +461,7 @@ export function openShares(o: {
       for (const { stream } of streams.values()) stream.stop()
       streams.clear()
       for (const hand of hands.values()) hand.off()
+      for (const id of hands.keys()) handBack(id)
       for (const one of fars.values()) one.close()
     },
   }
