@@ -889,16 +889,18 @@ test("a rest waits for the finger", LIMIT, async t => {
 
 test("F3: the outline shows while the flight is still on its way", LIMIT, async t => {
   const page = await open(t)
-  const asked: Route[] = []
-  await page.route("**/flight-*.js", route => void asked.push(route))
+  // The request reaches the test in real time, so it is waited for.
+  let take!: (route: Route) => void
+  const asked = new Promise<Route>(resolve => (take = resolve))
+  await page.route("**/flight-*.js", route => take(route))
   await past(page, "fire")
+  const flight = await asked
   await page.clock.runFor(2000)
-  assert.equal(asked.length, 1, "the flight was asked for")
   assert.deepEqual(await lit(page), ["film"])
   assert.equal(await visible(page, "#flyer"), false)
 
   // It arrives late, and is told the place there already is.
-  await asked[0]!.continue()
+  await flight.continue()
   await standsAt(page, "film")
 
   // A press in the menu flies ahead of the page, to a seat that isn't in the window yet. The glide is the browser's, on
@@ -948,8 +950,16 @@ test("F7: the field being typed in is the current place", LIMIT, async t => {
   // The line the places are measured by goes by the largest window, which the stage's min-height says. Here it is said to
   // be far larger than this one, as a phone's is while its bars show: the line is below every box, and the lowest wins.
   const before = (await box(page, "#email")).top
-  await page.locator("#stage").evaluate(stage => (stage.style.minHeight = "2000px"))
-  await by(page, (await box(page, "#email")).top - before)
+  // The browser scrolls by itself, to keep what is in view where it was, and says so in real time: the clock is only
+  // run once the page has heard it.
+  await page.locator("#stage").evaluate(
+    stage =>
+      new Promise<void>(heard => {
+        addEventListener("scroll", () => heard(), { once: true })
+        stage.style.minHeight = "2000px"
+      }),
+  )
+  assert.equal((await box(page, "#email")).top, before, "the boxes stand where they did")
   await page.clock.runFor(200)
   assert.deepEqual(await lit(page), ["email"], "judged by the largest window")
 })
