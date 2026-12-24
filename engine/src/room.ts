@@ -63,17 +63,21 @@ const device = fields({ id: short, name: one("Mac", "Phone"), key: print })
 const pact = fields({ id: short, key: print })
 const rule: Check = v =>
   // nothing but these, so that two leaders can't be written
-  v?.by === "leader" ? fields({ by: str, leader: short })(v) : fields({ by: one("all", "most") })(v)
+  v?.by === "leader" ? fields({ by: str, leader: short })(v) : fields({ by: one("all", "most", "own") })(v)
+const money = fields({ cents: whole, currency: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) })
 const terms = fields({
   goal: print, members: few(people, fields({ id: short, card: whole, devices: each(device), pact })), rule, opened: whole, join: whole, until: whole,
   after: maybe(fields({ log: short, n: whole, head: print, still: few(people, short) })),
+  most: maybe(money),
 })
 // a place is a bundle id and a host, so that no address or sentence gets in
 const app: Check = v => typeof v === "string" && /^[\w.-]{1,255}$/.test(v)
 const site: Check = v => typeof v === "string" && v.length <= 255 && /^([\w.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(v)
+/** Each one's part of a price: whole cents over 0. */
+const cents: Check = v => typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(v).every(([who, part]) => short(who) && whole(part) && part !== 0)
 const step = fields({
   id: short, meaning: one("pay", "book", "send", "delete", "share", "unsure"), where: fields({ app, site: maybe(site) }),
-  money: maybe(fields({ cents: whole, currency: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) })), what: print, own: print, until: whole,
+  money: maybe(money), what: print, own: print, until: whole, shares: maybe(fields({ pays: short, cents })),
 })
 
 const shapes: Record<RoomBody["kind"], Record<string, Check>> = {
@@ -166,6 +170,29 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   return join < until ? null : "It has to end after that."
 }
 
+/** Who has a share of this step, and so says yes to it themselves, whatever the room's rule is. */
+const sharers = (step: Step): Id[] => Object.keys(step.shares?.cents ?? {})
+
+/** Why these shares can't be asked, or null. */
+function unshared(state: RoomState, { money, shares }: Step, asker: Id): string | null {
+  const parts = Object.values(shares!.cents)
+  if (!money) return "Shares are shares of a price."
+  if (parts.length < 2) return "It takes two to share."
+  // the card that pays is the asker's, so nobody can be written down as owed for another's
+  if (shares!.pays !== asker) return "Whoever pays is who asks."
+  if (parts.reduce((sum, part) => sum + part, 0) !== money.cents) return "The shares don't add up to the price."
+  return Object.keys(shares!.cents).every(member => inIt(state, member)) ? null : "Somebody with a share isn't in it."
+}
+
+/** Why the room's most is in the way of beginning this, or null. What is begun counts, unless it failed for certain. */
+function overMost(state: RoomState, { money }: Step): string | null {
+  const { most } = state.terms!
+  if (!most || !money) return null
+  if (money.currency !== most.currency) return "It is in other money than the room's most."
+  const spent = Object.values(state.steps).reduce((sum, one) => sum + (one.begun && one.done?.result !== "failed" ? one.step.money?.cents ?? 0 : 0), 0)
+  return spent + money.cents <= most.cents ? null : "That is more than the room may spend together."
+}
+
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number, vouched = false): string | null {
   if (!shaped(event) || !whole(at)) return "This doesn't make sense."
@@ -249,6 +276,9 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (mine.length >= ever || mine.filter(([, one]) => one.key === state.members[signer]!.pact.key).length >= asks) return "They have asked as often as one person can here."
       if (mine.filter(([one]) => ["waiting", "yes"].includes(tally(state, one, at).is)).length >= open) return "They have as many questions open as one person can."
       if (canon(body.without) !== canon(without(state))) return "That doesn't say who isn't asked."
+      if (rule.by === "own" && !body.step.shares) return "Here everyone buys for themselves, so only something shared can be asked."
+      const wrong = body.step.shares && unshared(state, body.step, signer)
+      if (wrong) return wrong
       // nobody is the whole group
       const here = Object.keys(state.members).filter(m => inIt(state, m))
       return here.length > 1 && voters(state).length > 1 ? null : "It takes two."
@@ -260,7 +290,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (body.asked !== asked.hash) return "That answer is not what was asked."
       if (asked.ended || asked.begun) return "That question is over."
       if (at >= asked.step.until) return "It has run out."
-      if (!asked.voters.includes(signer)) return "That person wasn't asked."
+      if (!asked.voters.includes(signer) && !sharers(asked.step).includes(signer)) return "That person wasn't asked."
       return own(asked.answers, signer) === undefined ? null : "They have already answered."
     }
     case "step.ended":
@@ -274,7 +304,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
         const { is } = tally(state, body.step, at)
         return is === "waiting" || is === "yes" ? null : "That question is over."
       }
-      if (body.kind === "step.begun") return tally(state, body.step, at).is === "yes" ? null : "The group hasn't said yes."
+      if (body.kind === "step.begun") return tally(state, body.step, at).is === "yes" ? overMost(state, asked.step) : "The group hasn't said yes."
       if (!asked.begun) return "It hasn't begun."
       return asked.done ? "It was already written as done." : null
     }
@@ -374,7 +404,7 @@ export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
       // only what is still being asked ends: a no stays a no, and what has begun goes on
       for (const [asked, one] of Object.entries(state.steps)) {
         const now = tally(state, asked, entry.at).is
-        if ((now === "waiting" || now === "yes") && (one.by === body.member || one.voters.includes(body.member))) one.ended = "left"
+        if ((now === "waiting" || now === "yes") && (one.by === body.member || one.voters.includes(body.member) || sharers(one.step).includes(body.member))) one.ended = "left"
       }
       state.members[body.member]!.left = true
       leftList(state.lists, body.member)
@@ -464,6 +494,7 @@ export function gone(state: RoomState, cards: (member: Id) => Device[][] | undef
 }
 
 /** Where a step stands. Only "yes" lets it begin, and no answer is never one. of: how many count.
+ *  need - yes: how many more yeses it takes at the least. Everyone with a share has to say yes, on top of the rule.
  *  without: devices whose yes isn't counted, from gone(). A no stays a no, as when a device is taken out. */
 export function tally(state: RoomState, step: Id, now: number, without: Theirs[] = []): { is: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | Result; yes: number; need: number; of: number } {
   // the newest entry has happened, so it is at least that late here too
@@ -471,19 +502,26 @@ export function tally(state: RoomState, step: Id, now: number, without: Theirs[]
   const asked = own(state.steps, step)
   if (!asked) return { is: "ended", yes: 0, need: 0, of: 0 }
   const { rule, until } = state.terms!
-  const counted = rule.by === "leader" ? [rule.leader] : asked.voters
-  const of = counted.length
-  const need = rule.by === "all" ? of : rule.by === "most" ? Math.floor(of / 2) + 1 : 1
-  const yes = counted.filter(m => own(asked.answers, m) === true && !without.some(one => one.member === m && one.device === own(asked.from, m))).length
-  const no = counted.filter(m => own(asked.answers, m) === false).length
+  const counted = rule.by === "leader" ? [rule.leader] : rule.by === "own" ? [] : asked.voters
+  const ruled = rule.by === "all" ? counted.length : rule.by === "most" ? Math.floor(counted.length / 2) + 1 : rule.by === "own" ? 0 : 1
+  const owing = sharers(asked.step)
+  const agreed = (m: Id) => own(asked.answers, m) === true && !without.some(one => one.member === m && one.device === own(asked.from, m))
+  const refused = (m: Id) => own(asked.answers, m) === false
+  const inFavour = counted.filter(agreed).length
+  // a share's yes that is still to come counts for the rule as well, where the rule counts that person
+  const toCome = owing.filter(m => !agreed(m))
+  const missing = toCome.length + Math.max(0, ruled - inFavour - toCome.filter(m => counted.includes(m)).length)
+  const need = owing.length ? owing.length + Math.max(0, ruled - owing.filter(m => counted.includes(m)).length) : ruled
+  const yes = owing.length ? need - missing : inFavour
+  const of = new Set([...counted, ...owing]).size
   const is =
     asked.done ? asked.done.result
     : asked.begun ? "begun"
     : asked.ended ? "ended"
-    : of - no < need ? "no"
+    : counted.length - counted.filter(refused).length < ruled || owing.some(refused) ? "no"
     : state.status === "closed" ? "ended"
     : now >= Math.min(asked.step.until, until) ? "late"
-    : yes >= need ? "yes" : "waiting"
+    : missing === 0 ? "yes" : "waiting"
   return { is, yes, need, of }
 }
 

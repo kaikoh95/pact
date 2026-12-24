@@ -102,9 +102,9 @@ export const opening = (names: string[], rule?: Rule, more?: Partial<RoomTerms>)
   ({ kind: "room.opened", terms: terms(names, rule, more), gate: gate.key })
 
 /** A room that the first of them opened, and that all of them have joined unless told otherwise. */
-export function room(names = ["ana", "ben", "chi"], rule?: Rule, o: { wait?: boolean; after?: RoomTerms["after"] } = {}): Room {
+export function room(names = ["ana", "ben", "chi"], rule?: Rule, o: { wait?: boolean; after?: RoomTerms["after"]; most?: RoomTerms["most"] } = {}): Room {
   const r = new Room()
-  r.put("person", names[0]!, opening(names, rule, o.after && { after: o.after }))
+  r.put("person", names[0]!, opening(names, rule, { ...(o.after && { after: o.after }), ...(o.most && { most: o.most }) }))
   if (!o.wait) names.slice(1).forEach(n => r.join(n))
   return r
 }
@@ -185,9 +185,7 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
   "list.ended": () => ({ r: listed(), as: "person", name: "ana", body: { kind: "list.ended", list: "l1", outcome: "stopped", from: [], result: fingerprint } }),
   "share.paid": () => {
     const r = room()
-    const id = r.ask("ana")
-    // step.asked takes no shares yet: they are put there by hand
-    r.state.steps[id]!.step.shares = { pays: "ana", cents: { ana: 1550, ben: 1550 } }
+    const id = r.ask("ana", { shares: { pays: "ana", cents: { ana: 1550, ben: 1550 } } })
     for (const n of ["ana", "ben", "chi"]) r.answer(n, id, true)
     r.begin("ana", id)
     r.done("ana", id)

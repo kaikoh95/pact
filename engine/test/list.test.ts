@@ -97,11 +97,10 @@ test("who may write what: stopping is the asker's own press, and the asker's Pac
 
 test("who may write share.paid: whoever paid, once for each other share, after step.done", () => {
   const r = room(["ana", "ben", "chi", "dee"])
-  const id = r.ask("ana")
+  const plain = r.ask("ana")
+  r.refused("person", "ana", { kind: "share.paid", step: plain, member: "ben" }, /no shares/)
+  const id = r.ask("ana", { shares: { pays: "ana", cents: { ana: 1034, ben: 1033, chi: 1033 } } })
   const paid = (member: string): RoomBody => ({ kind: "share.paid", step: id, member })
-  r.refused("person", "ana", paid("ben"), /no shares/)
-  // step.asked takes no shares yet: they are put there by hand
-  r.state.steps[id]!.step.shares = { pays: "ana", cents: { ana: 1034, ben: 1033, chi: 1033 } }
   for (const n of ["ana", "ben", "chi", "dee"]) r.answer(n, id, true)
   r.begin("ana", id)
   r.refused("person", "ana", paid("ben"), /hasn't been paid/)
