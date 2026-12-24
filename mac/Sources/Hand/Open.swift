@@ -123,7 +123,12 @@ extension Opening {
     mac.opening(pid, true)
     defer { mac.opening(pid, false) }
     let before = Set(mac.windows(pid))
-    let pressed = await mac.newWindow(pid)
+    var pressed = await mac.newWindow(pid)
+    // A browser that is still starting has no menu yet, so it is waited for as the window is: 5 s at most.
+    for _ in 0..<50 where pressed == .not(.off) {
+      try await mac.pause()
+      pressed = await mac.newWindow(pid)
+    }
     // unsure: it may have happened, so look all the same.
     guard pressed == .did(.press) || pressed == .not(.unsure) else { throw Sorry("Pact couldn't open a new window in \(name).") }
     func new() -> [CGWindowID] { mac.windows(pid).filter { !before.contains($0) } }
