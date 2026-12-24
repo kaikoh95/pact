@@ -183,6 +183,28 @@ describe("fingers on the live picture", () => {
     assert.equal(got.length, 1)
   })
 
+  test("a mouse is as on a Mac: a click, a right click, a drag at once and the wheel", async t => {
+    const { stand, page } = await open(t)
+    const box = (await page.locator(".live-screen").boundingBox())!
+    const at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const
+    await page.mouse.click(...at(0.2, 0.3))
+    await page.mouse.click(...at(0.4, 0.3), { button: "right" })
+    await page.mouse.move(...at(0.2, 0.5))
+    await page.mouse.down()
+    await page.mouse.move(...at(0.7, 0.6), { steps: 3 })
+    await page.mouse.up()
+    await fingers(stand, 3)
+    await page.mouse.move(...at(0.5, 0.5))
+    await page.mouse.wheel(0, 120)
+    const [click, right, drag, wheel] = await fingers(stand, 4)
+    near(click.tap, [0.2, 0.3])
+    near(right.hold, [0.4, 0.3])
+    near(drag.drag, [0.2, 0.5])
+    near(drag.to, [0.7, 0.6])
+    near(wheel.scroll, [0.5, 0.5])
+    assert.ok(wheel.by[1] > 0)
+  })
+
   test("the keyboard sends what changed: words in any alphabet, one back, a correction, and Return", async t => {
     const { stand, page } = await open(t)
     await page.getByRole("button", { name: "Keyboard" }).click()
