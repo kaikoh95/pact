@@ -856,9 +856,24 @@ test("F7: the field being typed in is the current place", LIMIT, async t => {
     await by(page, 50)
     await page.clock.runFor(100)
   }
-  await page.locator("#email").evaluate(email => email.focus({ preventScroll: true }))
+  const email = page.locator("#email")
+  await email.evaluate(email => email.focus({ preventScroll: true }))
   await page.clock.runFor(200)
   assert.deepEqual(await lit(page), ["email"])
+
+  // Once left, the field has no more say: the next move of the page is judged by where the boxes stand.
+  await email.evaluate(email => email.blur())
+  await by(page, 10)
+  await page.clock.runFor(200)
+  assert.deepEqual(await lit(page), ["answers"], "left, and the page has moved")
+
+  // The line the places are measured by goes by the largest window, which the stage's min-height says. Here it is said to
+  // be far larger than this one, as a phone's is while its bars show: the line is below every box, and the lowest wins.
+  const before = (await box(page, "#email")).top
+  await page.locator("#stage").evaluate(stage => (stage.style.minHeight = "2000px"))
+  await by(page, (await box(page, "#email")).top - before)
+  await page.clock.runFor(200)
+  assert.deepEqual(await lit(page), ["email"], "judged by the largest window")
 })
 
 test("F9: the focus is kept when the drawing fails under it", LIMIT, async t => {

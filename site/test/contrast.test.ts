@@ -40,17 +40,25 @@ const contrast = (a: Colour, b: Colour) => {
 
 test("the outline stands out in both themes", () => {
   const behind = pair(found(css, /--bottom:\s*([^;]+);/))
-  const drawn = found(css, /\n\.lit \{[^}]*?\boutline:\s*2px solid ([^;]+);/)
+  // The outline, and the ring that stands in for it around the email field while the keyboard's own ring is there.
+  const drawn = {
+    outline: found(css, /\n\.lit \{[^}]*?\boutline:\s*2px solid ([^;]+);/),
+    "email ring": found(css, /#email\.lit:focus-visible \{[^}]*?0 0 0 10px ([^,]+),/),
+  }
   const short: string[] = []
   for (const pact of ["fire", "water", "grass"]) {
     const own = found(css, new RegExp(`:root\\[data-pact="${pact}"\\] \\{([^}]*)\\}`))
-    const value = drawn.replace(/var\((--[\w-]+)\)/, (_, name: string) =>
-      found(own, new RegExp(`${name}:\\s*([^;]+);`)),
-    )
-    pair(value).forEach((outline, i) => {
-      const ratio = contrast(outline, behind[i]!)
-      if (ratio < MARK) short.push(`${pact}, ${["light", "dark"][i]}: ${ratio.toFixed(2)}`)
-    })
+    for (const [what, colour] of Object.entries(drawn)) {
+      // A variable's value, also where it stands inside rgb().
+      const value = colour.replace(/var\((--[\w-]+)\)/, (_, name: string) =>
+        found(own, new RegExp(`${name}:\\s*([^;]+);`)),
+      )
+      pair(value).forEach((outline, i) => {
+        const ratio = contrast(outline, behind[i]!)
+        if (ratio < MARK)
+          short.push(`${pact}, ${what}, ${["light", "dark"][i]}: ${ratio.toFixed(2)}`)
+      })
+    }
   }
   assert.deepEqual(short, [], "outlines under 3 to 1 against the page")
 })
