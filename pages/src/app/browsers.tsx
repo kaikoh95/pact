@@ -7,7 +7,6 @@ import { useAction } from "../look/action.ts"
 import { Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, time } from "../look/words.ts"
-import { away } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Pair } from "./pair.tsx"
 
@@ -56,7 +55,7 @@ export function Browsers() {
     <section aria-labelledby="browsers">
       <div className="row">
         <h2 id="browsers">Phones and browsers</h2>
-        {!away() && <Button onClick={() => setPairing(true)}>Pair a phone</Button>}
+        <Button onClick={() => setPairing(true)}>Pair a phone</Button>
       </div>
       {!pairing && asks.map((ask) => <Ask key={ask.id} ask={ask} />)}
       {view.list.length === 0 && <p className="note">None yet. A paired phone can use Pact from anywhere.</p>}
@@ -69,15 +68,12 @@ export function Browsers() {
               {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
               <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
             </span>
-            {!(away() && browser.what === "second") && (
-              <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>
-                Remove
-              </Button>
-            )}
+            <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>
+              Remove
+            </Button>
           </Card>
         ))}
       </ul>
-      {away() && <p className="note">To pair another phone or browser, use your Mac.</p>}
       {pairing && <Pair asks={asks} onClose={() => setPairing(false)} />}
       {removing && <Remove browser={removing} onClose={() => setRemoving(undefined)} />}
     </section>

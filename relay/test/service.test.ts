@@ -111,10 +111,10 @@ test("a phone is paired from a window on the Mac, sees what it may, and is out t
   phone.watch("me", "browsers", "settings")
   await phone.until(() => phone.views.me && phone.views.browsers)
   assert.deepEqual([(phone.views.me as Views["me"]).name, phone.views.me.you], ["Ana", "mine"])
-  assert.ok(!("asks" in phone.views.browsers))
+  assert.deepEqual(phone.views.browsers.asks, [], "a browser of one's own is shown who waits, as the Mac's window is")
   assert.equal((await phone.ask("door", {})).why, "You can do that only on your Mac.")
   assert.equal((await phone.ask("switch", { which: "see" })).why, "You can do that only on your Mac.")
-  assert.equal((await phone.ask("code", { what: "mine" })).why, "You can do that only on your Mac.")
+  assert.equal((await phone.ask("code", { what: "mine" })).ok, true, "another device can be added from a paired browser")
   assert.equal((await phone.ask("settings", { theme: "dark" })).ok, true)
   assert.equal((await window.view("settings", settings => settings.theme === "dark")).theme, "dark")
 

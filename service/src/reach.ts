@@ -1,6 +1,6 @@
 // What each kind of window may see and do. A window on the Mac may do everything. A paired browser only what is in
 // the tables below: what isn't in them is refused, so that something new is never open by accident.
-import type { Browser, Commands, Views } from "./contract.ts"
+import type { Browser, Commands } from "./contract.ts"
 
 export type Reach = {
   view(name: string): boolean
@@ -10,40 +10,36 @@ export type Reach = {
 
 type May = boolean | ((details: Record<string, unknown>) => boolean)
 
-/** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
+/** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it.
+ *  The portal and the app are the same client: a person's own paired browser sees all that the Mac's window does. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, call: true, joining: false, circles: false, "room/": false, "circle/": false, helping: false, "job/": true, "recipe/": true, "draft/": true,
-  second: false, // only for the one who says a second yes
-  friends: true, visit: false, // visit: only for a friend, whose own it is
-  "sharing/": false, // 0.3: Watch and Control are the Mac's, as its circles are
-  theirs: false, // 0.3: recipes from one's circles
-  macs: false, // 0.3: which of the person's Macs this is
+  stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
+  second: true, friends: true, visit: true,
+  "sharing/": true, theirs: true, macs: true, // 0.3
+  voices: true, "calls/": true, "roomCall/": true, // 0.5
+}
+
+/** Why each command that stays at the Mac does. Everything else a person's own browser may ask, as the Mac's window may. */
+export const AT_THE_MAC_ONLY: Partial<Record<keyof Commands, string>> = {
+  switch: "It opens the Mac's own settings, where only someone at that Mac can turn a switch on.",
+  door: "Its link opens only in a browser on the Mac itself.",
 }
 
 /** Every command, and whether your own browser may ask for it. */
 export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
-  switch: false, show: false, door: false, // only mean something at the Mac
-  call: true, onCall: true, hangUp: true,
-  voice: details => details.spoken === undefined || details.spoken === null, hearIn: true, // a yes out loud is turned on and raised at the Mac only. Turning it off works from everywhere
+  switch: false, door: false, // see AT_THE_MAC_ONLY
+  show: true,
+  call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
   live: true, touch: true, keys: true, enter: true,
-  notices: true, // for itself: the Mac's own windows have no such command
-  limits: true, // from a browser a second yes can only be made stricter, which the settings see to
-  second: false,
-  code: false, pair: false, // another browser of one's own is added at the Mac
-  newCircle: false, invite: false, joinCircle: false, stopJoining: false, tryRoom: false, openRoom: false, room: false, vote: false, check: false, getHelp: false, list: false, help: false, checkPart: false, addFile: false, paid: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
-  give: true, // control to a friend they let in
-  share: false, reach: false, // 0.3: Watch and Control in a room
-  sendRecipe: false, keepRecipe: false, // 0.3: recipes in a circle
-  mac: false, till: true, // 0.3: another Mac of the person's is paired as their own browser is, and asks the main one for the month's total
+  notices: true, limits: true, second: true,
+  code: true, pair: true,
+  newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
+  give: true,
+  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, // 0.3
 }
-
-// 0.5: what the Mac hears and speaks, and the calls a job was part of. A room's call is the Mac's, as rooms are.
-VIEWS.voices = true
-VIEWS["calls/"] = true
-VIEWS["roomCall/"] = false
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
 
@@ -55,11 +51,7 @@ const mine: Reach = {
     const key = slash < 0 ? name : name.slice(0, slash + 1)
     return Object.hasOwn(VIEWS, key) && VIEWS[key]!
   },
-  show(name, value) {
-    if (name !== "browsers" || !value || !Object.hasOwn(value as object, "asks")) return value
-    const { asks: _, ...rest } = value as unknown as NonNullable<Views["browsers"]>
-    return rest as unknown as typeof value
-  },
+  show: (_, value) => value,
   may(command, details) {
     if (!Object.hasOwn(COMMANDS, command)) return false
     const may = COMMANDS[command]

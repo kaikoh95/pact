@@ -12,10 +12,9 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Rings } from "../look/rings.tsx"
 import { endCall, heardTone, muteCall, startCall, stopSound, useCalling } from "../sound/calling.ts"
-import { away } from "../wire.ts"
+import { useFile } from "../wire.ts"
 import { announced, callSecond, clock, hearing, keyOf, languageOf, lastSaid, rings, SPOKEN_NOTE, stateWord } from "./call-words.ts"
 import { Dialog } from "./dialog.tsx"
-import { AT_THE_MAC } from "./here.tsx"
 import { Page } from "./page.tsx"
 import { go, Link, usePath } from "./router.tsx"
 
@@ -356,10 +355,9 @@ function SpokenYes({ voices }: { voices: Voices }) {
       <li>
         <span>
           <span>Say yes out loud</span>
-          <span className="note">{on ? `Up to ${(voices.spoken!.cents / 100).toLocaleString(undefined, { style: "currency", currency: currency || "USD" })}${voices.spoken!.also.length ? `, and ${voices.spoken!.also.map((kind) => KINDS.find(([one]) => one === kind)![1].toLowerCase()).join(", ")}` : ""}. ` : ""}{SPOKEN_NOTE}{!on && away() ? ` ${AT_THE_MAC}` : ""}</span>
+          <span className="note">{on ? `Up to ${(voices.spoken!.cents / 100).toLocaleString(undefined, { style: "currency", currency: currency || "USD" })}${voices.spoken!.also.length ? `, and ${voices.spoken!.also.map((kind) => KINDS.find(([one]) => one === kind)![1].toLowerCase()).join(", ")}` : ""}. ` : ""}{SPOKEN_NOTE}</span>
         </span>
-        {/* It is turned on at the Mac only. Turning it off works from everywhere. */}
-        {(on || !away()) && <Switch label="Say yes out loud" on={on} busy={busy} onChange={(next) => (next ? (setMost(""), setAlso([]), setAsking(true)) : void run(() => send("voice", { spoken: null })))} />}
+        <Switch label="Say yes out loud" on={on} busy={busy} onChange={(next) => (next ? (setMost(""), setAlso([]), setAsking(true)) : void run(() => send("voice", { spoken: null })))} />
         <Problem why={asking ? undefined : why} />
       </li>
       {asking && (
@@ -460,6 +458,12 @@ export function VoiceSettings() {
 
 // ---------- Replay ----------
 
+/** One call's sound. In the portal it comes down the line first, as a picture does. */
+function CallAudio({ url, controls, player, onSecond }: { url: string; controls: boolean; player: (audio: HTMLAudioElement | null) => void; onSecond?: ((second: number) => void) | undefined }) {
+  const src = useFile(url)
+  return src ? <audio ref={player} src={src} controls={controls} preload="metadata" onTimeUpdate={onSecond && ((event) => onSecond(event.currentTarget.currentTime))} /> : null
+}
+
 /** The calls a job was part of, played with its films: `at` is the films' second. Without a film it plays by itself. */
 export function CallSound({ job, at, playing }: { job: Job; at?: number; playing?: boolean }) {
   const calls = useView(`calls/${job.id}`)
@@ -487,18 +491,17 @@ export function CallSound({ job, at, playing }: { job: Job; at?: number; playing
       <p>
         <b>{calls.length === 1 ? "A call was part of this job" : `${calls.length} calls were part of this job`}</b>
       </p>
-      <p className="note">Recorded on this Mac only.{away() ? " It plays on your Mac." : ""}</p>
-      {!away() && calls.map((call) => (
-        <audio
+      <p className="note">Recorded on this Mac only.</p>
+      {calls.map((call) => (
+        <CallAudio
           key={call.url}
-          ref={(audio) => void (audio ? players.current.set(call.url, audio) : players.current.delete(call.url))}
-          src={call.url}
+          url={call.url}
           controls={alone}
-          preload="metadata"
-          onTimeUpdate={call === first ? (event) => setSecond(event.currentTarget.currentTime) : undefined}
+          player={(audio) => void (audio ? players.current.set(call.url, audio) : players.current.delete(call.url))}
+          onSecond={call === first ? setSecond : undefined}
         />
       ))}
-      {alone && !away() && spoken.length > 0 && (
+      {alone && spoken.length > 0 && (
         <ol className="chat">
           {spoken.map((message) => (
             <li key={message.id} data-from={message.from}>

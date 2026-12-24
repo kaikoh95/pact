@@ -131,14 +131,14 @@ function Said({ job }: { job: Job }) {
   )
 }
 
-/** The window it works in, live. A press brings the window itself forward, as the button above does. */
+/** The window it works in, live. At the Mac a press brings the window itself forward, as the button above does. Elsewhere the picture is where fingers go. */
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
   // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
   if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
     <>
-      <Live job={job.id} control={job.control} line={job.line} still={<Picture address={job.picture} />} onPress={offered("show") ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control} line={job.line} still={<Picture address={job.picture} />} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
     </>
   )

@@ -14,7 +14,7 @@ export type Via = {
 const via = (globalThis as { pactVia?: Via }).pactVia
 /** About the way in that only a window on the Mac has, or about its socket: the portal has tests of its own for these. */
 const onTheMac = { skip: via ? "about the Mac's own line" : false }
-const atTheMac = !via // elsewhere, what means something only at the Mac isn't offered
+const atTheMac = !via // elsewhere the macOS switches are only shown, and the live picture is where fingers go
 /** What a window says it is when it comes back. */
 const AGAIN = via ? "paired" : "key"
 
@@ -437,14 +437,14 @@ describe("one job", () => {
     await button("Take over").click()
     await sees("You’re in control")
     await button("Hand back").click()
-    if (atTheMac) await button("Show window").click()
+    await button("Show window").click()
     await button("Stop").click()
     await sees("Stopped")
     await button("Stop").waitFor({ state: "detached" })
     assert.deepEqual(stand.commands, [
       { do: "take", with: { job: "flights" } },
       { do: "back", with: { job: "flights" } },
-      ...(atTheMac ? [{ do: "show", with: { job: "flights", what: "window" } }] : []),
+      { do: "show", with: { job: "flights", what: "window" } },
       { do: "stop", with: { job: "flights" } },
     ])
   })
@@ -459,7 +459,7 @@ describe("one job", () => {
       await until(() => sent("show").length === 1, "show")
       assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
     }
-    assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
+    assert.equal(await button("Show window").count(), 1, "said once to a screen reader, and reached once with Tab")
     // at the Mac it would only be in the way of what they do themselves; from elsewhere it is what they do it on
     await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
@@ -561,6 +561,8 @@ describe("one job", () => {
     await region("What Claude Code says").getByText("Order placed. I bought Lamp A.").waitFor()
     assert.equal(await region("Result").count(), 0)
     // what a recipe did by itself is in Pact's own words
+    await context.close()
+    await stand.close()
     await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.ai = "the recipe")) })
     await region("Result").waitFor()
   })
@@ -1759,7 +1761,7 @@ describe("states", () => {
         },
       ],
     ]
-    for (const [path, press] of presses.filter(([path]) => atTheMac || path !== "/job/bought/replay")) {
+    for (const [path, press] of presses) {
       await visit("/nowhere")
       await visit(path)
       await press()

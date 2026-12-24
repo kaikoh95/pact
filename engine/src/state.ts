@@ -97,6 +97,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "limits.set": { limits },
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
+  "wider.asked": { what: one("device", "mac", "limits", "second", "spoken"), from: id },
   ...listShapes,
 }
 
@@ -140,7 +141,7 @@ export function overJob(state: State, deed: Deed): boolean {
 
 // ---------- What may be written ----------
 
-const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended"])
+const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended", "wider.asked"])
 const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passport.paused", "passport.resumed"])
 /** What can still be written once a job is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<Body["kind"]>([

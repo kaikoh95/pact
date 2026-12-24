@@ -1,6 +1,8 @@
 // A second yes, from end to end: a real service, the local meeting point, paired browsers, and a pretend shop.
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import type { AddressInfo } from "node:net"
 import { after, before, test, type TestContext } from "node:test"
 import { startLocal, type Local } from "../../relay/test/local.ts"
@@ -221,26 +223,35 @@ test("the owner's own phone signs its yes, and a yes it didn't sign doesn't coun
   assert.ok((await w.window.view(`job/${j.job}`, job => job.steps.some(step => step.state === "done"))).proof.ok)
 })
 
-test("a stolen phone of the owner's can't loosen it, whichever way it tries", async t => {
+test("the owner's phone changes it as the Mac does, and what loosens it is written down with that phone", async t => {
   const w = await world(t)
   const mia = await w.invite({ what: "second", cents: 3000, name: "Mia" })
   const phone = await w.invite({ what: "mine" })
   const { second } = await phone.view("limits")
-  const only = "You can only change this on your Mac."
   const hers = (await phone.view("browsers")).list.find((one: { what: string }) => one.what === "second").id
-  for (const [command, details] of [
-    ["limits", { second: null }],
-    ["limits", { second: { ...second, cents: 3001 } }],
-    ["limits", { second: { ...second, key: "0".repeat(64) } }],
-    ["limits", { second: { ...second, from: "another" } }],
-    ["limits", { currency: "JPY" }],
-    ["browser", { id: hers, end: true }],
-  ] as const) assert.deepEqual(await phone.ask(command, details).then(said => [said.ok, said.why]), [false, only], JSON.stringify(details))
-  assert.equal((await phone.ask("code", { what: "second", cents: 9_000_000, name: "Me" })).ok, false)
+  // what the Mac's own window would be refused is refused here too
+  for (const details of [{ second: { ...second, key: "0".repeat(64) } }, { second: { ...second, from: "another" } }]) {
+    assert.equal((await phone.ask("limits", details)).ok, false, JSON.stringify(details))
+  }
   assert.equal((await phone.ask("second", { ask: "x", yes: true, signed: {} })).ok, false)
   assert.deepEqual((await w.window.view("limits")).second, second)
-  assert.equal((await phone.ask("limits", { second: { ...second, cents: 100 } })).ok, true, "stricter works anywhere")
+  const wider = () => {
+    const db = new DatabaseSync(join(w.home, "record.sqlite"), { readOnly: true })
+    try {
+      return (db.prepare("SELECT entry FROM entries ORDER BY rowid").all() as { entry: string }[]).map(row => (JSON.parse(row.entry) as Entry).event.body).filter(body => body.kind === "wider.asked")
+    } finally { db.close() }
+  }
+  assert.equal((await phone.ask("limits", { second: { ...second, cents: 100 } })).ok, true)
   await w.window.view("limits", limits => limits.second?.cents === 100)
+  assert.deepEqual(wider(), [], "stricter is nothing to write down")
+  assert.equal((await phone.ask("limits", { second: { ...second, cents: 3001 } })).ok, true)
+  await w.window.view("limits", limits => limits.second?.cents === 3001)
+  assert.equal((await phone.ask("browser", { id: hers, end: true })).ok, true)
+  assert.equal((await w.window.view("limits", limits => !limits.second)).second, undefined)
+  const written = wider() as { what: string; from: string }[]
+  assert.deepEqual(written.map(one => one.what), ["limits", "second"])
+  const mine = (await phone.view("browsers")).list.find((one: { what: string }) => one.what === "mine").id
+  assert.ok(written.every(one => one.from === mine), "from which browser")
   assert.ok(mia)
 })
 

@@ -29,7 +29,7 @@ describe("what comes back from friends", () => {
         split(stand, list, { state: "done", result: theirs })
       },
     })
-    const result = page.getByRole("region", { name: "Result" })
+    const result = page.getByRole("region", { name: "What Claude Code says" })
     await result.getByRole("link", { name: "https://evil.example/login" }).waitFor()
     await result.getByText("your bank").waitFor()
     await result.getByRole("link", { name: "https://evil.example/pay" }).waitFor()
@@ -552,7 +552,7 @@ describe("what fits", () => {
   for (const [width, scheme] of [[390, "dark"], [768, "light"], [1280, "light"]] as const) {
     test(`a result of 2,000 rows and 20 columns, ${width} ${scheme}`, async () => {
       await open({ ...job(going(), { state: "done", result: table }), width, scheme })
-      await page.getByRole("region", { name: "Result" }).getByRole("columnheader", { name: "Column 19" }).waitFor()
+      await page.getByRole("region", { name: "What Claude Code says" }).getByRole("columnheader", { name: "Column 19" }).waitFor()
       assert.deepEqual(await spillsOn(page), [])
     })
 

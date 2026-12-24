@@ -53,7 +53,10 @@ export function openBrowsers(o: {
   mine: {
     person: string // the id a paired browser of the person's own signs as
     name(): string
-    limits(details: Commands["limits"][0], remote: boolean): Promise<void>
+    limits(details: Commands["limits"][0], from?: string): Promise<void>
+    wider?(what: "device" | "mac" | "second" | "spoken", from: string): void // writes down what a paired browser asked that widens power
+    mac?: Handlers["mac"]
+    voice?: Handlers["voice"]
     answer(details: Commands["answer"][0], from: Device): void
     signed(question: string): boolean // whether an answer to it has to be signed
   }
@@ -161,10 +164,31 @@ export function openBrowsers(o: {
         portal.end(who.id)
       }
     } else {
-      own.limits = details => o.mine.limits(details, true)
+      // The same as at the Mac. What widens power is written down with the browser it was asked from.
+      own.limits = details => o.mine.limits(details, who.id)
       own.browser = async details => {
-        if (id(details.id) && details.id === o.second.now()?.from) throw new Sorry("You can only change this on your Mac.")
-        return handlers.browser!(details)
+        const second = id(details?.id) && details.id === o.second.now()?.from
+        await handlers.browser!(details)
+        if (second) o.mine.wider?.("second", who.id)
+      }
+      own.code = async details => {
+        const got = await handlers.code!(details)
+        o.mine.wider?.("device", who.id)
+        return got
+      }
+      own.pair = async details => {
+        await handlers.pair!(details)
+        if (details.yes) o.mine.wider?.("device", who.id)
+      }
+      const { mac, voice } = o.mine
+      if (mac) own.mac = async details => {
+        const got = await mac(details)
+        if ("join" in details) o.mine.wider?.("mac", who.id)
+        return got
+      }
+      if (voice) own.voice = async details => {
+        await voice(details)
+        if (details.spoken) o.mine.wider?.("spoken", who.id)
       }
       own.answer = async details => {
         const sign = portal.signsWith(who.id)

@@ -56,7 +56,7 @@ test("a language is downloaded only when asked for, and shows how far it is", as
   await assert.rejects(it.voices.handlers.hearIn({ language: "../x" }))
 })
 
-test("speed, hold and a yes out loud are kept, and a paired browser can only turn the yes off", async t => {
+test("speed, hold and a yes out loud are kept, and a paired browser may change them as the Mac does", async t => {
   const it = opened(t)
   await it.voices.handlers.voice({ speed: 1.25, hold: true, spoken: { cents: 2000, also: ["book"] } })
   await it.settled()
@@ -65,7 +65,7 @@ test("speed, hold and a yes out loud are kept, and a paired browser can only tur
   await assert.rejects(it.voices.handlers.voice({ speed: 3 as 1 }))
   await assert.rejects(it.voices.handlers.voice({ spoken: { cents: -5, also: [] } }))
   const phone = reachOf("mine")
-  assert.equal(phone.may("voice", { spoken: { cents: 999_999, also: [] } }), false, "a stolen phone can't turn it on or raise the amount")
+  assert.equal(phone.may("voice", { spoken: { cents: 2000, also: [] } }), true, "turned on from a browser it is written down with that browser")
   assert.equal(phone.may("voice", { spoken: null }), true)
   assert.equal(phone.may("voice", { speed: 1.5 }), true)
   await it.voices.handlers.voice({ spoken: null })

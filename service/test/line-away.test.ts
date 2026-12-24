@@ -53,16 +53,16 @@ test("a paired browser is welcomed for being on a sealed line, and for nothing e
   assert.deepEqual([b.heard, b.closed()], [[], 4401])
 })
 
-test("what it may not do is refused in plain words, and never reaches what would do it", async t => {
+test("what stays at the Mac is refused in plain words, and never reaches what would do it", async t => {
   const done: string[] = []
   const a = away(t, { async show() { done.push("show") }, async door() { done.push("door"); return { address: "x" } }, async stop() { done.push("stop") } })
   await a.welcomed()
   await a.say({ id: 1, do: "show", with: { job: "j", what: "window" } })
   await a.say({ id: 2, do: "door", with: {} })
   await a.say({ id: 3, do: "stop", with: { job: "j" } })
-  assert.deepEqual(done, ["stop"])
+  assert.deepEqual(done, ["show", "stop"])
   assert.deepEqual(a.heard.slice(1), [
-    { id: 1, ok: false, why: "You can do that only on your Mac." },
+    { id: 1, ok: true, got: null },
     { id: 2, ok: false, why: "You can do that only on your Mac." },
     { id: 3, ok: true, got: null },
   ])
@@ -76,7 +76,7 @@ test("a view that isn't in the table is as if there were no such thing", async t
   assert.deepEqual(a.heard.slice(1), [{ view: "secrets", v: 1, all: null }])
 })
 
-test("the words another browser waits with are cut from the view, also when it changes", async t => {
+test("the words another browser waits with are in the view as at the Mac, also when it changes", async t => {
   const a = away(t)
   let list: string[] = []
   a.views.provide("browsers", () => ({ list, asks: [{ id: "1", name: "x", words: ["a", "b", "c"] }] }))
@@ -85,7 +85,7 @@ test("the words another browser waits with are cut from the view, also when it c
   list = ["one"]
   await a.change("browsers")
   assert.equal(a.heard.length, 3)
-  for (const told of a.heard.slice(1)) assert.ok("all" in told && !("asks" in told.all), JSON.stringify(told))
+  for (const told of a.heard.slice(1)) assert.ok("all" in told && "asks" in told.all, JSON.stringify(told))
 })
 
 test("changes don't pile up for a browser that is behind: it gets the whole view again when it is ready", async t => {

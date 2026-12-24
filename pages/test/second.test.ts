@@ -99,7 +99,7 @@ test("set up in Limits, the owner's phone says yes, Mia says yes, and only the M
   await phone.goto(`${local.at}/limits`)
   await phone.getByLabel("New amount").fill("40")
   await press(phone, "Change")
-  await sees(phone, "You can only change this on your Mac.")
+  await sees(phone, /Over \$40(\.00)?, Mia says yes as well/) // from the phone as from the Mac
   await shoot(phone, "owner-limits-phone")
   await phone.getByLabel("New amount").fill("20")
   await press(phone, "Change")

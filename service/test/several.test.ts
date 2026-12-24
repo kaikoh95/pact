@@ -259,7 +259,6 @@ test("a list of three parts: two friends do them in their clean windows, somebod
   assert.ok(briefs.every(brief => !/Ana|Ben|Chi|\/Users\//.test(brief)), "no name in a part's brief")
   assert.ok(wishes.every(wish => !/Ana|Ben|Chi/.test(wish)))
   // everyone in the room reads the titles, and who did what, from the record
-  const seen = chi.lists.of(room)[0]!
+  const seen = await until(() => { const list = chi.lists.of(room)[0]; return list?.state === "done" ? list : undefined }, "Chi to read that it is done")
   assert.deepEqual(seen.parts.map(part => part.title), ["Lamp A", "Lamp B", "Lamp C"])
-  assert.equal(seen.state, "done")
 })

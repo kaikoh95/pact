@@ -8,7 +8,6 @@ import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, time, understood } from "../look/words.ts"
-import { away } from "../wire.ts"
 import { Remove } from "./browsers.tsx"
 import { Pair } from "./pair.tsx"
 import { Page } from "./page.tsx"
@@ -121,18 +120,12 @@ function SecondYes({ limits }: { limits: Mine }) {
               </Button>
             </form>
           )}
-          {away() ? (
-            <p className="note">From here you can only lower the amount. The rest is changed on your Mac.</p>
-          ) : (
-            <p>
-              <Button onClick={() => (secondLeft ? void run(() => send("limits", { second: null })) : setRemoving(true))}>Stop asking for a second yes</Button>
-            </p>
-          )}
+          <p>
+            <Button onClick={() => (secondLeft ? void run(() => send("limits", { second: null })) : setRemoving(true))}>Stop asking for a second yes</Button>
+          </p>
         </>
-      ) : away() ? (
-        <p className="note">Set this up on your Mac.</p>
       ) : null}
-      {(!second || secondLeft) && !away() && (
+      {(!second || secondLeft) && (
         <form className="stack" onSubmit={invite}>
           <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>
           <div className="inline">

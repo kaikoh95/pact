@@ -6,7 +6,6 @@ import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { time } from "../look/words.ts"
-import { away } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Code, CopyLink } from "./pair.tsx"
 
@@ -120,7 +119,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   )
 }
 
-/** In a job that is going: who is in, and the way to let someone in. Only on the Mac, and only where there is a portal. */
+/** In a job that is going: who is in, and the way to let someone in. Only where there is a portal. */
 export function Friends({ job }: { job: string }) {
   const friends = useView("friends")
   const browsers = useView("browsers")
@@ -128,7 +127,7 @@ export function Friends({ job }: { job: string }) {
   return (
     <>
       <FriendLines list={(friends?.list ?? []).filter((one) => one.job === job)} />
-      {browsers && !away() && (
+      {browsers && (
         <p>
           <Button icon="users" onClick={() => setInviting(true)}>
             Let someone in

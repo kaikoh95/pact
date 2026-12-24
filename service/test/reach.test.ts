@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { Browser, Commands } from "../src/contract.ts"
-import { COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
+import { AT_THE_MAC_ONLY, COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
 
 /** The names a type of the contract has, read from its text: types are gone by the time this runs. */
 function namesIn(type: "Views" | "Commands") {
@@ -22,16 +22,16 @@ test("every view and command of the contract is in the table", () => {
 
 const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
 
-test("your own browser may see everything, and do all but what only the Mac may", () => {
-  const mine = reachOf("mine")
-  for (const name of ["me", "now", "history", "recipes", "limits", "machine", "ais", "likes", "settings", "stage", "browsers", "job/abc", "recipe/abc", "draft/abc/steps"]) assert.ok(mine.view(name), name)
-  const no = ["switch", "show", "door", "code", "pair", "second", "newCircle", "invite", "joinCircle", "stopJoining", "letIn", "circle", "tryRoom", "openRoom", "room", "vote", "check", "getHelp", "list", "help", "checkPart", "addFile", "paid", "share", "reach", "sendRecipe", "keepRecipe", "mac"]
+test("your own browser may see every view and ask every command, except what is listed with its reason", () => {
+  const mine = reachOf(browser("mine"))
+  for (const name of namesIn("Views")) assert.ok(mine.view(name.endsWith("/") ? `${name}abc` : name), name)
+  assert.deepEqual(Object.keys(AT_THE_MAC_ONLY).sort(), ["door", "switch"])
+  for (const why of Object.values(AT_THE_MAC_ONLY)) assert.ok(why.length > 20 && why.endsWith("."), why)
   for (const command of namesIn("Commands") as (keyof Commands)[]) {
-    const details = command === "code" ? { what: "mine" } : {}
-    assert.equal(mine.may(command, details), !no.includes(command), command)
+    assert.equal(mine.may(command, {}), !Object.hasOwn(AT_THE_MAC_ONLY, command), command)
+    assert.equal(reachOf("mine").may(command, {}), mine.may(command, {}), command)
   }
-  assert.ok(!mine.view("second"), "what waits for someone else")
-  assert.ok(mine.may("limits", { second: { cents: 1 } }), "whether it gets looser is for the settings to say")
+  assert.ok(mine.may("limits", { second: null }) && mine.may("voice", { spoken: { cents: 1, also: [] } }) && mine.may("code", { what: "mine" }), "what widens power too: it is written down, not refused")
 })
 
 test("something new is never open by accident", () => {
@@ -40,7 +40,10 @@ test("something new is never open by accident", () => {
   for (const command of ["", "wipe", "constructor", "__proto__", "toString"]) assert.ok(!mine.may(command as keyof Commands, {}), command)
 })
 
-test("a friend is refused everything until that is built", () => {
+test("a friend's and a second yes's browser are still refused everything outside their own", () => {
+  const hers = reachOf(browser("second"))
+  for (const name of namesIn("Views")) assert.equal(hers.view(name.endsWith("/") ? `${name}abc` : name), name === "second", name)
+  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(hers.may(command, {}), command === "second" || command === "notices", command)
   const theirs = reachOf(browser("friend"))
   for (const name of namesIn("Views")) assert.ok(!theirs.view(name.endsWith("/") ? `${name}abc` : name), name)
   for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(!theirs.may(command, {}), command)
@@ -55,11 +58,10 @@ test("who says a second yes may see what waits for them, say it, and leave, and 
   assert.ok(!theirs.may("browser", { id: "c", end: true }) && !theirs.may("browser", null), "nobody else")
 })
 
-test("a browser away from the Mac isn't told the words another one is waiting with", () => {
+test("your own browser is shown the words another one is waiting with, as the Mac's window is, so that it can be added from there", () => {
   const value = { list: [], asks: [{ id: "a", name: "Someone", words: ["one", "two", "three"] }] }
-  assert.deepEqual(reachOf("mine").show("browsers", value), { list: [] })
+  assert.equal(reachOf("mine").show("browsers", value), value)
   assert.equal(everything.show("browsers", value), value)
-  assert.deepEqual(value.asks.length, 1, "what was given is left as it was")
 })
 
 test("a window on the Mac may do all of it", () => {

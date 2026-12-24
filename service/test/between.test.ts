@@ -37,7 +37,7 @@ test("what only one person's own Macs say ends the line from anyone else", () =>
   for (const m of ownOnly) assert.equal(read(m), null, JSON.stringify(m))
 })
 test("what a later version says is passed over: a new word, or more in what a Mac is doing", () => {
-  for (const m of [{ part: { any: 1 } }, { titles: [] }, { get: "x" }]) assert.equal(read(m), "unknown", JSON.stringify(m))
+  for (const m of [{ part: { any: 1 } }, { later: [] }, { get: "x" }]) assert.equal(read(m), "unknown", JSON.stringify(m))
   const now = { room: id, line: "Reading", mood: "working", recording: false }
   assert.ok(read({ now: { ...now, part: "p1" } }) !== null)
   assert.equal(read({ now: { ...now, mood: "new" } }), null)

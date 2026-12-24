@@ -203,7 +203,7 @@ export async function start(o: {
     const macs = openMacs({
       at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
       kept: { get: () => store.get("main", "main"), put: value => store.put("main", "main", value), remove: () => store.remove("main", "main") },
-      limits: all => void settings.limits(all, false).catch(() => {}),
+      limits: all => void settings.limits(all).catch(() => {}),
       line: () => till.line(),
       changed: () => views.changed("macs"),
     })
@@ -214,7 +214,7 @@ export async function start(o: {
       currency: () => store.get("limits", "limits")!.currency,
       held: { get: id => store.get("held", id), put: (id, value) => store.put("held", id, value), remove: id => store.remove("held", id), list: () => store.list("held") },
       owed: { get: id => store.get("owed", id), put: (id, value) => store.put("owed", id, value), remove: id => store.remove("owed", id), list: () => store.list("owed") },
-      setLimits: change => settings.limits(change, false),
+      setLimits: change => settings.limits(change),
     })
     views.provide("macs", () => macs.view())
     let fromOthers: ReturnType<typeof openSharedRecipes> | undefined // 0.3: recipes from one's circles, once they are open
@@ -255,6 +255,10 @@ export async function start(o: {
         person: keys.person.id,
         name: () => store.get("me", "me")!.name,
         limits: settings.limits,
+        // what widens power, asked from a paired browser, is written into the person's own record with that browser
+        wider: (what, from) => void record.write(record.own, "person", { kind: "wider.asked", what, from }),
+        mac: details => macs.handlers.mac!(details),
+        voice: details => voices.handlers.voice(details),
         answer: jobs.answer,
         // a yes or a no of theirs. What waits for someone else is only taken back, and nothing is let through by that
         signed: question => typeof question === "string" && (store.get("question", question) as { kind?: string; sign?: unknown } | undefined)?.kind === "yes",

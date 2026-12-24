@@ -435,6 +435,8 @@ export function openFriends(o: {
     /** The owner's own commands, where a friend changes what they do. They stand after the jobs' own. */
     handlers: {
       async take({ job }) {
+        const known = floor.job(job)
+        if (!known || known.end) return jobs.handlers.take!({ job }) // the jobs' own words for a job that is unknown or over
         const going = live(job)
         if (release(going.id)) going.you = false
         try { await jobs.handlers.take!({ job }) } finally { tick() }

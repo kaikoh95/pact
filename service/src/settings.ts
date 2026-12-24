@@ -65,8 +65,8 @@ export function openSettings(o: {
   second?: () => { name: string; here: boolean } | undefined // who says a second yes
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
-  /** remote: asked by a paired browser, from which a second yes can only be made stricter. */
-  limits(details: Commands["limits"][0], remote: boolean): Promise<void>
+  /** from: the paired browser that asked. What it loosens is written down with it. */
+  limits(details: Commands["limits"][0], from?: string): Promise<void>
   second(): Limits["second"]
   setSecond(second: Limits["second"]): void
   onSecond(listen: () => void): () => void
@@ -118,7 +118,7 @@ export function openSettings(o: {
     for (const listen of changedSecond) listen()
   }
 
-  /** From a browser elsewhere, which may be a stolen one: the same person, with the same or a lower amount. */
+  /** Whether a change leaves the second yes as it is or lower. Anything else from a browser elsewhere is written down. */
   function stricter(details: Record<string, unknown>) {
     const now = store.get("limits", "limits")!.second
     if (!now) return !Object.hasOwn(details, "second")
@@ -128,11 +128,13 @@ export function openSettings(o: {
     return Object.keys(next).length === 3 && next.from === now.from && next.key === now.key && whole(next.cents) && (next.cents as number) <= now.cents
   }
 
-  async function changeLimits(details: Commands["limits"][0], remote: boolean) {
+  async function changeLimits(details: Commands["limits"][0], from?: string) {
     for (const [list, what] of [[details?.people, "That name"], [details?.off, "That address"]] as const) {
       if (Array.isArray(list)) for (const one of list) fits(one, 200, what)
     }
-    if (remote && !stricter(Object(details))) throw new Sorry("You can only change this on your Mac.")
+    const before = store.get("limits", "limits")!
+    const raised = (["freeCents", "oneCents", "monthCents"] as const).some(which => typeof details?.[which] === "number" && details[which] > before[which])
+    const wider = from !== undefined && (raised || !stricter(Object(details)))
     const { second, ...rest } = Object(details) as Record<string, unknown>
     const limits = { ...store.get("limits", "limits")!, ...checked(rest, limitsShape) } as Limits
     if (second === undefined) setLimits(limits)
@@ -146,6 +148,8 @@ export function openSettings(o: {
       for (const listen of changedSecond) listen()
     }
     if ((details as { currency?: unknown }).currency !== undefined) views.changed("me")
+    // loosened from a paired browser: who asked is the person, and from which browser is written with it
+    if (wider) record.write(record.own, "person", { kind: "wider.asked", what: "limits", from })
   }
 
   /** The passport goes into the person's own log when they have chosen what is on it, and again when the avatar changes. */
@@ -219,7 +223,7 @@ export function openSettings(o: {
     async settings(details) {
       store.put("settings", "settings", { ...store.get("settings", "settings")!, ...checked(details, settingsShape) })
     },
-    limits: details => changeLimits(details, false),
+    limits: details => changeLimits(details),
     async like(details) {
       fits(details?.words, 500, "What you wrote")
       const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })

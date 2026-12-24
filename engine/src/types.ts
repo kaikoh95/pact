@@ -102,6 +102,7 @@ export type OwnBody =
   | { kind: "limits.set"; limits: Limits }
   | { kind: "recipe.signed"; recipe: Id; version: number; print: Hex }
   | { kind: "recipe.ended"; recipe: Id }
+  | { kind: "wider.asked"; what: "device" | "mac" | "limits" | "second" | "spoken"; from: Id } // something that widens what can be done, asked from a paired browser. from: which one
 
 export type Body = JobBody | OwnBody
 
