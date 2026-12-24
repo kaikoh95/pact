@@ -580,7 +580,8 @@ addEventListener(
   { passive: true },
 )
 
-// The browser's own glide to the top covers more than a window in one frame, which reads as a leap. So the Home key is answered here.
+// The Home key does what the menu's Home does, at once: to the top, where their Pact waits.
+// It is answered here because the browser's own glide up covers more than a window in one frame, which reads as a leap.
 addEventListener("keydown", event => {
   if (
     event.key !== "Home" ||
@@ -593,11 +594,13 @@ addEventListener("keydown", event => {
     return
   if ((event.target as Element).closest("input, textarea, video, [role=menu]")) return
   if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state!) || tooTall()) return
+  const whose = rests("home", stateNow(), mine, Math.random)
+  if (!whose) return
   event.preventDefault()
-  startOver()
+  homeWith(whose)
   scrollTo({ top: (at = 0), behavior: "instant" })
-  journey.goTo(0)
-  show("telling")
+  stretch() // from further down the page, the first screen is held only once the page is at the top
+  pickButton(whose).focus({ preventScroll: true })
 })
 
 // ---------- The avatar's round window ----------
