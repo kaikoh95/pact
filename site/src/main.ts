@@ -456,7 +456,7 @@ addEventListener(
   "scroll",
   () => {
     const { track: next, act, settle, up } = scrolled(track, Math.max(0, scrollY), told(), world())
-    if (next === track) return // less than a pixel
+    if (next === track) return // less than a pixel, and not onto the very top
     // Kept before anything is done: the drawing calls straight back, and finds the page as it is now.
     keep(next, true)
     if (settle) {

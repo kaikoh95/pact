@@ -76,18 +76,21 @@ export function stretched(track: Track, told: Told, world: World): Track {
 }
 
 // What has played by itself needn't be scrolled through on the way down, but it can be scrolled back through.
-// So there is always as much page above as there is story behind, and one step more, which leads up to home.
+// So at rest there is as much page above as there is story behind, and one step more, which leads up to home: no less, and no more,
+// or a scroll back up would reach the first slide early and then change nothing. On the first screen there is nothing above.
 // Moving along it while the first screen stays put can't be seen.
 export function seated(track: Track, told: Told, world: World): Track {
   const { state, index } = told
   if (track.moving || world.gliding || track.at > track.run || !world.drawing || told.tall)
     return track
-  if (state !== "telling" && state !== "asking" && state !== "done") return track
-  const behind = state === "done" && index === COUNT - 1 ? COUNT : index
-  // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
-  if (!behind && track.rising && track.at > SLIP * EACH) return track
-  const above = (behind + 1) * EACH
-  if (track.at >= above) return track
+  if (state === "plain") return track
+  let above = 0
+  if (state !== "intro" && state !== "chosen") {
+    const behind = state === "done" && index === COUNT - 1 ? COUNT : index
+    above = (behind + 1) * EACH
+    // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
+    if (!behind && track.rising && track.at > SLIP * EACH && track.at < above) return track
+  }
   return { ...track, at: above, run: above + room(told, track.owed) }
 }
 
@@ -109,7 +112,11 @@ const nothing: Act = { do: "nothing" }
 
 /** The page has been scrolled to here. */
 export function scrolled(track: Track, to: number, told: Told, world: World): Scrolled {
-  if (Math.abs(to - track.at) < 1) return { track, act: nothing, settle: false, up: false }
+  if (Math.abs(to - track.at) < 1) {
+    // Arriving at the very top always counts, or the page could stay "at 0.9", where a scroll down starts nothing.
+    const top = to === 0 && track.at !== 0
+    return { track: top ? { ...track, at: 0 } : track, act: nothing, settle: false, up: false }
+  }
   let next: Track = { ...track, rising: to < track.at }
   // A leap to somewhere else on the page isn't scrolling through it.
   if (world.gliding || Math.abs(to - track.at) > world.h) {

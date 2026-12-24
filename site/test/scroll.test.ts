@@ -149,6 +149,7 @@ test("a scroll moves the story by its length", () => {
     { name: "less than a pixel", track: on, to: 1000.5, act: nothing, want: { landed: null, settle: false, at: 1000 } },
     { name: "down at the end", told: { state: "done" }, track: on, to: 1036, act: nothing, want: { landed: null } },
     { name: "up at the end", told: { state: "done" }, track: on, to: 964, act: push(-0.1), want: { landed: null, up: true } },
+    { name: "less than a pixel, onto the very top", track: track(0.9), to: 0, act: nothing, want: { at: 0, settle: false, rising: false } },
   ])
 })
 
@@ -304,10 +305,41 @@ test("there is as much page above as there is story behind, and one step more", 
     { name: "while moving", track: { ...low, moving: true } },
     { name: "while gliding", world: { gliding: true }, track: low },
     { name: "without a drawing", world: { drawing: false }, track: low },
-    { name: "on the first screen", told: { state: "intro" }, track: low },
+    { name: "in the plain version", told: { state: "plain" }, track: low },
   ]
+  for (const state of ["intro", "chosen", "telling", "asking", "done"] as State[])
+    left.push({
+      name: `${state}, where the first screen isn't held`,
+      told: { state },
+      track: track(7000, { run: 3000 }),
+    })
   for (const row of left)
     assert.equal(seated(row.track, told(row.told), world(row.world)), row.track, row.name)
+})
+
+test("at rest the page sits exactly where the story is, also when it was further down", () => {
+  type Row = {
+    name: string
+    told: Partial<Told>
+    track: Track
+    want: [at: number, run: number, owed: number]
+  }
+  const held = (at: number, run: number, more: Partial<Track> = {}) => track(at, { run, ...more })
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "a flick past the first step", told: { index: 0 }, track: held(1100, 4140), want: [360, 4140, 0] },
+    { name: "the same on the way up", told: { index: 0 }, track: held(900, 4140, { rising: true }), want: [360, 4140, 0] },
+    { name: "a flick past the end", told: { state: "done", index: 9 }, track: held(5000, 5000), want: [3960, 3960, 0] },
+    { name: "a leap left the resting screen far down", told: { state: "chosen" }, track: held(4860, 4860), want: [0, 4860, 0] },
+    { name: "a slip on the first screen is kept", told: { state: "intro" }, track: held(20, 4860, { owed: 0.05 }), want: [0, 4860, 0.05] },
+  ]
+  const wrong: Record<string, number[]> = {}
+  for (const row of rows) {
+    const got = rested(row.track, told(row.told), world())
+    const stands = [got.at, got.run, got.owed]
+    if (stands.join() !== row.want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(wrong, {}, "where these rows left the page instead")
 })
 
 test("starting over, and coming back by a reload", () => {
