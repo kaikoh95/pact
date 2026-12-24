@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { asks } from "../../../engine/src/asks.ts"
+import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { AT_THE_MAC, offered } from "./here.tsx"
@@ -8,7 +10,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
-import { AskBox } from "./ask-box.tsx"
+import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
 import { useLargeAvatar } from "./home.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
@@ -83,10 +85,17 @@ export function JobRow({ job }: { job: JobLine }) {
 
 const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the dentist", "Draft replies to my messages"]
 
+/** The line under the question on an empty first page. */
+const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
+
 export function Now() {
   const now = useView("now")
+  const limits = useView("limits")
   const me = useView("me")
-  const [words, setWords] = useState("")
+  const [wish, setWish] = useState(NO_WISH)
+  const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
+  const held = useRef<string>(undefined)
+  const askBox = <AskBox wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
 
   if (now && now.jobs.length === 0 && now.asks.length === 0) {
@@ -95,14 +104,14 @@ export function Now() {
         <span ref={largeAvatar}>
           <Face kind={me?.avatar ?? "fire"} size={168} />
         </span>
-        <h1>What can I do for you?</h1>
-        <p>I’ll ask before I pay or send</p>
+        <h1 tabIndex={-1}>What can I do for you?</h1>
+        <p>{limits ? promise(limits) : "\u00a0"}</p>
         <Notices />
-        <AskBox words={words} setWords={setWords} />
+        {askBox}
         <ul className="examples" aria-label="For example">
           {EXAMPLES.map((example) => (
             <li key={example}>
-              <button type="button" className="btn plain" onClick={() => setWords(example)}>
+              <button type="button" className="btn plain" onClick={() => change({ words: example })}>
                 {example}
               </button>
             </li>
@@ -117,7 +126,7 @@ export function Now() {
   return (
     <Page title="Now">
       <Notices />
-      <AskBox words={words} setWords={setWords} />
+      {askBox}
       {!now && <Loading />}
       {now && now.asks.length > 0 && (
         <section aria-labelledby="needs">

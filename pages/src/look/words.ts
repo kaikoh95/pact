@@ -1,11 +1,11 @@
 // How numbers, times and states are said.
+import { typedCents } from "../../../engine/src/money.ts"
 import type { JobState } from "../../../service/src/contract.ts"
 
-/** "30", "1,500" or "12.50" in whole cents, or nothing if it is not an amount. */
-export function cents(words: string) {
-  const plain = words.replace(/[\s,$€£¥]/g, "")
-  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return undefined
-  return Math.round(Number(plain) * 100)
+/** What a box for an amount says it understood, such as "12.50" for "12,50", or nothing if it can't be read. */
+export function understood(words: string, currency: string) {
+  const cents = typedCents(words, currency)
+  return cents === undefined ? undefined : (cents / 100).toFixed(2)
 }
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0)

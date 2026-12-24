@@ -1,25 +1,33 @@
 import { useState, type FormEvent } from "react"
-import { written } from "../../../engine/src/money.ts"
+import { asks } from "../../../engine/src/asks.ts"
+import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { cents, day, time } from "../look/words.ts"
+import { day, time, understood } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
 
 type Mine = Views["limits"]
+
+const HOW = "Write an amount, such as 30 or 12.50."
 
 function Amount({ name, field, limits }: { name: string; field: "freeCents" | "oneCents" | "monthCents"; limits: Mine }) {
   const [words, setWords] = useState<string>()
   const { busy, why, run, say } = useAction()
   function save(event: FormEvent) {
     event.preventDefault()
-    const amount = cents(words ?? "")
-    if (amount === undefined) return say("Write an amount, such as 30 or 12.50.")
+    const amount = typedCents(words ?? "", limits.currency)
+    if (amount === undefined) return say(HOW)
     void run(async () => (await send("limits", { [field]: amount }), setWords(undefined)))
+  }
+  function leave() {
+    const amount = understood(words ?? "", limits.currency)
+    if (amount !== undefined) setWords(amount)
+    else if (words?.trim()) say(HOW)
   }
   return (
     <li>
@@ -31,7 +39,7 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
         </button>
       ) : (
         <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" inputMode="decimal" aria-label={name} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+          <input className="field" inputMode="decimal" aria-label={name} autoFocus value={words} onChange={(event) => (say(undefined), setWords(event.target.value))} onBlur={leave} />
           <Button submit look="go" busy={busy}>
             Save
           </Button>
@@ -43,7 +51,7 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
 }
 
 /** A short list of names or sites, with one box to add to it. */
-function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknown }) {
+function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   function add(event: FormEvent) {
@@ -52,7 +60,7 @@ function Add({ label, onAdd }: { label: string; onAdd: (words: string) => unknow
   }
   return (
     <form className="inline" onSubmit={add}>
-      <input className="field" aria-label={label} placeholder={label} value={words} onChange={(event) => setWords(event.target.value)} />
+      <input className="field" aria-label={label} placeholder={label} maxLength={most} value={words} onChange={(event) => setWords(event.target.value)} />
       <Button submit busy={busy}>
         Add
       </Button>
@@ -104,7 +112,7 @@ function Messages({ limits }: { limits: Mine }) {
             ))}
           </ul>
           <p className="note">The first time in each app or on each site, I still ask.</p>
-          <Add label="Add a person" onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
+          <Add label="Add a person" most={200} onAdd={(person) => send("limits", { people: [...limits.people.filter((one) => one !== person), person] })} />
         </>
       )}
     </section>
@@ -146,7 +154,6 @@ function Apps({ limits }: { limits: Mine }) {
   )
 }
 
-const ALWAYS = ["Paying", "Booking", "Sending", "Deleting", "Sharing", "Signing in"]
 const WHAT: Record<Set_["free"][number]["what"], string> = { book: "Booking", send: "Sending", delete: "Deleting", share: "Sharing", sign_in: "Signing in" }
 
 function Ahead({ limits }: { limits: Mine }) {
@@ -206,7 +213,7 @@ export function Limits() {
           <section className="panel gel" aria-labelledby="always">
             <h2 id="always">Always asks you</h2>
             <ul className="always">
-              {ALWAYS.map((words) => (
+              {asks(limits, Date.now()).map(({ words }) => (
                 <li key={words}>
                   <Chip tone="warm">{words}</Chip>
                 </li>
