@@ -1041,7 +1041,7 @@ export function openAct(floor: Floor) {
     const on = "on" in wanted ? wanted.on : undefined
     if (window === undefined) return notDone("gone", answers.nothingOpen)
     // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
-    let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
+    let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight ?? await look(job, signal)
     if (!from) return blocked(job, taken) ? interrupted(job, taken, signal) : notDone("gone", answers.nothingOpen)
     // it may be another page by now, and what has no number goes to whatever is there
     if (typeof on !== "object" && job.changed !== changedAt.get(job)) {

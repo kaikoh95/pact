@@ -644,3 +644,60 @@ test("the name Pact knows them by is left out of a recipe, though nobody typed i
   await s.view(job, j => j.state === "done")
   assert.equal((await draft(s, job, "exact")).steps.at(-1)!.find!.name, "Show {…}’s list")
 })
+
+// ---------- A key with nothing in focus, and the person's own steps ----------
+
+const offered = (): Page => ({ title: "Little Lamps", url: SHOP, words: ["Ten percent off"], controls: [control("button", "No thanks", { at: [10, 60, 80, 30] })] })
+const seeking = (): Page => ({ title: "Find", url: "https://lamps.example/find", words: ["Find a lamp"], controls: [control("button", "Help", { at: [10, 60, 80, 30] })] })
+const found = (): Page => ({ title: "Found", url: "https://lamps.example/found", words: ["Three lamps found"], controls: [] })
+
+for (const [name, key, page, after] of [
+  ["closes a dialog with Escape", "Escape", offered, front],
+  ["sends a search with Return", "Return", seeking, found],
+] as const) {
+  test(`an exact recipe that ${name}, with nothing in focus, gets to its end`, async t => {
+    const address = page().url!
+    const keying = () => {
+      const hands = shop({ [address]: page })
+      hands.on("keys", ({ window }, usual) => {
+        const got = usual()
+        Object.assign(hands.windows.get(window)!, after(), { url: after().url })
+        return got
+      })
+      return hands
+    }
+    const s = await service(t, { hands: keying() })
+    const { job } = await s.window.ask("ask", { words: "Look for a lamp" })
+    await s.ai.call("open", { address, say: "Opening" })
+    const pressing = s.ai.call("keys", { keys: key, say: "Pressing it" })
+    if (key === "Return") await s.yes(job) // nobody knows what it does with nothing in focus
+    await pressing
+    await s.ai.call("finish", { result: "Done.", done: true })
+    await s.view(job, j => j.state === "done")
+    const recipe = await save(s, job, "exact", "Keys")
+    await s.close()
+
+    const hands = keying()
+    const again = await service(t, { home: s.home, hands, ai: false })
+    const one = await use(again, recipe)
+    void again.time.pass(5000) // only a step that wasn't done waits
+    if (key === "Return") await again.yes(one)
+    const view = await again.view(one, j => j.state === "done" || !!j.carry)
+    assert.equal(view.state, "done")
+    assert.equal(hands.asked.filter(a => a.do === "keys").length, 1)
+  })
+}
+
+test("an AI that takes over from a recipe can press Return before its first look", async t => {
+  const first = await made(t, "exact")
+  const hands = shop({ [LAMP]: () => ({ ...lamp(), controls: [] }) })
+  const s = await service(t, { home: first.home, hands })
+  const job = await use(s, first.recipe)
+  await s.time.pass(5000)
+  await s.ai.running
+  const pressing = s.ai.call("keys", { keys: "Return", say: "Trying Return" })
+  await s.yes(job)
+  const got = await pressing
+  assert.doesNotMatch(got.words, /Nothing is open yet/)
+  assert.equal(hands.asked.filter(a => a.do === "keys").length, 1)
+})
