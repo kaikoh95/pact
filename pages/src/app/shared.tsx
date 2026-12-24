@@ -7,7 +7,7 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { cut } from "../look/people.tsx"
 import { Dialog } from "./dialog.tsx"
-import { after, BACK, checked, StateMark } from "./list.tsx"
+import { after, BACK, checked, marks, StateMark } from "./list.tsx"
 import { Link } from "./router.tsx"
 
 const NEWS = 10_000
@@ -136,7 +136,11 @@ export function WhoDidWhat({ list, room }: { list: WorkList; room: Room }) {
                       {one.why && <span className="why">{one.why}</span>}
                     </span>
                   ))}
-                  {part.state === "used" && part.checks.length === 0 && <span className="note">Nobody else has checked this</span>}
+                  {marks(part, list, name).map((words) => (
+                    <span key={words} className="note">
+                      {words}
+                    </span>
+                  ))}
                   {room.state === "in" && BACK.includes(part.state) && part.who !== me.id && !part.checks.some((one) => one.by === me.id) && (
                     <span className="judge">
                       <Act onPress={() => check(part, true)}>It’s right</Act>

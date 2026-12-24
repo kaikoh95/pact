@@ -60,6 +60,19 @@ export function after(numbers: number[]) {
   return `after ${inARow ? `${numbers[0]} to ${numbers.at(-1)}` : and(numbers.map(String))}`
 }
 
+/** What has to be said beside a part that was spoiled or never checked. */
+export function marks(part: PartLine, list: WorkList, name: Named): string[] {
+  const out: string[] = []
+  const wrong = part.checks.filter((check) => !check.right).map((check) => name(check.by))
+  if (part.state === "used" && wrong.length) out.push(`Used although ${and(wrong)} ${wrong.length > 1 || wrong[0] === "You" ? "say" : "says"} something’s wrong`)
+  if (part.state === "used" && !part.checks.length) out.push("Nobody else has checked this")
+  if (part.state === "disputed") {
+    const built = list.parts.filter((one) => one.after.includes(part.n) && (BACK.includes(one.state) || one.state === "working")).map((one) => String(one.n))
+    if (built.length) out.push(`${built.length > 1 ? "Parts" : "Part"} ${and(built)} ${built.length > 1 ? "were" : "was"} built on it.`)
+  }
+  return out
+}
+
 export function checked(check: PartLine["checks"][number], name: Named) {
   const by = name(check.by)
   if (check.how === "person") return `${by} ${by === "You" ? "say" : "says"} ${check.right ? "it’s right" : "something’s wrong"}`
@@ -233,7 +246,11 @@ export function PartRow({ part, list, name, draft, children }: { part: PartLine;
             {check.why && <span className="why">{check.why}</span>}
           </p>
         ))}
-        {part.state === "used" && part.checks.length === 0 && <p className="note">Nobody else has checked this</p>}
+        {marks(part, list, name).map((words) => (
+          <p key={words} className="note">
+            {words}
+          </p>
+        ))}
         {part.note && <p className="note said">{part.note}</p>}
         {ask && ask.mentions.map((what) => (
           <p key={what} className="holds">

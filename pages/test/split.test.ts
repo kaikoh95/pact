@@ -381,3 +381,24 @@ describe("who did what, in the room", () => {
     })
   }
 })
+
+describe("what is disputed or used without a check", () => {
+  const spoiled = () => {
+    const list = going()
+    Object.assign(list.parts[0]!, { state: "disputed", checks: [{ by: "chi", how: "looked", right: true }, { by: "dee", how: "person", right: false, why: "Old prices" }] })
+    Object.assign(list.parts[4]!, { state: "right", who: "eli" })
+    Object.assign(list.parts[1]!, { state: "used", checks: [{ by: "dee", how: "read", right: false }] })
+    Object.assign(list.parts[3]!, { state: "used", who: "ana", checks: [] })
+    return list
+  }
+
+  for (const [where, where_, find] of [["on the job’s page", "/job/places", (title: string) => item(title)], ["in the room", "/room/places", (title: string) => row(title)]] as const) {
+    test(`is marked, with the parts built on it, ${where}`, async () => {
+      await open({ path: where_, before: (stand) => split(stand, spoiled()) })
+      await find("Places 1 to 12").getByText("Disputed", { exact: true }).waitFor()
+      await find("Places 1 to 12").getByText("Part 5 was built on it.").waitFor()
+      await find("Places 13 to 24").getByText("Used although Dee says something’s wrong").waitFor()
+      await find("Places 37 to 48").getByText("Nobody else has checked this").waitFor()
+    })
+  }
+})
