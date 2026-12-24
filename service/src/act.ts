@@ -9,7 +9,7 @@ import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Rea
 import { answers, refused } from "./brief.ts"
 import type { Box } from "./contract.ts"
 import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
-import { askTheRoom, type Asked } from "./group.ts"
+import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
@@ -655,7 +655,7 @@ export function openAct(floor: Floor) {
   /** Somebody, as they are known in one app or on one site. */
   const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
 
-  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason }
+  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true } // sent: the hands may have done it
 
   /** Writes what is asked and what the gate says to it, all at once. */
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
@@ -900,6 +900,7 @@ export function openAct(floor: Floor) {
             : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add, ...lent })
               : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys, ...lent })
                 : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
+    deed.sent = true
     if (wanted.act === "type") job.typed = mark
     const chose = wanted.act === "type" || wanted.act === "choose" || TICKED.has(deed.reading.control?.role!)
     step(job, deed.id, { state: "doing" })
@@ -907,7 +908,10 @@ export function openAct(floor: Floor) {
     let did: Did
     // A lost line or no answer in time: it may have happened.
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
-    if (!did.did && (did.why === "busy" || did.why === "away")) return { did: false, why: did.why }
+    if (!did.did && (did.why === "busy" || did.why === "away")) {
+      delete deed.sent // nothing was done
+      return { did: false, why: did.why }
+    }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
     if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, mark)))
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
@@ -1100,29 +1104,40 @@ export function openAct(floor: Floor) {
       const waits = floor.record.state(job.id).deeds[deed.id]!.action.step
       const back = () => room?.taken?.() === true
       if (waits !== undefined && back()) return takenBack(job, deed, waits, false)
-      if (waits !== undefined && wouldAllow(job, deed.id)) {
-        // "begun" is in the room's record before anything is pressed, and the gate allows only after that
-        const group = floor.group(job.kept.room!)
-        try {
-          await group.begin(waits)
-        } catch (error) {
+      let begun: (() => void) | undefined
+      try {
+        if (waits !== undefined && wouldAllow(job, deed.id)) {
+          // "begun" is in the room's record before anything is pressed, and the gate allows only after that
+          const group = floor.group(job.kept.room!)
+          try {
+            await group.begin(waits)
+          } catch (error) {
+            room?.close?.()
+            drop(job, deed, "needs_yes")
+            return notDone("refused", `${error instanceof Sorry ? error.message : answers.notAllowed} Nothing was done.`, await look(job, signal))
+          }
+          // Whatever happens from here, the room is told how it came out. The first word counts: the receipt's, if
+          // it gets that far. If not, it wasn't done, unless the hands had it, and then nobody knows.
+          const step = deed
+          begun = () => { group.done(waits, step.sent ? "unknown" : "failed", print("", newId())).catch(() => {}) }
+          if (back()) return takenBack(job, deed, waits, true)
           room?.close?.()
-          drop(job, deed, "needs_yes")
-          return notDone("refused", `${error instanceof Sorry ? error.message : answers.notAllowed} Nothing was done.`, await look(job, signal))
+          if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
+            begun() // at once: what follows may wait a long time
+            drop(job, deed, "needs_yes")
+            return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
+          }
         }
-        if (back()) return takenBack(job, deed, waits, true)
-        room?.close?.()
-        if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
-          group.done(waits, "failed", print("", newId())).catch(() => {})
-          drop(job, deed, "needs_yes")
-          return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
-        }
+        // ---- nothing is waited for from here until the hands have it ----
+        // the very same object, so that what perform() marks on it is seen above
+        Object.assign(deed, { reading, ...settle(job, deed.id, reading) })
+        if (deed.outcome === "allow") return await then(deed, still)
+        begun?.()
+        step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
+        return notDone(whyNot(deed.reason), refused[deed.reason])
+      } finally {
+        begun?.()
       }
-      // ---- nothing is waited for from here until the hands have it ----
-      deed = { ...deed, reading, ...settle(job, deed.id, reading) }
-      if (deed.outcome === "allow") return then(deed, still)
-      step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
-      return notDone(whyNot(deed.reason), refused[deed.reason])
     }
   }
 
@@ -1148,6 +1163,12 @@ export function openAct(floor: Floor) {
       return { why: "no", words: refused.declined }
     }
     drop(job, deed, "needs_yes")
+    if (got.why === OVER) {
+      // nothing in this room can say yes any more, so the job says so and offers to go on outside it
+      step(job, deed.id, { reason: "The room is over" })
+      floor.end(job, "stopped", "gate", OVER, { again: "Start this again outside the room" })
+      return "interrupted"
+    }
     const why = got.is === "late" ? "The room didn't answer in time" : got.why!
     step(job, deed.id, { reason: why })
     return { why: "refused", words: `${why.replace(/\.$/, "")}, so nothing was done.` }
@@ -1329,11 +1350,17 @@ export function openAct(floor: Floor) {
       try {
         // an address holds no page to read again: only whether it may still be done at all
         // the hands say busy or away by failing, since there is no window to answer with
-        const open = (borrow: boolean) => floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
-          .catch((error: unknown) => {
-            if (error instanceof Sorry && (error.message === "busy" || error.message === "away")) return { why: error.message }
-            throw error
-          })
+        const open = (borrow: boolean) => {
+          deed.sent = true
+          return floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
+            .catch((error: unknown) => {
+              if (error instanceof Sorry && (error.message === "busy" || error.message === "away")) {
+                delete deed.sent // nothing was done
+                return { why: error.message }
+              }
+              throw error
+            })
+        }
         const mine = window !== undefined && floor.owner(window) === job.id
         const sent = await borrowing(job, taken, signal, app.name, open, async () => {
           if (mine && floor.owner(window!) !== job.id) return notDone("gone", answers.changed) // it closed meanwhile

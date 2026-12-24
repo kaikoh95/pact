@@ -1,6 +1,7 @@
 // Rooms on several Macs. The Mac that opened a room puts its entries in order, and every other Mac checks each one and
 // does its own counting. What a person signs goes to everyone in the room, not only to that Mac, so that it can't
 // leave something out unnoticed. Nothing here believes another Mac: an entry is taken only by the rules of the record.
+import { OVER } from "./group.ts"
 import { randomBytes } from "node:crypto"
 import { newKeys, print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
@@ -73,6 +74,7 @@ export function openRooms(o: {
   lie?(to: Id, m: Between): Between | undefined
   /** A dishonest keeper, for tests: whether it leaves this one out. */
   drops?(event: Event<RoomBody>): boolean
+  holds?(event: Event<RoomBody>): Promise<void> | undefined // one it takes its time over, for tests
 }) {
   type Live = {
     kept: RoomKept; state: RoomState; entries: Entry<RoomBody>[]; got: number[]
@@ -88,6 +90,7 @@ export function openRooms(o: {
   const listeners = new Set<(room: Id) => void>()
   const waiting = new Map<Id, (entry: Entry<RoomBody>) => void>() // by nonce: who waits for what they signed
   const doing = new Set<Id>(), gaveUp = new Set<Id>() // steps: being pressed now, and given up before anything was
+  const told = new Set<Id>() // steps of one's own whose outcome has been said once
   const followed = new Map<Id, { mesh: unknown; off(): void }>() // by circle
   let beat: (() => void) | undefined, closed = false
 
@@ -230,6 +233,8 @@ export function openRooms(o: {
   /** On the Mac that keeps the order: puts what was signed in its place, or says why not. */
   function order(r: Live, event: Event<RoomBody>, from?: Id) {
     if (Object.hasOwn(r.state.nonces, event.nonce) || o.drops?.(event)) return
+    const held = o.holds?.(event)
+    if (held) return void held.then(() => order(r, event, from))
     const at = Math.max(o.now(), r.state.at)
     const why = acceptsRoom(r.state, event, at)
     if (why !== null) {
@@ -742,7 +747,7 @@ export function openRooms(o: {
         until: step => r.state.steps[step]!.step.until,
         now: () => o.now(),
         seen: () => ({ n: r.state.n, head: r.state.heads[r.state.n]! }),
-        stopped: () => r.kept.trouble ?? (me(r) === undefined || !inIt(r, r.kept.me) || over(r) ? "That room is over." : undefined),
+        stopped: () => over(r) ? OVER : r.kept.trouble ?? (me(r) === undefined || !inIt(r, r.kept.me) ? "That room is over." : undefined),
         end: (step, why) => sign({ kind: "step.ended", step, why }),
         async begin(step) {
           r.kept.pressing = [...r.kept.pressing ?? [], step]
@@ -759,6 +764,8 @@ export function openRooms(o: {
           }
         },
         async done(step, result, evidence) {
+          if (told.has(step)) return
+          told.add(step)
           try {
             await sign({ kind: "step.done", step, result, evidence })
           } finally {

@@ -230,10 +230,11 @@ function openFloor(o: Deps) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
     const hold = job.end ? undefined : stuck(job)
-    job.kept.state = job.end ?? (job.you ? "yours" : questions.of(job.id) ? "asking" : hold ? "waiting" : "working")
+    const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
+    job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
     job.kept.control = job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : job.you ? "You have the window" : hold?.line ?? job.say ?? "Getting started"
+      : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
@@ -269,7 +270,7 @@ function openFloor(o: Deps) {
     const question = questions.of(job.id)
     return [{
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
-      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question ? "asking" : stuck(job) ? "resting" : "working" },
+      avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question && !question.waiting ? "asking" : question || stuck(job) ? "resting" : "working" },
       bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
         : question?.kind === "yours" ? { words: "Waiting for you" }
         : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },

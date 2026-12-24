@@ -222,7 +222,7 @@ export function storeViews(views: Views, o: {
 
   views.provide("now", () => {
     const going = store.list("job").filter(job => !over(job)).sort(newest)
-    return { jobs: going.map(line), asks: open().sort((a, b) => a.at - b.at) }
+    return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) } // only what needs them
   })
   views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)

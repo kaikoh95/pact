@@ -92,7 +92,7 @@ export async function start(o: {
   home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
-  dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops"> // a Mac that keeps a room's order badly, for tests
+  dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops" | "holds"> // a Mac that keeps a room's order badly, for tests
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac

@@ -4,6 +4,9 @@ import type { Money, Where, Weighty } from "../../engine/src/types.ts"
 import type { Questions } from "./questions.ts"
 import type { Group } from "./rooms.ts"
 
+/** What a job reads when its room is over. */
+export const OVER = "The room is over, so nobody can say yes. Start this again outside the room."
+
 export type Asked = {
   is: "yes" | "no" | "late" | "back" | "gone" | "changed" | "left" | "cannot"
   why?: string
@@ -50,9 +53,16 @@ export async function askTheRoom(o: {
   o.save()
   const cut = () => questions.withdraw(job, "moot", one => one.id === first.id)
   o.signal.addEventListener("abort", cut)
+  // the room may be over before they have said
+  let got: Awaited<typeof first.reply> | undefined
+  void first.reply.then(said => { got = said; o.wake() })
+  await o.until(() => got !== undefined || group.stopped() !== undefined)
+  if (got === undefined && group.stopped() !== undefined) cut()
   const reply = await first.reply
   o.signal.removeEventListener("abort", cut)
   o.save()
+  const closed = group.stopped()
+  if (closed !== undefined && !o.signal.aborted) return { is: "cannot", why: closed }
   if ("gone" in reply) return { is: "gone" }
   if (!reply.yes) return { is: "no" }
 
@@ -66,7 +76,7 @@ export async function askTheRoom(o: {
   const waitingFor = () => { const t = group.tally(wish.id); return `Waiting for ${Math.max(0, t.need - t.yes)} of ${t.of}` }
   let back: "back" | "gone" | undefined
   let title = waitingFor()
-  const waiting = questions.ask(job, { kind: "room", title, lines: [wish.place, ...said], yes: "", no: "Take it back" }, {
+  const waiting = questions.ask(job, { kind: "room", title, lines: [wish.place, ...said], yes: "", no: "Take it back", waiting: true }, {
     heard: answer => {
       if (answer.yes) throw new Error("There is only Take it back.")
       o.answered(false)
@@ -102,7 +112,10 @@ export async function askTheRoom(o: {
         continue
       }
       if (now.is === "yes") return { is: "yes", taken: () => back !== undefined, close: () => { o.signal.removeEventListener("abort", close); close() } }
-      if (waitingFor() !== title) questions.retitle(waiting.id, title = waitingFor())
+      if (waitingFor() !== title) {
+        questions.retitle(waiting.id, title = waitingFor())
+        o.save() // the job's line says it too
+      }
       await o.until(() => {
         const next = group.tally(wish.id)
         return !!back || o.changed() !== seen || group.stopped() !== undefined || `${next.is} ${next.yes} ${next.need}` !== key

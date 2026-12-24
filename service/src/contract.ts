@@ -67,6 +67,7 @@ export type Question = {
   choices?: string[]
   ahead?: string // offered as a tick: "Don't ask again on this site today"
   private?: Private
+  waiting?: true // the room has it: nothing is needed from them, though they may take it back
   spot?: Box // it stands beside this
   at: number
 }
@@ -97,7 +98,7 @@ export type Job = JobLine & {
   recipe?: string
   offer?: boolean // it has worked twice, so Pact offers to save it
   look?: boolean // it waits for its AI, so the page offers "Look again"
-  again?: "Try again" | "Start again" // it ended without getting there: the page offers the same words once more, under this name
+  again?: "Try again" | "Start again" | "Start this again outside the room" // it ended without getting there: the page offers the same words once more, under this name
   used?: { in: number; out: number; cached: number } // tokens its AI counted. cached: the part of in that cost less
 }
 

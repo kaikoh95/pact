@@ -361,3 +361,105 @@ test("while the Mac that keeps the order sleeps, a job of one's own goes on", { 
   await bought
   assert.equal(ben!.hands.count("press"), 1)
 })
+
+test("while the room has it nothing is needed from them: the job is waiting and says for how many", { timeout: 60_000 }, async t => {
+  const f = await friends(t, ["Ana", "Ben", "Chi"], { [SHOP]: () => lamp() })
+  const [ana, ben, chi] = f.people
+  const room = await open(f)
+  const s = await atTheShop(f, room)
+  await s.press()
+  const at = async (line: string) => {
+    const job = await ana!.window.view(`job/${s.job}`, j => j.line === line)
+    assert.equal(job.state, "waiting")
+    assert.equal(job.questions.at(-1)!.no, "Take it back", "it can still be taken back where the job is")
+    const now = await ana!.window.view("now", n => n.jobs.some(one => one.id === s.job && one.line === line))
+    assert.deepEqual(now.asks, [], "nothing needs them")
+  }
+  await at("Waiting for 2 of 3")
+  await s.vote(ben!)
+  await at("Waiting for 1 of 3")
+  await s.vote(chi!)
+  await s.bought
+  assert.equal(s.orders(), 1)
+})
+
+const OVER = "The room is over, so nobody can say yes. Start this again outside the room."
+
+test("the room is closed while a job waits for it: the job says so and offers to start again outside", { timeout: 60_000 }, async t => {
+  const f = await friends(t, ["Ana", "Ben"], { [SHOP]: () => lamp() })
+  const [ana] = f.people
+  const room = await open(f)
+  const s = await atTheShop(f, room)
+  await s.press()
+  await s.question(/^Waiting for 1 of 2/)
+  await ana!.window.ask("room", { id: room, close: true })
+  const job = await ana!.window.view(`job/${s.job}`, j => j.state === "stopped")
+  assert.ok(job.result?.includes(OVER), job.result)
+  assert.equal(job.again, "Start this again outside the room")
+  assert.deepEqual(job.questions, [])
+  assert.equal(s.orders(), 0)
+  const next = await ana!.window.ask("ask", { words: job.wish, after: job.id })
+  assert.equal((await ana!.window.view(`job/${next.job}`)).room, undefined)
+})
+
+test("the room is over before their own press: the card goes and the job says the same", { timeout: 60_000 }, async t => {
+  const f = await friends(t, ["Ana", "Ben"], { [SHOP]: () => lamp() })
+  const [ana, ben] = f.people
+  const room = await open(f, { by: "all" }, ben)
+  const s = await atTheShop(f, room)
+  await s.question(/^Pay/)
+  await ben!.window.ask("room", { id: room, close: true })
+  const job = await ana!.window.view(`job/${s.job}`, j => j.state === "stopped")
+  assert.ok(job.result?.includes(OVER), job.result)
+  assert.equal(s.orders(), 0)
+})
+
+/** What happens while "begun" is on its way, or right after it is in: every way out says that it wasn't done. */
+const ways: { name: string; held?(f: Friends, s: Shop): unknown; released?(f: Friends, s: Shop): unknown; hands?(ana: Friends["people"][number]): void }[] = [
+  { name: "their limit is lowered", held: f => f.people[0]!.window.ask("limits", { oneCents: 100 }) },
+  { name: "they take the window", held: (f, s) => f.people[0]!.window.ask("take", { job: s.job }) },
+  { name: "they stop the job", held: (f, s) => f.people[0]!.window.ask("stop", { job: s.job }) },
+  { name: "the window closes", held: f => {
+    const { hands } = f.people[0]!, window = [...hands.windows.keys()][0]!
+    hands.windows.delete(window)
+    hands.tell({ told: "gone", window })
+    return new Promise(done => setTimeout(done, 200))
+  } },
+  { name: "they take it back", held: async (f, s) => f.people[0]!.window.ask("answer", { question: (await s.question(/^Waiting for/)).id, yes: false }) },
+  { name: "the app never takes it, and they stop the job", hands: ana => ana.hands.on("press", () => ({ did: false, why: "busy" })), released: async (f, s) => {
+    await f.people[0]!.hands.heard("press", 1)
+    await f.people[0]!.window.ask("stop", { job: s.job })
+  } },
+  { name: "the app is away, and then can't be read", hands: ana => ana.hands.on("press", () => ({ did: false, why: "away" })), released: async f => {
+    const [ana] = f.people
+    await ana!.hands.heard("press", 1)
+    ana!.hands.on("see", () => ({}) as never) // what comes back is nothing
+    await new Promise(done => setTimeout(done, 200))
+    ana!.hands.tell({ told: "usable", window: [...ana!.hands.windows.keys()][0]! })
+  } },
+]
+type Shop = Awaited<ReturnType<typeof atTheShop>>
+
+for (const way of ways) {
+  test(`begun and then not pressed: ${way.name}`, { timeout: 60_000 }, async t => {
+    let release!: () => void, reached!: () => void, open_ = false
+    const gate = new Promise<void>(done => { release = () => { open_ = true; done() } })
+    const arrived = new Promise<void>(done => { reached = done })
+    const f = await friends(t, ["Ana", "Ben"], { [SHOP]: () => lamp() }, {
+      holds: event => { if (open_ || event.body.kind !== "step.begun") return; reached(); return gate },
+    })
+    const [ana, ben] = f.people
+    const room = await open(f, { by: "all" }, ben!)
+    const s = await atTheShop(f, room)
+    way.hands?.(ana!)
+    await s.press()
+    await s.vote(ben!)
+    await arrived
+    await way.held?.(f, s)
+    release()
+    await way.released?.(f, s)
+    await s.bought.catch(() => {})
+    for (const who of f.people) await s.view(who, q => q.state === "failed")
+    assert.equal(s.orders(), way.hands ? 1 : 0, way.hands ? "asked once, and the app did nothing" : "no order")
+  })
+}
