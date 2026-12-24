@@ -118,6 +118,37 @@ const files = (folder: string): string[] => readdirSync(folder, { withFileTypes:
 
 // Each journey has a Pact, a shop and hands of its own, so they run side by side.
 describe("journeys", { concurrency: 4 }, () => {
+  test("a card typed into the phone's private field is in the shop's form and nowhere else", async t => {
+    const ai = shopper()
+    const s = await together(t, { ai: ai.script })
+    ai.at(s.shop.address)
+    const job = await s.ask("Buy me a desk lamp for under $30")
+    await questionOn(s.page) // it has handed the card over
+    const logged: string[] = []
+    for (const out of ["log", "error", "warn"] as const) t.mock.method(console, out, (...said: unknown[]) => void logged.push(said.map(String).join(" ")))
+    await s.window.ask("take", { job: job.id })
+    const theirs = await checkout(s)
+    // With no private field under the caret, nothing is typed.
+    await theirs.getByLabel("Full name").focus()
+    await assert.rejects(s.window.ask("enter", { job: job.id, what: "card", words: card["Card number"] }), /private field/)
+    assert.equal(await theirs.getByLabel("Full name").inputValue(), buyer["Full name"])
+    for (const [field, words] of Object.entries(card)) {
+      await theirs.getByLabel(field).focus() // what a finger on the picture does
+      await s.window.ask("enter", { job: job.id, what: "card", words })
+      assert.equal(await theirs.getByLabel(field).inputValue(), words)
+    }
+    await s.window.ask("back", { job: job.id, did: "card" })
+    const paying = await s.question()
+    await paying.yes()
+    const done = await s.ended(job.id)
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
+
+    const number = card["Card number"]
+    for (const file of files(s.home)) assert.ok(!readFileSync(file).includes(number), `kept in ${file.slice(s.home.length)}`)
+    assert.ok(!JSON.stringify([done, await s.view(job.id), ai.told, ownRecord(s.home), s.brain!.calls]).includes(number), "in a view, a record or what the AI was told")
+    assert.ok(!logged.join("\n").includes(number) && !(await s.page.locator("body").innerText()).includes(number))
+  })
+
   test("from an empty folder through set-up to a bought lamp, its Replay, its Why? and a proof that verify.ts accepts", async t => {
     const ai = shopper()
     const s = await together(t, { ai: ai.script, fresh: true })

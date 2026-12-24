@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { openFingers } from "../src/fingers.ts"
 import type { Hands } from "../src/hands.ts"
+import { reachOf } from "../src/reach.ts"
 
 function world(o: { holds?: boolean; answer?: (what: string, details: any) => unknown } = {}) {
   const asked: { do: string; with: any }[] = []
@@ -82,5 +83,12 @@ test("what is private goes only to the hands, marked secret, and no words of it 
   for (const answer of [() => { throw new Error("4000 0000 0000 0002 refused") }, () => ({ did: false, why: "secret" })]) {
     const refused = world({ answer })
     await assert.rejects(refused.fingers.enter({ job: "lamp", what: "card", words: "4000 0000 0000 0002" }), (error: Error) => !error.message.includes("4000") && /private field/.test(error.message))
+  }
+})
+
+test("a friend or a second is refused what is private before its words are read", () => {
+  for (const what of ["friend", "second"] as const) {
+    const unread = { job: "lamp", get words(): string { throw new Error("read") } }
+    assert.equal(reachOf({ id: "b", name: "Ben", what, here: true, seen: 0 }).may("enter", unread), false)
   }
 })
