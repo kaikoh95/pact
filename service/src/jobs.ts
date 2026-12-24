@@ -570,7 +570,7 @@ function openFloor(o: Deps) {
     const result = await follow({
       steps: following.steps, signal,
       act: wanted => { from(); return actor.act(job.id, wanted, signal) },
-      hand: async (what, words) => await actor.ready(job, signal) ?? actor.handOver(job, what, words, signal),
+      hand: async (what, words, there) => await actor.ready(job, signal) ?? actor.handOver(job, what, words, signal, there),
       look: () => { from(); return actor.look(job, signal) },
       async changed(ms) {
         let late = false

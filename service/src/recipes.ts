@@ -7,7 +7,7 @@ import type { Act, Id, Private as Theirs, Recipe, RecipeStep, Where } from "../.
 import { fitting, handWords, readWhat, type Acted, type Wanted } from "./act.ts"
 import type { Stuck } from "./brief.ts"
 import type { Draft } from "./contract.ts"
-import type { Sight } from "./hand.ts"
+import type { Control, Sight } from "./hand.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import type { Private, RecipeKept } from "./private.ts"
@@ -264,7 +264,7 @@ const looks = (sight: Sight) => JSON.stringify([sight.window.title, sight.window
 export async function follow(o: {
   steps: RecipeStep[]; signal: AbortSignal
   act(wanted: Wanted): Promise<Acted>
-  hand(what: Theirs, words: string): Promise<Acted>
+  hand(what: Theirs, words: string, there: { sight: Sight; control: Control }): Promise<Acted>
   look(): Promise<Sight | undefined>
   changed(ms: number): Promise<boolean> // the window shows something else or the person said something. false: the time is over
 }): Promise<Followed> {
@@ -296,7 +296,8 @@ export async function follow(o: {
       let acted: Acted
       if (step.yours) {
         const sight = await o.look()
-        if (sight?.controls.some(one => privateField(one) === step.yours)) acted = await o.hand(step.yours, handWords[step.yours])
+        const control = sight?.controls.find(one => privateField(one) === step.yours)
+        if (sight && control) acted = await o.hand(step.yours, handWords[step.yours], { sight, control })
         else {
           const next = o.steps[at + 1]
           if (sight && next?.find && fitting(sight.controls, next.find).length) break // it isn't needed this time

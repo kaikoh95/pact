@@ -459,7 +459,7 @@ test("the person's own step asks them to take over, and is passed over if what c
   const { job } = await s.window.ask("ask", { words: "Sign me in" })
   let got: Got = await s.ai.call("open", { address: at, say: "Opening" })
   const handing = s.ai.call("type", { number: number(got, 'field "Password"'), words: "x", say: "Over to you" })
-  await s.yes(job)
+  const byAi = await s.yes(job)
   await s.view(job, j => j.control === "you")
   await s.window.ask("back", { job })
   got = await handing
@@ -476,6 +476,9 @@ test("the person's own step asks them to take over, and is passed over if what c
   assert.deepEqual((await asked.view(one)).plan.map(step => step.who), ["pact", "you", "pact"])
   const over = await asked.yes(one)
   assert.deepEqual([over.kind, over.private, over.title], ["yours", "password", "Type your password"])
+  // it says where, and stands beside the field, as it does with an AI
+  assert.deepEqual([over.lines, over.spot], [["lamps.example"], byAi.spot])
+  assert.ok(over.spot)
   await asked.view(one, j => j.control === "you")
   await asked.window.ask("back", { job: one })
   await asked.yes(one, over.id)
