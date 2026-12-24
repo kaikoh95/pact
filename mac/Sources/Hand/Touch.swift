@@ -48,6 +48,29 @@ enum Touch {
     }
   }
 
+  /// Down at `from`, over to `to` in small steps, and up. Like a click, with ⌘ held.
+  static func drag(_ window: Seen, from: CGPoint, to: CGPoint) async throws {
+    let source = source()
+    func one(_ type: CGEventType, _ at: CGPoint) {
+      let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+      event?.setIntegerValueField(.mouseEventClickState, value: 1)
+      event?.flags = .maskCommand
+      aim(event, window, at: at)
+      post(event, window.pid)
+    }
+    one(.mouseMoved, from)
+    try await Task.sleep(for: .milliseconds(20))
+    one(.leftMouseDown, from)
+    // It comes up again whatever happens on the way.
+    defer { one(.leftMouseUp, to) }
+    for step in 1...12 {
+      try await Task.sleep(for: .milliseconds(16))
+      let part = Double(step) / 12
+      one(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
+    }
+    try await Task.sleep(for: .milliseconds(30))
+  }
+
   /// Positive goes down and right, as a person would say it.
   static func wheel(_ window: Seen, at: CGPoint, by: CGVector) {
     let event = CGEvent(scrollWheelEvent2Source: source(), units: .pixel, wheelCount: 2, wheel1: Int32(-by.dy), wheel2: Int32(-by.dx), wheel3: 0)

@@ -14,6 +14,27 @@ export type Pieces = {
   close(): void
 }
 
+const GAP = 0.1 // seconds without sound that a player steps over by itself
+
+/**
+ * The sound of one stretch, with no hole in it. A browser refuses a piece that has no place for sound, and waits
+ * where there is none, so the nearest bit of sound is held over wherever the film has no sound of its own.
+ */
+async function soundOf(sounds: EncodedPacketSink, from: number, to: number): Promise<EncodedPacket[]> {
+  const all: EncodedPacket[] = []
+  let one = await sounds.getPacket(from) ?? await sounds.getFirstPacket()
+  const nearest = one
+  while (one && one.timestamp < to) {
+    if (one.timestamp >= from) all.push(one)
+    one = await sounds.getNextPacket(one)
+  }
+  if (!all.length) return nearest ? [nearest.clone({ timestamp: from, duration: to - from })] : []
+  const first = all[0]!, last = all.at(-1)!
+  if (first.timestamp - from > GAP) all.unshift(first.clone({ timestamp: from, duration: first.timestamp - from }))
+  if (to - (last.timestamp + last.duration) > GAP) all[all.length - 1] = last.clone({ duration: to - last.timestamp })
+  return all
+}
+
 // A browser can show what has arrived of a piece once one of these is whole, so a slow line starts sooner.
 const FRAGMENT = 0.25
 
@@ -66,18 +87,11 @@ export async function openPieces(file: string): Promise<Pieces> {
         if (heard) out.addAudioTrack(heard)
         await out.start()
 
-        // The sound of this stretch: from where the picture starts, and nothing from before the film itself.
-        let sound: EncodedPacket | null = null
-        if (sounds) {
-          sound = await sounds.getPacket(from) ?? await sounds.getFirstPacket()
-          while (sound && sound.timestamp < from) sound = await sounds.getNextPacket(sound)
-        }
-        let soundFirst = true
+        const sound = sounds ? await soundOf(sounds, from, Math.min(to, seconds)) : []
+        let next = 0
         const soundUpTo = async (until: number) => {
-          while (sound && sound.timestamp < Math.min(to, until)) {
-            await heard!.add(sound, soundFirst ? { decoderConfig: howSound! } : undefined)
-            soundFirst = false
-            sound = await sounds!.getNextPacket(sound)
+          for (; next < sound.length && sound[next]!.timestamp < until; next++) {
+            await heard!.add(sound[next]!, next === 0 ? { decoderConfig: howSound! } : undefined)
           }
         }
 
@@ -87,7 +101,7 @@ export async function openPieces(file: string): Promise<Pieces> {
           first = false
           await soundUpTo(p.timestamp)
         }
-        await soundUpTo(to)
+        await soundUpTo(Infinity)
         await out.finalize()
         return new Uint8Array(target.buffer!)
       },

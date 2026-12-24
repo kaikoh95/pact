@@ -217,9 +217,10 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     press: ({ window, mark }) => acting(window, one => acts.press(one, marks, mark)),
     choose: ({ window, mark, option }) => acting(window, one => acts.choose(one, marks, mark, option)),
     point: ({ window, mark, at, times, right }) => acting(window, one => acts.point(one, marks, at, times, right, mark)),
-    type: ({ window, mark, words, clear }) => acting(window, one => acts.type(one, marks, mark, words, clear)),
+    type: ({ window, mark, words, clear, secret, blank }) => acting(window, one => secret ? acts.typeSecret(one, words, blank ?? []) : acts.type(one, marks, mark, words, clear)),
     keys: ({ window, keys }) => acting(window, one => acts.keys(one, keys)),
-    scroll: ({ window, mark, by }) => acting(window, one => acts.scroll(one, marks, mark, by)),
+    scroll: ({ window, mark, by, at }) => acting(window, one => acts.scroll(one, marks, mark, by, at)),
+    drag: ({ window, from, to }) => acting(window, one => acts.drag(one, from, to)),
     front: ({ window }) => acting(window, async one => {
       await one.page.bringToFront()
       cameForward(window)

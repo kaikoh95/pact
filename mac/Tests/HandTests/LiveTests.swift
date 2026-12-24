@@ -227,6 +227,22 @@ private func quiet() async { try? await Task.sleep(for: .milliseconds(400)) }
     await live.end()
   }
 
+  @Test func aFingerIsOnWhatItSawOrOnNothing() async throws {
+    let scene = Scene(), out = Out(), live = try await live(scene, out)
+    scene.move(Frame(x: 20, y: 20, w: 60, h: 30))
+    scene.state.withLockUnchecked { $0.field = nil } // it is drawn there, and is no private field
+    await live.next()
+    let ms = await out.picture(0).ms
+    let button = CGPoint(x: 40, y: 30), elsewhere = CGPoint(x: 250, y: 150)
+    #expect(await live.unchanged(window: 7, since: ms, at: button))
+    scene.move(nil) // the button has gone
+    #expect(await live.unchanged(window: 7, since: ms, at: button) == false)
+    #expect(await live.unchanged(window: 7, since: ms, at: elsewhere))
+    #expect(await live.unchanged(window: 7, since: ms + 1, at: elsewhere) == false) // no picture of that time was sent
+    #expect(await live.unchanged(window: 8, since: ms, at: elsewhere) == false)
+    await live.end()
+  }
+
   @Test func withTheFieldsUnreadNothingGoes() async throws {
     let scene = Scene(), out = Out(), live = try await live(scene, out)
     scene.state.withLockUnchecked { $0.unread = true }

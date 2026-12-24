@@ -8,12 +8,17 @@ let package = Package(
     .executable(name: "pact-hand", targets: ["PactHand"]),
     .executable(name: "Pact", targets: ["Pact"]),
     .executable(name: "Bench", targets: ["Bench"]),
+    .executable(name: "PactVoice", targets: ["PactVoice"]),
   ],
   targets: [
     .target(name: "Hand"),
     .executableTarget(name: "PactHand", dependencies: ["Hand"]),
     .executableTarget(name: "Pact", dependencies: ["Hand"]),
     .executableTarget(name: "Bench"),
+    // The Mac's ears and mouth: a program of its own, which decides nothing.
+    .target(name: "Voice"),
+    .executableTarget(name: "PactVoice", dependencies: ["Voice"]),
+    .testTarget(name: "VoiceTests", dependencies: ["Voice"]),
     .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),
     // Need a screen. Skipped unless PACT_BENCH=1.

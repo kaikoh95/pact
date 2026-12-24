@@ -17,6 +17,7 @@ enum StandIn {
       import { createInterface } from "node:readline"
       import { writeFileSync } from "node:fs"
       writeFileSync(new URL("../../pid", import.meta.url), String(process.pid))
+      setInterval(() => process.ppid === 1 && process.exit(), 1000).unref() // a test run that was killed ends nothing itself
       const lines = createInterface({ input: process.stdin })
       const ready = (address = "http://127.0.0.1:4190") => console.log(JSON.stringify({ ready: { address, code: "c" } }))
       lines.once("line", (line: string) => {

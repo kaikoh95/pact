@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react"
 import type { Question as Asked } from "../../../service/src/contract.ts"
 import type { Private } from "../../../engine/src/types.ts"
 import { send } from "../line.ts"
+import { typeHere } from "../live/private.tsx"
+import { away } from "../wire.ts"
 import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
@@ -34,8 +36,16 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
       // The card goes when the view says so. Until then a second press must not answer again.
       setAnswered(true)
     })
+  // A paired browser can type a private thing itself. A check is for eyes and fingers, not for a field.
+  const here = away() && !!question.private && question.private !== "check"
   const yes = () =>
-    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}) })))
+    here
+      ? answer(async () => {
+          await send("take", { job: question.job })
+          typeHere(question.job, question.private)
+          open?.()
+        })
+      : answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}) })))
   const say = (event: FormEvent) => {
     event.preventDefault()
     if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
@@ -101,7 +111,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
         )}
         {question.kind !== "open" && (
           <Button look="go" busy={stuck} onClick={yes}>
-            {question.yes}
+            {here ? "Type it here" : question.yes}
           </Button>
         )}
       </div>

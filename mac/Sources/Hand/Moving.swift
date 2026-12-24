@@ -20,7 +20,10 @@ extension Acts {
     let seen = try ready(ask.window)
     guard ask.by.count == 2 else { throw Sorry("Pact couldn't tell which way to scroll.") }
     let point: CGPoint
-    if let mark = ask.mark {
+    if let at = ask.at, at.count == 2 {
+      point = CGPoint(x: seen.frame.minX + at[0], y: seen.frame.minY + at[1])
+      guard seen.frame.contains(point) else { return .not(.covered) }
+    } else if let mark = ask.mark {
       point = try await target(ask.window, mark: mark, marks: marks).middle
     } else {
       let page = Windows.element(seen).map(Element.init)?.webAreas().first

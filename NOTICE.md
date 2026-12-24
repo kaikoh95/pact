@@ -9,6 +9,11 @@
 | [@noble/curves](https://github.com/paulmillr/noble-curves) | 2.5.2 | MIT | 2022 Paul Miller |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes) | 2.5.0 and 2.5.1 | MIT | 2022 Paul Miller |
 | [@scure/bip39](https://github.com/paulmillr/scure-bip39) | 2.5.0 | MIT | 2022 Patricio Palladino, Paul Miller |
+| [salty-crypto](https://git.leastfixedpoint.com/tonyg/typescript-salty-crypto) | 1.0.0-rc.4 | MIT | 2023-2025 Tony Garnock-Jones; more in [mac/THIRD-PARTY.md](mac/THIRD-PARTY.md) |
+| [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) | 2.5.0 | MIT | 2022 Paul Miller; 2016 Thomas Pornin |
+| [node-datachannel](https://github.com/murat-dogan/node-datachannel) with its library for this Mac | 0.33.7 | MPL 2.0 | Murat Doğan and contributors; the library's parts are in [mac/THIRD-PARTY.md](mac/THIRD-PARTY.md) |
+| [mediabunny](https://github.com/Vanilagy/mediabunny) | 1.66.8 | MPL 2.0 | Vanilagy and contributors |
+| [uqr](https://github.com/unjs/uqr), in the pages | 0.1.3 | MIT | Project Nayuki; 2023 Anthony Fu |
 | [React](https://react.dev) (`react`, `react-dom`, `scheduler`), in the pages | 19.3.1, 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
 | Icon shapes from [Lucide](https://lucide.dev), in the pages | | ISC | Lucide Contributors 2022; portions Cole Bemis 2013-2022 as part of Feather (MIT) |
 | [Figtree](https://github.com/erikdkennedy/figtree), the font in the pages | | SIL Open Font License 1.1, in [figtree-OFL.txt](site/public/assets/figtree-OFL.txt) | 2022 The Figtree Project Authors |
@@ -26,11 +31,10 @@ unchanged:
 - `cacophony.txt`: the cases of [cacophony](https://github.com/haskell-cryptography/cacophony), which is in the public
   domain (the Unlicense), as snow carries them.
 
-## Used only to build and test, or not yet in the app
+## Used only to build and test
 
-The tools listed under `devDependencies` in `package.json` are not part of the app. `@noble/ciphers`,
-`salty-crypto`, `mediabunny`, `node-datachannel` and `uqr` are listed as dependencies for parts that are not in the app
-or its pages yet. Each comes with its own licence when installed.
+The tools listed under `devDependencies` in `package.json` are not part of the app. Each comes with its own licence
+when installed.
 
 ## Licence texts
 
