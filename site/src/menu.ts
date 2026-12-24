@@ -1,3 +1,29 @@
+// A key pressed on the button or in its menu. active is the focused option, names are the options'
+// trimmed texts, and modified says Alt, Control or Command is held.
+export type Press = {
+  key: string
+  open: boolean
+  active: number
+  names: readonly string[]
+  modified: boolean
+}
+export type Reply =
+  { do: "nothing" } | { do: "open" | "focus"; index: number } | { do: "close"; prevent: boolean }
+export function reply({ key, open, active, names, modified }: Press): Reply {
+  if (modified) return { do: "nothing" }
+  if (!open) {
+    if (key !== "ArrowDown" && key !== "ArrowUp") return { do: "nothing" }
+    return { do: "open", index: key === "ArrowDown" ? 0 : names.length - 1 }
+  }
+  if (key === "Tab" || key === "Escape") return { do: "close", prevent: key === "Escape" }
+  let index = names.findIndex(name => name[0]!.toLowerCase() === key.toLowerCase())
+  if (key === "Home") index = 0
+  if (key === "End") index = names.length - 1
+  if (key === "ArrowDown") index = (active + 1) % names.length
+  if (key === "ArrowUp") index = (active + names.length - 1) % names.length
+  return index < 0 ? { do: "nothing" } : { do: "focus", index }
+}
+
 // A button that opens a small menu, answering the keyboard the way the one on kaikoh does.
 export function menu(picker: HTMLElement, selected: () => number) {
   const trigger = picker.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
@@ -20,28 +46,25 @@ export function menu(picker: HTMLElement, selected: () => number) {
   for (const option of options) option.addEventListener("click", () => close(true))
 
   picker.addEventListener("keydown", event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return
-    const { key } = event
-    if (list.hidden) {
-      if (key !== "ArrowDown" && key !== "ArrowUp") return
-      event.preventDefault()
-      return open(key === "ArrowDown" ? 0 : options.length - 1)
+    const answer = reply({
+      key: event.key,
+      open: !list.hidden,
+      active: options.indexOf(event.target as HTMLElement),
+      names: options.map(option => option.textContent.trim()),
+      modified: event.altKey || event.ctrlKey || event.metaKey,
+    })
+    switch (answer.do) {
+      case "open":
+        event.preventDefault()
+        return open(answer.index)
+      case "focus":
+        event.preventDefault()
+        return options[answer.index]!.focus()
+      case "close":
+        if (answer.prevent) event.preventDefault()
+        return close(true)
+      case "nothing":
     }
-    if (key === "Tab" || key === "Escape") {
-      if (key === "Escape") event.preventDefault()
-      return close(true)
-    }
-    const active = options.indexOf(event.target as HTMLElement)
-    let index = options.findIndex(
-      option => option.textContent.trim()[0]!.toLowerCase() === key.toLowerCase(),
-    )
-    if (key === "Home") index = 0
-    if (key === "End") index = options.length - 1
-    if (key === "ArrowDown") index = (active + 1) % options.length
-    if (key === "ArrowUp") index = (active + options.length - 1) % options.length
-    if (index < 0) return
-    event.preventDefault()
-    options[index]!.focus()
   })
 
   const outside = (event: Event) => {
