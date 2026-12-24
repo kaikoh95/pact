@@ -10,8 +10,8 @@ import { Menu } from "../look/menu.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { Ask, AvatarPick, Invite, Join, NewCircle, NewWithThese, Waiting } from "./join.tsx"
-import { starterLost } from "./room-words.ts"
+import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, Waiting, Wishes } from "./join.tsx"
+import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
@@ -49,6 +49,7 @@ export function Circles() {
     <Page wide title="Circles" side={circles && !none ? ways : undefined}>
       {!circles && <Loading />}
       {asks}
+      {circles?.map((circle) => <Wishes key={circle.id} circle={circle} />)}
       <Waiting />
       {none && (
         <div className="empty">
@@ -86,7 +87,7 @@ export function Circles() {
   )
 }
 
-type Asked = "room" | "invite" | "rename" | "me" | "leave" | "again" | { remove: Person } | { starter: Person } | { join: string }
+type Asked = "room" | "invite" | "rename" | "me" | "leave" | "again" | "bring" | { remove: Person } | { starter: Person } | { join: string }
 
 export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
   return (
@@ -104,6 +105,7 @@ export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
 
 export function CirclePage({ id }: { id: string }) {
   const circle = useView(`circle/${id}`)
+  const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0 // somebody could be brought from another circle
   const [dialog, setDialog] = useState<Asked>()
   const close = () => setDialog(undefined)
   const back = { to: "/circles", words: "All circles" }
@@ -155,6 +157,7 @@ export function CirclePage({ id }: { id: string }) {
       {dialog !== "invite" && circle.asks?.map((ask) => (
         <Ask key={ask.id} circle={circle} ask={ask} />
       ))}
+      <Wishes circle={circle} />
       {!out && circle.people.length < 2 && <p className="note">Invite somebody to open a room together.</p>}
       <div className={out ? "circle-columns alone-column" : "circle-columns"}>
         <div className="job-main">
@@ -221,6 +224,12 @@ export function CirclePage({ id }: { id: string }) {
                 <p className="note">Only {cut(starter?.name ?? "whoever started it")} can invite people.</p>
               )}
             </div>
+            {elsewhere && (
+              <div>
+                <Button onClick={() => setDialog("bring")}>Bring someone from another circle</Button>
+                {circle.wished && <p className="note" role="status">{waitingToBring(cut(starter?.name ?? "whoever started it"))}</p>}
+              </div>
+            )}
             {!starts && circle.people.length > 1 && (
               <div>
                 <Button onClick={() => setDialog("again")}>New circle with these people</Button>
@@ -243,6 +252,7 @@ export function CirclePage({ id }: { id: string }) {
       {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
       {dialog === "invite" && <Invite circle={circle} onClose={close} />}
       {dialog === "again" && <NewWithThese circle={circle} onClose={close} />}
+      {dialog === "bring" && <Bring circle={circle} onClose={close} />}
       {dialog === "rename" && <Rename circle={circle} onClose={close} />}
       {dialog === "me" && <Me circle={circle} me={me} onClose={close} />}
       {dialog === "leave" && <Leave circle={circle} me={me} onClose={close} />}

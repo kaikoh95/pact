@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Card, List, Mac } from "../src/between.ts"
-import { afterTwo, againAfter, isOut, newDevices, removal, twoNote, withMac, withoutMac, withoutPhones, withPhone } from "../src/cards.ts"
+import { afterTwo, againAfter, isOut, passesOn, wishesWith, newDevices, removal, twoNote, withMac, withoutMac, withoutPhones, withPhone } from "../src/cards.ts"
 import { pickMain } from "../src/macs.ts"
 
 const mac = (n: number): Mac => ({ id: `mac${n}`, key: `${n}`.repeat(64), line: `line${n}`, meet: `meet${n}` })
@@ -69,4 +69,13 @@ test("in a room a lost phone goes as it is, a lost Mac with their Pact's new key
 
 test("two cards with one number: the circle says whose Macs told different things", () => {
   assert.equal(twoNote("Ben", "card"), "Ben's Macs told different people different things. Pact kept the card it had.")
+})
+
+test("a starter keeps one wish for each member, five in all, and only the starter's invitation is passed on", () => {
+  const members = ["ana", "ben", "chi", "dee", "eli", "fay", "gus"], wish = (by: string, id = by, until = 2000) => ({ id, by, until })
+  const kept = wishesWith([wish("ben"), wish("zed"), wish("chi", "old", 500)], members, 1000, wish("ben", "new"))
+  assert.deepEqual(kept, [wish("ben", "new")]) // Ben's new one for his old, nothing of who is out, nothing that is over
+  const five = ["ben", "chi", "dee", "eli", "fay"].map(by => wish(by))
+  assert.deepEqual(wishesWith(five, members, 1000, wish("gus")), five)
+  assert.deepEqual([passesOn({ until: 2000 }, "ana", "ana", 1000), passesOn({ until: 2000 }, "chi", "ana", 1000), passesOn({ until: 500 }, "ana", "ana", 1000), passesOn(undefined, "ana", "ana", 1000)], [true, false, false, false])
 })

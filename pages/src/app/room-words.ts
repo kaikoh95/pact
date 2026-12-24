@@ -29,3 +29,19 @@ export const starterLost = (starter: string) => `If ${starter} lost their Mac, n
 /** Said before introductions go: who gets one, and what they learn from it. */
 export const introduced = (names: string[]) =>
   `${and(names)} ${names.length === 1 ? "gets an invitation" : "each get an invitation"} over the line you already share. ${names.length === 1 ? "They learn" : "They all learn"} that you are the same person in both circles.`
+
+/** Said before one person is brought in from another circle: only the one who brings them knows that both are the same. */
+export const bringing = (name: string) => `You know that both are ${name}. The others don’t learn it from Pact.`
+/** Where the one who brings somebody didn't start the circle. */
+export const askedFirst = (starter: string, you: string) => `${starter} is asked first: “${you} would like to bring someone in.”`
+/** The circles somebody can be brought from: every other one of theirs that has anyone but themselves. Across circles
+ *  nobody can be matched, so its people are listed as they are. Practice people are never brought anywhere. */
+export const bringFrom = <C extends { id: string; people: { you?: true; practice?: true }[] }>(circles: C[], into: string) =>
+  circles.filter((circle) => circle.id !== into && circle.people.some((person) => !person.you && !person.practice))
+
+/** After someone who didn't start the circle asked to bring a person in. */
+export const starterAsked = (starter: string, name: string) => `${starter} is asked. The invitation goes to ${name} by itself once they say yes.`
+/** On the asker's own panel, while that waits. */
+export const waitingToBring = (starter: string) => `Waiting for ${starter} to let you bring someone in.`
+/** What the starter reads. Who would be brought isn't said: only the one who brings them knows. */
+export const wouldBring = (name: string) => `${name} would like to bring someone in.`

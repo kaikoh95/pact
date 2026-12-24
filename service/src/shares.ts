@@ -258,6 +258,8 @@ export function openShares(o: {
       const acted = await o.act(job.id, { ...wanted, say: `${who}: ${String(wanted.say ?? "used the window").slice(0, 200)}`, ...touch && { touch } })
       if (pact && acted.sight) o.shown?.(job.id, acted.sight)
       // what the window shows goes back only to a Pact, which has to read it to use it. A person has the picture
+      // what the owner said to their own Pact meanwhile, or that they took over, is told in Pact's words: theirs stay here
+      if (acted.why === "said" || acted.why === "taken") return notDone(`${r.people.find(p => p.you)?.name ?? "The owner"} is using it now.`)
       return { how: acted.how, ...acted.words !== undefined && { words: acted.words }, ...acted.why && { why: acted.why }, ...pact && acted.sight && { sight: acted.sight } }
     } catch (error) {
       return notDone(error instanceof Sorry ? error.message : "The other Mac couldn't do that.")

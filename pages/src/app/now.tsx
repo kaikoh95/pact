@@ -15,7 +15,7 @@ import { STATES } from "../look/words.ts"
 import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
 import { useLargeAvatar } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
-import { Ask } from "./join.tsx"
+import { Ask, Wishes } from "./join.tsx"
 import { useGroupAsks } from "./group-asks.ts"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
@@ -104,7 +104,7 @@ export function Now() {
   const held = useRef<string>(undefined)
   const askBox = <AskBox wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
-  const joins = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)) ?? []
+  const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
   if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length && !rooms.length) {

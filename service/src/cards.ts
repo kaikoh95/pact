@@ -76,3 +76,19 @@ export function removal(device: Device, pactInRoom: Hex, pactOnCard: Hex | undef
 
 /** The devices on a person's newest card that a room doesn't have yet, neither by their id nor by their key. */
 export const newDevices = (inRoom: Device[], onCard: Device[]): Device[] => onCard.filter(d => !inRoom.some(one => one.id === d.id || one.key === d.key))
+
+export const WISHES = 5 // that a circle's starter is asked at once
+
+/** A wish to bring someone in, as the starter's Mac keeps it. */
+export type Wish = { id: Id; by: Id; until: number }
+
+/** The wishes a starter keeps: only of members, only while they last, one for each member, where a new one takes the
+ *  place of that member's old one, and five in all: a sixth member's isn't taken. */
+export function wishesWith(wishes: Wish[], members: Id[], now: number, more?: Wish): Wish[] {
+  const good = wishes.filter(wish => members.includes(wish.by) && wish.until > now && wish.by !== more?.by)
+  return more && members.includes(more.by) && more.until > now && good.length < WISHES ? [...good, more] : good
+}
+
+/** Whether an invitation that arrives is passed on to the person a wish names, and not shown as brought: only one from
+ *  the starter of the circle, while the wish lasts. */
+export const passesOn = (wish: { until: number } | undefined, from: Id, starter: Id, now: number): boolean => wish !== undefined && from === starter && wish.until > now

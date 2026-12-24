@@ -1,7 +1,7 @@
 // What a room's page says and offers, from its view alone. No browser, no service and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { aboutRoom, askedAtFirst, introduced, missingMac, starterLost, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "../src/app/room-words.ts"
+import { starterAsked, waitingToBring, wouldBring, aboutRoom, askedAtFirst, askedFirst, bringFrom, bringing, introduced, missingMac, starterLost, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "../src/app/room-words.ts"
 
 test("trouble has one button: the proof of two stories, else going on, else none", () => {
   assert.equal(troubleButton({ words: "Ana’s Mac told Ben and Chi different things", proof: true }), "proof")
@@ -35,4 +35,22 @@ test("a new circle with the same people: why it is offered, and what those broug
   assert.equal(starterLost("Ana"), "If Ana lost their Mac, nobody can be let in or taken out here any more.")
   assert.equal(introduced(["Ben"]), "Ben gets an invitation over the line you already share. They learn that you are the same person in both circles.")
   assert.equal(introduced(["Ben", "Chi", "Dee"]), "Ben, Chi and Dee each get an invitation over the line you already share. They all learn that you are the same person in both circles.")
+})
+
+test("bringing one person from another circle: from where, and what is said first", () => {
+  const circles = [
+    { id: "friends", people: [{ you: true as const }, {}] },
+    { id: "family", people: [{ you: true as const }, {}] },
+    { id: "alone", people: [{ you: true as const }] },
+    { id: "practice", people: [{ you: true as const }, { practice: true as const }] },
+  ]
+  assert.deepEqual(bringFrom(circles, "friends").map((circle) => circle.id), ["family"])
+  assert.equal(bringing("Mia"), "You know that both are Mia. The others don’t learn it from Pact.")
+  assert.equal(askedFirst("Ana", "Ben"), "Ana is asked first: “Ben would like to bring someone in.”")
+})
+
+test("the starter is asked first: what the asker, their panel and the starter read", () => {
+  assert.equal(starterAsked("Ana", "Mia"), "Ana is asked. The invitation goes to Mia by itself once they say yes.")
+  assert.equal(waitingToBring("Ana"), "Waiting for Ana to let you bring someone in.")
+  assert.equal(wouldBring("Ben"), "Ben would like to bring someone in.")
 })

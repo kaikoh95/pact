@@ -6,11 +6,12 @@ import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
+import { Icon } from "../look/icon.tsx"
 import { cut, Words } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Code, CopyLink } from "./pair.tsx"
-import { introduced } from "./room-words.ts"
+import { askedFirst, bringFrom, bringing, introduced, starterAsked, wouldBring } from "./room-words.ts"
 import { go } from "./router.tsx"
 import { AVATARS } from "./settings.tsx"
 
@@ -133,6 +134,99 @@ export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () 
         <p className="note">{introduced(others.map((person) => cut(person.name)))}</p>
         <Problem why={why} />
         <Buttons go="Start it and invite them" busy={busy} onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+/** On the starter's Mac, beside the people who would like to join. */
+export function Wishes({ circle }: { circle: Circle }) {
+  const answer = (id: string, yes: boolean) => send("circle", { id: circle.id, wish: { id, yes } })
+  return circle.wishes?.map((wish) => {
+    const title = wouldBring(cut(circle.people.find((person) => person.id === wish.by)?.name ?? "Someone"))
+    return (
+      <Card key={wish.id} as="section" className="notice asks-in" role="group" aria-label={title}>
+        <h2>{title}</h2>
+        <p className="note">Into {cut(circle.name)}</p>
+        <div className="buttons end">
+          <Act onPress={() => answer(wish.id, false)}>Not now</Act>
+          <Act look="go" onPress={() => answer(wish.id, true)}>
+            Let them
+          </Act>
+        </div>
+      </Card>
+    )
+  })
+}
+
+/** Bringing one person in from another circle: the invitation goes over the line they already share, so no words are
+ *  compared. Only whoever brings them knows that it is the same person in both. */
+export function Bring({ circle, onClose }: { circle: Circle; onClose: () => void }) {
+  const from = bringFrom(useView("circles") ?? [], circle.id)
+  const [picked, setPicked] = useState<string>()
+  const [who, setWho] = useState<string>()
+  const [asked, setAsked] = useState<string>() // what to say once the starter was asked instead
+  const { busy, why, run, say } = useAction()
+  const other = from.find((one) => one.id === picked) ?? from[0]
+  const people = other?.people.filter((person) => !person.you && !person.practice) ?? []
+  const person = people.find((one) => one.id === who) ?? people[0]
+  const me = circle.people.find((one) => one.you)
+  const starter = circle.people.find((one) => one.id === circle.starter)
+  function bring(event: FormEvent) {
+    event.preventDefault()
+    if (!other || !person) return say("Pick who to bring first.")
+    void run(async () => {
+      const got = await send("invite", { circle: circle.id, person: person.id, from: other.id })
+      if (got.asked && starter) setAsked(starterAsked(cut(starter.name), cut(person.name)))
+      else onClose()
+    })
+  }
+  if (asked) {
+    return (
+      <Dialog title={`Bring someone into ${cut(circle.name)}`} onClose={onClose}>
+        <p role="status">{asked}</p>
+        <div className="buttons end">
+          <Button look="go" autoFocus onClick={onClose}>
+            OK
+          </Button>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title={`Bring someone into ${cut(circle.name)}`} onClose={onClose}>
+      <form onSubmit={bring}>
+        <label className="labelled">
+          From
+          <span className="select">
+            <select className="field" value={other?.id ?? ""} onChange={(event) => (setPicked(event.target.value), setWho(undefined))}>
+            {from.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+            </select>
+            <Icon name="chevron-down" size={16} />
+          </span>
+        </label>
+        <label className="labelled">
+          Who
+          <span className="select">
+            <select className="field" value={person?.id ?? ""} onChange={(event) => setWho(event.target.value)}>
+            {people.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+                {one.beside ? `, ${one.beside}` : ""}
+              </option>
+            ))}
+            </select>
+            <Icon name="chevron-down" size={16} />
+          </span>
+        </label>
+        {person && <p className="note">{bringing(cut(person.name))}</p>}
+        {me && starter && !starter.you && <p className="note">{askedFirst(cut(starter.name), cut(me.name))}</p>}
+        <Problem why={why} />
+        <Buttons go={person ? `Bring ${cut(person.name)}` : "Bring them"} busy={busy} onClose={onClose} />
       </form>
     </Dialog>
   )

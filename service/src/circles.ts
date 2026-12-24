@@ -19,7 +19,7 @@ import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from ".
 import { words } from "../../sealed/src/words.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
-import { afterTwo, isOut, twoNote, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
+import { afterTwo, isOut, passesOn, twoNote, wishesWith, type Wish, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
 import { newId, openKeys, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { nameOf, openMesh, pour, socketFrom, type From, type Mesh, type Peer } from "./mesh.ts"
@@ -45,6 +45,8 @@ export type CircleKept = {
   gone?: true // left or ended here: not shown any more, and the folder goes once nothing is owed
   owed?: Owed[]
   brought?: NonNullable<Circle["brought"]> & { until: number }
+  wish?: { id: Id; person: Id; from: Id; until: number } // this person asked the starter to bring someone from another circle in
+  wishes?: Wish[] // on the starter's Mac: who would like to bring someone in
 }
 
 /** An invitation that was opened here and isn't through. It goes on by itself after a restart, with the same keys. */
@@ -289,7 +291,9 @@ export function openCircles(o: {
   function greet(c: Live, to: From): Between[] {
     const owed = owedTo(c, to), last = owed.find(one => one.last)?.last
     if (last) return [lastWords(c, to.member, last)]
-    return [know(c, to.member), ...owed.flatMap(one => one.bring ? [{ bring: { circle: one.bring.circle, code: one.bring.code, until: one.bring.until } }] : [])]
+    // a wish goes to the starter's Mac whenever it is reached, until it is done or over
+    const wish = c.kept.wish && c.kept.wish.until > o.now() && to.member === listOf(c.kept).starter ? [{ wouldBring: c.kept.wish.id }] : []
+    return [know(c, to.member), ...wish, ...owed.flatMap(one => one.bring ? [{ bring: { circle: one.bring.circle, code: one.bring.code, until: one.bring.until } }] : [])]
   }
 
   /** Tells the lines and the meeting point who is in it now, and who is still owed something. */
@@ -534,10 +538,30 @@ export function openCircles(o: {
       if (m.last.left) takeLeft(c, m.last.left)
       return
     }
+    if ("wouldBring" in m) {
+      if (listOf(c.kept).starter !== meOf(c) || from.member === meOf(c)) return
+      c.kept.wishes = wishesWith(c.kept.wishes ?? [], membersOf(c.kept).map(one => one.id), o.now(), { id: m.wouldBring, by: from.member, until: o.now() + LASTS })
+      save(c)
+      return changed(c.kept.id)
+    }
     if ("bring" in m) {
       c.mesh?.answer(from, { has: m.bring.code })
       const until = m.bring.until ?? o.now() + LASTS
       if (until <= o.now()) return
+      // the starter's yes to this person's wish: it goes on to whom the wish names, as the starter's own would
+      if (passesOn(c.kept.wish, from.member, listOf(c.kept).starter, o.now())) {
+        const wish = c.kept.wish!, through = live.get(wish.from), secret = readCode(m.bring.code)?.secret
+        delete c.kept.wish
+        save(c)
+        if (through && !through.kept.over && !through.kept.gone && !through.broken && secret && membersOf(through.kept).some(one => one.id === wish.person)) {
+          const bring = { circle: plain(m.bring.circle), code: m.bring.code, until, invite: printOf(passOf(secret)) }
+          through.kept.owed = [...through.kept.owed ?? [], ...(cardOf(through.kept, wish.person)?.macs ?? []).map(mac => ({ member: wish.person, mac, until, bring }))]
+          save(through)
+          sync(through)
+          arm()
+        }
+        return changed(c.kept.id)
+      }
       c.kept.brought = { circle: plain(m.bring.circle), code: m.bring.code, by: cardOf(c.kept, from.member)?.name ?? "", until }
       save(c)
       arm()
@@ -1216,6 +1240,15 @@ export function openCircles(o: {
     async invite(details) {
       needPortal()
       const c = live_(details.circle)
+      // someone who didn't start it may bring a person from another circle in, if the starter says yes
+      if ("person" in details && listOf(c.kept).starter !== meOf(c)) {
+        const from = live_(details.from), wish = { id: newId(), person: another(from, details.person), from: from.kept.id, until: o.now() + LASTS }
+        c.kept.wish = wish
+        save(c)
+        c.mesh?.send(listOf(c.kept).starter, { wouldBring: wish.id })
+        changed(c.kept.id)
+        return { code: "", until: 0, asked: true as const }
+      }
       starterOnly(c)
       let by: string | undefined, through: Live | undefined, person: Id | undefined
       if ("person" in details) {
@@ -1295,6 +1328,28 @@ export function openCircles(o: {
         uninvite(c) // an invitation from before is for the circle as it was
         write(c, { members: listOf(c.kept).members.filter(m => m.id !== gone) }, lastTo(c, [gone]))
       }
+      if (details.wish !== undefined) {
+        starterOnly(c)
+        const wish = (c.kept.wishes ?? []).find(one => one.id === details.wish!.id)
+        c.kept.wishes = wishesWith(c.kept.wishes ?? [], membersOf(c.kept).map(one => one.id), o.now()).filter(one => one !== wish)
+        save(c)
+        changed(c.kept.id)
+        // yes: an invitation as any other, which their Mac gets when it is reached and passes on
+        if (wish && details.wish.yes === true && membersOf(c.kept).some(one => one.id === wish.by)) {
+          needPortal()
+          const { code, until } = await c.portal!.code({ what: "circle", by: nameIn(c.kept, wish.by) })
+          if (live.get(c.kept.id) !== c || !shown(c) || listOf(c.kept).starter !== meOf(c)) {
+            uninvite(c)
+            throw new Sorry("That circle isn’t here any more.")
+          }
+          const bring = { circle: listOf(c.kept).name, code, until, invite: printOf(passOf(readCode(code)!.secret)) }
+          c.kept.owed = [...c.kept.owed ?? [], ...(cardOf(c.kept, wish.by)?.macs ?? []).map(mac => ({ member: wish.by, mac, until, bring }))]
+          save(c)
+          sync(c)
+          arm()
+          changed(c.kept.id)
+        }
+      }
       if (details.lostMac !== undefined) lose(c, String(details.lostMac))
       if (details.phone !== undefined) {
         // a paired browser's signing key for this circle goes on the card, once
@@ -1343,10 +1398,12 @@ export function openCircles(o: {
     const note = !c.kept.over && list.starter !== me && c.turned.size && !c.met.size ? SHUT : c.kept.note
     const brought = c.kept.brought && c.kept.brought.until > o.now() ? c.kept.brought : undefined
     const mine = c.kept.over ? [] : cardOf(c.kept, me)?.macs ?? []
+    const wishes = list.starter === me && !c.kept.over ? wishesWith(c.kept.wishes ?? [], members, o.now()).map(({ id, by }) => ({ id, by })) : []
+    const wished = c.kept.wish && c.kept.wish.until > o.now() && list.starter !== me ? { person: c.kept.wish.person, from: c.kept.wish.from } : undefined
     const myMacs = mine.length > 1 ? mine.map(mac => ({ id: mac.id, ...mac.id === c.keys?.person.device && { you: true as const } })) : undefined
     return {
       id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites, rooms: rooms?.lines(c.kept.id) ?? [],
-      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...myMacs && { myMacs }, shows: c.kept.shows,
+      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...wishes.length && { wishes }, ...wished && { wished }, ...myMacs && { myMacs }, shows: c.kept.shows,
     }
   }
 
