@@ -1,7 +1,7 @@
 # The Mac app, built on a runner of the repository's own (labelled pact-runner), never on GitHub's machines.
 # Runs for a version tag (v1.2.3) or by hand, and attaches Pact-<version>-mac-arm64.dmg and .zip to that release.
-# The runner needs Xcode's tools, Node, pnpm, and the signing files of this deployment in ~/.pact/signing
-# (mac/sign.sh makes them on a first local build, in mac/dist/signing; keep the same ones so macOS keeps the app's permissions).
+# The runner needs Xcode's tools, Node and pnpm. Its signing files live in ~/.pact/signing: the first build makes them
+# (mac/sign.sh) and every later one uses the same, so macOS keeps the permissions people gave the app. Don't delete them.
 name: Mac app
 on:
   push:
@@ -35,11 +35,14 @@ jobs:
         run: printf 'PORTAL=%s\n' "$PORTAL" > relay/.env
       - name: The signing files that belong to this deployment
         run: |
-          test -f "$HOME/.pact/signing/made" || { echo "No signing files in ~/.pact/signing on this runner."; exit 1; }
-          mkdir -p mac/dist && cp -R "$HOME/.pact/signing" mac/dist/signing
+          mkdir -p mac/dist
+          if [ -f "$HOME/.pact/signing/made" ]; then cp -R "$HOME/.pact/signing" mac/dist/signing; fi
       - run: pnpm build
       - run: bash mac/build.sh
       - run: codesign --verify --deep --strict mac/dist/Pact.app
+      - name: Keep the signing files of a first build, so every later one is signed the same
+        run: |
+          if [ ! -f "$HOME/.pact/signing/made" ]; then mkdir -p "$HOME/.pact" && cp -R mac/dist/signing "$HOME/.pact/signing"; fi
       - name: Pack
         run: |
           version="${TAG#v}"
