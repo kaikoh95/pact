@@ -16,7 +16,8 @@ import { showOut } from "./leaving.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
-export type Visit = { what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
+// home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
+export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
@@ -36,6 +37,10 @@ type Saved = { me: { secret: string; public: string }; meet: string; browsers: K
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
+/** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. */
+export const codeLasts = (visit: Visit, lasts?: number): number => (visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
+/** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own. */
+export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true)
 const ASK_LASTS = 120_000
 const CODES = 5 // at once, of each kind
 const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
@@ -337,6 +342,10 @@ export function openPortal(o: {
       }
     }
     line.sealed = sealed
+    if (!needsWords(visit)) {
+      yes() // the yes was theirs already, when they asked for the code
+      return changed()
+    }
     line.ask = id
     sealed.onclose = () => { if (done()) changed() }
     const drop = () => {
@@ -473,7 +482,7 @@ export function openPortal(o: {
         asking -= place
       }
       if (!reached()) throw new Sorry(UNREACHED)
-      const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + (o.lasts ?? CODE_LASTS)
+      const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + codeLasts(visit, o.lasts)
       codes.set(print, { secret, until, visit })
       // a phone's oldest goes. A circle's was refused above, and those whose time is over go anyway
       for (const [old, c] of codes) if (codes.size > CODES && (visit.what !== "circle" || o.now() > c.until) && codes.delete(old)) tell({ forget: old })

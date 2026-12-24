@@ -173,7 +173,8 @@ export function openBrowsers(o: {
         if (second) o.mine.wider?.("second", who.id)
       }
       own.code = async details => {
-        const got = await handlers.code!(details)
+        // for this browser's own copy on the Home Screen: it came over the sealed line, so nobody compares words
+        const got = details.what === "mine" && details.home === true ? await code({ what: "mine", home: true }) : await handlers.code!(details)
         o.mine.wider?.("device", who.id)
         return got
       }
@@ -206,6 +207,10 @@ export function openBrowsers(o: {
     }, own]
   }
 
+  const code = async (visit: Visit) => {
+    const { code, until } = await portal.code(visit)
+    return { code: `${at}/#pair=${code}`, until }
+  }
   const handlers: Partial<Handlers> = {
     async code(details) {
       if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
@@ -217,8 +222,7 @@ export function openBrowsers(o: {
         if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
         visit = { what: "second", cents, name: called }
       }
-      const { code, until } = await portal.code(visit)
-      return { code: `${at}/#pair=${code}`, until }
+      return code(visit)
     },
     async pair(details) {
       if (!id(details.id) || typeof details.yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
