@@ -17,7 +17,7 @@ export type Voices = { hears: Hearing[]; speaks: { language: string; voice: stri
 export type ToVoice =
   | { languages: true } | { load: string } // what it can hear and speak, and download one
   | { hear: string } | { end: number } | { again: number[] } // get ready in this language. End this stretch and say its words. Hear these stretches again as one
-  | { speak: number; words: string; language: string; speed: number } | { hush: true }
+  | { speak: number; words: string; language: string; speed: number; voice?: number } | { hush: true } // voice: another of the Mac's voices for the language, counted from its best. For a practice friend
   | { record: string } | { recordEnd: true } // a sound file of every voice in both directions
 export type FromVoice =
   | { voices: Voices } | { loading: string; done: number } | { ready: true }

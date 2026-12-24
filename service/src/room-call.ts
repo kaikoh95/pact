@@ -7,6 +7,7 @@ import { readPacket, soundWay, TOGETHER, unbundle, writePacket } from "./sound.t
 export type RoomSaid =
   | { call: { room: string; on: boolean; voice: number; pact: number; recording: boolean } }
   | { callSaid: { room: string; id: string; words: string; at: number; pact?: true } } // each Mac writes down only its own person's words
+  | { callAsk: { room: string } } // someone has just come into the room: whoever is on its call says so again
 
 export type RoomNet = {
   /** Who the room names, in the order of its signed list, and which of them this Mac's person is. Nothing: not in it. */
@@ -35,6 +36,7 @@ type Listener = {
 
 export function openRoomCalls(o: { net: RoomNet; now(): number; changed?(room: string): void }) {
   const on = new Map<string, Map<string, { recording: boolean }>>() // by room: the others who are on its call
+  const asked = new Set<string>() // the rooms whose call this Mac has asked about
   let mine: { room: string; listener: Listener; recording: boolean; spoke: number; ways: Map<string, ReturnType<typeof soundWay>> } | undefined
 
   const others = (room: string) => on.get(room) ?? new Map<string, { recording: boolean }>()
@@ -80,9 +82,11 @@ export function openRoomCalls(o: { net: RoomNet; now(): number; changed?(room: s
     view,
     /** What another Mac said about a call. Anything that isn't that Mac's own to say ends its line. */
     heard(from: string, said: RoomSaid): void {
-      const room = "call" in said ? said.call.room : said.callSaid.room
+      const room = "call" in said ? said.call.room : "callSaid" in said ? said.callSaid.room : said.callAsk.room
       const place = placeOf(room, from)
       if (place === undefined) return // not in that room, or not any more: nothing of it is taken
+      // Someone who came late learns who is on the call, and sees Join. What was said before isn't sent again.
+      if ("callAsk" in said) return void (mine?.room === room && o.net.tell(room, from, state(room)!))
       if ("callSaid" in said) {
         if (mine?.room !== room || !others(room).has(from)) return
         const { id, words, at, pact } = said.callSaid
@@ -115,6 +119,11 @@ export function openRoomCalls(o: { net: RoomNet; now(): number; changed?(room: s
     },
     /** Someone left the room, or was removed: they are on no call of it. */
     looked(room: string): void {
+      // Once, when this Mac is in the room: a call that began before it came is one it was never told of.
+      if (!asked.has(room) && o.net.room(room)) {
+        asked.add(room)
+        if (mine?.room !== room) o.net.tell(room, "all", { callAsk: { room } })
+      }
       const there = on.get(room)
       if (!there) return
       for (const member of [...there.keys()]) if (placeOf(room, member) === undefined) { there.delete(member); mine?.ways.delete(member) }

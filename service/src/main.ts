@@ -19,6 +19,7 @@ import type { Question } from "./contract.ts"
 import { openRoomCalls, type RoomSaid } from "./room-call.ts"
 import { covers } from "./spoken.ts"
 import { openModels } from "./models.ts"
+import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
@@ -334,16 +335,19 @@ export async function start(o: {
       try { return circles.of(circle).mesh as ReturnType<typeof circles.of>["mesh"] | undefined } catch { return }
     }
     const listened = new WeakSet<object>()
+    let practiceCall: ReturnType<typeof openPracticeCall> | undefined
+    const inRoom: Parameters<typeof openRoomCalls>[0]["net"]["room"] = id => {
+      const room = shared.list().find(one => one.id === id)
+      const me = room?.people.find(person => person.you)
+      if (!room || room.state !== "in" || !me) return
+      return { people: room.people.map(person => ({ id: person.id, name: person.name, in: person.state === "in" })), me: me.id }
+    }
     const roomCalls = openRoomCalls({
       now, changed: room => views.changed(`roomCall/${room}`),
       net: {
-        room(id) {
-          const room = shared.list().find(one => one.id === id)
-          const me = room?.people.find(person => person.you)
-          if (!room || room.state !== "in" || !me) return
-          return { people: room.people.map(person => ({ id: person.id, name: person.name, in: person.state === "in" })), me: me.id }
-        },
-        tell: (room, to, said) => meshOf(room)?.send(to, said),
+        room: inRoom,
+        // Practice has no lines: its friends are on this Mac, and speak with its voices.
+        tell: (room, to, said) => shared.circleOf(room) === PRACTICE ? practiceCall?.told(room, said) : meshOf(room)?.send(to, said),
         sound: (room, to, message) => meshOf(room)?.sound?.(to, message),
         cut: (room, member) => {
           const mesh = meshOf(room), circle = shared.circleOf(room)
@@ -352,13 +356,18 @@ export async function start(o: {
         },
       },
     })
+    practiceCall = openPracticeCall({
+      voice: listener => openVoice({ program: voiceProgram(), ...listener }), room: inRoom, now, later,
+      heard: (from, said) => roomCalls.heard(from, said), sounded: (from, message) => roomCalls.sounded(from, message),
+    })
+    closing.push(() => practiceCall?.close())
     /** Hears what a room's circle says about calls, once for each of its lines. */
     const listenTo = (room: string) => {
       const mesh = meshOf(room)
       roomCalls.looked(room)
       if (!mesh || listened.has(mesh)) return
       listened.add(mesh)
-      mesh.on((from, said) => { if ("call" in said || "callSaid" in said) roomCalls.heard(from.member, said as RoomSaid) })
+      mesh.on((from, said) => { if ("call" in said || "callSaid" in said || "callAsk" in said) roomCalls.heard(from.member, said as RoomSaid) })
       mesh.onSound?.((from, message) => roomCalls.sounded(from.member, message))
     }
     shared.onChange(id => { listenTo(id); views.changed(`roomCall/${id}`) })

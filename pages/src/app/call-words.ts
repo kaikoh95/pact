@@ -54,9 +54,50 @@ export function hearing(voices: Pick<Voices, "hears"> | null | undefined, langua
   if (one?.state === "ready") return { ok: true }
   if (!one || one.state === "none") return { cannot: `Pact can’t hear ${named(language)} yet. You can type, and it can read to you.` }
   return {
-    download: `Your Mac needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}`,
+    download: `Your Mac needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}${one.memory ? ` It needs about ${(one.memory / 1e9).toFixed(1)} GB of memory while you call.` : ""}${one.note ? ` ${one.note}` : ""}`,
     ...(one.state === "downloading" && { done: one.done ?? 0 }),
   }
+}
+
+/**
+ * The avatar's mouth, from how loud the sound is that the page plays just now: 0 is closed, 1 wide open. It can't run
+ * ahead of the voice, because the page measures what it plays. With reduced motion it is open or closed, and nothing
+ * in between.
+ */
+export function mouth(level: number, still: boolean): number {
+  if (!(level > 0.004)) return 0
+  return still ? 1 : Math.min(1, 0.25 + level * 6)
+}
+
+/** Where each avatar's mouth is in its picture, as shares of its side: the middle, and how wide. */
+export const MOUTH_AT = { fire: { x: 0.5, y: 0.556, w: 0.066 }, water: { x: 0.5, y: 0.594, w: 0.066 }, grass: { x: 0.502, y: 0.426, w: 0.052 } } as const
+
+/** Where a job's films are while one of its calls is at `second`: the other way round from callSecond. Nothing: no film was on then. */
+export function filmSecond(call: Pick<CallFile, "started"> & { films: { from: number; started: number; seconds: number }[] }, second: number): number | undefined {
+  const at = call.started + second * 1000
+  const film = call.films.find(one => at >= one.started && at < one.started + one.seconds * 1000)
+  return film && film.from + (at - film.started) / 1000
+}
+
+/** What the device that had the call says when it went to another one. */
+export const movedWords = (on: string) => `Your call moved to your ${on === "mac" ? "Mac" : "phone"}.`
+
+export const KEEP_OPEN = "Keep Pact open while you talk."
+export const TOOK_MICROPHONE = "Your phone took the microphone"
+
+/**
+ * What a phone's call screen has to say about its own sound. The page went away and came back, as when the phone was
+ * locked: it says once to keep Pact open. A phone call came in and ended the microphone: it says so until they press
+ * Go on.
+ */
+export type PhoneSound = { hidden: boolean; told: boolean; keepOpen: boolean; taken: boolean }
+export const phoneStart: PhoneSound = { hidden: false, told: false, keepOpen: false, taken: false }
+export function phoneSound(state: PhoneSound, event: "hidden" | "shown" | "taken" | "on" | "read"): PhoneSound {
+  if (event === "hidden") return { ...state, hidden: true }
+  if (event === "shown") return state.hidden ? { ...state, hidden: false, keepOpen: !state.told, told: true } : state
+  if (event === "taken") return { ...state, taken: true }
+  if (event === "on") return { ...state, taken: false }
+  return { ...state, keepOpen: false }
 }
 
 /** Where a call's sound is while a job's films are at `at`, in seconds, or nothing while that call wasn't on. */
