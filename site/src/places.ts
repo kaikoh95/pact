@@ -56,8 +56,9 @@ export function currentPlace({ h, bottom, rest, rects }: View, current: Spot): S
   }
   if (stays !== null && stays <= least + slack) return current
   // Past the first screen, a stretch where no box is enough in view isn't home.
-  if (nearest !== "home" || bottom > 0) return nearest
-  return current !== "home" && rects[current] && seen(rects[current], h) > 0 ? current : any
+  if (nearest !== "home" || bottom > (current === "home" ? 0 : slack)) return nearest
+  if (current !== "home" && rects[current] && seen(rects[current], h) > -slack) return current
+  return any
 }
 
 /** What becomes of a choice from the menu, and the place that follows. The view is only read when it is needed. */

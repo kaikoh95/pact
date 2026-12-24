@@ -53,10 +53,100 @@ test("where no box is enough in view", () => {
   check([
     { name: "a sliver of the film is no place while the first screen shows", current: "home", h: 390, bottom: 20, film: [360, 286], place: "home" },
     { name: "once the first screen has gone, it is", current: "home", h: 390, bottom: 0, film: [340, 286], place: "film" },
+    { name: "ten pixels back it still is", current: "film", h: 390, bottom: 10, film: [350, 286], place: "film" },
+    { name: "also when the film has just left the window", current: "film", h: 390, bottom: 10, film: [395, 286], place: "film" },
     { name: "further back it is home", current: "film", h: 390, bottom: 30, film: [370, 286], place: "home" },
     { name: "the current one stays while any of it is in the window", current: "faqs", h: 320, bottom: -2000, rest: 32, faqs: [-263, 264], signup: [311, 73], place: "faqs" },
+    { name: "and ten pixels after it has left", current: "signup", h: 320, bottom: -2000, faqs: [-254, 264], signup: [320, 73], place: "signup" },
     { name: "further than the slack it has gone", current: "faqs", h: 320, bottom: -2000, faqs: [-284, 264], signup: [290, 73], place: "signup" },
   ])
+})
+
+// Whole pages in page coordinates, built from the sizes in style.css. C and D are like enlarged text on a low window.
+type Page = {
+  name: string
+  h: number
+  stage: number
+  film: [number, number]
+  faqs: [number, number]
+  signup: [number, number]
+  length: number
+}
+// prettier-ignore
+const PAGES: Page[] = [
+  { name: "A 1440x900", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906 },
+  { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256 },
+  { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700 },
+  { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900 },
+]
+
+function scrolledTo(page: Page, y: number): View {
+  const at = ([top, height]: [number, number]): At => [top - y, height]
+  return view({
+    h: page.h,
+    bottom: page.stage - y,
+    rest: Math.max(0, page.length - page.h - y),
+    film: at(page.film),
+    faqs: at(page.faqs),
+    signup: at(page.signup),
+  })
+}
+
+// Down by ten from the offset to the end of the page, and back up over the same positions to the top.
+function walk(page: Page, offset: number) {
+  const end = page.length - page.h
+  const grid: number[] = []
+  for (let y = offset; y < end; y += 10) grid.push(y)
+  const down = [...grid, end]
+  const up = grid.toReversed()
+  if (offset > 0) up.push(0)
+  return { down, up }
+}
+
+test("a to-and-fro of ten pixels never changes the place twice", () => {
+  const flickered = new Set<string>()
+  for (const page of PAGES)
+    for (let offset = 0; offset < 10; offset++) {
+      const { down, up } = walk(page, offset)
+      let place: Spot = "home"
+      for (const [ys, way] of [
+        [down, 1],
+        [up, -1],
+      ] as const)
+        for (const y of ys) {
+          const next = currentPlace(scrolledTo(page, y), place)
+          if (next !== place) {
+            const back = Math.min(Math.max(y - 10 * way, 0), page.length - page.h)
+            const there = currentPlace(scrolledTo(page, back), next)
+            const again = currentPlace(scrolledTo(page, y), there)
+            if (there !== next || again !== next) flickered.add(page.name)
+          }
+          place = next
+        }
+    }
+  assert.deepEqual([...flickered], [], "pages on which the place flickered")
+})
+
+test("each place comes once on the way down and once on the way up", () => {
+  const wrong = new Map<string, { down: Spot[]; up: Spot[] }>()
+  for (const page of PAGES)
+    for (let offset = 0; offset < 10; offset++) {
+      let place: Spot = "home"
+      const changes = (ys: number[]) => {
+        const seen: Spot[] = []
+        for (const y of ys) {
+          const next = currentPlace(scrolledTo(page, y), place)
+          if (next !== place) seen.push(next)
+          place = next
+        }
+        return seen
+      }
+      const { down, up } = walk(page, offset)
+      const got = { down: changes(down), up: changes(up) }
+      const right = got.down.join() === "film,faqs,signup" && got.up.join() === "faqs,film,home"
+      if (!right && !wrong.has(page.name)) wrong.set(page.name, got)
+    }
+  assert.deepEqual(Object.fromEntries(wrong), {}, "pages with other places than one each")
 })
 
 test("a choice from the menu holds until the visitor moves the page", () => {
