@@ -1672,6 +1672,8 @@ describe("page", { concurrency: 6 }, () => {
   async function weakText(page, within = "body") {
     // A picture of the whole page is taken from its top.
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    // The page answers a change of size a frame later.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     const lines = await page.evaluate(within => {
       const found = []
       const walk = document.createTreeWalker(document.querySelector(within), NodeFilter.SHOW_TEXT)
@@ -1759,14 +1761,23 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(await page.evaluate(() => document.querySelector("video").controls))
     assert.ok(film().every(url => url.endsWith("/assets/pact-small.mp4")))
     assert.equal(await shown(button(page, "Play the film")), false)
-    await page.getByText("What happens in the film").click()
-    assert.ok(await shown(page.getByText(/they type in their card themselves while Ember covers its eyes\. .+ A list then shows who did each step\. The view pulls back to the whole Pact app/)))
     assert.ok(await shown(page.getByText("A short film of Pact ordering a lamp: autonomy with verification.")))
     assert.ok(await shown(page.getByRole("heading", { name: "Coming soon" })))
     assert.ok(await shown(page.getByText("Pact isn’t out yet. It will be open source and support Mac first.")))
     assert.deepEqual(page.requests.filter(url => !url.startsWith(origin)), [])
     assert.deepEqual(await page.evaluate(() => window.violations), [])
     assert.deepEqual(page.problems, [])
+  })
+
+  test("what happens in the film is kept for those who can't see it, and not shown", async t => {
+    const page = await open(t)
+    assert.equal(await page.locator("#film details, #film summary").count(), 0)
+    const words = page.locator("#film .frame + p.hidden")
+    assert.match(await words.textContent(), /^Someone asks Pact for a desk lamp under \$30\. .+they type in their card themselves while Ember covers its eyes\. .+ a red, a blue and a green avatar fold into the P of Pact\.$/)
+    const box = await words.boundingBox()
+    assert.ok(box.width <= 1 && box.height <= 1, JSON.stringify(box))
+    assert.match(await page.locator("#film").ariaSnapshot(), /paragraph: Someone asks Pact for a desk lamp under/)
+    assert.equal(await page.locator("#film [aria-describedby]").count(), 0, "too long to hear with every focus")
   })
 
   test("a large frame gets the large film", async t => {
