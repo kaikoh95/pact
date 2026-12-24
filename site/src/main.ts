@@ -1,17 +1,17 @@
 import { menu } from "./menu.ts"
+import { KINDS, another, arrives, atTop, rests, starts } from "./pact.ts"
+import type { Mine, State } from "./pact.ts"
 import { createPlaces } from "./places.ts"
 import type { Flight } from "./flight.ts"
 import type { Journey, JourneyOptions } from "./journey/journey.ts"
 import type { Avatar } from "./journey/light.ts"
 
-type State = "plain" | "intro" | "telling" | "asking" | "done"
 type Theme = "system" | "light" | "dark"
 // The browser writes a number given as text, where the types only name text.
 type Template = string & { replace(search: string, value: string | number): Template }
 type Numbered = CSSStyleDeclaration & { setProperty(name: string, value: number): void }
 
 const LIMIT = 8000
-const KINDS: Avatar[] = ["water", "fire", "grass"]
 
 // Everything asked for by name is in index.html.
 const $ = <E extends Element = HTMLElement>(selector: string) =>
@@ -41,8 +41,7 @@ const stillWanted = matchMedia("(prefers-reduced-motion: reduce)")
 const darkWanted = matchMedia("(prefers-color-scheme: dark)")
 
 let journey: Journey | null = null
-let kind: Avatar | null = null // the Pact: picked, or given by a scroll down
-let had: Avatar | null = null // the one they had when they asked for another
+let mine: Mine = { kind: null, had: null } // the Pact: picked, or given by a scroll down
 let index = 0
 let agreed = false
 let paused = false
@@ -51,10 +50,22 @@ let lastFit = ""
 
 const isDark = () => theme === "dark" || (theme === "system" && darkWanted.matches)
 const pickButton = (name: Avatar) => $(`#picks [data-kind="${name}"]`)
+const stateNow = () => stage.dataset.state as State
+
+// On the resting screen nothing plays, so the round button is Play there.
+function nameRound() {
+  const play = paused || stateNow() === "chosen"
+  pauseButton.title = play ? pauseButton.dataset.paused! : pauseButton.dataset.playing!
+  pauseButton.setAttribute("aria-label", pauseButton.title)
+}
 
 function show(state: State) {
   if (state === "plain") startOver()
   stage.dataset.state = state
+  // At rest only their own Pact stands there. Before fit(), so that the drawing measures what is there.
+  for (const button of document.querySelectorAll<HTMLElement>("#picks button"))
+    button.hidden = state === "chosen" && button.dataset.kind !== mine.kind
+  nameRound()
   if (state !== "asking") unpress()
   keepFocus()
   fit()
@@ -79,7 +90,10 @@ stage.addEventListener("focusout", event => {
 })
 
 function keepFocus() {
-  if (held && !usable(held)) focusWords()
+  if (!held || usable(held)) return
+  // At rest there are no words to go to, so it is their Pact.
+  if (stateNow() === "chosen") pickButton(mine.kind!).focus({ preventScroll: true })
+  else focusWords()
 }
 
 // ---------- Captions and steps ----------
@@ -142,7 +156,7 @@ const setProgress = (k: number) =>
 // How much of the stage the words cover right now, from each side. On a short, wide screen they stand left of the drawing.
 function safe() {
   const box = stage.getBoundingClientRect()
-  const picking = stage.dataset.state === "intro"
+  const picking = stateNow() === "intro" || stateNow() === "chosen"
   const aside = words.getBoundingClientRect().right - box.left
   const beside = !picking && aside < box.width / 2
   const below =
@@ -182,7 +196,8 @@ const events: Pick<JourneyOptions, "onStep" | "onProgress" | "onAsk" | "onEnd" |
     console.warn("The drawing stopped.", error)
     finder.close()
     flight?.stop()
-    journey = kind = null
+    journey = null
+    mine = { kind: null, had: null }
     round.hidden = true
     show("plain")
   },
@@ -225,7 +240,7 @@ async function open() {
     journey = await within(LIMIT, load($<HTMLCanvasElement>("#stage canvas")))
     fit()
     gone()
-    if (owed > SLIP) begin(someone())
+    if (owed > SLIP) begin(starts("scroll", stateNow(), mine, Math.random)!)
   } catch (error) {
     console.warn("The drawing could not start.", error)
     show("plain")
@@ -238,8 +253,7 @@ async function open() {
 function setPaused(value: boolean) {
   paused = value
   stage.classList.toggle("paused", paused)
-  pauseButton.title = paused ? pauseButton.dataset.paused! : pauseButton.dataset.playing!
-  pauseButton.setAttribute("aria-label", pauseButton.title)
+  nameRound()
 }
 
 function resume() {
@@ -248,16 +262,13 @@ function resume() {
   journey!.play()
 }
 
-// Whoever hasn't picked one gets one of the three by chance.
-const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]!
-
 function begin(picked: Avatar) {
-  kind = picked
+  mine = { ...mine, kind: picked }
   agreed = false
   owed = 0
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
-  journey!.start(kind, pickButton(kind).textContent.trim())
+  journey!.start(picked, pickButton(picked).textContent.trim())
   if (!round.hidden) feel(feeling)
   show("telling")
 }
@@ -301,20 +312,31 @@ function unpress() {
 }
 
 function pickAnother() {
-  had = kind
-  kind = null // until one is picked, a scroll down gives one by chance
+  mine = another(mine) // until one is picked, a scroll down gives one by chance
   startOver()
   setPaused(false)
   journey!.intro()
   show("intro")
-  pickButton(had!).focus()
+  pickButton(mine.had!).focus()
 }
 
-// Home: to the top, where the story of their Pact starts again: the one they have, or had before they asked for another.
+// Puts the first screen to rest: the headline, and their one Pact where the three stood. Nothing plays.
+// takeBack is false where the page is somewhere further down, and its position mustn't be touched.
+function homeWith(whose: Avatar, takeBack = true) {
+  mine = { ...mine, kind: whose }
+  if (takeBack) startOver()
+  setPaused(false)
+  journey!.intro()
+  show("chosen")
+}
+
+// Home: to the top, where their Pact waits: the one they have, or had before they asked for another.
 function home() {
   finder.choose("home")
+  const whose = journey ? rests("home", stateNow(), mine, Math.random) : null
+  if (whose) homeWith(whose)
   glide(stage)
-  if (journey && (kind ?? had)) press((kind ?? had)!)
+  if (stateNow() === "chosen") pickButton(mine.kind!).focus({ preventScroll: true })
 }
 
 for (const button of document.querySelectorAll<HTMLElement>("#picks button")) {
@@ -335,6 +357,8 @@ $("#next").addEventListener("click", () =>
 )
 
 pauseButton.addEventListener("click", () => {
+  const whose = starts("play", stateNow(), mine, Math.random)
+  if (whose) return press(whose)
   setPaused(!paused)
   if (paused) journey!.pause()
   else journey!.play()
@@ -365,6 +389,7 @@ let owed = 0 // steps scrolled that haven't moved anything yet
 let stopping: ReturnType<typeof setTimeout> | number = 0
 let landed = 0
 let down = true // which way the last scroll went
+let rising = false // whether the page's last movement was upward
 let heading = 1 // which way the scroll that has arrived was going
 let against = 0 // pixels scrolled the other way since
 
@@ -380,6 +405,7 @@ function ahead() {
   const after = (last - askAt) * EACH + WAIT // the steps after the question
   switch (stage.dataset.state) {
     case "intro":
+    case "chosen":
       return (steps.length + 1) * EACH + WAIT
     case "telling":
       return Math.max(0, left()) * EACH + (agreed ? WAIT : after)
@@ -410,13 +436,14 @@ function stretch() {
 }
 
 // What has played by itself needn't be scrolled through on the way down, but it can be scrolled back through.
-// So there is always as much page above as there is story behind. Moving along it while the first screen stays put can't be seen.
+// So there is always as much page above as there is story behind, and one step more, which leads up to home.
+// Moving along it while the first screen stays put can't be seen.
 function seat() {
   if (stopping || gliding || at > run || !journey || tooTall()) return
   const state = stage.dataset.state
   if (state !== "telling" && state !== "asking" && state !== "done") return
   const behind = state === "done" && index === last ? steps.length : index
-  const above = behind && (behind + 1) * EACH
+  const above = (behind + 1) * EACH
   if (at >= above) return
   hold(above + ahead())
   scrollTo({ top: (at = above), behavior: "instant" })
@@ -435,6 +462,11 @@ function reach(state: State) {
 function rest() {
   clearTimeout(stopping)
   stopping = landed = 0
+  // Up at the very top is home. Asked first, because seat() would move the page back down.
+  if (atTop(at, rising, tooTall(), SLIP * EACH)) {
+    const whose = rests("top", stateNow(), mine, Math.random)
+    if (whose) return homeWith(whose)
+  }
   stretch()
   seat()
 }
@@ -497,6 +529,7 @@ addEventListener(
   () => {
     const to = Math.max(0, scrollY)
     if (Math.abs(to - at) < 1) return
+    rising = to < at
     // A leap to somewhere else on the page isn't scrolling through it.
     if (gliding || Math.abs(to - at) > innerHeight) {
       // One that comes up from below into where the first screen is held has arrived there, like a scroll that does:
@@ -507,7 +540,8 @@ addEventListener(
           down = false
         }
         // It has come to rest only once these leaps have stopped too, and then the page is brought into step with the story.
-        if (landed && heading < 0 && to < at) {
+        // So has a leap to the very top, which is home.
+        if ((landed && heading < 0 && to < at) || to <= SLIP * EACH) {
           clearTimeout(stopping)
           stopping = setTimeout(rest, REST)
         }
@@ -534,10 +568,13 @@ addEventListener(
     }
     if (!by) return
     down = by > 0
-    if (stage.dataset.state !== "intro") return go(by)
+    const state = stateNow()
+    if (state !== "intro" && state !== "chosen") return go(by)
+    // At rest, only a scroll while the first screen is held starts the story. From half-way off the page it just scrolls.
+    if (state === "chosen" && at > run) return
     owed = Math.max(0, owed + by)
     if (owed <= SLIP || !journey) return
-    begin(someone())
+    begin(starts("scroll", state, mine, Math.random)!)
     land()
   },
   { passive: true },
@@ -577,7 +614,7 @@ let arrived = 0
 let face: Avatar | null = null // who is in the window: the last one stays while another is being picked
 
 function feel(what: string | null) {
-  face = kind ?? face
+  face = mine.kind ?? face
   if (!face) return
   root.dataset.pact = face // the page's outline is in the same colour
   journey?.mood((feeling = what), face)
@@ -601,7 +638,8 @@ const use = (target: EventTarget | null) =>
   round.classList.toggle("behind", !round.contains(target as Node | null))
 
 function appear() {
-  if (!journey || !round.hidden) return
+  const barBottom = bar.getBoundingClientRect().bottom
+  if (!arrives({ drawing: !!journey, shown: !round.hidden, state: stateNow(), barBottom })) return
   round.hidden = false
   arrived = performance.now()
   use(circle)
@@ -618,11 +656,12 @@ function appear() {
     .then(() => journey && finder.open())
 }
 
-// The first screen's last line has gone past the top. Whoever comes back up finds the story of their Pact there, never the three:
+// The first screen's last line has gone past the top. Whoever comes back up finds their Pact there, never the three:
 // those show only until one is picked. Without one they get one by chance, and after asking for another, the one they had.
 function gone() {
   if (!journey || bar.getBoundingClientRect().bottom > 0) return
-  if (stage.dataset.state === "intro") begin(had ?? someone())
+  const whose = rests("past", stateNow(), mine, Math.random)
+  if (whose) homeWith(whose, false)
   appear()
 }
 

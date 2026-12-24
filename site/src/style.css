@@ -633,7 +633,19 @@ h1 {
 #picks button:focus-visible {
   outline-offset: -3px;
 }
-#picks span {
+#picks legend .yours,
+#stage[data-state="chosen"] #picks legend .first {
+  display: none;
+}
+#stage[data-state="chosen"] #picks legend .yours {
+  display: inline;
+}
+/* At rest the one that is theirs stands in the middle, up to half the row wide. */
+#stage[data-state="chosen"] #picks > div {
+  grid-template-columns: minmax(0, 50%);
+  justify-content: center;
+}
+#picks button span {
   overflow-wrap: normal;
   max-width: 100%;
   min-width: min(7.5rem, 100%);
@@ -648,7 +660,7 @@ h1 {
 }
 /* On a tall screen it all stands together, "Pick your Pact" close under the line before it, with the spare room shared above the headline and below the three. */
 @media (max-aspect-ratio: 1) {
-  #stage[data-state="intro"] #intro {
+  #stage:is([data-state="intro"], [data-state="chosen"]) #intro {
     justify-content: center;
   }
   #intro > p {
@@ -664,7 +676,8 @@ h1 {
   #picks {
     max-height: none;
   }
-  #picks > div {
+  #picks > div,
+  #stage[data-state="chosen"] #picks > div {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: minmax(170px, 1fr);
   }
@@ -876,7 +889,7 @@ h1 {
   :root {
     --top-row: calc(2.75rem + 22px);
   }
-  #stage[data-state="intro"] #intro {
+  #stage:is([data-state="intro"], [data-state="chosen"]) #intro {
     display: grid;
     grid-template: "." 1fr "title" auto "line" auto "." 1fr / minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
@@ -906,7 +919,7 @@ h1 {
     text-align: left;
   }
   /* What is drawn there fades out before it reaches the words. */
-  #stage:not([data-state="intro"], [data-state="plain"]) canvas {
+  #stage:not([data-state="intro"], [data-state="chosen"], [data-state="plain"]) canvas {
     mask: linear-gradient(90deg, transparent 40%, #000 52%);
   }
   /* The button starts where the words do. */
@@ -988,7 +1001,7 @@ h1 {
 }
 
 /* ---------- What each state shows ---------- */
-#stage:not([data-state="intro"], [data-state="plain"]) #intro {
+#stage:not([data-state="intro"], [data-state="chosen"], [data-state="plain"]) #intro {
   display: none;
 }
 #stage:is([data-state="telling"], [data-state="asking"], [data-state="done"]) #words {
@@ -998,8 +1011,8 @@ h1 {
 #stage:not([data-state="asking"]) #ask,
 #stage:not([data-state="done"]) #end,
 #stage:not([data-state="plain"]) #plain,
-#stage[data-state="intro"] :is(#dots, #other),
-#stage[data-state="done"] #dots {
+#stage[data-state="intro"] #other,
+#stage:is([data-state="intro"], [data-state="chosen"], [data-state="done"]) #dots {
   display: none;
 }
 #stage:is([data-state="telling"], [data-state="asking"]) #dots {
@@ -1015,8 +1028,16 @@ h1 {
 .paused .when-paused {
   display: block;
 }
+/* At rest the round button is Play. */
+#stage[data-state="chosen"] .when-playing {
+  display: none;
+}
+#stage[data-state="chosen"] .when-paused {
+  display: block;
+}
 @media (prefers-reduced-motion: reduce) {
-  #pause {
+  /* Nothing moves by itself, so there is nothing to pause. At rest the button is the Play that starts the story. */
+  #stage:not([data-state="chosen"]) #pause {
     display: none;
   }
   #stage:is([data-state="telling"], [data-state="asking"]) #mid {
