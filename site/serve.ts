@@ -1,4 +1,4 @@
-import { createReadStream, watch } from "node:fs"
+import { createReadStream, watch, type FSWatcher } from "node:fs"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -226,7 +226,7 @@ export async function preview({
   // Not the system's temporary folder: that is cleared of old files, and a preview can run for days.
   builds = here(".preview"),
   // Folders where a change leads to another build.
-  watching = [] as string[],
+  watching = [here("src"), here("public")],
 } = {}) {
   await sweep(builds)
   async function made(): Promise<Site> {
@@ -242,12 +242,7 @@ export async function preview({
   }
   const remove = ({ root }: Site) => discard(root)
 
-  let site = await made()
-  const server = await listen(port, () => site).catch(async error => {
-    await remove(site)
-    throw error
-  })
-
+  let site: Site | undefined
   let before: Site | undefined
   async function move(): Promise<boolean> {
     let next: Site
@@ -282,17 +277,46 @@ export async function preview({
     clearTimeout(due)
     due = setTimeout(() => void again(), 60)
   }
-  const watchers = watching.map(folder => watch(folder, { recursive: true }, changed))
-
-  async function close() {
+  const watchers: FSWatcher[] = []
+  function halt() {
     closing = true
     for (const watcher of watchers) watcher.close()
     clearTimeout(due)
-    server.closeAllConnections()
-    await new Promise(done => server.close(done))
+  }
+  // Waits for a build that is going, then takes the folders away.
+  async function clear() {
     await (waiting ?? running)
     if (before) await remove(before)
-    await remove(site)
+    if (site) await remove(site)
+  }
+
+  let server: Server
+  try {
+    // Watching starts before the first build, so that a save during it isn't missed.
+    for (const folder of watching)
+      watchers.push(
+        watch(folder, { recursive: true }, changed).on("error", error =>
+          console.error(`Changes in ${folder} may be missed: ${error.message}`),
+        ),
+      )
+    const first = made()
+    running = first.then(
+      () => true,
+      () => false,
+    )
+    site = await first
+    server = await listen(port, () => site as Site)
+  } catch (error) {
+    halt()
+    await clear()
+    throw error
+  }
+
+  async function close() {
+    halt()
+    server.closeAllConnections()
+    await new Promise(done => server.close(done))
+    await clear()
   }
   return { server, again, close }
 }
@@ -302,7 +326,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     port: Number(process.env.PORT || 4173),
     // Where the builds go, if not the usual .preview/.
     builds: process.env.PACT_PREVIEW || undefined,
-    watching: [here("src"), here("public")],
   })
   // Stopped, even while the first build is still going, it takes its folders with it.
   const stop = () =>

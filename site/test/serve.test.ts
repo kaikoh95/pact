@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { once } from "node:events"
+import { EventEmitter, once } from "node:events"
 import fs, { existsSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises"
 import { createServer, request, type Server } from "node:http"
@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { basename, join, sep } from "node:path"
 import { after, before, test, type TestContext } from "node:test"
-import { setImmediate } from "node:timers/promises"
+import { setImmediate, setTimeout as pause } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { headerRules, preview, serve } from "../serve.ts"
 
@@ -221,7 +221,7 @@ const scratch = () => mkdtemp(join(tmpdir(), "pact-builds-"))
 /** A preview that builds in a folder of its own, closed and cleared when the test ends. */
 async function start(t: TestContext, make: (out: string) => Promise<void>) {
   const builds = await scratch()
-  const site = await preview({ port: 0, make, builds })
+  const site = await preview({ port: 0, make, builds, watching: [] })
   t.after(async () => {
     await site.close()
     await rm(builds, { recursive: true, force: true })
@@ -371,6 +371,7 @@ test("a folder that can't be removed doesn't stop the server", async t => {
   const site = await preview({
     port: 0,
     builds,
+    watching: [],
     make: async out => {
       await made.make(out)
       if (locked) return
@@ -398,7 +399,8 @@ test("the preview's builds aren't kept in the system's temporary folder", async 
   t.after(() => (had ? undefined : rmdir(usual).catch(() => {})))
   let given = ""
   // It writes nothing, so there is no site and the preview doesn't start.
-  await assert.rejects(preview({ port: 0, make: async out => void (given = out) }))
+  const make = async (out: string) => void (given = out)
+  await assert.rejects(preview({ port: 0, make, watching: [] }))
   assert.ok(given.startsWith(usual + sep), given)
   assert.equal(existsSync(given), false)
 })
@@ -419,7 +421,7 @@ test("starting clears what a preview that is gone left, and nothing else", async
   ])
     await mkdir(join(builds, name))
   await writeFile(join(builds, "notes.txt"), "not a build")
-  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  const site = await preview({ port: 0, builds, watching: [], make: out => made.make(out) })
   t.after(async () => {
     await site.close()
     await rm(builds, { recursive: true, force: true })
@@ -547,7 +549,7 @@ test("a client that goes away closes the file", { timeout: 10_000 }, async t => 
 test("a save while it is stopping starts no build", async t => {
   const made = maker()
   const builds = await scratch()
-  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  const site = await preview({ port: 0, builds, watching: [], make: out => made.make(out) })
   t.after(async () => {
     await site.close()
     await rm(builds, { recursive: true, force: true })
@@ -579,7 +581,7 @@ test("stopped during the first build, it takes it along", { timeout: 20_000 }, a
 test("a build already waiting when it starts to close is skipped", async t => {
   const made = maker()
   const builds = await scratch()
-  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  const site = await preview({ port: 0, builds, watching: [], make: out => made.make(out) })
   t.after(async () => {
     await site.close()
     await rm(builds, { recursive: true, force: true })
@@ -634,8 +636,12 @@ test("a saved file leads to one more build", { timeout: 5000 }, async t => {
 
   await writeFile(words, "saved once")
   await writeFile(words, "saved twice")
+  // macOS may start reporting only after those two, so it is saved again every 200 ms or so.
   // Ends when the new words are served, or when the test's time is up.
-  while (!t.signal.aborted && (await served()) !== "<h1>saved twice</h1>") await setImmediate()
+  for (let look = 1; !t.signal.aborted && (await served()) !== "<h1>saved twice</h1>"; look++) {
+    await pause(20)
+    if (look % 10 === 0) await writeFile(words, "saved twice")
+  }
   assert.equal(await served(), "<h1>saved twice</h1>")
 
   await site.close()
@@ -644,8 +650,138 @@ test("a saved file leads to one more build", { timeout: 5000 }, async t => {
     [1],
     "it stops watching",
   )
-  const builtBy = made.outs.length
-  await writeFile(words, "saved after closing")
-  await setImmediate()
-  assert.equal(made.outs.length, builtBy)
+})
+
+/** Stands in for fs.watch: nothing is watched, and what was asked for is noted. */
+function standIn(t: TestContext) {
+  const asked: { folder: string; options: unknown; watcher: EventEmitter }[] = []
+  const watches = t.mock.method(fs, "watch", (folder: string, options: unknown) => {
+    const watcher = Object.assign(new EventEmitter(), { close() {} })
+    asked.push({ folder, options, watcher })
+    return watcher as unknown as fs.FSWatcher
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    watches.mock.restore()
+    syncBuiltinESMExports()
+  })
+  return asked
+}
+
+test("it watches the sources unless told otherwise", async t => {
+  const asked = standIn(t)
+  const made = maker()
+  const builds = await scratch()
+  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  assert.deepEqual(
+    asked.map(one => [one.folder, one.options]),
+    ["../src", "../public"].map(folder => [
+      fileURLToPath(new URL(folder, import.meta.url)),
+      { recursive: true },
+    ]),
+  )
+})
+
+test("a watcher that fails is said, and the server carries on", async t => {
+  const logged = t.mock.method(console, "error", () => {})
+  const asked = standIn(t)
+  const made = maker()
+  const builds = await scratch()
+  const site = await preview({
+    port: 0,
+    builds,
+    watching: [builds],
+    make: out => made.make(out),
+  })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  asked[0]?.watcher.emit("error", new Error("the folder went"))
+  assert.equal(logged.mock.callCount(), 1)
+  const line = logged.mock.calls[0]?.arguments.join(" ") ?? ""
+  assert.ok(line.includes("the folder went") && !line.includes("\n"), line)
+  assert.equal((await look(site.server))[0]?.status, 200)
+})
+
+test("a save during the first build isn't missed", { timeout: 5000 }, async t => {
+  const builds = await scratch()
+  const sources = await scratch()
+  const words = join(sources, "words.txt")
+  await writeFile(words, "as it was")
+  // Only listens in: each watcher is real, and what it hears is noted.
+  const real = fs.watch
+  const watcherHas = { heard: false }
+  const watches = t.mock.method(fs, "watch", (...given: Parameters<typeof real>) => {
+    const watcher = real(...given)
+    watcher.on("change", () => (watcherHas.heard = true))
+    return watcher
+  })
+  syncBuiltinESMExports()
+  const made = maker()
+  made.hold = held()
+  const starting = preview({
+    port: 0,
+    builds,
+    watching: [sources],
+    make: async out => {
+      made.words = await readFile(words, "utf8")
+      await made.make(out)
+    },
+  })
+  t.after(async () => {
+    watches.mock.restore()
+    syncBuiltinESMExports()
+    made.hold?.release()
+    await (await starting).close()
+    await rm(builds, { recursive: true, force: true })
+    await rm(sources, { recursive: true, force: true })
+  })
+  await made.started.kept // the first build has read the words
+  // Saved while the first build is held, and again until the watcher has heard something. It is
+  // always saved first: macOS can report the writing from before the watch began.
+  await writeFile(words, "saved meanwhile")
+  for (let look = 1; !t.signal.aborted && !watcherHas.heard; look++) {
+    await pause(20)
+    if (look % 10 === 0) await writeFile(words, "saved meanwhile")
+  }
+  made.hold.release()
+  made.hold = null
+  const site = await starting
+  const served = async () => (await look(site.server))[0]?.words
+  while (!t.signal.aborted && (await served()) !== "<h1>saved meanwhile</h1>") await pause(20)
+  assert.equal(await served(), "<h1>saved meanwhile</h1>")
+})
+
+test("a folder that can't be watched fails the start, with nothing left open", async t => {
+  const builds = await scratch()
+  t.after(() => rm(builds, { recursive: true, force: true }))
+  const real = fs.watch
+  const closed: { mock: { callCount(): number } }[] = []
+  const watches = t.mock.method(fs, "watch", (...given: Parameters<typeof real>) => {
+    const watcher = real(...given)
+    closed.push(t.mock.method(watcher, "close"))
+    return watcher
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    watches.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const made = maker()
+  const watching = [builds, "/no/such/folder"]
+  await assert.rejects(
+    preview({ port: 0, builds, watching, make: out => made.make(out) }),
+    /ENOENT/,
+  )
+  assert.deepEqual(
+    closed.map(one => one.mock.callCount()),
+    [1],
+    "the one that had started is closed",
+  )
+  assert.deepEqual(await readdir(builds), [])
 })
