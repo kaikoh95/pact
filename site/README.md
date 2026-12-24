@@ -1,9 +1,23 @@
 # Pact landing site
 
-One page: pick Dew, Ember or Fern, watch a job go from asking to done, then watch the film. Plain HTML, CSS and JavaScript in `public/`, with no build step.
+One page: pick Dew, Ember or Fern, watch a job go from asking to done, then watch the film. TypeScript and CSS in `src/`, static files in `public/`, and a small Worker (`worker.ts`) that takes the email form.
 
-    node serve.mjs    # http://127.0.0.1:4173
+It needs Node 25 or newer and pnpm.
+
+    pnpm install
+    node serve.ts    # http://127.0.0.1:4173
+
+`node serve.ts` builds the site into `dist/` and serves it. It makes it again when a file in `src/` or `public/` changes.
 
 The local server answers the way Cloudflare does. Nothing is deployed yet. Locally the email form is a stand-in: it keeps nothing.
 
-There are no tests at the moment. The first set ran almost wholly in a browser on real time; it was taken out on 24 December 2026 and is being redone on a base of formatting, lint, types and tests that give the same answer on every run. The old set is in the history at `7580f86`.
+## Checks
+
+    pnpm check
+
+This runs formatting, lint, types, the quick tests and the browser tests.
+
+- `pnpm test` runs the quick tests in `test/`. They give the same answer on every run.
+- `pnpm test:browser` runs the browser tests in `test/browser/`.
+
+When in doubt about how the site behaves, add one more row to a table in a test. Don't write a script.
