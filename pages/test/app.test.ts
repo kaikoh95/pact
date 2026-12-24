@@ -34,13 +34,21 @@ afterEach(async () => {
   assert.deepEqual(troubles.splice(0), [], "the page had script or security errors")
 })
 
-type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends { scene?: infer S } ? S : never : never; path?: string; width?: number; height?: number; scheme?: "light" | "dark"; motion?: "reduce"; before?: (stand: StandIn, page: Page) => unknown }
+type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends { scene?: infer S } ? S : never : never; path?: string; width?: number; height?: number; scheme?: "light" | "dark"; motion?: "reduce"; draws?: true; before?: (stand: StandIn, page: Page) => unknown }
 
 /** A new service and a new browser profile, with the page open and welcomed. */
 async function open(options: Open = {}) {
   stand = await (via?.stand(options.scene ?? "full") ?? standIn({ scene: options.scene ?? "full" }))
   const size = via?.size ?? { width: 1280, height: 800 }
   context = await browser.newContext({ ...via?.context, viewport: { width: options.width ?? size.width, height: options.height ?? size.height }, colorScheme: options.scheme ?? "light", reducedMotion: options.motion ?? "no-preference", locale: "en-US" })
+  // This browser has no graphics chip, so it draws the avatar in software, and the first copy into the page can hold
+  // the page for seconds, in which it answers nothing. Without WebGL2 the avatar stays its still picture.
+  if (!options.draws) await context.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      return args[0] === "webgl2" ? null : real.apply(this, args)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
   page = await context.newPage()
   page.setDefaultTimeout(4000)
   page.on("pageerror", (error) => troubles.push(String(error)))
@@ -83,6 +91,14 @@ test("the logo is never on screen without its P", async () => {
   await page.locator(".logo").waitFor()
   assert.equal(await page.evaluate(() => (window as any).letter), true, "it was there when the word was")
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".logo img")].map((i) => i.decoding)), ["sync", "sync", "sync"], "and is drawn in the same frame after a change of page")
+})
+
+// The one test here that lets the avatar be drawn, so it waits out the hold that drawing in software can be.
+test("draws the avatar in its round window", async () => {
+  await open({ draws: true })
+  const drawn = page.locator(".home .face:not(:has(img)) canvas")
+  await drawn.waitFor({ timeout: 30_000 })
+  assert.ok(await drawn.evaluate((c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(c.width / 2, c.height / 2, 1, 1).data[3]! > 0), "something is in the middle of it")
 })
 
 describe("the line", () => {
@@ -255,7 +271,8 @@ describe("Now", () => {
     await card("Which day?").getByRole("textbox", { name: "Your answer" }).fill("Tuesday")
     await card("Which day?").getByRole("textbox").press("Enter")
     await card("Type your card").getByText(/Pact won’t see/).waitFor()
-    await card("Type your card").getByRole("button", { name: "Take over" }).click()
+    // From a paired browser a private field is typed into from here.
+    await card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }).click()
     await until(() => sent("take").length === 1, "take")
     assert.deepEqual(sent("answer"), [{ question: "q-which", words: "White" }, { question: "q-words", words: "Tuesday" }])
   })
@@ -443,7 +460,7 @@ describe("one job", () => {
     }
     assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
     // at the Mac it would only be in the way of what they do themselves; from elsewhere it is what they do it on
-    await button("Take over").click()
+    await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
     assert.equal(await seen.count(), atTheMac ? 0 : 1)
   })
@@ -526,7 +543,7 @@ describe("one job", () => {
       path: "/job/bought",
       before: (stand) => stand.change("job/bought", (job: any) => (job.result += "\n\n<img src=x onerror=alert(1)> [bad](javascript:alert(1)) *slanted* `code` and https://ok.example/x\n\n1. one\n2. two\n\n```\n<b>as is</b>\n```")),
     })
-    const result = region("Result")
+    const result = region("What Claude Code says")
     await result.getByRole("heading", { name: "Ordered", level: 3 }).waitFor()
     await result.getByRole("table").getByRole("cell", { name: "$18.00" }).waitFor()
     await result.getByRole("list").first().getByText("Matches your desk").waitFor()
@@ -536,6 +553,15 @@ describe("one job", () => {
     assert.equal(await result.locator("blockquote").count(), 1)
     assert.equal(await result.locator("strong").first().textContent(), "Lamp A")
     assert.deepEqual(await result.getByRole("link").evaluateAll((links) => links.map((a) => [a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")])), [["https://lamps.example/orders/1", "_blank", "noreferrer"], ["https://ok.example/x", "_blank", "noreferrer"]])
+  })
+
+  test("shows a result as the AI's words, so that nothing it claims reads as Pact's", async () => {
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.result = "Order placed. I bought Lamp A.")) })
+    await region("What Claude Code says").getByText("Order placed. I bought Lamp A.").waitFor()
+    assert.equal(await region("Result").count(), 0)
+    // what a recipe did by itself is in Pact's own words
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.ai = "the recipe")) })
+    await region("Result").waitFor()
   })
 
   test("answers Why?, and says how sure it is", async () => {
@@ -1243,6 +1269,24 @@ describe("set-up", () => {
     await heading("Pick your avatar")
   })
 
+  test("keeps the button by what it goes on from in a wide window, under a title that stays put, and at the bottom of a phone", async () => {
+    const places = async (setUp: string) => {
+      stand.change("me", (me: any) => (me.setUp = setUp))
+      await heading({ avatar: "Pick your avatar", ai: "Your AI is ready", switches: "Turn on two switches" }[setUp]!)
+      return page.locator(".setup").evaluate((all) => {
+        const box = (one: Element) => one.getBoundingClientRect(), go = [...all.children].at(-1)!
+        return { above: box(all.firstElementChild!).top, title: box(all.querySelector("h1")!).top, gap: box(go).top - box(go.previousElementSibling!).bottom, under: innerHeight - box(go).bottom }
+      })
+    }
+    await open({ scene: "setup", width: 1280, height: 900 })
+    const wide = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(wide.every(({ title, gap }) => title === wide[0]!.title && gap >= 16 && gap <= 40), JSON.stringify(wide))
+    assert.ok(Math.abs(wide[0]!.above - wide[0]!.under) < 50, `as much above as below: ${JSON.stringify(wide[0])}`)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const narrow = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(narrow.every(({ under }) => under >= 16 && under <= 40), JSON.stringify(narrow))
+  })
+
   test("offers where to get an AI when there is none", async () => {
     await open({
       scene: "setup",
@@ -1560,6 +1604,34 @@ const everyPage = async (check: (name: string) => Promise<void>) => {
   }
 }
 
+/** Where the keyboard can go on this page without showing that it is there. */
+async function unseenStops() {
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+  const stops = new Set<string>()
+  for (let i = 0; i < 70; i++) {
+    await page.keyboard.press("Tab")
+    const at = await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement
+      if (e === document.body) return null
+      // A hidden radio or field shows the ring on what stands for it.
+      const seen = [e, e.parentElement!, e.nextElementSibling as HTMLElement].some((one) => one && getComputedStyle(one).outlineStyle !== "none" && parseFloat(getComputedStyle(one).outlineWidth) >= 2)
+      return { seen, id: e.outerHTML.slice(0, 100) }
+    })
+    if (!at) continue
+    if (!at.seen) stops.add(at.id)
+  }
+  return [...stops]
+}
+
+/** The steps of set-up, which are no page of their own and so aren't among PAGES. */
+const everyStep = async (check: (step: string) => Promise<void>) => {
+  for (const [setUp, title] of [["avatar", "Pick your avatar"], ["ai", "Your AI is ready"], ["switches", "Turn on two switches"]] as const) {
+    stand.change("me", (me: any) => (me.setUp = setUp))
+    await heading(title)
+    await check(setUp)
+  }
+}
+
 describe("every page", () => {
   for (const scene of ["full", "long"] as const) {
     test(`keeps within the window at 375, 768, 1280 and 1920, with ${scene === "long" ? "very long names" : "everyday words"}`, { timeout: 90_000 }, async () => {
@@ -1593,21 +1665,7 @@ describe("every page", () => {
     await open({ motion: "reduce" })
     const bad: string[] = []
     await everyPage(async (name) => {
-      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
-      const stops = new Set<string>()
-      for (let i = 0; i < 70; i++) {
-        await page.keyboard.press("Tab")
-        const at = await page.evaluate(() => {
-          const e = document.activeElement as HTMLElement
-          if (e === document.body) return null
-          // A hidden radio or field shows the ring on what stands for it.
-          const seen = [e, e.parentElement!, e.nextElementSibling as HTMLElement].some((one) => one && getComputedStyle(one).outlineStyle !== "none" && parseFloat(getComputedStyle(one).outlineWidth) >= 2)
-          return { seen, id: e.outerHTML.slice(0, 100) }
-        })
-        if (!at) continue
-        if (!at.seen) stops.add(at.id)
-      }
-      bad.push(...[...stops].map((stop) => `${name}: ${stop}`))
+      bad.push(...(await unseenStops()).map((stop) => `${name}: ${stop}`))
     })
     assert.deepEqual(bad.slice(0, 8), [])
   })
@@ -1641,6 +1699,80 @@ describe("every page", () => {
     await open({ motion: "reduce" })
     await heading("Now")
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+  })
+})
+
+describe("every step of set-up", () => {
+  test("keeps within the window at 375, 768, 1280 and 1920, and every control has a name", { timeout: 90_000 }, async () => {
+    await open({ scene: "setup" })
+    const bad: string[] = []
+    for (const width of [375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+      await everyStep(async (step) => void bad.push(...[...(await spills()), ...(await unnamed())].map((what) => `${step} at ${width}: ${what}`)))
+    }
+    assert.deepEqual(bad, [])
+  })
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`is easy to read in ${scheme}, at both widths`, async () => {
+      await open({ scene: "setup", scheme, motion: "reduce" })
+      const bad: string[] = []
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+        await everyStep(async (step) => void bad.push(...(await faint()).map((text) => `${step} at ${width}: ${text}`)))
+      }
+      assert.deepEqual(bad, [])
+    })
+  }
+
+  test("shows where the keyboard is, and can be gone through with it alone", { timeout: 90_000 }, async () => {
+    await open({ scene: "setup", motion: "reduce" })
+    const bad: string[] = []
+    await everyStep(async (step) => void bad.push(...(await unseenStops()).map((stop) => `${step}: ${stop}`)))
+    assert.deepEqual(bad, [])
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+
+    stand.change("me", (me: any) => (me.setUp = "avatar"))
+    await heading("Pick your avatar")
+    const press = async (name: string) => {
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab")
+        const at = await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label") || (document.activeElement as HTMLElement).innerText || "")
+        if (at.trim() === name) return page.keyboard.press("Space")
+      }
+      assert.fail(`Tab never reached ${name}`)
+    }
+    await press("Continue")
+    await heading("Your AI is ready")
+    await press("Continue")
+    await heading("Turn on two switches")
+  })
+})
+
+describe("very many", () => {
+  test("Recipes, a job, its Replay and This Mac stay readable with five hundred of each", { timeout: 90_000 }, async () => {
+    await open({ scene: "many" })
+    const last: [string, () => Promise<unknown>][] = [
+      ["/recipes", () => page.locator("main").getByText("Recipe number 500").scrollIntoViewIfNeeded()],
+      ["/job/bought", () => page.locator("main").getByText("Message number 500").scrollIntoViewIfNeeded()],
+      ["/job/bought/replay", () => page.getByText("Step number 500").first().waitFor({ state: "attached" })],
+      ["/mac", async () => (await button("Clean up").first().click(), await page.getByRole("checkbox", { name: /Film number 500/ }).scrollIntoViewIfNeeded())],
+    ]
+    const bad: string[] = []
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+      for (const [path, reach] of last) {
+        await visit("/nowhere")
+        await visit(path)
+        await reach()
+        // a card that was off the screen is measured anew only after it has been drawn once, without the avatars' glow
+        await spills()
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
+        bad.push(...(await spills()).map((spill) => `${path} at ${width}: ${spill}`))
+        await page.keyboard.press("Escape")
+      }
+    }
+    assert.deepEqual(bad, [])
   })
 })
 
@@ -1737,6 +1869,10 @@ describe("fitting", () => {
     const who = (await page.locator(".plan .who").first().boundingBox())!
     assert.ok(words.width > who.width * 1.5, `the step is ${words.width} wide beside a name of ${who.width}`)
     assert.ok(who.height < 30, `the name takes ${who.height}`)
+  })
+
+  test("a very long title on Now's card starts at the left like the rest of it", async () => {
+    await open({ scene: "long", path: "/" })
     assert.equal(await page.locator(".ask-job").first().evaluate((e) => getComputedStyle(e).textAlign), "left")
   })
 
@@ -2266,7 +2402,7 @@ describe("the keyboard keeps its place", () => {
       path: "/job/lamp",
       before: (stand) => stand.change("job/lamp", (job: any) => (job.questions = [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }])),
     })
-    await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
+    await tabTo(card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }))
     await page.keyboard.press("Enter")
     // the card goes with the same news that hands them the window
     await until(() => sent("take").length + sent("answer").length === 1, "the yes")
@@ -2280,6 +2416,13 @@ describe("small things", () => {
     await open({ path: "/job/lamp", before: (stand) => stand.change("job/lamp", (job: any) => (job.ai = "")) })
     await heading("Desk lamp")
     assert.equal(await page.getByText(/^With\s*$/).count(), 0)
+  })
+
+  test("a question says which job it is of on Now, and not again under the job's own title", async () => {
+    await open({ path: "/" })
+    await card("Pay $24.00?").getByRole("button", { name: "Desk lamp" }).click()
+    await heading("Desk lamp")
+    assert.equal(await card("Pay $24.00?").getByText("Desk lamp").count(), 0)
   })
 
   test("an address that can't be read has a way back", async () => {

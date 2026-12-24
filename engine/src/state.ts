@@ -178,8 +178,12 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "pact.opened":
     case "person.made":
       return "It is already opened."
-    case "passport.added":
-      return own(state.passports, body.passport.pact) || own(state.guests, body.passport.pact) ? "That passport is already here." : null
+    case "passport.added": {
+      // in their own log it may be signed again as it changes, such as another avatar. Never as another key or owner
+      const { pact, key, person } = body.passport, old = own(state.passports, pact)
+      if (old && state.person !== undefined && old.key === key && old.person === person) return null
+      return old || own(state.guests, pact) ? "That passport is already here." : null
+    }
     case "guest.added": {
       const { guest } = body
       if (guest.id === "pact" || guest.id === "person") return "A guest can't go by that name."
@@ -396,7 +400,7 @@ export function apply(state: State, entry: Entry): void {
       Object.assign(state, { status: "open", log, person: body.person, gate: body.gate, devices: [body.device] })
       break
     case "passport.added":
-      state.passports[body.passport.pact] = { ...body.passport, paused: false }
+      state.passports[body.passport.pact] = { ...body.passport, paused: own(state.passports, body.passport.pact)?.paused === true }
       break
     case "grant.given":
       state.grants[body.grant.id] = { ...body.grant, ended: false }

@@ -170,7 +170,9 @@ export function codex(o: Options): Brain {
         if (method === "item/started" || method === "item/completed") {
           const item = params?.item
           if (!ALLOWED.has(item?.type) || (item.type === "dynamicToolCall" && !own.has(item.tool))) return fail(FOREIGN)
-          if (item.type === "agentMessage" && method === "item/completed") said = item.text
+          // what it said before it used a tool was not its last word
+          if (item.type === "dynamicToolCall") said = undefined
+          else if (item.type === "agentMessage" && method === "item/completed") said = item.text
         } else if (method === "turn/completed") {
           if (params?.turn?.status === "completed") news({ is: "quiet", ...(said !== undefined && { words: said }) })
           else failed(params?.turn?.error)

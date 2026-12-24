@@ -4,6 +4,7 @@ import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { AT_THE_MAC, offered } from "./here.tsx"
+import { NoticesOffer } from "./notices.tsx"
 import { Picture } from "./picture.tsx"
 import { Act, Card, Chip, Loading } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
@@ -106,6 +107,7 @@ export function Now() {
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
+        <NoticesOffer />
         <Notices />
         {askBox}
         <ul className="examples" aria-label="For example">
@@ -125,6 +127,7 @@ export function Now() {
   const working = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
   return (
     <Page title="Now">
+      <NoticesOffer />
       <Notices />
       {askBox}
       {!now && <Loading />}

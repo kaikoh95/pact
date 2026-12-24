@@ -154,17 +154,20 @@ test("a window that comes back gets what it missed, also what changed while nobo
 test("over 200 changes ago, or from before a restart, it gets the whole view", async () => {
   const views = openViews()
   let n = 0
-  views.provide("me", () => ({ n }))
-  const a = window_(), b = window_()
+  // large, so that the changes are always smaller than the whole view and only their number decides
+  const pad = "x".repeat(50_000)
+  views.provide("me", () => ({ n, pad }))
+  const a = window_()
   views.watch("me", 0, a.tell)
-  const stop = views.watch("me", 0, b.tell)
-  stop()
-  const old = b.v
-  for (n = 1; n <= 201; n++) { views.changed("me"); await turn() }
-  n = 201
-  views.watch("me", old, b.tell)
-  assert.ok("all" in b.told.at(-1)!)
-  assert.deepEqual(b.view, { n: 201 })
+  for (const [changes, whole] of [[200, false], [201, true]] as const) {
+    const b = window_()
+    views.watch("me", 0, b.tell)()
+    const old = b.v, from = n
+    for (let i = 1; i <= changes; i++) { n = from + i; views.changed("me"); await turn() }
+    views.watch("me", old, b.tell)()
+    assert.equal("all" in b.told.at(-1)!, whole, `${changes} changes ago`)
+    assert.deepEqual(b.view, { n: from + changes, pad })
+  }
 
   const later = openViews()
   later.provide("me", () => ({ n }))

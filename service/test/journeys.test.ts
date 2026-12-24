@@ -118,6 +118,37 @@ const files = (folder: string): string[] => readdirSync(folder, { withFileTypes:
 
 // Each journey has a Pact, a shop and hands of its own, so they run side by side.
 describe("journeys", { concurrency: 4 }, () => {
+  test("a card typed into the phone's private field is in the shop's form and nowhere else", async t => {
+    const ai = shopper()
+    const s = await together(t, { ai: ai.script })
+    ai.at(s.shop.address)
+    const job = await s.ask("Buy me a desk lamp for under $30")
+    await questionOn(s.page) // it has handed the card over
+    const logged: string[] = []
+    for (const out of ["log", "error", "warn"] as const) t.mock.method(console, out, (...said: unknown[]) => void logged.push(said.map(String).join(" ")))
+    await s.window.ask("take", { job: job.id })
+    const theirs = await checkout(s)
+    // With no private field under the caret, nothing is typed.
+    await theirs.getByLabel("Full name").focus()
+    await assert.rejects(s.window.ask("enter", { job: job.id, what: "card", words: card["Card number"] }), /private field/)
+    assert.equal(await theirs.getByLabel("Full name").inputValue(), buyer["Full name"])
+    for (const [field, words] of Object.entries(card)) {
+      await theirs.getByLabel(field).focus() // what a finger on the picture does
+      await s.window.ask("enter", { job: job.id, what: "card", words })
+      assert.equal(await theirs.getByLabel(field).inputValue(), words)
+    }
+    await s.window.ask("back", { job: job.id })
+    const paying = await s.question()
+    await paying.yes()
+    const done = await s.ended(job.id)
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
+
+    const number = card["Card number"]
+    for (const file of files(s.home)) assert.ok(!readFileSync(file).includes(number), `kept in ${file.slice(s.home.length)}`)
+    assert.ok(!JSON.stringify([done, await s.view(job.id), ai.told, ownRecord(s.home), s.brain!.calls]).includes(number), "in a view, a record or what the AI was told")
+    assert.ok(!logged.join("\n").includes(number) && !(await s.page.locator("body").innerText()).includes(number))
+  })
+
   test("from an empty folder through set-up to a bought lamp, its Replay, its Why? and a proof that verify.ts accepts", async t => {
     const ai = shopper()
     const s = await together(t, { ai: ai.script, fresh: true })
@@ -132,7 +163,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
     assert.equal(done.state, "done")
-    await page.getByRole("heading", { name: "Result" }).waitFor()
+    await page.getByRole("heading", { name: /^(Result|What .+ says)$/ }).waitFor()
     assert.deepEqual(done.steps.map(step => step.words), ai.says)
     assert.ok(done.steps.every(step => step.state === "done"), JSON.stringify(done.steps))
     assert.ok(!JSON.stringify([s.brain!.calls, done]).includes(card["Card number"]))
@@ -305,6 +336,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const done = await s.ended(job.id)
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(s.shop.bookings.map(one => [one.day, one.time, one.name]), [["Monday 4 January", "09:40", "Ana Tan"]])
+    assert.deepEqual([s.shop.orders, s.shop.sent], [[], []])
     assert.equal(done.result, "Booked.")
   })
 
@@ -326,6 +358,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const done = await s.ended(job.id)
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(s.shop.sent.map(one => [one.where, one.to, one.words]), [["mail", "Mo Abara", words]])
+    assert.deepEqual([s.shop.orders, s.shop.bookings], [[], []])
     assert.equal(done.result, "Sent.")
   })
 
@@ -351,6 +384,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.match(waited!.window!, /talking with Sam/, "the one answer to its wait is after the queue")
     assert.equal(s.brain!.calls.length, during + 2, "nothing but the wait and the end")
     assert.deepEqual(s.shop.sent.map(one => [one.where, one.words]), [["help", words]])
+    assert.deepEqual([s.shop.orders, s.shop.bookings], [[], []])
   })
 
   test("two jobs at once, one of them waiting for an answer", async t => {
@@ -445,7 +479,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.deepEqual([back.title, back.lines], [paying.title, paying.lines])
     await paying.yes()
     await s.ended(job.id)
-    for (const one of [page, other]) await one.getByRole("heading", { name: "Result" }).waitFor()
+    for (const one of [page, other]) await one.getByRole("heading", { name: /^(Result|What .+ says)$/ }).waitFor()
     await page.locator("main .ask").first().waitFor({ state: "detached" })
     // the last entries can reach one window a moment before the other
     const both = () => Promise.all([page, other].map(one => one.locator("main").innerText()))

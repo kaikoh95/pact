@@ -411,6 +411,11 @@ test("Codex gets Pact's tools, the brief and no way to do anything else", async 
   assert.deepEqual(heardBy(s.seen, "turn/start").map(turn => [turn.threadId, turn.effort, turn.input[0].text]), [["th1", "low", "quiet WISH-QUOKKA-78"], ["th1", "low", "quiet again"]])
 })
 
+test("what Codex said before it used a tool isn't its last words when it then ends without one", async t => {
+  const pretend = program(t, "codex"), brain = codex({ home: temp(t), file: pretend.file, env: pretend.env, grace: 200 })
+  assert.deepEqual(await running(t, brain, "call-silent").next(), { is: "quiet" })
+})
+
 test("Codex's answers carry the picture, and what it asks to be let do is refused and ends the run", async t => {
   const s = codexIn(t)
   await running(t, s.brain, "picture").next()

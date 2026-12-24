@@ -73,13 +73,18 @@ test("a job is asked for, answered and watched to its end from a phone", async t
   await box.press("Enter")
   await phone.getByRole("heading", { level: 1, name: "Desk lamp" }).waitFor()
   // Its question, once it comes to the card. The page's own "Take over" would stop it anywhere.
-  await phone.locator(".ask").getByRole("button", { name: "Take over" }).click()
+  await phone.locator(".ask").getByRole("button", { name: "Type it here" }).click()
   await phone.getByText("You’re in control").first().waitFor()
-  // The card is typed at the Mac's own window: it goes through no line, from here or anywhere.
+  // The card is typed on the phone, into the field the caret is in on the Mac, where a finger on the picture puts it.
   const window = hands.page(hands.asked.find(one => one.do === "see")!.with.window)
-  await window.getByLabel("Card number").fill("4242424242424242")
-  await window.getByLabel("Expiry (MM/YY)").fill("12/30")
-  await window.getByLabel("Security code").fill("123")
+  const here = phone.locator(".live-private input")
+  for (const [label, words] of [["Card number", "4242424242424242"], ["Expiry (MM/YY)", "12/30"], ["Security code", "123"]] as const) {
+    await window.getByLabel(label).focus()
+    await here.fill(words)
+    await phone.getByRole("button", { name: "Put it in" }).click()
+    await window.waitForFunction(value => (document.activeElement as HTMLInputElement).value === value, words)
+    assert.equal(await here.inputValue(), "")
+  }
   await phone.getByRole("button", { name: "Hand back" }).click()
 
   const pay = phone.getByRole("group", { name: "Pay $24.00?" })
@@ -90,7 +95,7 @@ test("a job is asked for, answered and watched to its end from a phone", async t
   assert.match(await phone.locator(".seen img").getAttribute("src") ?? "", /^blob:/)
   await pay.getByRole("button", { name: "Pay" }).click()
 
-  await phone.getByRole("region", { name: "Result" }).getByText("Order placed.").waitFor()
+  await phone.getByRole("region", { name: /^(Result|What .+ says)$/ }).getByText("Order placed.").waitFor()
   assert.deepEqual(brain.failed, [])
   assert.deepEqual(shop.orders.map(order => order.totalCents), [2400])
 })

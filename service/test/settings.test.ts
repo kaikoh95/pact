@@ -256,6 +256,20 @@ test("stopping everything reaches whoever runs the jobs even when nothing can be
   assert.equal(Object.values(record.state(record.own).passports)[0]!.paused, true)
 })
 
+test("an avatar changed later is signed in their own log, and a pause stays", async t => {
+  const { open } = setting(t)
+  const { do: commands, record } = open()
+  await commands.me!({ avatar: "fire", setUp: "done" })
+  await commands.pause!({ on: true })
+  const signed = () => record.entries(record.own).filter(entry => entry.event.body.kind === "passport.added").length
+  await commands.me!({ name: "Ana" })
+  assert.equal(signed(), 1, "only the avatar is on the passport")
+  await commands.me!({ avatar: "water" })
+  const [passport] = Object.values(record.state(record.own).passports)
+  assert.deepEqual([signed(), passport!.avatar, passport!.paused], [2, "water", true])
+  assert.equal(record.checked(record.own).ok, true)
+})
+
 test("what is remembered names the job it came from as that job is called now, and not once it is forgotten", async t => {
   const { open } = setting(t)
   const { look, store, views } = open()

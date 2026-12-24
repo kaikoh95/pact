@@ -425,8 +425,11 @@ export function openAct(floor: Floor) {
 
   // ---------- Handing over ----------
 
-  /** Asks them to take the window, and waits until they have handed it back. said: what the AI calls the step. */
-  async function handOver(job: Going, what: Theirs | "other", said: string, signal: AbortSignal, spot?: Box): Promise<Acted> {
+  /**
+   * Asks them to take the window, and waits until they have handed it back. said: what the AI calls the step.
+   * there: what was looked at, and the field that is theirs, so that the card names the place and stands beside it.
+   */
+  async function handOver(job: Going, what: Theirs | "other", said: string, signal: AbortSignal, there?: { sight: Sight; control: Control }): Promise<Acted> {
     // what is theirs alone is named in Pact's own words, whatever an AI calls it. Its words go under, if they say more
     const words = what === "other" ? said : handWords[what]
     const known = new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu))
@@ -437,11 +440,12 @@ export function openAct(floor: Floor) {
     const record = (state: "doing" | "done") => floor.store.put("step", step, { id: step, words, who: "you", at: floor.now(), state }, job.id)
     const forget = () => floor.store.remove("step", step)
     record("doing")
-    job.spot = spot
+    const sight = there?.sight ?? job.sight
+    const spot = job.spot = there && box(there.sight, there.control.at)
     job.used = false
     job.handing = what
-    const url = job.sight?.window.url
-    const place = what === "other" || !job.sight ? undefined : whereOf(job.sight).place
+    const url = sight?.window.url
+    const place = what === "other" || !sight ? undefined : whereOf(sight).place
     const asking: Asking = { kind: "yours", title: words, lines: [...(place && url ? [place] : []), ...(more ? [itsOwn(said)!] : [])], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
     floor.save(job)
@@ -465,10 +469,13 @@ export function openAct(floor: Floor) {
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
     if (job.taken.n !== taken) record("done")
     else forget()
+    // for a recipe of steps, which is made of the plan
+    const at = job.kept.plan.findIndex(one => one.state === "doing")
+    if (what !== "other" && job.taken.n !== taken) (job.kept.privates ??= []).push({ at, what })
     floor.save(job)
     if (job.taken.n === taken) return interrupted(job, taken, signal)
-    const sight = await look(job, signal)
-    return { how: "done", words: answers.handedBack, ...(sight && { sight }) }
+    const after = await look(job, signal)
+    return { how: "done", words: answers.handedBack, ...(after && { sight: after }) }
   }
 
   // ---------- What may stop it ----------
@@ -1041,7 +1048,7 @@ export function openAct(floor: Floor) {
     const on = "on" in wanted ? wanted.on : undefined
     if (window === undefined) return notDone("gone", answers.nothingOpen)
     // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
-    let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight
+    let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight ?? await look(job, signal)
     if (!from) return blocked(job, taken) ? interrupted(job, taken, signal) : notDone("gone", answers.nothingOpen)
     // it may be another page by now, and what has no number goes to whatever is there
     if (typeof on !== "object" && job.changed !== changedAt.get(job)) {
@@ -1084,7 +1091,8 @@ export function openAct(floor: Floor) {
     if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone("refused", answers.private)
     const fills = wanted.act === "type" || wanted.act === "choose" || (wanted.act === "keys" && !/^\s*(tab|escape|esc|shift\+tab)\s*$/i.test(wanted.keys))
     if (secret && (fills || secret === "check")) {
-      return handOver(job, secret, handWords[secret], signal, box(from, control!.at))
+      floor.reached(job, wanted.step)
+      return handOver(job, secret, handWords[secret], signal, { sight: from, control: control! })
     }
     if (wanted.act === "choose") {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))

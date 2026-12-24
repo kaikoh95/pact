@@ -309,6 +309,8 @@ export function openTools(floor: Floor, actor: Actor) {
     switch (tool) {
       case "plan": {
         job.kept.title = title(visible(hideText(d.title)).trim(), 60) || job.kept.title
+        // what they did alone under an earlier plan is before all of this one
+        for (const one of job.kept.privates ?? []) one.at = -1
         job.kept.plan = hide(d.steps).map((words, i) => ({ words: visible(words).trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
         floor.save(job)
         return { words: answers.planned }
