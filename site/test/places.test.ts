@@ -59,10 +59,13 @@ test("where no box is enough in view", () => {
     { name: "the current one stays while any of it is in the window", current: "faqs", h: 320, bottom: -2000, rest: 32, faqs: [-263, 264], signup: [311, 73], place: "faqs" },
     { name: "and ten pixels after it has left", current: "signup", h: 320, bottom: -2000, faqs: [-254, 264], signup: [320, 73], place: "signup" },
     { name: "further than the slack it has gone", current: "faqs", h: 320, bottom: -2000, faqs: [-284, 264], signup: [290, 73], place: "signup" },
+    { name: "nothing at all in the window keeps the place they had", current: "faqs", h: 390, bottom: -2000, faqs: [-500, 264], signup: [800, 73], place: "faqs" },
+    { name: "and home stays home until a box shows", current: "home", h: 390, bottom: -2000, faqs: [-500, 264], signup: [800, 73], place: "home" },
+    { name: "a place whose box has gone isn't kept", current: "signup", h: 390, bottom: -2000, faqs: [-500, 264], place: "home" },
   ])
 })
 
-// Whole pages in page coordinates, built from the sizes in style.css. C and D are like enlarged text on a low window.
+// Whole pages in page coordinates, built from the sizes in style.css. C to E are like enlarged text on a low window.
 type Page = {
   name: string
   h: number
@@ -78,6 +81,7 @@ const PAGES: Page[] = [
   { name: "B 440x956", h: 956, stage: 956, film: [1207, 230], faqs: [1594, 132], signup: [1961, 48], length: 2256 },
   { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700 },
   { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900 },
+  { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784 },
 ]
 
 function scrolledTo(page: Page, y: number): View {

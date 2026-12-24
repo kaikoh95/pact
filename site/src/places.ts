@@ -58,6 +58,8 @@ export function currentPlace({ h, bottom, rest, rects }: View, current: Spot): S
   // Past the first screen, a stretch where no box is enough in view isn't home.
   if (nearest !== "home" || bottom > (current === "home" ? 0 : slack)) return nearest
   if (current !== "home" && rects[current] && seen(rects[current], h) > -slack) return current
+  // With no box in the window at all, the place they had stays: the avatar doesn't go home between two places.
+  if (any === "home" && current !== "home" && rects[current]) return current
   return any
 }
 
