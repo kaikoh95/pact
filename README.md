@@ -64,6 +64,10 @@ Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings
 
 `pnpm shop` starts the pretend shop.
 
+`pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds the portal's pages, runs the
+meeting point on a free port of 127.0.0.1 and gives Pact that address. Open Pact's pages as above and pair a browser
+there to get a link to the portal. Ctrl-C stops both.
+
 ## How it is put together
 
 ```
@@ -121,6 +125,9 @@ pnpm test:pages       # the pages in a browser
 pnpm test:relay       # the line to a paired browser
 pnpm test:mac         # the Mac app
 ```
+
+`pnpm check` runs the types, the linter and the first three of those test runs, one after the other. It leaves out
+the Mac app's tests, which need the real screen.
 
 The tests use made-up people and the pretend shop, and listen on this Mac only. No test uses a real AI unless you set
 `PACT_LIVE=1`, which spends from your own account.

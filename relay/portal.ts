@@ -1,0 +1,22 @@
+// pnpm portal: the portal on this Mac, to try it by hand. It builds the portal's pages, runs the meeting point with
+// Cloudflare's local tool on a free port of 127.0.0.1, and starts Pact's service with that address as its portal.
+// Nothing leaves this Mac. Ctrl-C stops both. What the meeting point stored goes with it.
+import { spawn, spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { startLocal } from "./test/local.ts"
+
+const root = fileURLToPath(new URL("..", import.meta.url))
+const built = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url)), "build", "pages", "--mode", "portal"], { cwd: root, stdio: "inherit" })
+if (built.status !== 0) process.exit(built.status ?? 1)
+
+const local = await startLocal({ assets: fileURLToPath(new URL("../pages/dist-portal", import.meta.url)) })
+console.log(`The portal is at ${local.at}. In Pact's pages, pair a browser to get a link to it.`)
+const service = spawn(process.execPath, [fileURLToPath(new URL("../service/src/main.ts", import.meta.url))], { cwd: root, stdio: "inherit", env: { ...process.env, PACT_PORTAL: local.at } })
+// Ctrl-C reaches the service too, which closes by itself. The meeting point goes once it has.
+process.on("SIGINT", () => {})
+process.on("SIGTERM", () => service.kill("SIGTERM"))
+service.once("exit", async code => {
+  await local.stop()
+  local.remove()
+  process.exit(code ?? 0)
+})
