@@ -516,7 +516,7 @@ if (import.meta.main) {
     // A test that starts Pact as a program must not reach for the person's own AIs. Node's test runner sets this.
     const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
     // PACT_PORTAL is for trying it with a meeting point on this Mac
-    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL })
+    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? "https://pact.example.com" : undefined) })
     const stop = () => void service.close().then(() => process.exit(0), () => process.exit(1))
     process.on("SIGTERM", stop)
     process.on("SIGINT", stop)
