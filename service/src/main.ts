@@ -298,6 +298,7 @@ export async function start(o: {
       changed: room => views.changed(`sharing/${room}`),
     })
     closing.push(() => sharing.close())
+    closing.push(store.onChange(kind => { if (kind === "job") sharing.look() })) // what a room reads of a job follows the job
     views.provide("sharing/", name => sharing.view(name.slice("sharing/".length)))
 
     // 0.3, recipes in a circle: what goes is shown first, and what comes is checked and kept apart until it is taken

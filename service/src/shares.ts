@@ -12,7 +12,6 @@ import type { From, Mesh } from "./mesh.ts"
 
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 const HAND = 5000 // how long a hand that does nothing keeps its turn
-const BEAT = 1000
 export const START = Uint8Array.of(1), STOP = Uint8Array.of(0) // what a watching Mac says about the pictures, beside a picture's number
 
 /** The ten lines a Pact shows of itself to a room unless its person lets its own words through. */
@@ -135,6 +134,7 @@ export function openShares(o: {
       tell(r)
     }
     for (const id of [...signs.keys()]) if (room(id)?.state !== "in") signs.delete(id)
+    atItsTime()
   }
 
   /** This Mac's own sign, to everyone in the room, when it has changed. */
@@ -215,6 +215,7 @@ export function openShares(o: {
       if (!r || r.circle !== circleId || !r.people.some(p => p.id === from.member)) return
       if (may === null || until <= o.now() || !inIt(r, c.me) || !inIt(r, from.member)) return lose(id, from.member)
       got.set(id, new Map(got.get(id)).set(from.member, { may, until }))
+      atItsTime()
       return o.changed(id)
     }
     if ("now" in m) {
@@ -274,12 +275,15 @@ export function openShares(o: {
 
   for (const c of o.circles.list()) follow(c.id)
   const offs = [o.circles.onChange(follow), o.rooms.onChange(() => look())]
-  const tick = () => {
-    if (closed) return
-    look()
-    beat = o.later(BEAT, tick)
+  /** Looks again when the next thing given here or to this person runs out. Everything else that ends one is heard of:
+   *  a room, a circle or a line that changed, and a job that did. */
+  function atItsTime() {
+    beat?.()
+    beat = undefined
+    const next = Math.min(...[...gave.values(), ...got.values()].flatMap(all => [...all.values()].map(one => one.until)))
+    if (closed || !Number.isFinite(next)) return
+    beat = o.later(Math.max(0, next - o.now()) + 1, () => { beat = undefined; look() })
   }
-  beat = o.later(BEAT, tick)
 
   return {
     handlers: {
@@ -298,6 +302,7 @@ export function openShares(o: {
         gave.set(id, new Map(gave.get(id)).set(person, next))
         if (!next.control) letGo(id, person)
         c.mesh?.send(person, { shared: { room: id, may: mayOf(next), until } })
+        atItsTime()
         o.changed(id)
       },
       /** A finger, words or Return in a window that somebody gave control of, or the hand passed on. */
