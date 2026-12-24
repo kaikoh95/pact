@@ -1,10 +1,20 @@
 import { menu } from "./menu.ts"
 import { createPlaces } from "./places.ts"
+import type { Flight } from "./flight.ts"
+import type { Journey, JourneyOptions } from "./journey/journey.ts"
+import type { Avatar } from "./journey/light.ts"
+
+type State = "plain" | "intro" | "telling" | "asking" | "done"
+type Theme = "system" | "light" | "dark"
+// The browser writes a number given as text, where the types only name text.
+type Template = string & { replace(search: string, value: string | number): Template }
+type Numbered = CSSStyleDeclaration & { setProperty(name: string, value: number): void }
 
 const LIMIT = 8000
-const KINDS = ["water", "fire", "grass"]
+const KINDS: Avatar[] = ["water", "fire", "grass"]
 
-const $ = selector => document.querySelector(selector)
+// Everything asked for by name is in index.html.
+const $ = <E extends Element = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
 const root = document.documentElement
 const stage = $("#stage")
 const words = $("#words")
@@ -18,9 +28,9 @@ const pauseButton = $("#pause")
 const round = $("#round")
 const circle = $("#circle")
 const yesButton = $("#yes")
-const steps = [...$("#steps").children].map(item => ({
-  title: item.querySelector("b").textContent,
-  line: item.querySelector("span").textContent,
+const steps = [...($("#steps").children as HTMLCollectionOf<HTMLElement>)].map(item => ({
+  title: item.querySelector("b")!.textContent,
+  line: item.querySelector("span")!.textContent,
   asks: "ask" in item.dataset,
 }))
 const last = steps.length - 1
@@ -29,19 +39,19 @@ const askAt = steps.findIndex(step => step.asks)
 const stillWanted = matchMedia("(prefers-reduced-motion: reduce)")
 const darkWanted = matchMedia("(prefers-color-scheme: dark)")
 
-let journey = null
-let kind = null   // the Pact: picked, or given by a scroll down
-let had = null   // the one they had when they asked for another
+let journey: Journey | null = null
+let kind: Avatar | null = null   // the Pact: picked, or given by a scroll down
+let had: Avatar | null = null   // the one they had when they asked for another
 let index = 0
 let agreed = false
 let paused = false
-let theme = "system"
+let theme: Theme = "system"
 let lastFit = ""
 
 const isDark = () => theme === "dark" || (theme === "system" && darkWanted.matches)
-const pickButton = name => $(`#picks [data-kind="${name}"]`)
+const pickButton = (name: Avatar) => $(`#picks [data-kind="${name}"]`)
 
-function show(state) {
+function show(state: State) {
   if (state === "plain") startOver()
   stage.dataset.state = state
   if (state !== "asking") unpress()
@@ -55,11 +65,11 @@ const focusWords = () => (words.checkVisibility() ? words : $("#plain")).focus({
 
 // A button that has just gone would drop the keyboard user back to the top of the page.
 // The browser may have let go of it already, so the page remembers which one had the focus.
-const usable = element => !element.disabled && element.checkVisibility({ visibilityProperty: true })
-let held = null
+const usable = (element: HTMLElement & { disabled?: boolean }) => !element.disabled && element.checkVisibility({ visibilityProperty: true })
+let held: HTMLElement | null = null
 
-stage.addEventListener("focusin", event => { held = event.target })
-stage.addEventListener("focusout", event => { if (event.relatedTarget || usable(event.target)) held = null })
+stage.addEventListener("focusin", event => { held = event.target as HTMLElement })
+stage.addEventListener("focusout", event => { if (event.relatedTarget || usable(event.target as HTMLElement)) held = null })
 
 function keepFocus() {
   if (held && !usable(held)) focusWords()
@@ -70,48 +80,48 @@ function keepFocus() {
 function buildSteps() {
   // Every caption sits unseen in the same place, so the longest one sets its height and nothing jumps.
   for (const { title, line } of steps) {
-    const sizer = now.cloneNode(true)
+    const sizer = now.cloneNode(true) as HTMLElement
     sizer.removeAttribute("id")
     sizer.className = "sizer"
     sizer.setAttribute("aria-hidden", "true")
-    sizer.querySelector("h2").textContent = title
-    sizer.querySelector("p").textContent = line
+    sizer.querySelector("h2")!.textContent = title
+    sizer.querySelector("p")!.textContent = line
     $("#caption").append(sizer)
   }
   steps.forEach(({ title }, i) => {
     const button = document.createElement("button")
     button.type = "button"
     button.append(document.createElement("i"))
-    button.setAttribute("aria-label", dots.dataset.name.replace("{n}", i + 1).replace("{all}", steps.length).replace("{title}", title))
+    button.setAttribute("aria-label", (dots.dataset.name as Template).replace("{n}", i + 1).replace("{all}", steps.length).replace("{title}", title))
     button.addEventListener("click", () => {
       unpress()
       agreed = i > askAt   // a step after the question counts as the yes
-      journey.goTo(i)
+      journey!.goTo(i)
     })
     dots.append(button)
   })
 }
 
-function setStep(next) {
-  const { title, line } = steps[next]
-  const heading = now.querySelector("h2")
+function setStep(next: number) {
+  const { title, line } = steps[next]!
+  const heading = now.querySelector("h2")!
   if (heading.textContent !== title) {
     heading.textContent = title
-    now.querySelector("p").textContent = line
+    now.querySelector("p")!.textContent = line
     now.animate([{ opacity: 0 }, { opacity: 1 }], 200)
   }
   index = next
   if (next <= askAt) agreed = false   // gone back past the question, so it asks again
-  back.disabled = index === 0
-  ;[...dots.children].forEach((dot, i) => {
+  ;(back as HTMLButtonElement).disabled = index === 0
+  ;[...(dots.children as HTMLCollectionOf<HTMLElement>)].forEach((dot, i) => {
     if (i === index) dot.setAttribute("aria-current", "step")
     else dot.removeAttribute("aria-current")
-    dot.style.setProperty("--k", i < index ? 1 : 0)
+    ;(dot.style as Numbered).setProperty("--k", i < index ? 1 : 0)
   })
   keepFocus()
 }
 
-const setProgress = k => dots.children[index].style.setProperty("--k", k)
+const setProgress = (k: number) => ((dots.children[index] as HTMLElement).style as Numbered).setProperty("--k", k)
 
 // ---------- The drawing ----------
 
@@ -124,7 +134,7 @@ function safe() {
   const below = picking || beside ? bar : [...words.children].find(child => child.checkVisibility()) ?? bar
   const above = round.hidden ? header.offsetHeight : round.offsetTop + circle.offsetHeight
   return {
-    top: Math.round(picking ? intro.querySelector("p").getBoundingClientRect().bottom - box.top : above),
+    top: Math.round(picking ? intro.querySelector("p")!.getBoundingClientRect().bottom - box.top : above),
     right: 0,
     bottom: Math.round(box.bottom - below.getBoundingClientRect().top),
     left: beside ? Math.round(aside) : 0,
@@ -140,7 +150,7 @@ function fit() {
   journey.resize()
 }
 
-const events = {
+const events: Pick<JourneyOptions, "onStep" | "onProgress" | "onAsk" | "onEnd" | "onFail"> = {
   onStep(next) {
     setStep(next)
     seat()
@@ -161,15 +171,15 @@ const events = {
   },
 }
 
-async function load(canvas) {
+async function load(canvas: HTMLCanvasElement) {
   const { createJourney } = await import("./journey/journey.ts")
   const slots = () => Object.fromEntries(KINDS.map(name => [name, pickButton(name).getBoundingClientRect()]))
-  return createJourney(canvas, { circle: circle.firstElementChild, flyer: $("#flyer"), slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
+  return createJourney(canvas, { circle: circle.firstElementChild as HTMLCanvasElement, flyer: $<HTMLCanvasElement>("#flyer"),slots, safe, dark: isDark(), still: stillWanted.matches, ...events })
 }
 
 // A drawing that arrives after the limit is thrown away.
-function within(limit, promise) {
-  return new Promise((resolve, reject) => {
+function within<T extends { destroy(): void }>(limit: number, promise: Promise<T>) {
+  return new Promise<T>((resolve, reject) => {
     let late = false
     const timer = setTimeout(() => {
       late = true
@@ -184,7 +194,7 @@ async function open() {
   stage.dataset.state = "intro"
   stretch()
   try {
-    journey = await within(LIMIT, load($("#stage canvas")))
+    journey = await within(LIMIT, load($<HTMLCanvasElement>("#stage canvas")))
     fit()
     gone()
     if (owed > SLIP) begin(someone())
@@ -197,34 +207,34 @@ async function open() {
 
 // ---------- What the visitor does ----------
 
-function setPaused(value) {
+function setPaused(value: boolean) {
   paused = value
   stage.classList.toggle("paused", paused)
-  pauseButton.title = paused ? pauseButton.dataset.paused : pauseButton.dataset.playing
+  pauseButton.title = paused ? pauseButton.dataset.paused! : pauseButton.dataset.playing!
   pauseButton.setAttribute("aria-label", pauseButton.title)
 }
 
 function resume() {
   if (!paused) return
   setPaused(false)
-  journey.play()
+  journey!.play()
 }
 
 // Whoever hasn't picked one gets one of the three by chance.
-const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]
+const someone = () => kind ?? KINDS[Math.floor(Math.random() * KINDS.length)]!
 
-function begin(picked) {
+function begin(picked: Avatar) {
   kind = picked
   agreed = false
   owed = 0
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
-  journey.start(kind, pickButton(kind).textContent.trim())
+  journey!.start(kind, pickButton(kind).textContent.trim())
   if (!round.hidden) feel(feeling)
   show("telling")
 }
 
-function press(picked) {
+function press(picked: Avatar) {
   resume()
   begin(picked)
   focusWords()
@@ -233,7 +243,7 @@ function press(picked) {
 // The one answer there is. The button says it, and so does a scroll down at the question.
 function agree() {
   agreed = true
-  journey.answer()
+  journey!.answer()
 }
 
 function answer() {
@@ -245,7 +255,7 @@ function answer() {
 
 // A scroll presses the button where it can be seen: down for a moment, then the yes. It takes no focus and doesn't un-pause.
 const PRESS = 300
-let pressing = 0
+let pressing: ReturnType<typeof setTimeout> | number = 0
 
 function pressYes() {
   if (pressing) return
@@ -267,21 +277,21 @@ function pickAnother() {
   kind = null   // until one is picked, a scroll down gives one by chance
   startOver()
   setPaused(false)
-  journey.intro()
+  journey!.intro()
   show("intro")
-  pickButton(had).focus()
+  pickButton(had!).focus()
 }
 
 // Home: to the top, where the story of their Pact starts again: the one they have, or had before they asked for another.
 function home() {
   finder.choose("home")
   glide(stage)
-  if (journey && (kind ?? had)) press(kind ?? had)
+  if (journey && (kind ?? had)) press((kind ?? had)!)
 }
 
-for (const button of document.querySelectorAll("#picks button")) {
-  const name = button.dataset.kind
-  const look = value => journey?.look(value)
+for (const button of document.querySelectorAll<HTMLElement>("#picks button")) {
+  const name = button.dataset.kind as Avatar
+  const look = (value: Avatar | null) => journey?.look(value)
   button.addEventListener("click", () => press(name))
   button.addEventListener("pointerenter", () => look(name))
   button.addEventListener("focus", () => look(name))
@@ -291,15 +301,15 @@ for (const button of document.querySelectorAll("#picks button")) {
 
 yesButton.addEventListener("click", answer)
 $("#other").addEventListener("click", pickAnother)
-back.addEventListener("click", () => journey.goTo(index - 1))
-$("#next").addEventListener("click", () => (index === last ? show("done") : journey.goTo(index + 1)))
+back.addEventListener("click", () => journey!.goTo(index - 1))
+$("#next").addEventListener("click", () => (index === last ? show("done") : journey!.goTo(index + 1)))
 
 pauseButton.addEventListener("click", () => {
   setPaused(!paused)
-  if (paused) journey.pause()
-  else journey.play()
+  if (paused) journey!.pause()
+  else journey!.play()
   const said = $("#said")
-  said.textContent = paused ? said.dataset.paused : said.dataset.playing
+  said.textContent = paused ? said.dataset.paused! : said.dataset.playing!
 })
 
 stillWanted.addEventListener("change", () => {
@@ -322,7 +332,7 @@ const LONG = 1200   // milliseconds: a scroll that goes on for longer than this 
 let at = Math.max(0, scrollY)
 let run = 0   // how far down the page the first screen stays where it is
 let owed = 0   // steps scrolled that haven't moved anything yet
-let stopping = 0
+let stopping: ReturnType<typeof setTimeout> | number = 0
 let landed = 0
 let down = true   // which way the last scroll went
 let heading = 1   // which way the scroll that has arrived was going
@@ -330,7 +340,7 @@ let against = 0   // pixels scrolled the other way since
 
 // Paused, or with reduced motion, it goes from one still picture to the next.
 const stepwise = () => paused || stillWanted.matches
-const left = () => (stepwise() ? (agreed ? steps.length : askAt) - index - owed : journey.left())
+const left = () => (stepwise() ? (agreed ? steps.length : askAt) - index - owed : journey!.left())
 // Enlarged text, or the plain version: the first screen has to move to be read.
 const tooTall = () => stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1
 
@@ -346,7 +356,7 @@ function ahead() {
   }
 }
 
-function hold(until) {
+function hold(until: number) {
   run = until
   document.body.style.setProperty("--run", `${run}px`)
   remember()
@@ -380,7 +390,7 @@ function seat() {
 }
 
 // A scroll that gets down to the question or to the end stops there, and what is left of it is let go.
-function reach(state) {
+function reach(state: State) {
   if (state !== "telling") owed = 0
   if (!stopping) {
     stretch()
@@ -413,7 +423,7 @@ function startOver() {
   remember()
 }
 
-function go(by) {
+function go(by: number) {
   const state = stage.dataset.state
   if (by < 0) unpress()
   if (state === "done" && by > 0) return
@@ -427,9 +437,9 @@ function go(by) {
     }
   }
   if (!stepwise()) {
-    journey.push(by)
+    journey!.push(by)
     // It has asked for all that is left. The drawing takes a moment to get there, but the scroll has arrived.
-    if (by > 0 && journey.left() < .001) land()
+    if (by > 0 && journey!.left() < .001) land()
     return
   }
   const from = state === "done" ? steps.length : index
@@ -438,13 +448,13 @@ function go(by) {
   // Paused on the way to the question, a scroll down shows the question.
   if (state === "telling" && from === askAt && !agreed && whole > 0) {
     owed = 0
-    return journey.goTo(askAt)
+    return journey!.goTo(askAt)
   }
   const to = Math.min(Math.max(from + whole, 0), agreed ? steps.length : Math.max(from, askAt))
   owed = to === from + whole ? owed - whole : 0
   if (to === from) return
   if (from > index) show("telling")
-  if (index !== Math.min(to, last) || from > index) journey.goTo(Math.min(to, last))
+  if (index !== Math.min(to, last) || from > index) journey!.goTo(Math.min(to, last))
   if (to > last) show("done")
 }
 
@@ -497,8 +507,8 @@ addEventListener("scroll", () => {
 // The browser's own glide to the top covers more than a window in one frame, which reads as a leap. So the Home key is answered here.
 addEventListener("keydown", event => {
   if (event.key !== "Home" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (event.target.closest("input, textarea, video, [role=menu]")) return
-  if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state) || tooTall()) return
+  if ((event.target as Element).closest("input, textarea, video, [role=menu]")) return
+  if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state!) || tooTall()) return
   event.preventDefault()
   startOver()
   scrollTo({ top: at = 0, behavior: "instant" })
@@ -511,15 +521,15 @@ addEventListener("keydown", event => {
 // It arrives when the story ends, or once the first screen has gone past the top, and from then on it stays, as the way around the page.
 // The drawing fills it, and is told who is in there and how they feel.
 const FIRST_LOOK = 1500
-let feeling = null
+let feeling: string | null = null
 let pointed = false
 let gliding = false
-let calming = 0
+let calming: ReturnType<typeof setTimeout> | number = 0
 let arrived = 0
 
-let face = null   // who is in the window: the last one stays while another is being picked
+let face: Avatar | null = null   // who is in the window: the last one stays while another is being picked
 
-function feel(what) {
+function feel(what: string | null) {
   face = kind ?? face
   if (!face) return
   root.dataset.pact = face   // the page's outline is in the same colour
@@ -540,7 +550,7 @@ function settle() {
 }
 
 // Whatever is being used is in front. Once that is the page, the window turns see-through.
-const use = target => round.classList.toggle("behind", !round.contains(target))
+const use = (target: EventTarget | null) => round.classList.toggle("behind", !round.contains(target as Node | null))
 
 function appear() {
   if (!journey || !round.hidden) return
@@ -563,11 +573,11 @@ function gone() {
 
 // The three places the page can point at, each with the box that is outlined.
 const boxes = { film: $("#film .frame"), faqs: $("#answers"), signup: $("#email") }
-let flight = null
+let flight: Flight | null = null
 // The avatar's flight is fetched when the circle arrives: nothing before that needs it.
 async function wings() {
   const { createFlight } = await import("./flight.ts")
-  return createFlight({ circle, flyer: $("#flyer"), line: $("#line"), after: $("#after"), above: { film: $("#film > p"), faqs: $("#facts h2"), signup: $("#soon > p") }, still: () => stillWanted.matches, kind: () => face, out: yes => journey?.out(yes) })
+  return createFlight({ circle, flyer: $<HTMLCanvasElement>("#flyer"), line: $<HTMLCanvasElement>("#line"), after: $("#after"), above: { film: $("#film > p"), faqs: $("#facts h2"), signup: $("#soon > p") }, still: () => stillWanted.matches, kind: () => face!, out: yes => journey?.out(yes) })
 }
 const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: (name, box) => flight?.to(name, box) })
 
@@ -583,13 +593,13 @@ addEventListener("click", event => use(event.target), true)
 addEventListener("pointermove", event => {
   // A finger only scrolls, and a page that scrolls under a resting pointer isn't being pointed at.
   if (event.pointerType === "touch" || !(event.movementX || event.movementY)) return
-  if (round.contains(event.target) || performance.now() - arrived > FIRST_LOOK) use(event.target)
+  if (round.contains(event.target as Node | null) ||performance.now() - arrived > FIRST_LOOK) use(event.target)
 })
 
 // The page has stopped once it stays in one place for twelve frames. Not every browser says so itself.
 let watching = 0
 
-function whenStill(then) {
+function whenStill(then: () => void) {
   let y = scrollY
   let frames = 0
   const look = () => {
@@ -602,8 +612,8 @@ function whenStill(then) {
   watching = requestAnimationFrame(look)
 }
 
-function glide(target) {
-  const behavior = stillWanted.matches ? "auto" : "smooth"
+function glide(target: HTMLElement) {
+  const behavior: ScrollBehavior = stillWanted.matches ? "auto" : "smooth"
   gliding = true
   round.classList.add("gliding")
   startle()
@@ -623,7 +633,7 @@ function glide(target) {
 
 // The page's four places. The focus goes along, but it never makes the page jump.
 const quietly = { preventScroll: true }
-const places = {
+const places: Record<string, () => void> = {
   home,
   journey() {
     finder.choose("film")
@@ -648,21 +658,21 @@ const places = {
 }
 
 // The logo does the same as the menu's Home. A press that asks for a new tab or window still gets one.
-$("header .brand").addEventListener("click", event => {
+$("header .brand").addEventListener("click", (event: MouseEvent) => {
   if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   home()
 })
 
 menu(round, () => 0)
-for (const place of document.querySelectorAll("#places button")) place.addEventListener("click", places[place.dataset.to])
+for (const place of document.querySelectorAll<HTMLElement>("#places button")) place.addEventListener("click", places[place.dataset.to!]!)
 
 // ---------- Theme, kept for this visit only ----------
 
 const picker = $(".appearance")
-const trigger = picker.querySelector(".appearance-trigger")
-const choices = [...picker.querySelectorAll("[data-mode]")]
-const bars = document.querySelectorAll("meta[name=theme-color]")
+const trigger = picker.querySelector<HTMLElement>(".appearance-trigger")!
+const choices = [...picker.querySelectorAll<HTMLElement>("[data-mode]")]
+const bars = document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")
 const wanted = new Map([...bars].map(bar => [bar, bar.media]))
 
 function applyTheme() {
@@ -670,27 +680,27 @@ function applyTheme() {
   else root.dataset.theme = theme
   journey?.setDark(isDark())
   // The bars of a phone's browser take the page's colour, so they follow the choice too.
-  for (const bar of bars) bar.media = theme === "system" ? wanted.get(bar) : wanted.get(bar).includes(theme) ? "all" : "not all"
+  for (const bar of bars) bar.media = theme === "system" ? wanted.get(bar)! : wanted.get(bar)!.includes(theme) ? "all" : "not all"
   // The button shows what is on screen, so its name says what was chosen.
-  const chosen = choices.find(choice => choice.dataset.mode === theme).textContent.trim()
+  const chosen = choices.find(choice => choice.dataset.mode === theme)!.textContent.trim()
   trigger.title = theme === "system" ? `Appearance: ${chosen}, ${isDark() ? "dark" : "light"} now` : `Appearance: ${chosen}`
   trigger.setAttribute("aria-label", trigger.title)
 }
 
-function choose(mode) {
+function choose(mode: Theme) {
   theme = mode
   for (const choice of choices) choice.setAttribute("aria-checked", String(choice.dataset.mode === mode))
   applyTheme()
 }
 
 menu(picker, () => choices.findIndex(choice => choice.dataset.mode === theme))
-for (const choice of choices) choice.addEventListener("click", () => choose(choice.dataset.mode))
+for (const choice of choices) choice.addEventListener("click", () => choose(choice.dataset.mode as Theme))
 darkWanted.addEventListener("change", applyTheme)
 applyTheme()
 
 // ---------- Film ----------
 
-const video = $("#film video")
+const video = $<HTMLVideoElement>("#film video")
 const roll = $("#roll")
 const news = $("#film [role=status]")
 
@@ -699,7 +709,7 @@ function playFilm() {
   if (!roll.hidden) {
     const large = video.clientWidth * devicePixelRatio > 1400
     news.textContent = ""
-    video.src = large ? "assets/pact.mp4" : "assets/pact-small.mp4"
+    video.src= large ? "assets/pact.mp4" : "assets/pact-small.mp4"
     video.controls = true
     roll.hidden = true
   }
@@ -718,7 +728,7 @@ video.addEventListener("error", () => {
   video.removeAttribute("src")
   video.load()
   roll.hidden = false
-  news.textContent = news.dataset.failed
+  news.textContent = news.dataset.failed!
   if (held) roll.focus()
 })
 
@@ -738,7 +748,7 @@ function watched() {
 }
 
 new IntersectionObserver(([entry]) => {
-  inView = entry.isIntersecting
+  inView = entry!.isIntersecting
   watched()
 }).observe(video)
 document.addEventListener("visibilitychange", watched)
@@ -747,9 +757,9 @@ video.addEventListener("leavepictureinpicture", () => setTimeout(watched))
 
 // ---------- Email ----------
 
-const form = $("#interest")
+const form = $<HTMLFormElement>("#interest")
 const email = $("#email")
-const said = form.querySelector("[role=status]")
+const said = form.querySelector<HTMLElement>("[role=status]")!
 const thanks = $("#thanks")
 let sending = false
 
@@ -760,7 +770,8 @@ form.addEventListener("submit", async event => {
   said.textContent = ""
   let status = 0
   try {
-    status = (await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), signal: AbortSignal.timeout(15000) })).status
+    // Every field in the form is text, so there is no file for the encoding to trip on.
+    status = (await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form) as FormData & Record<string, string>), signal: AbortSignal.timeout(15000) })).status
   } catch (error) {
     console.warn("The email could not be sent.", error)
   }
@@ -771,8 +782,8 @@ form.addEventListener("submit", async event => {
     thanks.focus()
   } else if (status === 400) {
     email.setAttribute("aria-invalid", "true")
-    said.textContent = said.dataset.wrong
-  } else said.textContent = said.dataset.failed
+    said.textContent = said.dataset.wrong!
+  } else said.textContent = said.dataset.failed!
 })
 
 email.addEventListener("input", () => {
@@ -789,5 +800,5 @@ new ResizeObserver(() => {
   if (!stopping) stretch()
 }).observe(stage)
 new ResizeObserver(fit).observe(words)
-new ResizeObserver(fit).observe(intro.querySelector("p"))
+new ResizeObserver(fit).observe(intro.querySelector("p")!)
 open()

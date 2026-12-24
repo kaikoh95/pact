@@ -1,5 +1,27 @@
 // The WebGL2 drawing: avatars, streams of light, glass shapes and pictures.
 // Everything is a function of the time passed in, so any moment can be drawn on its own.
+import type { Curve, Point } from "./path.ts";
+import type { Rect, View } from "./story.ts";
+
+export type Avatar = "fire" | "water" | "grass"
+export type Tint = Avatar | "gold" | "clear"
+// x, y, radius, alpha, kind, age, angle
+export type Mote = [number, number, number, number, number, number?, number?]
+export interface ShapeOptions { a0?: number; a1?: number; a2?: number; tint?: number[]; touch?: number[]; cut?: number[] }
+export interface PictureOptions { alpha?: number; lean?: number; dim?: number; corner?: number; wash?: number[]; cut?: number[] }
+export interface LabelOptions extends PictureOptions { tick?: boolean; bare?: number[]; s?: number }
+export interface AvatarOptions {
+  alpha?: number; pose?: string; sx?: number; sy?: number; lean?: number; along?: number; pull?: number; blink?: number
+  wow?: number; sway?: number; heat?: number; seed?: number; ball?: number; clip?: number[]; cut?: number[]
+}
+export interface RibbonOptions { alpha?: number; even?: number; tip?: number; drop?: boolean; cut?: number[] }
+export type Light = Awaited<ReturnType<typeof light>>
+
+interface Program { p: WebGLProgram; at: Record<string, WebGLUniformLocation | null>; spots: Record<string, number> }
+type ProgramName = "avatar" | "shape" | "picture" | "ribbon" | "mote"
+type Uniforms = Record<string, number | number[] | null | undefined>
+interface Strip { key: string; data: Float32Array<ArrayBuffer>; edge: Rect; count: number }
+interface Label { texture: WebGLTexture; wide: number }
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -268,43 +290,44 @@ void main() {
   ink = c * a;
 }`;
 
-export const KIND = { fire: 0, water: 1, grass: 2, gold: 3, clear: 4, line: 5 };
-export const HUE = { fire: [1, .36, .22], water: [.16, .58, 1], grass: [.45, .78, .2], gold: [.97, .70, .16], clear: [.70, .75, .95] };
+export const KIND: Record<Tint | "line", number> = { fire: 0, water: 1, grass: 2, gold: 3, clear: 4, line: 5 };
+export const HUE: Record<Tint, number[]> = { fire: [1, .36, .22], water: [.16, .58, 1], grass: [.45, .78, .2], gold: [.97, .70, .16], clear: [.70, .75, .95] };
 // Where each picture has its eyes and feet. Covered eyes have no place, so nothing tries to blink there.
 const AWAY = [-900, -900, -900, -900];
-const EYES = { fire: [386, 530.5, 637.5, 532], "fire-working": [395, 561, 627.5, 561.5], "fire-reach": [342, 504, 541.5, 548], water: [389.5, 572, 634, 571.5], grass: [418, 405, 606, 405], "fire-hide": AWAY, "water-hide": AWAY, "grass-hide": AWAY };
-const FOOT = { fire: [505, 935], "fire-working": [505, 937], "fire-reach": [520, 932], water: [503, 883], grass: [505, 941], "fire-hide": [504.5, 938], "water-hide": [503.5, 886], "grass-hide": [504, 943] };
+const EYES: Record<string, number[]> = { fire: [386, 530.5, 637.5, 532], "fire-working": [395, 561, 627.5, 561.5], "fire-reach": [342, 504, 541.5, 548], water: [389.5, 572, 634, 571.5], grass: [418, 405, 606, 405], "fire-hide": AWAY, "water-hide": AWAY, "grass-hide": AWAY };
+const FOOT: Record<string, Point> = { fire: [505, 935], "fire-working": [505, 937], "fire-reach": [520, 932], water: [503, 883], grass: [505, 941], "fire-hide": [504.5, 938], "water-hide": [503.5, 886], "grass-hide": [504, 943] };
 // Where each one holds the light it is working on: the fire one in its hands, the others in the belly.
-const HELD = { fire: [506.5, 722], water: [503, 742], grass: [505, 733] };
+const HELD: Record<Avatar, Point> = { fire: [506.5, 722], water: [503, 742], grass: [505, 733] };
 const PICTURES = ["person", "mac", "shop", "checkout", "search", "lamp", "parcel", "home", "recipe"];
 
 // Gives the graphics chip its memory back. The canvas can't be drawn on again.
-export const free = (canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+export const free = (canvas: HTMLCanvasElement) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
 
 // Every picture, which is what the landing page needs. Another page can ask for fewer.
 const ART = [...Object.keys(EYES), ...PICTURES];
 
-export async function light(canvas, { art: wanted = ART } = {}) {
+export async function light(canvas: HTMLCanvasElement, { art: wanted = ART }: { art?: string[] } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL2 is not available");
   // They are all started before any is waited for, and the page goes on answering while the graphics chip gets them ready.
-  const begin = (v, f) => {
+  const begin = (v: string, f: string) => {
     const p = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(type); gl.shaderSource(s, text.trim()); gl.compileShader(s); gl.attachShader(p, s); }
+    for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]] as [number, string][]) { const s = gl.createShader(type)!; gl.shaderSource(s, text.trim()); gl.compileShader(s); gl.attachShader(p, s); }
     gl.linkProgram(p); return p;
   };
   const asks = gl.getExtension("KHR_parallel_shader_compile");
-  const finish = async (p) => {
+  const finish = async (p: WebGLProgram): Promise<Program> => {
     while (asks && !gl.getProgramParameter(p, asks.COMPLETION_STATUS_KHR)) await new Promise((look) => setTimeout(look, 8));
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map((s) => gl.getShaderInfoLog(s)).join("") || gl.getProgramInfoLog(p));
-    const at = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), spots = {};
-    for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(p, i); at[name] = gl.getUniformLocation(p, name); }
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p)!.map((s) => gl.getShaderInfoLog(s)).join("") || gl.getProgramInfoLog(p)!);
+    const at: Program["at"] = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), spots: Program["spots"] = {};
+    for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(p, i)!; at[name] = gl.getUniformLocation(p, name); }
     for (const name of ["corner", "spot", "run", "look"]) spots[name] = gl.getAttribLocation(p, name);
     return { p, at, spots };
   };
-  const programs = { avatar: begin(QUAD_V, AVATAR_F), shape: begin(QUAD_V, SHAPE_F), picture: begin(QUAD_V, PICTURE_F), ribbon: begin(RIBBON_V, RIBBON_F), mote: begin(MOTE_V, MOTE_F) };
+  // Each entry starts as a program still being made, and is replaced by the finished one before anything is drawn.
+  const programs: Record<ProgramName, WebGLProgram | Program> = { avatar: begin(QUAD_V, AVATAR_F), shape: begin(QUAD_V, SHAPE_F), picture: begin(QUAD_V, PICTURE_F), ribbon: begin(RIBBON_V, RIBBON_F), mote: begin(MOTE_V, MOTE_F) };
   const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
-  const texture = (source) => {
+  const texture = (source: TexImageSource) => {
     const made = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, made); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -312,33 +335,33 @@ export async function light(canvas, { art: wanted = ART } = {}) {
     if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     return made;
   };
-  const art = {};
-  await Promise.all([...Object.keys(programs).map(async (name) => { programs[name] = await finish(programs[name]); }), ...wanted.map(async (name) => { const img = new Image(); img.src = `assets/${name}.webp`; await img.decode(); art[name] = texture(img); })]);
+  const art: Record<string, WebGLTexture> = {};
+  await Promise.all([...(Object.keys(programs) as ProgramName[]).map(async (name) => { programs[name] = await finish(programs[name] as WebGLProgram); }), ...wanted.map(async (name) => { const img = new Image(); img.src = `assets/${name}.webp`; await img.decode(); art[name] = texture(img); })]);
   if (gl.isContextLost()) throw new Error("The graphics chip dropped out");
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const loose = gl.createBuffer(), strips = new WeakMap(), labels = new Map();
+  const loose = gl.createBuffer(), strips = new WeakMap<Curve, Strip>(), labels = new Map<string, Label>();
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  let cam = { x: 0, y: 0, zoom: 1 }, size = { w: 1, h: 1 }, scale = 1, now = 0, dark = false;
-  const use = ({ p, at }, values) => {
-    gl.useProgram(p); gl.uniform4f(at.cam, cam.x, cam.y, cam.zoom, scale); gl.uniform2f(at.size, size.w, size.h); if (at.night) gl.uniform1f(at.night, dark ? 1 : 0); if (at.cut) gl.uniform3f(at.cut, 0, 0, 0);
+  let cam: View = { x: 0, y: 0, zoom: 1 }, size = { w: 1, h: 1 }, scale = 1, now = 0, dark = false;
+  const use = ({ p, at }: Program, values: Uniforms) => {
+    gl.useProgram(p); gl.uniform4f(at.cam!, cam.x, cam.y, cam.zoom, scale); gl.uniform2f(at.size!, size.w, size.h); if (at.night) gl.uniform1f(at.night, dark ? 1 : 0); if (at.cut) gl.uniform3f(at.cut, 0, 0, 0);
     for (const [k, v] of Object.entries(values)) {
       if (!at[k] || v == null) continue;
-      if (k === "cut") gl.uniform3f(at.cut, v[0], v[1], v[2] ?? 0); else if (typeof v === "number") gl.uniform1f(at[k], v); else if (v.length === 2) gl.uniform2fv(at[k], v); else if (v.length === 3) gl.uniform3fv(at[k], v); else if (v.length === 4) gl.uniform4fv(at[k], v); else gl.uniformMatrix3fv(at[k], false, v);
+      if (k === "cut") gl.uniform3f(at.cut!, (v as number[])[0]!, (v as number[])[1]!, (v as number[])[2] ?? 0); else if (typeof v === "number") gl.uniform1f(at[k], v); else if (v.length === 2) gl.uniform2fv(at[k], v); else if (v.length === 3) gl.uniform3fv(at[k], v); else if (v.length === 4) gl.uniform4fv(at[k], v); else gl.uniformMatrix3fv(at[k], false, v);
     }
   };
-  const feed = (prog, name, n, stride, offset) => { const a = prog.spots[name]; gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, n, gl.FLOAT, false, stride, offset); };
-  const drawQuad = (prog) => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); feed(prog, "corner", 2, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-  const seen = (x, y, w, h) => Math.abs(x - cam.x) < w + size.w / 2 / cam.zoom && Math.abs(y - cam.y) < h + size.h / 2 / cam.zoom;
-  const shape = (mode, geo, reach, o = {}) => {
+  const feed = (prog: Program, name: string, n: number, stride: number, offset: number) => { const a = prog.spots[name]!; gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, n, gl.FLOAT, false, stride, offset); };
+  const drawQuad = (prog: Program) => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); feed(prog, "corner", 2, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+  const seen = (x: number, y: number, w: number, h: number) => Math.abs(x - cam.x) < w + size.w / 2 / cam.zoom && Math.abs(y - cam.y) < h + size.h / 2 / cam.zoom;
+  const shape = (mode: number, geo: Rect, reach: Point, o: ShapeOptions = {}) => {
     if (!seen(geo[0], geo[1], ...reach)) return;
-    use(programs.shape, { mode, geo, box: [geo[0], geo[1], ...reach], t: now, a0: o.a0 ?? 0, a1: o.a1 ?? 1, a2: o.a2 ?? 0, tint: o.tint ?? HUE.clear, touch: o.touch ?? [0, 0], cut: o.cut }); drawQuad(programs.shape);
+    use(programs.shape as Program, { mode, geo, box: [geo[0], geo[1], ...reach], t: now, a0: o.a0 ?? 0, a1: o.a1 ?? 1, a2: o.a2 ?? 0, tint: o.tint ?? HUE.clear, touch: o.touch ?? [0, 0], cut: o.cut }); drawQuad(programs.shape as Program);
   };
 
   // A small frosted label, or bare letters in a colour of their own. Its picture is made once for each theme.
-  const label = (words, tick, bare) => {
-    const key = `${dark}${tick}${bare}${words}`; if (labels.has(key)) return labels.get(key);
-    const c = document.createElement("canvas"), g = c.getContext("2d"), h = 96, font = "600 45px Figtree, system-ui, sans-serif", pad = 40, mark = tick ? 54 : 0;
+  const label = (words: string, tick: boolean, bare?: number[]): Label => {
+    const key = `${dark}${tick}${bare}${words}`; if (labels.has(key)) return labels.get(key)!;
+    const c = document.createElement("canvas"), g = c.getContext("2d")!,h = 96, font = "600 45px Figtree, system-ui, sans-serif", pad = 40, mark = tick ? 54 : 0;
     g.font = font; c.width = Math.ceil(g.measureText(words).width) + pad * 2 + mark; c.height = h; g.font = font;
     if (!bare) { g.beginPath(); g.roundRect(3, 3, c.width - 6, h - 6, h / 2 - 3); const fill = g.createLinearGradient(0, 0, 0, h); fill.addColorStop(0, dark ? "#3a2f3d" : "#fffdfc"); fill.addColorStop(1, dark ? "#2a2230" : "#fff5f0");
     g.fillStyle = fill; g.fill(); g.lineWidth = 3; g.strokeStyle = dark ? "rgba(255,255,255,.2)" : "rgba(214,160,136,.42)"; g.stroke(); }
@@ -346,44 +369,44 @@ export async function light(canvas, { art: wanted = ART } = {}) {
     if (tick) { g.lineWidth = 7; g.lineCap = g.lineJoin = "round"; g.strokeStyle = dark ? "#8fe28a" : "#1c7f33"; g.beginPath(); g.moveTo(pad - 2, 50); g.lineTo(pad + 11, 63); g.lineTo(pad + 36, 34); g.stroke(); }
     const made = { texture: texture(c), wide: c.width / h }; labels.set(key, made); return made;
   };
-  const picture = (tex, x, y, w, h, o) => {
+  const picture = (tex: WebGLTexture, x: number, y: number, w: number, h: number, o: PictureOptions) => {
     if ((o.alpha ?? 1) < .004 || !seen(x, y, w / 2 + 4, h / 2 + 4)) return; const r = o.lean ? Math.hypot(w, h) / 2 : 0;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-    use(programs.picture, { spot: [x, y, w / 2, h / 2], box: [x, y, r || w / 2, r || h / 2], lean: o.lean ?? 0, alpha: o.alpha ?? 1, dim: o.dim ?? 1, corner: o.corner ?? 0, wash: o.wash ?? [0, 0, 0, 0], cut: o.cut }); gl.uniform1i(programs.picture.at.art, 0); drawQuad(programs.picture);
+    use(programs.picture as Program, { spot: [x, y, w / 2, h / 2], box: [x, y, r || w / 2, r || h / 2], lean: o.lean ?? 0, alpha: o.alpha ?? 1, dim: o.dim ?? 1, corner: o.corner ?? 0, wash: o.wash ?? [0, 0, 0, 0], cut: o.cut }); gl.uniform1i((programs.picture as Program).at.art!, 0); drawQuad(programs.picture as Program);
   };
 
   return {
     // Says whether the canvas changed, because a change empties it.
-    resize(w, h, ratio) { size = { w, h }; scale = ratio; const W = Math.round(w * ratio), H = Math.round(h * ratio), same = canvas.width === W && canvas.height === H; if (!same) { canvas.width = W; canvas.height = H; } return !same; },
-    begin(t, camera, night) { now = t; cam = camera; dark = night; gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); },
+    resize(w: number, h: number, ratio: number) { size = { w, h }; scale = ratio; const W = Math.round(w * ratio), H = Math.round(h * ratio), same = canvas.width === W && canvas.height === H; if (!same) { canvas.width = W; canvas.height = H; } return !same; },
+    begin(t: number, camera: View, night: boolean) { now = t; cam = camera; dark = night; gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); },
     clear() { gl.clear(gl.COLOR_BUFFER_BIT); },
 
     // size is the side of the square picture. x, y is the middle of the feet.
-    avatar(kind, x, y, size, o = {}) {
+    avatar(kind: Avatar, x: number, y: number, size: number, o: AvatarOptions = {}) {
       if ((o.alpha ?? 1) < .004 || size < .5) return;
-      const posed = `${kind}-${o.pose}`, name = FOOT[posed] ? posed : kind, k = size / 1024, [fx, fy] = FOOT[name];
+      const posed = `${kind}-${o.pose}`, name = FOOT[posed] ? posed : kind, k = size / 1024, [fx, fy] = FOOT[name]!;
       const sx = k * (o.sx ?? 1), sy = k * (o.sy ?? 1), a = o.lean ?? 0, c = Math.cos(a), s = Math.sin(a), along = o.along ?? 0, ca = Math.cos(along), sa = Math.sin(along), pull = o.pull ?? 1, thin = 1 / Math.sqrt(pull);
       // world to picture: undo the stretch along the path, then the lean, then the scale. The stretch is about the body's middle.
       const midY = -.42 * size * (o.sy ?? 1), ox = x - s * midY, oy = y + c * midY, r = size * .95 * Math.max(pull, 1); if (!seen(ox, oy, r, r)) return;
-      const st = [pull * ca * ca + thin * sa * sa, (pull - thin) * ca * sa, (pull - thin) * ca * sa, pull * sa * sa + thin * ca * ca], det = st[0] * st[3] - st[1] * st[2], un = [st[3] / det, -st[1] / det, -st[2] / det, st[0] / det];
-      const m = [(c * un[0] + s * un[2]) / sx, (c * un[1] + s * un[3]) / sx, (-s * un[0] + c * un[2]) / sy, (-s * un[1] + c * un[3]) / sy];
+      const st: Rect = [pull * ca * ca + thin * sa * sa, (pull - thin) * ca * sa, (pull - thin) * ca * sa, pull * sa * sa + thin * ca * ca], det = st[0] * st[3] - st[1] * st[2], un: Rect = [st[3] / det, -st[1] / det, -st[2] / det, st[0] / det];
+      const m: Rect = [(c * un[0] + s * un[2]) / sx, (c * un[1] + s * un[3]) / sx, (-s * un[0] + c * un[2]) / sy, (-s * un[1] + c * un[3]) / sy];
       const into = [m[0], m[2], 0, m[1], m[3], 0, fx - (m[0] * ox + m[1] * oy), fy - .42 * 1024 - (m[2] * ox + m[3] * oy), 1];
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, art[name]);
-      use(programs.avatar, { into, box: [ox, oy, r, r], t: now + (o.seed ?? 0) * 3.7, kind: KIND[kind], blink: o.blink ?? 0, wow: o.wow ?? 0, sway: o.sway ?? 1, heat: o.heat ?? 0, alpha: o.alpha ?? 1, seed: o.seed ?? 0, ball: o.ball ?? 0, held: HELD[kind], eyes: EYES[name], clip: o.clip ? [...o.clip, 1] : [0, 0, 0, 0], hue: HUE[kind], cut: o.cut });
-      gl.uniform1i(programs.avatar.at.art, 0); drawQuad(programs.avatar);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, art[name]!);
+      use(programs.avatar as Program, { into, box: [ox, oy, r, r], t: now + (o.seed ?? 0) * 3.7, kind: KIND[kind], blink: o.blink ?? 0, wow: o.wow ?? 0, sway: o.sway ?? 1, heat: o.heat ?? 0, alpha: o.alpha ?? 1, seed: o.seed ?? 0, ball: o.ball ?? 0, held: HELD[kind], eyes: EYES[name], clip: o.clip ? [...o.clip, 1] : [0, 0, 0, 0], hue: HUE[kind], cut: o.cut });
+      gl.uniform1i((programs.avatar as Program).at.art!, 0); drawQuad(programs.avatar as Program);
     },
 
     // Draws a path from distance a to distance b, thin at the tail and round at the head. "even" (0 to 1) evens it out, and "tip" (0 to 1) brings the end to a point.
-    ribbon(path, a, b, kind, wide, o = {}) {
+    ribbon(path: Curve, a: number, b: number, kind: string, wide: number, o: RibbonOptions = {}) {
       if (b - a < 1 || (o.alpha ?? 1) < .004) return;
       const reach = wide * 2 + 34, even = o.even ?? 0, tip = o.tip ?? 0, key = [a, b, wide, even, tip, o.drop].join(); let strip = strips.get(path);
       if (strip?.key !== key) {
-        const len = b - a, head = 1.62, tail = .16, edge = [1e9, 1e9, -1e9, -1e9];
+        const len = b - a, head = 1.62, tail = .16, edge: Rect = [1e9, 1e9, -1e9, -1e9];
         const fresh = o.drop ? Math.max(0, 1 - len / (wide * 5)) : 0, drop = fresh * fresh * (3 - 2 * fresh), lap = wide * head + reach;   // it starts as a round drop, then grows a tail
         const n = Math.min(420, Math.max(32, Math.ceil((len + 2 * lap) / 7))), step = (len + 2 * lap) / n, data = new Float32Array((n + 1) * 20), spots = Array.from({ length: n + 1 }, (_, i) => path.at(a - lap + step * i));
-        const near = (list, i) => [list[Math.max(i - 1, 0)], list[i], list[Math.min(i + 1, n)]], bends = spots.map((_, i) => { const [p, , q] = near(spots, i); return (p[2] * q[3] - p[3] * q[2]) / (2 * step); });
+        const near = <T>(list: T[], i: number) => [list[Math.max(i - 1, 0)], list[i], list[Math.min(i + 1, n)]] as [T, T, T], bends = spots.map((_, i) => { const [p, , q] = near(spots, i); return (p[2] * q[3] - p[3] * q[2]) / (2 * step); });
         for (let i = 0; i <= n; i++) {
-          const u = a - lap + step * i, s = Math.min(1, Math.max(0, (u - a) / len)), [x, y, dx, dy] = spots[i];
+          const u = a - lap + step * i, s = Math.min(1, Math.max(0, (u - a) / len)), [x, y, dx, dy] = spots[i]!;
           const body = tail + (1 - tail) * Math.sin(Math.min(1, s * 1.5) * Math.PI / 2), bulb = (head - 1) * Math.exp(-(((b - u) / (wide * 2.6)) ** 2)), shape = (body + bulb) * (1 - drop) + head * drop, near_ = tip && Math.min(1, Math.max(0, (b - u) / (wide * 14))), w = wide * (shape + (1 - shape) * even) * (1 - tip * .8 * (1 - near_) ** 1.5), out = w * 1.7 + reach;
           // On the inside of a bend the strip stops before the middle of the turn, so it never folds over itself.
           const turns = near(bends, i), l = Math.min(out, .9 / Math.max(...turns, 1e-5)), r = Math.min(out, .9 / Math.max(...turns.map((b) => -b), 1e-5));
@@ -394,24 +417,24 @@ export async function light(canvas, { art: wanted = ART } = {}) {
         strip = { key, data, edge, count: (n + 1) * 2 }; strips.set(path, strip);
       }
       const [x0, y0, x1, y1] = strip.edge; if (!seen((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2)) return;
-      const [tint, line] = kind.split("-"), p = programs.ribbon; use(p, { t: now, kind: KIND[line ?? tint], tint: HUE[tint], wide, alpha: o.alpha ?? 1, reach, ends: [a, b], cut: o.cut });
+      const [tint, line] = kind.split("-") as [Tint, "line"?], p = programs.ribbon as Program; use(p, { t: now, kind: KIND[line ?? tint], tint: HUE[tint],wide, alpha: o.alpha ?? 1, reach, ends: [a, b], cut: o.cut });
       gl.bindBuffer(gl.ARRAY_BUFFER, loose); gl.bufferData(gl.ARRAY_BUFFER, strip.data, gl.DYNAMIC_DRAW); feed(p, "spot", 2, 20, 0); feed(p, "run", 3, 20, 8); gl.drawArrays(gl.TRIANGLE_STRIP, 0, strip.count); gl.drawArrays(gl.TRIANGLE_STRIP, strip.count, strip.count);
     },
-    motes(list) { // [x, y, radius, alpha, kind, age, angle]
-      if (!list.length) return; const p = programs.mote, data = new Float32Array(list.length * 8); list.forEach((m, i) => data.set([m[0], m[1], m[2], m[3], m[4], m[5] ?? 0, m[6] ?? 0], i * 8));
+    motes(list: Mote[]) { // [x, y, radius, alpha, kind, age, angle]
+      if (!list.length) return; const p = programs.mote as Program, data = new Float32Array(list.length * 8); list.forEach((m, i) => data.set([m[0], m[1], m[2], m[3], m[4], m[5] ?? 0, m[6] ?? 0], i * 8));
       use(p, {}); gl.bindBuffer(gl.ARRAY_BUFFER, loose); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); feed(p, "spot", 4, 32, 0); feed(p, "look", 4, 32, 16); gl.drawArrays(gl.POINTS, 0, list.length);
     },
-    picture: (name, x, y, w, h, o = {}) => picture(art[name], x, y, w, h, o),
-    label: (words, x, y, h, o = {}) => { const l = label(words, o.tick ?? false, o.bare); picture(l.texture, x, y, h * l.wide * (o.s ?? 1), h * (o.s ?? 1), o); },
-    labelWidth: (words, tick = false) => label(words, tick).wide,
-    homeBack: (x, y, r, lit, tint, a = 1) => shape(0, [x, y, r, 0], [r * 1.9, r * 1.9], { a0: lit, a1: a, tint }),
-    homeFront: (x, y, r, tint, a = 1) => shape(1, [x, y, r, 0], [r * 1.2, r * 1.2], { a1: a, tint }),
-    ring: (x, y, w, h, corner, drawn, strength, tint) => strength > .004 && shape(2, [x + w / 2, y + h / 2, w / 2 + 5, h / 2 + 5], [w / 2 + 40, h / 2 + 40], { a0: drawn, a1: strength, a2: corner + 5, tint }),
-    ripple: (x, y, r, strength, thick, tint, o = {}) => strength > .004 && shape(3, [x, y, r, 0], [r + thick * 4, r + thick * 4], { a0: strength, a1: thick, tint, ...o }),
-    pool: (x, y, w, h, strength, tint) => strength > .004 && shape(4, [x, y, w, h], [w * 1.7, h * 1.7], { a0: strength, tint }),
-    orb: (x, y, r, lit, tint, a = 1) => a > .004 && shape(5, [x, y, r, 0], [r * 2.4, r * 2.4], { a0: lit, a1: a, tint }),
-    bubble: (x, y, r, a = 1, o = {}) => a > .004 && shape(6, [x, y, r, 0], [r * 1.6, r * 1.6], { a1: a, ...o }),
-    gate: (x, y, w, h, open, press, touch, tint, a = 1) => a > .004 && shape(7, [x, y, w, h], [w + 80, h + 80], { a0: open, a1: a, a2: press, touch, tint }),
-    bead: (x, y, r, tint, a = 1) => a > .004 && shape(8, [x, y, r, 0], [r * 3, r * 3], { a1: a, tint }),
+    picture: (name: string, x: number, y: number, w: number, h: number, o: PictureOptions = {}) => picture(art[name]!, x, y, w, h, o),
+    label: (words: string, x: number, y: number, h: number, o: LabelOptions = {}) => { const l = label(words, o.tick ?? false, o.bare); picture(l.texture, x, y, h * l.wide * (o.s ?? 1), h * (o.s ?? 1), o); },
+    labelWidth: (words: string, tick = false) => label(words, tick).wide,
+    homeBack: (x: number, y: number, r: number, lit: number, tint: number[], a = 1) => shape(0, [x, y, r, 0], [r * 1.9, r * 1.9], { a0: lit, a1: a, tint }),
+    homeFront: (x: number, y: number, r: number, tint: number[], a = 1) => shape(1, [x, y, r, 0], [r * 1.2, r * 1.2], { a1: a, tint }),
+    ring: (x: number, y: number, w: number, h: number, corner: number, drawn: number, strength: number, tint: number[]) => strength > .004 && shape(2, [x + w / 2, y + h / 2, w / 2 + 5, h / 2 + 5], [w / 2 + 40, h / 2 + 40], { a0: drawn, a1: strength, a2: corner + 5, tint }),
+    ripple: (x: number, y: number, r: number, strength: number, thick: number, tint: number[], o: ShapeOptions = {}) => strength > .004 && shape(3, [x, y, r, 0], [r + thick * 4, r + thick * 4], { a0: strength, a1: thick, tint, ...o }),
+    pool: (x: number, y: number, w: number, h: number, strength: number, tint: number[]) => strength > .004 && shape(4, [x, y, w, h], [w * 1.7, h * 1.7], { a0: strength, tint }),
+    orb: (x: number, y: number, r: number, lit: number, tint: number[], a = 1) => a > .004 && shape(5, [x, y, r, 0], [r * 2.4, r * 2.4], { a0: lit, a1: a, tint }),
+    bubble: (x: number, y: number, r: number, a = 1, o: ShapeOptions = {}) => a > .004 && shape(6, [x, y, r, 0], [r * 1.6, r * 1.6], { a1: a, ...o }),
+    gate: (x: number, y: number, w: number, h: number, open: number, press: number, touch: number[], tint: number[], a = 1) => a > .004 && shape(7, [x, y, w, h], [w + 80, h + 80], { a0: open, a1: a, a2: press, touch, tint }),
+    bead: (x: number, y: number, r: number, tint: number[], a = 1) => a > .004 && shape(8, [x, y, r, 0], [r * 3, r * 3], { a1: a, tint }),
   };
 }

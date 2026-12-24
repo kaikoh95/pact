@@ -1,13 +1,13 @@
 // A button that opens a small menu, answering the keyboard the way the one on kaikoh does.
-export function menu(picker, selected) {
-  const trigger = picker.querySelector('[aria-haspopup="menu"]')
-  const list = picker.querySelector('[role="menu"]')
-  const options = [...list.querySelectorAll('[role^="menuitem"]')]
+export function menu(picker: HTMLElement, selected: () => number) {
+  const trigger = picker.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+  const list = picker.querySelector<HTMLElement>('[role="menu"]')!
+  const options = [...list.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
 
-  function open(index) {
+  function open(index: number) {
     list.hidden = false
     trigger.setAttribute("aria-expanded", "true")
-    options[index].focus()
+    options[index]!.focus()
   }
 
   function close(restore = false) {
@@ -31,18 +31,18 @@ export function menu(picker, selected) {
       if (key === "Escape") event.preventDefault()
       return close(true)
     }
-    const active = options.indexOf(event.target)
-    let index = options.findIndex(option => option.textContent.trim()[0].toLowerCase() === key.toLowerCase())
+    const active = options.indexOf(event.target as HTMLElement)
+    let index = options.findIndex(option => option.textContent.trim()[0]!.toLowerCase() === key.toLowerCase())
     if (key === "Home") index = 0
     if (key === "End") index = options.length - 1
     if (key === "ArrowDown") index = (active + 1) % options.length
     if (key === "ArrowUp") index = (active + options.length - 1) % options.length
     if (index < 0) return
     event.preventDefault()
-    options[index].focus()
+    options[index]!.focus()
   })
 
-  const outside = event => { if (!list.hidden && !picker.contains(event.target)) close() }
+  const outside = (event: Event) => { if (!list.hidden && !picker.contains(event.target as Node)) close() }
   document.addEventListener("pointerdown", outside, true)
   document.addEventListener("focusin", outside)
   addEventListener("pageshow", event => { if (event.persisted) close() })
