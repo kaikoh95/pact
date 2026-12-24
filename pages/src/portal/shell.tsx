@@ -250,6 +250,10 @@ function SignIn({ why: first }: { why?: string }) {
             What Pact is
           </a>
         </p>
+        <p>
+          Don’t have Pact on a Mac yet?{" "}
+          <a href={RELEASE}>Download Pact for Mac</a>
+        </p>
       </Alone>
     )
   }
@@ -267,6 +271,10 @@ function SignIn({ why: first }: { why?: string }) {
           Pair with a code instead
         </Button>
       )}
+      <p>
+        Don’t have Pact on a Mac yet?{" "}
+        <a href={RELEASE}>Download Pact for Mac</a>
+      </p>
     </Alone>
   )
 }
