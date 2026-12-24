@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { extname, join, resolve, sep } from "node:path"
+import { finished } from "node:stream"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { build } from "./build.ts"
 import worker from "./worker.ts"
@@ -135,9 +136,11 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     response.setHeader("accept-ranges", "bytes")
     if (request.headers["if-none-match"] === tag) return response.writeHead(304).end()
 
-    // A part of another version of the file is no use, so then the whole of this one is sent.
+    // Only a GET can ask for a part. A part of another version of the file is no use, so then the
+    // whole of this one is sent.
     const since = request.headers["if-range"]
-    const part = since && since !== tag ? undefined : partOf(request.headers.range, info.size)
+    const asked = request.method === "GET" && (!since || since === tag)
+    const part = asked ? partOf(request.headers.range, info.size) : undefined
     if (part === "none")
       return response
         .writeHead(416, { "content-range": `bytes */${info.size}`, "content-length": 0 })
@@ -150,7 +153,10 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     response.setHeader("content-type", types[extname(file)] ?? "application/octet-stream")
     response.setHeader("content-length", end - start + 1)
     if (request.method === "HEAD") return response.end()
-    createReadStream(file, part && { start, end })
+    const sending = createReadStream(file, part && { start, end })
+    // A browser often drops a film part-way. The file is closed however the response ends.
+    finished(response, () => sending.destroy())
+    sending
       .on("error", () => {
         // Part of it has gone out: cut it off, so it isn't taken for the whole file.
         if (response.headersSent) return response.destroy()
@@ -187,6 +193,10 @@ const discard = (folder: string) =>
     console.error(`${folder} could not be removed.`, error),
   )
 
+// The whole name of a build's folder, or of the one build() works in beside it. The six characters
+// are mkdtemp's. Anything else is someone's own.
+const BUILD = /^build-(\d+)-[A-Za-z0-9]{6}(\.build-[A-Za-z0-9]{6})?$/
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0) // sends nothing; only asks whether it is there
@@ -200,7 +210,7 @@ const alive = (pid: number) => {
 async function sweep(builds: string) {
   await mkdir(builds, { recursive: true })
   for (const name of await readdir(builds)) {
-    const owner = name.match(/^build-(\d+)-/)?.[1]
+    const owner = name.match(BUILD)?.[1]
     if (owner && !alive(Number(owner))) await discard(join(builds, name))
   }
 }
@@ -254,13 +264,18 @@ export async function preview({
   // One build at a time. Whatever asks during one shares the single build that follows it.
   let running = Promise.resolve(true)
   let waiting: Promise<boolean> | undefined
-  const again = () =>
-    (waiting ??= running.then(() => {
-      waiting = undefined
-      return (running = move())
-    }))
+  // Once it is closing, nothing more is built: a build started then would be left behind.
+  let closing = false
+  const again = (): Promise<boolean> =>
+    closing
+      ? Promise.resolve(false)
+      : (waiting ??= running.then(() => {
+          waiting = undefined
+          return closing ? false : (running = move())
+        }))
 
   async function close() {
+    closing = true
     server.closeAllConnections()
     await new Promise(done => server.close(done))
     await (waiting ?? running)

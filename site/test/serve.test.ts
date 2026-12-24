@@ -1,12 +1,15 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { existsSync } from "node:fs"
+import { once } from "node:events"
+import fs, { existsSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises"
 import { createServer, request, type Server } from "node:http"
+import { syncBuiltinESMExports } from "node:module"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { basename, join, sep } from "node:path"
 import { after, before, test, type TestContext } from "node:test"
+import { setImmediate } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { headerRules, preview, serve } from "../serve.ts"
 
@@ -405,8 +408,15 @@ test("starting clears what a preview that is gone left, and nothing else", async
   await new Promise(done => gone.once("close", done))
   const builds = await scratch()
   const made = maker()
-  const running = `build-${process.pid}-running`
-  for (const name of [`build-${gone.pid}-old`, `build-${gone.pid}-old.build-half`, running])
+  const running = `build-${process.pid}-inUse1`
+  // Someone's own folder, which only starts like a build's.
+  const notes = `build-${gone.pid}-my-notes`
+  for (const name of [
+    `build-${gone.pid}-old123`,
+    `build-${gone.pid}-old123.build-half12`,
+    running,
+    notes,
+  ])
     await mkdir(join(builds, name))
   await writeFile(join(builds, "notes.txt"), "not a build")
   const site = await preview({ port: 0, builds, make: out => made.make(out) })
@@ -415,9 +425,10 @@ test("starting clears what a preview that is gone left, and nothing else", async
     await rm(builds, { recursive: true, force: true })
   })
   const own = basename(made.outs[0] as string)
-  assert.deepEqual((await readdir(builds)).toSorted(), [own, running, "notes.txt"].toSorted())
+  const others = [running, notes, "notes.txt"]
+  assert.deepEqual((await readdir(builds)).toSorted(), [own, ...others].toSorted())
   await site.close()
-  assert.deepEqual((await readdir(builds)).toSorted(), [running, "notes.txt"].toSorted())
+  assert.deepEqual((await readdir(builds)).toSorted(), others.toSorted())
 })
 
 test("a part of a file can be asked for", async () => {
@@ -475,10 +486,85 @@ test("a part of a file can be asked for", async () => {
     for (const method of ["GET", "HEAD"]) {
       const answer = await get("/film.mp4", { method, headers: row.headers })
       const name = `${method}, ${row.name}`
-      assert.equal(answer.status, row.status, name)
-      assert.equal(answer.headers.get("content-range"), row.range, name)
+      // A range is for GET alone: a HEAD is told about the whole file.
+      const want = method === "GET" ? row : all(row.name, row.headers)
+      assert.equal(answer.status, want.status, name)
+      assert.equal(answer.headers.get("content-range"), want.range, name)
       assert.equal(answer.headers.get("accept-ranges"), "bytes", name)
-      assert.equal(answer.headers.get("content-length"), String(row.words.length), name)
-      assert.equal(await answer.text(), method === "GET" ? row.words : "", name)
+      assert.equal(answer.headers.get("content-length"), String(want.words.length), name)
+      if (want.status === 206) assert.equal(answer.headers.get("content-type"), "video/mp4", name)
+      assert.equal(await answer.text(), method === "GET" ? want.words : "", name)
     }
+})
+
+test("a part of a page that isn't there is the whole answer", async () => {
+  const answer = await get("/nope", { headers: { range: "bytes=0-1" } })
+  assert.equal(answer.status, 404)
+  assert.equal(answer.headers.get("content-range"), null)
+  assert.equal(await answer.text(), "<h1>lost</h1>")
+})
+
+test("a client that goes away closes the file", { timeout: 10_000 }, async t => {
+  await writeFile(join(folder, "site/big.mp4"), Buffer.alloc(20 * 1024 * 1024))
+  // Only watches: each file is still opened for real.
+  const real = fs.createReadStream
+  const opened: fs.ReadStream[] = []
+  const reads = t.mock.method(fs, "createReadStream", (...given: Parameters<typeof real>) => {
+    const stream = real(...given)
+    opened.push(stream)
+    return stream
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    reads.mock.restore()
+    syncBuiltinESMExports()
+    for (const stream of opened) stream.destroy()
+  })
+  let gone: Promise<unknown> | undefined
+  server.once("request", (_, response) => (gone = once(response, "close")))
+  await new Promise<void>((done, fail) => {
+    const asked = request({ host: "127.0.0.1", port, path: "/big.mp4" }, answer => {
+      answer.once("data", () => {
+        asked.destroy()
+        done()
+      })
+    })
+    asked.on("error", fail).end()
+  })
+  await gone
+  assert.equal(opened.length, 1)
+  assert.equal(opened[0]?.destroyed, true, "the file is let go")
+  assert.equal((await raw("/")).status, 200)
+})
+
+test("a save while it is stopping starts no build", async t => {
+  const made = maker()
+  const builds = await scratch()
+  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  made.hold = held()
+  made.started = held()
+  const moving = site.again()
+  await made.started.kept
+  const closing = site.close()
+  // By now it has stopped listening and waits for the build.
+  await new Promise(done => site.server.once("close", done))
+  await setImmediate()
+  const late = site.again()
+  made.hold.release()
+  await Promise.all([moving, closing])
+  assert.equal(await late, false)
+  assert.equal(made.outs.length, 2, "nothing more was built")
+  assert.deepEqual(await readdir(builds), [])
+})
+
+test("stopped during the first build, it takes it along", { timeout: 20_000 }, async t => {
+  const { child, ended, builds, wrong } = await run(t, 0)
+  while (child.exitCode === null && !(await readdir(builds)).length) await setImmediate()
+  child.kill("SIGTERM")
+  assert.equal(await ended, 0, wrong())
+  assert.deepEqual(await readdir(builds), [])
 })
