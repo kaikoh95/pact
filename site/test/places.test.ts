@@ -6,7 +6,15 @@ import type { Box, Choice, Now, Spot, View } from "../src/places.ts"
 
 // A box as where its top is in the window and how high it is; null: not shown.
 type At = [top: number, height: number] | null
-type Stand = { h: number; bottom: number; rest?: number; film?: At; faqs?: At; signup?: At }
+type Stand = {
+  h: number
+  bottom: number
+  rest?: number
+  tall?: number
+  film?: At
+  faqs?: At
+  signup?: At
+}
 
 const box = (at: At): Box | null => at && { top: at[0], bottom: at[0] + at[1], height: at[1] }
 
@@ -14,6 +22,7 @@ const view = ({
   h,
   bottom,
   rest = 5000,
+  tall = h,
   film = null,
   faqs = null,
   signup = null,
@@ -21,6 +30,7 @@ const view = ({
   h,
   bottom,
   rest,
+  tall,
   rects: { film: box(film), faqs: box(faqs), signup: box(signup) },
 })
 
@@ -89,10 +99,12 @@ const PAGES: Page[] = [
   { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, size: 48, across: [16, 424] },
 ]
 
-function scrolledTo(page: Page, y: number): View {
+// tall is the window at its largest, when the browser's bars are away.
+function scrolledTo(page: Page, y: number, tall = page.h): View {
   const at = ([top, height]: [number, number]): At => [top - y, height]
   return view({
     h: page.h,
+    tall,
     bottom: page.stage - y,
     rest: Math.max(0, page.length - page.h - y),
     film: at(page.film),
@@ -243,4 +255,33 @@ test("the avatar's seat is in the window at every place", () => {
         }
       }
   assert.deepEqual(Object.fromEntries(wrong), {}, "pages with the seat out of the window or off its box") // prettier-ignore
+})
+
+// Safari's bars come back as the page goes up, so the window is lower that way than on the way down. The page itself is
+// sized by its largest and smallest window, and doesn't move. Turning back brings the other height with it.
+test("Safari's bars coming and going never make the place flicker", () => {
+  const BARS = 80
+  const flickered = new Map<string, string>()
+  for (const page of PAGES)
+    for (let offset = 0; offset < 10; offset++) {
+      const { down, up } = walk(page, offset)
+      const low: Page = { ...page, h: page.h - BARS }
+      let place: Spot = "home"
+      for (const [ys, way, here, turned] of [
+        [down, 1, page, low],
+        [up, -1, low, page],
+      ] as const)
+        for (const y of ys) {
+          const next = currentPlace(scrolledTo(here, y, page.h), place)
+          if (next !== place) {
+            const back = Math.min(Math.max(y - 10 * way, 0), page.length - page.h)
+            const there = currentPlace(scrolledTo(turned, back, page.h), next)
+            const again = currentPlace(scrolledTo(here, y, page.h), there)
+            if ((there !== next || again !== next) && !flickered.has(page.name))
+              flickered.set(page.name, `${place} to ${next} at y ${y}, going ${way > 0 ? "down" : "up"}: back ${there}, on again ${again}`) // prettier-ignore
+          }
+          place = next
+        }
+    }
+  assert.deepEqual(Object.fromEntries(flickered), {}, "pages on which the place flickered")
 })

@@ -19,8 +19,17 @@ export interface PlacesOptions {
 }
 
 export type Box = { top: number; bottom: number; height: number }
-/** The window's height, where the first screen ends in it, how far the page can still scroll, and each box (null: not shown). */
-export type View = { h: number; bottom: number; rest: number; rects: Record<Boxed, Box | null> }
+/**
+ * The window's height, the most it can be with the browser's bars away, where the first screen ends in it, how far the
+ * page can still scroll, and each box (null: not shown).
+ */
+export type View = {
+  h: number
+  tall?: number
+  bottom: number
+  rest: number
+  rects: Record<Boxed, Box | null>
+}
 export type Choice = { held: Spot | null; check: boolean }
 export type Now = { gliding: boolean; moved: boolean; gone: boolean }
 
@@ -33,11 +42,13 @@ const enough = (name: Boxed, rect: Box, h: number) =>
   Math.min((name === "film" ? 0.5 : 1) * rect.height, h / 3) - 1
 
 /** The place that goes with what is in the window, given the one they are at. */
-export function currentPlace({ h, bottom, rest, rects }: View, current: Spot): Spot {
+export function currentPlace({ h, tall = h, bottom, rest, rects }: View, current: Spot): Spot {
   if (bottom > (current === "home" ? 0.44 : 0.5) * h) return "home"
   // The page ends before the last places get near the reading line, so over its last stretch the line goes down to meet them.
-  const line = h * (1 - 0.6 * Math.min(rest / (0.4 * h), 1))
-  const slack = 0.06 * h
+  // The line goes by the largest window: bars that come and go with the direction would move it further than the slack.
+  const left = Math.max(0, rest + h - tall)
+  const line = tall * (1 - 0.6 * Math.min(left / (0.4 * tall), 1))
+  const slack = 0.06 * tall
   let nearest: Spot = "home",
     least = Infinity,
     stays: number | null = null,
@@ -116,7 +127,9 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
   function view(time: number): View {
     const { bottom, rects } = measure(time)
     const rest = Math.max(0, document.body.offsetHeight - innerHeight - scrollY)
-    return { h: innerHeight, bottom, rest, rects }
+    // The first screen is at least the largest window high, and its min-height says how high that is.
+    const tall = Math.max(innerHeight, parseFloat(getComputedStyle(stage).minHeight) || 0)
+    return { h: innerHeight, tall, bottom, rest, rects }
   }
 
   const boxOf =
