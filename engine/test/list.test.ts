@@ -357,7 +357,9 @@ test("a Mac taken out: its part is open again, its answer isn't taken, and its r
   l.r.refused("pact", "ben", hand, /signed/, { secret: before })
   l.r.refused("pact", "ben", hand, /taking is over/, { secret: keys(102).secret })
   assert.deepEqual(Object.keys(l.list.parts.p1!.checks), ["ben"])
-  assert.deepEqual(Object.keys(l.list.parts.p2!.checks), ["dee"])
+  // Dee's "wrong" stands alone on the other one now, so it is back on the list
+  assert.equal(whereIs(l.list, "p2", l.r.now), "open")
+  assert.deepEqual(Object.keys(l.list.parts.p2!.spoiled![0]!.checks), ["dee"])
   assert.deepEqual(l.list.helpers, ["ben", "chi", "dee"])
 })
 
@@ -411,4 +413,72 @@ test("50 parts and 12 people: under 300 entries, and the next one is checked in 
   assert.ok(l.r.entries.length + 1 < 300, `${l.r.entries.length + 1} entries`)
   assert.ok(Math.min(...times) < 10, `checked in ${Math.min(...times)} ms`)
   console.log(`${l.r.entries.length + 1} entries, the next checked in ${Math.min(...times).toFixed(2)} ms`)
+})
+
+// ---------- What a Mac that is taken out had said ----------
+
+/** Dee's second Mac is lost, and with it Dee's Pact key. Dee takes it out. */
+const second = (l: Listed, n = "dee") => l.r.put("person", n, { kind: "device.added", device: { id: `${n}-mini`, name: "Mac", key: keys(100).key } })
+const out = (l: Listed, n = "dee") => l.r.put("person", n, { kind: "device.removed", device: `${n}-mini`, pact: keys(102).key })
+
+test("a Mac taken out: what its wrong threw out is there again for somebody else, and who did it isn't barred", () => {
+  const l = new Listed([part("p1")], ["ben", "chi", "dee"])
+  second(l)
+  const done = l.do("ben")
+  l.r.put("pact", "dee", l.checked(done, "wrong", "read"))
+  out(l)
+  assert.equal(whereIs(l.list, "p1", l.r.now), "done")
+  assert.equal(l.list.parts.p1!.done!.hash, done)
+  assert.deepEqual(l.list.parts.p1!.checks, {})
+  assert.equal(mayDo(l.list, "p1", "ben"), true)
+  l.check("chi", done, "right")
+  assert.equal(whereIs(l.list, "p1", l.r.now), "settled")
+})
+
+test("a Mac taken out: what it threw out comes back over somebody who has only taken the part, and not over a newer result", () => {
+  for (const handed of [false, true]) {
+    const l = new Listed([part("p1")], ["ben", "chi", "dee"])
+    second(l)
+    const done = l.do("ben")
+    l.check("dee", done, "wrong")
+    const taken = l.take("chi")
+    const newer = handed ? l.done("chi", taken) : undefined
+    out(l)
+    assert.equal(l.list.parts.p1!.done!.hash, newer ?? done)
+    assert.equal(l.list.parts.p1!.taken, undefined)
+    assert.equal(mayDo(l.list, "p1", "ben"), true)
+  }
+})
+
+test("a Mac taken out: where only a wrong is left once its right is gone, the part is open again", () => {
+  const l = new Listed([part("p1")], ["ben", "chi", "dee"])
+  second(l)
+  const done = l.do("ben")
+  l.r.put("pact", "dee", l.checked(done, "right", "read"))
+  l.check("chi", done, "wrong")
+  out(l)
+  assert.equal(whereIs(l.list, "p1", l.r.now), "open")
+  assert.equal(mayDo(l.list, "p1", "ben"), false)
+  l.do("chi")
+})
+
+test("a Mac can still be taken out after the room is closed or over, and then its key checks nothing", () => {
+  for (const how of ["closed", "over"] as const) {
+    const l = new Listed([part("p1")], ["ben", "chi", "dee"])
+    second(l)
+    const taken = l.take("ben")
+    if (how === "closed") l.r.put("person", "ana", { kind: "room.closed", outcome: "done" })
+    else l.r.now = l.r.state.terms!.until + HOUR
+    const done = l.done("ben", taken)
+    const before = who("dee").p.secret
+    out(l)
+    l.r.refused("pact", "dee", l.checked(done, "right", "read"), /signed/, { secret: before })
+  }
+})
+
+test("who checks: a check that said wrong counts too", () => {
+  const l = new Listed([part("p1"), part("p2")], ["ben", "chi", "dee"])
+  l.check("chi", l.do("ben"), "wrong")
+  l.do("ben", "p2")
+  assert.deepEqual(checkers(l.list, "p2"), ["dee", "chi", "ana"])
 })

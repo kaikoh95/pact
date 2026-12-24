@@ -107,6 +107,8 @@ const shaped = (event: Event<RoomBody>): boolean =>
 /** What can still be written once a room is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<RoomBody["kind"]>([
   "step.done", "step.checked", "checkpoint.signed", "share.paid",
+  // a lost Mac has their Pact's key, which can still check parts and hand them in
+  "device.removed",
   // whoever has a part finishes it, however late: nobody takes another
   "part.back", "part.done", "part.checked", "part.used", "list.ended",
 ])

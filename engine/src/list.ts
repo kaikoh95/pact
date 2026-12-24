@@ -14,7 +14,7 @@ export type OnePart = {
   used: boolean
   wrong: Id[] // who has got it wrong, and may not take it again
   had: Record<Id, number> // how often each has taken it
-  spoiled?: { done: Done; checks: OnePart["checks"] } // the newest result that was said to be wrong, which the asker may still use
+  spoiled?: { done: Done; checks: OnePart["checks"] }[] // what was said to be wrong, the newest last, which the asker may still use
 }
 export type ListState = {
   id: Id; v: number; asker: Id; order: Id[]; parts: Record<Id, OnePart>
@@ -100,7 +100,9 @@ export function mayDo(list: ListState, part: Id, who: Id): boolean {
 /** Who checks it, in this order: whoever helps and has checked least, then who offered first. Last the asker. Never who did it. */
 export function checkers(list: ListState, part: Id): Id[] {
   const doer = list.parts[part]!.done?.by
-  const load = (member: Id) => list.order.filter(p => Object.hasOwn(list.parts[p]!.checks, member)).length
+  // a check that found it wrong was thrown out with the result, and was still a check
+  const load = (member: Id) => list.order.flatMap(p => [list.parts[p]!.checks, ...(list.parts[p]!.spoiled ?? []).map(s => s.checks)])
+    .filter(checks => Object.hasOwn(checks, member)).length
   const helpers = list.helpers.filter(h => h !== doer).sort((a, b) => load(a) - load(b))
   return list.asker === doer ? helpers : [...helpers, list.asker]
 }
@@ -165,7 +167,7 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
     case "part.used": {
       if (who !== list.asker) return "That list isn't theirs."
       // in spite of a no: what was said to be wrong is still there while nobody has taken the part again
-      if (!one.done && !one.taken && one.spoiled?.done.hash === body.done) return as === "person" ? null : "Only the person can use what was said to be wrong."
+      if (!one.done && !one.taken && one.spoiled?.at(-1)!.done.hash === body.done) return as === "person" ? null : "Only the person can use what was said to be wrong."
       if (one.done?.hash !== body.done) return "There is nothing to use."
       if (one.used) return "It is used already."
       const nobody = checkers(list, body.part).length === 0 && !Object.values(one.checks).some(c => c.found === "wrong")
@@ -190,6 +192,26 @@ export function leftList(lists: Lists, who: Id): void {
   }
 }
 
+const saidWrong = (checks: OnePart["checks"]): boolean => Object.values(checks).some(c => c.found === "wrong")
+
+/** A wrong one goes back on the list, unless somebody said right, or it is in use, or the list is over. */
+function reopen(list: ListState, one: OnePart): void {
+  if (!one.done || one.used || list.ended || !saidWrong(one.checks) || Object.values(one.checks).some(c => c.found === "right")) return
+  one.wrong.push(one.done.by)
+  ;(one.spoiled ??= []).push({ done: one.done, checks: one.checks })
+  delete one.done
+  one.checks = {}
+}
+
+/** Puts a thrown out result back, in place of whoever has only taken the part since. */
+function restore(one: OnePart, at: number): void {
+  const [back] = one.spoiled!.splice(at, 1)
+  one.done = back!.done
+  one.checks = back!.checks
+  delete one.taken
+  if (!one.spoiled!.length) delete one.spoiled
+}
+
 /** One of their Macs was taken out, and it had their Pact's key. Their parts are open again, as if it had gone quiet, and
  *  their checks of what isn't settled are gone. What they handed in stays, to be checked by somebody else. */
 export function takenOut(lists: Lists, who: Id): void {
@@ -197,7 +219,19 @@ export function takenOut(lists: Lists, who: Id): void {
     // settled as it was before any of these checks went
     const unsettled = Object.values(list.parts).filter(one => !settled(one))
     for (const one of Object.values(list.parts)) if (one.taken?.by === who) delete one.taken
-    for (const one of unsettled) delete one.checks[who]
+    for (const one of unsettled) {
+      delete one.checks[who]
+      // what their "wrong" alone threw out is there again, and who did it isn't barred
+      for (const thrown of one.spoiled ?? []) {
+        if (!Object.hasOwn(thrown.checks, who)) continue
+        delete thrown.checks[who]
+        if (!saidWrong(thrown.checks)) one.wrong = one.wrong.filter(member => member !== thrown.done.by)
+      }
+      const back = one.done ? -1 : (one.spoiled?.findLastIndex(thrown => !saidWrong(thrown.checks)) ?? -1)
+      if (back >= 0) restore(one, back)
+      // and where their "right" was all that stood against a "wrong", that one holds now
+      reopen(list, one)
+    }
   }
 }
 
@@ -238,21 +272,11 @@ export function applyList(lists: Lists, who: Id, entry: Entry<any>): void {
       delete one.taken
       return
     case "part.used":
-      if (!one.done) {
-        one.done = one.spoiled!.done
-        one.checks = one.spoiled!.checks
-        delete one.spoiled
-      }
+      if (!one.done) restore(one, one.spoiled!.length - 1)
       one.used = true
       return
-    case "part.checked": {
+    case "part.checked":
       one.checks[who] = { how: body.how, found: body.found }
-      // a wrong one goes back on the list, unless somebody said right, or it is in use, or the list is over
-      if (body.found !== "wrong" || one.used || list.ended || Object.values(one.checks).some(c => c.found === "right")) return
-      one.wrong.push(one.done!.by)
-      one.spoiled = { done: one.done!, checks: one.checks }
-      delete one.done
-      one.checks = {}
-    }
+      reopen(list, one)
   }
 }
