@@ -1134,3 +1134,15 @@ test("a step that is theirs has Pact's own title, and what the AI said under it 
   assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["shop.example", "“Tick the box”"]])
   assert.deepEqual(await asked("other", "Choose your photo"), ["Choose your photo", []])
 })
+
+test("1: a call made while Pact is paused waits, and does nothing that was asked before", async t => {
+  const s = await shopping(t)
+  await s.window.ask("pause", { on: true })
+  let back = false
+  const call = s.press(s.got, 'button "Add to basket"').then(got => { back = true; return got })
+  await s.view(j => j.state !== "working")
+  assert.deepEqual([back, s.hands.count("press")], [false, 0])
+  await s.window.ask("pause", { on: false })
+  assert.equal((await call).words, refused.paused)
+  assert.equal(s.hands.count("press"), 0)
+})
