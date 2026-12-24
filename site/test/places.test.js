@@ -57,8 +57,11 @@ describe("places", { concurrency: 4 }, () => {
         assert.deepEqual(await page.evaluate(() => window.seen), [[id, true]], `${name} at ${width}`)
         assert.deepEqual(await lit(page), [id])
       }
+      // Home takes the outline at the press too, not when the glide is over.
+      await note(page)
       await menu(page, "Home")
       await placed(page, null)
+      assert.deepEqual(await page.evaluate(() => window.seen), [["home", true]], `Home at ${width}`)
       await settled(page)
       assert.deepEqual(await lit(page), [])
       // From the top the film lies on the way to the FAQs, and is passed without being outlined.
@@ -102,6 +105,7 @@ describe("places", { concurrency: 4 }, () => {
           const box = el.getBoundingClientRect(), root = document.documentElement
           return { left: box.left - 6, right: innerWidth - box.right - 6, sideways: root.scrollWidth - root.clientWidth }
         })
+        if (place === "faqs") assert.equal(await page.locator(selector).evaluate(el => getComputedStyle(el).borderRadius), "26px", `the outline\u2019s corners at ${width}`)
         assert.ok(found.left >= 0 && found.right >= 0 && found.sideways === 0, `${place} at ${width}: ${JSON.stringify(found)}`)
       }
       const gap = await page.locator("#answers details").evaluateAll(([first, second]) => second.getBoundingClientRect().top - first.getBoundingClientRect().bottom)
@@ -162,6 +166,18 @@ describe("places", { concurrency: 4 }, () => {
       assert.deepEqual(up.seen, ["answers", "frame", "home"])
     })
   }
+
+  // No scroll comes when an answer opens, and the boxes under it move all the same.
+  test("an answer that opens by itself moves the place", async t => {
+    const page = await open(t, { standIn: SLOW, width: 440, height: 956 })
+    await past(page, "Ember")
+    await page.locator(".lit").waitFor()
+    await page.evaluate(() => scrollBy({ top: 160, behavior: "instant" }))
+    await placed(page, "#email")
+    await frames(page, 3)
+    await page.evaluate(() => document.querySelectorAll("#answers details").forEach(one => (one.open = true)))
+    await placed(page, "#answers")
+  })
 
   test("it doesn\u2019t flicker at a border", async t => {
     const page = await open(t, { standIn: SLOW })
@@ -249,6 +265,37 @@ describe("places", { concurrency: 4 }, () => {
     await page.keyboard.press("ArrowUp")
     await placed(page, "#email")
   })
+
+  // A wheel or a finger in the middle of the menu\u2019s glide: what is outlined follows the page again, at once.
+  const finger = async page => {
+    const touch = await page.context().newCDPSession(page)
+    const at = (type, y) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: y ? [{ x: 700, y }] : [] })
+    await at("touchStart", 800)
+    for (const y of [780, 760, 740]) await at("touchMove", y)
+    await at("touchEnd")
+  }
+  const wheel = async page => {
+    await page.mouse.move(700, 800)
+    await page.mouse.wheel(0, 60)
+  }
+  for (const [hand, move, options] of [["wheel", wheel, {}], ["finger", finger, { hasTouch: true }]]) {
+    test(`the visitor\u2019s ${hand} during the glide ends the choice at once`, async t => {
+      const page = await open(t, { standIn: SLOW, width: 1440, height: 1400, ...options })
+      await past(page, "Ember")
+      await placed(page, ".frame")
+      await note(page)
+      await menu(page, "FAQs")
+      await page.waitForFunction(() => window.seen.length)
+      assert.equal(await page.locator("#round.gliding").count(), 1)
+      await move(page)
+      await settled(page)
+      await frames(page, 2)
+      // Held, it would have stayed on the FAQs. On a window this tall the page\u2019s end is the email\u2019s place.
+      assert.deepEqual(await lit(page), ["email"])
+      const [first, next] = await page.evaluate(() => window.seen)
+      assert.deepEqual([first, next[1]], [["answers", true], true], "it let go while the page was still on its way")
+    })
+  }
 
   test("a key during the glide lets go of the choice", async t => {
     for (const [width, height] of [[1440, 900], [440, 956]]) {
@@ -414,20 +461,31 @@ describe("places", { concurrency: 4 }, () => {
       return [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineColor, getComputedStyle(probe).color]
     })
     assert.deepEqual([line, colour], ["solid", highlight])
+    await menu(forced, "Sign up")
+    await settled(forced)
+    await placed(forced, "#email")
+    const field = await forced.locator("#email").evaluate(el => {
+      const probe = document.createElement("i")
+      document.body.append(probe)
+      const system = name => (probe.style.color = name, getComputedStyle(probe).color)
+      const style = getComputedStyle(el)
+      return { focused: el === document.activeElement, width: style.outlineWidth, ring: style.outlineColor === system("CanvasText"), border: style.borderTopColor === system("Highlight") }
+    })
+    assert.deepEqual(field, { focused: true, width: "3px", ring: true, border: true })
   })
 
   test("no outline without the drawing", async t => {
-    const page = await open(t, { standIn: { fail: true }, ready: false })
+    const page = await open(t, { standIn: { fail: true }, ready: false, clock: true })
     await state(page, "plain")
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }))
-    await page.waitForTimeout(800)   // longer than the circle's arrival takes to be seen
+    await page.clock.runFor(800)   // longer than the circle's arrival takes to be seen
     await frames(page, 30)
     assert.deepEqual(await lit(page), [])
   })
 
   // The page calls this when the drawing fails for good.
   test("closed, there is no place, now or later", async t => {
-    const page = await open(t, { standIn: SLOW })
+    const page = await open(t, { standIn: SLOW, clock: true })
     await page.evaluate(async () => {
       const { createPlaces } = await import("/places.js")
       const box = document.createElement("div")
@@ -447,7 +505,7 @@ describe("places", { concurrency: 4 }, () => {
       window.own.choose("faqs")
       window.own.arrived()
     })
-    await page.waitForTimeout(800)
+    await page.clock.runFor(800)
     await frames(page, 2)
     assert.deepEqual(await lit(page), [])
     assert.deepEqual(await page.evaluate(() => [window.told, window.own.now]), [["faqs", "home"], "home"])
