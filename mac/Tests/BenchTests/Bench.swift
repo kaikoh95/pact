@@ -148,7 +148,7 @@ struct Stage {
   }
 
   /// Numbers of the large windows of a process we started.
-  private static func windows(of pid: pid_t) -> [Int] {
+  static func windows(of pid: pid_t) -> [Int] {
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     return all.filter { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }
       .filter { (($0[kCGWindowBounds as String] as? [String: Double])?["Height"] ?? 0) > 200 }

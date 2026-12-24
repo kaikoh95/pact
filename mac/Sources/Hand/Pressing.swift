@@ -50,6 +50,9 @@ extension Acts {
     }
     guard let window = Windows.element(seen).map(Element.init), chain(hit).contains(window) else { return .not(.covered) }
     guard Touch.hasPointer else { return .not(.notAllowed) }
+    // A page sees no button held while we move (the system says none is), so a slider is only pressed where the finger
+    // was lifted, which takes it there.
+    if chain(hit).contains(where: { $0.role == "AXSlider" }) { return try await click(seen, at: to) }
     try await Touch.drag(seen, from: from, to: to)
     return .did(.pointer)
   }
