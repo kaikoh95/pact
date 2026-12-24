@@ -177,6 +177,11 @@ export function codex() {
     item({ type: "userMessage", id: `u${turns}`, content: [{ type: "text", text: words }] })
     item({ type: "reasoning", id: `r${turns}`, summary: [], content: [] })
     switch (does) {
+      case "call-silent": {
+        item({ type: "agentMessage", id: "a0", text: "Let me look first." })
+        await use("look", {})
+        return end("completed")
+      }
       case "call": {
         item({ type: "agentMessage", id: "a0", text: "Let me look." })
         const got = await use("look", { all: true })

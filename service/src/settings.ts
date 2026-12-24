@@ -101,9 +101,9 @@ export function openSettings(o: {
     store.put("limits", "limits", limits)
   }
 
-  /** The passport goes into the person's own log once, when they have chosen what is on it. */
+  /** The passport goes into the person's own log when they have chosen what is on it, and again when the avatar changes. */
   function passport() {
-    if (record.state(record.own).passports[keys.pact.id]) return
+    if (record.state(record.own).passports[keys.pact.id]?.avatar === me().avatar) return
     const ai = store.list("ai").find(one => one.state === "in use")?.name ?? ""
     record.write(record.own, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: me().avatar, ai } })
   }
