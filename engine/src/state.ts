@@ -1,4 +1,6 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
+import { canon } from "./canon.ts"
+import { partLine } from "./gate.ts"
 import { acceptsList, applyList, listShapes, type ListState } from "./list.ts"
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
 import { bool, each, fields, id, maybe, one, signer, str, whole, type Check } from "./shapes.ts"
@@ -67,9 +69,9 @@ const limits = fields({
 const shapes: Record<Body["kind"], Record<string, Check>> = {
   "pact.opened": { terms: fields({ goal: str, members: each(id), opened: whole, until: whole }), devices: each(device), gate: str },
   "passport.added": { passport },
-  "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole }) },
+  "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole, part: maybe(fields({ room: maybe(id), list: id, part: id, only: maybe(each(str)) })) }) },
   "grant.ended": { grant: id },
-  "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id), step: maybe(id) }) },
+  "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id), step: maybe(id), owes: maybe(id) }) },
   "action.answered": { action: id, yes: bool, over: maybe(bool) },
   "action.decided": { action: id, outcome: one("allow", "ask", "refuse"), reason: str, also: maybe(one("month_unknown")) },
   "action.done": { action: id, result: one("done", "failed", "unknown"), evidence: str },
@@ -376,15 +378,20 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   const seconds = Object.values(deed.seconds ?? {})
   if (seconds.includes(false)) return "It was allowed after a second no."
   const misfit = "It was allowed with a reason that doesn't fit."
+  const line = grant?.part && partLine(grant.part, deed.action)
+  if (line === "ok") return reason === "ok" ? undefined : misfit
+  if (line) return "It was allowed outside what its part may do."
   if (deed.action.step !== undefined && deed.heard !== true) return "It was allowed without the room's yes."
   // the yes there is was to another question
   if (deed.reason === "month_unknown" && !deed.knewUnknown) return "It was allowed without a yes to not knowing the month's total."
-  if (meaning === "look" || meaning === "harmless") return reason === "ok" ? undefined : misfit
+  // a share is paying, whatever it looks like
+  const owes = deed.action.owes !== undefined
+  if ((meaning === "look" || meaning === "harmless") && !owes) return reason === "ok" ? undefined : misfit
   const over = overJob(state, deed)
   if (reason === "allowed_ahead") {
     if (grant && own(state.guests, grant.to)) return "A friend's action was allowed without a yes."
     // with a price it counts as paying, which can be free; without one, "unsure" is never allowed ahead
-    if ((meaning === "unsure" && !money) || over) return "It was allowed without a yes."
+    if ((meaning === "unsure" && !money) || over || owes) return "It was allowed without a yes."
   } else if (reason === "ok") {
     if (deed.answer !== "yes" && deed.answer !== "over") return "It was allowed without a yes."
     const overLimit = deed.reason === "over_limit" || deed.reason === "over_month" ||
@@ -399,6 +406,8 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
 
 function narrower(child: Grant, parent: (Grant & { ended: boolean }) | undefined): boolean {
   if (!parent || parent.ended || child.from !== parent.from || child.until > parent.until) return false
+  // a part's line is the narrowest there is, so it goes with whatever is passed on
+  if (parent.part && (!child.part || canon(child.part) !== canon(parent.part))) return false
   if (!parent.most) return true
   return child.most !== undefined && child.most.currency === parent.most.currency && child.most.cents <= parent.most.cents
 }

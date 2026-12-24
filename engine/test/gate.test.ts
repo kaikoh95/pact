@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
 import { accepts, read, type State } from "../src/state.ts"
+import { meaningOf } from "../src/meaning.ts"
 import type { Action, Body, Limits, Meaning, Signer } from "../src/types.ts"
 import { action, fingerprint, gatekeeper, grant, job, limits, Log, opened, pact, passport, person } from "./fixtures.test.ts"
 
@@ -250,3 +251,104 @@ for (const [name, where] of [
   test(`otherwise ${name} may be looked at`, () => is(asked("look", { where }), "allow", "ok", { limits: { messages: "ask" } }))
 }
 test("with messages never, any other place may be looked at", () => is(asked("look", { where: { app: "com.apple.Safari", site: "shop.example" } }), "allow", "ok", { limits: { messages: "never" } }))
+
+// ---------- A helper's part, and a share ----------
+
+const clean = { app: "pact.clean", site: "hotels.example" }
+const safari = { app: "com.apple.Safari", site: "hotels.example" }
+/** A job that is somebody's part: its grant says so. only: an own part's places. */
+function partJob(meaning: Meaning, more: Partial<Action> = {}, only?: string[]): Log {
+  const log = new Log()
+  log.add(person, opened())
+  log.add(person, { kind: "passport.added", passport })
+  put(log, person, { kind: "grant.given", grant: { ...grant, part: { list: "l1", part: "p1", ...(only && { only }) } } })
+  put(log, pact, { kind: "action.asked", action: action("a1", meaning, { where: clean, ...more }) })
+  log.checkpoint()
+  return log
+}
+const pressed = (name: string) => meaningOf({ act: "press", app: "pact.clean", control: { role: "button", name }, page: [] }).meaning
+
+for (const name of ["Pay $24.00", "Send", "Sign in"]) {
+  test(`in a part, “${name}” stays with the person who asked`, () => is(partJob(pressed(name)), "refuse", "for_asker"))
+}
+test("in a part, “Compare” is allowed, though Pact doesn't know what it does", () => {
+  assert.equal(pressed("Compare"), "unsure")
+  is(partJob(pressed("Compare")), "allow", "ok")
+})
+test("in a part, looking and what changes nothing are allowed", () => {
+  for (const meaning of ["look", "harmless"] as const) is(partJob(meaning), "allow", "ok")
+})
+test("in a part, anything with a price or a debt is theirs who asked", () => {
+  is(partJob("look", { money: usd(100) }), "refuse", "for_asker")
+  is(partJob("harmless", { owes: "ben" }), "refuse", "for_asker")
+})
+test("in a part, any app but the clean window is outside, looking included", () => {
+  for (const meaning of ["look", "unsure", "pay"] as const) is(partJob(meaning, { where: safari }), "refuse", "outside")
+})
+test("an own part: a place that isn't named is outside, and in a named one the usual lines decide", () => {
+  const only = ["mail.example", "com.apple.Mail"]
+  is(partJob("look", { where: safari }, only), "refuse", "outside")
+  is(partJob("look", {}, only), "refuse", "outside")
+  is(partJob("look", { where: { app: "com.apple.Safari", site: "www.mail.example" } }, only), "allow", "ok")
+  is(partJob("send", { where: { app: "com.apple.mail" } }, only), "ask", "needs_yes")
+  is(partJob("unsure", { where: { app: "com.apple.mail" } }, only), "ask", "unsure")
+})
+test("switched off holds before either", () => {
+  is(partJob("look"), "refuse", "switched_off", { limits: { off: ["hotels.example"] } })
+  is(partJob("look", { where: safari }, ["hotels.example"]), "refuse", "switched_off", { limits: { off: ["hotels.example"] } })
+})
+test("a yes, free or people of the helper's limits changes nothing in a part", () => {
+  const generous = { freeCents: 1e6, messages: "people" as const, people: ["Ben"], free: (["send", "sign_in", "book"] as const).map(what => ({ what, until: 999 })) }
+  for (const [meaning, more, where, reason] of [
+    ["send", { to: "Ben" }, clean, "for_asker"], ["sign_in", {}, clean, "for_asker"], ["pay", { money: usd(100) }, clean, "for_asker"], ["book", {}, safari, "outside"],
+  ] as const) {
+    const log = partJob(meaning, { ...more, where })
+    is(log, "refuse", reason, { limits: generous })
+    // even a yes that got into the record
+    const state = read(log.entries)
+    state.deeds.a1!.answer = "over"
+    assert.deepEqual(decide(state, "a1", mine({ limits: generous }), 10), { outcome: "refuse", reason })
+  }
+})
+test("the record takes no allow that the part's line refuses", () => {
+  const allow = (log: Log, reason: "ok" | "allowed_ahead" = "ok") =>
+    accepts(read(log.entries), log.event(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason }), 10)
+  for (const log of [partJob("send"), partJob("look", { where: safari }), partJob("harmless", { money: usd(1) }), partJob("look", { where: safari }, ["mail.example"])]) {
+    assert.match(allow(log) ?? "(accepted)", /part/)
+    assert.match(allow(log, "allowed_ahead") ?? "(accepted)", /part/)
+  }
+  assert.equal(allow(partJob("unsure")), null)
+  assert.match(allow(partJob("unsure"), "allowed_ahead") ?? "(accepted)", /reason/)
+})
+test("a passed-on grant keeps the part it came with", () => {
+  const log = partJob("look")
+  const pass = (part?: { list: string; part: string; only?: string[] }) =>
+    accepts(read(log.entries), log.event(person, { kind: "grant.given", grant: { ...grant, id: "g2", parent: "g1", ...(part && { part }) } }), 10)
+  assert.match(pass() ?? "(accepted)", /wider/)
+  assert.match(pass({ list: "l1", part: "p1", only: ["mail.example"] }) ?? "(accepted)", /wider/)
+  assert.equal(pass({ list: "l1", part: "p1" }), null)
+})
+
+test("a share is a payment of its money, and nothing free ever covers it", () => {
+  const free = { limits: { freeCents: 5000 } }
+  is(asked("pay", { money: usd(1000) }), "allow", "allowed_ahead", free)
+  is(asked("pay", { money: usd(1000), owes: "ben" }), "ask", "needs_yes", free)
+  is(asked("harmless", { money: usd(1000), owes: "ben" }), "ask", "needs_yes", free)
+  is(asked("send", { money: usd(1000), owes: "ben", to: "Ben" }), "ask", "needs_yes", { limits: { ...free.limits, messages: "people", people: ["Ben"] } })
+  is(asked("look", { owes: "ben" }), "ask", "amount_unclear", free)
+  is(asked("pay", { money: usd(10_001), owes: "ben" }), "ask", "over_limit", free)
+})
+test("the record takes no share as allowed ahead, nor without a yes", () => {
+  for (const meaning of ["pay", "look"] as const) {
+    const log = asked(meaning, { money: usd(1000), owes: "ben" })
+    for (const reason of ["ok", "allowed_ahead"] as const) {
+      assert.notEqual(accepts(read(log.entries), log.event(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason }), 10), null, `${meaning} ${reason}`)
+    }
+  }
+})
+test("after their yes a share is allowed, by the gate and by the record", () => {
+  const log = answer(asked("look", { money: usd(1000), owes: "ben" }), true)
+  log.checkpoint()
+  is(log, "allow", "ok")
+  assert.equal(accepts(read(log.entries), log.event(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "ok" }), 10), null)
+})

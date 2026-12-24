@@ -27,6 +27,7 @@ const reasons: Record<Reason, string> = {
   already_decided: "it had already been decided", unproven: "the record wasn't signed up to that point",
   needs_second: "someone you trust has to say yes as well", needs_group: "the room has to say yes as well",
   month_unknown: "Pact couldn't reach your main Mac",
+  for_asker: "that stays with the person who asked", outside: "this part may not be done there",
 }
 const clock = (at: number) => {
   const time = new Date(at)

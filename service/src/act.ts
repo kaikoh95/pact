@@ -1417,7 +1417,7 @@ const plainly: Record<Reason, string> = {
   messages_off: "You don't let Pact send messages", switched_off: "You have switched it off there", person_in_control: "You took over", paused: "You paused Pact",
   no_grant: "It had no permission for this", expired: "The job had run out of time", closed: "The job had ended", already_decided: "It was already decided",
   unproven: "Pact couldn't write it down", needs_second: "It needed a second yes", needs_group: "The room hasn't said yes",
-  month_unknown: "Pact couldn't reach your main Mac",
+  month_unknown: "Pact couldn't reach your main Mac", for_asker: "That stays with the person who asked", outside: "It is outside what this part may use",
 }
 
 const clock = (at: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(at)

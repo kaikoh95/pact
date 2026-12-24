@@ -43,20 +43,21 @@ export type Limits = {
 
 export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
 /** Permission for one job, which everyone in it can see. most: this job's own limit, if it was given one. */
-export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number }
+/** part: this job is one part of somebody's list. only: an own part's places. Without it: the clean window. */
+export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number; part?: { room?: Id; list: Id; part: Id; only?: string[] } }
 
 export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "tab" | "slider" | "item" | "other"
 export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
 export type Where = { app: string; site?: string } // bundle id, and host name in a browser
 /** what: the fingerprint of exactly which control or words. A yes is for this one action, once. */
-export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id; step?: Id } // touch: a friend's finger, not the Pact's. step: it waits for the room's yes to this
+export type Action = { id: Id; grant: Id; act: Act; meaning: Meaning; where: Where; money?: Money; to?: string; what: Print; touch?: Id; step?: Id; owes?: Id } // touch: a friend's finger, not the Pact's. step: it waits for the room's yes to this. owes: a share, and whom it is owed to
 
 export type Outcome = "allow" | "ask" | "refuse"
 export type Reason =
   | "ok" | "allowed_ahead" | "needs_yes" | "unsure" | "over_limit" | "over_month" | "amount_unclear"
   | "declined" | "drafts_only" | "messages_off" | "switched_off"
   | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven" | "needs_second"
-  | "needs_group" | "month_unknown"
+  | "needs_group" | "month_unknown" | "for_asker" | "outside"
 
 export type Result = "done" | "failed" | "unknown"
 export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
@@ -125,12 +126,14 @@ export type ListBody =
 
 /** The newest entry its writer had seen, so that nobody's signature can be moved into another story. */
 export type Seen = { n: number; head: Hex }
-export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id }
+/** own: everyone for themselves. No step can be asked but one with shares. */
+export type Rule = { by: "all" } | { by: "most" } | { by: "leader"; leader: Id } | { by: "own" }
 /** until: when the room is over. join: until then, the first step waits for those who haven't said. */
 export type RoomTerms = {
   goal: Print; members: { id: Id; card: number; devices: Device[]; pact: { id: Id; key: Hex } }[]; // card: its number. The rest is exactly what is on it
   rule: Rule; opened: number; join: number; until: number
   after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
+  most?: Money // what all steps together may cost
 }
 /** own: the hash of action.asked in the asker's own record. */
 export type Step = {
