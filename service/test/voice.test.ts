@@ -217,6 +217,59 @@ describe("the real program", { skip: built }, () => {
     assert.equal(statSync(path).mode & 0o777, 0o600)
   })
 
+  /** What can be read of a sound file, as samples. */
+  function kept(path: string) {
+    execFileSync("afconvert", ["-f", "WAVE", "-d", "LEI16@16000", path, `${path}.wav`], { timeout: 20_000, stdio: "pipe" })
+    return readWav(readFileSync(`${path}.wav`))
+  }
+  /** How many of these seconds have something to hear in them. */
+  const sounding = (sound: Int16Array, seconds: number) =>
+    Array.from({ length: seconds }, (_, at) => sound.subarray(at * 16_000, (at + 1) * 16_000).some(one => Math.abs(one) > 500)).filter(Boolean).length
+
+  for (const after of [5, 20]) {
+    test(`is still there up to its last 2 seconds after a kill -9 at ${after} seconds`, async t => {
+      if (speaks("en")) return t.skip(speaks("en") as string)
+      // What Pact says is the sound to send back, as somebody's packets.
+      const mouth = open()
+      t.after(() => mouth.voice.close())
+      mouth.voice.say({ speak: 1, words: "One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve.", language: "en", speed: 1 })
+      await mouth.next("spoken", 0, 20_000)
+      const sent = mouth.packets.map(one => one.body.subarray(5))
+
+      const one = open(), path = join(scratch, `killed-at-${after}.m4a`)
+      t.after(() => one.voice.close())
+      one.voice.say({ languages: true })
+      await one.next("voices")
+      one.voice.say({ record: path })
+      const began = performance.now()
+      for (let number = 0; performance.now() - began < after * 1000; number++) {
+        one.voice.packet(1, number, sent[number % sent.length]!)
+        await wait(Math.max(0, began + (number + 1) * 20 - performance.now()))
+      }
+      const gone = (performance.now() - began) / 1000
+      process.kill(one.voice.pid!, "SIGKILL")
+      const sound = kept(path), seconds = sound.length / 16_000
+      t.diagnostic(`killed at ${gone.toFixed(2)} s, ${seconds.toFixed(2)} s can be read`)
+      assert.ok(seconds >= gone - 2, `${seconds} s of ${gone} s`)
+      assert.ok(sounding(sound, Math.floor(seconds)) >= Math.floor(seconds) - 1, "it is the sound that was sent")
+      assert.equal(statSync(path).mode & 0o777, 0o600)
+    })
+  }
+
+  test("has what Pact said in it after a kill -9, when nothing came after", async t => {
+    if (speaks("en")) return t.skip(speaks("en") as string)
+    const one = open(), path = join(scratch, "killed-in-the-quiet.m4a")
+    t.after(() => one.voice.close())
+    one.voice.say({ record: path })
+    one.voice.say({ speak: 1, words: "This call is recorded, on your Mac only.", language: "en", speed: 1 })
+    await one.next("spoken")
+    await wait(6000)
+    process.kill(one.voice.pid!, "SIGKILL")
+    const sound = kept(path)
+    assert.ok(sound.length >= 3.5 * 16_000, `${sound.length / 16_000} s`)
+    assert.ok(sounding(sound, 2) === 2)
+  })
+
   test("that ends in the middle of a sentence is started again, and says it again", async t => {
     if (speaks("en")) return t.skip(speaks("en") as string)
     const one = await listening(t)

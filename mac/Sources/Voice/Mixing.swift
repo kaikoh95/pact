@@ -55,5 +55,11 @@ public struct Mix {
     return done
   }
 
+  /// The same, with quiet for as far as nothing was added, so that what comes of it is as long as the time.
+  public mutating func take(through: Int) -> [Int16] {
+    if through - start > samples.count { samples += repeatElement(0, count: through - start - samples.count) }
+    return take(upTo: through)
+  }
+
   public mutating func finish() -> [Int16] { take(upTo: start + samples.count) }
 }
