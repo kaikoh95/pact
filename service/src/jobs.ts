@@ -106,6 +106,7 @@ type Deps = {
   recording?: (job: Id) => boolean // whether a film of it is running
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
+  friend?: (job: Id) => string | undefined // the friend who has that job's window, by name
   till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
   /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
   theirs?: { firstRun(recipe: Id | undefined): boolean; quoted(recipe: Id | undefined): string | undefined }
@@ -242,9 +243,10 @@ function openFloor(o: Deps) {
     const hold = job.end ? undefined : stuck(job)
     const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
     job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
-    job.kept.control = job.you ? "you" : "pact"
+    const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
+    job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
+      : friend !== undefined ? `${friend} has the window` : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
@@ -1152,6 +1154,7 @@ function openFloor(o: Deps) {
     /** Something happened in a room: its jobs look again. */
     roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,
+    secondYes: actor.secondYes,
     use: (job: Id): Use => use(job),
     /** The processes of the AIs that are running, for This Mac. */
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),

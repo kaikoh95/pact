@@ -117,7 +117,7 @@ export type Recording = {
 export type Job = JobLine & {
   wish: string
   ai: string // "Claude Code"
-  control: "pact" | "you"
+  control: "pact" | "you" | "friend" // friend: someone the owner let in has the window
   plan: PlanStep[]
   steps: Step[]
   chat: Message[]
@@ -224,7 +224,7 @@ export type Stage = {
   avatar: { at: "home" | "out"; spot?: Box; used?: true; mood: "resting" | "working" | "asking" | "eyes shut" | "pleased" } // used: it has been pressed, so it isn't outlined any more
   line: string
   bar: { words: string; why?: string } | null
-  control: "pact" | "you"
+  control: "pact" | "you" | "friend"
   question?: Question
   recording: boolean
 } | null
@@ -344,10 +344,11 @@ export type Commands = {
   saveCopy: [Record<string, never>, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
-  code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
+  code: [{ what: "mine" } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }] // keep: "Keep showing" is ticked from the start. code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
   give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
+  keepShowing: [{ job: string; to: string; on: boolean }, void] // the owner's tick: this friend goes on seeing the window while the owner is in control
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
@@ -403,7 +404,7 @@ export type Tell =
 // ---------- Someone else: a friend in one job for a while ----------
 
 /** A friend as the owner sees them. control: they have the window now. wait: the owner took it from them, and only the owner gives it back. */
-export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean }
+export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean } // keep: "Keep showing" is ticked
 
 /**
  * All a friend's browser is told. No chat, wish, amounts, limits, questions' words, recording, proof or files.
@@ -416,6 +417,7 @@ export type Visit = {
   owner: { name: string; avatar: Me["avatar"] }
   job: string; may: "watch" | "control"; until: number
   control: "pact" | "you" | "owner" | "other"; wait: boolean
+  who?: string // with "other": the friend who is in control, as the owner calls them
   shows: "picture" | "owner" | "private" | "nothing"
   asks: boolean
 }

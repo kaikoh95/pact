@@ -27,6 +27,7 @@ export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Pro
 const MOST_SAID = 1024 * 1024 // no window has this much to say
 const MOST_UNREAD = 32 * 1024 * 1024 // beyond this a window is not reading, and gets the views again when it comes back
 const AT_ONCE = 50 // commands of one window under way
+const AT_THE_MAC = "You can do that only on your Mac."
 const BY_ITSELF = ["live", "look", "notices"] // commands a page also sends with nobody there
 
 /** What carries one window's words. The line sets the four that begin with "on"; whoever carries them calls them. */
@@ -138,10 +139,10 @@ export function openLine(o: {
         : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
       // what this window may never ask says so, whether or not this version has it
-      if (!command && Object.hasOwn(COMMANDS, name) && !reach.may(name as keyof Commands, isRecord(details) ? details : {})) return tell({ id, ok: false, why: "You can do that only on your Mac." })
+      if (!command && Object.hasOwn(COMMANDS, name) && !reach.may(name as keyof Commands, isRecord(details) ? details : {})) return tell({ id, ok: false, why: reach.no?.() ?? AT_THE_MAC })
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
-      if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: "You can do that only on your Mac." })
+      if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: reach.no?.() ?? AT_THE_MAC })
       if (asked >= AT_ONCE) return tell({ id, ok: false, why: "Pact is still busy with the last things you asked. Try again in a moment." })
       if (mac && !BY_ITSELF.includes(name)) o.came?.()
       asked++

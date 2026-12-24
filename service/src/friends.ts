@@ -19,7 +19,9 @@ import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { clean, hideText, privateField, privateNames } from "./private-fields.ts"
 import type { Private } from "./private.ts"
+import { counted, notPaid } from "./paid.ts"
 import type { Reach } from "./reach.ts"
+import { shown } from "./tools.ts"
 import { touchPrint } from "./touched.ts"
 import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
@@ -28,12 +30,14 @@ const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try a
 const LONGEST = 240 // minutes a visit can be asked for
 const LINE_GONE = 60_000 // how long someone in control may be gone before their visit ends
 const CANT_READ = "Pact couldn't read the window just now. Try again."
+const SETTLE = 1500 // how long the window may take to come to rest before it is read for the receipt
 
 type Why = "time" | "owner" | "left"
-type Guest = { id: Id; job: Id; name: string; may: "watch" | "control"; until: number; grant: Id; lost?: (() => void) | undefined }
+// keep: the owner ticked "Keep showing", so they go on seeing the window while the owner is in control
+type Guest = { id: Id; job: Id; name: string; may: "watch" | "control"; until: number; grant: Id; keep: boolean; lost?: (() => void) | undefined }
 /** What the list of paired browsers does for a visit. */
 export type Door = { list(): Browser[]; end(id: string): void; onChange(listen: () => void): () => void }
-type Invited = { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string }
+type Invited = { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }
 
 const hostOf = (url: string | undefined) => (url === undefined || !URL.canParse(url) ? undefined : new URL(url).hostname || undefined)
 const contains = ([x, y, w, h]: Control["at"], [px, py]: [number, number]) => px >= x && px <= x + w && py >= y && py <= y + h
@@ -45,6 +49,9 @@ export const under = (sight: Sight, [x, y]: [number, number]): Control | undefin
 }
 
 export { touchPrint }
+
+/** What a friend is shown of the window while nothing private is typed. owner: the owner is in control, and no friend. */
+export const whatShows = (now: { owner: boolean; keep: boolean }): "owner" | "picture" => (now.owner && !now.keep ? "owner" : "picture")
 
 export function openFriends(o: {
   record: Ledger; jobs: Jobs; hands: Hands; views: Views; private: Private
@@ -74,7 +81,7 @@ export function openFriends(o: {
     const going = floor.job(guest.job)
     if (!going || jobs.window(guest.job) === undefined) return "nothing"
     if (jobs.typing(guest.job)) return "private"
-    return going.you && !held.has(guest.job) ? "owner" : "picture"
+    return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep })
   }
 
   function visit(id: Id): Visit | null {
@@ -87,6 +94,7 @@ export function openFriends(o: {
     return {
       id, owner: { name, avatar }, job: guest.job, may: guest.may, until: guest.until,
       control: holder === id ? "you" : holder !== undefined ? "other" : going?.you ? "owner" : "pact", wait,
+      ...(holder !== undefined && holder !== id && guests.has(holder) && { who: guests.get(holder)!.name }), // two friends in one job: both see who
       shows: shows(guest), asks: floor.questions.of(guest.job) !== undefined,
     }
   }
@@ -99,7 +107,7 @@ export function openFriends(o: {
         if (!browser) return []
         let wait = false
         try { wait = record.state(guest.job).guests[guest.id]?.wait === true } catch { /* as above */ }
-        return [{ ...browser, name: guest.name, job: guest.job, may: guest.may, until: guest.until, control: held.get(guest.job) === guest.id, wait }]
+        return [{ ...browser, name: guest.name, job: guest.job, may: guest.may, until: guest.until, control: held.get(guest.job) === guest.id, wait, keep: guest.keep }]
       }),
     }
   }
@@ -274,6 +282,13 @@ export function openFriends(o: {
       const said = await ownersYes(guest, id, verdict.reason, title, [`${guest.name} is in control`, place]), yes = said === "yes"
       // their no is theirs. A yes is weighed once more: the limits, the second yes and who has the window all still count
       verdict = yes ? settle(job, id, meaning) : { outcome: "refuse", reason: said === "no" ? "declined" : "person_in_control" }
+      // over the amount the owner chose, the one they trust says yes as well: the same wait as for what a Pact does
+      if (yes && verdict.outcome === "ask" && verdict.reason === "needs_second") {
+        const deed = { id, reading: { ...(money && { money }), place } }
+        let second = await jobs.secondYes(going, deed, going.cut.signal)
+        while (second === "left") second = await jobs.secondYes(going, deed, going.cut.signal)
+        verdict = second === "yes" || second === "no" ? settle(job, id, meaning) : { outcome: "refuse", reason: "needs_second" }
+      }
       if (verdict.outcome === "ask" || !yes) {
         try {
           const now = record.state(job).deeds[id]
@@ -287,13 +302,16 @@ export function openFriends(o: {
       throw new Sorry(verdict.reason === "declined" ? `${owner().name} said no.` : only())
     }
 
-    let result: Result = "failed"
+    let result: Result = "failed", evidence = ""
     try {
       await perform()
-      result = "done"
+      // the receipt holds what the window showed afterwards, as for what a Pact does
+      try { evidence = shown(clean(await hands.ask("see", { window, settle: SETTLE, blank: privateNames }))) } catch { /* written without it */ }
+      result = counted("done", meaning, evidence)
+      if (result === "failed") floor.tell(going, notPaid(money && written(money, currency), place))
     } finally {
       try {
-        record.write(job, "gate", { kind: "action.done", action: id, result, evidence: floor.store.keep("", job) })
+        record.write(job, "gate", { kind: "action.done", action: id, result, evidence: floor.store.keep(evidence, job) })
       } catch (error) { logged("write down what happened", error) }
       step(result)
       if (result === "done" && money) {
@@ -321,8 +339,10 @@ export function openFriends(o: {
       return guest
     }
     const reach: Reach = {
-      view: name => name === "visit",
-      show: <T>(name: string, _: T): T => (name === "visit" ? visit(id) : null) as T,
+      // `me` is only the owner's name and avatar, and that this window is a friend's
+      view: name => name === "visit" || name === "me",
+      show: <T>(name: string, _: T): T => (name === "visit" ? visit(id) : name === "me" && guests.has(id) ? { name: owner().name, avatar: owner().avatar, you: "friend" } : null) as T,
+      no: only,
       may(command, details) {
         const guest = guests.get(id), said = Object(details) as Record<string, unknown>
         if (!guest || o.now() >= guest.until) return false
@@ -337,7 +357,7 @@ export function openFriends(o: {
       async take({ job, signed }) {
         const guest = here(job), going = live(guest.job)
         if (held.get(guest.job) === id) return
-        if (going.you || held.has(guest.job)) throw new Sorry(held.has(guest.job) ? "Someone else is in control." : `${owner().name} is in control.`)
+        if (going.you || held.has(guest.job)) throw new Sorry(`${guests.get(held.get(guest.job) ?? "")?.name ?? (held.has(guest.job) ? "Someone else" : owner().name)} is in control.`)
         record.add(guest.job, their(signed, guest, "control.taken"))
         grab(going, id)
       },
@@ -388,12 +408,12 @@ export function openFriends(o: {
     window,
     /** What the owner asked for, as the code for it is made. */
     invite(details: unknown): Invited {
-      const { job, may, minutes, name } = Object(details) as Record<string, unknown>
+      const { job, may, minutes, name, keep } = Object(details) as Record<string, unknown>
       const called = typeof name === "string" ? name.trim() : undefined
       if (typeof job !== "string" || job.length > 100 || (may !== "watch" && may !== "control") || !Number.isSafeInteger(minutes) || (minutes as number) < 1 || (minutes as number) > LONGEST
         || (called !== undefined && called.length > 40)) throw new Sorry(NOT_UNDERSTOOD)
       live(job)
-      return { what: "friend", job, may, minutes: minutes as number, ...(called && { name: called }) }
+      return { what: "friend", job, may, minutes: minutes as number, ...(called && { name: called }), ...(keep === true && { keep: true as const }) }
     },
     /** The owner said that the words match: the friend is in the job's record from here on, with a grant of their own. */
     came(browser: { id: string; key: string; name: string }, invited: Invited): void {
@@ -406,8 +426,9 @@ export function openFriends(o: {
         const grant = newId()
         record.write(job, "person", { kind: "grant.given", grant: { id: grant, from: mine.from, to: id, limits: mine.limits, until } })
         const name = invited.name ?? browser.name
-        o.private.put("known", `second ${id}`, { name }) // where the record's names are read from
-        guests.set(id, { id, job, name, may, until, grant })
+        const keep = invited.keep === true
+        o.private.put("known", `second ${id}`, { name, ...(keep && { keep }) }) // where the record's names are read from
+        guests.set(id, { id, job, name, may, until, grant, keep })
         tick()
       } catch (error) {
         logged("let a friend in", error)
@@ -424,7 +445,8 @@ export function openFriends(o: {
           const state = record.state(browser.job!), guest = state.guests[browser.id], going = floor.job(browser.job!)
           const grant = Object.values(state.grants).find(one => one.to === browser.id)
           if (!guest || guest.ended || !grant || !going || going.end) throw new Error("over")
-          guests.set(browser.id, { id: browser.id, job: browser.job!, name: o.private.get("known", `second ${browser.id}`)?.name ?? browser.name, may: guest.may, until: guest.until, grant: grant.id })
+          const known = o.private.get("known", `second ${browser.id}`)
+          guests.set(browser.id, { id: browser.id, job: browser.job!, name: known?.name ?? browser.name, may: guest.may, until: guest.until, grant: grant.id, keep: known?.keep === true })
           if (state.control === browser.id) held.set(browser.job!, browser.id)
         } catch {
           to.end(browser.id)
@@ -460,7 +482,32 @@ export function openFriends(o: {
           tick()
         } else grab(going, guest.id)
       },
+      /** The owner's tick "Keep showing": this friend goes on seeing the window while the owner is in control. */
+      async keepShowing({ job, to, on }) {
+        const guest = guests.get(typeof to === "string" ? to : "")
+        if (!guest || guest.job !== job || typeof on !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+        guest.keep = on
+        o.private.put("known", `second ${guest.id}`, { name: guest.name, ...(on && { keep: true }) })
+        tick()
+      },
     } satisfies Partial<Handlers>,
+    /** The friend who has this job's window now, by name. Nothing: no friend has it. */
+    holder: (job: Id): string | undefined => guests.get(held.get(job) ?? "")?.name ?? (held.has(job) ? "Someone" : undefined),
+    /**
+     * A friend is about to be taken off the list of paired browsers. From here on no picture is theirs. What comes back
+     * is called once their line is dropped and before the meeting point is told: it writes that the visit ended.
+     */
+    ending(id: string): (() => void) | undefined {
+      const guest = guests.get(id)
+      if (!guest) return
+      const why = whys.get(id) ?? (o.now() >= guest.until ? "time" : "owner")
+      whys.delete(id)
+      guests.delete(id)
+      return () => {
+        over(guest, why)
+        tick()
+      }
+    },
     close() {
       offWrite()
       offEnded()

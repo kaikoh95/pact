@@ -6,7 +6,7 @@ import { decide, placeOff } from "../../engine/src/gate.ts"
 import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
-import { notPaid, payRefused } from "./paid.ts"
+import { counted, notPaid } from "./paid.ts"
 import type { Act, Action, Body, Device, Event, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
@@ -699,7 +699,7 @@ export function openAct(floor: Floor) {
   /** Somebody, as they are known in one app or on one site. */
   const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
 
-  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true } // sent: the hands may have done it
+  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true; unpaid?: true } // sent: the hands may have done it. unpaid: the window refused the payment
 
   /** Writes what is asked and what the gate says to it, all at once. */
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
@@ -740,7 +740,7 @@ export function openAct(floor: Floor) {
   }
 
   /** It won't happen. Written so, unless the job's record takes nothing more. */
-  function drop(job: Going, deed: Deed, reason: Reason) {
+  function drop(job: Going, deed: Pick<Deed, "id">, reason: Reason) {
     if (job.end) return // ending refused it already
     try {
       const now = floor.record.state(job.id).deeds[deed.id]
@@ -848,7 +848,7 @@ export function openAct(floor: Floor) {
    * Over the amount they chose, someone they trust says yes as well. Until then the action is held. "left": their browser
    * is gone, and it goes on waiting. "changed": who is asked is no longer the same, so it is all asked again.
    */
-  async function secondYes(job: Going, deed: Deed, signal: AbortSignal): Promise<"yes" | "no" | "back" | "gone" | "left" | "changed"> {
+  async function secondYes(job: Going, deed: Pick<Deed, "id"> & { reading: Pick<Reading, "money" | "place"> }, signal: AbortSignal): Promise<"yes" | "no" | "back" | "gone" | "left" | "changed"> {
     const second = floor.second()
     if (!second) return "changed"
     const { name } = second
@@ -1060,9 +1060,10 @@ export function openAct(floor: Floor) {
   /** The receipt, with the fingerprint of what showed afterwards. */
   function receipt(job: Going, deed: Deed, result: Result, evidence: string) {
     // a pay press counts as paid unless the window afterwards shows a refusal or an error
-    const unpaid = result === "done" && deed.reading.meaning === "pay" && payRefused(evidence)
+    const unpaid = counted(result, deed.reading.meaning, evidence) !== result
     if (unpaid) {
       result = "failed"
+      deed.unpaid = true
       floor.tell(job, notPaid(deed.reading.money && written(deed.reading.money, floor.limits().currency), deed.reading.place))
     }
     const waited = floor.record.state(job.id).deeds[deed.id]?.action.step
@@ -1461,12 +1462,13 @@ export function openAct(floor: Floor) {
         floor.save(job)
       }
       const sight = await after(job, deed, result, signal, true)
-      // 11
-      if (job.end) return { how: result === "failed" ? "not done" : result, words: answers.ended }
-      const how = result === "failed" ? "not done" : result
+      // 11. A pay press that the window refused is told as it was written: not done
+      const came = deed.unpaid ? "failed" : result
+      if (job.end) return { how: came === "failed" ? "not done" : came, words: answers.ended }
+      const how = came === "failed" ? "not done" : came
       const mark = deed.reading.control?.mark
       const listed = options && sight?.controls.some(one => one.mark === mark) ? mark : undefined
-      const words = listed ? answers.noOption : result === "unknown" ? answers.unknown
+      const words = deed.unpaid ? answers.notPaid : listed ? answers.noOption : result === "unknown" ? answers.unknown
         : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       // what the hands went by is shown as if the list had said it itself
@@ -1575,7 +1577,7 @@ export function openAct(floor: Floor) {
     }
   }
 
-  return { act, ready, look, give, handOver, interrupted, blocked }
+  return { act, ready, look, give, handOver, interrupted, blocked, secondYes }
 }
 export type Actor = ReturnType<typeof openAct>
 

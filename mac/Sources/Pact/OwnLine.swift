@@ -79,6 +79,70 @@ struct OwnLine: Sendable {
     return calls
   }
 
+  /// Who the person has let into a job, now and after every change: each one's id and the line the pages show for them.
+  func guests() -> AsyncStream<[Guest]> {
+    let (guests, tell) = AsyncStream<[Guest]>.makeStream()
+    let task = Task {
+      let last = Mutex<Seen>(Seen(nil))
+      _ = await talk(#"{"watch":{"friends":0}}"#, within: nil) { said -> Bool? in
+        guard said["view"] as? String == "friends" else { return nil }
+        let now = last.withLock { seen -> [Guest] in
+          seen = Seen(Self.applied(said, to: seen.value))
+          return Self.guests(in: seen.value)
+        }
+        tell.yield(now)
+        return nil
+      }
+      tell.finish()
+    }
+    tell.onTermination = { _ in task.cancel() }
+    return guests
+  }
+
+  struct Guest: Sendable, Equatable { let id: String; let line: String }
+  /// A view as it was last told, which only its own lock ever touches.
+  private struct Seen: @unchecked Sendable { let value: Any?; init(_ value: Any?) { self.value = value } }
+
+  /// The lines for the view `friends`: "Ben is watching" or "Ben is in control".
+  static func guests(in view: Any?) -> [Guest] {
+    let list = (view as? [String: Any])?["list"] as? [[String: Any]] ?? []
+    return list.compactMap { one in
+      guard let id = one["id"] as? String, let name = one["name"] as? String else { return nil }
+      return Guest(id: id, line: "\(name) \(one["control"] as? Bool == true ? "is in control" : "is watching")")
+    }
+  }
+
+  /// A view after a message that says it whole or says what changed, as contract.ts describes a Patch: with a value it is
+  /// set there, and the place after a list's last one adds to it. Without one it is taken away, and a list closes up.
+  static func applied(_ said: [String: Any], to was: Any?) -> Any? {
+    if said.keys.contains("all") { return said["all"] is NSNull ? nil : said["all"] }
+    var now = was
+    for change in said["set"] as? [[Any]] ?? [] where !change.isEmpty {
+      now = put(change.count == 2 ? change[1] : nil, remove: change.count < 2, at: (change[0] as? [Any] ?? [])[...], in: now)
+    }
+    return now
+  }
+
+  private static func put(_ value: Any?, remove: Bool, at path: ArraySlice<Any>, in whole: Any?) -> Any? {
+    guard let step = path.first else { return remove ? nil : value }
+    let rest = path.dropFirst()
+    if let key = step as? String {
+      var all = whole as? [String: Any] ?? [:]
+      if rest.isEmpty, remove { all[key] = nil } else { all[key] = put(value, remove: remove, at: rest, in: all[key]) }
+      return all
+    }
+    guard let place = step as? Int, place >= 0 else { return whole }
+    var list = whole as? [Any] ?? []
+    if rest.isEmpty, remove {
+      if place < list.count { list.remove(at: place) }
+    } else if place < list.count {
+      list[place] = put(value, remove: remove, at: rest, in: list[place]) ?? NSNull()
+    } else if place == list.count, let added = put(value, remove: remove, at: rest, in: nil) {
+      list.append(added)
+    }
+    return list
+  }
+
   /// Whether the call is muted, after a message that says the view `call` whole or says what changed. Nil: no call is on.
   static func muted(in said: [String: Any], was: Bool?) -> Bool? {
     let of = { (call: Any?) -> Bool? in (call as? [String: Any]).map { $0["muted"] as? Bool == true } }

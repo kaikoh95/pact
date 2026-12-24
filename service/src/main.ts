@@ -219,10 +219,12 @@ export async function start(o: {
     views.provide("macs", () => macs.view())
     let fromOthers: ReturnType<typeof openSharedRecipes> | undefined // 0.3: recipes from one's circles, once they are open
     let rooms: ReturnType<typeof openRooms> | undefined
+    let letIn: ReturnType<typeof openFriends> | undefined
     const jobs = openJobs({
       theirs: { firstRun: id => fromOthers?.firstRun(id) ?? false, quoted: id => fromOthers?.quoted(id) },
       till,
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
+      friend: job => letIn?.holder(job),
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
       circleOf: room => rooms?.circleOf(room),
       group: room => rooms!.group(room),
@@ -246,7 +248,7 @@ export async function start(o: {
       },
     })
 
-    const friends = openFriends({ record, jobs, hands, views, private: store, now, later })
+    const friends = letIn = openFriends({ record, jobs, hands, views, private: store, now, later })
     closing.push(() => friends.close())
     const opened = browsers = openBrowsers({
       friends,
@@ -421,7 +423,8 @@ export async function start(o: {
         },
         ...settings.handlers,
         ...jobs.handlers,
-        ...openFingers({ hands, jobs }),
+        // the person's own fingers, from any window of theirs: not while a friend has the window, until they take over
+        ...openFingers({ hands, jobs: { window: jobs.window, holds: job => jobs.holds(job) && friends.holder(job) === undefined } }),
         ...ais.handlers,
         ...recipes.handlers,
         ...proof.handlers,

@@ -12,6 +12,7 @@ import { b64, meetOf, newKeys, passOf, printOf, say, seal, unb64, writeCode, typ
 import { words } from "../../sealed/src/words.ts"
 import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
+import { showOut } from "./leaving.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
@@ -84,6 +85,8 @@ export function openPortal(o: {
   later?(ms: number, done: () => void): () => void
   owner?(): string // the person's name, for a browser that is there to say a second yes for them
   paired?(browser: { id: string; key: string; name: string }, visit: Visit): void // someone was let in. key: the one they sign with
+  /** A browser is about to be shown out: no picture is theirs from here on. What comes back is called once their line is dropped and before the meeting point is told. */
+  leaving?(id: string): (() => void) | void
   lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
   guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array): Guest // needed for a circle's codes
 }) {
@@ -141,17 +144,25 @@ export function openPortal(o: {
     note()
   }
 
-  /** Takes these off the list, tells the meeting point, and ends their lines. */
+  /** Takes these off the list and ends their lines. In the order of showOut: the meeting point is told last. */
   function remove(who: (b: Kept) => boolean) {
     const gone = saved.browsers.filter(who)
     if (!gone.length) return false
     saved.browsers = saved.browsers.filter(b => !gone.includes(b))
-    letIn()
-    for (const b of gone) {
-      ends.get(b.id)?.()
-      ends.delete(b.id)
-      for (const [n, line] of lines) if (line.browser === b.id) shut(n)
-    }
+    showOut({
+      stop: () => {
+        const written = gone.map(b => o.leaving?.(b.id))
+        return () => { for (const write of written) write?.() }
+      },
+      drop() {
+        for (const b of gone) {
+          ends.get(b.id)?.()
+          ends.delete(b.id)
+          for (const [n, line] of lines) if (line.browser === b.id) shut(n)
+        }
+      },
+      tell: letIn,
+    })
     changed()
     return true
   }

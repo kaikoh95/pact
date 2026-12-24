@@ -83,6 +83,7 @@ export function openBrowsers(o: {
   const at = new URL(o.at).origin
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
+    leaving: id => o.friends?.ending(id),
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
       if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)

@@ -1,6 +1,6 @@
 // The page of a friend the owner let into one job for a while. It shows the window that job is working in and who
 // has it, and nothing else of the owner's. With control, what the friend does is signed here, with this browser's key.
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import type { Body } from "../../../engine/src/types.ts"
 import { touchPrint } from "../../../service/src/touched.ts"
 import { send, useLine, useView } from "../line.ts"
@@ -12,7 +12,7 @@ import { ThemeButton, useLook } from "../look/theme.tsx"
 import { time } from "../look/words.ts"
 import { signs } from "../wire.ts"
 
-export function Friend({ of = "Someone" }: { of: string | undefined }) {
+export function Friend({ of = "Someone", extra }: { of: string | undefined; extra?: ReactNode }) {
   const visit = useView("visit")
   const line = useLine()
   useLook()
@@ -34,6 +34,7 @@ export function Friend({ of = "Someone" }: { of: string | undefined }) {
     <div className="second-page">
       <header className="second-head">
         <Logo />
+        {extra}
         <ThemeButton />
       </header>
       <main className="second friend">
@@ -49,7 +50,7 @@ export function Friend({ of = "Someone" }: { of: string | undefined }) {
             </p>
             {visit.asks && <p role="status">Waiting for {name}</p>}
             {visit.shows === "picture" ? (
-              <Live job={visit.job} control={mine ? "you" : "pact"} line={mine ? "You are in control" : `${name}’s Pact is working`} still={<p className="note">The picture is on its way.</p>} sign={sign} />
+              <Live job={visit.job} control={mine ? "you" : "pact"} line={mine ? "You are in control" : visit.control === "other" ? `${visit.who ?? "Someone else"} is in control` : visit.control === "owner" ? `${name} is in control` : `${name}’s Pact is working`} still={<p className="note">The picture is on its way.</p>} sign={sign} />
             ) : (
               <Card className="notice">
                 <p role="status">
@@ -70,7 +71,7 @@ export function Friend({ of = "Someone" }: { of: string | undefined }) {
                     Take control
                   </Act>
                 ) : visit.control === "other" ? (
-                  <p role="status">Someone else is in control.</p>
+                  <p role="status">{visit.who ?? "Someone else"} is in control.</p>
                 ) : null}
               </div>
             )}

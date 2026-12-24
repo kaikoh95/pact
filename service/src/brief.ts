@@ -233,6 +233,7 @@ export const answers = {
   steered: (words: string) => `They said: ${words}\nNothing was done. Decide again with that in mind.`,
   answered: (words: string) => `They answered: ${words}`,
   handedBack: "They handed back. This is the window now.",
+  notPaid: "The press went through, but the window says the payment did not. Nothing was paid. Read what it says before you try again.",
   tookOver: "They took over and have now handed back. Nothing you asked for was done. This is the window now. Decide again from here.",
   notNow: "They don't want to do that now. Go on without it, or finish.",
   over: "It looks like that is over.",

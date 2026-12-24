@@ -53,3 +53,9 @@ html.stage, .stage body { height: 100%; overflow: hidden }
 .hand { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 201, 92, .75), rgba(255, 201, 92, .25) 55%, transparent); will-change: transform }
 .spare { position: absolute; object-fit: contain }
 .spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--hue); outline-offset: 4px }
+
+/* Who the owner let in, on the layer itself, each with End beside it. */
+.guests { position: absolute; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px }
+.guests .recording { position: static; padding-right: 4px }
+.guest-end { min-height: 22px; padding: 0 9px; border: 0; border-radius: 11px; font: inherit; color: #fff; background: #c2281d; cursor: pointer }
+.guest-end:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
