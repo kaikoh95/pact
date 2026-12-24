@@ -6,6 +6,7 @@ import {
   ASK,
   COUNT,
   fresh,
+  movedOn,
   pressed,
   reached,
   rested,
@@ -367,6 +368,36 @@ test("a press that begins a story puts the first screen where it is held", () =>
   const wrong: Record<string, unknown> = {}
   for (const row of rows) {
     const got = pressed(row.track, told({ ...begun, ...row.told }), world(row.world))
+    const stands = [got.at, got.run, got.moving, got.landed, got.rising]
+    const want = [...row.want, false, null, false]
+    if (stands.join() !== want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(
+    wrong,
+    {},
+    "where these rows left the page instead: at, run, moving, landed, rising",
+  )
+})
+
+test("a press that moves the story forgets the rest that was waiting", () => {
+  // Each right after a scroll up to within a slip of the top. The page is told of the press first, then of the step it led to.
+  const up = track(20, { run: 4140, moving: true, rising: true, landed: 9900 })
+  type Row = {
+    name: string
+    from: Partial<Told>
+    to: Partial<Told>
+    want: [at: number, run: number]
+  }
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "Next", from: { index: 0, left: 6 }, to: { index: 1, left: 5 }, want: [720, 4500] },
+    { name: "Back", from: { index: 2, left: 4 }, to: { index: 1, left: 5 }, want: [720, 4500] },
+    { name: "a step's dot", from: { index: 0, left: 6 }, to: { index: 4, left: 2 }, want: [1800, 4500] },
+    { name: "Yes", from: { state: "asking", index: 6 }, to: { index: 7, agreed: true, left: 3 }, want: [2880, 4860] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const got = reached(movedOn(up, told(row.from), world()), told(row.to), world())
     const stands = [got.at, got.run, got.moving, got.landed, got.rising]
     const want = [...row.want, false, null, false]
     if (stands.join() !== want.join()) wrong[row.name] = stands

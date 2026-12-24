@@ -218,6 +218,14 @@ export function pressed(track: Track, told: Told, world: World): Track {
   return { ...still, at: EACH, run: EACH + room(told, track.owed) }
 }
 
+/**
+ * A press that moves the story along: Back, Next, a step's dot, Yes. The rest that was waiting would send the page home and undo it,
+ * so its work is done now, without that question, and the press finds the page as it would at rest.
+ */
+export function movedOn(track: Track, told: Told, world: World): Track {
+  return rested({ ...track, rising: false }, told, world)
+}
+
 /** The page has stopped. Whether that is home has to be asked first, because this can move the page back down. */
 export function rested(track: Track, told: Told, world: World): Track {
   const still = { ...track, moving: false, landed: null }

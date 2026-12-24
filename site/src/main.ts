@@ -7,6 +7,7 @@ import {
   REST,
   SLIP,
   fresh,
+  movedOn,
   pressed,
   reached,
   rested,
@@ -138,6 +139,7 @@ function buildSteps() {
     )
     button.addEventListener("click", () => {
       unpress()
+      beforeMove()
       agreed = i > askAt // a step after the question counts as the yes
       journey!.goTo(i)
     })
@@ -307,6 +309,7 @@ function agree() {
 function answer() {
   unpress()
   resume()
+  beforeMove()
   agree()
   focusWords()
 }
@@ -373,10 +376,15 @@ for (const button of document.querySelectorAll<HTMLElement>("#picks button")) {
 
 yesButton.addEventListener("click", answer)
 $("#other").addEventListener("click", pickAnother)
-back.addEventListener("click", () => journey!.goTo(index - 1))
-$("#next").addEventListener("click", () =>
-  index === last ? show("done") : journey!.goTo(index + 1),
-)
+back.addEventListener("click", () => {
+  beforeMove()
+  journey!.goTo(index - 1)
+})
+$("#next").addEventListener("click", () => {
+  beforeMove()
+  if (index === last) show("done")
+  else journey!.goTo(index + 1)
+})
 
 pauseButton.addEventListener("click", () => {
   const whose = starts("play", stateNow(), mine, Math.random)
@@ -435,6 +443,12 @@ function rest() {
   const whose = top ? rests("top", stateNow(), mine, Math.random) : null
   if (whose) homeWith(whose)
   else keep(rested(track, told(), world()))
+}
+
+// A press that moves the story along, told of before it does.
+function beforeMove() {
+  clearTimeout(stopping)
+  keep(movedOn(track, told(), world()))
 }
 
 // A press that begins a story. What was on its way, a rest or a glide, would undo it.
