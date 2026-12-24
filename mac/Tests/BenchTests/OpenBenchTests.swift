@@ -83,13 +83,15 @@ extension OnScreen {
         began = clock.now
         let streamed = await watching.settle(CGWindowID(stage.id), most: .seconds(3))
         let still = clock.now - began
+        // As after a press of Pact's: the quiet counts from there, and what it set going is waited for.
+        Deeds.shared.acted(try stage.seen.pid, window: CGWindowID(stage.id))
         stage.child.say("js let n = 0; const t = setInterval(() => { document.querySelector('h1').textContent = 'n' + n; if (++n > 14) clearInterval(t) }, 100)")
         try await Task.sleep(for: .milliseconds(100))
         began = clock.now
         _ = await watching.settle(CGWindowID(stage.id), most: .seconds(5))
         let moving = clock.now - began
         print("SETTLE still \(still), after 1.5 s of changes \(moving)")
-        #expect(streamed && still >= .milliseconds(290) && still < .milliseconds(600))
+        #expect(streamed && still < .milliseconds(100)) // it has been still for a second: nothing to wait for
         #expect(moving > .milliseconds(1400) && moving < .milliseconds(2300))
         await watching.end()
       }
