@@ -53,3 +53,10 @@ html.stage, .stage body { height: 100%; overflow: hidden }
 .hand { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 201, 92, .75), rgba(255, 201, 92, .25) 55%, transparent); will-change: transform }
 .spare { position: absolute; object-fit: contain }
 .spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--hue); outline-offset: 4px }
+
+/* On a call the avatar has rings: one while it listens, two while it speaks. They stand still with reduced motion. */
+.call-rings { position: absolute; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 3px rgb(255 201 92 / .75) }
+.call-rings[data-rings="2"] { box-shadow: 0 0 0 3px rgb(255 201 92 / .75), 0 0 0 11px rgb(255 201 92 / .38) }
+.call-word { position: absolute; translate: -50% 0; margin: 0; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none }
+@keyframes call-ring { 50% { scale: 1.06 } }
+@media (prefers-reduced-motion: no-preference) { :root:not([data-still]) .call-rings { animation: call-ring 1.6s ease-in-out infinite } }

@@ -7,7 +7,7 @@ import { spokenShape, type Spoken } from "./spoken.ts"
 import type { Views } from "./views.ts"
 import type { FromVoice, Voice } from "./voice.ts"
 
-export type VoiceKept = { speed: Voices["speed"]; hold: boolean; spoken?: Spoken; told?: true } // told: the first call has said that it is recorded
+export type VoiceKept = { speed: Voices["speed"]; hold: boolean; told?: true } // told: the first call has said that it is recorded
 declare module "./private.ts" {
   interface Kinds { voice: VoiceKept }
 }
@@ -15,15 +15,28 @@ declare module "./private.ts" {
 const SPEEDS = [0.8, 1, 1.25, 1.5]
 const invalid = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
 
+/** What the Mac hears, and after it what an open model does where the Mac has nothing. */
+export const heardBy = (mac: Hearing[], open: Hearing[]): Hearing[] => [
+  ...mac.map(one => one.state === "none" ? open.find(other => other.language === one.language) ?? one : one),
+  ...open.filter(one => !mac.some(other => other.language === one.language)),
+]
+
 export function openVoices(o: {
   private: Private; views: Views
   /** PactVoice, which is asked and let go again: nothing of it runs while nobody calls or looks. */
   voice(listener: { heard(message: FromVoice): void }): Pick<Voice, "say" | "close">
+  /** What a yes out loud may answer is in the person's signed limits. set: signs them anew. null turns it off. */
+  spoken: { now(): Spoken | undefined; set(spoken: Spoken | null): Promise<void> }
+  /** The open models, where Apple has nothing: what they are, and downloading one. */
+  models?: { hears(): Hearing[]; load(language: string): boolean }
 }) {
   let hears: Hearing[] = [], speaks: Voices["speaks"] = []
   let asked = false
   const loading = new Set<string>()
-  const kept = (): VoiceKept => o.private.get("voice", "voice") ?? { speed: 1, hold: false }
+  const kept = (): VoiceKept => {
+    const { speed = 1, hold = false, told } = (o.private.get("voice", "voice") ?? {}) as Partial<VoiceKept>
+    return { speed, hold, ...(told && { told }) }
+  }
   const changed = () => o.views.changed("voices")
 
   /** Asks once what this Mac hears and speaks. It only looks: nothing is downloaded or reserved by it. */
@@ -42,9 +55,9 @@ export function openVoices(o: {
 
   o.views.provide("voices", (): Voices => {
     if (!asked) look()
-    const { speed, hold, spoken } = kept()
+    const { speed, hold } = kept(), spoken = o.spoken.now()
     return {
-      hears: hears.map(one => loading.has(one.language) && one.state !== "ready" ? { ...one, state: "downloading" as const } : one), speaks,
+      hears: heardBy(hears.map(one => loading.has(one.language) && one.state !== "ready" ? { ...one, state: "downloading" as const } : one), o.models?.hears() ?? []), speaks,
       speed, hold, ...(spoken && { spoken }),
     }
   })
@@ -54,15 +67,16 @@ export function openVoices(o: {
       const { speed, hold, spoken } = Object(details) as Commands["voice"][0]
       if ((speed !== undefined && !SPEEDS.includes(speed)) || (hold !== undefined && typeof hold !== "boolean")) throw invalid()
       if (spoken !== undefined && spoken !== null && !spokenShape(spoken)) throw invalid()
-      const { spoken: before, ...rest } = kept()
-      const next = spoken === undefined ? before : spoken ?? undefined
-      o.private.put("voice", "voice", { ...rest, ...(speed !== undefined && { speed }), ...(hold !== undefined && { hold }), ...(next && { spoken: next }) })
+      if (spoken !== undefined) await o.spoken.set(spoken)
+      o.private.put("voice", "voice", { ...kept(), ...(speed !== undefined && { speed }), ...(hold !== undefined && { hold }) })
       changed()
     },
     /** The Mac downloads a language, for all its apps. Only because the person asked. */
     async hearIn({ language }: Commands["hearIn"][0]) {
       if (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language)) throw invalid()
       if (loading.has(language)) return
+      // Where Apple has nothing for it, the open model is the one to download.
+      if (!hears.some(one => one.language === language && one.state !== "none") && o.models?.load(language)) return changed()
       loading.add(language)
       changed()
       const done = () => {
@@ -86,7 +100,10 @@ export function openVoices(o: {
     handlers,
     speed: () => kept().speed,
     hold: () => kept().hold,
-    spoken: () => kept().spoken,
+    spoken: () => o.spoken.now(),
+    /** Whether the Mac itself hears this language now. */
+    macHears: (language: string) => hears.some(one => one.language === language && one.state === "ready"),
+    changed,
     /** True once: the first recorded call says that it is. */
     firstRecorded(): boolean {
       const now = kept()

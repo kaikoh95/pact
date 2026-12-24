@@ -39,6 +39,7 @@ export type Limits = {
   /** Weighty things they no longer want to be asked about, each with an end date. */
   free: { what: Exclude<Weighty, "pay">; where?: string; until: number }[]
   second?: { cents: number; from: Id; key: Hex } // above this, someone they trust has to say yes as well
+  spoken?: { cents: number; also: Exclude<Weighty, "pay">[] } // what may be agreed out loud. Not there: nothing
 }
 
 export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
@@ -58,6 +59,7 @@ export type Reason =
   | "declined" | "drafts_only" | "messages_off" | "switched_off"
   | "person_in_control" | "paused" | "no_grant" | "expired" | "closed" | "already_decided" | "unproven" | "needs_second"
   | "needs_group" | "month_unknown" | "for_asker" | "outside"
+  | "needs_press" // a spoken yes that isn't enough. The question stays open
 
 export type Result = "done" | "failed" | "unknown"
 export type Private = "password" | "card" | "code" | "check" // what only the person does, while the avatar covers its eyes
@@ -69,7 +71,7 @@ export type JobBody =
   | { kind: "grant.given"; grant: Grant }
   | { kind: "grant.ended"; grant: Id }
   | { kind: "action.asked"; action: Action }
-  | { kind: "action.answered"; action: Id; yes: boolean; over?: boolean } // over: yes, although it is over their limit
+  | { kind: "action.answered"; action: Id; yes: boolean; over?: boolean; spoken?: true } // over: yes, although it is over their limit. spoken: it was heard, not pressed. The gate checks what it may cover
   | { kind: "action.decided"; action: Id; outcome: Outcome; reason: Reason; also?: "month_unknown" } // also: what else the question says
   | { kind: "action.done"; action: Id; result: Result; evidence: Print }
   | { kind: "question.asked"; question: Id; words: Print }

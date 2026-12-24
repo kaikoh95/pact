@@ -111,6 +111,7 @@ export type Question = {
 export type Recording = {
   url: string
   from: number // where it begins, in seconds over all of them
+  started: number // when its first picture was taken, to play a call's sound beside it
   seconds: number
   bytes: number
   file: string
@@ -205,7 +206,7 @@ export type Call = {
 } | null
 /** A room's call, for whoever is in the room, on it or not. */
 export type RoomCall = { people: NonNullable<NonNullable<Call>["people"]>; recording: boolean } | null
-export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact" }
+export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact"; memory?: number; note?: string } // memory: what an open model needs while calling, said where the Mac has little. note: why a download came to nothing
 /** What the Mac can hear and speak, and how the person likes their calls. spoken: what a yes out loud may answer. Not there: nothing. */
 export type Voices = {
   hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] // better: a larger one is on this Mac
@@ -230,6 +231,7 @@ export type Stage = {
   control: "pact" | "you"
   question?: Question
   recording: boolean
+  call?: "listening" | "speaking" // on a call: the avatar has rings, one while it listens and two while it speaks
 } | null
 
 export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number; beside?: string } // beside: what tells them from another of the same name
@@ -332,7 +334,7 @@ export type Commands = {
   call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void] // pressed: the hold button is down now. talking: in a room, to their Pact
   hangUp: [Record<string, never>, void]
-  voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: only at the Mac, but null, which turns it off, from anywhere
+  voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: what a yes out loud may answer, signed with the limits. null turns it off
   hearIn: [{ language: string }, void] // has the Mac download it
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
@@ -341,7 +343,7 @@ export type Commands = {
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings
   ai: [{ id: string; use: boolean; model?: string | null }, void]
-  limits: [Partial<Omit<Limits, "second">> & { second?: Limits["second"] | null }, void] // second: null takes it away, on the Mac only
+  limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]

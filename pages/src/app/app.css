@@ -567,9 +567,16 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .call-people li[data-loud] { border-color: #ffc95c }
 .call .say, .call-captions { width: min(100%, 560px) }
 .call-captions { text-align: start; font-size: 1.125rem }
+.call-captions [data-draft] { opacity: .6 }
 .rings { position: relative; display: inline-grid; place-items: center; margin: 28px }
 .rings > i { position: absolute; inset: -14px; border-radius: 50%; border: 3px solid #ffc95c; opacity: .7; scale: var(--ring, 1); transition: scale .08s linear; pointer-events: none }
 .rings > i + i { inset: -28px; opacity: .4 }
+.talking .mouth { position: absolute; translate: -50% -30%; border-radius: 50%; background: #5a1f14; transition: height .05s linear; pointer-events: none }
+.talking[data-kind="water"] .mouth { background: #12456e }
+.talking[data-kind="grass"] .mouth { background: #2f5a14 }
+.call-taken { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0; padding: 14px 18px }
+@media (prefers-reduced-motion: reduce) { .talking .mouth { transition: none } }
+:root[data-still] .talking .mouth { transition: none }
 .speeds { order: 0; align-self: center }
 .ticks { display: grid; gap: 8px; margin: 14px 0; padding: 0; border: 0 }
 .ticks label { display: flex; align-items: center; gap: 10px; min-height: 44px }

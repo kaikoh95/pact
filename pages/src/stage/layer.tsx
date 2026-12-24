@@ -190,6 +190,9 @@ export function Layer() {
           )}
           {place && <Bar stage={stage} place={place} why={line === "coming back" ? "Pact can’t be reached just now." : undefined} onSteer={steer} onTake={take} onBack={back} />}
           {here.map((one, i) => <p key={one.id} className="recording gel frost" style={{ top: 9 + 32 * (i + (stage.recording ? 1 : 0)) }}><span>{one.name} {one.control ? "is in control" : "is watching"}</span></p>)}
+          {/* On a call the avatar has rings, where it is: at home, or out beside what it uses. */}
+          {stage.call && <span className="call-rings" data-rings={stage.call === "speaking" ? 2 : 1} aria-hidden="true" style={at(beside ? beside.box : disc)} />}
+          {stage.call && !beside && <p className="call-word gel frost" style={{ left: circle.cx, top: disc.h + 40 }}>On a call</p>}
           {stage.recording && <p className="recording gel frost" data-away={covers({ x: win.w - 130, y: 8, w: 122, h: 28 }) || undefined}><i aria-hidden="true" /><span>Recording</span></p>}
         </>
       )}

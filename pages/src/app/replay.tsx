@@ -287,7 +287,7 @@ function Player({ job }: { job: Job }) {
       <p className="hidden" role="status">
         {step ? `Step ${index + 1} of ${shown.length}: ${spoken}` : ""}
       </p>
-      {recorded ? <CallSound job={job} at={at} playing={playing} /> : <CallSound job={job} />}
+      {recorded ? <CallSound job={job} at={at} playing={playing} onGo={(second) => goTo(second, true)} /> : <CallSound job={job} />}
       {last && (
         <Card className="recording">
           <div>

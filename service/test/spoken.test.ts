@@ -2,10 +2,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Action, Reason } from "../../engine/src/types.ts"
-import { covers, openSpokenYes, spokenShape, WORDS, type Spoken } from "../src/spoken.ts"
+import { covers, heardCounts, openSpokenYes, spokenShape, WORDS, type Spoken } from "../src/spoken.ts"
 
 const action = (more: Partial<Action> = {}): Action => ({ id: "a1", grant: "g1", act: "press", meaning: "pay", where: { app: "com.apple.Safari", site: "lamps.example" }, money: { cents: 2000, currency: "USD" }, what: "00", ...more })
-const deed = (more: Partial<Action> = {}, reason: Reason = "needs_yes", rest: { also?: string; second?: true } = {}) => ({ action: action(more), reason, ...rest })
+const deed = (more: Partial<Action> = {}, reason: Reason = "needs_yes", rest: { also?: "month_unknown"; second?: true } = {}) => ({ action: action(more), reason, ...rest })
 const setting: Spoken = { cents: 2000, also: ["book"] }
 
 test("what a spoken yes may answer", () => {
@@ -90,4 +90,15 @@ test("after two wrong words the question is a press, and so is one that was read
   assert.equal(yes.hear({ words: "yes river", language: "en", began: 700 }), null, "there is no word any more")
   assert.equal(yes.ask("q"), undefined)
   assert.equal(yes.hear({ words: "what are you doing", language: "en", began: 700 }), null)
+})
+
+test("a phone may sign a spoken yes only for the yes that its own call heard, once it has shown", () => {
+  const heard = { question: "q1", until: 10_000 }
+  assert.ok(heardCounts(heard, "phone", "phone", "q1", 10_000))
+  assert.ok(!heardCounts(heard, "phone", "phone", "q1", 8_000), "before it has shown for its two seconds")
+  assert.ok(!heardCounts(heard, "phone", "phone", "q1", 30_000), "long after")
+  assert.ok(!heardCounts(heard, "phone", "tablet", "q1", 10_000), "another browser than the call is on")
+  assert.ok(!heardCounts(heard, "mac", "phone", "q1", 10_000), "the call is on the Mac, which signs it itself")
+  assert.ok(!heardCounts(heard, "phone", "phone", "q2", 10_000), "another question")
+  assert.ok(!heardCounts(undefined, "phone", "phone", "q1", 10_000), "no yes was heard: no window can claim one")
 })

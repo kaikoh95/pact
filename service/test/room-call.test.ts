@@ -89,3 +89,15 @@ test("a call's recording shows to everyone while anybody's does", () => {
   ana.recording(false)
   assert.equal(macs.get("cy")!.calls.view("r1")!.recording, false)
 })
+
+test("someone who comes into the room late asks once, and learns who is on its call", () => {
+  const { macs, gone } = society()
+  gone.add("mia") // not in the room yet
+  macs.get("ana")!.join()
+  macs.get("ben")!.join()
+  assert.equal(macs.get("mia")!.calls.view("r1"), null)
+  gone.delete("mia")
+  macs.get("mia")!.calls.looked("r1")
+  assert.deepEqual(macs.get("mia")!.calls.view("r1")!.people.map(one => one.on), [true, true, false, false], "she sees Join")
+  assert.deepEqual(macs.get("mia")!.said, [], "and nothing that was said before")
+})

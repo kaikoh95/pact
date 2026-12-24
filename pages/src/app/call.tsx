@@ -11,9 +11,11 @@ import { Act, Button, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Rings } from "../look/rings.tsx"
-import { endCall, heardTone, muteCall, startCall, stopSound, useCalling } from "../sound/calling.ts"
-import { useFile } from "../wire.ts"
-import { announced, callSecond, clock, hearing, keyOf, languageOf, lastSaid, rings, SPOKEN_NOTE, stateWord } from "./call-words.ts"
+import { Talking } from "../look/talking.tsx"
+import { endCall, goOnCall, heardTone, muteCall, readKeepOpen, startCall, stopSound, useCalling } from "../sound/calling.ts"
+import { away, useFile } from "../wire.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, lastSaid, movedWords, rings, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
+import { useSpokenYes } from "./call-yes.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { go, Link, usePath } from "./router.tsx"
@@ -88,6 +90,7 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
 function useCallKeeper(call: Call | undefined) {
   const calling = useCalling()
   const state = call?.state
+  useSpokenYes(call, calling.here)
   useEffect(() => {
     if (call === null && calling.here) stopSound()
   }, [call, calling.here])
@@ -120,7 +123,7 @@ export function CallStrip() {
         <span>
           On a call, <Clock since={call.since} />
         </span>
-        <span className="note">{calling.here ? stateWord(call) : "On another device"}</span>
+        <span className="note">{calling.taken ? TOOK_MICROPHONE : calling.here ? stateWord(call) : "On another device"}</span>
       </Link>
       {calling.here ? (
         <Act look="danger" icon="phone-off" onPress={endCall}>
@@ -195,6 +198,7 @@ export function CallPage() {
   const me = useView("me")
   const settings = useView("settings")
   const calling = useCallKeeper(call)
+  const browser = useView("browsers")?.signer?.device
   const job = useView(call?.job !== undefined ? `job/${call.job}` : undefined)
   const held = useRef(false)
   const hold = call?.hold ?? false, muted = call?.muted ?? false
@@ -242,15 +246,35 @@ export function CallPage() {
     <Page title="On a call" sub={<Clock since={call.since} />} back={{ to: call.job !== undefined ? `/job/${call.job}` : "/", words: call.job !== undefined ? "The job" : "Now" }}>
       <div className="call">
         <Rings {...ring}>
-          <Face kind={me?.avatar ?? "fire"} size={168} mood={call.state === "away" ? "away" : call.state === "thinking" ? "working" : "resting"} />
+          {call.state === "speaking" && calling.here ? (
+            <Talking kind={me?.avatar ?? "fire"} size={168} level={calling.level(0)} quiet={quiet} />
+          ) : (
+            <Face kind={me?.avatar ?? "fire"} size={168} mood={call.state === "away" ? "away" : call.state === "thinking" ? "working" : "resting"} />
+          )}
         </Rings>
         <p className="call-state">
           {stateWord(call)}
           {call.recording && <Chip tone="warm">Recording</Chip>}
         </p>
+        {calling.taken && (
+          <p className="call-taken card" role="alert">
+            <b>{TOOK_MICROPHONE}</b>
+            <Act look="go" onPress={goOnCall}>
+              Go on
+            </Act>
+          </p>
+        )}
+        {calling.keepOpen && (
+          <p className="note" role="status">
+            {KEEP_OPEN} For long calls, use Safari.{" "}
+            <button type="button" className="link" onClick={readKeepOpen}>
+              OK
+            </button>
+          </p>
+        )}
         {!calling.here && (
-          <p className="note">
-            This call’s sound is on another device.{" "}
+          <p className="note" role="status">
+            {movedWords(call.on, away() ? browser : "mac")}{" "}
             <button type="button" className="link" onClick={() => void startCall({}).catch(() => {})}>
               Go on here
             </button>
@@ -317,7 +341,7 @@ export function CallPage() {
         <Typed call={call} />
         <ol className="chat call-captions" aria-label="What was said">
           {call.captions.map((caption) => (
-            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"}>
+            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"} data-draft={caption.draft || undefined}>
               <span className="note">{caption.who === "you" ? "You" : caption.who === "pact" ? (me?.pact ?? "Pact") : caption.name}</span>
               <p>{caption.words}</p>
             </li>
@@ -464,11 +488,12 @@ function CallAudio({ url, controls, player, onSecond }: { url: string; controls:
   return src ? <audio ref={player} src={src} controls={controls} preload="metadata" onTimeUpdate={onSecond && ((event) => onSecond(event.currentTarget.currentTime))} /> : null
 }
 
-/** The calls a job was part of, played with its films: `at` is the films' second. Without a film it plays by itself. */
-export function CallSound({ job, at, playing }: { job: Job; at?: number; playing?: boolean }) {
+/** The calls a job was part of, played with its films: `at` is the films' second. Without a film it plays by itself. onGo: goes to a second of the films. */
+export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; playing?: boolean; onGo?: (second: number) => void }) {
   const calls = useView(`calls/${job.id}`)
+  const me = useView("me")
   const players = useRef(new Map<string, HTMLAudioElement>())
-  const [second, setSecond] = useState(0)
+  const [heard, setHeard] = useState<{ url: string; second: number }>()
   const alone = at === undefined
   useEffect(() => {
     if (alone || !calls) return
@@ -481,37 +506,59 @@ export function CallSound({ job, at, playing }: { job: Job; at?: number; playing
       void audio.play().catch(() => {})
     }
   }, [alone, at, playing, calls])
+  // A phone plays sound only after a tap on that very player. The first tap on the page is taken for all of them,
+  // silently, so that the call's sound comes when the film reaches it.
+  useEffect(() => {
+    if (alone) return
+    const unlock = () => {
+      for (const audio of players.current.values()) {
+        if (!audio.paused) continue
+        audio.muted = true
+        void audio.play().then(() => { audio.pause(); audio.muted = false }, () => { audio.muted = false })
+      }
+    }
+    addEventListener("pointerdown", unlock, { capture: true, once: true })
+    addEventListener("keydown", unlock, { capture: true, once: true })
+    return () => (removeEventListener("pointerdown", unlock, { capture: true }), removeEventListener("keydown", unlock, { capture: true }))
+  }, [alone, calls?.length])
   if (!calls?.length) return null
-  // What was said on the call lights up as it is played, and pressing a sentence goes there.
-  const first = calls[0]!
-  const spoken = job.chat.filter((message) => message.spoken && message.at >= first.started && message.at <= first.started + first.seconds * 1000)
-  const lit = spoken.findLast((message) => (message.at - first.started) / 1000 <= second + 0.5)
+  // What was said on a call lights up as it is played, with a film or without. Pressing a sentence goes there.
+  const spoken = job.chat.flatMap((message) => {
+    const call = message.spoken ? calls.find((one) => message.at >= one.started && message.at <= one.started + one.seconds * 1000) : undefined
+    return call ? [{ message, call, second: (message.at - call.started) / 1000 }] : []
+  })
+  const lit = heard && spoken.findLast((one) => one.call.url === heard.url && one.second <= heard.second + 0.5)
+  const goTo = (one: (typeof spoken)[number]) => {
+    const from = Math.max(0, one.second - 1), film = alone ? undefined : filmSecond(one.call, from)
+    if (film !== undefined && onGo) return onGo(film)
+    const audio = players.current.get(one.call.url)
+    if (!audio) return
+    audio.currentTime = from
+    void audio.play().catch(() => {})
+  }
   return (
     <section className="call-sound card" aria-label="Calls">
       <p>
         <b>{calls.length === 1 ? "A call was part of this job" : `${calls.length} calls were part of this job`}</b>
       </p>
       <p className="note">Recorded on this Mac only.</p>
+      {/* Without a film there is the avatar and the sound. */}
+      {alone && me && <Face kind={me.avatar} size={64} />}
       {calls.map((call) => (
         <CallAudio
           key={call.url}
           url={call.url}
           controls={alone}
           player={(audio) => void (audio ? players.current.set(call.url, audio) : players.current.delete(call.url))}
-          onSecond={call === first ? setSecond : undefined}
+          onSecond={(second) => setHeard({ url: call.url, second })}
         />
       ))}
-      {alone && spoken.length > 0 && (
+      {spoken.length > 0 && (
         <ol className="chat">
-          {spoken.map((message) => (
-            <li key={message.id} data-from={message.from}>
-              <button type="button" className="link" aria-current={message === lit ? "true" : undefined} onClick={() => {
-                const audio = players.current.get(first.url)
-                if (!audio) return
-                audio.currentTime = Math.max(0, (message.at - first.started) / 1000 - 1)
-                void audio.play().catch(() => {})
-              }}>
-                {message.words}
+          {spoken.map((one) => (
+            <li key={one.message.id} data-from={one.message.from}>
+              <button type="button" className="link" aria-current={one === lit ? "true" : undefined} onClick={() => goTo(one)}>
+                {one.message.words}
               </button>
             </li>
           ))}

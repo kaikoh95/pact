@@ -116,6 +116,7 @@ type Deps = {
   onPause(listen: (on: boolean) => void): () => void
   limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
+  call?: () => "listening" | "speaking" | undefined // on a call: what the avatar's rings show
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
   till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
@@ -290,8 +291,9 @@ function openFloor(o: Deps) {
     const window = job.windows.at(-1)
     if (window === undefined || job.end) return []
     const out = job.spot && !job.you
-    const question = questions.of(job.id)
+    const question = questions.of(job.id), call = o.call?.()
     return [{
+      ...(call && { call }),
       job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
       avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question && !question.waiting ? "asking" : question || stuck(job) ? "resting" : "working" },
       bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
@@ -978,7 +980,7 @@ function openFloor(o: Deps) {
   }
 
   /** from: the paired browser that answers, which signed its yes itself. */
-  function answer({ question, yes, words, ahead, signed }: Commands["answer"][0], from?: Device) {
+  function answer({ question, yes, words, ahead, signed }: Commands["answer"][0], from?: Device, spoken?: true) {
     const id = text(question, 100)
     if ((yes !== undefined && typeof yes !== "boolean") || (ahead !== undefined && typeof ahead !== "boolean")) throw sorry()
     const said = words === undefined ? undefined : hideText(theirWords(words).trim())
@@ -986,7 +988,7 @@ function openFloor(o: Deps) {
     const job = jobs.get(store.get("question", id)?.job ?? "")
     if (job) expire(job)
     const open = store.get("question", id) as Question | undefined
-    questions.answer(id, { yes: yes ?? true, ...(said !== undefined && { words: said }), ...(ahead && { ahead }), ...(from && { from, signed }) })
+    questions.answer(id, { yes: yes ?? true, ...(said !== undefined && { words: said }), ...(ahead && { ahead }), ...(from && { from, signed }), ...(spoken && { spoken }) })
     if (!job || job.end) return
     if (said !== undefined && open?.kind === "open") {
       job.heard.push(said)

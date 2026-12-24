@@ -25,7 +25,7 @@ final class Out: @unchecked Sendable {
 
 private struct Asked: Decodable {
   var languages: Bool?, load: String?, hear: String?, end: Int?, again: [Int]?
-  var speak: Int?, words: String?, language: String?, speed: Double?, hush: Bool?
+  var speak: Int?, words: String?, language: String?, speed: Double?, voice: Int?, hush: Bool?
   var record: String?, recordEnd: Bool?
 }
 private struct VoicesSaid: Encodable { struct Voices: Encodable { var hears: [Hears]; var speaks: [Speaks] }; var voices: Voices }
@@ -102,7 +102,7 @@ actor Program {
     if let numbers = asked.again, let last = numbers.last, #available(macOS 26, *), let ears = ears as? Hearing {
       if let words = await ears.again(numbers) { out.say(HeardSaid(heard: last, words: words)) }
     }
-    if let id = asked.speak { speak(id, asked.words ?? "", language: asked.language ?? "en", speed: asked.speed ?? 1) }
+    if let id = asked.speak { speak(id, asked.words ?? "", language: asked.language ?? "en", speed: asked.speed ?? 1, voice: asked.voice ?? 0) }
     if asked.hush == true {
       mouth.hush()
       desk.hush()
@@ -128,9 +128,9 @@ actor Program {
     } catch { out.say(Failed(failed: (error as? CantHear)?.why ?? "The Mac's hearing didn't start.")) }
   }
 
-  private func speak(_ id: Int, _ words: String, language: String, speed: Double) {
+  private func speak(_ id: Int, _ words: String, language: String, speed: Double, voice: Int) {
     let numbers = numbers
-    let spoke = mouth.say(words, in: language, speed: speed, .init(
+    let spoke = mouth.say(words, in: language, speed: speed, voice: voice, .init(
       packet: { out.voice(Frame.packet, 0, numbers.take(), $0) },
       samples: { desk.add($0, voice: .spoken, number: 0) },
       began: { out.say(SpeakingSaid(speaking: id)) },

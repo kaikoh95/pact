@@ -19,6 +19,8 @@ import { openCallFiles } from "./call-files.ts"
 import type { Question } from "./contract.ts"
 import { openRoomCalls, type RoomSaid } from "./room-call.ts"
 import { covers } from "./spoken.ts"
+import { openModels } from "./models.ts"
+import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
@@ -124,6 +126,7 @@ export async function start(o: {
   dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops" | "holds"> // a Mac that keeps a room's order badly, for tests
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
+  voice?: string // 0.5: the program that is the Mac's ears and mouth, or one that stands in for it when all the pieces are tried together
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
@@ -203,6 +206,7 @@ export async function start(o: {
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
     let recordings: ReturnType<typeof openRecordings> | undefined
+    let callsOf: ((job: string) => string[]) | undefined, onCall: (() => "listening" | "speaking" | undefined) | undefined // 0.5, once calls are open
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
     // 0.3, one person with several Macs: this Mac's line to the main one if it has one, and one limit over them all
@@ -246,6 +250,7 @@ export async function start(o: {
       onPause: settings.onPause,
       limitsPutBack: settings.limitsPutBack,
       recording: job => recordings?.on(job) ?? false,
+      call: () => onCall?.(),
       own: address => ownAddress(address, port, o.portal),
     })
     runs = jobs.pids
@@ -254,6 +259,7 @@ export async function start(o: {
       home, folder, private: store, record, hands, now, room: o.room,
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
       twoStories: room => rooms?.twoStories(room),
+      calls: job => callsOf?.(job) ?? [],
       roomPart: job => {
         const room = store.get("job", job)?.room
         if (room === undefined) return
@@ -280,7 +286,15 @@ export async function start(o: {
           return got
         },
         voice: details => voices.handlers.voice(details),
-        answer: jobs.answer,
+        // A yes that this browser signs as spoken counts only if the call on it heard that yes. No window can claim one.
+        answer: (details, from) => {
+          const aloud = (details?.signed?.body as { spoken?: unknown } | undefined)?.spoken === true
+          if (aloud && !calls.signs(from.id, details.question)) throw new Sorry("Pact didn't hear a yes to that. Please press it instead.")
+          try { jobs.answer(details, from, aloud || undefined) } catch (error) {
+            if (aloud) calls.press(details.question)
+            throw error
+          }
+        },
         // a yes or a no of theirs. What waits for someone else is only taken back, and nothing is let through by that
         signed: question => typeof question === "string" && (store.get("question", question) as { kind?: string; sign?: unknown } | undefined)?.kind === "yes",
       },
@@ -358,8 +372,22 @@ export async function start(o: {
     held = () => several.owe.held()
     closing.push(() => several.close())
     // ---------- 0.5: calls ----------
-    const voices = openVoices({ private: store, views, voice: listener => openVoice({ program: voiceProgram(), samples: () => {}, packet: () => {}, ...listener }) })
-    const callFiles = openCallFiles({ private: store, views, files })
+    const models = openModels({ folder: join(home, "models"), changed: () => voices.changed() })
+    closing.push(() => models.close())
+    const voices = openVoices({
+      private: store, views, voice: listener => openVoice({ program: o.voice ?? voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
+      // signed with the limits. On a Mac that isn't the main one, the change goes to the main Mac first
+      spoken: {
+        now: () => store.get("limits", "limits")!.spoken,
+        set: spoken => macs.toMain() ? till.limits({ spoken } as Partial<Limits>) : settings.limits({ spoken }),
+      },
+      models: { hears: models.hears, load: models.load },
+    })
+    closing.push(store.onChange(kind => { if (kind === "limits") voices.changed() }))
+    // When the Mac sleeps the call ends as a lost line. On waking it isn't started again by itself.
+    closing.push(hands.onTold(told => { if (told.told === "awake" && !told.awake) calls.slept() }))
+    const callFiles = openCallFiles({ private: store, views, files, record })
+    callsOf = job => callFiles.forgotten(job)
     // A room's call goes over the lines of its circle. Practice has none.
     const meshOf = (room: string) => {
       const circle = shared.circleOf(room)
@@ -367,16 +395,19 @@ export async function start(o: {
       try { return circles.of(circle).mesh as ReturnType<typeof circles.of>["mesh"] | undefined } catch { return }
     }
     const listened = new WeakSet<object>()
+    let practiceCall: ReturnType<typeof openPracticeCall> | undefined
+    const inRoom: Parameters<typeof openRoomCalls>[0]["net"]["room"] = id => {
+      const room = shared.list().find(one => one.id === id)
+      const me = room?.people.find(person => person.you)
+      if (!room || room.state !== "in" || !me) return
+      return { people: room.people.map(person => ({ id: person.id, name: person.name, in: person.state === "in" })), me: me.id }
+    }
     const roomCalls = openRoomCalls({
       now, changed: room => views.changed(`roomCall/${room}`),
       net: {
-        room(id) {
-          const room = shared.list().find(one => one.id === id)
-          const me = room?.people.find(person => person.you)
-          if (!room || room.state !== "in" || !me) return
-          return { people: room.people.map(person => ({ id: person.id, name: person.name, in: person.state === "in" })), me: me.id }
-        },
-        tell: (room, to, said) => meshOf(room)?.send(to, said),
+        room: inRoom,
+        // Practice has no lines: its friends are on this Mac, and speak with its voices.
+        tell: (room, to, said) => shared.circleOf(room) === PRACTICE ? practiceCall?.told(room, said) : meshOf(room)?.send(to, said),
         sound: (room, to, message) => meshOf(room)?.sound?.(to, message),
         cut: (room, member) => {
           const mesh = meshOf(room), circle = shared.circleOf(room)
@@ -385,13 +416,18 @@ export async function start(o: {
         },
       },
     })
+    practiceCall = openPracticeCall({
+      voice: listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), room: inRoom, now, later,
+      heard: (from, said) => roomCalls.heard(from, said), sounded: (from, message) => roomCalls.sounded(from, message),
+    })
+    closing.push(() => practiceCall?.close())
     /** Hears what a room's circle says about calls, once for each of its lines. */
     const listenTo = (room: string) => {
       const mesh = meshOf(room)
       roomCalls.looked(room)
       if (!mesh || listened.has(mesh)) return
       listened.add(mesh)
-      mesh.on((from, said) => { if ("call" in said || "callSaid" in said) roomCalls.heard(from.member, said as RoomSaid) })
+      mesh.on((from, said) => { if ("call" in said || "callSaid" in said || "callAsk" in said) roomCalls.heard(from.member, said as RoomSaid) })
       mesh.onSound?.((from, message) => roomCalls.sounded(from.member, message))
     }
     shared.onChange(id => { listenTo(id); views.changed(`roomCall/${id}`) })
@@ -399,11 +435,14 @@ export async function start(o: {
     views.provide("roomCall/", name => roomCalls.view(name.slice("roomCall/".length)))
     /** Whether a yes out loud may answer this question: what the person chose, against what the record says is asked. */
     const spokenCovers = (question: Question | undefined) => !!question && question.kind === "yes" && !question.waiting && !!question.sign && !question.sign.over &&
-      covers(voices.spoken(), record.state(question.sign.log).deeds[question.sign.action], store.get("limits", "limits")!.currency)
+      covers(store.get("limits", "limits")!.spoken, record.state(question.sign.log).deeds[question.sign.action], store.get("limits", "limits")!.currency)
     const calls = openCalls({
-      jobs, views, now, later, voice: listener => openVoice({ program: voiceProgram(), ...listener }),
+      // the layer over the work window shows a call's rings, so it looks again when the call changes
+      jobs, views: { ...views, changed: name => { views.changed(name); if (name === "call") views.changed("stage") } }, now, later,
+      // Apple's ears first. An open model only where the Mac has nothing for the language and the person has downloaded one.
+      voice: models.hearing(listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), voices.macHears),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
-      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded },
+      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
       speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,
       spoken: {
         covers: spokenCovers,
@@ -411,10 +450,11 @@ export async function start(o: {
         async yes(id) {
           const question = store.get("question", id)
           if (!question || question.answered || !spokenCovers(question)) throw new Sorry("Please press it instead.")
-          jobs.answer({ question: id, yes: true })
+          jobs.answer({ question: id, yes: true }, undefined, true)
         },
       },
     })
+    onCall = calls.stage
     closing.push(() => void calls.close())
     // 0.3, Watch and Control in a room: who may see or use the window of this room's job, and whose turn it is
     const jobFloor = (jobs as unknown as { floor: Floor }).floor

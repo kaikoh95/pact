@@ -28,6 +28,7 @@ const reasons: Record<Reason, string> = {
   needs_second: "someone you trust has to say yes as well", needs_group: "the room has to say yes as well",
   month_unknown: "Pact couldn't reach your main Mac",
   for_asker: "that stays with the person who asked", outside: "this part may not be done there",
+  needs_press: "saying yes out loud wasn't enough for this",
 }
 const clock = (at: number) => {
   const time = new Date(at)
@@ -87,6 +88,7 @@ export function why(entries: Entry[], words: Words): Why[] {
         if (!told.has(body.action)) break
         const meaning = meanings.get(body.action)
         if (body.outcome === "ask" && body.reason === "needs_second") line("pact", "Pact asked someone you trust as well")
+        else if (body.outcome === "ask" && body.reason === "needs_press") line("gate", "A yes out loud wasn't enough for this, so Pact asked for a press")
         else if (body.outcome === "ask") {
           const about = body.reason === "needs_yes" && meaning && before[meaning]
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
@@ -106,7 +108,7 @@ export function why(entries: Entry[], words: Words): Why[] {
       case "action.answered": {
         answered.set(body.action, body.yes)
         const device = by.as === "person" ? words.device?.(by.device) ?? devices.get(by.device) : undefined
-        line("you", body.yes ? "You said yes" : "You said no", device && `On ${device}`)
+        line("you", body.spoken ? "You said yes out loud" : body.yes ? "You said yes" : "You said no", device && `On ${device}`)
         break
       }
       case "step.heard": {

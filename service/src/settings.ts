@@ -9,6 +9,7 @@ import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import type { MeKept, Private } from "./private.ts"
 import { Refused, type Ledger } from "./record.ts"
+import { spokenShape } from "./spoken.ts"
 import type { Views } from "./views.ts"
 
 const euro = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ")
@@ -135,8 +136,12 @@ export function openSettings(o: {
     const before = store.get("limits", "limits")!
     const raised = (["freeCents", "oneCents", "monthCents"] as const).some(which => typeof details?.[which] === "number" && details[which] > before[which])
     const wider = from !== undefined && (raised || !stricter(Object(details)))
-    const { second, ...rest } = Object(details) as Record<string, unknown>
-    const limits = { ...store.get("limits", "limits")!, ...checked(rest, limitsShape) } as Limits
+    const { second, spoken, ...rest } = Object(details) as Record<string, unknown>
+    if (spoken !== undefined && spoken !== null && !spokenShape(spoken)) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+    const { spoken: said, ...kept } = store.get("limits", "limits")!
+    // What a yes out loud may answer is signed with the rest. null turns it off.
+    const aloud = spoken === undefined ? said : spoken === null ? undefined : { cents: spoken.cents, also: [...spoken.also] }
+    const limits = { ...kept, ...checked(rest, limitsShape), ...(aloud && { spoken: aloud }) } as Limits
     if (second === undefined) setLimits(limits)
     // Who it is comes from their pairing. Here only the amount changes, or it is taken away.
     else {

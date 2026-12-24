@@ -18,6 +18,8 @@ export function openSound(o: {
   send(packet: Uint8Array): void
   loud(voice: number, level: number): void
   trouble?(words: string): void
+  /** The phone took the microphone, as when a call comes in. false: it is back. */
+  taken?(on: boolean): void
 }) {
   let context: AudioContext | undefined
   let mouth: AudioWorkletNode | undefined
@@ -41,7 +43,12 @@ export function openSound(o: {
     }
     if (stopped) return microphone.getTracks().forEach(track => track.stop())
     hears()
-    microphone.getAudioTracks()[0]!.addEventListener("ended", () => o.trouble?.(troubles.ended))
+    const track = microphone.getAudioTracks()[0]!
+    track.addEventListener("ended", () => o.trouble?.(troubles.ended))
+    // A phone call coming in silences the microphone without ending it, and stops the sound.
+    track.addEventListener("mute", () => { if (!stopped) o.taken?.(true) })
+    track.addEventListener("unmute", () => { if (!stopped) o.taken?.(false) })
+    context.addEventListener("statechange", () => { if (!stopped && (context.state as string) === "interrupted") o.taken?.(true) })
     encoder = new AudioEncoder({
       error: () => o.trouble?.(troubles.ended),
       output(chunk) {
@@ -121,6 +128,11 @@ export function openSound(o: {
     },
 
     hush: (voice: number) => hush(voice),
+    /** From a tap, after the phone took the sound away. False: the microphone has ended, and only a new start brings it back. */
+    async resume(): Promise<boolean> {
+      await context?.resume().catch(() => {})
+      return !!context && context.state === "running" && (!microphone || microphone.getAudioTracks().some(track => track.readyState === "live" && !track.muted))
+    },
     tone: () => mouth?.port.postMessage({ tone: true }),
 
     mute(on: boolean): void {

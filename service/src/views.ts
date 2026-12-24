@@ -201,8 +201,8 @@ export function storeViews(views: Views, o: {
     const steps = store.list("step", id)
     const deeds = new Map(steps.map(step => [step.id, step]))
     // only those that have ended, and whose file is there: one put back from the Trash is there again
-    const recordings = (job.recordings ?? []).flatMap(({ file, from, seconds, bytes, ended }) =>
-      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
+    const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended }) =>
+      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),

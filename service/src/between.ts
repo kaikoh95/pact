@@ -20,6 +20,7 @@ export type Between =
   | { said: { room: Id; id: Id; words: string; at: number } }
   | { call: { room: Id; on: boolean; voice: number; pact: number; recording: boolean } } | { callSaid: { room: Id; id: Id; words: string; at: number; pact?: true } } // a room's call: who is on it, and what each Mac's own person or Pact said
   | { wouldBring: Id } // to the starter's Mac: this member would like to bring someone in. The id is the wish's
+  | { callAsk: { room: Id } } // from someone who has just come into the room: who is on its call?
   | { recipe: Signed<object> } | { bring: { circle: string; code: string; until?: number } }
   // the last words of a circle, to one who is out or who the sender is leaving. has: it is here, so it isn't said again.
   // all: that was everything a newcomer needs to start
@@ -76,6 +77,7 @@ const said: Record<string, Record<string, Check>> = {
   now: { now: v => object(v) && fields(NOW)(Object.fromEntries(Object.entries(v).filter(([key]) => Object.hasOwn(NOW, key)))) },
   said: { said: fields({ room: short, id: short, words: upTo(WORDS), at: whole }) },
   call: { call: fields({ room: short, on: bool, voice: whole, pact: whole, recording: bool }) },
+  callAsk: { callAsk: fields({ room: short }) },
   callSaid: { callSaid: fields({ room: short, id: short, words: upTo(WORDS), at: whole, pact: maybe(v => v === true) }) },
   wouldBring: { wouldBring: short },
   recipe: { recipe: signed(object) },

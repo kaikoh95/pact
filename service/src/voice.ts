@@ -11,13 +11,13 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
-export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact" }
+export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number; by: "mac" | "pact"; memory?: number; note?: string } // memory: what an open model needs while calling, said where the Mac has little. note: why a download came to nothing
 export type Voices = { hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] } // better: a larger one is on this Mac
 
 export type ToVoice =
   | { languages: true } | { load: string } // what it can hear and speak, and download one
   | { hear: string } | { end: number } | { again: number[] } // get ready in this language. End this stretch and say its words. Hear these stretches again as one
-  | { speak: number; words: string; language: string; speed: number } | { hush: true }
+  | { speak: number; words: string; language: string; speed: number; voice?: number } | { hush: true } // voice: another of the Mac's voices for the language, counted from its best. For a practice friend
   | { record: string } | { recordEnd: true } // a sound file of every voice in both directions
 export type FromVoice =
   | { voices: Voices } | { loading: string; done: number } | { ready: true }

@@ -12,9 +12,14 @@ for (const mode of [[], ["--mode", "portal"]]) {
   if (built.status !== 0) process.exit(built.status ?? 1)
 }
 
+// A call needs the Mac's ears and mouth where the service looks for them from the source: a build of mac/.
+const voice = fileURLToPath(new URL("../mac/.build/debug/PactVoice", import.meta.url))
+const made = spawnSync("swift", ["build", "--package-path", fileURLToPath(new URL("../mac", import.meta.url)), "--product", "PactVoice"], { cwd: root, stdio: "inherit" })
+if (made.status !== 0) console.error("PactVoice couldn't be built, so calls will only show words. Everything else works.")
+
 const local = await startLocal({ assets: fileURLToPath(new URL("../pages/dist-portal", import.meta.url)) })
 console.log(`The portal is at ${local.at}. In Pact's pages, pair a browser to get a link to it.`)
-const service = spawn(process.execPath, [fileURLToPath(new URL("../service/src/main.ts", import.meta.url))], { cwd: root, stdio: "inherit", env: { ...process.env, PACT_PORTAL: local.at } })
+const service = spawn(process.execPath, [fileURLToPath(new URL("../service/src/main.ts", import.meta.url))], { cwd: root, stdio: "inherit", env: { ...process.env, PACT_PORTAL: local.at, ...(made.status === 0 && { PACT_VOICE: process.env.PACT_VOICE ?? voice }) } })
 // Ctrl-C reaches the service too, which closes by itself. The meeting point goes once it has.
 process.on("SIGINT", () => {})
 process.on("SIGTERM", () => service.kill("SIGTERM"))

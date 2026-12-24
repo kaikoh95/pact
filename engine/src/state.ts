@@ -1,6 +1,7 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
 import { canon } from "./canon.ts"
 import { partLine } from "./gate.ts"
+import { pressFree } from "./spoken.ts"
 import { acceptsList, applyList, listShapes, type ListState } from "./list.ts"
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
 import { bool, each, fields, id, maybe, one, signer, str, whole, type Check } from "./shapes.ts"
@@ -10,6 +11,7 @@ export type Deed = {
   action: Action
   n: number
   answer?: "yes" | "over" | "no"
+  spoken?: true // the yes there is was heard on a call, not pressed
   outcome?: Outcome
   reason?: Reason
   result?: Result
@@ -64,6 +66,7 @@ const limits = fields({
   currency: str, freeCents: whole, oneCents: whole, monthCents: whole, messages: one("draft", "ask", "people", "never"),
   people: each(str), off: each(str), free: each(fields({ what: weighty, where: maybe(str), until: whole })),
   second: maybe(fields({ cents: whole, from: id, key: str })),
+  spoken: maybe(fields({ cents: whole, also: each(weighty) })),
 })
 
 const shapes: Record<Body["kind"], Record<string, Check>> = {
@@ -72,7 +75,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole, part: maybe(fields({ room: maybe(id), list: id, part: id, only: maybe(each(str)) })) }) },
   "grant.ended": { grant: id },
   "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id), step: maybe(id), owes: maybe(id) }) },
-  "action.answered": { action: id, yes: bool, over: maybe(bool) },
+  "action.answered": { action: id, yes: bool, over: maybe(bool), spoken: maybe(v => v === true) },
   "action.decided": { action: id, outcome: one("allow", "ask", "refuse"), reason: str, also: maybe(one("month_unknown")) },
   "action.done": { action: id, result: one("done", "failed", "unknown"), evidence: str },
   "question.asked": { question: id, words: str },
@@ -276,6 +279,7 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (deed?.answer !== undefined && !again(deed, body.yes, body.over)) return "It was already answered."
       if (deed?.outcome !== "ask") return "Pact isn't asking about that."
       if (deed.stopped) return stoppedBy[deed.stopped]
+      if (body.spoken && (!body.yes || body.over)) return "Only a plain yes is written as spoken."
       return own(state.grants, deed.action.grant)?.from === by.id ? null : "Only the person who gave the grant can answer."
     }
     case "step.heard": {
@@ -399,6 +403,8 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
     if ((meaning === "unsure" && !money) || over || owes) return "It was allowed without a yes."
   } else if (reason === "ok") {
     if (deed.answer !== "yes" && deed.answer !== "over") return "It was allowed without a yes."
+    // what the limits let a spoken yes cover is private. Where only a press can count, the record shows it by itself
+    if (deed.spoken && !pressFree(deed, over)) return "It was allowed on a spoken yes where only a press counts."
     const overLimit = deed.reason === "over_limit" || deed.reason === "over_month" ||
       (over && grant?.most?.currency === money?.currency && deed.reason !== "amount_unclear")
     if (overLimit && deed.answer !== "over") return "It was allowed over a limit without a yes to that."
@@ -468,13 +474,18 @@ export function apply(state: State, entry: Entry): void {
       const deed = own(state.deeds, body.action)
       if (deed) {
         deed.answer = !body.yes ? "no" : body.over ? "over" : "yes"
-        if (deed.reason === "month_unknown" || deed.also) deed.knewUnknown = true
+        if (body.spoken) deed.spoken = true
+        else delete deed.spoken
+        // a yes out loud is never one to not knowing the month's total
+        if ((deed.reason === "month_unknown" || deed.also) && !body.spoken) deed.knewUnknown = true
       }
       break
     }
     case "action.decided": {
       const deed = own(state.deeds, body.action)
-      if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason, also: body.also }, body.reason === "needs_second" && { second: true })
+      // A spoken yes that isn't enough is as if it had not been said: the question stays as it was asked, for a press.
+      if (deed && body.outcome === "ask" && body.reason === "needs_press") unsay(deed)
+      else if (deed) Object.assign(deed, { outcome: body.outcome, reason: body.reason, also: body.also }, body.reason === "needs_second" && { second: true })
       break
     }
     case "step.heard": {
@@ -555,6 +566,12 @@ export function apply(state: State, entry: Entry): void {
       applyList(state.lists, ownerOf(state, by), entry)
       break
   }
+}
+
+function unsay(deed: Deed): void {
+  if (!deed.spoken) return
+  delete deed.answer
+  delete deed.spoken
 }
 
 /** Control changes hands. What anyone else had asked, or touched, goes no further. */
