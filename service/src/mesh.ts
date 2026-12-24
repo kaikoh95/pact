@@ -6,7 +6,9 @@ import { say, type Sealed } from "../../sealed/src/seal.ts"
 import type { Id } from "../../engine/src/types.ts"
 import { readBetween, type Between, type Mac } from "./between.ts"
 
-export type Peer = { member: Id; mac: Mac; pass: string; own: boolean } // own: a Mac of the same person
+// own: a Mac of the same person. owes: what it is still to get, so it is kept dialled until it has it.
+// going: it is out, or this Mac is: the line is good for that and nothing else
+export type Peer = { member: Id; mac: Mac; pass: string; own: boolean; owes?: string; going?: true }
 export type From = { member: Id; mac: Id }
 
 export type Mesh = {
@@ -14,7 +16,9 @@ export type Mesh = {
   /** Keeps lines to all until it is called off. */
   open(why: string): () => void
   send(member: Id | "all", m: Between): void
-  pictures(mac: Id, b: Uint8Array): void
+  /** Many messages to the one Mac that asked, on its line, as fast as it takes them. */
+  pour(to: From, all: Iterable<Between>): void
+  pictures(to: From, b: Uint8Array): void
   on(listen: (from: From, m: Between) => void): () => void
   onPictures(listen: (from: From, b: Uint8Array) => void): () => void
 }
@@ -23,40 +27,77 @@ const QUIET = 10_000 // how long a dialled line outlasts its last word
 const WAITING = 100 // words kept for a Mac while its line is being made
 const TRIES = 5 // dials that are turned away before what waits is given up
 const LATER = 500
+const LOOK = 45_000 // how often a line that waits for a Mac is looked at: it can be gone without a word
+
+/** A Mac is named by its member and its id together: an id alone is only what a card says, and decides nothing. */
+export const nameOf = (one: From) => `${one.member} ${one.mac}`
+
+/** Node's own WebSocket sends no Origin, and the meeting point lets no line in without the portal's. */
+export const socketFrom = (at: string) => (url: string, protocols: string[]) => new WebSocket(url, protocols, { origin: at, perMessageDeflate: false }) as unknown as Socket
+
+type Pour = { rest: Iterator<unknown>; done?: () => void }
+const pouring = new WeakMap<Sealed, Pour[]>()
+const AT_A_STRETCH = 10 // ms of work, and then whatever else waits gets a moment
+
+/** Sends one message after the other, the next only once the line has room for it: a line that has too much waiting
+ *  ends. Each is made only when it is sent. done: all of it is on its way. */
+export function pour(line: Sealed, all: Iterable<unknown>, done?: () => void): void {
+  const before = pouring.get(line), one = { rest: all[Symbol.iterator](), done }
+  if (before) return void before.push(one)
+  const queue: Pour[] = [one]
+  pouring.set(line, queue)
+  const go = () => {
+    const from = performance.now()
+    while (queue.length && !line.behind) {
+      const next = queue[0]!.rest.next()
+      if (next.done) queue.shift()!.done?.()
+      else line.send(0, JSON.stringify(next.value))
+      if (performance.now() - from > AT_A_STRETCH) return void setImmediate(go)
+    }
+    if (!queue.length) pouring.delete(line)
+  }
+  line.ondrain = go
+  setImmediate(go) // not on top of whatever asked for it
+}
 
 export function openMesh(o: {
   at: string // the portal's address
   me: { secret: string; public: string } // the keys of this Mac's lines in this circle
   later(ms: number, done: () => void): () => void
-  greet(to: From): Between // the first word on every line
+  greet(to: From): Between[] // the first words on every line
+  got(from: From, what: string): void // they have what was owed to them
+  refused?(from: From): void // their meeting point doesn't have this Mac on its list
+  met?(from: From): void // there is a line with them
   heard?(text: string): void // every word that arrives, for tests
   changed?(): void // someone came within reach, or went
 }) {
   type Line = { sealed: Sealed }
   type Dialled = { handle: { close(): void; check(): void }; off?: () => void }
   let peers = new Map<Id, Peer>()
-  const lines = new Map<Id, Line[]>() // by Mac, the newest last
-  const dials = new Map<Id, Dialled>()
-  const waiting = new Map<Id, string[]>()
-  const turned = new Map<Id, number>()
+  const lines = new Map<string, Line[]>() // by Mac, the newest last
+  const dials = new Map<string, Dialled>()
+  const waiting = new Map<string, string[]>()
+  const turned = new Map<string, number>()
+  const retries = new Set<() => void>()
   const listeners = new Set<(from: From, m: Between) => void>()
   const picturing = new Set<(from: From, b: Uint8Array) => void>()
   let holds = 0, closed = false
 
-  // Node's own WebSocket sends no Origin, and the meeting point lets no line in without the portal's.
-  const socket = (url: string, protocols: string[]) => new WebSocket(url, protocols, { origin: o.at, perMessageDeflate: false }) as unknown as Socket
+  const socket = socketFrom(o.at)
+  let looking: (() => void) | undefined
 
-  const newest = (mac: Id) => lines.get(mac)?.at(-1)?.sealed
+  const newest = (mac: string) => lines.get(mac)?.at(-1)?.sealed
+  const kept = (mac: string) => !!(peers.get(mac)?.going || peers.get(mac)?.owes)
 
   /** Something was said on it, or is about to be: the ten seconds start again. */
-  function touch(mac: Id) {
+  function touch(mac: string) {
     const dialled = dials.get(mac)
     if (!dialled) return
     dialled.off?.()
-    dialled.off = holds > 0 ? undefined : o.later(QUIET, () => hangUp(mac))
+    dialled.off = holds > 0 || kept(mac) ? undefined : o.later(QUIET, () => hangUp(mac))
   }
 
-  function hangUp(mac: Id, keep = false) {
+  function hangUp(mac: string, keep = false) {
     if (!keep) {
       waiting.delete(mac)
       turned.delete(mac)
@@ -70,51 +111,77 @@ export function openMesh(o: {
 
   /** Its meeting point says that this Mac isn't on the list. It may not have the newest list yet, or this one is out.
    *  What waits to be said is kept while it is tried a few more times. */
-  function turnedAway(mac: Id) {
-    const tries = (turned.get(mac) ?? 0) + 1
-    if (!waiting.has(mac) || tries > TRIES) return hangUp(mac)
+  function turnedAway(mac: string) {
+    const peer = peers.get(mac), tries = (turned.get(mac) ?? 0) + 1
+    const wanted = () => waiting.has(mac) || kept(mac)
+    if (!wanted() || tries > TRIES) {
+      hangUp(mac)
+      if (peer) o.refused?.({ member: peer.member, mac: peer.mac.id })
+      return
+    }
     hangUp(mac, true)
     turned.set(mac, tries)
-    o.later(LATER, () => { if (waiting.has(mac) && !newest(mac)) dial(mac) })
+    const off = o.later(LATER, () => {
+      retries.delete(off)
+      if (wanted() && !newest(mac)) dial(mac)
+    })
+    retries.add(off)
   }
 
-  function drop(mac: Id) {
+  /** While something is owed to a Mac its line is looked at now and then. */
+  function look() {
+    if (looking || closed || ![...dials.keys()].some(kept)) return
+    looking = o.later(LOOK, () => {
+      looking = undefined
+      for (const [mac, dialled] of dials) if (kept(mac) && !newest(mac)) dialled.handle.check()
+      look()
+    })
+  }
+
+  function drop(mac: string) {
     hangUp(mac)
     for (const line of [...lines.get(mac) ?? []]) line.sealed.close()
     lines.delete(mac)
   }
 
-  function attach(mac: Id, sealed: Sealed) {
+  const greet = (to: From, sealed: Sealed) => { for (const m of o.greet(to)) sealed.send(0, JSON.stringify(m)) }
+
+  function attach(mac: string, sealed: Sealed) {
     const peer = peers.get(mac)
     if (!peer || closed) return sealed.close()
-    const from = { member: peer.member, mac }, line = { sealed }
+    const from = { member: peer.member, mac: peer.mac.id }, line = { sealed }
     lines.set(mac, [...lines.get(mac) ?? [], line])
     sealed.onclose = () => {
       const left = (lines.get(mac) ?? []).filter(one => one !== line)
       if (left.length) lines.set(mac, left)
       else lines.delete(mac)
+      // what is still owed to a Mac that had dialled here is brought to it from this side
+      if (!left.length) queueMicrotask(() => { if (!closed && kept(mac) && !dials.has(mac) && !newest(mac)) dial(mac) })
       o.changed?.()
     }
     sealed.onmessage = (kind, data) => {
       touch(mac)
-      if (kind === 2) { for (const listen of [...picturing]) listen(from, data) }
+      const going = !!peers.get(mac)?.going
+      if (kind === 2 && !going) { for (const listen of [...picturing]) listen(from, data) }
       if (kind !== 0) return
       const text = say(data)
       o.heard?.(text)
       const message = readBetween(text, peer.own)
       if (!message) return sealed.close()
       if (message === "unknown") return
-      for (const listen of [...listeners]) listen(from, message)
+      if ("has" in message) return o.got(from, message.has)
+      if (!going) for (const listen of [...listeners]) listen(from, message)
     }
-    sealed.send(0, JSON.stringify(o.greet(from)))
+    greet(from, sealed)
     for (const text of waiting.get(mac) ?? []) sealed.send(0, text)
     waiting.delete(mac)
     turned.delete(mac)
     touch(mac)
+    o.met?.(from)
     o.changed?.()
   }
 
-  function dial(mac: Id) {
+  function dial(mac: string) {
     const peer = peers.get(mac)
     if (closed || !peer) return
     const under = dials.get(mac)
@@ -130,9 +197,10 @@ export function openMesh(o: {
       ready: sealed => attach(mac, sealed),
     })
     touch(mac)
+    look()
   }
 
-  function put(mac: Id, text: string) {
+  function put(mac: string, text: string) {
     const line = newest(mac)
     if (line) {
       line.send(0, text)
@@ -143,7 +211,7 @@ export function openMesh(o: {
     dial(mac)
   }
 
-  const macsOf = (member: Id | "all") => [...peers.values()].filter(p => member === "all" || p.member === member).map(p => p.mac.id)
+  const macsOf = (member: Id | "all") => [...peers].filter(([, p]) => !p.going && (member === "all" || p.member === member)).map(([mac]) => mac)
 
   const mesh = {
     here: (member: Id) => macsOf(member).some(mac => newest(mac) !== undefined),
@@ -162,8 +230,18 @@ export function openMesh(o: {
       const text = JSON.stringify(m)
       for (const mac of macsOf(member)) put(mac, text)
     },
-    pictures(mac: Id, b: Uint8Array) {
-      const line = newest(mac)
+    pour(to: From, all: Iterable<Between>) {
+      const mac = nameOf(to), line = newest(mac)
+      if (!line) return
+      pour(line, function* () {
+        for (const m of all) {
+          touch(mac)
+          yield m
+        }
+      }())
+    },
+    pictures(to: From, b: Uint8Array) {
+      const mac = nameOf(to), line = peers.get(mac)?.going ? undefined : newest(mac)
       if (!line || line.behind) return // the next one is newer anyway
       line.send(2, b)
       touch(mac)
@@ -177,14 +255,29 @@ export function openMesh(o: {
       return () => { picturing.delete(listen) }
     },
 
-    /** Everyone who is in the circle now, whole each time. Whoever isn't among them has no line left. */
+    /** Everyone who is in the circle now, and whoever is still owed something, whole each time. Whoever isn't among
+     *  them has no line left. */
     peers(all: Peer[]) {
-      const next = new Map(all.map(p => [p.mac.id, p]))
-      for (const [mac, was] of peers) {
+      const next = new Map(all.map(p => [nameOf({ member: p.member, mac: p.mac.id }), p]))
+      const before = peers
+      for (const [mac, was] of before) {
         const is = next.get(mac)
         if (!is || is.pass !== was.pass || is.mac.meet !== was.mac.meet) drop(mac)
       }
       peers = next
+      // what is owed is said on a line that is there, and a line is dialled where there is none
+      for (const [mac, is] of next) {
+        const was = before.get(mac)
+        if (was?.owes === is.owes && was?.going === is.going) continue
+        const line = newest(mac)
+        if (!is.owes && !is.going) touch(mac)
+        else if (!line) dial(mac)
+        else {
+          greet({ member: is.member, mac: is.mac.id }, line)
+          touch(mac)
+        }
+      }
+      look()
     },
     /** Something changed here, or the Mac has just started or woken up: everyone is dialled. */
     wake() {
@@ -193,14 +286,18 @@ export function openMesh(o: {
     /** Says it on every line that is there, and dials nobody. */
     tell(m: Between) {
       const text = JSON.stringify(m)
-      for (const mac of lines.keys()) put(mac, text)
+      for (const mac of lines.keys()) if (!peers.get(mac)?.going) put(mac, text)
+    },
+    /** To the one Mac that said something, on its line. Also when it is going. */
+    answer(to: From, m: Between) {
+      newest(nameOf(to))?.send(0, JSON.stringify(m))
     },
     /** A line that the other Mac dialled. */
-    came: (mac: Id, sealed: Sealed) => attach(mac, sealed),
-    /** Whether something to say to them hasn't gone yet. */
-    waiting: (member: Id | "all") => macsOf(member).some(mac => waiting.has(mac)),
+    came: (mac: string, sealed: Sealed) => attach(mac, sealed),
     close() {
       closed = true
+      looking?.()
+      for (const off of retries) off()
       for (const mac of new Set([...dials.keys(), ...lines.keys(), ...waiting.keys()])) drop(mac)
     },
   }

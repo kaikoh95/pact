@@ -1,7 +1,7 @@
 // A browser's side: pairing with a code, and a sealed line that comes back by itself when there is a reason to.
 // While the page is hidden it sends nothing of its own. It looks again when the page is shown or the network is back.
 import { newSigning, type Signing } from "./sign.ts"
-import { b64, newKeys, passOf, printOf, readCode, say, seal, threeOf, unb64, type Keys, type Sealed } from "./seal.ts"
+import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
 /** What a browser keeps for one Mac. It has keys of its own for each. as and of: it is there to say a second yes, for this person. */
 export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second"; of?: string }
@@ -55,7 +55,7 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
         hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: sign.key })),
         put: packet => { if (!over) ws.send(packet as Uint8Array<ArrayBuffer>) },
         broken: () => stop(DROPPED),
-        ready(line, { hash }) {
+        ready(line, { words }) {
           line.onmessage = (_, data) => {
             let told: { paired?: unknown; as?: unknown; of?: unknown } = {}
             try { told = Object(JSON.parse(say(data))) } catch { /* not a yes */ }
@@ -65,7 +65,7 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
               ...(told.as === "second" && { as: "second", of: typeof told.of === "string" ? told.of : "" }) })
             ws.close()
           }
-          o.words(threeOf(hash))
+          o.words(words!)
         },
       })
     }

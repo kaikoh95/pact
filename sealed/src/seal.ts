@@ -5,6 +5,7 @@ import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { Handshake, noble, type Keys } from "./noise.ts"
 export { newKeys, type Keys } from "./noise.ts"
+import { words } from "./words.ts"
 
 const text = new TextEncoder()
 export const b64 = (b: Uint8Array) => btoa(Array.from(b, n => String.fromCharCode(n)).join("")).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
@@ -34,10 +35,15 @@ export const printOf = (pass: string) => b64(sha256(text.encode(pass)))
 /** A Mac's meeting point is named after its meeting key. */
 export const meetOf = (key: Uint8Array) => sha256(key).slice(0, 16)
 
-/** Three numbers from 0 to 2047, from the first 33 bits. Whoever sits in between can't make both screens show the same ones. */
+/**
+ * Three numbers from 0 to 2047, from the first 33 bits. Whoever sits in between can't make both screens show the same
+ * ones: what they come from also holds 32 bytes that nobody knows before the last message of the handshake has gone,
+ * so trying one last message after another finds nothing.
+ */
 export function threeOf(hash: Uint8Array): [number, number, number] {
-  const n = hash[0]! * 2 ** 25 + hash[1]! * 2 ** 17 + hash[2]! * 2 ** 9 + hash[3]! * 2 + (hash[4]! >> 7)
-  return [Math.floor(n / 2 ** 22), Math.floor(n / 2 ** 11) % 2048, n % 2048]
+  // a 32-bit number for each, so no word comes up more often than another by as much as one in a million
+  const at = (from: number) => new DataView(hash.buffer, hash.byteOffset).getUint32(from) % words.length
+  return [at(0), at(4), at(8)]
 }
 
 // Every sealed message starts with one byte: which kind it is, and whether more of the same is to come.
@@ -54,6 +60,7 @@ export const SMALLEST = 4096
 const MORE = 128, ACK = 64, SOUND = 4
 export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at the other end
 export const STUCK = 30_000 // a line on which nothing is read for this long is over
+const SHAKING = 20_000 // and so is one whose handshake takes this long
 const TELL = 65_536 // how much is read before it is said, if no message ends first
 const MOST_WAITING = 8 * WINDOW // beyond this the other end asks and doesn't read, and the line is over
 const PROOF = 16
@@ -74,9 +81,11 @@ export function seal(o: {
   meet: Uint8Array; who?: string; hello?: Uint8Array
   most?: number // the longest message taken from the other side, in bytes
   later?(ms: number, done: () => void): () => void
+  admit?(them: Uint8Array): boolean // a pairing's answering side: whether this key may go on. Asked before `r` leaves
   put(packet: Uint8Array): void
   broken(): void // the line is over: whatever carried it can be closed
-  ready(line: Sealed, about: { them: Uint8Array; hello: Uint8Array; hash: Uint8Array }): void
+  // words: only a pairing has them, for both people to compare.
+  ready(line: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: [number, number, number] }): void
 }): (packet: Uint8Array) => void {
   const h = new Handshake(noble, o.pattern, o.role, {
     prologue: join(text.encode(`pact/1 ${o.pattern} ${o.who ?? ""} `), o.meet),
@@ -86,6 +95,12 @@ export function seal(o: {
   })
   const most = o.most ?? 16 * 1024 * 1024
   let state: ReturnType<typeof h._split> = null, dead = false
+  // In a pairing the side that shows the code holds back `r`: it says what `r` hashes to in its handshake message, and
+  // `r` itself as its first sealed packet, once the other side's last message is fixed. `commit` is that hash.
+  const pairing = o.pattern === "XKpsk3"
+  const r = pairing && o.role === "responder" ? crypto.getRandomValues(new Uint8Array(32)) : undefined
+  let commit: Uint8Array | undefined, awaited = false // awaited: the handshake is through, and `r` is still to come
+  let shaking: (() => void) | undefined
   // The pieces of the one message that is on its way. The other end sends a message whole before the next,
   // but for sound that fits in one piece, which may come in between so that nothing long holds it up.
   let held: { kind: Kind; pieces: Uint8Array[]; length: number } | undefined
@@ -105,6 +120,7 @@ export function seal(o: {
     if (dead) return
     dead = true
     held = undefined
+    shaking?.()
     waiting.length = flying.length = 0
     stuck?.()
     o.broken()
@@ -174,16 +190,44 @@ export function seal(o: {
     o.put(state!.send.encrypt(body))
   }
 
-  function finish(split: typeof state, hello: Uint8Array) {
-    if (!split) return
-    state = split
-    o.ready(line, { them: h.remoteStaticPublicKey!, hello, hash: h.handshakeHash })
+  function through(hello: Uint8Array, r?: Uint8Array) {
+    shaking?.()
+    const words = r && threeOf(sha256(join(text.encode("pact/1 words"), h.handshakeHash, r)))
+    o.ready(line, { them: h.remoteStaticPublicKey!, hello, words })
   }
   function step() {
     const last = h.stepIndex === h.pattern.messages.length - 1
-    const wrote = h.writeMessage(last && o.hello ? o.hello : new Uint8Array(0))
+    // Only a pairing's messages carry anything: the hash of `r`, then bytes of the other side's own and what it says of itself.
+    const payload = !pairing ? new Uint8Array(0)
+      : r ? sha256(r)
+      : last ? join(crypto.getRandomValues(new Uint8Array(32)), o.hello ?? new Uint8Array(0))
+      : new Uint8Array(0)
+    const wrote = h.writeMessage(payload)
     o.put(wrote.packet)
-    finish(wrote.finished, new Uint8Array(0))
+    if (!wrote.finished) return
+    state = wrote.finished
+    if (pairing) awaited = true
+    else through(new Uint8Array(0))
+  }
+
+  /** A packet of the handshake, or the `r` that ends a pairing's. */
+  function shake(packet: Uint8Array) {
+    if (awaited) {
+      const theirs = state!.recv.decrypt(packet)
+      if (theirs.length !== 32 || sha256(theirs).some((b, i) => b !== commit![i])) throw new Error("not what was promised")
+      awaited = false
+      return through(new Uint8Array(0), theirs)
+    }
+    const got = h.readMessage(packet)
+    if (!got.finished) {
+      if (pairing && !r) commit = got.message.slice()
+      return step()
+    }
+    state = got.finished
+    if (!pairing) return through(new Uint8Array(0))
+    if (got.message.length < 32 || o.admit && !o.admit(h.remoteStaticPublicKey!)) throw new Error("not one to go on with")
+    o.put(state.send.encrypt(r!))
+    through(got.message.slice(32), r)
   }
 
   /** A transport packet, opened. A whole message once its last piece is in. */
@@ -210,17 +254,20 @@ export function seal(o: {
     return [kind, before ? join(...before.pieces, piece) : piece]
   }
 
-  if (o.role === "initiator") step()
+  const clock = () => { shaking ??= later(SHAKING, end) }
+  if (o.role === "initiator") {
+    clock()
+    step()
+  }
 
   return packet => {
     if (dead) return
     let got: [Kind, Uint8Array] | undefined
     try {
-      if (state) got = open(packet)
+      if (state && !awaited) got = open(packet)
       else {
-        const read = h.readMessage(packet)
-        if (read.finished) finish(read.finished, read.message.slice())
-        else step()
+        clock()
+        shake(packet)
       }
     } catch {
       return end() // changed, repeated, left out or in another order: the line is over

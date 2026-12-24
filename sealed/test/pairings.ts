@@ -1,6 +1,5 @@
 // Many pairings in a thread of their own, for words.test.ts.
 import { parentPort, workerData } from "node:worker_threads"
-import { threeOf } from "../src/seal.ts"
 import { two } from "./two.ts"
 
 const { seed, count } = workerData as { seed: number; count: number }
@@ -17,7 +16,7 @@ let same = 0
 for (let i = 0; i < count; i++) {
   const line = two({ pattern: "XKpsk3" })
   line.carry()
-  const mine = threeOf(line.A.about!.hash), theirs = threeOf(line.B.about!.hash)
+  const mine = line.A.about!.words!, theirs = line.B.about!.words!
   if (mine.every((n, k) => n === theirs[k])) same++
   for (const n of mine) seen.add(n)
 }

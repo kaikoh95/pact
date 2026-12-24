@@ -4,6 +4,8 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { DatabaseSync } from "node:sqlite"
+import { setTimeout as sleep } from "node:timers/promises"
 import { passOf, readCode } from "../../sealed/src/seal.ts"
 import { startLocal, type Local } from "./local.ts"
 import { authorization, dial, lineDial, macDial, macKeys, macOpen, newPass, open, packet, printOf, refused, stubborn, upgrade, type MacKeys, type Peer } from "./raw.ts"
@@ -425,4 +427,48 @@ test("whoever waited and left hasn't used the code up", async () => {
   const back = await mac(keys)
   assert.deepEqual(back.lines.map(([, print]) => print), [printOf(code)])
   back.ws.close()
+})
+
+test("a code that works again lets the same pass in until its time, also one who waited with it while the Mac was away", async () => {
+  const m = await mac(), pass = newPass(), until = Date.now() + 2500
+  m.ws.send(JSON.stringify({ once: { print: printOf(pass), until, again: true } }))
+  assert.equal((await m.json()).once, printOf(pass))
+  for (let i = 0; i < 2; i++) {
+    const got = await line(m.keys, pass)
+    assert.equal(await got.text(), "here")
+    assert.equal((await m.json()).print, printOf(pass))
+    got.ws.close()
+    await m.json() // gone
+  }
+  m.ws.close()
+  const waits = await line(m.keys, pass), too = await line(m.keys, pass)
+  assert.equal(await waits.text(), "away")
+  const back = await macOpen(local, m.keys)
+  assert.equal(((await back.json()).lines as unknown[]).length, 2)
+  assert.deepEqual([await waits.text(), await too.text()], ["here", "away"]) // "too" was told "away" first
+  assert.equal(await too.text(), "here")
+  await new Promise(done => setTimeout(done, until - Date.now() + 200))
+  assert.equal(await lineDial(local, m.keys.meet, pass), 403)
+  waits.ws.close()
+  too.ws.close()
+  back.ws.close()
+})
+
+/** The fingerprints of codes that any meeting point of the tool still keeps. */
+const codesKept = () => readdirSync(join(local.folder, "state"), { recursive: true }).map(String).filter(f => f.endsWith(".sqlite")).flatMap(f => {
+  const db = new DatabaseSync(join(local.folder, "state", f), { readOnly: true })
+  try { return db.prepare("SELECT print FROM passes WHERE until IS NOT NULL").all().map(row => (row as { print: string }).print) }
+  catch { return [] } // not a meeting point's
+  finally { db.close() }
+})
+
+test("nothing is kept of a code whose time is over, or that the Mac says to forget", async () => {
+  const m = await mac(), short = newPass(), forgotten = newPass()
+  await once(m, short, Date.now() + 800)
+  await once(m, forgotten)
+  assert.ok([short, forgotten].every(pass => codesKept().includes(printOf(pass))))
+  m.ws.send(JSON.stringify({ forget: printOf(forgotten) }))
+  await sleep(2500)
+  assert.deepEqual([short, forgotten].filter(pass => codesKept().includes(printOf(pass))), [])
+  m.ws.close()
 })

@@ -15,7 +15,8 @@ async function world(t: TestContext) {
   t.after(() => { mac.remove(); relay.close() })
   return { relay, portal: mac.portal, heard }
 }
-/** A paired browser with an open line that has spoken. Three packets have gone each way: two of pairing and one of the new line. */
+/** A paired browser with an open line that has spoken. Three packets have gone up: two of pairing and one of the new line.
+ *  Four have come down, as the Mac also sends the bytes that it held back for the words. */
 async function inside(t: TestContext, w: Awaited<ReturnType<typeof world>>, name = NAME) {
   const v = await visit(w.portal, w.relay.at, { name }), paired = await v.done
   const before = w.heard.lines.length
@@ -26,25 +27,25 @@ async function inside(t: TestContext, w: Awaited<ReturnType<typeof world>>, name
   return { paired, phone }
 }
 
-// What the attacker does to packet 7, which is the fourth of the eight sentences.
-const tricks: Record<string, { trick?: () => Trick; arrives: number }> = {
+// What the attacker does to the packet with the fourth of the eight sentences: 7 on the way up, 8 on the way down.
+const tricks: Record<string, { trick?: (at: number) => Trick; arrives: number }> = {
   "only reads": { arrives: 8 },
   "changes one bit": {
     arrives: 3,
-    trick: () => (p, i, line) => {
-      if (i !== 7) return [[line, p]]
+    trick: at => (p, i, line) => {
+      if (i !== at) return [[line, p]]
       const changed = Buffer.from(p)
       changed[changed.length - 20]! ^= 1
       return [[line, changed]]
     },
   },
-  "repeats one": { arrives: 4, trick: () => (p, i, line) => i === 7 ? [[line, p], [line, p]] : [[line, p]] },
-  "leaves one out": { arrives: 3, trick: () => (p, i, line) => i === 7 ? [] : [[line, p]] },
+  "repeats one": { arrives: 4, trick: at => (p, i, line) => i === at ? [[line, p], [line, p]] : [[line, p]] },
+  "leaves one out": { arrives: 3, trick: at => (p, i, line) => i === at ? [] : [[line, p]] },
   "swaps two": {
     arrives: 3,
-    trick: () => {
+    trick: at => {
       let held: Buffer | undefined
-      return (p, i, line) => i === 7 ? (held = p, []) : i === 8 ? [[line, p], [line, held!]] : [[line, p]]
+      return (p, i, line) => i === at ? (held = p, []) : i === at + 1 ? [[line, p], [line, held!]] : [[line, p]]
     },
   },
 }
@@ -57,7 +58,7 @@ const nothingReadable = (relay: Liar) => {
 for (const [what, { trick, arrives }] of Object.entries(tricks)) {
   test(`a relay that ${what}: the Mac hears the start of what was said, in order and once`, async t => {
     const w = await world(t)
-    w.relay.tricks.up = trick?.()
+    w.relay.tricks.up = trick?.(7)
     const { phone } = await inside(t, w)
     for (const sentence of said) phone.say(sentence)
     if (trick) {
@@ -78,7 +79,7 @@ for (const [what, { trick, arrives }] of Object.entries(tricks)) {
 
   test(`a relay that ${what}, to the Mac's answers: the browser hears the start of what was said, in order and once`, async t => {
     const w = await world(t)
-    w.relay.tricks.down = trick?.()
+    w.relay.tricks.down = trick?.(8)
     const { phone } = await inside(t, w)
     for (const sentence of said) w.heard.lines[0]!.send(0, sentence)
     if (trick) {

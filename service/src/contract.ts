@@ -187,12 +187,12 @@ export type Stage = {
   recording: boolean
 } | null
 
-export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number }
+export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number; beside?: string } // beside: what tells them from another of the same name
 export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
 export type Circle = {
   id: string; name: string; people: Person[]; starter: string
-  asks?: { id: string; name: string; words: string[]; by?: string }[]
-  invites: { id: string; until: number }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
+  asks?: { id: string; name: string; words: string[]; by?: string; note?: string }[]
+  invites: { id: string; until: number; note?: string }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
   brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
 }
 

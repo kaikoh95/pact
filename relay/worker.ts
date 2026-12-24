@@ -1,6 +1,6 @@
 // The meeting point: one for each Mac. It passes sealed packets between the Mac and its paired browsers, and can't open them.
 // Text is for the meeting point, binary for the other side. At the Mac's end a packet has the browser's line number in front.
-// It keeps fingerprints of passes, the end of a code and that there has been a list, and nothing else. Nothing here logs.
+// It keeps fingerprints of passes, the end of a code, which codes work again and that there has been a list, and nothing else. Nothing here logs.
 import { DurableObject } from "cloudflare:workers"
 
 type Env = {
@@ -47,6 +47,7 @@ export class Meeting extends DurableObject<Env> {
     super(ctx, env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("?", "!")) // answered without waking
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS passes(print TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID")
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS again(print TEXT PRIMARY KEY) WITHOUT ROWID") // codes that work until their end
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS listed(one INTEGER PRIMARY KEY)") // a row once a Mac has given its list
   }
 
@@ -79,8 +80,9 @@ export class Meeting extends DurableObject<Env> {
     const shut = this.ctx.getWebSockets("line").filter(ws => ws.readyState !== OPEN && (this.#about(ws) as Line).print === print).length
     if (shut >= LINES || lines.length >= LINES && !this.#makeRoom(lines, print)) return refuse(429)
     // A code works once, and is used when its Mac has it. People open an invitation while the other Mac sleeps.
+    // An invitation to a circle works until its end: its Mac knows who opened it first, and lets nobody else in.
     const once = row.until !== null, waits = once && !this.#macs().length ? row.until! : undefined
-    if (once && waits === undefined) this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", print)
+    if (once && waits === undefined && !this.#again(print)) this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", print)
     const n = crypto.getRandomValues(new Uint32Array(1))[0]!
     this.ctx.acceptWebSocket(pair[1], ["line", String(n)])
     pair[1].serializeAttachment({ n, print, once, seq: Math.max(0, ...lines.map(line => line.seq)) + 1, ...waits !== undefined && { waits } } satisfies Line)
@@ -90,29 +92,34 @@ export class Meeting extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "pact.1" } })
   }
 
+  #again(print: string) { return !!this.ctx.storage.sql.exec("SELECT print FROM again WHERE print = ?", print).toArray().length }
+
   #waiting() {
     return this.#lines().map(ws => ({ ws, line: this.#about(ws) as Line })).filter(one => one.line.waits !== undefined).sort((a, b) => a.line.seq - b.line.seq)
   }
 
-  /** The Mac has come. Of those who waited with one code the first gets it, unless its time is over. */
+  /** The Mac has come. Of those who waited with one code that works once the first gets it, unless its time is over. */
   #give() {
     for (const { ws, line } of this.#waiting()) {
       const { waits, ...there } = line
       const row = this.ctx.storage.sql.exec<{ until: number }>("SELECT until FROM passes WHERE print = ?", line.print).toArray()[0]
       if (!row || row.until <= Date.now()) { this.#shut(ws, 4403); continue }
-      this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", line.print)
+      if (!this.#again(line.print)) this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ?", line.print)
       ws.serializeAttachment(there)
     }
   }
 
-  /** A code ends at its own time, also for one who waits with it. */
+  /** A code ends at its own time, also for one who waits with it, and nothing is kept of it after that. */
   #alarm() {
-    const ends = this.#waiting().map(one => one.line.waits!)
+    const next = this.ctx.storage.sql.exec<{ until: number | null }>("SELECT MIN(until) AS until FROM passes").toArray()[0]?.until
+    const ends = [...this.#waiting().map(one => one.line.waits!), ...typeof next === "number" ? [next] : []]
     if (ends.length) void this.ctx.storage.setAlarm(Math.min(...ends))
   }
 
   alarm() {
     for (const { ws, line } of this.#waiting()) if (line.waits! <= Date.now()) this.#shut(ws, 4403)
+    this.ctx.storage.sql.exec("DELETE FROM passes WHERE until <= ?", Date.now())
+    this.ctx.storage.sql.exec("DELETE FROM again WHERE print NOT IN (SELECT print FROM passes)")
     this.#alarm()
   }
 
@@ -158,17 +165,28 @@ export class Meeting extends DurableObject<Env> {
       if (data.byteLength >= 4) this.#line(new DataView(data).getUint32(0))?.send(data.slice(4))
       return
     }
-    let said: { let?: unknown; once?: { print?: unknown; until?: unknown }; close?: unknown }
+    let said: { let?: unknown; once?: { print?: unknown; until?: unknown; again?: unknown }; forget?: unknown; close?: unknown }
     try { said = Object(JSON.parse(data)) } catch { return }
     if (Array.isArray(said.let)) this.#let(said.let.filter((p): p is string => typeof p === "string").slice(0, PASSES))
-    const { print, until } = said.once ?? {}
+    const { print, until, again } = said.once ?? {}
     if (typeof print === "string" && typeof until === "number" && Number.isFinite(until)) {
       this.ctx.storage.sql.exec("DELETE FROM passes WHERE until <= ?", Date.now())
       this.ctx.storage.sql.exec("INSERT OR REPLACE INTO passes VALUES (?, ?)", print, until)
+      this.ctx.storage.sql.exec("DELETE FROM again WHERE print = ? OR print NOT IN (SELECT print FROM passes)", print)
+      if (again === true) this.ctx.storage.sql.exec("INSERT INTO again VALUES (?)", print)
+      this.#alarm()
       ws.send(JSON.stringify({ once: print }))
     }
+    if (typeof said.forget === "string") this.#forget(said.forget)
     const shown = typeof said.close === "number" ? this.#line(said.close) : undefined
     if (shown) this.#shut(shown, 4401)
+  }
+
+  /** A code that was used up or taken back: nothing is kept of it. */
+  #forget(print: string) {
+    this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ? AND until IS NOT NULL", print)
+    this.ctx.storage.sql.exec("DELETE FROM again WHERE print = ?", print)
+    for (const { ws, line } of this.#waiting()) if (line.print === print) this.#shut(ws, 4403)
   }
 
   /** Everyone who may come, whole each time. Whoever isn't on it any more is shown out at once. */

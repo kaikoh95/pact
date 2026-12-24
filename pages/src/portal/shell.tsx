@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { pair, type Paired } from "../../../sealed/src/browser.ts"
 import { readCode } from "../../../sealed/src/seal.ts"
 import { forget, keep, kept } from "../../../sealed/src/keep.ts"
-import { wordlist } from "@scure/bip39/wordlists/english.js"
+import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { useSlow, useView } from "../line.ts"
@@ -75,7 +75,7 @@ function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) 
   useEffect(() => {
     if (begun.current) return
     begun.current = true
-    pair(location.origin, code, { name: nameOfThis() }, { words: (three) => setWords(three.map((i) => wordlist[i]!)) })
+    pair(location.origin, code, { name: nameOfThis() }, { words: (three) => setWords(three.map((i) => list[i]!)) })
       .then(async (mac) => {
         await keep(mac)
         done(mac)

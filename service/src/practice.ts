@@ -85,6 +85,7 @@ export function openPractice(o: {
       here: member => all().some(one => one.id === member),
       open: () => () => {},
       send(member, m) { for (const one of all()) if (one !== me && (member === "all" || one.id === member)) deliver(me, one, m) },
+      pour(to, series) { for (const m of series) for (const one of all()) if (one !== me && one.id === to.member) deliver(me, one, m) },
       pictures: () => {},
       on(listen) {
         me.listeners.add(listen)
