@@ -138,6 +138,7 @@ test("the first scroll starts a story, a slip doesn't", () => {
   check([
     { name: "no drawing yet", told: { state: "intro" }, world: { drawing: false }, track: track(0), to: 500, act: nothing, want: { owed: 500 / 360 } },
     { name: "chosen, up", told: { state: "chosen" }, track: track(40, { run: 4860, moving: true }), to: 20, act: nothing, want: { owed: 0, up: false } },
+    { name: "chosen, scrolled past where it is held", told: { state: "chosen" }, track: track(100, { run: 150, moving: true }), to: 200, act: nothing, want: { owed: 0 } },
     { name: "chosen, further down the page", told: { state: "chosen" }, track: track(300), to: 400, act: nothing, want: { owed: 0, run: 0 } },
   ])
 })
@@ -148,7 +149,7 @@ test("a scroll moves the story by its length", () => {
   check([
     { name: "down", track: on, to: 1036, act: push(0.1), want: { landed: null } },
     { name: "down to where it stops", told: { left: 0.1 }, track: on, to: 1036, act: push(0.1), want: { landed: 10_000 } },
-    { name: "up", track: on, to: 964, act: push(-0.1), want: { landed: null, up: true } },
+    { name: "up", track: on, to: 964, act: push(-0.1), want: { landed: null, up: true, down: false } },
     { name: "less than a pixel", track: on, to: 1000.5, act: nothing, want: { landed: null, settle: false, at: 1000 } },
     { name: "down at the end", told: { state: "done" }, track: on, to: 1036, act: nothing, want: { landed: null } },
     { name: "up at the end", told: { state: "done" }, track: on, to: 964, act: push(-0.1), want: { landed: null, up: true } },
@@ -165,6 +166,7 @@ test("at the question a scroll down says yes, a slip or a scroll up doesn't", ()
     { name: "a scroll down", told: asking, track: on, to: 3040, act: { do: "yes" }, want: { owed: 0, landed: 10_000 } },
     { name: "paused too", told: { ...asking, stepwise: true }, track: on, to: 3040, act: { do: "yes" }, want: { owed: 0, landed: 10_000 } },
     { name: "up", told: asking, track: on, to: 2964, act: push(-0.1), want: { up: true, landed: null } },
+    { name: "up after a slip forgets the slip", told: asking, track: track(3000, { run: 5000, moving: true, owed: 0.05 }), to: 2964, act: push(-0.1), want: { owed: 0 } },
   ])
 })
 
@@ -174,9 +176,12 @@ test("what is left of a flick is let go", () => {
   check([
     { name: "the rest of it moves only the page", track: flick(9900), to: 1100, act: nothing, want: { run: 2000 } },
     { name: "a wobble back is still the same flick", track: flick(9900), to: 972, act: nothing, want: { against: 28, up: false } },
-    { name: "a scroll the other way is a new one", track: flick(9900), to: 971, act: push(-29 / 360), want: { landed: null, up: true } },
-    { name: "after 1.2 seconds it counts again", track: flick(8800), to: 1036, act: push(0.1), want: { landed: null } },
+    { name: "a scroll the other way is a new one", track: flick(9900), to: 971, act: push(-29 / 360), want: { landed: null, up: true, run: 4751 } },
+    { name: "after 1.2 seconds it counts again", track: flick(8800), to: 1036, act: push(0.1), want: { landed: null, run: 4816 } },
     { name: "a moment before, not yet", track: flick(8801), to: 1036, act: nothing, want: { landed: 8801 } },
+    { name: "a move the flick's way forgets the wobbles", track: track(1000, { run: 1500, moving: true, landed: 9900, against: 20 }), to: 1010, act: nothing, want: { against: 0 } },
+    { name: "wobbles back add up", track: track(1000, { run: 1500, moving: true, landed: 9900, against: 20 }), to: 990, act: push(-10 / 360), want: { landed: null } },
+    { name: "past where it is held, a flick gets no more room", track: track(2995, { run: 3000, moving: true, landed: 9900, heading: -1 }), to: 3010, act: nothing, want: { run: 3000 } },
   ])
 })
 
@@ -193,6 +198,8 @@ test("a leap isn't a scroll", () => {
     { name: "within a slip of it too", track: still(2520), to: 28, act: nothing, want: { at: 28, ...rest } },
     { name: "further down it doesn't", track: still(2520), to: 29, act: nothing, want: { at: 29, ...no } },
     { name: "nor does the page's own glide", world: { gliding: true }, track: still(2520), to: 0, act: nothing, want: { at: 0, settle: false } },
+    { name: "a leap the other way from a flick that arrived going up", track: track(1000, { run: 5000, landed: 9900, heading: -1 }), to: 2000, act: nothing, want: { settle: false } },
+    { name: "a leap leaves a timer running", track: track(1000, { run: 5000, moving: true }), to: 2000, act: nothing, want: { settle: false, moving: true } },
   ])
 })
 
@@ -301,6 +308,10 @@ test("there is as much page above as there is story behind, and one step more", 
     const got = rested(track(row.at, { run: 4140, rising: row.rising }), first, world())
     assert.deepEqual([got.at, got.run], row.want, row.name)
   }
+  const gliding = rested(track(1000, { run: 1000 }), told(), world({ gliding: true }))
+  assert.deepEqual([gliding.at, gliding.run], [1000, 1000], "a glide gets no more room")
+  const middle = rested(track(2400, { run: 5000 }), told(), world())
+  assert.deepEqual([middle.at, middle.run], [1080, 4860], "in mid-story it moves up too")
   // Where it doesn't move the page, whatever else would.
   const low = track(0, { run: 5000 })
   // prettier-ignore
