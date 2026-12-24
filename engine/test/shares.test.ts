@@ -2,9 +2,9 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { check } from "../src/record.ts"
-import { tally } from "../src/room.ts"
+import { follows, tally } from "../src/room.ts"
 import type { Money, Rule, Step } from "../src/types.ts"
-import { HOUR, Room, room, step } from "./rooms.fixtures.test.ts"
+import { HOUR, Room, room, step, terms } from "./rooms.fixtures.test.ts"
 
 const FIVE = ["ana", "ben", "chi", "dee", "eli"]
 const usd = (cents: number): Money => ({ cents, currency: "USD" })
@@ -118,4 +118,36 @@ test("what is begun or unknown counts against it, and what failed doesn't", () =
 test("another money than the room's most can't be counted, so it doesn't begin", () => {
   const r = sixty("done")
   assert.match(begin(r, pay(r, 1, "EUR")) ?? "(accepted)", /money/)
+})
+test("in a room with a most, a payment that names no price doesn't begin, and a booking without one does", () => {
+  const r = sixty("done")
+  const free = (meaning: "pay" | "book") => {
+    const { money: _, ...rest } = step(`${meaning}-free`, { meaning, until: r.now + HOUR })
+    r.put("pact", "ana", r.asking(rest))
+    for (const n of ["ana", "ben"]) r.answer(n, rest.id, true)
+    return begin(r, rest.id)
+  }
+  assert.match(free("pay") ?? "(accepted)", /no price/)
+  assert.equal(free("book"), null)
+})
+test("a room goes on as agreed only with the same most", () => {
+  const old = room(["dee", "ana", "ben", "chi"], { by: "most" }, { most: usd(10_000) })
+  const next = (most?: Money) => terms(["ana", "ben", "chi"], { by: "most" }, { ...(most && { most }), after: { log: "room1", ...old.head(), still: ["ana", "ben", "chi"] } })
+  assert.equal(follows(old.entries, next(usd(10_000))), true)
+  for (const most of [undefined, usd(10_001), { cents: 10_000, currency: "EUR" }]) assert.equal(follows(old.entries, next(most)), false, JSON.stringify(most))
+})
+test("in a room that goes on, somebody with a share who doesn't count for the rule still says yes, and their leaving ends it", () => {
+  const asked = () => {
+    const r = room(["ana", "ben", "chi"], { by: "most" }, { after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ana", "ben"] } })
+    const id = r.ask("ana", three)
+    for (const n of ["ana", "ben"]) r.answer(n, id, true)
+    return { r, id }
+  }
+  const yes = asked()
+  assert.equal(yes.r.is(yes.id), "waiting")
+  yes.r.answer("chi", yes.id, true)
+  assert.equal(yes.r.is(yes.id), "yes")
+  const gone = asked()
+  gone.r.leave("chi")
+  assert.equal(gone.r.is(gone.id), "ended")
 })

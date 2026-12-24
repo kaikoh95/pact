@@ -185,9 +185,11 @@ function unshared(state: RoomState, { money, shares }: Step, asker: Id): string 
 }
 
 /** Why the room's most is in the way of beginning this, or null. What is begun counts, unless it failed for certain. */
-function overMost(state: RoomState, { money }: Step): string | null {
+function overMost(state: RoomState, { meaning, money }: Step): string | null {
   const { most } = state.terms!
-  if (!most || !money) return null
+  if (!most) return null
+  // or leaving the price out would pass the most
+  if (!money) return meaning === "pay" ? "It names no price, so it can't be counted against the room's most." : null
   if (money.currency !== most.currency) return "It is in other money than the room's most."
   const spent = Object.values(state.steps).reduce((sum, one) => sum + (one.begun && one.done?.result !== "failed" ? one.step.money?.cents ?? 0 : 0), 0)
   return spent + money.cents <= most.cents ? null : "That is more than the room may spend together."
@@ -368,7 +370,7 @@ export function without(state: RoomState): Id[] {
 }
 
 /** Whether these terms go on from this room as they say: from an entry that is there, after which nobody came or left,
- *  counting whoever counted then without the one whose Mac kept the order, and by the same rule. Where the leader isn't
+ *  counting whoever counted then without the one whose Mac kept the order, and by the same rule and most. Where the leader isn't
  *  among them everyone's yes is needed, or two could each name a leader. old: a record that was checked. */
 export function follows(old: Entry<RoomBody>[], terms: RoomTerms): boolean {
   const { after } = terms
@@ -379,7 +381,8 @@ export function follows(old: Entry<RoomBody>[], terms: RoomTerms): boolean {
   const then = readRoom(old.slice(0, after.n))
   const counted = voters(then).filter(m => m !== then.opener)
   if (counted.length < 2 || after.still.length !== counted.length || !counted.every(m => after.still.includes(m))) return false
-  const was = then.terms!.rule
+  const { rule: was, most } = then.terms!
+  if (canon(terms.most ?? null) !== canon(most ?? null)) return false
   return canon(terms.rule) === canon(was.by === "leader" && !counted.includes(was.leader) ? { by: "all" } : was)
 }
 
