@@ -2193,7 +2193,7 @@ describe("a short field", () => {
     await stops(page.getByRole("textbox", { name: "Something to remember" }), 500)
     await button("Change “Aisle seats”").click()
     await stops(page.getByRole("textbox", { name: "Change what it remembers" }), 500)
-    await page.goto(stand.url("/recipes"))
+    await page.goto(stand.url("/recipes/dentist")) // one that is picked: a phone lists them first
     await button("Rename").click()
     await stops(page.getByRole("textbox", { name: "Name" }), 100)
     await page.goto(stand.url("/job/bought"))
@@ -2268,6 +2268,7 @@ describe("the keyboard keeps its place", () => {
     await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
     await page.keyboard.press("Enter")
     // the card goes with the same news that hands them the window
+    await until(() => sent("take").length + sent("answer").length === 1, "the yes")
     stand.change("job/lamp", (job: any) => (job.questions = []))
     await goesTo("BUTTON Hand back")
   })
