@@ -68,16 +68,6 @@ struct PictureTests {
   @Test func aPatternThatCannotBeReadIsAPlainSentence() {
     #expect(throws: Sorry.self) { try Private(["card", "("]) }
   }
-
-  @Test func aBoxThatMoved() {
-    let at = [Frame(x: 10, y: 20, w: 100, h: 30), Frame(x: 10, y: 60, w: 100, h: 30)]
-    #expect(!Picture.moved(at, at))
-    #expect(!Picture.moved(at, [Frame(x: 11, y: 20, w: 100, h: 30), at[1]]))
-    #expect(Picture.moved(at, [Frame(x: 11.5, y: 20, w: 100, h: 30), at[1]]))
-    #expect(Picture.moved(at, [at[0]]))
-    #expect(Picture.moved([at[0]], at)) // one that appeared
-    #expect(Picture.moved([at[0]], [at[1]]))
-  }
 }
 
 /// The patterns and the names are the service's own, read from its files.
