@@ -1,9 +1,9 @@
 // Runs the drawing and answers the page. The page owns every word and button; this owns the canvas.
+import { firstView } from "./first.ts"
 import { free, light } from "./light.ts"
 import type { Avatar, Light } from "./light.ts"
 import { clamp, mix } from "./path.ts"
-import { createCast, createFace, createScene, SHARE } from "./scene.ts"
-import type { Place, Places } from "./scene.ts"
+import { createCast, createFace, createScene } from "./scene.ts"
 import { asking, camera } from "./story.ts"
 import type { Safe, View } from "./story.ts"
 import { createTelling } from "./telling.ts"
@@ -75,33 +75,22 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     return Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(PIXELS / (w * h)))
   }
 
-  // The first view puts the middle avatar where it will live, so picking it is one small hop.
+  // Measures the pick boxes, for the first view.
   function waiting() {
     const { w, h } = size(),
       frame = canvas.getBoundingClientRect(),
-      boxes = Object.entries(slots()).map(([name, r]): [string, number, number, number, number] => {
+      boxes = Object.entries(slots()).map(([name, r]): Parameters<typeof firstView>[0][number] => {
         // Room for the tallest one. On a phone they stand shoulder to shoulder.
         const px = clamp(Math.min((r.height - NAME_SPACE) / 0.87, r.width * 1.25 + 20), 60, 470)
         return [
-          name,
+          name as Avatar,
           r.left + r.width / 2 - frame.left,
           r.bottom - NAME_SPACE - frame.top,
           px,
           r.width,
         ]
       })
-    const middle = boxes.find(([name]) => name === "fire")
-    if (!middle || !boxes.every(b => b[4] > 0)) return null
-    const zoom = middle[3] / 560,
-      view = { x: 700 - (middle[1] - w / 2) / zoom, y: 1000 - (middle[2] - h / 2) / zoom, zoom }
-    const places = Object.fromEntries(
-      boxes.map(([name, x, y, px]): [string, Place] => {
-        const at = [(x - w / 2) / zoom + view.x, (y - h / 2) / zoom + view.y] as Place
-        at.size = (px / zoom) * SHARE[name as Avatar]
-        return [name, at]
-      }),
-    ) as Places
-    return { view, places }
+    return firstView(boxes, w, h)
   }
 
   function draw(dt: number) {

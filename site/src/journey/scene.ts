@@ -319,7 +319,7 @@ const chest = (kind: Avatar, [x, y]: Point, size: number): Point => [x, y - size
 export function createScene(
   L: Light,
   own: Avatar,
-  slots: Places | null | undefined,
+  slots: Partial<Places> | null | undefined,
   called: string | undefined,
 ) {
   const Y = HOLD,
@@ -339,7 +339,7 @@ export function createScene(
     spot = (i: number) => mid(own, beside(i), out)
   const start = slots?.[own],
     leave = (kind: Avatar): Move[] => {
-      const s = slots![kind],
+      const s = slots![kind]!,
         a = mid(kind, s, s.size)
       return [
         {
@@ -377,7 +377,10 @@ export function createScene(
         motes: 60,
       },
     ])
-  const gone = start ? [ben, ana].map(kind => traveller(kind, leave(kind))) : []
+  // Only those who were waiting there leave.
+  const gone = start
+    ? [ben, ana].filter(kind => slots![kind]).map(kind => traveller(kind, leave(kind)))
+    : []
   // Its ways out from the round window keep to the gaps between the lamps, so neither it nor its line runs over a word.
   const big = 640 * UNIT * SHARE[own],
     desk = mid(own, page(530, 930), big),
@@ -1096,15 +1099,23 @@ export function createScene(
 }
 const mix3 = (a: number[], b: number[], k: number) => a.map((v, i) => mix(v, b[i]!, k))
 
-// The three avatars waiting to be picked. Each one flows in, then stands in its own place.
+// The avatars waiting to be picked. Each one with a place flows in, then stands in it.
 export function createCast(L: Light) {
   const FROM: Record<Avatar, Point> = { water: [-900, -260], fire: [0, 700], grass: [900, -260] },
     made: Partial<Record<Avatar, { key: string; go: Traveller }>> = {}
   return {
-    draw(slots: Places, s: number, now: number, dark: boolean, look: Record<Avatar, number>) {
+    draw(
+      slots: Partial<Places>,
+      s: number,
+      now: number,
+      dark: boolean,
+      look: Record<Avatar, number>,
+    ) {
       for (const [i, kind] of (["water", "fire", "grass"] as Avatar[]).entries()) {
-        const { size } = slots[kind],
-          [x, y] = slots[kind],
+        const place = slots[kind]
+        if (!place) continue
+        const { size } = place,
+          [x, y] = place,
           key = [x, y, size].map(Math.round).join(),
           a = chest(kind, [x, y], size),
           up = look[kind]

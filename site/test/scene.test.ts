@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { HUE } from "../src/journey/light.ts"
 import type { Avatar, AvatarOptions, LabelOptions, Light } from "../src/journey/light.ts"
-import { createFace, createScene } from "../src/journey/scene.ts"
+import { createCast, createFace, createScene } from "../src/journey/scene.ts"
+import type { Place } from "../src/journey/scene.ts"
 import { BOX, STEPS, camera } from "../src/journey/story.ts"
 import type { Rect } from "../src/journey/story.ts"
 
@@ -114,6 +115,50 @@ test("your Pact goes by its own name", () => {
         .map(([, words]) => words)
     assert.ok(labels(STEPS[1]! + 1).includes(name), name)
     assert.ok(labels(1e3).includes(`${name}, your Pact`), name)
+  }
+})
+
+// Where one Pact waits to be picked, with nobody beside it.
+const place = (): Place => Object.assign([700, 1000] as [number, number], { size: 540 })
+// Everything drawn that is one of the Pacts: its body, or the stream it travels as.
+const whose = (calls: Call[]) =>
+  calls.flatMap(([what, ...args]) =>
+    what === "avatar" ? [args[0]] : what === "ribbon" ? [args[3]] : [],
+  )
+
+test("with a place for one Pact only, the first view draws that one and no other", () => {
+  for (const [own] of PACTS) {
+    const { light, frame } = recorder(),
+      cast = createCast(light),
+      look = { water: 0, fire: 0, grass: 0 }
+    // On its way in, and once it stands there.
+    for (const s of [0.5, 5]) {
+      const calls = frame(() => cast.draw({ [own]: place() }, s, s, false, look))
+      assert.deepEqual([...new Set(whose(calls))], [own], `${own} at ${s}`)
+      assert.equal(calls.filter(([what]) => what === "pool").length, 2, `${own} at ${s}`)
+    }
+  }
+})
+
+test("a story that starts from one place asks for no other, and nobody else leaves", () => {
+  for (const [own, name] of PACTS) {
+    const { light, frame } = recorder(),
+      made = createScene(light, own, { [own]: place() }, name)
+    for (const t of [0.1, 0.5, 1, 2]) {
+      const view = camera(t, SIZE, SAFE)
+      const calls = frame(() =>
+        made.draw(
+          t,
+          t,
+          { ...view, half: SIZE.w / 2 / view.zoom, word: [0, SIZE.h / 2 - SAFE.bottom / 2] },
+          false,
+        ),
+      )
+      const others = whose(calls).filter(
+        kind => PACTS.some(([pact]) => pact === kind) && kind !== own,
+      )
+      assert.deepEqual(others, [], `${own} at ${t}`)
+    }
   }
 })
 
