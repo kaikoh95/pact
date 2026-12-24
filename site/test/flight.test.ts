@@ -123,13 +123,14 @@ test("it sets off at the speed it had, and lands at rest", () => {
 })
 
 test("it never turns back on its way", () => {
-  const rows = [
-    { name: "at rest", speed: 0, distance: 500, pace: 0 },
-    { name: "moving", speed: 1000, distance: 500, pace: 2 },
-    { name: "no faster than three", speed: 5000, distance: 500, pace: 3 },
-    { name: "no distance left", speed: 2, distance: 0, pace: 2 },
-  ]
-  for (const row of rows) near([paceOf(row.speed, row.distance)], [row.pace], row.name)
+  const rows: { name: string; velocity: [number, number]; way: [number, number]; pace: number }[] =
+    [
+      { name: "at rest", velocity: [0, 0], way: [500, 0], pace: 0 },
+      { name: "moving", velocity: [1000, 0], way: [500, 0], pace: 2 },
+      { name: "no faster than three", velocity: [5000, 0], way: [500, 0], pace: 3 },
+      { name: "no distance left", velocity: [2, 0], way: [0, 0], pace: 2 },
+    ]
+  for (const row of rows) near([paceOf(row.velocity, row.way)], [row.pace], row.name)
 
   for (const pace of [0, 1, 2, 3]) {
     let before = eased(0, pace).along
@@ -139,6 +140,15 @@ test("it never turns back on its way", () => {
       before = along
     }
   }
+})
+
+test("turned back, it doesn't set off at full speed", () => {
+  const rows: { name: string; way: [number, number]; pace: number }[] = [
+    { name: "straight back", way: [-500, 0], pace: 0 },
+    { name: "straight on", way: [500, 0], pace: 2 },
+    { name: "at a right angle", way: [0, 500], pace: 0 },
+  ]
+  for (const row of rows) near([paceOf([1000, 0], row.way)], [row.pace], row.name)
 })
 
 test("the way bows", () => {

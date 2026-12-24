@@ -22,8 +22,14 @@ export function seatAt(name: Boxed, kind: Avatar, box: Edges, text: Edges, width
     y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
   return [x + a / 2, y + a / 2, a, 1]
 }
-// The speed it has, measured by the way it has to go. Above 3 it would overshoot and come back.
-export const paceOf = (speed: number, distance: number) => Math.min(3, speed / (distance || 1))
+// The part of the speed it has that goes its new way, measured by the length of that way: none when it is turned back.
+// Above 3 it would overshoot and come back.
+export function paceOf([vx, vy]: Point, [dx, dy]: Point) {
+  const distance = Math.hypot(dx, dy)
+  // With no way to go there is no direction to take a part along.
+  if (!distance) return Math.min(3, Math.hypot(vx, vy))
+  return Math.min(3, Math.max(0, (vx * dx + vy * dy) / distance) / distance)
+}
 // How far along the way it is at k, from 0 to 1, and how fast.
 export const eased = (k: number, pace: number) => ({
   along: pace * (k ** 3 - 2 * k * k + k) + 3 * k * k - 2 * k ** 3,
@@ -42,9 +48,10 @@ export const turn = (name: Spot, away: boolean, still: boolean): Turn =>
 interface Leg {
   from: Seat
   k: number
-  speed: number
+  velocity: Point // what it had when this leg began
   now: number
   length: number
+  heading: Point
   pace?: number
   side?: number
 }
@@ -109,7 +116,7 @@ export function createFlight({
     const f = flight!,
       to = end(time)!
     if (!f.side) {
-      f.pace = paceOf(f.speed, Math.hypot(to[0] - at![0], to[1] - at![1]))
+      f.pace = paceOf(f.velocity, [to[0] - at![0], to[1] - at![1]])
       f.side = to[0] < at![0] ? 1 : -1
     }
     f.k = Math.min(1, f.k + dt / TIME)
@@ -127,8 +134,9 @@ export function createFlight({
           via(f.from, to, f.side),
           to.slice(0, 2) as Point,
         ),
-        [x, y] = path.at(path.length * e)
+        [x, y, dx, dy] = path.at(path.length * e)
       f.length = path.length
+      f.heading = [dx, dy]
       put([x, y, mix(f.from[2], to[2], e), mix(f.from[3], to[3], e)])
       frame = requestAnimationFrame(step)
     }
@@ -224,7 +232,10 @@ export function createFlight({
       out(true)
       round.classList.add("out")
     }
-    flight = { from: at!, k: 0, speed: flight ? flight.now * flight.length : 0, now: 0, length: 0 }
+    const speed = flight ? flight.now * flight.length : 0,
+      heading: Point = flight ? flight.heading : [0, 0]
+    const velocity: Point = [heading[0] * speed, heading[1] * speed]
+    flight = { from: at!, k: 0, velocity, now: 0, length: 0, heading }
     put(at!)
     if (!frame) frame = requestAnimationFrame(step)
   }
