@@ -31,7 +31,8 @@ export type View = {
   rects: Record<Boxed, Box | null>
 }
 export type Choice = { held: Spot | null; check: boolean }
-export type Now = { gliding: boolean; moved: boolean; gone: boolean }
+// typed: the box whose field has the focus.
+export type Now = { gliding: boolean; moved: boolean; gone: boolean; typed?: Boxed | null }
 
 // The boxes, in the order they stand on the page.
 const BOXED: readonly Boxed[] = ["film", "faqs", "signup"]
@@ -85,6 +86,14 @@ export function decide(
   // A box that has gone, as the form does once it is sent, leaves no place behind.
   if (now.gone) held = "home"
   if (held && now.gliding) return { choice: { held, check }, place: held }
+  // The field being typed in is the current place while enough of it is in view, and is held as a choice from the menu
+  // is, so that leaving the field changes nothing until the page moves.
+  if (now.typed) {
+    const { h, rects } = view()
+    const rect = rects[now.typed]
+    if (rect && seen(rect, h) >= enough(now.typed, rect, h))
+      return { choice: { held: now.typed, check: false }, place: now.typed }
+  }
   // Once the page has come to a stop, or changed size, a choice is only kept if the avatar can stand on its box and enough of it is in view.
   if (check && held && held !== "home") {
     const { h, rects } = view()
@@ -110,7 +119,8 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
     ready = false,
     timer: ReturnType<typeof setTimeout> | number = 0,
     lastY = scrollY,
-    closed = false
+    closed = false,
+    typed: Boxed | null = null
   let measured: Measured | null = null
 
   // Asked again in the same frame, which has the same time, it has it already.
@@ -154,9 +164,8 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
     const byHand = moved(lastY, scrollY, document.body.offsetHeight - innerHeight)
     lastY = scrollY
     const gone = current !== "home" && !boxes[current]!.checkVisibility()
-    const next = decide(choice, { gliding: gliding(), moved: byHand, gone }, current, () =>
-      view(time),
-    )
+    const now = { gliding: gliding(), moved: byHand, gone, typed }
+    const next = decide(choice, now, current, () => view(time))
     choice = next.choice
     show(next.place)
   }
@@ -186,6 +195,15 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
         ready = true
         ask()
       }, ARRIVAL)
+    },
+    // A field of a box has the focus, or has lost it.
+    typing(name: Boxed | null) {
+      typed = name
+      ask()
+    },
+    // Tells the place there is once more, for whoever has only just started to listen.
+    again() {
+      onPlace(current, boxOf(current))
     },
     // No place any more, now or later.
     close() {

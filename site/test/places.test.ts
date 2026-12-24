@@ -207,6 +207,35 @@ test("a choice from the menu holds until the visitor moves the page", () => {
     )
 })
 
+test("the field being typed in is the current place while it is in view", () => {
+  // The answers are nearest to the line. The email field is in the window too, far below it.
+  const stand: Stand = { h: 900, bottom: -500, faqs: [300, 132], signup: [700, 48] }
+  const still: Now = { gliding: false, moved: false, gone: false, typed: "signup" }
+  const rows: {
+    name: string
+    choice: Choice
+    now: Now
+    signup?: At
+    place: Spot
+    held: Spot | null
+  }[] = [
+    { name: "it beats the nearest box", choice: { held: null, check: false }, now: still, place: "signup", held: "signup" }, // prettier-ignore
+    { name: "and a choice from the menu", choice: { held: "faqs", check: true }, now: still, place: "signup", held: "signup" }, // prettier-ignore
+    { name: "also while the browser scrolls it into view", choice: { held: null, check: false }, now: { ...still, moved: true }, place: "signup", held: "signup" }, // prettier-ignore
+    { name: "a glide is seen through first", choice: { held: "faqs", check: false }, now: { ...still, gliding: true }, place: "faqs", held: "faqs" }, // prettier-ignore
+    { name: "scrolled out of view, the page decides", choice: { held: "signup", check: false }, now: { ...still, moved: true }, signup: [1400, 48], place: "faqs", held: null }, // prettier-ignore
+    { name: "left, it stays until the page moves", choice: { held: "signup", check: false }, now: { ...still, typed: null }, place: "signup", held: "signup" }, // prettier-ignore
+  ]
+  for (const row of rows) {
+    const looking = () => view({ ...stand, signup: row.signup ?? stand.signup! })
+    assert.deepEqual(
+      decide(row.choice, row.now, "faqs", looking),
+      { choice: { held: row.held, check: false }, place: row.place },
+      row.name,
+    )
+  }
+})
+
 test("a page that got shorter isn't the visitor moving it", () => {
   const rows = [
     { name: "less than a pixel", from: 100, to: 100.5, furthest: 900, moved: false },

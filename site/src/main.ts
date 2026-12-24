@@ -538,15 +538,15 @@ function appear() {
   use(circle)
   feel("calm")
   fit()
-  // The outline works alone if the flight can't be fetched.
-  void wings()
-    .then(
-      made => {
-        flight = made
-      },
-      error => console.warn("The flight didn’t load.", error),
-    )
-    .then(() => journey && finder.open())
+  // The outline doesn't wait for the flight, and works alone if it can't be fetched.
+  finder.open()
+  void wings().then(
+    made => {
+      flight = made
+      finder.again()
+    },
+    error => console.warn("The flight didn’t load.", error),
+  )
 }
 
 // The first screen's last line has gone past the top. Whoever comes back up finds their Pact there, never the three:
@@ -810,6 +810,10 @@ form.addEventListener("submit", async event => {
     said.textContent = said.dataset.wrong!
   } else said.textContent = said.dataset.failed!
 })
+
+// The field being typed in is the current place. Nothing glides: the browser brings the field into view itself.
+email.addEventListener("focus", () => finder.typing("signup"))
+email.addEventListener("blur", () => finder.typing(null))
 
 email.addEventListener("input", () => {
   email.removeAttribute("aria-invalid")
