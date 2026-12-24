@@ -43,6 +43,11 @@ let desk = Recording()
 let mouth = Speaking()
 
 actor Program {
+  // A queue of its own, never one of Swift's threads: its converters, its file and the list of voices wait for macOS,
+  // and with all of Swift's threads waiting nothing goes on.
+  private let queue = DispatchSerialQueue(label: "io.kaikoh.pact.voice")
+  nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
   private var ears: Any? // Hearing, where the Mac is new enough for it
   private var decoders: [UInt8: (decoder: OpusDecoder, line: Incoming)] = [:]
   private var spoken: UInt32 = 0 // the number of Pact's next packet
