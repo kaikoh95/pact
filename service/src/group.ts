@@ -46,7 +46,7 @@ export async function askTheRoom(o: {
   const cannot = group.stopped()
   if (cannot !== undefined) return { is: "cannot", why: cannot }
   let words: string | undefined
-  const first = questions.ask(job, { kind: "room", title: wish.title, lines: [wish.place, ...wish.lines], yes: wish.yes, no: "Not now" }, {
+  const first = questions.ask(job, { kind: "room", title: wish.title, lines: [wish.place, ...wish.lines], yes: wish.yes, no: "Not now", ...wish.money && { money: wish.money } }, {
     heard: answer => { o.answered(answer.yes); words = answer.words },
     gone: why => o.gone(why),
   })

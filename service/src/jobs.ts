@@ -7,7 +7,7 @@ import { written } from "../../engine/src/money.ts"
 import type { Device, Hex, Id, Limits, Money, Print, Private as Theirs, Result } from "../../engine/src/types.ts"
 import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
-import type { Brain, News, Run, Use } from "./brains/brain.ts"
+import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
 import { answers, brief, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
@@ -1064,6 +1064,7 @@ function openFloor(o: Deps) {
       return o.group(room)
     },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
+    several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>), // 0.4: the tools split and parts
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     own: (address: string) => o.own?.(address) ?? false,
@@ -1146,6 +1147,8 @@ function openFloor(o: Deps) {
     seconded,
     floor,
     handlers,
+    /** 0.4: who answers the tools split and parts of a job's AI. */
+    several(answer: NonNullable<typeof floor.several>) { floor.several = answer },
     /** Something happened in a room: its jobs look again. */
     roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,

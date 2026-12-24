@@ -330,6 +330,9 @@ export function openTools(floor: Floor, actor: Actor) {
         floor.store.put("like", id, { id, words, at: floor.now(), job: job.id, ...job.kept.circle !== undefined && { circle: job.kept.circle } })
         return { words: answers.remembered }
       }
+      // 0.4: a list of parts for the friends they asked. It is its own file's to answer
+      case "split": case "parts": return floor.several ? floor.several(job.id, tool, d, signal) : { words: "Nobody can help here yet. Go on by yourself." }
+      case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
       default:
         await job.picturing // its last picture
         floor.end(job, d.done ? "done" : "failed", "gate", d.result === undefined ? d.result : visible(d.result))

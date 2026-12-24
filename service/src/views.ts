@@ -2,7 +2,7 @@
 import { randomInt } from "node:crypto"
 import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
-import type { Job, JobLine, Patch, RecipeLine, Tell } from "./contract.ts"
+import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { asRead } from "./recordings.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
@@ -181,7 +181,7 @@ export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined // what a device is really called, which a job's record doesn't say
   guest?: (id: string) => string | undefined // what the owner calls them
-}): { jobsIn(room: string): JobLine[] } {
+}): { jobsIn(room: string): JobLine[]; job(id: string): Job | null; now(): Views_["now"] } {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
@@ -222,10 +222,11 @@ export function storeViews(views: Views, o: {
   const recipeLine = ({ id, name, about, kind, worked, failed, needs, avatar }: RecipeKept): RecipeLine => ({ id, name, about, kind, worked, failed, needs, avatar })
   const rest = (name: string) => name.slice(name.indexOf("/") + 1)
 
-  views.provide("now", () => {
+  const nowView = () => {
     const going = store.list("job").filter(job => !over(job)).sort(newest)
     return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) } // only what needs them
-  })
+  }
+  views.provide("now", nowView)
   views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)
   views.provide("job/", name => one(rest(name)))
@@ -238,5 +239,5 @@ export function storeViews(views: Views, o: {
   })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)
-  return { jobsIn }
+  return { jobsIn, job: one, now: nowView }
 }

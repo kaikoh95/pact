@@ -5,7 +5,9 @@
 // PactClean --door <port> --folder <for downloads> [--url <address>] [--windowless]. The hands give no address at the start.
 // In: one line of {"open": address} at a time. It ends when that ends. Out: one line of JSON for each thing that happens.
 import AppKit
+import AVFoundation
 import Network
+import Security
 import WebKit
 
 func stop(_ words: String) -> Never {
@@ -30,6 +32,46 @@ let near = [
 let blocked = near.flatMap { host in
   // With and without a name before the address. A content rule knows no "or".
   ["^[a-z]+://\(host)", "^[a-z]+://[^/?#]*@\(host)"].map { $0 + (host == "\\[" ? "" : "[:/]") }
+} + ["^wss?://"]
+// No WebSocket at all, also from a worker, which no script of ours reaches. WebKit's WebSockets go past the doorway, and one
+// that a far site sends on (302) to this Mac or its network was followed there: the list sees only the first address.
+
+/// Whether a host is this Mac or written as a number, as the list above has it. For what the list is asked too late.
+func isNear(_ host: String) -> Bool {
+  let name = host.lowercased()
+  return name.range(of: #"^[0-9.]+$|^\[|:|^localhost\.?$|\.localhost\.?$|\.local\.?$|^[^.]+\.?$"#, options: .regularExpression) != nil
+}
+
+/// A store that is never saved and that connects to no server before a page really loads from it. Pressing a link to a
+/// near address made WebKit connect there ahead of the load, before the list refused it. Private to WebKit: without it,
+/// the plain store, and the navigation is still refused below.
+@MainActor func cleanStore() -> WKWebsiteDataStore {
+  let plain = WKWebsiteDataStore.nonPersistent()
+  let make = NSSelectorFromString("initNonPersistentConfiguration"), with = NSSelectorFromString("_initWithConfiguration:"), off = NSSelectorFromString("setAllowsServerPreconnect:")
+  guard let kind = NSClassFromString("_WKWebsiteDataStoreConfiguration") as? NSObject.Type, kind.instancesRespond(to: make), kind.instancesRespond(to: off),
+        WKWebsiteDataStore.instancesRespond(to: with),
+        let raw = (kind as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
+        let settings = raw.perform(make)?.takeUnretainedValue() as? NSObject else { return plain }
+  settings.setValue(false, forKey: "allowsServerPreconnect")
+  guard let empty = (WKWebsiteDataStore.self as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
+        let store = empty.perform(with, with: settings)?.takeUnretainedValue() as? WKWebsiteDataStore, !store.isPersistent else { return plain }
+  return store
+}
+
+/// Nothing of the page's reaches the Mac beside the window: the clipboard is a board of this program's own, nothing is
+/// said aloud, and no sheet of the helper's apps and people opens. All three were reached by a page after one press.
+@MainActor func keepIn() {
+  let own = NSPasteboard.withUniqueName()
+  if let meta = object_getClass(NSPasteboard.self) {
+    let general: @convention(block) (AnyObject) -> NSPasteboard = { _ in own }
+    let named: @convention(block) (AnyObject, AnyObject?) -> NSPasteboard = { _, _ in own }
+    if let method = class_getInstanceMethod(meta, NSSelectorFromString("generalPasteboard")) { method_setImplementation(method, imp_implementationWithBlock(general)) }
+    if let method = class_getInstanceMethod(meta, NSSelectorFromString("pasteboardWithName:")) { method_setImplementation(method, imp_implementationWithBlock(named)) }
+  }
+  let silent: @convention(block) (AnyObject, AnyObject?) -> Void = { _, _ in }
+  if let method = class_getInstanceMethod(AVSpeechSynthesizer.self, NSSelectorFromString("speakUtterance:")) { method_setImplementation(method, imp_implementationWithBlock(silent)) }
+  let unshown: @convention(block) (AnyObject, NSRect, AnyObject?, UInt) -> Void = { _, _, _, _ in }
+  if let method = class_getInstanceMethod(NSSharingServicePicker.self, NSSelectorFromString("showRelativeToRect:ofView:preferredEdge:")) { method_setImplementation(method, imp_implementationWithBlock(unshown)) }
 }
 
 @MainActor
@@ -55,7 +97,7 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
 
   func start(door: NWEndpoint.Port, address: String?, windowless: Bool) {
     let config = WKWebViewConfiguration()
-    let store = WKWebsiteDataStore.nonPersistent()
+    let store = cleanStore()
     var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: door))
     proxy.allowFailover = false
     store.proxyConfigurations = [proxy]
@@ -74,8 +116,8 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
       config.preferences.setValue(false, forKey: name.hasPrefix("DNS") ? name : name.prefix(1).lowercased() + name.dropFirst())
     }
     config.userContentController.addUserScript(WKUserScript(source: """
-      for (const name of ["geolocation", "credentials", "mediaDevices"]) delete Navigator.prototype[name]
-      for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"]) delete window[name]
+      for (const name of ["geolocation", "credentials", "mediaDevices", "share", "canShare", "clipboard"]) delete Navigator.prototype[name]
+      for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport", "WebSocket", "speechSynthesis", "SpeechSynthesisUtterance"]) delete window[name]
       """, injectionTime: .atDocumentStart, forMainFrameOnly: false))
 
     view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800), configuration: config)
@@ -136,6 +178,11 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
       say(["refused": action.request.url?.scheme ?? ""])
       return .cancel
     }
+    // The list would refuse it too, but only once WebKit has gone there: a near address is never set out for.
+    if let host = action.request.url?.host, ["http", "https"].contains(action.request.url?.scheme?.lowercased() ?? ""), isNear(host) {
+      say(["refused": "near"])
+      return .cancel
+    }
     if action.shouldPerformDownload { return .download }
     // Allowed, and never handed to an app that claims the address (WebKit's own, unnamed, value).
     return WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
@@ -143,7 +190,9 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
 
   func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
     let attached = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true
-    return attached || !response.canShowMIMEType ? .download : .allow
+    // A PDF shown in the window comes with a button that opens it in the helper's own Preview: it is a download instead.
+    let pdf = response.response.mimeType?.lowercased() == "application/pdf"
+    return attached || pdf || !response.canShowMIMEType ? .download : .allow
   }
 
   func webView(_ view: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
@@ -151,8 +200,13 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   }
 
   /// The server's own certificate is checked as always. Everything else that asks for something of the Mac's gets nothing.
+  /// A certificate can name an address to fetch its issuer from, and the Mac's own trust service would go there with all of
+  /// the Mac's network, near addresses too. So it is checked here, with fetching off: a site that needs it isn't trusted.
   private static func answer(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-    challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust ? (.performDefaultHandling, nil) : (.cancelAuthenticationChallenge, nil)
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = challenge.protectionSpace.serverTrust else { return (.cancelAuthenticationChallenge, nil) }
+    SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, challenge.protectionSpace.host as CFString))
+    SecTrustSetNetworkFetchAllowed(trust, false)
+    return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
   }
 
   func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { say(["loaded": view.url?.absoluteString ?? ""]) }
@@ -265,6 +319,7 @@ else { stop("Usage: PactClean --door <port> --folder <folder>") }
 
 let app = NSApplication.shared
 app.setActivationPolicy(windowless ? .prohibited : .accessory)
+keepIn()
 let clean = Clean(folder: folder)
 clean.start(door: door, address: given["--url"], windowless: windowless)
 
