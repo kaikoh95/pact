@@ -1,8 +1,9 @@
 // The layer over the window Pact is using. This puts the pieces where geometry.ts says, as presence.ts says they
 // should look, and hands the light to light/layer.ts. The circle and the question are the app's own.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react"
-import type { Kind, Private } from "../../../engine/src/types.ts"
+import type { Kind } from "../../../engine/src/types.ts"
 import { hear, inApp, tell } from "../bridge.ts"
+import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
 import { layer, HOME_MS, type Layer as Drawing, type Scene } from "../light/layer.ts"
 import { Circle, TaskList } from "../look/circle.tsx"
@@ -77,18 +78,7 @@ export function Layer() {
   }, [control])
   useEffect(() => happen({ asked: question?.id ?? null }), [question?.id])
 
-  // The app gives the layer the keyboard only while it is in one of its boxes.
-  useEffect(() => {
-    let typing = false
-    const check = () => {
-      const next = !!document.activeElement?.matches("input:not([type=checkbox]), textarea")
-      if (next !== typing) tell({ typing: (typing = next) })
-    }
-    const later = () => queueMicrotask(check)
-    addEventListener("focusin", later)
-    addEventListener("focusout", later)
-    return () => { removeEventListener("focusin", later); removeEventListener("focusout", later) }
-  }, [])
+  useEffect(() => watchTyping((typing) => tell({ typing })), [])
 
   // ---------- Where everything stands ----------
   const [lineRef, lineSize] = useSize<HTMLDivElement>({ w: 180, h: 30 })
@@ -147,24 +137,20 @@ export function Layer() {
   useEffect(() => { drawn.current = "" }, [drawing])
 
   // ---------- Commands ----------
-  // What only they could do is kept, so that handing back can say which step was theirs.
-  const theirs = useRef<Private>(undefined)
-  if (question?.private && question.job === stage?.job) theirs.current = question.private
   const take = async () => {
     await send("take", { job: stage!.job })
     happen({ tookOver: true })
   }
-  const back = async () => {
-    await send("back", { job: stage!.job, ...(theirs.current && { did: theirs.current }) })
-    theirs.current = undefined
-  }
+  const back = () => send("back", { job: stage!.job })
   const steer = (from: HTMLElement) => {
     const box = from.getBoundingClientRect()
     if (drawing && drawing !== "cannot") drawing.steer([box.x + box.width / 2, box.y])
     happen({ steered: true })
   }
 
-  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question ? [question] : [])]
+  // a job waits for them with a question, or with "Carry on"
+  const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
+  const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question ? [question] : []), ...carried]
   const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? null) : { words: "", needs: false }
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()

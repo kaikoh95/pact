@@ -27,6 +27,9 @@ extension Opening {
     var hasField: @Sendable (CGWindowID) -> Bool
     var go: @Sendable (_ url: String, CGWindowID, _ asked: Bool, _ sent: @Sendable () -> Void) async throws -> Did
     var describe: @Sendable (CGWindowID) throws -> Window
+    /// Says that Pact is making a window in an app, and which one it made.
+    var opening: @Sendable (pid_t, Bool) -> Void
+    var made: @Sendable (CGWindowID) -> Void
     /// The front app's process, and putting one back there.
     var front: @Sendable () -> pid_t
     var bringBack: @Sendable (pid_t) async -> Void
@@ -91,8 +94,11 @@ extension Opening {
     if let pid = mac.running(bundle), let front = mac.windows(pid).first { return try mac.describe(front) }
     let front = mac.front()
     let pid = try await mac.start(bundle)
+    mac.opening(pid, true)
+    defer { mac.opening(pid, false) }
     let found = try await wait(mac, { mac.windows(pid).first })
     await keep(front, inFrontOf: pid, mac)
+    mac.windows(pid).forEach(mac.made)
     guard let window = found else {
       throw Sorry("\(mac.name(bundle)) has no window Pact can use.")
     }
@@ -111,15 +117,24 @@ extension Opening {
       _ = try await wait(mac) { mac.windows(pid).first }
       await keep(front, inFrontOf: pid, mac)
       let opened = mac.windows(pid)
+      opened.forEach(mac.made)
       if opened.count == 1, mac.hasField(opened[0]), await mac.blank(opened[0]) { return opened[0] }
     }
+    mac.opening(pid, true)
+    defer { mac.opening(pid, false) }
     let before = Set(mac.windows(pid))
-    let pressed = await mac.newWindow(pid)
+    var pressed = await mac.newWindow(pid)
+    // A browser that is still starting has no menu yet, so it is waited for as the window is: 5 s at most.
+    for _ in 0..<50 where pressed == .not(.off) {
+      try await mac.pause()
+      pressed = await mac.newWindow(pid)
+    }
     // unsure: it may have happened, so look all the same.
     guard pressed == .did(.press) || pressed == .not(.unsure) else { throw Sorry("Pact couldn't open a new window in \(name).") }
     func new() -> [CGWindowID] { mac.windows(pid).filter { !before.contains($0) } }
     let window = try await wait(mac, { new().first(where: mac.hasField) })
     await keep(front, inFrontOf: pid, mac)
+    new().forEach(mac.made)
     if let window { return window }
     throw Sorry(new().isEmpty ? "\(name) didn't open a new window." : "Pact couldn't find the address bar in \(name).")
   }
@@ -209,6 +224,18 @@ extension Opening.Mac {
     hasField: { id in (try? Windows.find(Int(id))).flatMap(Address.field(of:)) != nil },
     go: { url, id, asked, sent in
       let window = try Windows.find(Int(id))
+      // A window just made shows nothing that could be taken for the new page. Its tree isn't woken or asked for its
+      // address: a browser that is behind may not build one for seconds (measured: 6 s waited for nothing). Its
+      // title, which is the window's own, says that the page has come.
+      if Deeds.shared.wasMade(id) {
+        let title = { Windows.element(window).map(Element.init)?.get(kAXTitleAttribute, as: String.self) }
+        let was = title()
+        let did = try await Address.go(url, in: window, asked: asked)
+        sent()
+        guard case .did = did else { return did }
+        for _ in 0..<20 where title() == was { try await Task.sleep(for: .milliseconds(100)) }
+        return did
+      }
       _ = await Tree.wake(window)
       let before = try? Windows.describe(Int(id)).url
       let did = try await Address.go(url, in: window, asked: asked)
@@ -219,6 +246,8 @@ extension Opening.Mac {
       return did
     },
     describe: { try Windows.describe(Int($0)) },
+    opening: { Deeds.shared.opening($0, $1) },
+    made: { Deeds.shared.made($0) },
     front: { Borrow.front() },
     bringBack: { await Borrow.bringBack($0) },
     mainWindow: { pid in

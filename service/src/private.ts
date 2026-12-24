@@ -4,7 +4,7 @@ import { closeSync, openSync } from "node:fs"
 import { basename, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { print, toHex } from "../../engine/src/crypto.ts"
-import type { Id, Kind, Limits, Print, Recipe } from "../../engine/src/types.ts"
+import type { Id, Kind, Limits, Meaning, Money, Print, Private as Private_, Recipe } from "../../engine/src/types.ts"
 import type { Briefing } from "./brief.ts"
 import type { CircleKept, Coming } from "./circles.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
@@ -13,21 +13,29 @@ import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } 
 // Interfaces, so that running jobs and recipes can add their fields.
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
 export interface KnownKept { name: string }
+/** job: the one it came from, whose title is looked up. from: its name, as 0.1 kept it. */
+export interface LikeKept extends Like { job?: Id }
+/** Something that mattered and went out, or may have. A job that is stopped names it. */
+export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
 /** Pictures, icons and recordings are kept as files. A view turns each into an address. */
 export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "plan" | "started" | "used"> {
   ended?: number
   carry?: boolean
   app?: { name: string; icon?: string } // icon: a file
   picture?: string // a file
-  older?: string // the one before it, which a window that hasn't heard of the new one may still ask for
   cents?: number
   currency?: string
+  went?: Went[]
+  theirs?: Private_ // the step only they could do, if it was for that they took over
   result?: string
   /** The films of it, one after the other. One without seconds hasn't ended. */
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
   stood?: Record<Id, Record<string, string>> // what stood in the blanks of a recipe it made or used, for the next time
   offer?: boolean
+  look?: boolean
+  again?: Job["again"]
+  asked?: string // what its AI had said when it stopped talking, for whoever goes on
   labels?: Job["labels"]
   grant?: Id // the one its Pact holds
   after?: Id // the ended job it goes on from
@@ -45,7 +53,7 @@ export interface Kinds {
   settings: Settings
   limits: Limits
   ai: Ai
-  like: Like
+  like: LikeKept
   known: KnownKept
   job: JobKept
   step: StepKept
@@ -68,6 +76,8 @@ export type Private = {
   forget(job: Id): void
   dropPrints(job: Id): void // only the kept contents, which are not found by their own ids
   sizes(kinds: (keyof Kinds)[]): { job: Id; bytes: number }[] // what each job's things of these kinds take
+  /** As put, for what has to show what is true even when it can't be written. It is kept in memory until it can be. */
+  anyway<K extends keyof Kinds>(kind: K, id: Id, value: Kinds[K], job?: Id): void
   onChange(listen: (kind: keyof Kinds, id: Id, job?: Id) => void): () => void
   close(): void
 }
@@ -100,8 +110,8 @@ export function openPrivate(home: string): Private {
     CREATE INDEX things_job ON things (job)`)
   const listeners = new Set<(kind: keyof Kinds, id: Id, job?: Id) => void>()
   const one = db.prepare("SELECT value FROM things WHERE kind = ? AND id = ?")
-  const ofKind = db.prepare("SELECT value FROM things WHERE kind = ? ORDER BY rowid")
-  const ofJob = db.prepare("SELECT value FROM things WHERE kind = ? AND job = ? ORDER BY rowid")
+  const ofKind = db.prepare("SELECT id, value FROM things WHERE kind = ? ORDER BY rowid")
+  const ofJob = db.prepare("SELECT id, value FROM things WHERE kind = ? AND job = ? ORDER BY rowid")
   const insert = db.prepare(`INSERT INTO things (kind, id, job, value) VALUES (?, ?, ?, ?)
     ON CONFLICT (kind, id) DO UPDATE SET value = excluded.value, job = coalesce(excluded.job, job) RETURNING job`)
   const remove = db.prepare("DELETE FROM things WHERE kind = ? AND id = ? RETURNING job")
@@ -111,19 +121,45 @@ export function openPrivate(home: string): Private {
   const tell = (kind: keyof Kinds, id: Id, job: unknown) => {
     for (const listen of listeners) listen(kind, id, typeof job === "string" ? job : undefined)
   }
-  const values = (rows: unknown[]) => (rows as { value: string }[]).map(row => JSON.parse(row.value))
+  // what couldn't be written yet, by kind and id. It is what is true, so it is read in place of what is in the database
+  const held = new Map<string, { kind: keyof Kinds; id: Id; value: string; job?: Id }>()
+  const key = (kind: keyof Kinds, id: Id) => `${kind} ${id}`
+  const write = (kind: keyof Kinds, id: Id, value: string, job?: Id) => {
+    const row = insert.get(kind, id, job ?? null, value) as { job: string | null }
+    held.delete(key(kind, id))
+    return row.job
+  }
+  const flush = () => {
+    try {
+      for (const one of [...held.values()]) write(one.kind, one.id, one.value, one.job)
+    } catch { /* still no room */ }
+  }
 
   const store: Private = {
     get(kind, id) {
-      const row = one.get(kind, id) as { value: string } | undefined
+      const row = held.get(key(kind, id)) ?? one.get(kind, id) as { value: string } | undefined
       return row && JSON.parse(row.value)
     },
-    list(kind, job) { return values(job === undefined ? ofKind.all(kind) : ofJob.all(kind, job)) },
+    list(kind, job) {
+      const rows = (job === undefined ? ofKind.all(kind) : ofJob.all(kind, job)) as { id: Id; value: string }[]
+      const all = new Map(rows.map(row => [row.id, row.value]))
+      for (const one of held.values()) if (one.kind === kind && (job === undefined || one.job === job)) all.set(one.id, one.value)
+      return [...all.values()].map(value => JSON.parse(value))
+    },
     put(kind, id, value, job) {
-      const row = insert.get(kind, id, job ?? null, JSON.stringify(value)) as { job: string | null }
-      tell(kind, id, row.job)
+      const to = write(kind, id, JSON.stringify(value), job)
+      flush()
+      tell(kind, id, to)
+    },
+    anyway(kind, id, value, job) {
+      try { store.put(kind, id, value, job) } catch {
+        const of = job ?? held.get(key(kind, id))?.job
+        held.set(key(kind, id), { kind, id, value: JSON.stringify(value), ...(of !== undefined && { job: of }) })
+        tell(kind, id, of)
+      }
     },
     remove(kind, id) {
+      held.delete(key(kind, id))
       const row = remove.get(kind, id) as { job: string | null } | undefined
       if (row) tell(kind, id, row.job)
     },
@@ -134,6 +170,7 @@ export function openPrivate(home: string): Private {
       return id
     },
     forget(job) {
+      for (const [at, one] of held) if (one.job === job) held.delete(at)
       for (const row of forget.all(job, job) as { kind: keyof Kinds; id: Id }[]) tell(row.kind, row.id, job)
     },
     dropPrints(job) {
@@ -147,7 +184,7 @@ export function openPrivate(home: string): Private {
       listeners.add(listen)
       return () => { listeners.delete(listen) }
     },
-    close() { db.close() },
+    close() { flush(); db.close() },
   }
   return store
 }

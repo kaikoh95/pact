@@ -8,9 +8,11 @@ import type { Private } from "./private.ts"
 type Kept = Ai & { there: Ai["state"]; allowed?: boolean; refused?: boolean; chosen?: boolean; until?: number }
 
 export type Ais = {
-  handlers: Pick<Handlers, "ai">
+  handlers: Pick<Handlers, "ai" | "look">
   look(): Promise<void>
   list(): Ai[]
+  why(): string // why no AI can be picked
+  onOff(listen: (id: string) => void): () => void // the person has switched one off
   pick(not?: string[]): { brain: Brain; model?: string } | undefined
   heard(id: string, news: News): void
   onRoom(listen: (id: string) => void): () => void // one that couldn't be picked can be now
@@ -19,12 +21,24 @@ export type Ais = {
 
 const gone = new Set<Ai["state"]>(["signed out", "at its limit", "not here"])
 
+/** "14:05", with the day when it is another one. */
+function clockTime(at: number, now: number) {
+  const day = (when: number) => new Date(when).toDateString()
+  const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+  return day(at) === day(now) ? time : `${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`
+}
+
+/** "Claude Code is at its limit until 14:05". */
+export const atLimit = (name: string, until: number | undefined, now: number) => `${name} is at its limit${until !== undefined && until > now ? ` until ${clockTime(until, now)}` : ""}`
+
 export function openAis(o: {
   brains: Brain[]; private: Private; now: () => number; later?: (ms: number, done: () => void) => () => void
   changed?(): void // something shown has changed that isn't kept
 }): Ais {
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
   const listeners = new Set<(id: string) => void>()
+  const switched = new Set<(id: string) => void>()
+  let closed = false
   const timers = new Map<string, () => void>()
   const plans = new Map<string, NonNullable<Ai["plan"]>>() // what each last said of its plan
 
@@ -34,6 +48,7 @@ export function openAis(o: {
 
   /** Writes what changed, with every state worked out in one place, and says who has room again. */
   function settle(change: (all: Kept[]) => void) {
+    if (closed) return
     const all = kept()
     const before = new Set(all.filter(usable).map(ai => ai.id))
     change(all)
@@ -43,6 +58,18 @@ export function openAis(o: {
       if (JSON.stringify(ai) !== JSON.stringify(o.private.get("ai", ai.id))) o.private.put("ai", ai.id, ai)
     }
     for (const ai of all) if (usable(ai) && !before.has(ai.id)) for (const listen of listeners) listen(ai.id)
+  }
+
+  /** The one time set here: an AI says when it has room. Then it is asked how it is, and nothing asks before. */
+  function wakeAt(id: string, until: number) {
+    timers.get(id)?.()
+    timers.set(id, later(Math.max(0, Math.min(until - o.now(), 2 ** 31 - 1)), () => {
+      const ai = !closed && (o.private.get("ai", id) as Kept | undefined)
+      if (!ai || ai.there !== "at its limit") return
+      delete ai.until
+      o.private.anyway("ai", id, ai)
+      look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`))
+    }))
   }
 
   async function look() {
@@ -61,8 +88,22 @@ export function openAis(o: {
     })
   }
 
+  for (const ai of kept()) if (ai.until !== undefined && ai.until > o.now()) wakeAt(ai.id, ai.until)
+
   return {
     look,
+    why() {
+      const all = kept().sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen))
+      const unready = all.filter(ai => !ai.refused && gone.has(ai.there) && ai.there !== "not here")
+      const ai = unready.find(one => one.allowed) ?? unready[0]
+      if (ai) return ai.there === "signed out" ? `${ai.name} is signed out` : atLimit(ai.name, ai.until, o.now())
+      const off = all.find(one => one.refused && !gone.has(one.there))
+      return off ? `${off.name} is switched off` : "No AI is ready. Choose one in Settings"
+    },
+    onOff(listen) {
+      switched.add(listen)
+      return () => { switched.delete(listen) }
+    },
     list: () => kept().map(({ there: _, allowed: _a, refused: _r, chosen: _c, until: _u, ...ai }) => {
       const plan = plans.get(ai.id)
       return !plan || (plan.until !== undefined && plan.until <= o.now()) ? ai : { ...ai, plan }
@@ -86,23 +127,20 @@ export function openAis(o: {
         if (news.is === "limit" && news.until !== undefined) ai.until = news.until
         else delete ai.until
       })
-      if (news.is === "limit" && news.until !== undefined) {
-        // the one time set here: an AI says when it has room, and nothing asks before then
-        timers.set(id, later(Math.max(0, Math.min(news.until - o.now(), 2 ** 31 - 1)), () => settle(all => {
-          const ai = all.find(one => one.id === id)
-          if (ai?.there === "at its limit") { ai.there = "ready"; delete ai.until }
-        })))
-      }
+      if (news.is === "limit" && news.until !== undefined) wakeAt(id, news.until)
     },
     onRoom(listen) {
       listeners.add(listen)
       return () => { listeners.delete(listen) }
     },
     close() {
+      closed = true
+      switched.clear()
       for (const stop of timers.values()) stop()
       listeners.clear()
     },
     handlers: {
+      async look() { await look() },
       async ai(details) {
         const { id, use, model } = details
         const known = o.brains.some(brain => brain.id === id)
@@ -118,6 +156,7 @@ export function openAis(o: {
           if (model === null) delete ai.model
           else if (model !== undefined) ai.model = model
         })
+        if (!use) for (const listen of switched) listen(id)
       },
     },
   }

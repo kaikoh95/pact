@@ -587,6 +587,12 @@ describe("the layer", () => {
     assert.deepEqual(page.wrong, [])
   })
 
+  test("counts a job that waits for Carry on as needing them", async (t) => {
+    const page = await layer(t)
+    page.stand.change("now", (now: any) => (now.jobs = [{ id: "support", title: "Support", line: "Claude Code is signed out", state: "waiting", carry: true, started: 1 }]))
+    await page.getByRole("button", { name: "1 needs you" }).waitFor()
+  })
+
   test("on the way home the light passes over the circle, and at rest the soft line lies under the words", async (t) => {
     const page = await layer(t, { stage: out() })
     await page.waitForFunction(() => document.querySelector(".layer > canvas") !== null, undefined, { polling: 100 })
@@ -753,6 +759,20 @@ describe("the layer", () => {
     release()
     await wait(200)
     assert.deepEqual(page.stand.commands.filter((c) => c.do === "answer"), [{ do: "answer", with: { question: "q1", yes: true } }])
+  })
+
+  test("after an answer or Take over on a card, the keyboard goes to what comes next, never to nothing", async (t) => {
+    const page = await layer(t, { stage: stageNow({ question: PAY }) })
+    const focused = () => page.evaluate(() => `${document.activeElement!.tagName} ${document.activeElement!.className}`)
+    await page.getByRole("button", { name: "Pay" }).press("Enter")
+    page.stand.set("stage", stageNow())
+    await page.locator(".asked").waitFor({ state: "detached" })
+    assert.match(await focused(), /^BUTTON circle-line/)
+    page.stand.set("stage", stageNow({ question: { ...PAY, id: "q9", kind: "yours", title: "Type your card", yes: "Take over", private: "card" } }))
+    await page.locator(".asked").getByRole("button", { name: "Take over" }).press("Enter")
+    page.stand.set("stage", stageNow({ control: "you", avatar: { at: "home", mood: "eyes shut" } }))
+    await page.locator(".asked").waitFor({ state: "detached" })
+    assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Hand back")
   })
 
   test("in a small window the open list lies over the bar, not under it", async (t) => {

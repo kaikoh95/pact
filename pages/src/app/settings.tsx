@@ -8,6 +8,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
+import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Named } from "./passport.tsx"
@@ -139,7 +140,7 @@ function Look() {
         ))}
       </fieldset>
       <Problem why={why} />
-      {me && <Named value={me.pact} label="Your Pact’s name" button="Rename your Pact" onSave={(pact) => send("me", { pact })} />}
+      {me && <Named value={me.pact} label="Your Pact’s name" button="Rename your Pact" most={60} onSave={(pact) => send("me", { pact })} />}
     </section>
   )
 }
@@ -188,7 +189,17 @@ function Screen() {
       <ul className="lines">
         {/* The Mac keeps these switches itself, so pressing one opens the right page there. */}
         {SWITCHES.map(([which, name, about]) => (
-          <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
+          offered("switch") ? (
+            <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
+          ) : (
+            <li key={which}>
+              <span>
+                <span>{name}</span>
+                <span className="note">{AT_THE_MAC}</span>
+              </span>
+              <b>{me.switches[which] ? "On" : "Off"}</b>
+            </li>
+          )
         ))}
       </ul>
     </section>
@@ -221,7 +232,7 @@ function LikeRow({ like }: { like: Like }) {
         </>
       ) : (
         <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" aria-label="Change what it remembers" autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+          <input className="field" aria-label="Change what it remembers" maxLength={500} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
           <Button submit look="go" busy={busy}>
             Save
           </Button>
@@ -251,7 +262,7 @@ function Likes() {
         ))}
       </ul>
       <form className="inline" onSubmit={add}>
-        <input className="field" aria-label="Something to remember" placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
+        <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
         <Button submit busy={busy}>
           Add
         </Button>
@@ -273,7 +284,7 @@ function Data() {
       </div>
       <div className="buttons">
         <Act onPress={async () => setFile((await send("saveCopy", {})).file)}>Save a copy</Act>
-        <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>
+        {offered("door") && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
       </div>
       {file && (
         <p className="note full" role="status">
@@ -303,7 +314,12 @@ export function Settings() {
         <>
           <div className="settings">
             <section className="panel gel" aria-labelledby="ai">
-              <h2 id="ai">AI</h2>
+              <div className="row">
+                <h2 id="ai">AI</h2>
+                <Act look="quiet" onPress={() => send("look", {})}>
+                  Look again
+                </Act>
+              </div>
               {!ais && <Loading />}
               <ul className="lines">
                 {ais?.map((ai) => (

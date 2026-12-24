@@ -251,4 +251,19 @@ struct StageRequestTests {
     stage.typing(false)
     #expect(!panel.canBecomeKey)
   }
+
+  /// The app takes the keyboard back by itself when the layer goes, so the page asks again at the next press in its box.
+  @Test func aLayerThatWasAwayTakesTheKeyboardWhenAskedAgain() {
+    let stage = stage()
+    stage.over(window(7))
+    stage.typing(true)
+    let place = mac.places[7]
+    mac.places[7] = nil
+    mac.happens(.changed)
+    mac.places[7] = place
+    mac.happens(.changed)
+    #expect(!panel.canBecomeKey)
+    stage.typing(true)
+    #expect(panel.canBecomeKey)
+  }
 }

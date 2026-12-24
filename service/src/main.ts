@@ -14,6 +14,7 @@ import { openAis } from "./ais.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { openRooms } from "./rooms.ts"
+import { cleanup } from "./direct.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -21,9 +22,11 @@ import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
 import { openJobs } from "./jobs.ts"
+import { openViewing } from "./viewing.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
-import { openLine } from "./line.ts"
+import { openLine, Sorry } from "./line.ts"
 import { openMachine } from "./machine.ts"
+import { ownAddress } from "./own.ts"
 import { openPrivate } from "./private.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
@@ -53,7 +56,7 @@ function lock(home: string): DatabaseSync {
     return db
   } catch {
     db.close()
-    throw new Error("Pact is already running on this Mac.")
+    throw new Sorry("Pact is already running on this Mac.")
   }
 }
 
@@ -89,6 +92,7 @@ export async function start(o: {
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
+  direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
@@ -138,7 +142,7 @@ export async function start(o: {
     closing.push(() => hands.close())
     const door = openDoor(home, { secret: o.secret, now })
     const settings = openSettings({
-      record, private: store, hands, views, keys, now, macName, firstName,
+      record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
     })
 
@@ -168,7 +172,9 @@ export async function start(o: {
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
       onPause: settings.onPause,
+      limitsPutBack: settings.limitsPutBack,
       recording: job => recordings?.on(job) ?? false,
+      own: address => ownAddress(address, port, o.portal),
     })
     runs = jobs.pids
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
@@ -193,6 +199,7 @@ export async function start(o: {
     let address = ""
     const line = openLine({
       server, door, views, files,
+      viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
       commands: {
         ...browsers.handlers,
         ...circles.handlers,
@@ -233,6 +240,7 @@ export async function start(o: {
         browsers.close()
         rooms.close()
         circles.close()
+        cleanup() // the direct lines' own threads
         jobs.close() // nothing new starts, and what only reads or waits is let go
         await films.close() // while the hands can still be asked
         hands.close() // whatever waits for them now fails, so what asked can finish
@@ -251,14 +259,22 @@ export async function start(o: {
   }
 }
 
+/** The sentence for the person about why Pact didn't start. Nothing else that goes wrong is for them. */
+export function forPerson(error: unknown): string | undefined {
+  if (error instanceof Sorry) return error.message
+  if (!(error instanceof Error)) return
+  // Node says it by a code, SQLite in words.
+  if ((error as NodeJS.ErrnoException).code === "ENOSPC" || error.message.includes("database or disk is full")) return "This Mac's disk is full. Make some room, then try again."
+}
+
 if (import.meta.main) {
   // A fault's message could hold something the person wrote: only its kind and where it was are printed.
   process.on("uncaughtException", error => {
     console.error(`Pact stopped: ${error.name}\n${(error.stack ?? "").split("\n").filter(line => line.startsWith("    at ")).join("\n")}`)
     process.exit(1)
   })
+  const withApp = process.argv.includes("--app")
   try {
-    const withApp = process.argv.includes("--app")
     let secret: string | undefined
     let input: ReturnType<typeof createInterface> | undefined
     let ended = false
@@ -282,6 +298,8 @@ if (import.meta.main) {
     else input?.once("close", stop)
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Pact couldn't start.")
-    process.exit(1)
+    const sorry = forPerson(error)
+    if (withApp && sorry) process.stdout.write(`${JSON.stringify({ sorry })}\n`, () => process.exit(1))
+    else process.exit(1)
   }
 }

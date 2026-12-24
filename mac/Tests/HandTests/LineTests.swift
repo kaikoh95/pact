@@ -22,6 +22,13 @@ struct LineTests {
     #expect(Line.configuration().connectionProxyDictionary?.isEmpty == true)
   }
 
+  /// The port of a service that has ended is anybody's, and the secret is in the first message.
+  @Test(.timeLimit(.minutes(1))) func aServiceThatHasEndedIsNotConnectedTo() async throws {
+    let server = try await Server()
+    let line = Line(to: server.address, secret: "s3cret", hands: Hands(say: { _ in }), delays: [.zero], while: { false })
+    await line.run() // returns, without anybody asking it to stop
+  }
+
   @Test func saysHelloAndAnswers() async throws {
     let server = try await Server()
     let (line, running) = joined(server) { request in
@@ -53,6 +60,19 @@ struct LineTests {
 
     await line.tell(.gone(window: 9))
     #expect(await link.next()?["told"] as? String == "gone")
+  }
+
+  @Test func aPictureGoesAsBytes() async throws {
+    let server = try await Server()
+    let hands = Hands(say: { _ in }, doing: { _ in Did.did(.press) })
+    let line = Line(to: server.address, secret: "s3cret", hands: hands, delays: [.zero])
+    let running = Task { await line.run() }
+    defer { running.cancel() }
+    var links = server.links.makeAsyncIterator()
+    let link = try #require(await links.next())
+    _ = await link.next()
+    await hands.picture?(Data([1, 0, 0, 0, 0, 7]))
+    #expect(await link.next()?["binary"] as? Int == 6)
   }
 
   @Test func aNumberIsAnsweredOnce() async throws {
@@ -101,7 +121,8 @@ struct LineTests {
 
   @Test func aWrongSecretIsTriedAgainWithLongerGaps() async throws {
     let server = try await Server()
-    let delays: [Duration] = [.zero, .milliseconds(100), .milliseconds(300)]
+    // far enough apart that a busy Mac, where one new line can take a tenth of a second, doesn't blur them
+    let delays: [Duration] = [.zero, .milliseconds(500), .milliseconds(800)]
     let (_, running) = joined(server, delays: delays) { _ in Did.did(.press) }
     defer { running.cancel() }
     var times: [ContinuousClock.Instant] = []
@@ -113,9 +134,9 @@ struct LineTests {
       link.cut() // as the service does with a secret it doesn't know
     }
     let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
-    #expect(gaps[0] < .milliseconds(90))
-    #expect(gaps[1] >= .milliseconds(100) && gaps[2] >= .milliseconds(300))
-    #expect(gaps[3] >= .milliseconds(300) && gaps[3] < .milliseconds(900)) // and no longer than the last
+    #expect(gaps[0] < delays[1])
+    #expect(gaps[1] >= delays[1] && gaps[2] >= delays[2])
+    #expect(gaps[3] >= delays[2] && gaps[3] < delays[2] * 2) // and no longer than the last
   }
 
   @Test func aLineThatWorkedComesBackAtOnce() async throws {

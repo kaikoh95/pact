@@ -122,8 +122,12 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .who { flex: none; overflow: hidden; max-width: 30%; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; color: var(--soft) }
 .who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hue) }
 .who[data-who="you"]::before { background: #f3a81a }
-.seen { cursor: pointer }
-.seen img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; object-position: top; border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
+.seen { display: grid; gap: 10px; justify-items: start }
+.live-screen { position: relative; width: 100% }
+.live-screen[data-press] { cursor: pointer }
+.live-screen img, .live-screen canvas { display: block; margin-inline: auto; width: min(100%, calc(70vh * var(--shape, 1.5))); height: auto; aspect-ratio: var(--shape, auto); border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
+.live-old { position: absolute; inset: auto 12px 12px; padding: 6px 14px; border-radius: 999px; text-align: center; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: .875rem }
+.live-bar { display: flex; align-items: center; gap: 10px; width: 100%; font-size: .9375rem }
 .chat { display: flex; flex-direction: column; gap: 8px }
 .chat li { display: flex; flex-direction: column; align-items: flex-start; max-width: 85% }
 .chat li p { padding: 8px 15px; border-radius: 18px 18px 18px 6px; background: var(--bubble) }
@@ -213,6 +217,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .segment input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px }
 .screen { position: relative; align-self: center; width: 100%; overflow: hidden; background: #fff }
 .screen video { display: block; width: 100%; height: 100%; object-fit: cover }
+.screen canvas.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
 .spot { position: absolute; border-radius: 999px; box-shadow: 0 0 0 2px var(--hue), 0 0 16px 3px color-mix(in srgb, var(--hue) 70%, transparent) }
 .actor { position: absolute; width: 9%; aspect-ratio: 1; pointer-events: none; transition: left .4s, top .4s }
 .actor .face { width: 100% !important; height: 100% !important }
@@ -293,13 +298,15 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .lines li > span { min-width: 0 }
 .lines li > span > span { display: block }
 .lines .tick { flex: 1; min-height: 44px; font-size: 1rem }
+.lines .tick .names { display: block; font-weight: 400 }
 .lines .tick:has(:checked) { font-weight: 650 }
 .amount { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; padding: 0 6px; border-radius: 10px; font-variant-numeric: tabular-nums }
 .amount .icon { color: var(--soft) }
 .amount:hover { background: var(--bubble) }
 .lines li.note > b { padding-right: 28px }
-.always { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 10px }
-.always .chip { justify-content: center; width: 100%; min-height: 44px }
+.always { display: flex; flex-wrap: wrap; gap: 10px }
+.always li { flex: 1 1 auto; min-width: 8rem; max-width: 100% }
+.always .chip { justify-content: center; width: 100%; height: 100%; min-height: 44px; padding-block: 8px; border-radius: 22px; line-height: 1.3; text-align: center }
 .yours { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px }
 .yours > div { flex: 1 1 14rem; min-width: 0 }
 @media (max-width: 62em) { .passport { grid-template-columns: minmax(0, 1fr) } .passport-side { max-width: 24rem; width: 100%; justify-self: center } }
@@ -355,6 +362,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .setup h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.125rem) }
 .setup-body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; margin-top: 8px }
 .setup-body > .face { align-self: center; margin-top: 8px }
+.setup-body > .act { align-self: center; align-items: center }
 .setup > .btn { width: 100%; min-height: 52px; margin-top: auto; font-size: 1.0625rem }
 .setup .problem { justify-content: center }
 .choices { display: flex; flex-direction: column; gap: 12px; border: 0; min-width: 0 }

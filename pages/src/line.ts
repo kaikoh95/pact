@@ -2,7 +2,7 @@
 // and after a gap comes back by itself and asks only for what it missed.
 import { useEffect, useSyncExternalStore } from "react"
 import type { Commands, Patch, Tell, Views } from "../../service/src/contract.ts"
-import { away, hello as given, openWire, type Wire } from "./wire.ts"
+import { away, hello as given, openWire, type Over, type Wire } from "./wire.ts"
 
 export type Line = "open" | "coming back" | "shut out"
 
@@ -25,6 +25,7 @@ const views = new Map<string, { data: unknown; v: number }>()
 const wanted = new Map<string, number>() // how many parts of the page show each view
 const pending = new Map<number, { message: string; sent: boolean; late?: boolean; resolve(got: unknown): void; reject(why: Error): void }>()
 const listeners = new Set<() => void>()
+const pictures = new Set<(piece: Uint8Array, over: Over) => void>()
 
 const changed = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
@@ -61,6 +62,7 @@ function connect() {
   if (!hello) return become("shut out")
   const line = openWire()
   socket = line
+  line.onpicture = (piece, over) => socket === line && pictures.forEach((look) => look(piece, over))
   line.onopen = () => line.send(JSON.stringify({ hello }))
   line.onmessage = (text) => {
     if (socket !== line) return
@@ -218,3 +220,11 @@ export function useLine(): Line {
   useEffect(start, [])
   return useSyncExternalStore(subscribe, () => state)
 }
+
+/** The live picture's pieces, as they arrive on the line that is open. */
+export function onPicture(look: (piece: Uint8Array, over: Over) => void) {
+  pictures.add(look)
+  return () => void pictures.delete(look)
+}
+/** About the live picture: a number that arrived, or nothing, which asks whether the Mac is there. */
+export const answerPicture = (message: Uint8Array, over: Over) => welcomed && socket?.picture(message, over)

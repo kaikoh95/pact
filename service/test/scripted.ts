@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { DatabaseSync, StatementSync } from "node:sqlite"
 import type { TestContext } from "node:test"
 import { WebSocket } from "ws"
 import type { Entry } from "../../engine/src/types.ts"
@@ -183,6 +183,7 @@ export function pretendHands(pages: Record<string, () => Page>) {
       return { did: true, how: "keys" }
     },
     watch: () => {}, stage: () => {}, openSwitch: () => {}, recordNext: () => {}, reveal: () => {},
+    live: () => {}, liveNext: () => {}, liveChange: () => {}, // no picture: the live tests bring hands of their own
     record: () => ({ started: 0 }), recordEnd: () => ({ seconds: 0, bytes: 0 }),
     still: () => ({ picture: "c3RpbGw=" }), icon: () => ({ picture: "aWNvbg==" }), trash: () => ({ bytes: 0 }),
   }
@@ -307,6 +308,19 @@ export function folder(t: TestContext) {
   return home
 }
 
+const DAY = 86_400_000
+
+/** A disk with no room: every change to a database fails until the returned function is called. */
+export function fullDisk() {
+  const { run, get } = StatementSync.prototype
+  const refuse = <F extends (this: StatementSync, ...given: any[]) => any>(real: F) => function (this: StatementSync, ...given: any[]) {
+    if (/^\s*(INSERT|UPDATE|DELETE)/i.test(this.sourceSQL)) throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 })
+    return real.apply(this, given)
+  } as F
+  Object.assign(StatementSync.prototype, { run: refuse(run), get: refuse(get) })
+  return () => void Object.assign(StatementSync.prototype, { run, get })
+}
+
 /** Short waits pass at once. Long ones pass when a test says so. */
 export function clock() {
   const held = new Set<{ ms: number; done: () => void }>()
@@ -326,7 +340,8 @@ export function clock() {
     pass(atLeast = 0) {
       return new Promise<number>(resolve => {
         const look = () => {
-          const one = [...held].find(item => item.ms >= atLeast)
+          // the seven days every job has are only let pass by a test that asks for a day or more
+          const one = [...held].find(item => item.ms >= atLeast && (item.ms < DAY || atLeast >= DAY))
           if (!one) return
           wanted.delete(look)
           held.delete(one)
@@ -340,10 +355,10 @@ export function clock() {
   }
 }
 
-export async function pact(t: TestContext, o: { brains?: Brain[]; hands?: PretendHands | null; home?: string; now?: () => number; name?: boolean; room?: (folder: string) => Promise<{ free: number; total: number }> } = {}) {
+export async function pact(t: TestContext, o: { brains?: Brain[]; hands?: PretendHands | null; home?: string; now?: () => number; name?: boolean; portal?: string; room?: (folder: string) => Promise<{ free: number; total: number }> } = {}) {
   const home = o.home ?? folder(t)
   const time = clock()
-  const service = await start({ home, port: 0, secret, brains: o.brains, later: time.later, now: o.now, room: o.room })
+  const service = await start({ home, port: 0, secret, brains: o.brains, later: time.later, now: o.now, room: o.room, portal: o.portal })
   const window = await openWindow(service.address, service.code)
   const hands = o.hands === undefined ? pretendHands({}) : o.hands
   t.after(async () => {

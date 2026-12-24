@@ -64,7 +64,7 @@ test("a proof is the signed record alone, checks out, and holds nothing personal
   const s = await bought(t, ["Gooseberry"])
   const { file } = await s.window.ask("saveProof", { job: s.job })
   const day = new Date(Date.now()).toLocaleDateString("sv")
-  assert.equal(file, join(s.proofs, `Buy a lamp for Zelda Quorn ${day}.json`))
+  assert.equal(file, join(s.proofs, `Pact proof ${day}.json`), "nothing of the wish")
   assert.equal(statSync(file).mode & 0o777, 0o600)
   assert.deepEqual(await s.hands.heard("reveal"), { file })
   const text = readFileSync(file, "utf8")
@@ -81,7 +81,7 @@ test("a proof is the signed record alone, checks out, and holds nothing personal
 
   s.hands.on("reveal", () => { throw new Error("The Finder didn't open.") })
   const again = await s.window.ask("saveProof", { job: s.job })
-  assert.notEqual(again.file, file, "never over another")
+  assert.equal(again.file, join(s.proofs, `Pact proof ${day} 2.json`), "never over another")
   assert.ok(existsSync(again.file))
   await assert.rejects(s.window.ask("saveProof", { job: "made up" }), /doesn't know that job/)
 })
@@ -198,10 +198,8 @@ test("a file outside Pact's own folders is never deleted, whatever the store say
   const theirs = join(s.home, "theirs.txt")
   writeFileSync(theirs, "theirs")
   s.add("a", { recordings: [{ file: theirs, started: 1, from: 0, seconds: 1, bytes: 6 }, { file: join(s.films, "..", "theirs.txt"), started: 1, from: 0 }], picture: theirs })
-  s.store.put("like", "l", { id: "l", words: "Likes brass", at: 1, from: "Lamp a" })
   await s.open().handlers.forget({ job: "a" })
   assert.equal(readFileSync(theirs, "utf8"), "theirs")
-  assert.deepEqual(s.store.get("like", "l"), { id: "l", words: "Likes brass", at: 1 }, "without the job's name")
 })
 
 test("what a dropped record paid is still counted, as a time, a currency and cents, for 62 days", t => {

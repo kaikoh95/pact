@@ -80,7 +80,7 @@ test("cleaning up moves only what Pact stored to the Trash, and keeps the job", 
   writeFileSync(join(home, "keys.json"), "keys")
   assert.deepEqual(await machine.tidy("recordings", ["a", "unknown", "../keys.json"]), { bytes: 1000 })
   assert.deepEqual(asked, [[join(home, "recordings", "a.mp4")]])
-  assert.equal(store.get("job", "a")!.recordings, undefined)
+  assert.equal(store.get("job", "a")!.recordings!.length, 1, "what is known of it is kept, for when it is put back")
   assert.ok(store.get("job", "b")!.recordings)
   assert.deepEqual(await machine.tidy("files", ["../keys.json", "../../etc/passwd"]), { bytes: 0 })
   assert.equal(asked.length, 1)
@@ -94,7 +94,19 @@ test("all the films of a job are counted and go together", async t => {
   assert.deepEqual((await machine.measure()).kept[0]!.items.map(item => [item.id, item.bytes]), [["a", 2000]])
   assert.deepEqual(await machine.tidy("recordings", ["a"]), { bytes: 2000 })
   assert.deepEqual(asked, [[first!.file, second!.file]])
-  assert.equal(store.get("job", "a")!.recordings, undefined)
+  assert.deepEqual((await machine.measure()).kept[0]!.items, [], "nothing of it takes room any more")
+})
+
+test("a film that was cleaned up and put back is there again", async t => {
+  const { store, machine, job, recording, trash } = setting(t)
+  const { recordings: [film] } = recording("a")
+  job("a", { recordings: [film!] })
+  let changed = 0
+  store.onChange(kind => { if (kind === "job") changed++ })
+  await machine.tidy("recordings", ["a"])
+  assert.ok(changed, "whoever is looking hears of it")
+  renameSync(join(trash, basename(film!.file)), film!.file)
+  assert.deepEqual((await machine.measure()).kept[0]!.items.map(item => [item.id, item.bytes]), [["a", 1000]])
 })
 
 test("a path that isn't Pact's own, or a job still going, is never touched", async t => {

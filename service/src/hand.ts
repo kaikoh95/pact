@@ -66,7 +66,7 @@ export type Do = {
   glance: [{ window: number; at: Frame }, { words: string }] // reads the picture itself there, to compare with what a control calls itself
   press: [{ window: number; mark: string }, Did]
   choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did] // from a list that opens, such as a country, by the option's exact words
-  point: [{ window: number; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did]
+  point: [{ window: number; mark?: string; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did] // mark: what should be there. If something else is, nothing is done: gone
   type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
   keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f". borrow, here and above: the person has said yes to taking their app's keyboard for a moment
   scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
@@ -82,6 +82,9 @@ export type Do = {
   icon: [{ bundle: string }, { picture: string }]
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
+  live: [{ window: number | null; longest: number; rate: number; blank: string[] }, void] // a live picture of one window. It takes the place of the last. null ends it
+  liveNext: [Record<string, never>, void] // one more, please. They add up to at most 6
+  liveChange: [{ rate?: number; fresh?: true }, void] // bits a second. fresh: the next can be shown by itself
 }
 
 /** What the hands say without being asked. */
@@ -97,6 +100,8 @@ export type Told =
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another
 
 // ---------- On the line ----------
+// Pictures of a live window are binary messages: u8 flags (1: can be shown by itself), u8 0, u32 window, f64 ms since
+// 1970 when it was captured, then H.264. Numbers are big endian.
 
 export type Hello = { hello: { secret: string; mac: string; system: string } } // "Kai's MacBook Pro", "26.0"
 export type Request = { [K in keyof Do]: { id: number; do: K; with: Do[K][0] } }[keyof Do]

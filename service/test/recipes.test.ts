@@ -125,6 +125,7 @@ test("when a recipe can't be made it says why, and it is not saved", async t => 
   await s.view(nothing, j => j.state === "done")
   assert.equal((await draft(s, nothing, "steps")).cannot, "Nothing was done on the screen in this job.")
   await assert.rejects(save(s, nothing, "steps"), /Nothing was done on the screen/)
+  await assert.rejects(save(s, nothing, "steps", "x".repeat(101)), /That name is too long\. Up to 100 letters fit\./)
 
   const unsure = (await s.window.ask("ask", { words: "a lamp" })).job
   await s.ai.brain.ran(2)
@@ -226,7 +227,8 @@ test("a control that never comes is waited for ten seconds, and without an AI th
   const job = await use(s, first.recipe)
   assert.ok(await s.time.pass(5000) <= 10_000)
   const waiting = await s.view(job, j => j.state === "waiting")
-  assert.match(waiting.line, /No AI is ready/)
+  assert.equal(waiting.line, "The recipe stopped at “Adding it”: the page has changed. It needs an AI to go on.")
+  assert.equal(waiting.carry, true)
 })
 
 test("a recipe can't do more than its person allows: a changed price, a lower limit, a site switched off", async t => {
@@ -279,7 +281,7 @@ test("what a recipe asks for has to be filled in, and never with a card", async 
   const ask = (blanks?: Record<string, string>) => s.window.ask("ask", { words: "", recipe: first.recipe, ...(blanks && { blanks }) })
   await assert.rejects(ask(), /Fill in “Search” first\./)
   await assert.rejects(ask({ b1: "  " }), /Fill in “Search” first\./)
-  await assert.rejects(ask({ b1: "x".repeat(2001) }), /Fill in “Search” first\./)
+  await assert.rejects(ask({ b1: "x".repeat(2001) }), { message: "“Search” is too long. Up to 2,000 letters fit." })
   await assert.rejects(ask({ b1: "4242 4242 4242 4242" }), /Card details are only typed by you, when it's time\./)
   await assert.rejects(s.window.ask("ask", { words: "", recipe: "made-up" }), /recipe/)
   assert.equal((await s.window.view("now")).jobs.length, 0)
@@ -346,7 +348,7 @@ test("nothing typed, entered or named is kept: not in the draft, the recipe or w
   assert.deepEqual(exact!.recipe.blanks.map(blank => [blank.ask, exact!.last![blank.id]]), [["Search", "brass desk lamp"], ["Full name", "Priya Raman"], ["Address", "14 Tampines Street"]])
   const stored = new DatabaseSync(join(s.home, "private.sqlite"), { readOnly: true }).prepare("SELECT value FROM things WHERE kind = 'recipe'").all()
   const everything = JSON.stringify([drafts, exact!.recipe, steps!.recipe, stored, entries(s.home, ownLog(s.home))])
-  for (const secret of [/priya/i, /raman/i, /tampines/i, /brass/i, /hunter2/i, /4242/]) assert.doesNotMatch(everything, secret)
+  for (const secret of [/priya/i, /raman/i, /tampines/i, /brass/i, /hunter2/i, /4242.?4242/]) assert.doesNotMatch(everything, secret) // four digits alone stand in one signature or another
   assert.deepEqual(drafts[0]!.steps.filter(step => step.yours).map(step => step.yours), ["password", "card"])
 })
 
@@ -630,4 +632,15 @@ test("what a recipe left out of a name may be anything, as long as only one thin
   assert.deepEqual(found("link", "Lamp B"), ["Lamp B"])
   // a page can't write it into a name of its own and be taken for something else
   assert.deepEqual(matching(page, { role: "button", name: "More {…} here" }).map(one => one.name), ["More {…} here"])
+})
+
+test("the name Pact knows them by is left out of a recipe, though nobody typed it", async t => {
+  const page = () => ({ ...front(), controls: [control("link", "Show Ana’s list", { at: [10, 100, 200, 30] })] })
+  const s = await service(t, { hands: shop({ [SHOP]: page }) })
+  const { job } = await s.window.ask("ask", { words: "Say hello" })
+  const got = await s.ai.call("open", { address: SHOP, say: "Opening the shop" })
+  await s.ai.call("press", { number: number(got, 'link "Show Ana’s list"'), say: "Opening the list" })
+  await s.ai.call("finish", { result: "Done.", done: true })
+  await s.view(job, j => j.state === "done")
+  assert.equal((await draft(s, job, "exact")).steps.at(-1)!.find!.name, "Show {…}’s list")
 })

@@ -9,7 +9,7 @@ import type { Stuck } from "./brief.ts"
 import type { Draft } from "./contract.ts"
 import type { Sight } from "./hand.ts"
 import { newId, type Keyring } from "./keys.ts"
-import { Sorry, type Handlers } from "./line.ts"
+import { fits, Sorry, type Handlers } from "./line.ts"
 import type { Private, RecipeKept } from "./private.ts"
 import { hide, hideText, privateField } from "./private-fields.ts"
 import type { Ledger } from "./record.ts"
@@ -99,7 +99,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       return cannot("Pact can't tell whether one step happened, so it can't repeat this exactly.")
     }
     const { recipe: { about, needs, blanks, steps }, stood } = recipeWith({
-      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish,
+      id: "", name: "", about: kept.wish, kind, person: o.keys.person.id, job, at: 0, plan: kept.plan.map(step => step.words), did, wish: kept.wish, theirs: [store.get("me", "me")!.name],
     })
     const note = kind === "exact" && didSomeThemselves(record, job) && { note: "You did part of this yourself. Pact can't repeat that part, so its AI may have to help there." }
     return { draft: { about, needs, blanks, steps, ...note }, stood }
@@ -122,9 +122,10 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     if (!recipe) throw new Sorry("Pact doesn't know that recipe.")
     return recipe
   }
-  const words = (value: unknown, most: number, missing: string) => {
+  const words = (value: unknown, most: number, what: string, missing: string) => {
     const line = typeof value === "string" ? hideText(value).replace(/\s+/g, " ").trim() : ""
-    if (!line || line.length > most) throw new Sorry(missing)
+    fits(line, most, what)
+    if (!line) throw new Sorry(missing)
     return line
   }
 
@@ -133,7 +134,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       const job = typeof id === "string" ? store.get("job", id) : undefined
       if (!job) throw new Sorry("Pact doesn't know that job.")
       if (job.ended === undefined) throw new Sorry("That job isn't finished yet.")
-      const title = words(name, 100, "Give it a name.")
+      const title = words(name, 100, "That name", "Give it a name.")
       const made = make(id, kind)
       if (!made) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       if (made.draft.cannot) throw new Sorry(made.draft.cannot)
@@ -157,8 +158,8 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       if (!genuine(recipe)) throw new Sorry(changed) // signing it again would make it genuine
       const next: RecipeKept = {
         ...recipe, version: recipe.version + 1,
-        ...(name !== undefined && { name: words(name, 100, "Give it a name.") }),
-        ...(about !== undefined && { about: words(about, 2000, "Say what it does.") }),
+        ...(name !== undefined && { name: words(name, 100, "That name", "Give it a name.") }),
+        ...(about !== undefined && { about: words(about, 2000, "That description", "Say what it does.") }),
       }
       sign(next)
       store.put("recipe", next.id, next)
@@ -174,7 +175,8 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     for (const blank of recipe.blanks) {
       if (blank.private) { values[blank.id] = "…"; continue }
       const value = Object.hasOwn(given, blank.id) ? given[blank.id] : undefined
-      if (typeof value !== "string" || !value.trim() || value.length > 2000) throw new Sorry(`Fill in “${blank.ask}” first.`)
+      fits(value, 2000, `“${blank.ask}”`)
+      if (typeof value !== "string" || !value.trim()) throw new Sorry(`Fill in “${blank.ask}” first.`)
       if (hide([value])[0] !== value) throw new Sorry("Card details are only typed by you, when it's time.")
       values[blank.id] = mine[blank.id] = value.trim()
     }

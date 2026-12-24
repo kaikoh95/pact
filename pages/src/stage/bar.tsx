@@ -1,6 +1,7 @@
 // The one bar along the bottom: what Pact is doing and why, a box to tell it something, Take over and Stop.
 import { useState } from "react"
 import type { Stage } from "../../../service/src/contract.ts"
+import { tell } from "../bridge.ts"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem } from "../look/button.tsx"
@@ -22,12 +23,17 @@ export function Bar({ stage, place, why, onSteer, onTake, onBack }: Props) {
         <form onSubmit={(event) => {
           event.preventDefault()
           const said = words.trim(), from = event.currentTarget
-          if (said) void say.run(async () => { await send("say", { job: stage.job, words: said }); setWords(""); onSteer(from) })
+          if (said) void say.run(async () => {
+            const started = await send("say", { job: stage.job, words: said })
+            setWords("")
+            onSteer(from)
+            if (started) tell({ go: `/job/${started.job}` }) // the job had just ended
+          })
         }}>
           <input className="field" aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />
         </form>
       )}
-      <Button look={yours ? "go" : "plain"} busy={control.busy} onClick={() => void control.run(yours ? onBack : onTake)}>{yours ? "Hand back" : "Take over"}</Button>
+      <Button data-turn={yours ? "back" : "take"} look={yours ? "go" : "plain"} busy={control.busy} onClick={() => void control.run(yours ? onBack : onTake)}>{yours ? "Hand back" : "Take over"}</Button>
       <Button busy={stop.busy} onClick={() => void stop.run(() => send("stop", { job: stage.job }))}>Stop</Button>
       <Problem why={stop.why ?? control.why ?? say.why ?? why} />
     </section>

@@ -40,7 +40,7 @@ import Hand
       case .nothing: break
       }
     }
-    cover = Cover(mark: mark) { [unowned self] in self.again() }
+    cover = Cover(mark: mark) { [weak self] in self?.again() }
     cover.frame = container.bounds
     cover.autoresizingMask = [.width, .height]
     container.addSubview(cover)
@@ -71,16 +71,29 @@ import Hand
     page.heard = { [weak self] in self?.heard($0) }
     page.loaded = { [weak self] in self?.arrived() }
     page.failed = { [weak self, weak page] in
-      guard let self else { return }
-      loaded = false
-      again = { [weak self] in self?.cover.show(nil); page?.load() }
-      cover.isHidden = false
-      cover.show((words: "Pact's window couldn't load.", button: "Try again"))
+      self?.loaded = false
+      self?.trouble("Pact's window couldn't load.") { page?.load() }
     }
+    page.gaveUp = { [weak self, weak page] in
+      self?.loaded = false
+      self?.trouble("Pact's window keeps stopping.") { page?.load() }
+    }
+    page.lost = { [weak self] in self?.loaded = false }
     page.view.frame = container.bounds
     page.view.autoresizingMask = [.width, .height]
     container.addSubview(page.view, positioned: .below, relativeTo: cover)
     page.load()
+  }
+
+  /// One plain line over the window, with a button that tries again.
+  func trouble(_ words: String, again retry: @escaping () -> Void) {
+    again = { [weak self] in
+      self?.cover.show(nil)
+      self?.cover.isHidden = self?.loaded == true
+      retry()
+    }
+    cover.isHidden = false
+    cover.show((words: words, button: "Try again"))
   }
 
   /// No service: the mark, or a sentence with a button.
