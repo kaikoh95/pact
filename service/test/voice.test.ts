@@ -115,6 +115,17 @@ describe("the real program", { skip: built }, () => {
     assert.equal(voices.speaks.length, voices.hears.length)
   })
 
+  test("says in plain words that a language has to be downloaded first, and doesn't download it", async t => {
+    const missing = voices.hears.find(one => one.language === "de" && one.state === "download")
+    if (!missing) return t.skip("this Mac has the files for German")
+    const one = open()
+    t.after(() => one.voice.close())
+    one.voice.say({ hear: "de" })
+    assert.deepEqual((await one.next("failed")).message, { failed: "This Mac has to download German first." })
+    one.voice.say({ languages: true })
+    assert.equal((await one.next("voices")).message.voices.hears.find(h => h.language === "de")!.state, "download")
+  })
+
   test("gives a sentence's words within 250 ms of its end", async t => {
     if (english()) return t.skip(english() as string)
     const one = await listening(t), took: number[] = [], wrong: string[] = []

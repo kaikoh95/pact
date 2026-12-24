@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import Speech
 import Testing
@@ -117,6 +118,17 @@ struct MixTests {
 }
 
 /// Hearing and speaking need no permission, so there is never a prompt.
+struct ReservedTests {
+  /// An app may hold only so many languages: the one unused for longest gives way, and none without need.
+  @Test func theOneUnusedForLongestGivesWay() {
+    let used = ["en": Date(timeIntervalSince1970: 300), "de": Date(timeIntervalSince1970: 100), "ja": Date(timeIntervalSince1970: 200)]
+    #expect(toLetGo(of: ["en", "de", "ja"], used: used, most: 3, for: "fr") == ["de"])
+    #expect(toLetGo(of: ["en", "de", "ja"], used: used, most: 4, for: "fr") == [])
+    #expect(toLetGo(of: ["en", "de", "ja"], used: used, most: 3, for: "de") == [])
+    #expect(toLetGo(of: ["en", "new", "ja"], used: used, most: 3, for: "fr") == ["new"]) // never used here
+  }
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct PermissionTests {
   @Test func listeningAsksForNothing() async throws {

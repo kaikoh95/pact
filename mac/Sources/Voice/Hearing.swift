@@ -48,11 +48,14 @@ public actor Hearing {
   }
 
   /// Which of Apple's two hears a language, and in which of its regions: the Mac's own, where it has files for that.
+  /// As the person calls it, in the app's own language.
+  private static func name(_ language: String) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language) ?? language }
+
   private static func choose(_ language: String) async throws -> (locale: Locale, dictation: Bool) {
     let wanted = Locale(identifier: language)
     if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) { return (locale, false) }
     if let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) { return (locale, true) }
-    throw CantHear(why: "This Mac can't hear \(language).")
+    throw CantHear(why: "This Mac can't hear \(name(language)).")
   }
 
   private func modules(_ locale: Locale, dictation: Bool) -> (any SpeechModule, AsyncStream<(String, Bool)>) {
@@ -96,7 +99,7 @@ public actor Hearing {
     let chosen = try await Self.choose(language)
     let installed = chosen.dictation ? await DictationTranscriber.installedLocales : await SpeechTranscriber.installedLocales
     guard installed.contains(where: { $0.identifier(.bcp47) == chosen.locale.identifier(.bcp47) }) else {
-      throw CantHear(why: "This Mac has to download \(language) first.")
+      throw CantHear(why: "This Mac has to download \(Self.name(language)) first.")
     }
     drop(listener)
     drop(spare)
