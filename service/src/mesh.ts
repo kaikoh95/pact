@@ -16,6 +16,8 @@ export type Mesh = {
   /** Keeps lines to all until it is called off. */
   open(why: string): () => void
   send(member: Id | "all", m: Between): void
+  /** Many messages to the one Mac that asked, on its line, as fast as it takes them. */
+  pour(to: From, all: Iterable<Between>): void
   pictures(to: From, b: Uint8Array): void
   on(listen: (from: From, m: Between) => void): () => void
   onPictures(listen: (from: From, b: Uint8Array) => void): () => void
@@ -32,6 +34,31 @@ export const nameOf = (one: From) => `${one.member} ${one.mac}`
 
 /** Node's own WebSocket sends no Origin, and the meeting point lets no line in without the portal's. */
 export const socketFrom = (at: string) => (url: string, protocols: string[]) => new WebSocket(url, protocols, { origin: at, perMessageDeflate: false }) as unknown as Socket
+
+type Pour = { rest: Iterator<unknown>; done?: () => void }
+const pouring = new WeakMap<Sealed, Pour[]>()
+const AT_A_STRETCH = 10 // ms of work, and then whatever else waits gets a moment
+
+/** Sends one message after the other, the next only once the line has room for it: a line that has too much waiting
+ *  ends. Each is made only when it is sent. done: all of it is on its way. */
+export function pour(line: Sealed, all: Iterable<unknown>, done?: () => void): void {
+  const before = pouring.get(line), one = { rest: all[Symbol.iterator](), done }
+  if (before) return void before.push(one)
+  const queue: Pour[] = [one]
+  pouring.set(line, queue)
+  const go = () => {
+    const from = performance.now()
+    while (queue.length && !line.behind) {
+      const next = queue[0]!.rest.next()
+      if (next.done) queue.shift()!.done?.()
+      else line.send(0, JSON.stringify(next.value))
+      if (performance.now() - from > AT_A_STRETCH) return void setImmediate(go)
+    }
+    if (!queue.length) pouring.delete(line)
+  }
+  line.ondrain = go
+  setImmediate(go) // not on top of whatever asked for it
+}
 
 export function openMesh(o: {
   at: string // the portal's address
@@ -202,6 +229,16 @@ export function openMesh(o: {
     send(member: Id | "all", m: Between) {
       const text = JSON.stringify(m)
       for (const mac of macsOf(member)) put(mac, text)
+    },
+    pour(to: From, all: Iterable<Between>) {
+      const mac = nameOf(to), line = newest(mac)
+      if (!line) return
+      pour(line, function* () {
+        for (const m of all) {
+          touch(mac)
+          yield m
+        }
+      }())
     },
     pictures(to: From, b: Uint8Array) {
       const mac = nameOf(to), line = peers.get(mac)?.going ? undefined : newest(mac)

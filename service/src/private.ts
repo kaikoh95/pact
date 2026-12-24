@@ -7,6 +7,7 @@ import { print, toHex } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Limits, Meaning, Money, Print, Private as Private_, Recipe } from "../../engine/src/types.ts"
 import type { Briefing } from "./brief.ts"
 import type { CircleKept, Coming } from "./circles.ts"
+import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
 import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } from "./contract.ts"
 
@@ -61,7 +62,8 @@ export interface Kinds {
   question: QuestionKept
   recipe: RecipeKept
   print: PrintKept
-  circle: CircleKept
+  circle: Omit<CircleKept, "cards">
+  cards: Signed<Card>[] // of one person in one circle. Under its folder's name, which is also what they are listed by
   joining: Coming
   room: RoomKept
   entry: EntryKept

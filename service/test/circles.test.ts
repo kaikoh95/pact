@@ -13,7 +13,7 @@ import { newKeys as edKeys, sign } from "../../engine/src/crypto.ts"
 import { b64, meetOf, newKeys, passOf, printOf, readCode, say, seal, unb64, writeCode } from "../../sealed/src/seal.ts"
 import { open, pair } from "../../sealed/src/browser.ts"
 import { socketFor } from "../../relay/test/visit.ts"
-import { openCircles, passBetween, type Circles } from "../src/circles.ts"
+import { openCircles, passBetween, readCircle, writeCircle, type Circles } from "../src/circles.ts"
 import { openPrivate } from "../src/private.ts"
 import { start } from "../src/main.ts"
 import { openWindow } from "./scripted.ts"
@@ -788,12 +788,12 @@ test("an ended circle is replaced when they are invited back, and by no list tha
   await until(() => ben.circle(circle)!.note === "You are no longer in this circle.", 8000, "removed")
   // somebody makes up a circle with the same id
   const made = await make(eve, "Book club")
-  const store = openPrivate(eve.home), kept = store.get("circle", made)!, keys = keysIn(eve)
+  const store = openPrivate(eve.home), kept = readCircle(store, made)!, keys = keysIn(eve)
   store.close()
   eve.stop()
   const db = openPrivate(eve.home)
   db.remove("circle", made)
-  db.put("circle", circle, { ...kept, id: circle, lists: [signed("list", { ...kept.lists[0]!.what, circle }, keys)], cards: { [kept.me]: [signed("card", { ...kept.cards[kept.me]![0]!.what, circle }, keys)] } })
+  writeCircle(db, { ...kept, id: circle, lists: [signed("list", { ...kept.lists[0]!.what, circle }, keys)], cards: { [kept.me]: [signed("card", { ...kept.cards[kept.me]![0]!.what, circle }, keys)] } })
   db.close()
   eve.start()
   await ben.circles.handlers.joinCircle({ code: await invite(eve, circle), me: ben.me })
@@ -837,6 +837,11 @@ test("ended while the others sleep: they hear it when they wake, and the folder 
   assert.equal(folders(ana).length, 1, "Chi hasn't heard")
   chi.start()
   await until(() => chi.circle(circle)?.note && folders(ana).length === 0, 15_000, "all have it")
+  ana.stop()
+  const after = openPrivate(ana.home)
+  assert.deepEqual(after.list("cards"), [], "nothing of the cards is left either")
+  after.close()
+  ana.start()
   for (const m of [ben, chi]) assert.ok(!files(m.home).some(f => /(keys|portal)\.json$/.test(f)), `${m.name}'s keys are gone`)
 })
 
@@ -990,7 +995,7 @@ test("a Pact that stopped between keeping the circle and forgetting the invitati
   await yes(ana, circle)
   await until(() => mia.people(circle).length === 2 && !mia.circles.joining().length, 8000, "in")
   mia.stop()
-  const store = openPrivate(mia.home), folder = store.get("circle", circle)!.folder
+  const store = openPrivate(mia.home), folder = readCircle(store, circle)!.folder
   store.put("joining", "left-over", { id: "left-over", folder, link: code, name: "Mia", avatar: "fire", until: Date.now() + DAY, circle })
   store.close()
   mia.start()
@@ -1103,10 +1108,10 @@ test("taken back after the yes and before the card: nobody is written, and the l
 /** Eve takes a circle that she is in, or one of her own, and makes a list of its id that only she signed. */
 function madeUp(eve: Mac, from: string, circle: string) {
   eve.stop()
-  const store = openPrivate(eve.home), kept = store.get("circle", from)!, k = keysIn(eve)
+  const store = openPrivate(eve.home), kept = readCircle(store, from)!, k = keysIn(eve)
   const me = kept.me, card = signed("card", { ...kept.cards[me]!.at(-1)!.what, circle, v: 1 }, k)
   store.remove("circle", from)
-  store.put("circle", circle, { ...kept, id: circle, owed: undefined, lefts: [], lists: [signed("list", { circle, v: 1, name: "Book club", starter: me, members: [{ id: me, root: k.key }] }, k)], cards: { [me]: [card] } })
+  writeCircle(store, { ...kept, id: circle, owed: undefined, lefts: [], lists: [signed("list", { circle, v: 1, name: "Book club", starter: me, members: [{ id: me, root: k.key }] }, k)], cards: { [me]: [card] } })
   store.close()
   eve.start()
 }
@@ -1130,7 +1135,7 @@ test("removed while asleep and invited back before hearing it: the newer list of
   await ana.circles.handlers.circle({ id: circle, remove: ana.circle(circle)!.people.find(p => !p.you)!.id })
   ana.stop() // and Ben never gets the last words
   const store = openPrivate(ana.home)
-  store.put("circle", circle, { ...store.get("circle", circle)!, owed: [] })
+  writeCircle(store, { ...readCircle(store, circle)!, owed: [] })
   store.close()
   ana.start()
   ben.start()
@@ -1159,4 +1164,61 @@ test("handed over before the newcomer's Mac is back: they still come in", { time
   mia.start()
   await until(() => mia.people(circle).join() === "Ana,Ben,Mia" && !mia.circles.joining().length, 8000, "in")
   assert.equal(mia.circle(circle)!.starter, id(ben, circle))
+})
+
+/** Puts `people` more into Ana's circle, each with a card changed `versions` times, as years of use would. */
+function crowd(ana: Mac, circle: string, people: number, versions: number) {
+  ana.stop()
+  const store = openPrivate(ana.home), kept = readCircle(store, circle)!, k = keysIn(ana), members = [...kept.lists[0]!.what.members], cards = { ...kept.cards }
+  for (let i = 0; i < people; i++) {
+    const own = edKeys(new Uint8Array(32).fill(i + 1)), member = `member-${i}`, line = b64(newKeys().public)
+    members.push({ id: member, root: own.key })
+    cards[member] = Array.from({ length: versions }, (_, v) => signed("card", {
+      circle, member, v: v + 1, name: `Person ${i}`, avatar: "fire" as const, pact: { id: `pact-${i}`, key: edKeys(new Uint8Array(32).fill(i + 101)).key, name: `Person ${i}'s Pact`, ai: "" },
+      macs: [{ id: `mac-${i}`, key: own.key, line, meet: `meet-${i}-`.padEnd(22, "x") }], phones: [],
+    }, own))
+  }
+  writeCircle(store, { ...kept, lists: [...kept.lists, signed("list", { ...kept.lists[0]!.what, v: 2, members }, k)], cards })
+  store.close()
+  ana.start()
+}
+/** The longest that this thread worked without a moment for anything else, in ms. By its own time, so that a busy machine doesn't count. */
+function stalls() {
+  let worst = 0, last = process.threadCpuUsage()
+  const tick = setInterval(() => {
+    const now = process.threadCpuUsage()
+    worst = Math.max(worst, (now.user - last.user + now.system - last.system) / 1000)
+    last = now
+  }, 2)
+  return () => { clearInterval(tick); return Math.round(worst) }
+}
+const cardsIn = (heard: string[]) => heard.filter(text => text.startsWith('{"cards"')).flatMap(text => (JSON.parse(text).cards as { sig: string }[]).map(c => c.sig))
+
+test("a circle of 29 with 500 cards each: somebody new gets in, nothing stands still meanwhile, and it never starts over", { timeout: 110_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia"), circle = await make(ana)
+  crowd(ana, circle, 28, 500)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  const ask = await asked(ana, circle), from = performance.now(), worst = stalls()
+  await ana.circles.handlers.letIn({ circle, id: ask.id, yes: true })
+  await until(() => mia.circles.list().length, 90_000, "in")
+  const stood = worst()
+  t.diagnostic(`in after ${Math.round(performance.now() - from)} ms; stood still at most ${stood} ms`)
+  assert.equal(mia.people(circle).length, 30)
+  assert.equal(mia.heard.filter(text => text.startsWith('{"lists"')).length, 1, "started once")
+  const cards = cardsIn(mia.heard)
+  assert.equal(new Set(cards).size, cards.length, "nothing came twice")
+  assert.ok(stood <= 50, `stood still for ${stood} ms`)
+})
+
+test("the starter's Pact stops in the middle of a large welcome: what had arrived isn't sent again", { timeout: 90_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia"), circle = await make(ana)
+  crowd(ana, circle, 28, 150)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  let parts = 0
+  mia.onHeard = text => { if (text.startsWith('{"cards"') && ++parts === 20) { mia.onHeard = undefined; ana.stop(); ana.start() } }
+  await yes(ana, circle)
+  await until(() => mia.circles.list().length, 60_000, "in")
+  assert.equal(mia.people(circle).length, 30)
+  const cards = cardsIn(mia.heard)
+  assert.equal(new Set(cards).size, cards.length, "nothing came twice")
 })
