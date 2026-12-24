@@ -19,6 +19,7 @@ import { codex } from "./brains/codex.ts"
 import { local } from "./brains/local.ts"
 import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
+import { openFingers } from "./fingers.ts"
 import { openJobs } from "./jobs.ts"
 import { openViewing } from "./viewing.ts"
 import { openDoor, openKeys, ours } from "./keys.ts"
@@ -194,6 +195,7 @@ export async function start(o: {
         ...browsers.handlers,
         ...settings.handlers,
         ...jobs.handlers,
+        ...openFingers({ hands, jobs }),
         ...ais.handlers,
         ...recipes.handlers,
         ...proof.handlers,

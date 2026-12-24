@@ -9,6 +9,7 @@ import { privateNames } from "./private-fields.ts"
 export const HEAD = 13 // in front of each piece: u8 1 fresh, 2 last piece; u32 number; f64 ms
 const PIECE = 32_768 - HEAD // so that a piece is one packet on a sealed line
 const LONGEST = 1280
+const KEPT = 120 // pictures whose time a finger can still name: 8 s
 const BEHIND = 200 // ms without room before the others stop waiting for it: under 5 a second
 const SILENT = 1500 // ms without an answer on the direct line before it is given up
 const DRY = 1000 // ms without a picture that was asked for, with nothing on its way, before it is asked for again
@@ -20,6 +21,7 @@ export type Live = {
   back(): void
   fresh(): void // the browser can't show what comes next without a whole picture
   drained(): void // the line that was behind has room again
+  drawn(n: number): number | undefined // when the Mac captured the picture of that number, for one sent lately
   to(window: number): void // the same watcher, another window: the numbers go on
   stop(): void
 }
@@ -38,6 +40,7 @@ type Viewer = Watch & {
   wants: boolean // nothing until a picture that can be shown by itself
   full?: number; left?: boolean // since when it has had no room, and whether the others have stopped waiting
   heard: number
+  times: Map<number, number> // when each picture sent lately was captured, by its number
 }
 type Camera = { add(o: Watch): Live }
 const cameras = new WeakMap<Hands, Camera>()
@@ -97,6 +100,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
       if (v.wants && !fresh || !v.may()) continue
       v.wants = false
       const n = ++v.n
+      v.times.set(n, ms)
+      v.times.delete(n - KEPT)
       for (let at = 0; at < h264.length; at += PIECE) {
         const part = h264.subarray(at, at + PIECE), piece = new Uint8Array(HEAD + part.length), head = new DataView(piece.buffer)
         piece[0] = +fresh | (at + PIECE >= h264.length ? 2 : 0)
@@ -151,7 +156,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
 
   return {
     add(watch) {
-      const v: Viewer = { ...watch, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now() }
+      const v: Viewer = { ...watch, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now(), times: new Map() }
       viewers.push(v)
       stop ??= every(50, tick)
       if (v.window === window) { freshFor(v); ask() }
@@ -164,6 +169,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
           ask()
         },
         direct: send => move(v, "direct", send),
+        drawn: n => v.times.get(n),
         back: () => { if (v.way === "direct") move(v, "meeting", v.meeting) },
         fresh: () => { if (viewers.includes(v)) freshFor(v) },
         drained: () => { flush(v); ask() },

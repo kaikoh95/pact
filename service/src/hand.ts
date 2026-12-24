@@ -66,10 +66,11 @@ export type Do = {
   glance: [{ window: number; at: Frame }, { words: string }] // reads the picture itself there, to compare with what a control calls itself
   press: [{ window: number; mark: string }, Did]
   choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did] // from a list that opens, such as a country, by the option's exact words
-  point: [{ window: number; mark?: string; at: [x: number, y: number]; times?: 1 | 2; right?: boolean }, Did] // mark: what should be there. If something else is, nothing is done: gone
-  type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean }, Did] // a new line in words never sends anything: it goes in as part of the text
+  point: [{ window: number; mark?: string; at: [x: number, y: number]; times?: 1 | 2; right?: boolean; seen?: number }, Did] // mark: what should be there. If something else is, nothing is done: gone. seen: the ms of the live picture the finger was on. If it looks different there now: gone
+  type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean; secret?: true; blank?: string[] }, Did] // a new line in words never sends anything: it goes in as part of the text. secret: only into a field that is private (the Mac's own, or a name in blank), and nothing is said about what was typed
   keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f". borrow, here and above: the person has said yes to taking their app's keyboard for a moment
-  scroll: [{ window: number; mark?: string; by: [x: number, y: number] }, Did] // in window heights
+  scroll: [{ window: number; mark?: string; at?: [x: number, y: number]; by: [x: number, y: number] }, Did] // in window heights. at: where the finger is
+  drag: [{ window: number; from: [x: number, y: number]; to: [x: number, y: number]; seen?: number }, Did]
   front: [{ window: number }, Did]
   watch: [{ windows: number[] }, void] // every window a job is using. It takes the place of the last list. The news below is about these
   stage: [{ window: number | null }, void] // keep the layer over it

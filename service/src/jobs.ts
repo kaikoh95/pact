@@ -1108,6 +1108,8 @@ function openFloor(o: Deps) {
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
     /** The window a job that hasn't ended is working in. */
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
+    /** Whether the person has that job's window. */
+    holds: (job: Id) => jobs.get(job)?.you === true,
     keep,
     /** What an ended job still had under way has finished. */
     async settled(job: Id) { await finishing.get(job)?.catch(() => {}) },

@@ -255,7 +255,8 @@ describe("Now", () => {
     await card("Which day?").getByRole("textbox", { name: "Your answer" }).fill("Tuesday")
     await card("Which day?").getByRole("textbox").press("Enter")
     await card("Type your card").getByText(/Pact won’t see/).waitFor()
-    await card("Type your card").getByRole("button", { name: "Take over" }).click()
+    // From a paired browser a private field is typed into from here.
+    await card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }).click()
     await until(() => sent("take").length === 1, "take")
     assert.deepEqual(sent("answer"), [{ question: "q-which", words: "White" }, { question: "q-words", words: "Tuesday" }])
   })
@@ -443,7 +444,7 @@ describe("one job", () => {
     }
     assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
     // at the Mac it would only be in the way of what they do themselves; from elsewhere it is what they do it on
-    await button("Take over").click()
+    await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
     assert.equal(await seen.count(), atTheMac ? 0 : 1)
   })

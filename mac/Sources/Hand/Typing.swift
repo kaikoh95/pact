@@ -74,7 +74,26 @@ extension Acts {
     return true
   }
 
+  /// What the person typed into the phone's private field. It goes only into the field the caret is in, and only if
+  /// that is one of theirs: a password field, or one whose name says so. Nothing is read back and nothing is said.
+  private static func typeSecret(_ ask: Ask.Type_) async throws -> Did {
+    let hidden = try Private(ask.blank ?? [])
+    let seen = try ready(ask.window)
+    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+      guard let element = try await focused(in: seen) else { return .not(.secret) }
+      if !isSecret(element) {
+        let nodes = try await Tree.read(seen, all: false)
+        let named = Naming.controls(nodes, in: seen.frame, all: false).first { nodes[$0.node].element == element }
+        guard let named, hidden.hides(named) else { return .not(.secret) }
+      }
+      try await clearByKeys(seen.pid, &gate)
+      try await Touch.type(ask.words, to: seen.pid, oneAtATime: Touch.oneAtATime(seen)) { try gate.pass() }
+      return .did(.keys)
+    }
+  }
+
   static func type(_ ask: Ask.Type_, marks: Marks) async throws -> Did {
+    if ask.secret == true { return try await typeSecret(ask) }
     guard let mark = ask.mark else { return try await typeWhereTheCaretIs(ask) }
     let target = try await target(ask.window, mark: mark, marks: marks, typing: true)
     let element = target.element, window = target.window
