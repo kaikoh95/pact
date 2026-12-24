@@ -1374,12 +1374,15 @@ details p {
 /* ---------- The current place ---------- */
 /* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names. */
 /* Kept on one line each: the formatter's added semicolon would change the value as it is built, by one space. */
-/* prettier-ignore */
-:root[data-pact="fire"] { --pact: 255 92 56 }
-/* prettier-ignore */
-:root[data-pact="water"] { --pact: 41 148 255 }
-/* prettier-ignore */
-:root[data-pact="grass"] { --pact: 115 199 51 }
+:root[data-pact="fire"] {
+  --pact: 255 92 56;
+}
+:root[data-pact="water"] {
+  --pact: 41 148 255;
+}
+:root[data-pact="grass"] {
+  --pact: 115 199 51;
+}
 .lit {
   outline: 2px solid rgb(var(--pact));
   outline-offset: 4px;
