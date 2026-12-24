@@ -90,6 +90,7 @@ export async function start(o: {
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
+  pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
@@ -181,12 +182,13 @@ export async function start(o: {
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
     })
 
-    const browsers = openBrowsers({ home, at: o.portal, now, views, hands })
+    const browsers = openBrowsers({ home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush })
     closing.push(() => browsers.close())
     let address = ""
     const line = openLine({
       server, door, views, files,
       viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
+      seen: browsers.seen,
       commands: {
         ...browsers.handlers,
         ...settings.handlers,

@@ -60,11 +60,13 @@ export function words(error: unknown): string {
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
-}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach): void } {
+  seen?(window: object, showing: boolean, mac: boolean): void // whether a window shows Pact's pages now
+}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
-  function talk(wire: Wire, reach: Reach) {
+  /** own: commands that mean this window and no other. */
+  function talk(wire: Wire, reach: Reach, own: Partial<Handlers> = {}, mac = false) {
     const viewer = o.viewing?.(wire, reach)
     const watching = new Map<string, () => void>()
     const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
@@ -113,6 +115,7 @@ export function openLine(o: {
 
     async function ask(id: number, name: string, details: unknown) {
       const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
+        : Object.hasOwn(own, name) ? own[name as keyof Commands] as (details: unknown) => Promise<unknown>
         : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
@@ -150,7 +153,11 @@ export function openLine(o: {
         return tell({ welcome: let_in })
       }
       if (!isRecord(message)) return wire.close(1008)
-      if (Object.hasOwn(message, "watch")) { if (!watch(message.watch)) wire.close(1008); return }
+      if (Object.hasOwn(message, "watch")) {
+        if (!watch(message.watch)) return wire.close(1008)
+        // The layer over other apps isn't a page: it shows while Pact works, whether anybody is there or not.
+        return o.seen?.(wire, message.hidden !== true && [...watching.keys()].some(name => name !== "stage"), mac)
+      }
       if (!Number.isSafeInteger(message.id) || typeof message.do !== "string") return wire.close(1008)
       under(ask(message.id as number, message.do, message.with))
     }
@@ -182,6 +189,7 @@ export function openLine(o: {
     }
     wire.onclose = () => {
       gone = true
+      o.seen?.(wire, false, mac)
       viewer?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
@@ -203,7 +211,7 @@ export function openLine(o: {
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
-    talk(wire, everything)
+    talk(wire, everything, {}, true)
     ws.on("error", () => {}) // too much at once, or a broken line: it closes
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
@@ -220,7 +228,7 @@ export function openLine(o: {
   })
 
   return {
-    serve: talk,
+    serve: (wire, reach, own) => talk(wire, reach, own),
     close() {
       for (const ws of sockets.clients) {
         const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for
