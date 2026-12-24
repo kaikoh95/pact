@@ -37,6 +37,16 @@ export type Now = { gliding: boolean; moved: boolean; gone: boolean; typed?: Box
 // The boxes, in the order they stand on the page.
 const BOXED: readonly Boxed[] = ["film", "faqs", "signup"]
 
+// The list in the round window names a place by what it is for.
+const ITEM: Record<Spot, string> = { home: "home", film: "journey", faqs: "faqs", signup: "signup" }
+
+// Tells a screen reader which of the list's places is the current one.
+function mark(current: Spot) {
+  for (const item of document.querySelectorAll<HTMLElement>("#places [data-to]"))
+    if (item.dataset.to === ITEM[current]) item.setAttribute("aria-current", "true")
+    else item.removeAttribute("aria-current")
+}
+
 // How much of a box is in the window, and how much of it is enough: half of the film, all of a small one.
 const seen = (rect: Box, h: number) => Math.min(rect.bottom, h) - Math.max(rect.top, 0)
 const enough = (name: Boxed, rect: Box, h: number) =>
@@ -152,6 +162,7 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
     boxes[current]?.classList.remove("lit")
     current = name
     boxes[name]?.classList.add("lit")
+    mark(name)
     onPlace(name, boxOf(name))
   }
 
@@ -178,6 +189,7 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
   const letGo = () => {
     choice.held = null
   }
+  mark(current)
   addEventListener("wheel", letGo, { passive: true })
   addEventListener("touchmove", letGo, { passive: true })
   addEventListener("scroll", ask, { passive: true })
