@@ -85,7 +85,8 @@ test("the words another browser waits with are in the view as at the Mac, also w
   list = ["one"]
   await a.change("browsers")
   assert.equal(a.heard.length, 3)
-  for (const told of a.heard.slice(1)) assert.ok("all" in told && "asks" in told.all, JSON.stringify(told))
+  assert.ok("all" in a.heard[1] && "asks" in a.heard[1].all, JSON.stringify(a.heard[1]))
+  assert.ok("set" in a.heard[2], "nothing is cut, so a change is told as a change")
 })
 
 test("changes don't pile up for a browser that is behind: it gets the whole view again when it is ready", async t => {

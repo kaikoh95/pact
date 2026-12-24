@@ -1619,7 +1619,13 @@ describe("every page", () => {
       }
       assert.fail(`Tab never reached ${name}: MAIN=${(await page.locator("main").innerText()).replace(/\n/g, " / ").slice(0, 200)} WATCHES=${JSON.stringify(stand.watches.slice(-4))} CMDS=${JSON.stringify(stand.commands)} URL=${page.url()}`)
     }
-    await tabTo("Limits")
+    // on a phone that has circles, Limits is the first line of Settings
+    if (via) {
+      await tabTo("Settings")
+      await page.keyboard.press("Enter")
+      await heading("Settings")
+    }
+    await tabTo(via ? /^Limits/ : "Limits")
     await page.keyboard.press("Enter")
     await heading("Limits")
     await region("Money").getByText("$30.00").waitFor()
