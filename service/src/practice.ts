@@ -23,11 +23,12 @@ export type Script = {
   answers?: (step: Step) => { yes: boolean; after: number } | "never"
   leaves?: number // how long after joining
   buys?: boolean // asks the room for Lamp B in the pretend shop, once everyone is in
+  shares?: "watch" // lets the person watch its window, once it is in. A practice friend has no window, so no picture comes
 }
 
 export const FRIENDS: Script[] = [
   { name: "Mo", avatar: "water", joins: 700, buys: true },
-  { name: "Kim", avatar: "grass", joins: 1400 },
+  { name: "Kim", avatar: "grass", joins: 1400, shares: "watch" },
   { name: "Lee", avatar: "fire", joins: 2100 },
 ]
 
@@ -144,6 +145,7 @@ export function openPractice(o: {
         return
       }
       if (script.leaves !== undefined) once(`leave ${id}`, script.leaves, () => rooms.handlers.room({ id, leave: true }))
+      if (script.shares) once(`share ${id}`, SOON, () => { if (you) one.under.of(PRACTICE).mesh?.send(you.id, { shared: { room: id, may: script.shares!, until: room.until } }) })
       const state = rooms.record(id).state()
       for (const [step, asked] of Object.entries(state.steps)) {
         if (asked.by === one.id || !asked.voters.includes(one.id) || asked.answers[one.id] !== undefined || rooms.record(id).tally(step).is !== "waiting") continue
