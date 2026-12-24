@@ -6,7 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Blank, Kind, Limits, Private, Recipe, RecipeStep, Result, Rule, Why } from "../../engine/src/types.ts"
+import type { Blank, Event, Kind, Limits, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -31,6 +31,7 @@ export type JobLine = {
   currency?: string
   started: number
   ended?: number
+  room?: string // the room it was asked for in
 }
 
 /** The few steps a person follows. An AI suggests them, and they change as the job does. */
@@ -58,7 +59,7 @@ export type Question = {
   id: string
   job: string
   jobTitle: string
-  kind: "yes" | "open" | "yours" // a yes or no, a question in words, or something only they can do
+  kind: "yes" | "open" | "yours" | "room" // a yes or no, a question in words, something only they can do, or what the room would read
   title: string // "Pay $24.00?"
   lines: string[] // "Lamp A, arrives Friday", "Within your $30.00 limit"
   yes: string // "Pay", "Take over"
@@ -183,7 +184,7 @@ export type Joining = { id: string; words?: string[]; waiting?: string; note?: s
 
 export type Trouble = { words: string; goOn?: true }
 export type GroupQuestion = {
-  step: string; by: string; title: string; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
+  step: string; by: string; title: string; lines: string[]; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
   sign: { log: string; asked: string; circle: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
   checked: Record<string, "right" | "wrong">
   gone?: string[] // whose lost device isn't counted
@@ -193,6 +194,7 @@ export type GroupQuestion = {
 export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a room names them
   rule: Rule; opener: string; until: number; people: (Person & { state: "asked" | "in" | "left" })[]
   steps: GroupQuestion[]; chat: { id: string; who: string; words: string; at: number }[]; trouble?: Trouble
+  mine: { jobs: JobLine[]; shares: Record<string, { may: "watch" | "control"; until: number }>; hand?: string } // this person's own, for this room
 }
 
 export type Views = {
@@ -214,7 +216,7 @@ export type Views = {
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */
 export type Commands = {
-  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
   take: [{ job: string }, void]
@@ -247,6 +249,8 @@ export type Commands = {
   stopJoining: [{ id: string }, void]
   openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string }, { room: string }]
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
+  vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there
+  check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
 }

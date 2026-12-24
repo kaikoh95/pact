@@ -161,7 +161,11 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history") }
-    if (kind === "job") views.changed("recipe/")
+    if (kind === "job") {
+      views.changed("recipe/")
+      const room = store.get("job", id)?.room
+      if (room !== undefined) views.changed(`room/${room}`)
+    }
     if (kind === "job" || kind === "step") views.changed("limits")
   })
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
@@ -174,13 +178,13 @@ const newest = (a: JobKept, b: JobKept) => b.started - a.started
 export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined // what a device is really called, which a job's record doesn't say
-}): void {
+}): { jobsIn(room: string): JobLine[] } {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
-    const { id, title, line, state, carry, app, picture, cents, currency, started, ended } = job
+    const { id, title, line, state, carry, app, picture, cents, currency, started, ended, room } = job
     return {
-      id, title, line, state, carry, cents, currency, started, ended,
+      id, title, line, state, carry, cents, currency, started, ended, room,
       app: app && { name: app.name, icon: app.icon && files.address(app.icon) },
       picture: picture && files.address(picture),
     }
@@ -219,6 +223,7 @@ export function storeViews(views: Views, o: {
     return { jobs: going.map(line), asks: open().sort((a, b) => a.at - b.at) }
   })
   views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
+  const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)
   views.provide("job/", name => one(rest(name)))
   views.provide("recipes", () => store.list("recipe").map(recipeLine))
   views.provide("recipe/", name => {
@@ -229,4 +234,5 @@ export function storeViews(views: Views, o: {
   })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)
+  return { jobsIn }
 }

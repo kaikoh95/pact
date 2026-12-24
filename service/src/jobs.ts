@@ -95,6 +95,7 @@ type Deps = {
   recipes?: Pick<Recipes, "ready">
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
+  mayWork?(room: Id): string | undefined // why a job can't be asked for in a room, if it can't
   onPause(listen: (on: boolean) => void): () => void
   limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
@@ -744,7 +745,7 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded }: Commands["ask"][0], following?: Following): Id {
+  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
@@ -764,7 +765,7 @@ function openFloor(o: Deps) {
     const title = following?.name ?? wish.replace(/\s+/g, " ").slice(0, 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
-      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }),
+      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room }),
     }
     if (following) {
       const steps = following.steps.map(step => step.words)
@@ -887,7 +888,7 @@ function openFloor(o: Deps) {
 
   const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show"> = {
     async ask(details) {
-      const { words, mostCents, after, recipe, blanks, record: recorded } = details
+      const { words, mostCents, after, recipe, blanks, record: recorded, room } = details
       if (recipe === undefined) {
         if (typeof words !== "string" || !words.trim()) throw new Sorry("Tell Pact what you want.")
         text(words)
@@ -896,6 +897,10 @@ function openFloor(o: Deps) {
       if (recorded !== undefined && typeof recorded !== "boolean") throw sorry()
       if (after !== undefined && !over(store.get("job", text(after, 100))?.state ?? "")) throw sorry()
       if (recipe !== undefined && !o.recipes) throw new Sorry("Not in this version yet")
+      if (room !== undefined) {
+        const why = o.mayWork ? o.mayWork(text(room, 100)) : "Join that room first."
+        if (why !== undefined) throw new Sorry(why)
+      }
       return { job: create(details, recipe === undefined ? undefined : o.recipes!.ready(text(recipe, 100), blanks)) }
     },
     async say({ job: id, words }) {
@@ -903,7 +908,8 @@ function openFloor(o: Deps) {
       const before = jobs.get(text(id, 100))
       if (before) expire(before)
       const kept = store.get("job", id)
-      if (kept && over(kept.state)) return { job: create({ words: said, after: id }) }
+      // what goes on from a room's job is that room's too, while it is on
+      if (kept && over(kept.state)) return { job: create({ words: said, after: id, ...(kept.room !== undefined && !o.mayWork?.(kept.room) && { room: kept.room }) }) }
       const job = live(id)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })

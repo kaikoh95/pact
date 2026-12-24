@@ -34,6 +34,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   labels?: Job["labels"]
   grant?: Id // the one its Pact holds
   after?: Id // the ended job it goes on from
+  room?: Id // the room it was asked for in
   record?: boolean // whether this one is recorded
   /** The recipe it uses. alone: no AI so far. blameless: how it goes says nothing about the recipe. */
   follows?: { recipe: Id; name: string; exact: boolean; alone: boolean; steps: string[]; stuck?: NonNullable<Briefing["recipe"]>["stuck"]; blameless?: true }

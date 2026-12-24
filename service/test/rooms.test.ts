@@ -112,7 +112,7 @@ async function roomOf(c: Awaited<ReturnType<typeof circleOf>>, people: Mac[] = c
 }
 
 let steps = 0
-function asked(m: Mac, room: string, more: Partial<Step> = {}): { id: string; body: RoomBody } {
+function asked(m: Mac, room: string, more: Partial<Step> = {}): { id: string; body: RoomBody & { kind: "step.asked" } } {
   const id = `step${++steps}`, state = m.rooms.record(room).state()
   return { id, body: { kind: "step.asked", step: { id, meaning: "pay", where: { app: "com.apple.Safari", site: "lamps.example" }, money: { cents: 3100, currency: "USD" }, what: print("Lamp", "s"), own: "b".repeat(64), until: m.now() + 30 * MIN, ...more }, without: without(state) } }
 }
@@ -591,7 +591,7 @@ test("Ben and Chi kept apart and shown different prices: Chi's yes to $1.00 does
     const event = write(room, real.nonce, real.by, { ...real.body, step: { ...(real.body as { step: Step }).step, money: { cents: 100, currency: "USD" } } } as RoomBody, pact.secret, { n: s.n, head: s.hash })
     return { entry: append(s, event, m.entry.at, gate) as Entry<RoomBody> }
   }
-  q.body = { ...q.body, step: { ...(q.body as { step: Step }).step, money: { cents: 9900, currency: "USD" } } } as RoomBody
+  q.body = { ...q.body, step: { ...(q.body as { step: Step }).step, money: { cents: 9900, currency: "USD" } } } as RoomBody & { kind: "step.asked" }
   await ana!.rooms.record(room).sign("pact", q.body)
   await until(() => ben!.rooms.record(room).state().steps[q.id] && chi!.rooms.record(room).state().steps[q.id], 8000, "both asked")
   assert.notEqual(ben!.rooms.record(room).state().steps[q.id]!.hash, chi!.rooms.record(room).state().steps[q.id]!.hash)
@@ -599,4 +599,74 @@ test("Ben and Chi kept apart and shown different prices: Chi's yes to $1.00 does
   await answer(chi!, room, q.id).catch(() => {})
   await pause(300)
   assert.equal(ben!.rooms.record(room).state().steps[q.id]!.answers[c.id(chi!)], undefined)
+})
+
+test("what one member signs in another's name is put nowhere, counted nowhere and accuses nobody", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  const step = await ask(ana!, room)
+  await until(() => same([ana!, ben!, chi!], room))
+  const s = ana!.rooms.record(room).state(), before = ana!.head(room)
+  const key = ben!.circles.of(c.circle).keys // Ben signs in Chi's name
+  const forged = write(room, "forged", { as: "person", id: c.id(chi!), device: chi!.circles.of(c.circle).keys.person.device },
+    { kind: "step.answered", step, asked: s.steps[step]!.hash, yes: true }, key.person.secret, { n: s.n, head: s.heads[s.n]! }) as Event<RoomBody>
+  for (const m of [ana!, chi!]) m.rooms.heard(c.circle, { member: c.id(ben!), mac: key.person.device }, { event: forged })
+  await pause(10_500)
+  assert.equal(ana!.head(room), before, "not in the record")
+  assert.equal(chi!.rooms.record(room).trouble(), undefined, "and Ana's Mac isn't said to have left it out")
+})
+
+test("a yes or no is a command, and so is checking what was done. The question shows what was said with it", async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  const q = asked(ana!, room, { money: { cents: 3100, currency: "USD" } })
+  const lines = ["The button says “Buy now”", "“Lamp C arrives Friday.”"]
+  await ana!.rooms.record(room).ask(q.body, lines)
+  await until(() => chi!.room(room)?.steps[0]?.lines.length === 3, 8000, "what it says")
+  assert.equal(chi!.room(room)!.steps[0]!.title, "Pay $31.00?")
+  assert.deepEqual(chi!.room(room)!.steps[0]!.lines, ["lamps.example", ...lines])
+  await ben!.rooms.handlers.vote({ room, step: q.id, yes: true })
+  await chi!.rooms.handlers.vote({ room, step: q.id, yes: true })
+  await assert.rejects(chi!.rooms.handlers.vote({ room, step: q.id, yes: false }), /already/i)
+  await assert.rejects(chi!.rooms.handlers.vote({ room, step: "no-such", yes: true }), /doesn’t know that question/)
+  await ana!.rooms.handlers.vote({ room, step: q.id, yes: true })
+  await assert.rejects(ben!.rooms.handlers.check({ room, step: q.id, right: true }), /./)
+  await ana!.rooms.record(room).sign("pact", { kind: "step.begun", step: q.id })
+  await ana!.rooms.record(room).sign("pact", { kind: "step.done", step: q.id, result: "done", evidence: print("seen", "s") })
+  await assert.rejects(ana!.rooms.handlers.check({ room, step: q.id, right: true }), /./, "not one's own")
+  await until(() => same([ana!, ben!, chi!], room))
+  await ben!.rooms.handlers.check({ room, step: q.id, right: false })
+  await chi!.rooms.handlers.check({ room, step: q.id, right: true })
+  await until(() => Object.keys(ana!.room(room)!.steps[0]!.checked).length === 2, 8000, "both checks")
+  assert.deepEqual(ana!.room(room)!.steps[0]!.checked, { [c.id(ben!)]: "wrong", [c.id(chi!)]: "right" })
+  // and after a restart it still says what it was about
+  chi!.stop()
+  chi!.start()
+  assert.deepEqual(chi!.room(room)!.steps[0]!.lines, ["lamps.example", ...lines])
+})
+
+test("a vote signed on a phone is put in as the phone's, only for one's own person, and counts once", async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const phone = newKeys(new Uint8Array(32).fill(21))
+  ben!.circles.of(c.circle).recard({ phones: [{ id: "bens-phone", key: phone.key }] })
+  await until(() => [ana!, chi!].every(m => m.circles.of(c.circle).cards[c.id(ben!)]!.phones.length === 1), 8000, "the phone")
+  const room = await roomOf(c, [ben!, chi!])
+  const step = await ask(ana!, room)
+  await until(() => ben!.rooms.record(room).state().steps[step])
+  const s = ben!.rooms.record(room).state()
+  const signed = (member: string, yes: boolean) => write(room, "from-the-phone-" + member, { as: "person", id: member, device: "bens-phone" },
+    { kind: "step.answered", step, asked: s.steps[step]!.hash, yes }, phone.secret, { n: s.n, head: s.heads[s.n]! }) as Event<RoomBody>
+  await assert.rejects(chi!.rooms.handlers.vote({ room, step, yes: true, signed: signed(c.id(ben!), true) }), /./, "not Chi's to pass on")
+  await assert.rejects(ben!.rooms.handlers.vote({ room, step, yes: false, signed: signed(c.id(ben!), true) }), /./, "not what was signed")
+  await ben!.rooms.handlers.vote({ room, step, yes: true, signed: signed(c.id(ben!), true) })
+  await assert.rejects(ben!.rooms.handlers.vote({ room, step, yes: true }), /already/i)
+  await until(() => same([ana!, ben!], room))
+  const entry = ana!.rooms.record(room).entries().find(e => e.event.body.kind === "step.answered")!
+  assert.equal((entry.event.by as { device?: string }).device, "bens-phone")
 })
