@@ -2,7 +2,8 @@
 # A push to main then deploys from a runner of the repository's own (labelled pact-runner), if the deployment is set up:
 #   variables PORTAL, and for signing in SUPABASE_URL, SUPABASE_KEY, PASSPORT_CLIENT, SIGN_IN_NAME
 #             LANDING, the landing site's address (its email form uses SUPABASE_URL and SUPABASE_KEY)
-# The runner uses its own Cloudflare login (wrangler login). Jobs on it never run for pull requests.
+#   secrets   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+# Jobs on the runner never run for pull requests.
 # A fork without the variables only runs the check. See "Deploy your own portal" in the README.
 name: CI
 on:
@@ -52,6 +53,9 @@ jobs:
             printf '%s=%s\n' "$name" "${!name}"
           done > relay/.env
       - run: pnpm deploy:portal
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   landing:
     needs: check
@@ -65,6 +69,8 @@ jobs:
         working-directory: site
       - name: Build the landing site and deploy it as static files
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           LANDING: ${{ vars.LANDING }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
