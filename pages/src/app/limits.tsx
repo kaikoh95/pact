@@ -8,6 +8,9 @@ import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, time, understood } from "../look/words.ts"
+import { away } from "../wire.ts"
+import { Remove } from "./browsers.tsx"
+import { Pair } from "./pair.tsx"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
 
@@ -66,6 +69,83 @@ function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (wor
       </Button>
       <Problem why={why} />
     </form>
+  )
+}
+
+/** Above an amount, someone the person trusts says yes as well. */
+function SecondYes({ limits }: { limits: Mine }) {
+  const browsers = useView("browsers")
+  const [name, setName] = useState("")
+  const [amount, setAmount] = useState("")
+  const [inviting, setInviting] = useState<{ name: string; cents: number }>()
+  const [removing, setRemoving] = useState(false)
+  const { why, run, say, busy } = useAction()
+  const { second, secondName, secondLeft } = limits
+  const theirs = browsers?.list.find((one) => one.id === second?.from)
+  const sum = second && written({ cents: second.cents, currency: limits.currency }, limits.currency)
+  function invite(event: FormEvent) {
+    event.preventDefault()
+    const cents = typedCents(amount, limits.currency)
+    if (cents === undefined) return say(HOW)
+    if (!name.trim()) return say("Write their name.")
+    say(undefined)
+    setInviting({ name: name.trim(), cents })
+  }
+  function change(event: FormEvent) {
+    event.preventDefault()
+    const cents = typedCents(amount, limits.currency)
+    if (cents === undefined) return say(HOW)
+    void run(async () => (await send("limits", { second: { ...second!, cents } }), setAmount("")))
+  }
+  return (
+    <section className="panel gel" aria-labelledby="second">
+      <h2 id="second">A second yes</h2>
+      {second ? (
+        <>
+          <p>
+            {secondLeft ? (
+              <b>
+                {secondName} no longer answers for you. Purchases over {sum} wait.
+              </b>
+            ) : (
+              <>
+                Over <b>{sum}</b>, {secondName} says yes as well.
+              </>
+            )}
+          </p>
+          {!secondLeft && (
+            <form className="inline" onSubmit={change}>
+              <input className="field" inputMode="decimal" aria-label="New amount" placeholder="New amount" value={amount} onChange={(event) => (say(undefined), setAmount(event.target.value))} />
+              <Button submit busy={busy}>
+                Change
+              </Button>
+            </form>
+          )}
+          {away() ? (
+            <p className="note">From here you can only lower the amount. The rest is changed on your Mac.</p>
+          ) : (
+            <p>
+              <Button onClick={() => (secondLeft ? void run(() => send("limits", { second: null })) : setRemoving(true))}>Stop asking for a second yes</Button>
+            </p>
+          )}
+        </>
+      ) : away() ? (
+        <p className="note">Set this up on your Mac.</p>
+      ) : null}
+      {(!second || secondLeft) && !away() && (
+        <form className="stack" onSubmit={invite}>
+          <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>
+          <div className="inline">
+            <input className="field" aria-label="Their name" placeholder="Their name" maxLength={40} value={name} onChange={(event) => (say(undefined), setName(event.target.value))} />
+            <input className="field" inputMode="decimal" aria-label="Above this amount" placeholder="Above this amount" value={amount} onChange={(event) => (say(undefined), setAmount(event.target.value))} />
+            <Button submit>Invite</Button>
+          </div>
+        </form>
+      )}
+      <Problem why={why} />
+      {inviting && <Pair asks={browsers?.asks ?? []} second={inviting} onClose={() => (setInviting(undefined), setName(""), setAmount(""))} />}
+      {removing && theirs && <Remove browser={theirs} onClose={() => setRemoving(false)} />}
+    </section>
   )
 }
 
@@ -207,6 +287,7 @@ export function Limits() {
                 </li>
               </ul>
             </section>
+            <SecondYes limits={limits} />
             <Messages limits={limits} />
             <Apps limits={limits} />
           </div>

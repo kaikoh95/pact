@@ -2,13 +2,14 @@
 import { useState, type FormEvent } from "react"
 import type { Question as Asked } from "../../../service/src/contract.ts"
 import type { Private } from "../../../engine/src/types.ts"
-import { send } from "../line.ts"
+import { send, useView } from "../line.ts"
 import { typeHere } from "../live/private.tsx"
-import { away } from "../wire.ts"
+import { away, signs } from "../wire.ts"
 import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { useKeepPlace } from "./keep.ts"
+import { time } from "./words.ts"
 
 const KEPT: Record<Private, string> = {
   password: "Pact won’t see your password. It covers its eyes until you hand back.",
@@ -24,6 +25,14 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
   const [words, setWords] = useState("")
   const Title = `h${level}` as const
   const stuck = busy || answered
+  // Away from the Mac, a yes or a no is signed here, with a key this browser never gives away.
+  const signer = useView("browsers")?.signer
+  const decide = (yes: boolean, more: { ahead?: true } = {}) => {
+    const about = question.kind === "yes" ? question.sign : undefined
+    const signed = about && signer && signs()?.(about.log, { as: "person", id: signer.person, device: signer.device },
+      { kind: "action.answered", action: about.action, yes, ...(yes && about.over && { over: true }) })
+    return send("answer", { question: question.id, yes, ...more, ...(signed && { signed }) })
+  }
   // Once it goes: to Hand back if they took over, or else the next question or the heading.
   const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
 
@@ -43,7 +52,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
           open?.()
         })
       :
-    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}) })))
+    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : decide(true, ahead ? { ahead: true } : {})))
   const say = (event: FormEvent) => {
     event.preventDefault()
     if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
@@ -65,6 +74,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
           {line}
         </p>
       ))}
+      {question.kind === "second" && <p className="ask-line">Since {time(question.at)}</p>}
       {question.private && (
         <p className="ask-kept">
           <Icon name="lock" size={16} />
@@ -97,11 +107,11 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
       <div className="ask-buttons">
         {/* What has nothing to say no to has no such button. */}
         {question.no && (
-          <Button busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, yes: false }))}>
+          <Button busy={stuck} onClick={() => answer(() => decide(false))}>
             {question.no}
           </Button>
         )}
-        {question.kind !== "open" && (
+        {question.kind !== "open" && question.kind !== "second" && (
           <Button look="go" busy={stuck} onClick={yes}>
             {here ? "Type it here" : question.yes}
           </Button>

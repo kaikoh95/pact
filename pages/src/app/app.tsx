@@ -166,7 +166,15 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
     <>
       <Home />
       <Rail path={path} extra={extra} />
-      <main>{me ? route(path) : <Loading />}</main>
+      <main>
+        {/* On Limits the panel itself says it. */}
+        {me?.lost && path !== "/limits" && (
+          <p className="lost gel" role="status">
+            {me.lost} no longer answers for you. <Link to="/limits">Change it in Limits</Link>.
+          </p>
+        )}
+        {me ? route(path) : <Loading />}
+      </main>
       {gone}
     </>
   )
