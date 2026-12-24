@@ -8,6 +8,7 @@
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
 import type { Blank, Entry, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 import type { PartAsk } from "./parts.ts"
+import type { TheirsLine } from "./shared-recipes.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -246,6 +247,23 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
   lists: WorkList[]; shares: Share[]; most?: Money; usedCents: number
 }
 
+/** This Mac among the person's own. role: the main one keeps the limits and the month's total. here: whether the main Mac
+ *  is within reach of this other one. joining: the words to compare while it is being added, or why that came to nothing. */
+export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string } }
+
+/** Watch and Control in one room, as this person sees it. gave: a row for everyone else in the room, what they may do on
+ *  this Mac, and the sentence to read before Control goes on. changed: their Pact's AI is another one since, so its hands
+ *  wait. got: what this person may do on theirs. hand: whose turn it is on this Mac. signs: what each one's Pact shows of
+ *  itself, one's own included. recording: whose Mac is recording now. */
+export type Sharing = {
+  room: string
+  gave: Record<string, { watch: boolean; control: boolean; until: number; says: string; changed?: string }>
+  got: Record<string, { may: "watch" | "control"; until: number }>
+  hand?: { who: string; pact: boolean }
+  signs: Record<string, { line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean }>
+  recording: string[]
+}
+
 export type Views = {
   joining: Joining[]
   me: Me
@@ -266,8 +284,11 @@ export type Views = {
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   visit: Visit | null // only for a friend's browser: all it is told
   circles: Circle[]
+  theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
+  macs: Macs // 0.3: one person, several Macs
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
+  & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
 
 export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
 export type Spot = [x: number, y: number]
@@ -328,6 +349,15 @@ export type Commands = {
   checkPart: [{ room: string; list: string; part: string; right: boolean; why?: string; signed?: Event }, void]
   addFile: [{ job: string; list?: string; part?: string }, void] // opens the Mac's own window for choosing
   paid: [{ room: string; step: string; member: string; signed?: Event }, void]
+  // 0.3, Watch and Control in a room. One switch at a time: each is off until it is turned on
+  share: [{ room: string; person: string; watch?: boolean; control?: boolean; minutes?: number }, void]
+  reach: [{ room: string; person: string; point?: Spot; words?: string; key?: "Return"; pass?: true }, void] // in a window somebody gave control of. pass: lets the hand go
+  // 0.3, recipes in a circle. Only the flow goes: never a login, nor any way into a Mac
+  sendRecipe: [{ recipe: string; circle: string; see?: true }, { shown: Draft & { name: string } }] // see: only shows what would go
+  keepRecipe: [{ id: string; newer?: true }, { recipe: string }] // someone else's, kept among one's own
+  // 0.3, one person with several Macs. mac: on the Mac that is added, with the main Mac's code. till: what such a Mac asks of the main one
+  mac: [{ join: string } | { leave: true }, { words?: string[] }]
+  till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 
 // ---------- On the line ----------

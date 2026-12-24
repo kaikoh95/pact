@@ -9,6 +9,7 @@ import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
+import { FromOthers, ShareRecipe } from "./share-recipe.tsx"
 
 const needs = ({ needs }: RecipeLine) => `Needs ${needs.macs} ${needs.macs === 1 ? "Mac" : "Macs"}`
 const kind = (kind: RecipeLine["kind"]) => (kind === "exact" ? "Exact" : "Steps only")
@@ -166,6 +167,7 @@ function One({ id }: { id: string }) {
           <Rename recipe={recipe} />
           <Remove recipe={recipe} />
         </div>
+        <ShareRecipe recipe={recipe.id} />
       </div>
     </section>
   )
@@ -202,6 +204,7 @@ export function Recipes({ picked }: { picked: string | undefined }) {
           {shown && <One key={shown} id={shown} />}
         </div>
       )}
+      <FromOthers />
     </Page>
   )
 }

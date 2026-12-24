@@ -16,6 +16,7 @@ import { Page } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
+import { TryRoom } from "./practice.tsx"
 
 const REMOVED = "You are no longer in this circle."
 const count = (n: number) => (n === 1 ? "1 person" : `${n} people`)
@@ -67,6 +68,7 @@ function List() {
           <Icon name="users" size={32} />
           <p>A circle is people you know. Open a room with them and each one’s Pact works on their own Mac.</p>
           {ways}
+          <TryRoom />
         </div>
       )}
       {circles && circles.length > 0 && (
@@ -83,6 +85,7 @@ function List() {
                 <span className="note">
                   {count(circle.people.length)}
                   {open(circle).length > 0 && " · Room open"}
+                  {circle.people.some((person) => person.practice) && " · Practice"}
                   {circle.note === REMOVED && " · You’re out"}
                 </span>
               </Link>

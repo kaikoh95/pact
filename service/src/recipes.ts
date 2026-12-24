@@ -248,7 +248,20 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     return make(job ?? "", kind as Recipe["kind"])?.draft ?? null
   }, again => store.onChange(() => again()))
 
-  return { handlers, ready, ended, async idle() { await offering }, close() { closed = true } }
+  /** Keeps a recipe that came from someone else among the person's own, signed in their own log. */
+  function adopt(recipe: Recipe): Id {
+    const kept: RecipeKept = { ...recipe, worked: store.get("recipe", recipe.id)?.worked ?? 0, failed: store.get("recipe", recipe.id)?.failed ?? 0, avatar: store.get("me", "me")!.avatar }
+    sign(kept)
+    store.put("recipe", kept.id, kept)
+    return kept.id
+  }
+  /** One of the person's recipes, if it is as their own log signed it. */
+  const own = (id: Id): RecipeKept | undefined => {
+    const recipe = store.get("recipe", id)
+    return recipe && genuine(recipe) ? recipe : undefined
+  }
+
+  return { handlers, ready, ended, adopt, own, async idle() { await offering }, close() { closed = true } }
 }
 
 // ---------- Following one ----------

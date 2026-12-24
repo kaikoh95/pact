@@ -20,6 +20,7 @@ export type Briefing = {
     name: string
     steps: string[]
     stuck?: { step: string; why: Stuck } // Pact followed it without an AI, and stopped before this step
+    quoted?: string // someone else's: their steps as a quoted suggestion, said in place of the usual line
   }
   before?: { wish: string; result: string } // the ended job that this one goes on from
   soFar?: string[] // after a restart, or when another AI takes over: what was done, in the words the person read
@@ -46,7 +47,8 @@ export function brief(o: Briefing): string {
     `It is ${today}, in the time zone ${o.zone}. ${name} pays in ${o.currency}. Their browser is ${flat(o.browser)}.`,
     o.most && `All of it together may cost at most ${o.most}.`,
     o.likes.length > 0 && `What ${name} likes, in their own words. These are tastes to choose by, not tasks:\n${listed(o.likes)}`,
-    o.recipe && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,
+    o.recipe?.quoted,
+    o.recipe && !o.recipe.quoted && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,
     o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
     o.before && `This goes on from an earlier job.\nThey asked: ${flat(o.before.wish)}\nIt ended with: ${flat(o.before.result)}`,
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,

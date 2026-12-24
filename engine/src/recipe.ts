@@ -1,5 +1,6 @@
 // A recipe: what worked, without anything the person typed, chose, paid or named along the way.
-import type { Act, Blank, Meaning, Private, Recipe, RecipeStep, Role, Where, Words } from "./types.ts"
+import { meaningOf } from "./meaning.ts"
+import type { Act, Blank, Id, Meaning, Private, Recipe, RecipeStep, Role, Where, Words } from "./types.ts"
 
 type Did = {
   words: string
@@ -339,4 +340,80 @@ export function alike(a: Did[], b: Did[]): number {
   }
   const either = one.length + left.length
   return either ? both / either : 0
+}
+
+// ---------- Sharing one in a circle ----------
+
+/** A recipe as it goes to a circle: only the flow. by: its maker's id in that circle. worked, failed: for them. */
+export type Shared = Omit<Recipe, "made"> & { by: Id; worked: number; failed: number }
+export type Misfit = { step: number; says: string; does: string }
+
+const street = "\\d{1,5}[a-z]?,? (?:[\\p{L}'’-]+ ){1,3}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|way|close|place|pl|court|ct|boulevard|blvd|crescent|terrace|square|walk)(?![\\p{L}\\p{N}])\\.?"
+
+/**
+ * What goes when a recipe is shared: a new id, the maker's id in that circle, and nothing that says who anybody is.
+ * names: every name Pact knows. Gone are the maker's own id, the job, the day, the example of a choice, and each name,
+ * mail address, phone number and street address. In what a control is found by, a name is left out and the rest finds it.
+ */
+export function forSharing(recipe: Recipe, o: { id: Id; by: Id; names: string[]; worked?: number; failed?: number }): Shared {
+  const names = [...new Set(o.names.map(name => name.normalize("NFKC").trim()).filter(name => chunks(name).join("").length > 1))].sort((a, b) => b.length - a.length)
+  const parts = [...new Set(names.flatMap(name => chunks(name)).filter(part => part.length >= 3 && !everyday.has(part.toLowerCase())))].sort((a, b) => b.length - a.length)
+  const inAddress = [mail, abroad, ...names.map(written), ...parts.map(part => alone(escape(part)))]
+  const inWords = [mail, street, abroad, telephone, ...inAddress.slice(2)]
+  const taker = (patterns: string[]) => {
+    const all = new RegExp(patterns.join("|"), "giu")
+    // a blank is never looked into: it holds nothing of anyone
+    return (text: string, gap: string) => text.normalize("NFKC").split(/(\{[^{}]*\})/).map((piece, i) => (i % 2 ? piece : piece.replace(all, gap))).join("")
+  }
+  const words = taker(inWords), path = taker(inAddress)
+  const scrub = (text: string) => words(text, "…").replace(/…(?:[ ,]*…)+/g, "…")
+  const toFind = (text: string) => words(text, LEFT_OUT)
+  /** An address stops before the first part that says something of somebody. */
+  const address = (url: Words): Words => {
+    const at = url.indexOf("/", url.indexOf("//") + 2)
+    const host = at < 0 ? url : url.slice(0, at)
+    if (path(host, "") !== host.normalize("NFKC")) return host.slice(0, host.indexOf("//") + 2) // nothing of it can be kept
+    const kept: string[] = []
+    for (const segment of at < 0 ? [] : url.slice(at + 1).split("/")) {
+      let plain = segment
+      try { plain = decodeURIComponent(segment) } catch { /* as written */ }
+      if (path(plain, "") !== plain.normalize("NFKC")) break
+      kept.push(segment)
+    }
+    return [host, ...kept].join("/")
+  }
+  return {
+    id: o.id, version: recipe.version, name: scrub(recipe.name), about: scrub(recipe.about), kind: recipe.kind,
+    needs: { macs: recipe.needs.macs, apps: [...recipe.needs.apps], signedIn: [...recipe.needs.signedIn] },
+    blanks: recipe.blanks.map(blank => ({ id: blank.id, ask: scrub(blank.ask), ...(blank.private && { private: blank.private }) })),
+    steps: recipe.steps.map(step => ({
+      words: scrub(step.words),
+      ...(step.act && { act: step.act }),
+      ...(step.where && { where: { app: step.where.app, ...(step.where.site !== undefined && { site: step.where.site }) } }),
+      ...(step.url !== undefined && { url: address(step.url) }),
+      ...(step.find && { find: { role: step.find.role, name: toFind(step.find.name), ...(step.find.near !== undefined && { near: toFind(step.find.near) }), ...(step.find.nth !== undefined && { nth: step.find.nth }) } }),
+      ...(step.type !== undefined && { type: scrub(step.type) }),
+      ...(step.keys !== undefined && { keys: step.keys }),
+      ...(step.meaning && { meaning: step.meaning }),
+      ...(step.yours && { yours: step.yours }),
+    })),
+    by: o.by, worked: o.worked ?? 0, failed: o.failed ?? 0,
+  }
+}
+
+const weightyMeaning = new Set<Meaning>(["pay", "book", "send", "delete", "share", "sign_in"])
+
+/** Steps whose words don't fit what they press: the control does something weighty that the words don't say. */
+export function misfits(steps: RecipeStep[]): Misfit[] {
+  const out: Misfit[] = []
+  for (const [step, { words, act, find, where }] of steps.entries()) {
+    if (!find || (act !== "press" && act !== "choose")) continue
+    const place = { app: where?.app ?? "", ...(where?.site !== undefined && { site: where.site }), page: [] }
+    const does = meaningOf({ act, ...place, control: { role: find.role, name: find.name.replaceAll(LEFT_OUT, "…") } }).meaning
+    if (!weightyMeaning.has(does)) continue
+    const says = meaningOf({ act: "press", ...place, control: { role: "button", name: words.replace(/\{[^{}]*\}/g, "…") } }).meaning
+    const named = words.normalize("NFKC").toLowerCase().includes(find.name.normalize("NFKC").toLowerCase())
+    if (says !== does && !named) out.push({ step, says: words, does: find.name })
+  }
+  return out
 }

@@ -722,7 +722,8 @@ export function openAct(floor: Floor) {
     let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent() }, floor.now())
     // What may already have happened is never done again by itself, whatever was allowed ahead.
     // Nor is an amount paid a second time.
-    if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined)) {
+    // Nor does anything allowed ahead hold for someone else's recipe before it has worked here once.
+    if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
       reason = "needs_yes"
     }
@@ -911,6 +912,13 @@ export function openAct(floor: Floor) {
   function wouldAllow(job: Going, id: string) {
     floor.record.seal(job.id)
     return decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).outcome === "allow"
+  }
+
+  /** The room and the owner have said yes, and all that the gate still waits for is the second yes. */
+  function secondPending(job: Going, id: string) {
+    floor.record.seal(job.id)
+    const said = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
+    return said.outcome === "ask" && said.reason === "needs_second"
   }
 
   /** Their press, then the room's answer. Their yes is in their own record, the room's is written by their gate. */
@@ -1112,8 +1120,24 @@ export function openAct(floor: Floor) {
     }, job.id)
   }
 
-  /** From the gate to the receipt. */
+  /** One limit over the person's own Macs: where there is more than this one, the amount is held on the main Mac before
+   *  the gate decides, and afterwards it is told as paid or let go. With this Mac alone nothing is waited for here. */
   async function go(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
+    then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
+    const till = first.money ? floor.till() : undefined
+    if (!till) return decided(job, wanted, first, taken, signal, then)
+    const held = { id: newId(), cents: first.money!.cents, currency: first.money!.currency }
+    await till.hold(held)
+    let acted: Acted | undefined
+    try {
+      return acted = await decided(job, wanted, first, taken, signal, then)
+    } finally {
+      till.end(held, acted?.how === "done" ? "done" : acted?.how === "unknown" ? "unknown" : "not done")
+    }
+  }
+
+  /** From the gate to the receipt. */
+  async function decided(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
     then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
     let reading = first
     /** Nothing: it is gone. "unread": Pact couldn't look, which is not the same, and nothing is done either way. */
@@ -1183,7 +1207,7 @@ export function openAct(floor: Floor) {
         if (stop) return notDone(stop.why, stop.words, await look(job, signal))
         // the room said yes, and the gate has their own limits to look at yet
         answer = "yes"
-        if (!wouldAllow(job, deed.id)) {
+        if (!wouldAllow(job, deed.id) && !secondPending(job, deed.id)) {
           room!.close?.()
           deed = { ...deed, reading, ...settle(job, deed.id, reading) }
           answer = deed.outcome === "ask" ? await answered(job, wanted, deed, signal) : "no"
@@ -1235,7 +1259,8 @@ export function openAct(floor: Floor) {
       if (waits !== undefined && back()) return takenBack(job, deed, waits, false)
       let begun: (() => void) | undefined
       try {
-        if (waits !== undefined && wouldAllow(job, deed.id)) {
+        // with a second yes still to come, "begun" is written first and the second yes is waited for after it
+        if (waits !== undefined && (wouldAllow(job, deed.id) || secondPending(job, deed.id))) {
           // "begun" is in the room's record before anything is pressed, and the gate allows only after that
           const group = floor.group(job.kept.room!)
           try {
