@@ -44,6 +44,9 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   room?: Id // the room it was asked for in
   circle?: Id // that room's, where what is remembered stays
   record?: boolean // whether this one is recorded
+  /** 0.4: one part of somebody else's list, as its grant has it. for: whose, by name. sent: exactly what went. */
+  part?: { room?: Id; list: Id; part: Id; only?: string[]; for: string; sent?: string }
+  apart?: true // 0.4: a share. A small job that its own file keeps, and that the jobs never take up
   /** The recipe it uses. alone: no AI so far. blameless: how it goes says nothing about the recipe. */
   follows?: { recipe: Id; name: string; exact: boolean; alone: boolean; steps: string[]; stuck?: NonNullable<Briefing["recipe"]>["stuck"]; blameless?: true }
 }

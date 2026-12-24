@@ -54,8 +54,8 @@ export function openProof(o: {
     return `${JSON.stringify({ pact: 1, entries: record.entries(id), ...(room && { room }) } satisfies Proof, null, 2)}\n`
   }
 
-  async function saveProof({ job: id }: Commands["saveProof"][0]) {
-    const kept = job(id)
+  async function saveProof(details: Commands["saveProof"][0]) {
+    const kept = job("job" in details ? details.job : undefined)
     if (record.state(kept.id).status === "new") throw new Sorry("Pact no longer has the record of this job.")
     record.seal(kept.id) // a record that was changed is not handed out as proof
     // not named after the wish, which the proof itself keeps to itself

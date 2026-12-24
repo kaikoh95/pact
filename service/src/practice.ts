@@ -11,7 +11,9 @@ import type { Circles } from "./circles.ts"
 import type { Circle, RoomLine } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
 import { Sorry } from "./line.ts"
+import { openLists } from "./lists.ts"
 import type { From, Mesh } from "./mesh.ts"
+import type { CleanWindow, PartAsk, PartResult } from "./parts.ts"
 import { openPrivate } from "./private.ts"
 import { openRooms, type Rooms, type Under } from "./rooms.ts"
 
@@ -24,13 +26,38 @@ export type Script = {
   leaves?: number // how long after joining
   buys?: boolean // asks the room for Lamp B in the pretend shop, once everyone is in
   shares?: "watch" // lets the person watch its window, once it is in. A practice friend has no window, so no picture comes
+  lists?: boolean // asks the room for help with three lamps of the pretend shop, once everyone is in
+  /** Helps with a list in the room, with no AI: hands in what the pretend shop shows, something it made up, or nothing at all. */
+  helps?: "good" | "invents" | "quiet"
 }
 
 export const FRIENDS: Script[] = [
-  { name: "Mo", avatar: "water", joins: 700, buys: true },
-  { name: "Kim", avatar: "grass", joins: 1400, shares: "watch" },
-  { name: "Lee", avatar: "fire", joins: 2100 },
+  { name: "Mo", avatar: "water", joins: 700, buys: true, lists: true },
+  { name: "Kim", avatar: "grass", joins: 1400, shares: "watch", helps: "good" },
+  { name: "Lee", avatar: "fire", joins: 2100, helps: "good" },
 ]
+
+// ---------- The pretend shop, for a shared job with no AI ----------
+
+const LAMPS: Record<string, string> = { "Lamp A": "$18.00", "Lamp B": "$24.00", "Lamp C": "$31.00" }
+const PAGE = "https://practice.shop/lamps"
+const SHOP_PAGE = `The pretend shop\n${Object.entries(LAMPS).map(([name, price]) => `${name} ${price}`).join("\n")}`
+/** The pretend shop's page, as a clean window would read it. Nothing is opened: there is no such site. */
+export const SHOP_WINDOW: CleanWindow = { open: async address => address === PAGE ? SHOP_PAGE : Promise.reject(new Error("gone")), end() {} }
+const LIST = {
+  title: "Three lamps in the pretend shop",
+  parts: Object.keys(LAMPS).map(name => ({ title: `The price of ${name}`, words: `Open practice.shop/lamps and find the price of ${name}. Nothing real is bought.`, columns: ["Lamp", "Price"], rows: [name], after: [], minutes: 5 })),
+}
+
+/** What a practice friend hands in for a part, by its script. Pure: no AI, no page, no chance. null: nothing, ever. */
+export function practiceResult(helps: NonNullable<Script["helps"]>, ask: PartAsk): PartResult | null {
+  if (helps === "quiet") return null
+  if (!ask.columns) return { text: helps === "good" ? SHOP_PAGE : "", pages: [PAGE], whole: true }
+  const names = ask.rows?.length ? ask.rows : Object.keys(LAMPS)
+  const rows = names.map(name => ({ cells: ask.columns!.map((_, i) => i === 0 ? name : LAMPS[name] ?? "not shown"), from: PAGE, seen: [`${name} ${LAMPS[name] ?? ""}`.trim()] }))
+  // made up: one cell too few, which the form catches before anybody else is bothered
+  return { rows: helps === "good" ? rows : rows.map(row => ({ ...row, cells: row.cells.slice(1) })), pages: [PAGE], whole: true }
+}
 
 const SOON = 800 // how long a friend takes to say yes
 const SHOP = { app: "io.kaikoh.pact.practice", site: "practice.shop" }
@@ -168,13 +195,43 @@ export function openPractice(o: {
       }
     }
     rooms = openRooms({ circles: one.under, private: store, now: o.now })
-    const off = rooms.onChange(act)
+    const { helps } = script
+    let busy = 0
+    const lists = script.lists || helps ? openLists({
+      rooms, circles: one.under, private: store, now: o.now, later, window: () => SHOP_WINDOW, ai: () => "other",
+      parts: {
+        busy: () => busy > 0, found: () => ({ found: 0 }), spentUp: () => false,
+        start(p) {
+          busy++
+          let stop!: () => void
+          const done = new Promise<PartResult | null>(resolve => {
+            const result = helps ? practiceResult(helps, p.ask) : null
+            if (helps !== "quiet") after(SOON, () => resolve(result))
+            stop = () => resolve(null)
+          }).finally(() => { busy-- })
+          return { job: "", done, stop }
+        },
+      },
+    }) : undefined
+    const listed = (id: Id) => {
+      if (!lists) return
+      const state = rooms.record(id).state()
+      if (helps) for (const list of lists.of(id)) if (list.you === "asked" && list.state === "going") once(`help ${list.id}`, SOON, () => lists.handlers.help({ room: id, list: list.id, yes: true }))
+      if (script.lists && !Object.values(state.lists).some(list => list.asker === one.id) && Object.values(state.members).every(m => m.joined || m.left)) {
+        once(`list ${id}`, 2 * SOON, async () => {
+          const made = lists.draftIn(id, LIST.title, LIST.parts)
+          if (typeof made === "string") await lists.handlers.list({ list: made, send: true })
+        })
+      }
+    }
+    const off = rooms.onChange(id => { act(id); try { listed(id) } catch { /* the room has gone */ } })
     return Object.assign(one, {
       script, rooms,
       /** Once all the others are there: what was on when Pact stopped goes on. */
-      wake: () => { for (const room of rooms.list()) act(room.id) },
+      wake: () => { for (const room of rooms.list()) { act(room.id); listed(room.id) } },
       close() {
         off()
+        lists?.close()
         rooms.close()
         store.close()
       },

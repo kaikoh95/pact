@@ -231,6 +231,7 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
 const SETTLE = 1500
 const PICTURE = 1568
 const OWN_APP = "io.kaikoh.pact"
+const CLEAN_APP = "pact.clean" // 0.4: the clean window of a part, as the hands name it
 const MOST_MESSAGE = 4000
 const MOST_FILLED = 120
 
@@ -1486,8 +1487,11 @@ export function openAct(floor: Floor) {
     const taken = job.taken.n
     if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
     if (blocked(job, taken)) return interrupted(job, taken, signal)
-    const { apps, browser } = await floor.hands.ask("apps", {}, { signal })
-    const browsing = apps.find(app => app.bundle === browser || app.name === browser)
+    // 0.4: a part of somebody else's job opens addresses only, and only in its own clean window
+    const clean = job.kept.part && !job.kept.part.only ? floor.part?.clean(job) : undefined
+    if (job.kept.part && !job.kept.part.only && (address === undefined || !clean)) return notDone("refused", answers.webOnly)
+    const { apps, browser } = clean ? { apps: [], browser: "" } : await floor.hands.ask("apps", {}, { signal })
+    const browsing = clean ? { bundle: CLEAN_APP, name: "Clean window", running: true } : apps.find(app => app.bundle === browser || app.name === browser)
     const wish = wanted.app?.trim().toLowerCase()
     if (address !== undefined && floor.own(address)) return notDone("refused", answers.ownPages)
     const app = address !== undefined ? browsing ?? { bundle: browser, name: browser }
@@ -1522,7 +1526,7 @@ export function openAct(floor: Floor) {
     job.spot = undefined
     floor.moved(job, wanted)
     return go(job, wanted, reading, taken, signal, async deed => {
-      const details = address !== undefined ? { url: address, ...(window !== undefined && { window }) } : window !== undefined ? { window } : { bundle: app.bundle }
+      const details = address !== undefined ? { url: address, ...(window !== undefined && { window }), ...(clean && { clean: await clean }) } : window !== undefined ? { window } : { bundle: app.bundle }
       let result: Result = "done"
       try {
         // an address holds no page to read again: only whether it may still be done at all

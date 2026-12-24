@@ -52,7 +52,7 @@ export function claude(o: {
       return { ...ai, about: "Found on this Mac", models: CHOICE.models, ...(signedIn ? { state: "ready" } : { state: "signed out", note: "Open Claude Code and sign in, then look again." }) }
     },
 
-    run({ brief, person, wish, model, use, news }) {
+    run({ brief, person, wish, model, folder, use, news }) {
       let program: ReturnType<typeof begin> | undefined
       let server: Awaited<ReturnType<typeof mcp.add>> | undefined
       let place: ReturnType<typeof room> | undefined
@@ -153,7 +153,7 @@ export function claude(o: {
       const started = (async () => {
         server = await mcp.add(watched)
         if (over) return
-        place = room(o.home)
+        place = room(folder ?? o.home)
         writeFileSync(place.brief, `${brief}\n\n${account(person)}`, { mode: 0o600 })
         const config = { mcpServers: { pact: { type: "http", url: server.url, headers: { Authorization: "Bearer ${PACT_TOKEN}" }, timeout: WAIT, alwaysLoad: true } } }
         program = begin(where()!, [

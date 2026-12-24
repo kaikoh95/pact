@@ -63,6 +63,8 @@ export type Do = {
   open: [{ bundle?: string; url?: string; window?: number; borrow?: boolean; clean?: { part: string; door: number; folder: string } }, { window: Window }] // an address goes to the given window, or else gets a window of its own. An app shows the window it has, or a new one. When they are busy there, it fails with why "busy"
   // clean: in the clean window of this part, app "pact.clean": signed in to nothing, out only through the doorway on this port, downloads into folder
   cleanEnd: [{ part: string }, void] // its windows close, and what it stored is gone
+  pick: [Record<string, never>, { files: string[] }] // the Mac's own window for choosing files. Nothing chosen: none
+  textOf: [{ file: string }, { pages: string[] }] // a PDF's words, page by page (PDFKit)
   see: [{ window: number; picture?: { longest: number; tags: boolean }; blank: string[]; settle: number; all?: boolean }, Sight]
   // blank: names of private fields, as patterns. settle: wait up to this many ms for it to stop changing.
   // Only what shows in the window now, unless all: then also what has to be scrolled to

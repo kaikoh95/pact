@@ -23,7 +23,7 @@ import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { cleanup } from "./direct.ts"
 import { openRooms } from "./rooms.ts"
-import { openPractice, PRACTICE, withPractice } from "./practice.ts"
+import { openPractice, PRACTICE, SHOP_WINDOW, withPractice } from "./practice.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -219,7 +219,9 @@ export async function start(o: {
     views.provide("macs", () => macs.view())
     let fromOthers: ReturnType<typeof openSharedRecipes> | undefined // 0.3: recipes from one's circles, once they are open
     let rooms: ReturnType<typeof openRooms> | undefined
+    let held = () => 0 // 0.4: what a yes to shares holds in this month, once shares are open
     const jobs = openJobs({
+      held: () => held(),
       theirs: { firstRun: id => fromOthers?.firstRun(id) ?? false, quoted: id => fromOthers?.quoted(id) },
       till,
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
@@ -274,7 +276,7 @@ export async function start(o: {
     const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => practice.close())
     practice.resume()
-    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
+    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency, ...o.dishonest })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
     shared.onChange(id => {
@@ -295,8 +297,10 @@ export async function start(o: {
     // 0.4, a job for several people: lists of parts between Macs, parts done in the clean window, and shares
     const several = openSeveral({
       home, rooms: shared, circles: withPractice(circles, practice.under), jobs, hands, ais, views, shown: kept, private: store, record, keys, macName, now, later,
-      saveRecipe: recipes.handlers.saveRecipe!,
+      saveRecipe: recipes.handlers.saveRecipe!, saveProof: proof.handlers.saveProof, proofs: folder, till, month, pretend: circle => circle === PRACTICE ? SHOP_WINDOW : undefined,
+      toMain: () => macs.toMain() && (<T>(what: string, details: unknown) => macs.askMain<T>(what, details)!),
     })
+    held = () => several.owe.held()
     closing.push(() => several.close())
     // ---------- 0.5: calls ----------
     const voices = openVoices({ private: store, views, voice: listener => openVoice({ program: voiceProgram(), samples: () => {}, packet: () => {}, ...listener }) })

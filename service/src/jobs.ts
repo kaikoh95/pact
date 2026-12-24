@@ -26,6 +26,17 @@ import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
 
 export type Outcome = "done" | "stopped" | "failed"
+/** 0.4: a part of somebody else's job, as a job here. grant: what its grant carries. for: whose it is, by name. */
+export type PartOf = { grant: NonNullable<import("../../engine/src/types.ts").Grant["part"]>; for: string; title: string; minutes: number }
+/** What the file that does parts gives the jobs: the brief and first message, the tools a part has, and its clean window. */
+export type PartHooks = {
+  brief(job: Going): { brief: string; wish: string; folder?: string }
+  /** Every call of a part's AI comes through here. usual: the tool as any job has it. */
+  tool(job: Going, tool: string, details: Record<string, any>, signal: AbortSignal, usual: () => Promise<Got>): Promise<Got>
+  /** Where an address opens: the clean window of this part. Nothing for an own part, which uses the person's own apps. */
+  clean(job: Going): Promise<{ part: string; door: number; folder: string }> | undefined
+  saw(job: Going, sight: import("./hand.ts").Sight): void
+}
 /** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
  *  brain: the one it waits for. look: "Look again" is offered. */
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
@@ -107,6 +118,7 @@ type Deps = {
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
   till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
+  held?: () => number // 0.4: what their yes to shares holds in this month, which counts as paid until it is let go
   /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
   theirs?: { firstRun(recipe: Id | undefined): boolean; quoted(recipe: Id | undefined): string | undefined }
 }
@@ -501,6 +513,8 @@ function openFloor(o: Deps) {
       } catch { /* the brief names the usual one */ }
       if (job.end || closing) return
       chosen = o.ais.pick(job.skip) // they may have switched it off or chosen another while this waited
+      // a part is given back rather than kept waiting for an AI, and nobody is told why
+      if (!chosen && job.kept.part) return end(job, "stopped", "gate")
       if (!chosen) return noAi(job)
       const brain = chosen.brain
       job.kept.ai = brain.name
@@ -513,12 +527,14 @@ function openFloor(o: Deps) {
       delete job.sight
       delete job.knows
       job.seenTaken = job.taken.n
-      const told = brief(briefing(job, browser))
+      // 0.4: a part of somebody else's job has a brief of its own, which says nothing of whose Mac this is
+      const part = job.kept.part && floor.part ? floor.part.brief(job) : undefined
+      const told = part?.brief ?? brief(briefing(job, browser))
       job.said = [] // it is all in the brief
       job.run = brain.run({
-        job: job.id, wish: job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
+        job: job.id, wish: part?.wish ?? job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
-        person: store.get("me", "me")!.name,
+        ...(part ? part.folder !== undefined && { folder: part.folder } : { person: store.get("me", "me")!.name }),
         use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
         news: news => {
           // counts are taken whenever they come
@@ -824,7 +840,7 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following, onCall?: true): Id {
+  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following, onCall?: true, part?: PartOf): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
@@ -832,19 +848,20 @@ function openFloor(o: Deps) {
     const limits = store.get("limits", "limits")!
     const ai = following?.exact ? "the recipe" : o.ais.pick()?.brain.name ?? ""
     const most = mostCents === undefined ? undefined : { cents: mostCents, currency: limits.currency }
-    const opened = now(), lasts = opened + LASTS
+    const opened = now(), lasts = part ? opened + part.minutes * 60_000 : opened + LASTS
     record.write(id, "person", {
       kind: "pact.opened", terms: { goal: store.keep(wish, id), members: [keys.person.id], opened, until: lasts },
       // a proof says nothing of whose Mac it was
       devices: [{ id: keys.person.device, name: "Mac", key: keys.person.key }], gate: keys.gate.key,
     })
     record.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: me.avatar, ai } })
-    record.write(id, "person", { kind: "grant.given", grant: { id: grant, from: keys.person.id, to: keys.pact.id, ...(most && { most }), limits: store.keep(JSON.stringify(limits), id), until: lasts } })
+    record.write(id, "person", { kind: "grant.given", grant: { id: grant, from: keys.person.id, to: keys.pact.id, ...(most && { most }), limits: store.keep(JSON.stringify(limits), id), until: lasts, ...(part && { part: part.grant }) } })
     if (paused) record.write(id, "person", { kind: "passport.paused" })
-    const title = following?.name ?? shortTitle(wish.replace(/\s+/g, " "), 40)
+    const title = part?.title ?? following?.name ?? shortTitle(wish.replace(/\s+/g, " "), 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
       ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room, circle: o.circleOf?.(room) }),
+      ...(part && { part: { ...part.grant, for: part.for } }),
     }
     if (following) {
       const steps = following.steps.map(step => step.yours ? theirsAlone(step.words) : step.words)
@@ -1069,13 +1086,19 @@ function openFloor(o: Deps) {
     paused: () => paused,
     own: (address: string) => o.own?.(address) ?? false,
     limits: () => store.get("limits", "limits")!,
-    spent() {
+    spent(): number | null {
+      const paid = floor.paid()
+      return paid === null ? null : paid + (o.held?.() ?? 0)
+    },
+    /** What is paid this month, without what a yes to a share holds. */
+    paid(): number | null {
       if (o.till?.active()) return o.till.total() // over all their Macs, or null where it isn't known
       const month = new Date(now())
       month.setDate(1)
       month.setHours(0, 0, 0, 0)
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
+    part: undefined as PartHooks | undefined, // 0.4: what a part of somebody else's job is told, may use, and hands in
     allow: o.allow,
     till: () => o.till?.active() ? o.till : undefined, // one limit over their own Macs, where there is more than this one
     firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false, // someone else's recipe that hasn't worked here yet
@@ -1129,6 +1152,7 @@ function openFloor(o: Deps) {
   }
 
   for (const kept of store.list("job")) {
+    if (kept.apart) continue // a share: its own file takes it up
     const marked = (["stopped", "done", "failed"] as const).find(outcome => existsSync(mark(kept.id, outcome)))
     if (over(kept.state) && !marked) continue
     try {
@@ -1149,6 +1173,12 @@ function openFloor(o: Deps) {
     handlers,
     /** 0.4: who answers the tools split and parts of a job's AI. */
     several(answer: NonNullable<typeof floor.several>) { floor.several = answer },
+    /** 0.4: parts of other people's jobs. A part is a job of its own here, with a grant that carries `part`. */
+    parts(hooks: PartHooks) { floor.part = hooks },
+    startPart: (part: PartOf, words: string): Id => create({ words }, undefined, undefined, part),
+    endPart(id: Id, outcome: Outcome, result?: string) { const job = jobs.get(id); if (job) end(job, outcome, "gate", result) },
+    /** 0.4: for a share's own small job: the questions, and what is paid this month without what shares hold. */
+    desk: { questions, paid: () => floor.paid() },
     /** Something happened in a room: its jobs look again. */
     roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,

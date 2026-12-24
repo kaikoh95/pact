@@ -23,6 +23,8 @@ const good: unknown[] = [
   { bring: { circle: "Family", code: "x".repeat(86), until: 1 } },
   { cards: [signed({ ...card, name: "🦊".repeat(60), pact: { ...card.pact, name: `${"🦊".repeat(60)}'s Pact` } })] },
   { shared: { room: id, may: null, until: 0 } }, { do: 1, with: { any: 1 } }, { did: 1, got: null },
+  // 0.4: something large goes in pieces
+  { get: { id: 1, print: hex(64), at: 0 } }, { piece: { id: 1, at: 0, b64: "QUJD" } }, { large: { print: hex(64), salt: id, bytes: 40000 } },
 ]
 const ownOnly: unknown[] = [
   { hold: { id, at: 1, cents: 5, currency: "USD" } }, { held: id, spentCents: 5 }, { spent: { id, at: 1, cents: 5, currency: "USD", result: "done" } }, { free: id }, { limits: { any: 1 }, v: 2 },
@@ -37,7 +39,7 @@ test("what only one person's own Macs say ends the line from anyone else", () =>
   for (const m of ownOnly) assert.equal(read(m), null, JSON.stringify(m))
 })
 test("what a later version says is passed over: a new word, or more in what a Mac is doing", () => {
-  for (const m of [{ part: { any: 1 } }, { later: [] }, { get: "x" }]) assert.equal(read(m), "unknown", JSON.stringify(m))
+  for (const m of [{ part: { any: 1 } }, { later: [] }, { newer: "x" }]) assert.equal(read(m), "unknown", JSON.stringify(m))
   const now = { room: id, line: "Reading", mood: "working", recording: false }
   assert.ok(read({ now: { ...now, part: "p1" } }) !== null)
   assert.equal(read({ now: { ...now, mood: "new" } }), null)

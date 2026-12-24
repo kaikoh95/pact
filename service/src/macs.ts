@@ -143,6 +143,11 @@ export function openMacs(o: {
       if (!o.kept.get()) return
       return said => window ? window.ask<TillAnswer>("till", said) : Promise.reject(new Error("away"))
     },
+    /** 0.4: any other question to the main Mac, on the same line. Nothing on a Mac that is its own main one. */
+    askMain<T>(what: string, details: unknown): Promise<T> | undefined {
+      if (!o.kept.get()) return
+      return window ? window.ask<T>(what, details) : Promise.reject(new Error("away"))
+    },
     view(): Macs {
       const main = o.kept.get()
       return { role: main ? "other" : "main", ...main && { here }, ...joining && { joining } }

@@ -2,12 +2,14 @@
 // reasons and names of Macs may be somebody else's: they are only ever shown as text.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import type { PartLine, Room, WorkList } from "../../../service/src/contract.ts"
-import { send } from "../line.ts"
+import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { cut } from "../look/people.tsx"
+import { Receipt } from "../look/receipt.tsx"
 import { Dialog } from "./dialog.tsx"
 import { after, BACK, checked, marks, StateMark } from "./list.tsx"
+import { checkBody, signedIn } from "./phone-sign.ts"
 import { Link } from "./router.tsx"
 
 const NEWS = 10_000
@@ -98,9 +100,16 @@ export function WhoDidWhat({ list, room }: { list: WorkList; room: Room }) {
   const mac = (part: PartLine) => (part.mac ?? (part.who === me.id ? "Your Mac" : part.who ? `${name(part.who)}’s Mac` : part.for ? `For ${name(part.for)}` : "Nobody yet"))
   const [wrong, setWrong] = useState<PartLine>()
   const [stop, setStop] = useState(false)
+  const [record, setRecord] = useState(false)
+  const [saved, setSaved] = useState<string>()
+  const saving = useAction()
   const news = useNews(back(list))
   const mine = list.asker === me.id
-  const check = (part: PartLine, right: boolean, why?: string) => send("checkPart", { room: room.id, list: list.id, part: part.id, right, ...(why && { why }) })
+  const signer = useView("browsers")?.signer
+  const check = (part: PartLine, right: boolean, why?: string) => {
+    const body = checkBody(list, part, right, why ?? "")
+    return send("checkPart", { room: room.id, list: list.id, part: part.id, right, ...(why && { why }), ...(body && signedIn(room, list, signer, body)) })
+  }
   if (list.state === "draft") return null
   return (
     <section aria-labelledby={`did-${list.id}`}>
@@ -153,6 +162,36 @@ export function WhoDidWhat({ list, room }: { list: WorkList; room: Room }) {
           </tbody>
         </table>
       </Card>
+      <div className="buttons">
+        <Button onClick={() => setRecord(true)}>See the record</Button>
+      </div>
+      {record && (
+        <Dialog title="The record" onClose={() => setRecord(false)}>
+          <ol className="receipts">
+            {list.parts.map((part) => (
+              <Receipt key={part.id} part={part} asker={mine ? "you" : name(list.asker)} name={name} mac={mac} />
+            ))}
+          </ol>
+          <p className="note">The proof is the room’s entries about this list. It holds no words.{mine ? " You can add the results, so that they can be compared with what was signed." : ""}</p>
+          {saved && (
+            <p className="note" role="status">
+              Saved to {saved}
+            </p>
+          )}
+          <Problem why={saving.why} />
+          <div className="buttons end">
+            <Button onClick={() => setRecord(false)}>Close</Button>
+            {mine && (
+              <Button busy={saving.busy} onClick={() => void saving.run(async () => setSaved((await send("saveProof", { room: room.id, list: list.id, results: true })).file))}>
+                Save with the results
+              </Button>
+            )}
+            <Button look="go" icon="download" busy={saving.busy} onClick={() => void saving.run(async () => setSaved((await send("saveProof", { room: room.id, list: list.id })).file))}>
+              Save proof
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {mine && list.state === "going" && (
         <div className="buttons">
           {list.job && (

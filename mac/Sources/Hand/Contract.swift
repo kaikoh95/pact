@@ -199,7 +199,7 @@ public enum Request: Sendable {
   case point(Ask.Point), type(Ask.Type_), keys(Ask.Keys), scroll(Ask.Scroll), front(Ask.OneWindow), watch(Ask.Watch), stage(Ask.Stage)
   case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
-  case cleanEnd(Ask.CleanEnd)
+  case cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
 
   private typealias Reader = @Sendable (Data) throws -> Request
@@ -215,7 +215,7 @@ public enum Request: Sendable {
     "recordEnd": with(Request.recordEnd), "switches": with { (_: Ask.Nothing) in .switches }, "openSwitch": with(Request.openSwitch),
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
-    "cleanEnd": with(Request.cleanEnd),
+    "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -247,7 +247,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .pick, .textOf: nil
     }
   }
 }

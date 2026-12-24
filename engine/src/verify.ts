@@ -1,8 +1,10 @@
 // `node engine/src/verify.ts <proof.json> [kept.json]` checks a proof offline.
 import { canon } from "./canon.ts"
 import { check } from "./record.ts"
-import { checkStep } from "./room.ts"
-import type { Entry, Id, Kept, Proof, RoomBody } from "./types.ts"
+import { print } from "./crypto.ts"
+import { whereIs } from "./list.ts"
+import { checkList, checkStep, type Hidden } from "./room.ts"
+import type { Entry, Hex, Id, Kept, Proof, RoomBody } from "./types.ts"
 
 // ---------- Checking ----------
 
@@ -67,8 +69,49 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
   }
 }
 
+/** The proof of a job for several: the room's entries about its lists, which hold no words. Only whoever asked can add
+ *  the results, each by the entry that handed it in, and then they are compared with the fingerprints. */
+export type ListProof = { pact: 1; lists: Id[]; room: (Entry<RoomBody> | Hidden)[]; results?: Record<Hex, { contents: string; salt: string }> }
+
+/** What a list's proof says: each part, who did it and who checked it, or what is wrong with it. */
+export function listSays(proof: ListProof): { ok: boolean; lines: string[] } {
+  const no = (line: string) => ({ ok: false, lines: [line] })
+  if (!Array.isArray(proof.lists) || !proof.lists.length || !Array.isArray(proof.room)) return no("This isn't a Pact proof.")
+  const found = checkList(proof.room, proof.lists)
+  if (typeof found === "string") return no(found === "missing" ? "The list isn't in this part of the room's record." : spoilt)
+  const lines: string[] = []
+  const done = new Map<Hex, string>() // by the entry that handed it in: the fingerprint of its result
+  for (const id of proof.lists) {
+    const list = found.state.lists[id]!
+    // time doesn't settle anything here: only what was signed does
+    const where = list.order.map(part => whereIs(list, part, Infinity))
+    const checked = list.order.filter(part => Object.entries(list.parts[part]!.checks).some(([by, check]) => check.found === "right" && by !== list.parts[part]!.done?.by)).length
+    const alone = list.order.filter(part => list.parts[part]!.used && !Object.values(list.parts[part]!.checks).some(check => check.found === "right")).length
+    for (const part of list.order) { const one = list.parts[part]!.done; if (one) done.set(one.hash, one.result) }
+    lines.push(
+      `${list.order.length} ${list.order.length === 1 ? "part" : "parts"}, ${where.filter(state => state === "settled").length} settled.${list.ended ? ` The list ${list.ended === "done" ? "is done" : "was stopped"}.` : " The list hasn't ended."}`,
+      ...(checked ? [`${checked} checked by somebody else.`] : []),
+      ...(alone ? [`${alone} used though nobody else has checked ${alone === 1 ? "it" : "them"}.`] : []),
+      ...(where.includes("disputed") ? ["A part is disputed."] : []),
+    )
+  }
+  if (found.missing) lines.push(`${found.missing} ${found.missing === 1 ? "entry of the room isn't" : "entries of the room aren't"} shown. They belong to other things.`)
+  if (proof.results !== undefined) {
+    if (typeof proof.results !== "object" || proof.results === null) return no("This isn't a Pact proof.")
+    for (const [hash, result] of Object.entries(proof.results)) {
+      const signed = done.get(hash)
+      if (signed === undefined) return no("A result is in the file that no part of the list handed in.")
+      if (typeof result?.contents !== "string" || typeof result.salt !== "string" || print(result.contents, result.salt) !== signed) return no("A result is not what was handed in.")
+    }
+    const count = Object.keys(proof.results).length
+    lines.push(`${count} ${count === 1 ? "result is" : "results are"} in the file, each exactly what was handed in.`)
+  } else lines.push("The file holds no words: the results are not in it.")
+  return { ok: true, lines: ["Each entry shown is as it was signed.", ...lines] }
+}
+
 export function verdict(proof: unknown, kept?: unknown): { ok: boolean; lines: string[] } {
   const no = (line: string) => ({ ok: false, lines: [line] })
+  if (typeof proof === "object" && proof !== null && "lists" in proof && (proof as ListProof).pact === 1) return listSays(proof as ListProof)
   const { pact, entries } = (proof ?? {}) as Partial<Proof>
   const { room } = (proof ?? {}) as Partial<Proof>
   if (pact !== 1 || !Array.isArray(entries) || Object.keys(proof as object).length !== (room === undefined ? 2 : 3)) return no("This isn't a Pact proof.")

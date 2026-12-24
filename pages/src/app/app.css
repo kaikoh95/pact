@@ -501,6 +501,9 @@ button.name { min-height: 24px }
 .did th { font-size: .875rem; font-weight: 600; color: var(--soft); text-align: left }
 .did th, .did td { padding: 10px 8px 10px 0; vertical-align: top; overflow-wrap: anywhere }
 .did tbody tr { border-top: 1px solid var(--bubble) }
+.receipts { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto }
+.receipt { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--bubble); overflow-wrap: anywhere }
+.receipt:first-child { border-top: 0 }
 .did th:first-child { width: 36% }
 .did th:nth-child(2) { width: 24% }
 .did td .note { display: block }

@@ -26,5 +26,6 @@ export type Brain = {
   name: string
   local: boolean
   look(): Promise<Ai>
-  run(o: { job: Id; brief: string; person?: string; wish: string; model?: string; use: Use; news(n: News): void }): Run
+  /** folder: where its program starts, for a part of somebody else's job: the usual one has the person's name in it. */
+  run(o: { job: Id; brief: string; person?: string; wish: string; model?: string; folder?: string; use: Use; news(n: News): void }): Run
 }
