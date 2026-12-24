@@ -64,9 +64,10 @@ Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings
 
 `pnpm shop` starts the pretend shop.
 
-`pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds the portal's pages, runs the
+`pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds both sets of pages, runs the
 meeting point on a free port of 127.0.0.1 and gives Pact that address. Open Pact's pages as above and pair a browser
-there to get a link to the portal. Ctrl-C stops both.
+there to get a link to the portal. To let a friend into a job for a while, open the job and press “Let someone in”.
+Ctrl-C stops both.
 
 ## How it is put together
 

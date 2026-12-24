@@ -1,4 +1,4 @@
-// pnpm portal: the portal on this Mac, to try it by hand. It builds the portal's pages, runs the meeting point with
+// pnpm portal: the portal on this Mac, to try it by hand. It builds the Mac's pages and the portal's, runs the meeting point with
 // Cloudflare's local tool on a free port of 127.0.0.1, and starts Pact's service with that address as its portal.
 // Nothing leaves this Mac. Ctrl-C stops both. What the meeting point stored goes with it.
 import { spawn, spawnSync } from "node:child_process"
@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url"
 import { startLocal } from "./test/local.ts"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
-const built = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url)), "build", "pages", "--mode", "portal"], { cwd: root, stdio: "inherit" })
-if (built.status !== 0) process.exit(built.status ?? 1)
+// Both sets of pages: the Mac's own, which the service answers with, and the portal's, which the meeting point does.
+for (const mode of [[], ["--mode", "portal"]]) {
+  const built = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url)), "build", "pages", ...mode], { cwd: root, stdio: "inherit" })
+  if (built.status !== 0) process.exit(built.status ?? 1)
+}
 
 const local = await startLocal({ assets: fileURLToPath(new URL("../pages/dist-portal", import.meta.url)) })
 console.log(`The portal is at ${local.at}. In Pact's pages, pair a browser to get a link to it.`)

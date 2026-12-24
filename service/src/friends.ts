@@ -208,8 +208,8 @@ export function openFriends(o: {
     return { outcome, reason }
   }
 
-  /** The owner is asked, as for anything weighty their Pact would do. True for their yes. */
-  async function ownersYes(guest: Guest, id: Id, reason: Reason, title: string, lines: string[]): Promise<boolean> {
+  /** The owner is asked, as for anything weighty their Pact would do. gone: the question was taken away, as when they take over. */
+  async function ownersYes(guest: Guest, id: Id, reason: Reason, title: string, lines: string[]): Promise<"yes" | "no" | "gone"> {
     const over = reason === "over_limit" || reason === "over_month"
     const body = (yes: boolean) => ({ kind: "action.answered" as const, action: id, yes, ...(yes && over && { over: true }) })
     const sign = { log: guest.job, action: id, asked: record.state(guest.job).deeds[id]!.hash, ...(over && { over: true as const }) }
@@ -227,7 +227,7 @@ export function openFriends(o: {
     tick()
     const reply = await asked.reply
     tick()
-    return !("gone" in reply) && reply.yes
+    return "gone" in reply ? "gone" : reply.yes ? "yes" : "no"
   }
 
   /**
@@ -271,9 +271,9 @@ export function openFriends(o: {
     let verdict = settle(job, id, meaning)
     if (verdict.outcome === "ask") {
       const title = money ? `Let ${guest.name} pay ${written(money, currency)}?` : act === "type" ? `Let ${guest.name} type here?` : name ? `Let ${guest.name} press “${name}”?` : `Let ${guest.name} press this?`
-      const yes = await ownersYes(guest, id, verdict.reason, title, [`${guest.name} is in control`, place])
+      const said = await ownersYes(guest, id, verdict.reason, title, [`${guest.name} is in control`, place]), yes = said === "yes"
       // their no is theirs. A yes is weighed once more: the limits, the second yes and who has the window all still count
-      verdict = yes ? settle(job, id, meaning) : { outcome: "refuse", reason: "declined" }
+      verdict = yes ? settle(job, id, meaning) : { outcome: "refuse", reason: said === "no" ? "declined" : "person_in_control" }
       if (verdict.outcome === "ask" || !yes) {
         try {
           const now = record.state(job).deeds[id]

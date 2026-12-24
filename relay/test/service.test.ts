@@ -126,7 +126,7 @@ test("a phone is paired from a window on the Mac, sees what it may, and is out t
 test("only your own browsers for now, and a no lets nothing in", async t => {
   const { window } = await pact(t, local.at)
   await assert.rejects(window.ask("code", { what: "second", cents: -1, name: "Mia" }), /couldn't use that/)
-  await assert.rejects(window.ask("code", { what: "friend", job: "j", may: "control", minutes: 5 }), /later version/)
+  await assert.rejects(window.ask("code", { what: "friend", job: "j", may: "control", minutes: 5 }), /That job has ended/) // a friend comes into a job that is going
   await assert.rejects(window.ask("pair", { id: 5, yes: true } as never), /couldn't use that/)
   await assert.rejects(window.ask("browser", { id: "x", end: false } as never), /couldn't use that/)
   const { done } = await scan(window, local.at, false)
