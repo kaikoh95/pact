@@ -15,6 +15,7 @@ import { Question } from "../look/question.tsx"
 import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Helping } from "./help.tsx"
+import { Owed } from "./owed.tsx"
 import { farAlong, Streams, WhoDidWhat } from "./shared.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { JobRow } from "./now.tsx"
@@ -96,7 +97,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
     </Button>
   )
   const about = `${room.people.length} people · ${ruled(room.rule, room.people)}${over ? "" : ` · ${left(room.until)}`}`
-  const happens = room.steps.length > 0 || room.lists.length > 0 || (inIt && !alone)
+  const happens = room.steps.length > 0 || room.lists.length > 0 || room.shares.length > 0 || (inIt && !alone)
   const written = room.chat.length > 0 || (inIt && !alone)
   return (
     <Page
@@ -237,6 +238,7 @@ function Happens({ room, mine }: { room: Room; mine: boolean }) {
           </div>
         </section>
       )}
+      {room.shares.length > 0 && <Owed room={room} />}
       {mine && <YourPact room={room} />}
     </>
   )

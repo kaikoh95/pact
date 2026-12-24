@@ -11,6 +11,7 @@ import { useAction } from "./action.ts"
 import { Act, Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { useKeepPlace } from "./keep.ts"
+import { WhoPays, type Shares } from "./shares.tsx"
 
 const KEPT: Record<Private, string> = {
   password: "Pact won’t see your password. It covers its eyes until you hand back.",
@@ -30,6 +31,8 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
   const [line, setLine] = useState(theirs ?? "")
   // Exactly what would leave this Mac, to be read and changed before it goes.
   const [leaving, setLeaving] = useState(question.shows ?? "")
+  // Whether the price is shared, and how: nothing means they pay it, undefined means it doesn't add up yet.
+  const [shares, setShares] = useState<Shares | null | undefined>(null)
   const Title = `h${level}` as const
   const stuck = busy || answered
   // Once it goes: to Hand back if they took over, or else the next question or the heading.
@@ -50,7 +53,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           typeHere(question.job, question.private)
           open?.()
         })
-      : answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}), ...(question.kind === "leaves" && leaving !== question.shows ? { words: leaving } : {}) })))
+      : answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}), ...(question.kind === "leaves" && leaving !== question.shows ? { words: leaving } : {}), ...(shares ? { shares } : {}) })))
   const say = (event: FormEvent) => {
     event.preventDefault()
     if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
@@ -87,6 +90,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           <AddFile job={question.job} />
         </>
       )}
+      {question.kind === "room" && question.money && <WhoPays job={question.job} price={question.money} onShares={setShares} />}
       {question.private && (
         <p className="ask-kept">
           <Icon name="lock" size={16} />
@@ -124,7 +128,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           </Button>
         )}
         {question.kind !== "open" && (
-          <Button look="go" busy={stuck} onClick={yes}>
+          <Button look="go" busy={stuck} disabled={shares === undefined} onClick={yes}>
             {here ? "Type it here" : question.yes}
           </Button>
         )}

@@ -447,3 +447,100 @@ describe("an own part", () => {
     assert.deepEqual(sent("answer"), [{ question: "o1", yes: false }])
   })
 })
+
+/** Ana's Pact wants to pay $31.00 for the room. */
+const paying = (stand: StandIn) => {
+  forBen()(stand)
+  stand.change("room/places", (room: any) => void Object.assign(room, { lists: [], people: friends().slice(0, 3) }))
+  const question = { id: "m1", job: "flights", jobTitle: "A lamp", kind: "room", title: "Pay $31.00?", lines: ["lamps.example", "Lamp C is the cheapest"], money: { cents: 3100, currency: "USD" }, yes: "Ask the room, then pay", no: "Not now", at: 1 }
+  stand.change("job/flights", (job: any) => void Object.assign(job, { room: "places", state: "asking", questions: [question] }))
+}
+const pays = () => page.getByRole("combobox", { name: "Who pays" })
+const askRoom = () => button("Ask the room, then pay")
+
+describe("shares on the card that pays", () => {
+  test("is I pay unless they say otherwise", async () => {
+    await open({ path: "/job/flights", before: paying })
+    assert.equal(await pays().inputValue(), "me")
+    await askRoom().click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "m1", yes: true }])
+  })
+
+  test("splits equally, with what is left over a cent each to the first", async () => {
+    await open({ path: "/job/flights", before: paying })
+    await pays().selectOption("equal")
+    await sees("You $10.34 · Ben $10.33 · Chi $10.33")
+    await askRoom().click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "m1", yes: true, shares: { pays: "ana", cents: { ana: 1034, ben: 1033, chi: 1033 } } }])
+  })
+
+  test("keeps Ask off until chosen shares add up", async () => {
+    await open({ path: "/job/flights", before: paying })
+    await pays().selectOption("choose")
+    const box = (who: string) => page.getByRole("textbox", { name: `${who}, in USD` })
+    assert.equal(await askRoom().isDisabled(), true)
+    await box("You").fill("20")
+    await box("Ben").fill("10")
+    await sees("$1.00 still to share out")
+    assert.equal(await askRoom().isDisabled(), true)
+    await box("Ben").fill("12")
+    await sees("$1.00 too much")
+    await box("Ben").fill("11")
+    await askRoom().click()
+    await until(() => sent("answer").length === 1, "answer")
+    assert.deepEqual(sent("answer"), [{ question: "m1", yes: true, shares: { pays: "ana", cents: { ana: 2000, ben: 1100 } } }])
+  })
+
+  test("needs two people to share", async () => {
+    await open({ path: "/job/flights", before: paying })
+    await pays().selectOption("choose")
+    await page.getByRole("textbox", { name: "You, in USD" }).fill("31")
+    assert.equal(await askRoom().isDisabled(), true)
+  })
+})
+
+const step = { step: "s1", title: "Pay $31.00 for Lamp C?", lines: ["lamps.example"], by: "ana", at: 1, until: 9_999_999_999_999, state: "waiting", you: true, of: 3, answers: {}, without: [], checked: {} }
+const owing = (you: "ben" | "ana", state: string, paid = false) => (stand: StandIn) => {
+  forBen()(stand)
+  const people = friends().map((person) => ({ ...person, you: person.id === you }))
+  const share = (from: string, cents: number) => ({ step: "s1", from, to: "ana", cents, currency: "USD", paid })
+  stand.change("room/places", (room: any) => void Object.assign(room, { lists: [], people, steps: [{ ...step, state }], shares: [share("ben", 1033), share("chi", 1033)] }))
+}
+
+describe("a share of something bought together", () => {
+  test("asks for one’s own share by name", async () => {
+    await open({ path: "/room/places", before: owing("ben", "waiting") })
+    const card = page.getByRole("group", { name: "Pay $10.33 to Ana?" })
+    await card.getByText("Pay $31.00 for Lamp C?").waitFor()
+    await card.getByRole("button", { name: "Yes" }).click()
+    await until(() => sent("vote").length === 1, "vote")
+    assert.equal(await page.getByText("Ben owes Ana").count(), 0, "nothing is owed before it is bought")
+  })
+
+  test("says who owes what, and Pay Ana back is a job of one’s own", async () => {
+    await open({ path: "/room/places", before: owing("ben", "done") })
+    await sees("You owe Ana $10.33")
+    await sees("Chi owes Ana $10.33")
+    assert.equal(await button("Ana got it").count(), 0)
+    await button("Pay Ana back").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Pay Ana back $10.33. It was for: Pay $31.00 for Lamp C", room: "places" }])
+  })
+
+  test("is Ana’s to say that it came", async () => {
+    await open({ path: "/room/places", before: owing("ana", "done") })
+    await sees("Ben owes you $10.33")
+    assert.equal(await button("Pay Ana back").count(), 0)
+    await page.getByRole("listitem").filter({ hasText: "Ben owes you" }).getByRole("button", { name: "I got it" }).click()
+    await until(() => sent("paid").length === 1, "paid")
+    assert.deepEqual(sent("paid"), [{ room: "places", step: "s1", member: "ben" }])
+  })
+
+  test("says when it came", async () => {
+    await open({ path: "/room/places", before: owing("ben", "done", true) })
+    await sees("You paid Ana back $10.33")
+    assert.equal(await button("Pay Ana back").count(), 0)
+  })
+})

@@ -499,3 +499,12 @@ button.name { min-height: 24px }
 .did .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; white-space: normal }
 .judge { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
 .judge .btn { white-space: normal; padding-inline: 12px }
+.who-pays { display: flex; flex-direction: column; gap: 8px }
+.who-pays .share { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px }
+.who-pays .share .field { width: 8rem; flex: none }
+.btn:disabled { opacity: .5 }
+.owed { padding: 4px 16px }
+.owed ul { list-style: none; padding: 0; margin: 0 }
+.owed li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 }
+.owed li + li { border-top: 1px solid var(--bubble) }
+.owed .note { display: block }

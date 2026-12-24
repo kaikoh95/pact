@@ -6,7 +6,7 @@ import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { cut } from "./people.tsx"
-import { time } from "./words.ts"
+import { money, time } from "./words.ts"
 
 const ENDS: Record<Exclude<GroupQuestion["state"], "waiting">, string> = {
   yes: "The room said yes",
@@ -40,15 +40,19 @@ export function Group({ step, room, open, level = 3 }: { step: GroupQuestion; ro
   const wrong = checked.filter(([, found]) => found === "wrong")
   const mine = step.answers[me.id]
   const toCheck = HAPPENED.includes(step.state) && step.by !== me.id && me.state !== "left" && step.checked[me.id] === undefined
+  // Their own share, while it is theirs to say yes to.
+  const share = step.state === "waiting" ? room.shares.find((one) => one.step === step.step && one.from === me.id) : undefined
+  const title = share ? `Pay ${money(share.cents, share.currency)} to ${name(share.to)}?` : step.title
   const Title = `h${level}` as const
   return (
-    <div className="ask group-ask" role="group" aria-label={step.title}>
+    <div className="ask group-ask" role="group" aria-label={title}>
       {open && (
         <button type="button" className="ask-job link" onClick={open}>
           {room.title}
         </button>
       )}
-      <Title className="ask-title">{step.title}</Title>
+      <Title className="ask-title">{title}</Title>
+      {share && <p className="ask-line">{step.title}</p>}
       {step.lines.map((line, i) => (
         <p key={i} className="ask-line">
           {line}
