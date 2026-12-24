@@ -19,6 +19,9 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
   const [answered, setAnswered] = useState(false)
   const [ahead, setAhead] = useState(false)
   const [words, setWords] = useState("")
+  // What the room would read: the last line can be changed before it goes.
+  const theirs = question.kind === "room" ? question.lines.at(-1) : undefined
+  const [line, setLine] = useState(theirs ?? "")
   const Title = `h${level}` as const
   const stuck = busy || answered
 
@@ -29,7 +32,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
       setAnswered(true)
     })
   const yes = () =>
-    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}) })))
+    answer(() => (question.kind === "yours" ? send("take", { job: question.job }) : send("answer", { question: question.id, yes: true, ...(ahead ? { ahead: true } : {}), ...(theirs !== undefined && line.trim() !== theirs ? { words: line.trim() } : {}) })))
   const say = (event: FormEvent) => {
     event.preventDefault()
     if (words.trim() && !stuck) answer(() => send("answer", { question: question.id, words: words.trim() }))
@@ -46,11 +49,17 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
           <p className="ask-job">{question.jobTitle}</p>
         ))}
       <Title className="ask-title">{question.title}</Title>
-      {question.lines.map((line, i) => (
+      {question.lines.slice(0, theirs === undefined ? undefined : -1).map((line, i) => (
         <p key={i} className="ask-line">
           {line}
         </p>
       ))}
+      {theirs !== undefined && (
+        <label className="labelled">
+          The room will read this
+          <input className="field" value={line} maxLength={500} onChange={(event) => setLine(event.target.value)} />
+        </label>
+      )}
       {question.private && (
         <p className="ask-kept">
           <Icon name="lock" size={16} />

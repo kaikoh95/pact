@@ -1,5 +1,5 @@
 // The stand-in's circles and rooms: made-up views, and what each command does to them.
-import type { Circle, Joining, Person, Room } from "../../service/src/contract.ts"
+import type { Circle, JobLine, Joining, Person, Room } from "../../service/src/contract.ts"
 import type { Kind } from "../../engine/src/types.ts"
 import type { Scene } from "./stand-in.ts"
 
@@ -27,7 +27,8 @@ export function circleViews(which: Scene, now: number): Record<string, unknown> 
       { id: "c2", who: "ana", words: "Lamp C is the one", at: now - 6 * MIN },
     ],
     people: [ana, ben, chi, dee, eli].map((one, i) => ({ ...one, state: i === 4 ? "asked" as const : "in" as const })),
-    steps: [{ step: "s1", by: "ana", title: "lamps.example", answers: { ana: true, ben: true, dee: true }, without: ["eli"], need: 4, of: 4, until: now + 30 * MIN, you: true, sign: { log: "lamps", asked: "h1", circle: "friends" }, state: "waiting", checked: {} }],
+    mine: { jobs: [], shares: {} },
+    steps: [{ step: "s1", by: "ana", title: "Pay $31.00?", lines: ["lamps.example", "Lamp C"], answers: { ana: true, ben: true, dee: true }, without: ["eli"], need: 4, of: 4, until: now + 30 * MIN, you: true, sign: { log: "lamps", asked: "h1", circle: "friends" }, state: "waiting", checked: {} }],
   }
   const circles = [friends, family]
   if (which === "empty" || which === "setup") return { circles: [], joining: [] }
@@ -117,11 +118,26 @@ export function circleEffects(store: Store, command: string, details: any): { go
       const id = `room${++made}`, circle = store.get<Circle>(`circle/${details.circle}`), mine = me()
       const people = [mine, ...circle.people.filter((one) => details.people.includes(one.id) && !one.you)]
       store.set(`room/${id}`, {
-        id, circle: details.circle, title: details.words, state: "in", rule: details.rule, opener: mine.id, until: Date.now() + details.minutes * MIN, steps: [], chat: [],
+        id, circle: details.circle, title: details.words, state: "in", mine: { jobs: [], shares: {} }, rule: details.rule, opener: mine.id, until: Date.now() + details.minutes * MIN, steps: [], chat: [],
         people: people.map((one) => ({ ...one, state: one.you ? "in" : "asked" })),
       } satisfies Room)
       changeCircle(store, details.circle, (c) => void c.rooms.push({ id, circle: details.circle, title: details.words, people: 1, state: "in" }))
       return { got: { room: id } }
+    }
+    case "vote":
+    case "check": {
+      changeRoom(store, details.room, (room) => {
+        const mine = room.people.find((one) => one.you)!.id, step = room.steps.find((one) => one.step === details.step)!
+        if (command === "vote") step.answers[mine] = details.yes
+        else step.checked[mine] = details.right ? "right" : "wrong"
+      })
+      return { got: null }
+    }
+    case "ask": {
+      if (!details.room) return undefined
+      const id = `job${++made}`
+      changeRoom(store, details.room, (room) => void room.mine.jobs.push({ id, title: details.words, line: "Getting started", state: "working", started: Date.now(), room: details.room } as JobLine))
+      return { got: { job: id } }
     }
     case "room": {
       changeRoom(store, details.id, (room) => {

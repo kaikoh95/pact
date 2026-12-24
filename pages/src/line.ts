@@ -1,6 +1,6 @@
 // The two-way line to the service, for both pages. It opens once, keeps a key of its own,
 // and after a gap comes back by itself and asks only for what it missed.
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import type { Commands, Patch, Tell, Views } from "../../service/src/contract.ts"
 import { away, hello as given, openWire, type Over, type Wire } from "./wire.ts"
 
@@ -177,21 +177,37 @@ function watch() {
   })
 }
 
+/** Keeps these views asked for until what it returns is called. */
+function want(names: string[]) {
+  start()
+  for (const name of names) wanted.set(name, (wanted.get(name) ?? 0) + 1)
+  watch()
+  return () => {
+    for (const name of names) {
+      const left = wanted.get(name)! - 1
+      if (left) wanted.set(name, left)
+      else wanted.delete(name)
+    }
+    watch()
+  }
+}
+
 /** A view, kept up to date. undefined until it arrives, null if there is no such thing. Without a name, nothing is asked. */
 export function useView<K extends keyof Views>(name: K | undefined): Views[K] | null | undefined {
-  useEffect(() => {
-    if (name === undefined) return
-    start()
-    wanted.set(name as string, (wanted.get(name as string) ?? 0) + 1)
-    watch()
-    return () => {
-      const left = wanted.get(name as string)! - 1
-      if (left) wanted.set(name as string, left)
-      else wanted.delete(name as string)
-      watch()
-    }
-  }, [name])
+  useEffect(() => (name === undefined ? undefined : want([name as string])), [name])
   return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : views.get(name as string)?.data)) as Views[K] | null | undefined
+}
+
+/** As useView, for as many views of one sort as there are. */
+export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | undefined)[] {
+  const all = names.join("\n")
+  useEffect(() => (all ? want(all.split("\n")) : undefined), [all])
+  const last = useRef<unknown[]>([])
+  return useSyncExternalStore(subscribe, () => {
+    const next = names.map((name) => views.get(name as string)?.data)
+    if (next.length !== last.current.length || next.some((data, i) => data !== last.current[i])) last.current = next
+    return last.current
+  }) as (Views[K] | null | undefined)[]
 }
 
 /** Asks for something. Rejects with the service's own words. */

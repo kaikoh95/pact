@@ -8,11 +8,14 @@ import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
 import type { Mood } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Menu } from "../look/menu.tsx"
 import { useNarrow } from "../look/narrow.ts"
 import { cut, marks, Someone } from "../look/people.tsx"
+import { Question } from "../look/question.tsx"
 import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
+import { JobRow } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -35,10 +38,10 @@ function doing(person: Member, asked: GroupQuestion | undefined): { words?: stri
   if (person.state === "left") return { words: "Left", mood: "away" }
   if (person.state === "asked") return { words: "Hasn’t joined", mood: "resting" }
   if (!person.here) return { words: "Not here", mood: "resting" }
+  // Who said what is in the question's card; here only their face shows it.
   if (!asked || asked.without.includes(person.id)) return { mood: "resting" }
   const answer = asked.answers[person.id]
-  if (answer === undefined) return { words: "Waiting to answer", mood: "asking" }
-  return answer ? { words: "Said yes", mood: "pleased" } : { words: "Said no", mood: "resting" }
+  return { mood: answer === undefined ? "asking" : answer ? "pleased" : "resting" }
 }
 
 export function RoomPage({ id }: { id: string }) {
@@ -65,7 +68,7 @@ function Inside({ id }: { id: string }) {
   return <Shown room={room} circle={circle ?? undefined} />
 }
 
-type Asked = "leave" | "close" | "remove"
+type Asked = "leave" | "close" | { out: Member }
 
 function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const [dialog, setDialog] = useState<Asked>()
@@ -80,31 +83,33 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const shown = alone ? [me] : room.people
   const mark = marks(shown)
   const title = `${cut(opener.name)} opened a room`
+  const narrow = useNarrow()
+  const mine = me.id === room.opener
+  // One button: beside the title, or on a phone on the line that says how long is left.
+  const way = inIt && (
+    <Button look="danger" onClick={() => setDialog(mine ? "close" : "leave")}>
+      {mine ? "Close the room" : "Leave"}
+    </Button>
+  )
+  const about = `${room.people.length} people · ${ruled(room.rule, room.people)}${over ? "" : ` · ${left(room.until)}`}`
+  const happens = room.steps.length > 0 || (inIt && !alone)
+  const written = room.chat.length > 0 || (inIt && !alone)
   return (
     <Page
       title={room.title}
       back={{ to: `/circles/${room.circle}`, words: circle?.name ?? "The circle" }}
-      sub={`${room.people.length} people · ${ruled(room.rule, room.people)}${over ? "" : ` · ${left(room.until)}`}`}
-      side={
-        inIt && (
-          <div className="buttons">
-            {me.id === room.opener ? (
-              <>
-                <Button look="quiet" onClick={() => setDialog("remove")}>
-                  Take someone out
-                </Button>
-                <Button look="danger" onClick={() => setDialog("close")}>
-                  Close the room
-                </Button>
-              </>
-            ) : (
-              <Button look="danger" onClick={() => setDialog("leave")}>
-                Leave
-              </Button>
-            )}
+      sub={
+        narrow ? (
+          <div className="room-sub">
+            <span>{about}</span>
+            {way}
           </div>
+        ) : (
+          about
         )
       }
+      side={!narrow && way}
+      wide
     >
       {room.trouble && (
         <Card className="notice">
@@ -135,7 +140,19 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       <ul className="someones in-room" aria-label="Who is in the room">
         {shown.map((person, i) => {
           const at = doing(person, over ? undefined : waiting)
-          return <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words} faded={person.state !== "in" || !person.here} />
+          return (
+            <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words} faded={person.state !== "in" || !person.here}>
+              {mine && inIt && !person.you && person.state !== "left" && (
+                <Menu
+                  className="person-more"
+                  label={`More about ${cut(person.name)}`}
+                  button={<Icon name="ellipsis" size={18} />}
+                  items={[{ id: "out", label: `Take out ${cut(person.name)}`, icon: "x" }]}
+                  onPick={() => setDialog({ out: person })}
+                />
+              )}
+            </Someone>
+          )
         })}
       </ul>
       {alone && (
@@ -149,17 +166,21 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           </Link>
         </div>
       )}
-      {room.steps.length > 0 && (
-        <section aria-labelledby="asked">
-          <h2 id="asked">Asked of the room</h2>
-          <div className="asks">
-            {[...room.steps].reverse().map((step) => (
-              <Group key={step.step} step={step} room={room} />
-            ))}
+      {happens && written ? (
+        <div className="job-columns">
+          <div className="job-main">
+            <Happens room={room} mine={inIt && !alone} />
           </div>
-        </section>
+          <div className="job-side">
+            <Chat room={room} say={inIt} />
+          </div>
+        </div>
+      ) : (
+        <>
+          {happens && <Happens room={room} mine={inIt && !alone} />}
+          {written && <Chat room={room} say={inIt} />}
+        </>
       )}
-      {(room.chat.length > 0 || (inIt && !alone)) && <Chat room={room} say={inIt} />}
       {dialog === "leave" && (
         <Sure title="Leave the room?" go="Leave the room" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, leave: true })}>
           You can’t come back into this room.
@@ -170,8 +191,70 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           It ends for everyone, and all sharing ends with it.
         </Sure>
       )}
-      {dialog === "remove" && <TakeOut room={room} onClose={() => setDialog(undefined)} />}
+      {typeof dialog === "object" && (
+        <Sure title={`Take out ${cut(dialog.out.name)}?`} go={`Take out ${cut(dialog.out.name)}`} onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, remove: dialog.out.id })}>
+          Everyone sees it. They can’t come back into this room.
+        </Sure>
+      )}
     </Page>
+  )
+}
+
+/** What happens in the room: what it is asked, and their own Pact's part in it. */
+function Happens({ room, mine }: { room: Room; mine: boolean }) {
+  return (
+    <>
+      {room.steps.length > 0 && (
+        <section aria-labelledby="asked">
+          <h2 id="asked">Asked of the room</h2>
+          <div className="asks">
+            {[...room.steps].reverse().map((step) => (
+              <Group key={step.step} step={step} room={room} />
+            ))}
+          </div>
+        </section>
+      )}
+      {mine && <YourPact room={room} />}
+    </>
+  )
+}
+
+/** Their own Pact's work for this room: asking it, what it needs from them, and how far it is. */
+function YourPact({ room }: { room: Room }) {
+  const now = useView("now")
+  const [words, setWords] = useState("")
+  const { busy, why, run } = useAction()
+  const mine = new Set(room.mine.jobs.map((job) => job.id))
+  const needs = now?.asks.filter((ask) => mine.has(ask.job)) ?? []
+  function ask(event: FormEvent) {
+    event.preventDefault()
+    if (words.trim()) void run(async () => (await send("ask", { words: words.trim(), room: room.id }), setWords("")))
+  }
+  return (
+    <section aria-labelledby="mine">
+      <h2 id="mine">Your Pact</h2>
+      {needs.length > 0 && (
+        <div className="asks">
+          {needs.map((one) => (
+            <Question key={one.id} question={one} open={() => go(`/job/${one.job}`)} />
+          ))}
+        </div>
+      )}
+      {room.mine.jobs.length > 0 && (
+        <ul className="rows">
+          {room.mine.jobs.map((job) => (
+            <JobRow key={job.id} job={job} />
+          ))}
+        </ul>
+      )}
+      <form className="say gel" onSubmit={ask}>
+        <input aria-label="Ask your Pact" placeholder="Ask your Pact" value={words} onChange={(event) => setWords(event.target.value)} enterKeyHint="send" />
+        <Button submit look="go" busy={busy} className="round" aria-label="Ask it">
+          <Icon name="arrow-up" size={18} />
+        </Button>
+      </form>
+      <Problem why={why} />
+    </section>
   )
 }
 
@@ -244,29 +327,6 @@ function Sure({ title, go: label, onGo, onClose, children }: { title: string; go
         <Button look="danger" busy={busy} onClick={() => void run(async () => (await onGo(), onClose()))}>
           {label}
         </Button>
-      </div>
-    </Dialog>
-  )
-}
-
-function TakeOut({ room, onClose }: { room: Room; onClose: () => void }) {
-  return (
-    <Dialog title="Take someone out" onClose={onClose}>
-      <p>Everyone sees it. They can’t come back into this room.</p>
-      <ul className="lines">
-        {room.people
-          .filter((person) => !person.you && person.state !== "left")
-          .map((person) => (
-            <li key={person.id}>
-              <span>{cut(person.name)}</span>
-              <Act look="danger" onPress={async () => (await send("room", { id: room.id, remove: person.id }), onClose())}>
-                Take out {cut(person.name)}
-              </Act>
-            </li>
-          ))}
-      </ul>
-      <div className="buttons end">
-        <Button onClick={onClose}>Cancel</Button>
       </div>
     </Dialog>
   )

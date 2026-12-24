@@ -153,10 +153,10 @@ describe("one circle", () => {
     await sees("Ana, with Ember")
   })
 
-  test("leaves the Pact's name out where it is only your own name's", async () => {
+  test("says your avatar's name while your Pact has none of its own", async () => {
     await open({ path: "/circles/friends", before: (stand) => changeCircle(stand, "friends", (circle) => void (circle.people[0]!.pact = "Ana's Pact")) })
     await heading("Friends")
-    assert.equal(await page.locator(".circle-side .name").textContent(), "Ana")
+    assert.equal(await page.locator(".circle-side .name").textContent(), "Ana, with Ember")
   })
 
   test("makes an invitation with a code to scan, a link to copy, and how long it works", async () => {

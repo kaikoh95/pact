@@ -6,18 +6,19 @@ import { Circle, TaskList, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
 import { ended } from "../look/words.ts"
 import { useCircles } from "./circles.tsx"
+import { useGroupAsks } from "./group-asks.ts"
 import { offered } from "./here.tsx"
 import { go, usePath } from "./router.tsx"
 
-export function saying(now: Views["now"] | null | undefined, paused: boolean): { line: string; needs: boolean; mood: Mood; small: boolean } {
+export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
   // a job waits for them with a question, or with "Carry on"
   const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
   const waiting = new Set([...(now?.asks.map((ask) => ask.job) ?? []), ...carried.map((job) => job.id)])
-  if (waiting.size > 1) return { line: `${waiting.size} need you`, needs: true, mood: "asking", small: false }
+  if (waiting.size + group > 1) return { line: `${waiting.size + group} need you`, needs: true, mood: "asking", small: false }
   const ask = now?.asks[0]
   if (ask) return { line: ask.kind === "yes" ? "Waiting for your yes" : ask.kind === "open" ? "Has a question" : "Your turn", needs: true, mood: "asking", small: false }
-  if (carried.length) return { line: "Waiting for you", needs: true, mood: "asking", small: false }
+  if (carried.length || group) return { line: group ? "Waiting for your yes" : "Waiting for you", needs: true, mood: "asking", small: false }
   const running = now?.jobs.filter((job) => !ended(job.state) && job.state !== "waiting") ?? []
   if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
   if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }
@@ -87,6 +88,7 @@ export function Home() {
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
   const circles = useCircles()
+  const group = useGroupAsks()
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
   const [, first, id] = usePath().split("/")
   const room = useView(first === "room" && id && offered("room") ? `room/${id}` : undefined)
@@ -94,13 +96,13 @@ export function Home() {
     if (presence === "behind") setOpen(false)
   }, [presence])
   if (!me || shownLarge) return null
-  const said = saying(now, me.paused)
+  const said = saying(now, me.paused, group.length)
   // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
   const out = stage?.avatar.at === "out"
-  // In a room their avatar is there with the others, so the circle is empty and its line says what the room waits for.
+  // In a room the line says what the room waits for. Their avatar stays here, as everywhere in the app.
   const there = room?.state === "in" ? inRoom(room) : undefined
   return (
-    <Circle kind={me.avatar} name={me.pact} line={there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line} needs={said.needs || !!there?.needs} mood={there ? "away" : out && !said.needs ? "working" : said.mood} small={!there && said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line} needs={said.needs || !!there?.needs} mood={there?.needs ? "asking" : out && !said.needs ? "working" : said.mood} small={!there && said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

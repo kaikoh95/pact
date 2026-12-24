@@ -1,5 +1,9 @@
-// The group's question: what was asked, who said what, and how it ended.
+// The group's question, the same in the room, on Now and on the layer: what was asked, who said what, and how it ended.
+import { useState } from "react"
 import type { GroupQuestion, Room } from "../../../service/src/contract.ts"
+import { send } from "../line.ts"
+import { useAction } from "./action.ts"
+import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { cut } from "./people.tsx"
 import { time } from "./words.ts"
@@ -14,20 +18,42 @@ const ENDS: Record<Exclude<GroupQuestion["state"], "waiting">, string> = {
   failed: "Didn’t work",
   unknown: "It isn’t known whether it happened",
 }
+const HAPPENED: GroupQuestion["state"][] = ["done", "failed", "unknown"]
 
-export function Group({ step, room }: { step: GroupQuestion; room: Room }) {
+/** Whether this question still waits for their own yes or no. */
+export const wantsAnswer = (step: GroupQuestion, room: Room) => {
+  const me = room.people.find((person) => person.you)
+  return step.state === "waiting" && !!step.you && !!me && step.answers[me.id] === undefined
+}
+
+export function Group({ step, room, open, level = 3 }: { step: GroupQuestion; room: Room; open?: () => void; level?: 2 | 3 }) {
+  const me = room.people.find((person) => person.you)!
   const name = (id: string) => {
     const person = room.people.find((one) => one.id === id)
     return person?.you ? "You" : cut(person?.name ?? "Someone")
   }
+  const by = (ids: string[]) => ids.map((id) => (id === me.id ? "you" : name(id))).join(" and ")
   const asks = room.people.filter((person) => !step.without.includes(person.id) && person.state !== "asked")
   const yes = Object.values(step.answers).filter(Boolean).length
   const leader = room.rule.by === "leader" ? room.rule.leader : undefined
   const checked = Object.entries(step.checked)
   const wrong = checked.filter(([, found]) => found === "wrong")
+  const mine = step.answers[me.id]
+  const toCheck = HAPPENED.includes(step.state) && step.by !== me.id && me.state !== "left" && step.checked[me.id] === undefined
+  const Title = `h${level}` as const
   return (
     <div className="ask group-ask" role="group" aria-label={step.title}>
-      <h3 className="ask-title">{step.title}</h3>
+      {open && (
+        <button type="button" className="ask-job link" onClick={open}>
+          {room.title}
+        </button>
+      )}
+      <Title className="ask-title">{step.title}</Title>
+      {step.lines.map((line, i) => (
+        <p key={i} className="ask-line">
+          {line}
+        </p>
+      ))}
       <p className="ask-line">
         {name(step.by) === "You" ? "You ask" : `${name(step.by)} asks`} · {leader ? `${name(leader)} decides` : `${yes} of ${step.of} said yes`}
       </p>
@@ -39,8 +65,8 @@ export function Group({ step, room }: { step: GroupQuestion; room: Room }) {
               <span className="mark" aria-hidden="true">
                 {said === undefined ? "…" : <Icon name={said ? "check" : "x"} size={14} />}
               </span>
-              <span>{name(person.id)}</span>
-              <span className="said">{said === undefined ? "No answer yet" : said ? "Yes" : "No"}</span>
+              {name(person.id)}
+              <span className="hidden">, {said === undefined ? "no answer yet" : said ? "yes" : "no"}</span>
             </li>
           )
         })}
@@ -50,7 +76,30 @@ export function Group({ step, room }: { step: GroupQuestion; room: Room }) {
       {step.early && <p className="note">Asked before everyone had time to join.</p>}
       {step.late !== undefined && <p className="note">It reached your Mac {Math.round(step.late / 60_000)} minutes after the time it gives.</p>}
       {step.state === "waiting" ? <p className="note">Open until {time(step.until)}</p> : <p className="ends">{ENDS[step.state]}</p>}
-      {checked.length > 0 && <p className="ends">{wrong.length ? `Disputed by ${wrong.map(([id]) => name(id)).join(" and ")}` : `Checked by ${checked.map(([id]) => name(id)).join(" and ")}`}</p>}
+      {step.state === "waiting" && mine !== undefined && <p className="ends">You said {mine ? "yes" : "no"}</p>}
+      {checked.length > 0 && <p className="ends">{wrong.length ? `Disputed by ${by(wrong.map(([id]) => id))}` : `Checked by ${by(checked.map(([id]) => id))}`}</p>}
+      {wantsAnswer(step, room) && <Two no="Not now" yes="Yes" press={(said) => send("vote", { room: room.id, step: step.step, yes: said })} />}
+      {toCheck && <Two no="Something’s wrong" yes="It’s right" press={(right) => send("check", { room: room.id, step: step.step, right })} />}
     </div>
+  )
+}
+
+/** The two ways to answer. After one, neither can be pressed again while the view catches up. */
+function Two({ no, yes, press }: { no: string; yes: string; press: (yes: boolean) => Promise<unknown> }) {
+  const { busy, why, run } = useAction()
+  const [done, setDone] = useState(false)
+  const answer = (said: boolean) => void run(async () => (await press(said), setDone(true)))
+  return (
+    <>
+      <div className="ask-buttons">
+        <Button busy={busy || done} onClick={() => answer(false)}>
+          {no}
+        </Button>
+        <Button look="go" busy={busy || done} onClick={() => answer(true)}>
+          {yes}
+        </Button>
+      </div>
+      <Problem why={why} />
+    </>
   )
 }

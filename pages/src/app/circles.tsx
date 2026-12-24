@@ -13,6 +13,7 @@ import { Dialog } from "./dialog.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Ask, AvatarPick, Invite, Join, NewCircle, Waiting } from "./join.tsx"
 import { Page } from "./page.tsx"
+import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -208,7 +209,7 @@ function One({ id }: { id: string }) {
             <div>
               <h2>You here</h2>
               <p>
-                <Name>{me.pact === `${me.name}'s Pact` ? me.name : `${me.name}, with ${me.pact}`}</Name>
+                <Name>{`${me.name}, with ${me.pact === `${me.name}'s Pact` ? Object.fromEntries(AVATARS)[me.avatar] : me.pact}`}</Name>
               </p>
               <p className="note">{circle.shows === "words" ? "They see your Pact’s own words." : "They see a plain line about what your Pact does."}</p>
               <Button look="quiet" onClick={() => setDialog("me")}>

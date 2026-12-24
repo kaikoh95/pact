@@ -89,8 +89,8 @@ describe("a room", () => {
     await inRoom()
     await heading("Five desk lamps")
     await sees(/5 people · everyone says yes · 1 h left/)
-    await one("You").getByText("Said yes").waitFor()
-    await one("Chi").getByText("Waiting to answer").waitFor()
+    // what the card says isn't said again under the avatars
+    assert.equal(await people().getByText(/Said|Waiting to answer/).count(), 0)
     await one("Eli").getByText("Hasn’t joined").waitFor()
     // Two fires: Dee wears a mark, and each avatar says its kind.
     await one("Dee").getByRole("img", { name: "fire avatar" }).waitFor()
@@ -99,11 +99,12 @@ describe("a room", () => {
 
   test("shows what was asked, with everyone's answers and a sign beside each", async () => {
     await inRoom()
-    const card = page.getByRole("group", { name: "lamps.example" })
+    const card = page.getByRole("group", { name: "Pay $31.00?" })
     await card.getByText(/3 of 4 said yes/).waitFor()
     await card.getByText(/Eli hasn’t joined, so isn’t asked/).waitFor()
-    for (const name of ["You", "Ben", "Dee"]) await card.getByRole("listitem").filter({ hasText: name }).getByText("Yes", { exact: false }).waitFor()
-    await card.getByRole("listitem").filter({ hasText: "Chi" }).getByText("No answer yet").waitFor()
+    assert.deepEqual(await card.getByRole("listitem").allTextContents(), ["You, yes", "Ben, yes", "…Chi, no answer yet", "Dee, yes"])
+    const [first, second] = await card.getByRole("listitem").all()
+    assert.equal((await first!.boundingBox())!.y, (await second!.boundingBox())!.y, "one line of names")
   })
 
   test("says who is not here", async () => {
@@ -167,7 +168,10 @@ describe("a room", () => {
 
   test("is closed by whoever opened it, who can also take somebody out", async () => {
     await inRoom()
-    await button("Take someone out").click()
+    assert.equal(await one("You").getByRole("button").count(), 0)
+    await button("More about Eli").click()
+    await page.getByRole("menuitem", { name: "Take out Eli" }).click()
+    await dialog().getByText(/can’t come back/).waitFor()
     await dialog().getByRole("button", { name: "Take out Eli" }).click()
     await dialog().waitFor({ state: "detached" })
     await button("Close the room").click()
@@ -180,14 +184,14 @@ describe("a room", () => {
     await inRoom((room) => void (room.opener = "ben"))
     await heading("Five desk lamps")
     assert.equal(await button("Close the room").count(), 0)
-    assert.equal(await button("Take someone out").count(), 0)
+    assert.equal(await button(/More about/).count(), 0)
   })
 
   test("over, keeps what was asked and written, and has nothing to press", async () => {
     await inRoom((room) => void (room.state = "over"))
     await sees("This room is over.")
     await sees("Lamp C is the one")
-    for (const name of ["Leave", "Close the room", "Take someone out"]) assert.equal(await button(name).count(), 0, name)
+    for (const name of ["Leave", "Close the room", /More about/]) assert.equal(await button(name).count(), 0, String(name))
     assert.equal(await page.getByRole("textbox", { name: "Say something to everyone" }).count(), 0)
   })
 
@@ -208,13 +212,29 @@ describe("a room", () => {
     await sees("That room isn’t here any more.")
   })
 
-  test("leaves the circle at the top empty while your avatar is in it", async () => {
-    await inRoom()
-    await heading("Five desk lamps")
-    await page.locator(".home .circle[data-out]").waitFor()
-    await page.goto(stand.url("/"))
-    await heading("Now")
+  test("keeps your avatar in the circle at the top, and its line says what the room waits for", async () => {
+    await inRoom((room) => void delete room.steps[0]!.answers.ana)
+    await page.locator(".home .circle-line").getByText("3 need you").first().waitFor()
     assert.equal(await page.locator(".home .circle[data-out]").count(), 0)
+  })
+
+  test("puts people next to each other from the left", async () => {
+    await inRoom((room) => void (room.people = room.people.slice(0, 2)))
+    await heading("Five desk lamps")
+    const [a, b] = await Promise.all((await people().getByRole("listitem").all()).map((item) => item.boundingBox()))
+    assert.ok(b!.x - (a!.x + a!.width) <= 20, "a fixed distance")
+    assert.ok(Math.abs(a!.x - (await page.getByRole("heading", { level: 1 }).boundingBox())!.x) < 24, "from the left")
+  })
+
+  test("has what happens on the left and what people write on the right, and on a phone one above the other", async () => {
+    await inRoom()
+    const asked = page.getByRole("region", { name: "Asked of the room" }), said = page.getByRole("region", { name: "What people write" })
+    await said.waitFor()
+    const beside = async () => (await said.boundingBox())!.x >= (await asked.boundingBox())!.x + (await asked.boundingBox())!.width
+    assert.equal(await beside(), true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.equal(await beside(), false)
+    assert.ok((await asked.boundingBox())!.y < (await said.boundingBox())!.y, "the question first")
   })
 })
 
