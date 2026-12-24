@@ -1166,6 +1166,23 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await page.locator("video").evaluate(video => video.paused), false, "and the film plays on")
   })
 
+  // The browser's own glide to the top, here by the Home key in a field, is partly fast enough to read as a leap. Its slow end mustn't read as a scroll.
+  test("the browser's own glide back from the email field stops at the first screen, with the end showing", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await pick(page)
+    await dot(page, 10).click()
+    await page.locator("#soon").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await page.getByRole("textbox", { name: "Email" }).evaluate(el => el.focus({ preventScroll: true }))
+    await page.keyboard.press("Home")
+    await still(page)
+    await page.waitForTimeout(400)
+    assert.deepEqual(await calls(page, "push"), [], "nothing of the story is taken back")
+    assert.ok(await dot(page, 10).getAttribute("aria-current"))
+    assert.ok(await stays(page))
+    await scroll(page, -EACH)
+    assert.ok((await calls(page, "push")).length, "and scrolling up from there still goes back into it")
+  })
+
   // A phone on its side: wider than tall, and under 60em wide.
   for (const [width, height] of [[844, 390], [667, 331], [932, 430]]) {
     for (const reducedMotion of ["no-preference", "reduce"]) {
