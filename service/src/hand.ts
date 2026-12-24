@@ -46,6 +46,7 @@ export type Sight = {
   scale: number // picture pixels for each point
   controls: Control[] // in reading order. Its number is its place here, from 1
   words: string[] // the rest of what can be read, in reading order
+  figures?: { line: number; at: Frame }[] // where each line of words with a digit in it stands, only of what shows, nearest the top first, 300 at most
   more: { up: boolean; down: boolean } // whether it scrolls
 }
 export type Did =

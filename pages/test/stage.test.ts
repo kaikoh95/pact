@@ -181,6 +181,20 @@ test("with room to spare the card is whole and clear of the circle and its line"
   }
 })
 
+test("the card keeps off the price it asks about where there is a way, and never covers the button", () => {
+  const size = { w: 320, h: 190 }
+  for (const win of [...WINDOWS, { w: 480, h: 360 }]) {
+    const pay = { x: win.w * 0.3, y: win.h * 0.55, w: 120, h: 40 }
+    const circle = circleAt(win, false), keep = [disc(circle), pillAt(win, circle, 200)], bar = barAt(win, pay)
+    for (const [where, total] of Object.entries({ right: { x: pay.x + pay.w + 20, y: pay.y + 8, w: 90, h: 22 }, under: { x: pay.x + 10, y: pay.y + pay.h + 14, w: 90, h: 22 } })) {
+      const card = cardAt(win, pay, size, [...keep, total], bar)
+      assert.ok(!meets(card, grow(pay, 5)), `covers the button: ${where} ${win.w}x${win.h} ${JSON.stringify(card)}`)
+      // a window too small has no way: the button still comes first
+      if (win.w > 480) assert.ok(!meets(card, total), `covers the total: ${where} ${win.w}x${win.h} ${JSON.stringify({ card, total })}`)
+    }
+  }
+})
+
 test("the soft line leaves the circle's edge, reaches the avatar, and keeps off the target and its row", () => {
   for (const win of WINDOWS) for (const t of targets(win)) {
     const circle = circleAt(win, false), at = stand(win, t, [disc(circle), pillAt(win, circle, 200)])!

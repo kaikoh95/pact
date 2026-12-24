@@ -33,9 +33,21 @@ enum Naming {
   /// What can be read that isn't part of a control. What is typed in a field is part of it.
   static func words(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [String] { read(nodes, in: window, all: all).words }
 
+  /// The lines of `words` with a digit in them that show now, nearest the top first, 300 at most.
+  static func figures(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [Figure] {
+    let tree = Read(nodes, window), found = read(nodes, in: window, all: all)
+    let figures = zip(found.words, found.places).enumerated().compactMap { line, one -> Figure? in
+      let (words, node) = one
+      guard words.contains(where: \.isNumber), tree.shows(node) else { return nil }
+      let frame = nodes[node].frame
+      return Figure(line: line, at: Frame(x: frame.minX - window.minX, y: frame.minY - window.minY, w: frame.width, h: frame.height))
+    }
+    return Array(figures.sorted { ($0.at.y, $0.at.x) < ($1.at.y, $1.at.x) }.prefix(300))
+  }
+
   /// The controls and the words as one is read after the other: each control says how many words come before it.
   /// With `all`, also what has to be scrolled to.
-  static func read(_ nodes: [Node], in window: CGRect, all: Bool = false) -> (controls: [Named], words: [String]) {
+  static func read(_ nodes: [Node], in window: CGRect, all: Bool = false) -> (controls: [Named], words: [String], places: [Int]) {
     let tree = Read(nodes, window)
     var found: [Named] = []
     for (index, node) in nodes.enumerated() {
@@ -71,19 +83,19 @@ enum Naming {
       if !found[index].beside.isEmpty { found[index].control.near = found[index].beside }
     }
     let shown = tree.texts.filter { all || tree.shows($0.node) }
-    var controls: [Named] = [], words: [String] = []
-    for item in together(found.map { (node: $0.node, item: Listed.control($0)) } + shown.map { (node: $0.node, item: Listed.words($0.words)) }, nodes, window) {
+    var controls: [Named] = [], words: [String] = [], places: [Int] = []
+    for item in together(found.map { (node: $0.node, item: Listed.control($0)) } + shown.map { (node: $0.node, item: Listed.words($0.words, node: $0.node)) }, nodes, window) {
       switch item {
       case .control(var one):
         one.control.after = words.count
         controls.append(one)
-      case .words(let one): words.append(one)
+      case .words(let one, let node): words.append(one); places.append(node)
       }
     }
-    return (controls, words)
+    return (controls, words, places)
   }
 
-  private enum Listed { case control(Named), words(String) }
+  private enum Listed { case control(Named), words(String, node: Int) }
 
   /// What belongs together stays together: at each level of the tree, what is in it is put into reading order by the
   /// boxes around what is listed of it. So a card is read whole, then the next one.

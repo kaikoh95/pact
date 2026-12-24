@@ -77,8 +77,11 @@ enum See {
     }
     var window = try eye.describe(ask.window)
     window.frame = Frame(x: seen.frame.minX, y: seen.frame.minY, w: seen.frame.width, h: seen.frame.height)
-    return Sight(window: window, picture: picture, scale: taken?.scale ?? 1, controls: listed,
-                 words: Naming.words(nodes, in: seen.frame, all: all), more: Naming.more(nodes, in: seen.frame))
+    var sight = Sight(window: window, picture: picture, scale: taken?.scale ?? 1, controls: listed,
+                      words: Naming.words(nodes, in: seen.frame, all: all), more: Naming.more(nodes, in: seen.frame))
+    let figures = Naming.figures(nodes, in: seen.frame, all: all)
+    if !figures.isEmpty { sight.figures = figures }
+    return sight
   }
 
   static func still(_ ask: Ask.Still, eye: Eye = .this) async throws -> [String: String] {

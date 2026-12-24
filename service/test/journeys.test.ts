@@ -251,6 +251,9 @@ describe("journeys", { concurrency: 4 }, () => {
     await enterCard(s)
     const paying = await s.question()
     assert.equal(paying.title, "Pay $24.00?")
+    // the card keeps off the total on the checkout, which stands away from the button
+    const asked = (await s.view(job.id, j => j.questions.length > 0)).questions[0]!.keep ?? []
+    assert.ok(asked.length > 0 && asked.length <= 3, JSON.stringify(asked))
     await paying.no()
     const ended = await s.ended(job.id)
 

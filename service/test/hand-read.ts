@@ -359,10 +359,10 @@ function together<T extends { item: number }>(items: Item[], list: T[]): T[] {
 /** The controls and words that are listed, as one is read after the other: each control says how many words come before it. */
 export function listed(items: Item[], look: ReturnType<typeof readNames>, is: (item: Item) => boolean) {
   const all = [...look.controls.map(named => ({ item: named.item, named })), ...look.texts.map(text => ({ item: text.item, text }))]
-  const controls: (Named & { after: number })[] = [], words: string[] = []
+  const controls: (Named & { after: number })[] = [], words: string[] = [], places: number[] = [] // places: the item each line is of
   for (const one of together(items, all.filter(one => is(items[one.item]!)))) {
     if ("named" in one) controls.push({ ...one.named, after: words.length })
-    else words.push(one.text.words)
+    else words.push(one.text.words), places.push(one.text.item)
   }
-  return { controls, words }
+  return { controls, words, places }
 }

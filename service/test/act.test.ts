@@ -192,6 +192,27 @@ test("6: what is really shown on a button counts, and the whole page is read for
   assert.equal((await call).words, refused.declined)
 })
 
+test("a question about money says where that very amount stands, so that the card can keep off it", async t => {
+  const words = ["Lamp A", "$30.00", "$24.00", "Lamp B", "$49.00", "Order total", "$24.00", "$", "24.00", "Earlier $24.00"]
+  const at = (line: number, x: number, y: number) => ({ line, at: [x, y, 60, 20] as [number, number, number, number] })
+  const checkout = (): Page => ({
+    title: "Checkout", words,
+    controls: [control("button", "Pay now", { at: [200, 300, 120, 40] }), control("link", "Total $24.00", { at: [400, 300, 100, 20] }), control("link", "Lamp B $49.00", { at: [200, 350, 100, 20] })],
+    // the struck-out price, the other lamp's and one further from the button than three nearer ones
+    figures: [at(1, 200, 270), at(2, 330, 310), at(4, 200, 345), at(6, 200, 250), at(8, 40, 300), at(9, 700, 40)],
+  })
+  const s = await shopping(t, { pages: { "https://shop.example/checkout": checkout } })
+  const got = await s.ai.call("open", { address: "https://shop.example/checkout", say: "To the till" })
+  const call = s.press(got, 'button "Pay now"')
+  const question = await s.asked()
+  assert.equal(question.title, "Pay $24.00?")
+  const box = ([x, y, w, h]: number[]) => [x! / 800, y! / 600, w! / 800, h! / 600]
+  // the nearest first: beside it, above it, the figure in two pieces to its left, then the link
+  assert.deepEqual(question.keep, [[330, 310, 60, 20], [200, 250, 60, 20], [400, 300, 100, 20]].map(box))
+  await s.window.ask("answer", { question: question.id, yes: false })
+  await call
+})
+
 test("6: something plainly harmless is pressed without reading the whole page or asking", async t => {
   const s = await shopping(t)
   await s.press(s.got, 'button "Add to basket"')
