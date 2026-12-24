@@ -389,3 +389,43 @@ label.choice { cursor: pointer }
 @media (max-width: 61.99em) { .rail .which-mac { margin-left: 8px } }
 
 .copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }
+
+/* ---------- Circles ---------- */
+.rail-circles li a { min-height: 36px; margin-left: 32px; padding: 0 12px; font-size: .9375rem }
+.rail-circles li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0 }
+.limits-line { display: none }
+@media (max-width: 61.99em) { .rail nav .rail-circles { display: none } .limits-line { display: flex } }
+
+.circles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 14px }
+.circle-card { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; padding: 20px 16px; text-align: center; text-decoration: none }
+.circle-card b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.125rem }
+.cluster { display: flex; justify-content: center; min-height: 52px }
+.cluster .face + .face { margin-left: -10px }
+
+.circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
+.circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
+.circle-side { gap: 22px }
+.circle-side > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0 }
+.circle-side p { max-width: 100% }
+.circle-side .row { width: 100% }
+@media (max-width: 62em) { .circle-columns { grid-template-columns: minmax(0, 1fr) } }
+
+.asks-in { flex-direction: column; align-items: stretch; text-align: center }
+.asks-in h2 { font-size: 1.125rem }
+.asks-in > p, .joining > p { flex: none }
+.asks-in .buttons.end { justify-content: center }
+.joining { flex-direction: column; text-align: center }
+
+.someones { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 18px 8px }
+.someone { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center }
+.someone-face { position: relative; display: grid; place-items: center; flex: none }
+.someone-mark { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: .75rem; font-weight: 800; background: var(--card); box-shadow: 0 0 0 2px var(--hue) }
+.someone[data-faded] .someone-face { opacity: .45 }
+.name { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 650 }
+button.name { min-height: 24px }
+.name[data-whole] { white-space: normal; overflow: visible }
+.doing { font-size: .8125rem; color: var(--soft); max-width: 100% }
+.person-more .menu-button { width: 32px; height: 32px }
+.circle-side .name { display: block }
+.circle-side > .buttons { flex-direction: row }
+.dialog fieldset.avatars { display: grid; gap: 8px }

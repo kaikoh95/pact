@@ -177,9 +177,10 @@ function watch() {
   })
 }
 
-/** A view, kept up to date. undefined until it arrives, null if there is no such thing. */
-export function useView<K extends keyof Views>(name: K): Views[K] | null | undefined {
+/** A view, kept up to date. undefined until it arrives, null if there is no such thing. Without a name, nothing is asked. */
+export function useView<K extends keyof Views>(name: K | undefined): Views[K] | null | undefined {
   useEffect(() => {
+    if (name === undefined) return
     start()
     wanted.set(name as string, (wanted.get(name as string) ?? 0) + 1)
     watch()
@@ -190,7 +191,7 @@ export function useView<K extends keyof Views>(name: K): Views[K] | null | undef
       watch()
     }
   }, [name])
-  return useSyncExternalStore(subscribe, () => views.get(name as string)?.data) as Views[K] | null | undefined
+  return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : views.get(name as string)?.data)) as Views[K] | null | undefined
 }
 
 /** Asks for something. Rejects with the service's own words. */

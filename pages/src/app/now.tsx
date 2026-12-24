@@ -10,6 +10,8 @@ import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
 import { AskBox } from "./ask-box.tsx"
 import { useLargeAvatar } from "./home.tsx"
+import { useCircles } from "./circles.tsx"
+import { Ask } from "./join.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -86,10 +88,12 @@ const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the denti
 export function Now() {
   const now = useView("now")
   const me = useView("me")
+  const circles = useCircles()
   const [words, setWords] = useState("")
   const largeAvatar = useLargeAvatar()
+  const joins = circles?.flatMap((circle) => (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)) ?? []
 
-  if (now && now.jobs.length === 0 && now.asks.length === 0) {
+  if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length) {
     return (
       <div className="page hero">
         <span ref={largeAvatar}>
@@ -119,6 +123,7 @@ export function Now() {
       <Notices />
       <AskBox words={words} setWords={setWords} />
       {!now && <Loading />}
+      {joins}
       {now && now.asks.length > 0 && (
         <section aria-labelledby="needs">
           <h2 id="needs">

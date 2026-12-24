@@ -40,11 +40,11 @@ export function Ask({ ask, answered }: { ask: Asking; answered?: (yes: boolean) 
 }
 
 /** The code as a picture for a camera: dark on white in both themes, so that it can be read. */
-function Code({ text }: { text: string }) {
+export function Code({ text, label = "Code to scan with your phone’s camera" }: { text: string; label?: string }) {
   const { data, size } = encode(text, { border: 2 })
   const squares = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("")
   return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Code to scan with your phone’s camera" shapeRendering="crispEdges">
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
       <rect width={size} height={size} fill="#fff" />
       <path d={squares} fill="#000" />
     </svg>
@@ -52,12 +52,12 @@ function Code({ text }: { text: string }) {
 }
 
 /** For a computer, which has no camera to point at the code. The link is the code: once, briefly, and the three words. */
-function CopyLink({ link }: { link: string }) {
+export function CopyLink({ link, about }: { link: string; about?: string }) {
   const [copied, setCopied] = useState(false)
   const { why, run } = useAction()
   return (
     <div className="copy-link">
-      <p>Pairing a computer? Copy the link and open it there.</p>
+      {about && <p>{about}</p>}
       <Button
         onClick={() =>
           void run(async () => {
@@ -105,7 +105,7 @@ export function Pair({ asks, onClose }: { asks: Asking[]; onClose: () => void })
           <p>Point your phone’s camera at this code. It opens {new URL(code.code).host}.</p>
           <Code text={code.code} />
           <p className="note centre">Works once, for {clock(left)} more.</p>
-          <CopyLink key={code.code} link={code.code} />
+          <CopyLink key={code.code} link={code.code} about="Pairing a computer? Copy the link and open it there." />
         </>
       ) : code ? (
         <p role="status">That code has run out.</p>
