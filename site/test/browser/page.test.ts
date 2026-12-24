@@ -71,12 +71,20 @@ type Place = keyof typeof PLACES
 const offSeat = async (page: Page, place: Place) => {
   const { on, words } = PLACES[place]
   const flyer = await box(page, "#flyer")
+  // The part of the window the seat is kept in, as the flight reads it.
+  const room = await page.evaluate(() => ({
+    h: innerHeight,
+    top:
+      document.querySelector<HTMLElement>("#round")!.offsetTop +
+      document.querySelector<HTMLElement>("#circle")!.offsetHeight,
+  }))
   const [x, y] = seatAt(
     place,
     "fire",
     await box(page, on),
     await box(page, words),
     await page.locator("#flyer").evaluate(element => (element as HTMLElement).offsetWidth),
+    room,
   )
   return Math.hypot(flyer.x + flyer.width / 2 - x, flyer.y + flyer.height / 2 - y)
 }
@@ -522,6 +530,45 @@ test(
   },
 )
 
+test("an avatar whose box is out of the window is in the circle", LIMIT, async t => {
+  // So low a window that the film can leave it before the answers are enough in view to take over.
+  const page = await open(t, { viewport: { width: 568, height: 280 } })
+  await past(page, "fire")
+  while ((await lit(page))[0] !== "film") {
+    await by(page, 20)
+    await page.clock.runFor(100)
+  }
+  await standsAt(page, "film")
+  // What the circle takes of the window's top, and half the avatar.
+  const free = await page.evaluate(
+    () =>
+      document.querySelector<HTMLElement>("#round")!.offsetTop +
+      document.querySelector<HTMLElement>("#circle")!.offsetHeight,
+  )
+  const half = (await box(page, "#flyer")).width / 2
+  /** Scrolls until the film's box ends so far below the circle, and lets any flight land. */
+  const showing = async (px: number) => {
+    await by(page, (await box(page, "#film .frame")).bottom - free - px)
+    await page.clock.runFor(2000)
+    assert.deepEqual(await lit(page), ["film"], `${px} px showing: the outline`)
+  }
+  const inCircle = async (when: string) => {
+    assert.equal(await visible(page, "#flyer"), false, `${when}: the flying avatar`)
+    assert.equal(await visible(page, "#line"), false, `${when}: the line`)
+    const last = (await calls(page)).findLast(([name]) => name === "out")
+    assert.equal(last?.[1], false, `${when}: the drawing draws it in the circle`)
+  }
+
+  await showing(-4)
+  await inCircle("its box gone")
+  await showing(Math.round(half / 2))
+  await inCircle("less than half an avatar back")
+  await showing(Math.round(half) + 4)
+  assert.ok(await page.evaluate(landed), "half an avatar back, it is out again")
+  assert.ok((await offSeat(page, "film")) <= 1, "and on its seat")
+  clean(page)
+})
+
 test("an email can be left", LIMIT, async t => {
   const page = await open(t)
   const email = page.locator("#email")
@@ -688,7 +735,7 @@ test("R9: with enlarged text the Home key still goes home", due("R9"), async t =
   assert.equal(await state(page), "chosen")
 })
 
-test("F3: the outline shows while the flight is still on its way", due("F3"), async t => {
+test("F3: the outline shows while the flight is still on its way", LIMIT, async t => {
   const page = await open(t)
   let asked = false
   await page.route("**/flight-*.js", () => {
@@ -702,7 +749,7 @@ test("F3: the outline shows while the flight is still on its way", due("F3"), as
   clean(page)
 })
 
-test("F7: the field being typed in is the current place", due("F7"), async t => {
+test("F7: the field being typed in is the current place", LIMIT, async t => {
   const page = await open(t, { viewport: SIZES.large })
   await past(page)
   await until(page, filmLit)
@@ -719,7 +766,7 @@ test("F7: the field being typed in is the current place", due("F7"), async t => 
   assert.deepEqual(await lit(page), ["email"])
 })
 
-test("F9: the focus is kept when the drawing fails under it", due("F9"), async t => {
+test("F9: the focus is kept when the drawing fails under it", LIMIT, async t => {
   const page = await open(t)
   await past(page)
   await page.locator("#circle").focus()
@@ -731,7 +778,7 @@ test("F9: the focus is kept when the drawing fails under it", due("F9"), async t
   clean(page, /^warning: The drawing stopped/)
 })
 
-test("F10: the list says which place is current", due("F10"), async t => {
+test("F10: the list says which place is current", LIMIT, async t => {
   const page = await open(t, { reducedMotion: true })
   await past(page)
   await go(page, "faqs")
