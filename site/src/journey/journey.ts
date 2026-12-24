@@ -4,23 +4,9 @@ import type { Avatar, Light } from "./light.ts"
 import { clamp, mix } from "./path.ts"
 import { createCast, createFace, createScene, SHARE } from "./scene.ts"
 import type { Place, Places } from "./scene.ts"
-import {
-  ASK,
-  asking,
-  camera,
-  fresh,
-  gone,
-  HOLD,
-  jump,
-  left,
-  move,
-  outcome,
-  progress,
-  stepAt,
-  still as stillAt,
-  tick,
-} from "./story.ts"
+import { asking, camera } from "./story.ts"
 import type { Safe, View } from "./story.ts"
+import { createTelling } from "./telling.ts"
 
 export interface JourneyOptions {
   circle?: HTMLCanvasElement | null
@@ -44,7 +30,6 @@ const NAME_SPACE = 70,
 const PIXELS = 4.6e6,
   SHARPEST = 2,
   PATIENCE = 4000
-const FASTEST = 6 // steps a second, however hard someone scrolls
 // The story waits while less of it than ENOUGH is in view. AWAKE is where in its turns the avatar in the circle is once it has calmed down.
 const ENOUGH = 0.3,
   AWAKE = 17.8
@@ -61,15 +46,10 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   let mode: "intro" | "telling" = "intro",
     kind: Avatar | null = null,
     called: string | undefined,
-    story = fresh(),
-    pushed = 0,
     since = 0,
     now = 0,
-    view: View | null = null,
-    step = 0,
-    filled = -1,
-    open = false,
-    ended = false
+    view: View | null = null
+  const telling = createTelling({ onStep, onProgress, onAsk, onEnd }, still)
   let paused = false,
     inView = true,
     showing = true,
@@ -135,7 +115,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       target = view = first.view
       places = first.places
     } else {
-      target = camera(story.t, { w, h }, room)
+      target = camera(telling.story.t, { w, h }, room)
       view = view
         ? {
             x: mix(view.x, target.x, k),
@@ -148,7 +128,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     if (mode === "intro") cast.draw(places!, still ? 99 : since, now, dark, look)
     else
       scene!.draw(
-        story.t,
+        telling.story.t,
         now,
         { ...view, half: w / 2 / view.zoom, word: [0, h / 2 - room.bottom * 0.5] },
         dark,
@@ -172,45 +152,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     pen.clearRect(0, 0, px, px)
     pen.drawImage(canvas, left, top, px, px, 0, 0, px, px)
     L.clear()
-  }
-
-  // Tells the page what changed. A still picture belongs to the step that was asked for. A moving one says how far it has got.
-  function report() {
-    if (mode !== "telling" || over) return
-    const there = stepAt(story.t),
-      at = still || paused ? step : story.yes && story.t >= HOLD ? Math.max(there, ASK + 1) : there,
-      part = still ? 1 : at === there ? progress(story.t) : 0
-    if (at !== step || filled < 0) {
-      step = at
-      filled = -1
-      onStep(at)
-    }
-    if (part !== filled && (part === 1 || Math.abs(part - filled) > 0.004)) {
-      filled = part
-      onProgress(part)
-    }
-    if (asking(story) !== open) {
-      open = asking(story)
-      onAsk(open)
-    }
-    const how = outcome(story),
-      end = still || paused ? null : how
-    if (end && !ended) {
-      ended = true
-      onEnd(end)
-    } else if (!how && ended) {
-      ended = false
-      onEnd(null)
-    }
-  }
-
-  // The story follows a scroll within a moment, so even a hard swipe looks like one fast, smooth stretch of it.
-  function follow(dt: number) {
-    if (!pushed) return
-    const most = FASTEST * dt,
-      by = Math.abs(pushed) < 0.003 ? pushed : clamp(pushed * (1 - Math.exp(-dt * 9)), -most, most)
-    story = move(story, by)
-    pushed = (by > 0 ? left(story) : story.t) ? pushed - by : 0
   }
 
   // Drawing gets less sharp before it gets slow. If that doesn't help, the wait was somewhere else and it goes back.
@@ -260,12 +201,9 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       )
     drawFace()
     if (!turn && inView) {
-      if (mode === "telling") {
-        story = tick(story, dt)
-        follow(dt)
-      }
+      telling.move(dt)
       draw(dt)
-      report()
+      telling.report()
       keepPace(gap)
     } else if (showing) draw(0)
     wake()
@@ -279,7 +217,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     if (still) now = CALM
     drawFace()
     draw(1)
-    report()
+    telling.report()
   }
   const refresh = () => {
     last = 0
@@ -304,10 +242,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     const first = mode === "intro" && !still ? waiting() : null
     kind = name
     mode = "telling"
-    story = { ...fresh(), t: still ? stillAt(0) : 0 }
-    pushed = step = 0
-    filled = -1
-    open = ended = false
     looked = null
     scene = createScene(L, kind, first?.places, (called = words))
     if (first) {
@@ -316,32 +250,30 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       canvas.style.opacity = "1"
       refresh()
     } else fade()
-    report()
+    telling.begin()
   }
   function goTo(index: number) {
     if (mode !== "telling") return
-    step = index
-    filled = -1
-    pushed = 0
-    story = still || paused ? { ...jump(story, index), t: stillAt(index) } : jump(story, index)
-    ended = false
     fade()
-    report()
+    telling.goTo(index)
   }
   function answer() {
-    if (!asking(story)) return
-    story = { ...story, yes: true }
-    pushed = 0
-    if (still || paused) goTo(ASK + 1)
-    else {
-      report()
+    if (!asking(telling.story)) return
+    if (still || paused) {
+      fade()
+      telling.answer()
+    } else {
+      telling.answer()
       refresh()
     }
   }
   function setStill(on: boolean) {
     still = on
-    if (mode === "telling" && !ended && !open) return goTo(step)
-    refresh()
+    // A new story means it went to the still picture of its step, or on from it, which is a jump.
+    const before = telling.story
+    telling.setStill(on)
+    if (telling.story === before) refresh()
+    else fade()
   }
 
   // A graphics chip that drops the drawing is usually back within a second or two. If it isn't, the page carries on without a drawing.
@@ -393,6 +325,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     )
   function destroy() {
     over = true
+    telling.leave()
     cancelAnimationFrame(frame)
     clearTimeout(turn)
     clearTimeout(wait)
@@ -470,24 +403,26 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     // Moves it on or back by a number of steps, smoothly, and says how many are left before it stops.
     push(steps: number) {
       if (mode !== "telling") return
-      pushed = clamp(pushed + steps, -gone(story), left(story))
+      telling.push(steps)
       wake()
     },
-    left: () => Math.max(0, left(story) - pushed),
+    left: telling.left,
     intro() {
       paused = false
       mode = "intro"
-      story = fresh()
-      pushed = since = 0
+      telling.leave()
+      since = 0
       scene = null
       fade()
     },
     play() {
       paused = false
+      telling.play()
       refresh()
     },
     pause() {
       paused = true
+      telling.pause()
     },
     setDark(on: boolean) {
       dark = on
