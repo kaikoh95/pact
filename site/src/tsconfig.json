@@ -1,0 +1,6 @@
+{
+  // The browser code alone, without Node's types: a Node global here doesn't compile.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": [] },
+  "include": ["."]
+}

@@ -13,11 +13,5 @@
     "unicorn/consistent-function-scoping": "off"
   },
   "env": { "builtin": true, "node": true },
-  "overrides": [
-    {
-      "files": ["src/**"],
-      "env": { "browser": true, "node": false }
-    }
-  ],
   "ignorePatterns": ["dist", "public", "node_modules"]
 }
