@@ -543,3 +543,35 @@ test("part.taken: the Mac it names is one of the person's own", () => {
   l.r.put("person", "ben", { kind: "device.added", device: { id: "ben-mini", name: "Mac", key: keys(100).key } })
   l.r.put("pact", "ben", on("ben-mini"))
 })
+
+// ---------- Four rules of the table ----------
+
+test("a part that is for somebody is only theirs to take, the asker's too", () => {
+  const l = new Listed([part("p1", { for: ["ben"] })])
+  for (const n of ["ana", "chi"]) l.r.refused("pact", n, { kind: "part.taken", list: "l1", part: "p1" }, /isn't theirs/)
+  l.take("ben")
+})
+
+test("each person checks a result once", () => {
+  const l = new Listed()
+  const done = l.do("ben")
+  l.check("chi", done, "right")
+  l.r.refused("person", "chi", l.checked(done, "wrong", "person"), /already checked/)
+})
+
+test("giving a part back names the taking that holds", () => {
+  const l = new Listed()
+  const back = (taken: string): RoomBody => ({ kind: "part.back", list: "l1", part: "p1", taken, why: "back" })
+  const old = l.take("ben")
+  l.r.put("pact", "ben", back(old))
+  const taken = l.take("ben")
+  l.r.refused("pact", "ben", back(old), /taking is over/)
+  l.r.put("pact", "ben", back(taken))
+})
+
+test("a part is used once", () => {
+  const l = new Listed()
+  const used: RoomBody = { kind: "part.used", list: "l1", part: "p1", done: l.do("ben") }
+  l.r.put("person", "ana", used)
+  l.r.refused("person", "ana", used, /used already/)
+})
