@@ -1,4 +1,5 @@
 import { menu } from "./menu.js"
+import { createPlaces } from "./places.js"
 
 const LIMIT = 8000
 const KINDS = ["water", "fire", "grass"]
@@ -153,6 +154,7 @@ const events = {
     console.warn("The drawing stopped.", error)
     journey = kind = null
     round.hidden = true
+    finder.close()
     show("plain")
   },
 }
@@ -272,6 +274,7 @@ function pickAnother() {
 
 // Home: to the top, and with a Pact already known its story starts again. Only "Pick another Pact" shows the three choices.
 function home() {
+  finder.choose("home")
   glide(stage)
   if (journey && kind) press(kind)
 }
@@ -517,7 +520,9 @@ let face = null   // who is in the window: the last one stays while another is b
 
 function feel(what) {
   face = kind ?? face
-  if (face) journey?.mood(feeling = what, face)
+  if (!face) return
+  root.dataset.pact = face   // the page's outline is in the same colour
+  journey?.mood(feeling = what, face)
 }
 
 function startle() {
@@ -546,7 +551,12 @@ function appear() {
   use(circle)
   feel("calm")
   fit()
+  finder.open()
 }
+
+// The three places the page can point at, each with the box that is outlined.
+const boxes = { film: $("#film .frame"), faqs: $("#answers"), signup: $("#email") }
+const finder = createPlaces({ stage, after: $("#after"), boxes, gliding: () => gliding, onPlace: () => {} })
 
 new IntersectionObserver(appear, { rootMargin: "99999px 0px -100% 0px", threshold: 1 }).observe(bar)
 
@@ -594,6 +604,7 @@ function glide(target) {
     round.classList.remove("gliding")
     settle()
     stretch()
+    finder.arrived()
   })
 }
 
@@ -602,6 +613,7 @@ const quietly = { preventScroll: true }
 const places = {
   home,
   journey() {
+    finder.choose("film")
     // Along with its heading where both fit on the screen.
     const frame = $(".frame")
     const title = $("#film h2")
@@ -610,10 +622,12 @@ const places = {
     playFilm()
   },
   faqs() {
+    finder.choose("faqs")
     glide($("#facts h2"))
     $("#facts summary").focus(quietly)
   },
   signup() {
+    finder.choose("signup")
     const field = matchMedia("(hover: none)").matches ? $("#soon") : email   // a touch keyboard would cover what they came to see
     glide($("#soon h2"))
     ;(form.hidden ? thanks : field).focus(quietly)
