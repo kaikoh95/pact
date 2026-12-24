@@ -79,7 +79,7 @@ export type Do = {
   stage: [{ window: number | null }, void] // keep the layer over it
   record: [{ window: number; file: string }, { started: number }] // an ordinary .mp4 with its app's sound. Jobs at the same time each have a file of their own
   recordNext: [{ file: string; window: number }, void] // the same recording goes on in another window
-  recordEnd: [{ file: string }, { seconds: number; bytes: number; gaps?: [from: number, to: number][] }] // gaps: times of day that aren't in the file, such as while the Mac slept. Asked again, it says the same
+  recordEnd: [{ file: string }, { seconds: number; bytes: number; gaps?: [from: number, to: number][]; small?: string }] // small: a second file beside it, 640 wide, with fresh pictures at the same places. gaps: times of day that aren't in the file, such as while the Mac slept. Asked again, it says the same
   switches: [Record<string, never>, { see: boolean; click: boolean; mic: boolean }]
   openSwitch: [{ which: "see" | "click" | "mic" }, void]
   still: [{ window: number; longest: number; blank: string[] }, { picture: string }] // for a list, without numbers, with private fields blanked

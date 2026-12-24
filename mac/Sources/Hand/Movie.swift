@@ -2,9 +2,75 @@
 import AVFoundation
 
 /// What `recordEnd` answers. `gaps`: each time that isn't in the file, from and to, in Unix milliseconds.
+/// `small`: a second file beside it, 640 wide, with fresh pictures at the same places.
 struct Recorded: Encodable, Equatable, Sendable {
   var seconds: Double, bytes: Int
   var gaps: [[Double]] = []
+  var small: String?
+}
+
+/// The second, smaller file of a recording: pictures only, 640 wide, a fresh one every two seconds as the full one has.
+/// A browser draws a step's first picture from it. If it can't be written, the recording goes on without it.
+private final class Small {
+  let file: URL
+  private let writer: AVAssetWriter
+  private let video: AVAssetWriterInput
+  private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+  private var broken = false
+
+  /// "Lamp.mp4" has "Lamp small.mp4" beside it.
+  static func beside(_ file: URL) -> URL {
+    file.deletingLastPathComponent().appending(path: file.deletingPathExtension().lastPathComponent + " small.mp4")
+  }
+
+  init?(beside full: URL, like size: Profile) {
+    file = Self.beside(full)
+    try? FileManager.default.removeItem(at: file) // an earlier one of this same recording
+    guard let writer = try? AVAssetWriter(outputURL: file, fileType: .mp4) else { return nil }
+    self.writer = writer
+    writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
+    writer.initialMovieFragmentInterval = CMTime(seconds: 1, preferredTimescale: 600)
+    writer.shouldOptimizeForNetworkUse = false
+    let width = 640, height = max(2, width * size.height / max(1, size.width)) & ~1
+    video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+      AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+      AVVideoCompressionPropertiesKey: [
+        AVVideoAverageBitRateKey: 300_000, AVVideoMaxKeyFrameIntervalDurationKey: 2,
+        AVVideoExpectedSourceFrameRateKey: size.rate, AVVideoAllowFrameReorderingKey: false,
+      ] as [String: Any],
+    ])
+    video.expectsMediaDataInRealTime = true
+    adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: nil)
+    writer.add(video)
+    guard writer.startWriting() else { return nil }
+  }
+
+  func begin(at: CMTime) { writer.startSession(atSourceTime: at) }
+
+  func append(_ buffer: CVPixelBuffer, at: CMTime) {
+    guard !broken, video.isReadyForMoreMediaData else { return }
+    if !adaptor.append(buffer, withPresentationTime: at) { broken = true }
+  }
+
+  func cancel() {
+    writer.cancelWriting()
+    try? FileManager.default.removeItem(at: file)
+  }
+
+  /// The file's path, or nil if it came to nothing.
+  func finish(_ done: @escaping @Sendable (String?) -> Void) {
+    guard !broken, writer.status == .writing else {
+      cancel()
+      return done(nil)
+    }
+    video.markAsFinished()
+    let writer = writer, file = file
+    writer.finishWriting {
+      if writer.status == .completed { return done(file.path) }
+      try? FileManager.default.removeItem(at: file)
+      done(nil)
+    }
+  }
 }
 
 final class Movie: @unchecked Sendable {
@@ -13,6 +79,7 @@ final class Movie: @unchecked Sendable {
   private let writer: AVAssetWriter
   private let video, audio: AVAssetWriterInput
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+  private let small: Small?
   private let failed: @Sendable () -> Void
   /// The time of day in Unix milliseconds. The streams' clock stands still while the Mac sleeps; this one doesn't.
   private let wall: @Sendable () -> Double
@@ -80,6 +147,7 @@ final class Movie: @unchecked Sendable {
     writer.add(video)
     writer.add(audio)
     guard writer.startWriting() else { throw Sorry("Your Mac couldn't start the recording.") }
+    small = Small(beside: file, like: size)
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
     timer.setEventHandler { [weak self] in self?.repeatStill() }
@@ -193,11 +261,13 @@ final class Movie: @unchecked Sendable {
     if began == nil {
       began = at
       writer.startSession(atSourceTime: at)
+      small?.begin(at: at)
       startedAt = wall() - (Self.now() - at).seconds * 1000 // nothing left out yet
       clocksFromHere()
       answerWaiting()
     }
     guard adaptor.append(buffer, withPresentationTime: at) else { return check() }
+    small?.append(buffer, at: at)
     last = buffer
     lastAt = at
   }
@@ -217,6 +287,7 @@ final class Movie: @unchecked Sendable {
         answerWaiting()
         guard let began else {
           writer.cancelWriting()
+          small?.cancel()
           return done.resume(returning: Recorded(seconds: 0, bytes: 0))
         }
         // What came after the end of the file, for a sleep or a window that never came back.
@@ -228,10 +299,16 @@ final class Movie: @unchecked Sendable {
         let seconds = (lastAt - began).seconds, gaps = gaps
         video.markAsFinished()
         audio.markAsFinished()
-        let file = file
+        let file = file, small = small
         writer.finishWriting {
           Self.clearLeftovers(of: file)
-          done.resume(returning: Recorded(seconds: seconds, bytes: Self.size(of: file), gaps: gaps))
+          let whole = Recorded(seconds: seconds, bytes: Self.size(of: file), gaps: gaps)
+          guard let small else { return done.resume(returning: whole) }
+          small.finish { path in
+            var with = whole
+            with.small = path
+            done.resume(returning: with)
+          }
         }
       }
     }

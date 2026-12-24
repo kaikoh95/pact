@@ -6,6 +6,7 @@ import { statfs } from "node:fs/promises"
 import { cpus, freemem, totalmem } from "node:os"
 import { join, resolve, sep } from "node:path"
 import type { Machine } from "./contract.ts"
+import { smallOf } from "./files.ts"
 import { Away, type Hands } from "./hands.ts"
 import { Sorry } from "./line.ts"
 import type { JobKept, Private } from "./private.ts"
@@ -132,7 +133,8 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
       const files: string[] = []
       try {
         for (const item of chosen) {
-          if (what === "recordings") files.push(...films(o.private.get("job", item.id)!))
+          // a recording's smaller copy goes with it
+          if (what === "recordings") files.push(...films(o.private.get("job", item.id)!).flatMap(film => (size(smallOf(film)) ? [film, smallOf(film)] : [film])))
           else if (!exported) files.push(join(o.home, what, item.id))
           else {
             // What is in the database can't go to the Trash, so a copy of it does.
