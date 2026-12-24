@@ -8,7 +8,37 @@ const FEET: Record<Avatar, number> = { fire: 0.95, water: 0.81, grass: 0.95 }
 const MOST: Record<Boxed, number> = { film: 72, faqs: 72, signup: 64 }
 const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, signup: 13 }
 // Where the avatar's middle is, how big it is and how solid.
-type Seat = [x: number, y: number, size: number, solid: number]
+export type Seat = [x: number, y: number, size: number, solid: number]
+type Edges = { left: number; right: number; top: number; bottom: number }
+// The seat on a box, kept clear of the words above it. width is what the avatar's canvas measures.
+export function seatAt(name: Boxed, kind: Avatar, box: Edges, text: Edges, width: number): Seat {
+  const left = (a: number) => Math.max(2, box.left - a * 0.3)
+  let a = Math.min(width, MOST[name])
+  if (name === "film" && text.right > left(a) && text.left < left(a) + a)
+    a = Math.min(a, box.top + DEEP.film - text.bottom - 1)
+  const x = left(a)
+  let y = Math.min(box.top - OFF - a * FEET[kind], box.top + DEEP[name] - a)
+  if (text.right > x && text.left < x + a)
+    y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
+  return [x + a / 2, y + a / 2, a, 1]
+}
+// The speed it has, measured by the way it has to go. Above 3 it would overshoot and come back.
+export const paceOf = (speed: number, distance: number) => Math.min(3, speed / (distance || 1))
+// How far along the way it is at k, from 0 to 1, and how fast.
+export const eased = (k: number, pace: number) => ({
+  along: pace * (k ** 3 - 2 * k * k + k) + 3 * k * k - 2 * k ** 3,
+  speed: pace * (3 * k * k - 4 * k + 1) + 6 * k - 6 * k * k,
+})
+// The middle point of the way, off to one side of the straight line.
+export const via = (a: readonly number[], b: readonly number[], side: number): Point => {
+  const [dx, dy] = [b[0]! - a[0]!, b[1]! - a[1]!],
+    bow = 0.12 * side
+  return [(a[0]! + b[0]!) / 2 + dy * bow, (a[1]! + b[1]!) / 2 - dx * bow]
+}
+export type Turn = "settle" | "stay" | "fly"
+// What a new place asks of the avatar. away: it has left the circle.
+export const turn = (name: Spot, away: boolean, still: boolean): Turn =>
+  still ? "settle" : !away && name === "home" ? "stay" : "fly"
 interface Leg {
   from: Seat
   k: number
@@ -57,16 +87,8 @@ export function createFlight({
   }
   function seat(name: Boxed, time?: number): Seat {
     const box = read!(time)!,
-      text = above[name].getBoundingClientRect(),
-      left = (a: number) => Math.max(2, box.left - a * 0.3)
-    let a = Math.min(flyer.offsetWidth, MOST[name])
-    if (name === "film" && text.right > left(a) && text.left < left(a) + a)
-      a = Math.min(a, box.top + DEEP.film - text.bottom - 1)
-    const x = left(a)
-    let y = Math.min(box.top - OFF - a * FEET[kind()], box.top + DEEP[name] - a)
-    if (text.right > x && text.left < x + a)
-      y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
-    return [x + a / 2, y + a / 2, a, 1]
+      text = above[name].getBoundingClientRect()
+    return seatAt(name, kind(), box, text, flyer.offsetWidth)
   }
   let goal: Seat | null = null
   const end = (time?: number) =>
@@ -80,11 +102,6 @@ export function createFlight({
     flyer.classList.toggle("flying", !!flight)
     flyer.style.transform = `translate(${x - size / 2 - base.left}px, ${y - size / 2 - base.top}px) scale(${size / a})`
   }
-  const via = (a: Seat | Point, b: Seat | Point, side: number): Point => {
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]],
-      bow = 0.12 * side
-    return [(a[0] + b[0]) / 2 + dy * bow, (a[1] + b[1]) / 2 - dx * bow]
-  }
   function step(time: number) {
     frame = 0
     const dt = Math.min(last ? (time - last) / 1000 : 1 / 60, 0.05)
@@ -92,14 +109,13 @@ export function createFlight({
     const f = flight!,
       to = end(time)!
     if (!f.side) {
-      const L = Math.hypot(to[0] - at![0], to[1] - at![1]) || 1
-      f.pace = Math.min(3, f.speed / L)
+      f.pace = paceOf(f.speed, Math.hypot(to[0] - at![0], to[1] - at![1]))
       f.side = to[0] < at![0] ? 1 : -1
     }
     f.k = Math.min(1, f.k + dt / TIME)
     const k = f.k,
-      e = f.pace! * (k ** 3 - 2 * k * k + k) + 3 * k * k - 2 * k ** 3
-    f.now = f.pace! * (3 * k * k - 4 * k + 1) + 6 * k - 6 * k * k
+      { along: e, speed } = eased(k, f.pace!)
+    f.now = speed
     if (k === 1) {
       flight = null
       last = 0
@@ -198,9 +214,10 @@ export function createFlight({
     }
     place = name
     read = box
-    if (still()) return settle()
+    const next = turn(name, away, still())
+    if (next === "settle") return settle()
+    if (next === "stay") return
     if (!away) {
-      if (name === "home") return
       flyer.hidden = line.hidden = false
       at = home()
       away = true
