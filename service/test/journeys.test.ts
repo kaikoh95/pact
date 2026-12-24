@@ -163,7 +163,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
     assert.equal(done.state, "done")
-    await page.getByRole("heading", { name: "Result" }).waitFor()
+    await page.getByRole("heading", { name: /^(Result|What .+ says)$/ }).waitFor()
     assert.deepEqual(done.steps.map(step => step.words), ai.says)
     assert.ok(done.steps.every(step => step.state === "done"), JSON.stringify(done.steps))
     assert.ok(!JSON.stringify([s.brain!.calls, done]).includes(card["Card number"]))
@@ -336,6 +336,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const done = await s.ended(job.id)
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(s.shop.bookings.map(one => [one.day, one.time, one.name]), [["Monday 4 January", "09:40", "Ana Tan"]])
+    assert.deepEqual([s.shop.orders, s.shop.sent], [[], []])
     assert.equal(done.result, "Booked.")
   })
 
@@ -357,6 +358,7 @@ describe("journeys", { concurrency: 4 }, () => {
     const done = await s.ended(job.id)
     assert.deepEqual(s.brain!.failed, [])
     assert.deepEqual(s.shop.sent.map(one => [one.where, one.to, one.words]), [["mail", "Mo Abara", words]])
+    assert.deepEqual([s.shop.orders, s.shop.bookings], [[], []])
     assert.equal(done.result, "Sent.")
   })
 
@@ -382,6 +384,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.match(waited!.window!, /talking with Sam/, "the one answer to its wait is after the queue")
     assert.equal(s.brain!.calls.length, during + 2, "nothing but the wait and the end")
     assert.deepEqual(s.shop.sent.map(one => [one.where, one.words]), [["help", words]])
+    assert.deepEqual([s.shop.orders, s.shop.bookings], [[], []])
   })
 
   test("two jobs at once, one of them waiting for an answer", async t => {
@@ -476,7 +479,7 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.deepEqual([back.title, back.lines], [paying.title, paying.lines])
     await paying.yes()
     await s.ended(job.id)
-    for (const one of [page, other]) await one.getByRole("heading", { name: "Result" }).waitFor()
+    for (const one of [page, other]) await one.getByRole("heading", { name: /^(Result|What .+ says)$/ }).waitFor()
     await page.locator("main .ask").first().waitFor({ state: "detached" })
     // the last entries can reach one window a moment before the other
     const both = () => Promise.all([page, other].map(one => one.locator("main").innerText()))

@@ -11,6 +11,7 @@ import { openHands } from "../src/hands.ts"
 import type { Control } from "../src/hand.ts"
 import { openJobs } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
+import { print } from "../../engine/src/crypto.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
 import { openSettings } from "../src/settings.ts"
@@ -208,6 +209,15 @@ test("7: the record is signed before the gate decides, and a refusal goes back i
   const job = await s.view(j => j.steps[0]?.state === "refused")
   assert.ok(job.steps[0]!.reason)
   assert.equal((await s.window.view("limits")).stopped.length, 1)
+})
+
+test("7: what counts is sealed before the gate decides about it", async t => {
+  const s = await shopping(t)
+  const call = s.press(s.got, 'button "Pay now"', "Paying")
+  const question = await s.asked()
+  assert.deepEqual(s.ids().slice(-3), ["action.asked", "checkpoint.signed", "action.decided"])
+  await s.window.ask("answer", { question: question.id, yes: false })
+  await call
 })
 
 test("8: a yes is signed, the page is read again, and the thing is done once", async t => {
@@ -700,7 +710,30 @@ test("9: what was sent to the hands is waited for, also when the person takes ov
   assert.ok(got.window)
 })
 
-test("10: a lost line, no answer and unsure are unknown, and if it was weighty the person is told", async t => {
+for (const how of ["a lost line", "no answer in time"] as const) {
+  test(`10: ${how} during a press is unknown, pressed once, and the person is told`, async t => {
+    const s = await shopping(t)
+    if (how === "no answer in time") t.mock.timers.enable({ apis: ["setTimeout"] })
+    s.hands.on("press", () => new Promise(() => {}))
+    const call = s.press(s.got, 'button "Pay now"', "Paying")
+    await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+    await s.hands.heard("press")
+    if (how === "a lost line") {
+      s.hands.drop()
+      await s.view(j => j.steps.at(-1)!.state === "unknown")
+      await s.hands.connect(s.service.address)
+    } else t.mock.timers.tick(30_000)
+    const got = await call
+    if (how === "no answer in time") t.mock.timers.reset()
+    assert.ok(got.words.includes(answers.unknown), got.words)
+    assert.equal(s.hands.count("press"), 1)
+    const job = await s.view(j => j.chat.some(m => m.from === "pact" && /may or may not/.test(m.words)))
+    assert.equal(job.steps.at(-1)!.state, "unknown")
+    assert.ok(entries(s.home, s.job).some(e => e.event.body.kind === "action.done" && e.event.body.result === "unknown"))
+  })
+}
+
+test("10: an unsure press is unknown, and if it was weighty the person is told", async t => {
   const s = await shopping(t)
   s.hands.on("press", () => ({ did: false, why: "unsure" }))
   const call = s.press(s.got, 'button "Pay now"', "Paying")
@@ -737,7 +770,12 @@ test("11: nothing changed is said so, and the evidence is the fingerprint of wha
   const got = await s.press(s.got, 'button "Add to basket"')
   assert.equal(got.words, answers.same)
   const done = entries(s.home, s.job).map(e => e.event.body).findLast(b => b.kind === "action.done")!
-  assert.ok(done.kind === "action.done" && /^[0-9a-f]{64}$/.test(done.evidence))
+  assert.ok(done.kind === "action.done")
+  await s.close()
+  const store = openPrivate(s.home), showed = store.get("print", done.evidence)!
+  store.close()
+  assert.match(showed.text!, /Order total/)
+  assert.equal(print(showed.text!, showed.salt!), done.evidence)
 })
 
 test("typing with Return is two actions through the gate, and the second isn't tried if the first fails", async t => {
