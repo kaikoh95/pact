@@ -8,6 +8,7 @@ import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
 import { comeBy, NoFilm, type PieceOptions, type Wire } from "../wire.ts"
 import { openDirect } from "./direct.ts"
+import { openSoundBack } from "./sound.ts"
 
 export type There = "looking" | "here" | "away" | "gone" | "removed"
 
@@ -32,11 +33,13 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   // ---------- The page's words ----------
 
   function attach(to: Wire, sealed: Sealed) {
+    sound.cameDirect() // a new line begins on the direct one, once that is open
     sealed.onmessage = (kind, data) => {
       if (kind === 0) to.onmessage?.(say(data))
       else if (kind === 1) arrived(data)
-      else if (kind === 2) to.onpicture?.(data, "line")
+      else if (kind === 2) { sound.cameSealed(); to.onpicture?.(data, "line") }
       else if (kind === 3) void direct.heard(to, sealed, say(data))
+      else if (kind === 4) for (const packet of sound.sealedSound(data)) to.onsound?.(packet)
     }
     sealed.onclose = () => {
       direct.close()
@@ -61,6 +64,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       close: () => bound?.close(),
       picture: (message, over) => (over === "direct" ? direct.send(message) : bound?.send(2, message)),
       onpicture: null,
+      sound: (packet) => sound.send(packet),
+      onsound: null,
     }
     wire = next
     const join = () => {
@@ -74,7 +79,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   }
   let waiting = () => {}
 
-  const direct = openDirect()
+  const direct = openDirect(() => sound.cameDirect())
+  const sound = openSoundBack({ direct: () => direct.soundOver(), sealed: (message) => line?.send(4, message) })
 
   // ---------- Files ----------
 

@@ -12,6 +12,36 @@ import type { Views } from "./views.ts"
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 const id = (value: unknown): value is string => typeof value === "string" && value.length <= 100
 
+/** A sealed line as the window it is. Kind 0 is the line's words, kind 1 is files. */
+export function wireOf(sealed: Sealed): Wire {
+  const wire: Wire = {
+    send: text => sealed.send(0, text),
+    file: data => sealed.send(1, data),
+    picture: piece => sealed.send(2, piece),
+    signal: text => sealed.send(3, text),
+    sound: message => sealed.send(4, message),
+    together: TOGETHER,
+    spread: bits => {
+      sealed.piece = bits ? SMALLEST : PIECE
+      sealed.pace = bits
+    },
+    get behind() { return sealed.behind },
+    close: () => sealed.close(),
+    enter: hello => Object(hello).paired === true ? { key: "" } : null, // the seal has already said who it is
+    onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
+  }
+  sealed.onmessage = (kind, data) => {
+    if (kind === 0) wire.onmessage(say(data))
+    else if (kind === 1) wire.onfile(data)
+    else if (kind === 2) wire.onpicture?.(Buffer.from(data))
+    else if (kind === 3) wire.onsignal?.(say(data))
+    else if (kind === 4) wire.onsound?.(data)
+  }
+  sealed.ondrain = () => wire.ondrain()
+  sealed.onclose = () => wire.onclose()
+  return wire
+}
+
 export function openBrowsers(o: { home: string; at?: string; now(): number; views: Views; hands: Hands }): {
   handlers: Partial<Handlers>
   join(line: { serve(wire: Wire, reach: Reach): void }): void
@@ -27,36 +57,6 @@ export function openBrowsers(o: { home: string; at?: string; now(): number; view
   o.views.provide("browsers", seen)
   portal.onChange(() => o.views.changed("browsers"))
   const off = o.hands.onTold(told => { if (told.told === "awake" && told.awake) portal.check() })
-
-  /** A sealed line as the window it is. Kind 0 is the line's words, kind 1 is files. */
-  function wireOf(sealed: Sealed): Wire {
-    const wire: Wire = {
-      send: text => sealed.send(0, text),
-      file: data => sealed.send(1, data),
-      picture: piece => sealed.send(2, piece),
-      signal: text => sealed.send(3, text),
-      sound: message => sealed.send(4, message),
-      together: TOGETHER,
-      spread: bits => {
-        sealed.piece = bits ? SMALLEST : PIECE
-        sealed.pace = bits
-      },
-      get behind() { return sealed.behind },
-      close: () => sealed.close(),
-      enter: hello => Object(hello).paired === true ? { key: "" } : null, // the seal has already said who it is
-      onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
-    }
-    sealed.onmessage = (kind, data) => {
-      if (kind === 0) wire.onmessage(say(data))
-      else if (kind === 1) wire.onfile(data)
-      else if (kind === 2) wire.onpicture?.(Buffer.from(data))
-      else if (kind === 3) wire.onsignal?.(say(data))
-      else if (kind === 4) wire.onsound?.(data)
-    }
-    sealed.ondrain = () => wire.ondrain()
-    sealed.onclose = () => wire.onclose()
-    return wire
-  }
 
   return {
     handlers: {

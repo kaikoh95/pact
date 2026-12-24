@@ -26,6 +26,7 @@ const wanted = new Map<string, number>() // how many parts of the page show each
 const pending = new Map<number, { message: string; sent: boolean; late?: boolean; resolve(got: unknown): void; reject(why: Error): void }>()
 const listeners = new Set<() => void>()
 const pictures = new Set<(piece: Uint8Array, over: Over) => void>()
+const sounds = new Set<(packet: Uint8Array) => void>()
 
 const changed = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
@@ -63,6 +64,7 @@ function connect() {
   const line = openWire()
   socket = line
   line.onpicture = (piece, over) => socket === line && pictures.forEach((look) => look(piece, over))
+  line.onsound = (packet) => socket === line && sounds.forEach((hear) => hear(packet))
   line.onopen = () => line.send(JSON.stringify({ hello }))
   line.onmessage = (text) => {
     if (socket !== line) return
@@ -228,3 +230,10 @@ export function onPicture(look: (piece: Uint8Array, over: Over) => void) {
 }
 /** About the live picture: a number that arrived, or nothing, which asks whether the Mac is there. */
 export const answerPicture = (message: Uint8Array, over: Over) => welcomed && socket?.picture(message, over)
+
+/** A call's sound: the packets that come from the Mac, and the ones to send it. */
+export function onSound(hear: (packet: Uint8Array) => void) {
+  sounds.add(hear)
+  return () => void sounds.delete(hear)
+}
+export const sendSound = (packet: Uint8Array) => welcomed && socket?.sound(packet)
