@@ -31,7 +31,7 @@ export async function begin(project: Project, back: string, state: string): Prom
 
 async function tokens(project: Project, body: Record<string, string>): Promise<Tokens | null> {
   const response = await fetch(`${project.url}/auth/v1/oauth/token`, {
-    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(WAIT),
+    method: "POST", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(WAIT),
     body: new URLSearchParams({ client_id: project.client, ...body }),
   })
   if ([400, 401, 403].includes(response.status)) return null
@@ -71,7 +71,7 @@ export async function accountOf(token: string, project: Project): Promise<Accoun
   const said = claims(token, project, Date.now())
   if (!said) return null
   const response = await fetch(`${project.url}/auth/v1/user`, {
-    redirect: "error", cache: "no-store", signal: AbortSignal.timeout(WAIT),
+    redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(WAIT),
     headers: { apikey: project.key, authorization: `Bearer ${token}`, accept: "application/json" },
   })
   if (response.status === 401 || response.status === 403) return null
@@ -85,6 +85,6 @@ export async function accountOf(token: string, project: Project): Promise<Accoun
 /** Signed out at the sign-in server too, for this one place. It is tried once, and what stays here is deleted anyway. */
 export async function end(project: Project, access: string): Promise<void> {
   await fetch(`${project.url}/auth/v1/logout?scope=local`, {
-    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(WAIT), headers: { apikey: project.key, authorization: `Bearer ${access}` },
+    method: "POST", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(WAIT), headers: { apikey: project.key, authorization: `Bearer ${access}` },
   }).catch(() => {})
 }
