@@ -66,11 +66,26 @@ extension Acts {
     return hasDialog(nodes, without: chain(found), over: at) ? nil : found
   }
 
+  /// Whether what lies at a place is the thing meant: it, something inside it, or the words of its own label, which
+  /// may lie beside it (a tick box) under the same parent. `around`: what is there and everything around it.
+  static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, group: E?, role: String?, words: String?) -> Bool {
+    if around.contains(meant) { return true }
+    guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty,
+          named.localizedCaseInsensitiveContains(words), let group else { return false }
+    return around.prefix(3).contains(group)
+  }
+
   /// Presses what is there.
-  static func point(_ ask: Ask.Point) async throws -> Did {
+  static func point(_ ask: Ask.Point, marks: Marks) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
+    // Found before the look at the place, so that nothing lies between that look and the press.
+    var meant: (node: Node, name: String)?
+    if let mark = ask.mark {
+      guard let node = try await marks.find(mark, window: seen) else { return .not(.gone) }
+      meant = (node, await marks.kept(mark, window: ask.window)?.was.name ?? "")
+    }
     guard seen.frame.contains(at), var hit = try await element(at: at, of: seen) else { return .not(.covered) }
     // Under another window of the app, our own tree says what is there. The pointer reaches it all the same, since it
     // goes to our window's number (measured).
@@ -81,6 +96,8 @@ extension Acts {
     let around = chain(hit)
     // Another window of the same app may lie over this one.
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
+    if let meant, !isThere(around, meant.node.element, named: meant.name, group: meant.node.element.element(kAXParentAttribute),
+                           role: hit.role, words: hit.get(kAXValueAttribute, as: String.self)) { return .not(.gone) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
     let link = within.contains { $0.role == "AXLink" }
     let times = ask.times ?? 1, right = ask.right ?? false
