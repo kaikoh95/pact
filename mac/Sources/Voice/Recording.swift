@@ -2,19 +2,27 @@
 import AVFoundation
 
 public final class Recording: @unchecked Sendable {
+  /// Kept back, for whatever is still on its way. With the pieces below and the step of the clock it stays inside
+  /// the 2 seconds that may be lost when the program is ended without a word.
+  private static let held = 16_000
   private let lock = NSLock()
-  private var open: (file: AVAudioFile, url: URL, mix: Mix, began: ContinuousClock.Instant, started: Int, written: Int)?
+  private let clock = DispatchQueue(label: "io.kaikoh.pact.voice.recording")
+  private var open: (file: SoundFile, url: URL, mix: Mix, began: ContinuousClock.Instant, started: Int, written: Int)?
+  private var tick: DispatchSourceTimer?
 
   public init() {}
 
   public func start(_ url: URL) -> Bool {
-    let settings: [String: Any] = url.pathExtension == "wav"
-      ? [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16]
-      : [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000]
-    return lock.withLock {
-      guard open == nil, let file = try? AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatInt16, interleaved: true) else { return false }
+    lock.withLock {
+      guard open == nil, let file: SoundFile = url.pathExtension == "wav" ? Plain(url) : InPieces(url) else { return false }
       try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
       open = (file, url, Mix(), .now, Int(Date.now.timeIntervalSince1970 * 1000), 0)
+      // By the clock, not by what arrives: what Pact said is written also when nothing comes after it.
+      let tick = DispatchSource.makeTimerSource(queue: clock)
+      tick.schedule(deadline: .now() + 0.25, repeating: 0.25)
+      tick.setEventHandler { [weak self] in self?.keep() }
+      tick.resume()
+      self.tick = tick
       return true
     }
   }
@@ -27,10 +35,17 @@ public final class Recording: @unchecked Sendable {
   public func add(_ samples: [Int16], voice: Mix.Voice, number: Int) {
     lock.withLock {
       guard var one = open else { return }
-      let now = now(one.began)
-      one.mix.add(samples, voice: voice, number: number, now: now)
-      // Two seconds are kept back, for whatever is still on its way.
-      one.written += write(one.mix.take(upTo: now - 32_000), to: one.file)
+      one.mix.add(samples, voice: voice, number: number, now: now(one.began))
+      open = one
+    }
+  }
+
+  /// Writes what is old enough. A quiet time is written too, so that the file runs as long as the call.
+  private func keep() {
+    lock.withLock {
+      guard var one = open else { return }
+      let samples = one.mix.take(through: now(one.began) - Self.held)
+      if !samples.isEmpty, one.file.write(samples) { one.written += samples.count }
       open = one
     }
   }
@@ -43,21 +58,107 @@ public final class Recording: @unchecked Sendable {
     }
   }
 
-  private func write(_ samples: [Int16], to file: AVAudioFile) -> Int {
-    guard !samples.isEmpty, let block = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)) else { return 0 }
-    block.frameLength = block.frameCapacity
-    samples.withUnsafeBufferPointer { block.int16ChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
-    return (try? file.write(from: block)) == nil ? 0 : samples.count
-  }
-
   public func end() -> (started: Int, seconds: Double, bytes: Int)? {
     lock.withLock {
       guard var one = open else { return nil }
       open = nil
-      one.written += write(one.mix.finish(), to: one.file)
+      tick?.cancel()
+      tick = nil
+      let rest = one.mix.finish()
+      if !rest.isEmpty, one.file.write(rest) { one.written += rest.count }
       one.file.close()
       let bytes = (try? FileManager.default.attributesOfItem(atPath: one.url.path)[.size] as? Int) ?? 0
       return (one.started, Double(one.written) / 16_000, bytes)
     }
+  }
+}
+
+private protocol SoundFile {
+  func write(_ samples: [Int16]) -> Bool
+  func close()
+}
+
+/// Samples as they are, for a .wav.
+private final class Plain: SoundFile {
+  private let file: AVAudioFile
+
+  init?(_ url: URL) {
+    let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16]
+    guard let file = try? AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatInt16, interleaved: true) else { return nil }
+    self.file = file
+  }
+
+  func write(_ samples: [Int16]) -> Bool {
+    guard let block = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)) else { return false }
+    block.frameLength = block.frameCapacity
+    samples.withUnsafeBufferPointer { block.int16ChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+    return (try? file.write(from: block)) != nil
+  }
+
+  func close() { file.close() }
+}
+
+/// AAC in pieces of half a second, each readable by itself once it is there: the file of a call that was cut off
+/// opens like any other, up to its last pieces. Refuses a file that is there already.
+private final class InPieces: SoundFile {
+  private let writer: AVAssetWriter
+  private let input: AVAssetWriterInput
+  private let format: CMAudioFormatDescription
+  private var count: Int64 = 0
+  private var waiting: [Int16] = []
+
+  init?(_ url: URL) {
+    var plain = AudioStreamBasicDescription(
+      mSampleRate: 16_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+      mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+    var format: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &plain, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+    guard let format, let writer = try? AVAssetWriter(outputURL: url, fileType: .m4a) else { return nil }
+    writer.movieFragmentInterval = CMTime(seconds: 0.5, preferredTimescale: 600)
+    writer.initialMovieFragmentInterval = CMTime(seconds: 0.5, preferredTimescale: 600)
+    // With it on, nothing could be read after a kill.
+    writer.shouldOptimizeForNetworkUse = false
+    input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
+    ])
+    input.expectsMediaDataInRealTime = true
+    writer.add(input)
+    guard writer.startWriting() else { return nil }
+    writer.startSession(atSourceTime: .zero)
+    self.writer = writer
+    self.format = format
+  }
+
+  /// What the writer can't take yet goes with the next.
+  func write(_ samples: [Int16]) -> Bool {
+    waiting += samples
+    return writer.status == .writing && (send() || true)
+  }
+
+  private func send() -> Bool {
+    guard !waiting.isEmpty, input.isReadyForMoreMediaData else { return false }
+    let length = waiting.count * 2
+    var block: CMBlockBuffer?, buffer: CMSampleBuffer?
+    CMBlockBufferCreateWithMemoryBlock(
+      allocator: nil, memoryBlock: nil, blockLength: length, blockAllocator: nil, customBlockSource: nil,
+      offsetToData: 0, dataLength: length, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+    guard let block else { return false }
+    _ = waiting.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: length) }
+    CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+      allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: waiting.count,
+      presentationTimeStamp: CMTime(value: count, timescale: 16_000), packetDescriptions: nil, sampleBufferOut: &buffer)
+    guard let buffer, input.append(buffer) else { return false }
+    count += Int64(waiting.count)
+    waiting = []
+    return true
+  }
+
+  /// Waits for the writer: whoever ends a recording is on a queue of its own.
+  func close() {
+    for _ in 0..<200 where !waiting.isEmpty && !send() { Thread.sleep(forTimeInterval: 0.005) }
+    input.markAsFinished()
+    let done = DispatchSemaphore(value: 0)
+    writer.finishWriting { done.signal() }
+    _ = done.wait(timeout: .now() + 10)
   }
 }
