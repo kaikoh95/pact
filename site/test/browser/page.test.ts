@@ -768,20 +768,30 @@ test("Next right after a scroll up isn't undone", LIMIT, async t => {
   assert.equal(await scrolledTo(page), 720)
 })
 
+// One finger down, or none.
+const touch = (page: Page, type: string, fingers: number) =>
+  page.evaluate(
+    ([type, fingers]) => {
+      const target = document.body
+      const touches = fingers ? [new Touch({ identifier: 1, target })] : []
+      target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches }))
+    },
+    [type, fingers] as const,
+  )
+/** An event of the mouse or its wheel. */
+const mouse = (page: Page, type: "wheel" | "mouse" | "touch") =>
+  page.evaluate(type => {
+    const event =
+      type === "wheel"
+        ? new WheelEvent("wheel", { bubbles: true })
+        : new PointerEvent("pointerdown", { bubbles: true, pointerType: type })
+    document.body.dispatchEvent(event)
+  }, type)
+
 test("a rest waits for the finger", LIMIT, async t => {
   // With reduced motion a step is a still picture, so where a rest seats the page is known.
   const page = await open(t, { reducedMotion: true })
   await pick(page, "grass")
-  // One finger down, or none.
-  const touch = (type: string, fingers: number) =>
-    page.evaluate(
-      ([type, fingers]) => {
-        const target = document.body
-        const touches = fingers ? [new Touch({ identifier: 1, target })] : []
-        target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches }))
-      },
-      [type, fingers] as const,
-    )
   // Each round starts on the third step: from the second, the same drag would end on the first, where the page may stay.
   for (const [end, nexts] of [
     ["touchend", 2],
@@ -790,12 +800,12 @@ test("a rest waits for the finger", LIMIT, async t => {
     for (let i = 0; i < nexts; i++) await page.locator("#next").click()
     await page.clock.runFor(200)
     assert.equal(await scrolledTo(page), 1080, `${end}: on the third step`)
-    await touch("touchstart", 1)
+    await touch(page, "touchstart", 1)
     await by(page, -460)
     const dragged = await scrolledTo(page)
     await page.clock.runFor(400)
     assert.equal(await scrolledTo(page), dragged, `${end}: nothing moves under the finger`)
-    await touch(end, 0)
+    await touch(page, end, 0)
     await page.clock.runFor(100)
     assert.equal(await scrolledTo(page), dragged, `${end}: nor right after it has lifted`)
     await page.clock.runFor(100)
@@ -803,10 +813,55 @@ test("a rest waits for the finger", LIMIT, async t => {
   }
   // A tap with nothing owed leaves the page alone.
   const at = await scrolledTo(page)
-  await touch("touchstart", 1)
-  await touch("touchend", 0)
+  await touch(page, "touchstart", 1)
+  await touch(page, "touchend", 0)
   await page.clock.runFor(400)
   assert.equal(await scrolledTo(page), at)
+
+  await every({
+    "a glide that ends under a finger leaves the first screen held": async () => {
+      const page = await open(t, { reducedMotion: true })
+      await past(page)
+      // The glide ends by frames of the held clock, which mustn't get ahead of the scroll the browser has yet to tell of.
+      await page.evaluate(() =>
+        addEventListener("scroll", () => (document.body.dataset.heard = ""), { once: true }),
+      )
+      await logo(page)
+      await page.locator("body[data-heard]").waitFor()
+      await touch(page, "touchstart", 1)
+      await page.clock.runFor(400)
+      await by(page, 100)
+      assert.equal(await state(page), "telling")
+    },
+    "a step the story takes by itself doesn't move the page under a finger": async () => {
+      const page = await open(t)
+      await pick(page, "grass")
+      await page.clock.runFor(200)
+      assert.equal(await scrolledTo(page), 360)
+      await touch(page, "touchstart", 1)
+      await page.clock.runFor(4500)
+      assert.equal(await page.locator("#now h2").textContent(), "Your Pact takes it on")
+      assert.equal(await scrolledTo(page), 360, "under the finger")
+      await touch(page, "touchend", 0)
+      await page.clock.runFor(200)
+      assert.equal(await scrolledTo(page), 720, "after it has lifted")
+      clean(page)
+    },
+  })
+  // A touch whose end never comes: the wheel or the mouse shows that no finger is left.
+  for (const by of ["wheel", "mouse"] as const) {
+    await touch(page, "touchstart", 1)
+    await jump(page, 0)
+    await page.clock.runFor(400)
+    await mouse(page, "touch")
+    await page.clock.runFor(200)
+    assert.equal(await state(page), "telling", `${by}: the finger is still counted`)
+    await mouse(page, by)
+    await page.clock.runFor(200)
+    assert.equal(await state(page), "chosen", `${by}: and then it isn't`)
+    await page.locator("#pause").click()
+    await page.clock.runFor(200)
+  }
   clean(page)
 })
 

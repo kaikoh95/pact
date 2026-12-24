@@ -35,6 +35,7 @@ const world = (row: Partial<World> = {}): World => ({
   h: 900,
   gliding: false,
   drawing: true,
+  fingers: 0,
   ...row,
 })
 const track = (at: number, row: Partial<Track> = {}): Track => ({ ...fresh(at), ...row })
@@ -440,11 +441,68 @@ test("a rest waits for the finger", () => {
   ]
   const wrong: Record<string, unknown> = {}
   for (const row of rows) {
-    const got = restStep(track(100, { moving: row.moving }), row.why, row.fingers)
+    const got = restStep(
+      track(100, { moving: row.moving }),
+      row.why,
+      told(),
+      world({ fingers: row.fingers }),
+    )
     const stands = [got.do, got.track.moving]
     if (stands.join() !== row.want.join()) wrong[row.name] = stands
   }
   assert.deepEqual(wrong, {}, "what these rows did instead, and whether a rest is owed")
+})
+
+test("under a finger a rest does all but move the page or go home", () => {
+  type Row = {
+    name: string
+    told?: Partial<Told>
+    track: Track
+    want: [at: number, run: number]
+  }
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "a glide has ended on the resting screen", told: { state: "chosen" }, track: track(0), want: [0, 4860] },
+    { name: "a flick is caught and held", track: track(900, { run: 4860, moving: true, landed: 9900 }), want: [900, 4680] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const got = restStep(row.track, "due", told(row.told), world({ fingers: 1 }))
+    const stands = [got.do, got.track.at, got.track.run, got.track.landed, got.track.moving]
+    const want = ["nothing", ...row.want, null, true]
+    if (stands.join() !== want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(wrong, {}, "what these rows did: what, at, run, landed, moving")
+})
+
+test("the page isn't seated under a finger, and is once the last one lifts", () => {
+  const second = told({ index: 1, left: 4 })
+  const under = world({ fingers: 1 })
+  type Row = {
+    name: string
+    got: () => Track
+    want: [at: number, run: number, unseated: boolean]
+  }
+  const held = (at: number, more: Partial<Track> = {}) => track(at, { run: 3780, ...more })
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "a step the story takes by itself", got: () => seated(held(360), second, under), want: [360, 3780, true] },
+    { name: "the same with no finger", got: () => seated(held(360), second, world()), want: [720, 4140, false] },
+    { name: "where the page is already in its place", got: () => seated(held(720), second, under), want: [720, 4140, false] },
+    { name: "on the way up from the first step nothing is owed", got: () => seated(held(260, { rising: true }), told({ index: 0 }), under), want: [260, 3780, false] },
+    { name: "the rest after the lift seats it", got: () => rested(held(360, { unseated: true }), second, world()), want: [720, 4140, false] },
+    { name: "starting over leaves nothing owed", got: () => startedOver(held(360, { unseated: true })), want: [0, 0, false] },
+    { name: "nor does a press that begins a story", got: () => pressed(held(360, { unseated: true }), told({ index: 0, left: 6 }), world()), want: [360, 4500, false] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const got = row.got()
+    const stands = [got.at, got.run, got.unseated]
+    if (stands.join() !== row.want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(wrong, {}, "where these rows left the page instead: at, run, unseated")
+  const lift = restStep(held(360, { unseated: true }), "lifted", second, world())
+  assert.equal(lift.do, "start", "a seat that is owed starts the timer at the lift")
 })
 
 test("starting over, and coming back by a reload", () => {

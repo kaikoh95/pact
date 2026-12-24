@@ -425,7 +425,13 @@ const told = (): Told => ({
   tall: tooTall(),
   left: journey ? journey.left() : 0,
 })
-const world = (): World => ({ now: performance.now(), h: innerHeight, gliding, drawing: !!journey })
+const world = (): World => ({
+  now: performance.now(),
+  h: innerHeight,
+  gliding,
+  drawing: !!journey,
+  fingers,
+})
 
 // followed: the page is there already. Otherwise a new place is one to go to.
 function keep(next: Track, followed = false) {
@@ -445,9 +451,8 @@ function startRest() {
 }
 
 function rest() {
-  const wait = restStep(track, "due", fingers)
-  track = wait.track
-  if (wait.do !== "rest") return
+  const wait = restStep(track, "due", told(), world())
+  if (wait.do !== "rest") return keep(wait.track)
   // Up at the very top is home. Asked first, because the page would be moved back down.
   // Not during a glide, which going home would end.
   const top = !gliding && atTop(track.at, track.rising, tooTall(), SLIP * EACH)
@@ -511,15 +516,20 @@ addEventListener(
 )
 
 // Without touch events there are never any fingers, and a rest comes when its time is up.
+function countFingers(down: number) {
+  fingers = down
+  if (restStep(track, "lifted", told(), world()).do === "start") startRest()
+}
 for (const type of ["touchstart", "touchend", "touchcancel"] as const)
-  addEventListener(
-    type,
-    event => {
-      fingers = event.touches.length
-      if (type !== "touchstart" && restStep(track, "lifted", fingers).do === "start") startRest()
-    },
-    { passive: true },
-  )
+  addEventListener(type, event => countFingers(event.touches.length), { passive: true })
+// A touch whose end never came would hold the rest back for good. The wheel or a mouse says that no finger is there.
+const noFinger = () => {
+  if (fingers) countFingers(0)
+}
+addEventListener("wheel", noFinger, { passive: true })
+addEventListener("pointerdown", event => {
+  if (event.pointerType === "mouse") noFinger()
+})
 
 // The Home key does what the menu's Home does, at once: to the top, where their Pact waits.
 // It is answered here because the browser's own glide up covers more than a window in one frame, which reads as a leap.

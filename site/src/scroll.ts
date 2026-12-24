@@ -29,8 +29,15 @@ export type Track = {
   against: number // pixels scrolled the other way since
   down: boolean // which way the last scroll that counted went
   rising: boolean // whether the page's last movement, of any kind, was upward
+  unseated: boolean // the page is to be seated once the last finger has lifted
 }
-export type World = { now: number; h: number; gliding: boolean; drawing: boolean }
+export type World = {
+  now: number
+  h: number
+  gliding: boolean
+  drawing: boolean
+  fingers: number // touches on the page
+}
 export type Act =
   | { do: "nothing" }
   | { do: "begin" } // the story of whoever starts("scroll", …) names
@@ -48,6 +55,7 @@ export const fresh = (at: number): Track => ({
   against: 0,
   down: true,
   rising: false,
+  unseated: false,
 })
 
 /** How much further it can be scrolled before the first screen goes along: all that is left of the story, the question included. */
@@ -91,7 +99,10 @@ export function seated(track: Track, told: Told, world: World): Track {
     // On the way up from the first step the page stays where it is, or a slow scroll would be put back each time and never reach home.
     if (!behind && track.rising && track.at > SLIP * EACH && track.at < above) return track
   }
-  return { ...track, at: above, run: above + room(told, track.owed) }
+  if (!world.fingers)
+    return { ...track, at: above, run: above + room(told, track.owed), unseated: false }
+  // Under a finger the page stays where it is, held as far as it would be there, and the seat is owed.
+  return { ...track, run: track.at + room(told, track.owed), unseated: above !== track.at }
 }
 
 // A scroll has arrived, going down (1) or up (-1). What is left of it that way is let go.
@@ -213,7 +224,7 @@ export function reached(track: Track, told: Told, world: World): Track {
  * and the page goes to the first step with its room above, wherever it was. With enlarged text nothing is held: only a glide lands, at the top.
  */
 export function pressed(track: Track, told: Told, world: World): Track {
-  const still = { ...track, moving: false, landed: null, rising: false }
+  const still = { ...track, moving: false, landed: null, rising: false, unseated: false }
   if (told.tall) return world.gliding ? { ...still, at: 0 } : still
   return { ...still, at: EACH, run: EACH + room(told, track.owed) }
 }
@@ -227,29 +238,35 @@ export function movedOn(track: Track, told: Told, world: World): Track {
 }
 
 /**
- * A finger on the page may be in mid-drag while nothing moves, so nothing is moved under it: the rest waits, and stays owed.
+ * A finger on the page may be in mid-drag while nothing moves, so nothing is moved under it, and it doesn't go home: that waits, and is owed.
+ * The rest's other work, which moves nothing, is done at once.
  * due: the time is up, or a glide has ended. lifted: a touch has ended. fingers: how many are still down.
  */
 export function restStep(
   track: Track,
   why: "due" | "lifted",
-  fingers: number,
+  told: Told,
+  world: World,
 ): { track: Track; do: "rest" | "start" | "nothing" } {
-  if (why === "lifted") return { track, do: !fingers && track.moving ? "start" : "nothing" }
-  if (fingers) return { track: { ...track, moving: true }, do: "nothing" }
-  return { track, do: "rest" }
+  if (why === "lifted") {
+    const owed = track.moving || track.unseated
+    return { track, do: !world.fingers && owed ? "start" : "nothing" }
+  }
+  if (!world.fingers) return { track, do: "rest" }
+  const held = stretched({ ...track, landed: null }, told, world)
+  return { track: { ...held, moving: true }, do: "nothing" }
 }
 
 /** The page has stopped. Whether that is home has to be asked first, because this can move the page back down. */
 export function rested(track: Track, told: Told, world: World): Track {
-  const still = { ...track, moving: false, landed: null }
+  const still = { ...track, moving: false, landed: null, unseated: false }
   return seated(stretched(still, told, world), told, world)
 }
 
 /** The way that was scrolled while the first screen stayed put is taken back. That can't be seen. */
 export function startedOver(track: Track): Track {
   const at = track.at - Math.min(track.at, track.run)
-  return { ...track, at, run: 0, owed: 0, landed: null, moving: false }
+  return { ...track, at, run: 0, owed: 0, landed: null, moving: false, unseated: false }
 }
 
 /**
