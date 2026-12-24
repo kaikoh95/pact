@@ -6,6 +6,7 @@ export type Reach = {
   view(name: string): boolean
   show<T>(name: string, value: T): T // the view as this window may see it: the same one if nothing is kept back
   may(command: keyof Commands, details: unknown): boolean
+  no?(): string // what a refusal says, where it isn't that the Mac's own switches stay at the Mac
 }
 
 type May = boolean | ((details: Record<string, unknown>) => boolean)
@@ -37,7 +38,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   notices: true, limits: true, second: true,
   code: true, pair: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
-  give: true,
+  give: true, keepShowing: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
   work: true, // 0.4
 }
@@ -68,5 +69,5 @@ const second = (id: string): Reach => ({
     (command === "browser" && typeof details === "object" && details !== null && (details as Record<string, unknown>).id === id),
 })
 
-/** A friend is refused everything until Task 8 says what is theirs. */
+/** A friend's own reach is made in friends.ts, for the one job they were let into. Without that, nothing is theirs. */
 export const reachOf = (who: "mine" | Browser): Reach => who === "mine" || who.what === "mine" ? mine : who.what === "second" ? second(who.id) : nothing

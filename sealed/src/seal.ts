@@ -285,10 +285,8 @@ export function seal(o: {
   }
 
   const clock = () => { shaking ??= later(SHAKING, end) }
-  if (o.role === "initiator") {
-    clock()
-    step()
-  }
+  clock() // for whoever answers too: a line that comes and says nothing is over after as long
+  if (o.role === "initiator") step()
 
   return packet => {
     if (dead) return

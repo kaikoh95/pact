@@ -138,7 +138,7 @@ function Seen({ job }: { job: Job }) {
   if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
     <>
-      <Live job={job.id} control={job.control} line={job.line} still={<Picture address={job.picture} />} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={<Picture address={job.picture} />} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
     </>
   )

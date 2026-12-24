@@ -4,6 +4,13 @@ export const EVERY = 1000 / 15 // ms from one picture to the next, at the most
 export const FEWEST = 1, MOST = 6 // on their way
 const LOWEST = 300_000, HIGHEST = 4_000_000, START = 1_000_000 // bits a second
 
+/** A browser that has no direct line gets its pictures over the meeting point: at most this much, and this often. */
+export const MEETING = { bits: 1_000_000, every: 100 } // 1 Mbit and 10 pictures a second
+/** What a watcher's line is taken to carry. far: it is a paired browser, whose meeting way is the meeting point's. */
+export const carries = (rate: number, far: boolean, way: "meeting" | "direct"): number => (far && way === "meeting" ? Math.min(rate, MEETING.bits) : rate)
+/** Whether the next picture may be asked for, this long after the last one was. */
+export const mayAsk = (sinceLast: number, overMeeting: boolean): boolean => !overMeeting || sinceLast >= MEETING.every
+
 /** How many may be on their way at once on a line that long there and back. */
 export const most = (rtt: number) => Math.min(MOST, FEWEST + Math.ceil(rtt / EVERY))
 

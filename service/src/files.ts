@@ -14,7 +14,7 @@ const FILMS = 4 // films held open
 const CUTS = 4 // pieces of one that are kept while their parts are taken
 const no = (why: "gone" | "changed" | "broken"): Found => ({ total: 0, type: why, bytes: new Uint8Array() })
 /** A second, smaller copy that a recording may have, with fresh pictures at the same places. */
-const smallOf = (path: string) => `${path.replace(/\.mp4$/i, "")} small.mp4`
+export const smallOf = (path: string) => `${path.replace(/\.mp4$/i, "")} small.mp4`
 const stampOf = (path: string) => {
   const stat = statSync(path, { throwIfNoEntry: false })
   return stat?.isFile() ? `${stat.size}-${Math.round(stat.mtimeMs)}` : undefined

@@ -1,7 +1,7 @@
 // How much picture a line can take, against a pretend line of a given width, with no clock but its own.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { EVERY, Pace, most } from "../src/pace.ts"
+import { EVERY, Pace, carries, mayAsk, most } from "../src/pace.ts"
 
 /** Sends pictures of the size the rate asks for, as many at once as may be on their way, over a line `bits` wide. */
 function run(bits: number, o: { there?: number; seconds?: number; lost?: (n: number) => number } = {}) {
@@ -53,4 +53,13 @@ test("one late picture changes nothing, and three in a row do", () => {
 test("never more than 6 on their way, and 1 more for each 67 ms there and back before that", () => {
   assert.deepEqual([0, 1, 67, 68, 134, 200, 1000, 60_000].map(most), [1, 2, 3, 3, 4, 4, 6, 6])
   assert.ok(run(50_000_000, { there: 900 }).over <= 6)
+})
+
+test("over the meeting point a paired browser gets at most 1 Mbit and 10 pictures a second, and a direct line or the Mac's own window more", () => {
+  assert.equal(carries(4_000_000, true, "meeting"), 1_000_000)
+  assert.equal(carries(600_000, true, "meeting"), 600_000)
+  assert.equal(carries(4_000_000, true, "direct"), 4_000_000)
+  assert.equal(carries(4_000_000, false, "meeting"), 4_000_000)
+  assert.deepEqual([0, 67, 99, 100, 250].map(ms => mayAsk(ms, true)), [false, false, false, true, true])
+  assert.equal(mayAsk(0, false), true)
 })

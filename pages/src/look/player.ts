@@ -152,6 +152,8 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
         const picture = new Uint8Array(await piece(o.url, want.piece, "small", how))
         pictures.set(want.piece, picture)
         pictured += picture.length
+        // it came after the jump to its step, and the video's own isn't there yet
+        if (waitsFor === want.piece) draw(want.piece)
         return
       }
       // What has come of a piece can be shown before the rest is here.
@@ -197,8 +199,10 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
   let decoder: VideoDecoder | undefined
   let drawing = 0 // which jump the picture is for
 
+  let waitsFor: number | undefined // the piece whose first picture a jump still waits for
   function hide() {
     drawing++
+    waitsFor = undefined
     canvas.hidden = true
   }
 
@@ -241,6 +245,7 @@ export function openPlayer(video: HTMLVideoElement, canvas: HTMLCanvasElement, o
     // What is no longer needed is dropped, so that what is needed doesn't wait behind it.
     if (job && !loaded(now) && (job.picture || job.piece < now || job.piece > now + AHEAD)) job.stop.abort()
     canvas.hidden = true
+    waitsFor = pictures.has(now) ? undefined : now
     draw(now)
     void pump()
   }

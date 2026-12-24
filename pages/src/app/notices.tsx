@@ -5,9 +5,12 @@ import { useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { notices } from "../wire.ts"
+import { AddToHome } from "./home-screen.tsx"
 
 const OFFERED = "pact.notices.offered"
-const HOME = "To get notices on an iPhone, add Pact to your Home Screen: press Share, then “Add to Home Screen”, and open Pact from there. You pair it once more there."
+const HOME = "An iPhone gives notices only to a page on its Home Screen."
+const HOME_OFFERED = "pact.home.offered"
+const PRIVACY = "If you turn notices on, your Mac asks your phone’s push service to show one, and sends nothing in it. The push service still sees the Mac’s address, which phone is meant, and when."
 const BLOCKED = "Off. Allow notices for Pact in this browser’s settings."
 
 // Since when the page has been looked at. A question older than that was missed.
@@ -36,13 +39,17 @@ export function NoticesSetting() {
     <section className="panel gel" aria-labelledby="notices">
       <h2 id="notices">Notices</h2>
       {state === "home" ? (
-        <p className="note">{HOME}</p>
+        <>
+          <p className="note">{HOME}</p>
+          <AddToHome />
+        </>
       ) : (
         <ul className="lines">
           <li>
             <span>
               <span>Tell me when Pact needs me</span>
               <span className="note">{state === "blocked" ? BLOCKED : "The notice says only “Pact needs you”"}</span>
+              <span className="note">{PRIVACY}</span>
             </span>
             <Switch label="Tell me when Pact needs me" on={state === "on"} onChange={() => void (state === "on" ? turnOff() : turnOn())} />
             <Problem why={why} />
@@ -61,7 +68,20 @@ export function NoticesOffer() {
   useEffect(() => {
     if (asks?.some((ask) => ask.at < since)) setMissed(true)
   }, [asks])
-  const open = mine?.state === "off" || mine?.state === "home"
+  const [home, setHome] = useState(() => !!localStorage.getItem(HOME_OFFERED))
+  // On an iPhone it is offered once it is paired, not only after a question was missed.
+  if (mine?.state === "home" && !home) {
+    return (
+      <Card className="notice">
+        <p>Pact can tell you when it needs you. {HOME}</p>
+        <div className="buttons">
+          <AddToHome />
+          <Button onClick={() => (localStorage.setItem(HOME_OFFERED, "1"), setHome(true))}>Not now</Button>
+        </div>
+      </Card>
+    )
+  }
+  const open = mine?.state === "off"
   if (offered || !missed || !mine || !open) return null
   const done = () => {
     localStorage.setItem(OFFERED, "1")
@@ -69,13 +89,11 @@ export function NoticesOffer() {
   }
   return (
     <Card className="notice">
-      <p>Pact can tell you when it needs you. {mine.state === "home" && HOME}</p>
+      <p>Pact can tell you when it needs you.</p>
       <div className="buttons">
-        {mine.state === "off" && (
-          <Button look="go" busy={mine.busy} onClick={() => void mine.turnOn().then(done)}>
-            Turn on notices
-          </Button>
-        )}
+        <Button look="go" busy={mine.busy} onClick={() => void mine.turnOn().then(done)}>
+          Turn on notices
+        </Button>
         <Button onClick={done}>Not now</Button>
       </div>
       <Problem why={mine.why} />

@@ -13,7 +13,7 @@ import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } 
 
 // Interfaces, so that running jobs and recipes can add their fields.
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
-export interface KnownKept { name: string }
+export interface KnownKept { name: string; keep?: boolean } // keep: a friend the owner ticked "Keep showing" for
 /** job: the one it came from, whose title is looked up. from: its name, as 0.1 kept it. */
 export interface LikeKept extends Like { job?: Id }
 /** Something that mattered and went out, or may have. A job that is stopped names it. */

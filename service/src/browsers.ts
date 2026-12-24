@@ -84,6 +84,7 @@ export function openBrowsers(o: {
   const at = new URL(o.at).origin
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
+    leaving: id => o.friends?.ending(id),
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
       if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)
@@ -140,7 +141,7 @@ export function openBrowsers(o: {
     if (told.told !== "awake") return
     awake = told.awake && !told.locked
     for (const window of macs) notices.showing(window, awake, true)
-    if (awake) portal.check()
+    if (told.awake) portal.check() // also behind a locked screen: the line is the Mac's, not the screen's
   })
 
   /** What a paired browser is shown, and the commands that mean that browser and no other. */
@@ -173,7 +174,8 @@ export function openBrowsers(o: {
         if (second) o.mine.wider?.("second", who.id)
       }
       own.code = async details => {
-        const got = await handlers.code!(details)
+        // for this browser's own copy on the Home Screen: it came over the sealed line, so nobody compares words
+        const got = details.what === "mine" && details.home === true ? await code({ what: "mine", home: true }) : await handlers.code!(details)
         o.mine.wider?.("device", who.id)
         return got
       }
@@ -208,6 +210,10 @@ export function openBrowsers(o: {
     }, own]
   }
 
+  const code = async (visit: Visit) => {
+    const { code, until } = await portal.code(visit)
+    return { code: `${at}/#pair=${code}`, until }
+  }
   const handlers: Partial<Handlers> = {
     async code(details) {
       if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
@@ -219,8 +225,7 @@ export function openBrowsers(o: {
         if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
         visit = { what: "second", cents, name: called }
       }
-      const { code, until } = await portal.code(visit)
-      return { code: `${at}/#pair=${code}`, until }
+      return code(visit)
     },
     async pair(details) {
       if (!id(details.id) || typeof details.yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)

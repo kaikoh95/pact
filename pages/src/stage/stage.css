@@ -60,3 +60,8 @@ html.stage, .stage body { height: 100%; overflow: hidden }
 .call-word { position: absolute; translate: -50% 0; margin: 0; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none }
 @keyframes call-ring { 50% { scale: 1.06 } }
 @media (prefers-reduced-motion: no-preference) { :root:not([data-still]) .call-rings { animation: call-ring 1.6s ease-in-out infinite } }
+/* Who the owner let in, on the layer itself, each with End beside it. */
+.guests { position: absolute; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px }
+.guests .recording { position: static; padding-right: 4px }
+.guest-end { min-height: 22px; padding: 0 9px; border: 0; border-radius: 11px; font: inherit; color: #fff; background: #c2281d; cursor: pointer }
+.guest-end:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }

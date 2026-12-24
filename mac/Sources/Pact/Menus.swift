@@ -37,8 +37,9 @@ import AppKit
   }
 
   /// Under Pact's mark in the menu bar.
-  static func bar(target: AnyObject?, open: Selector, stop: Selector, call: (muted: Bool, mute: Selector, end: Selector)? = nil) -> NSMenu {
-    menu("Pact", callItems(call, target) + [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
+  static func bar(target: AnyObject?, open: Selector, stop: Selector, call: (muted: Bool, mute: Selector, end: Selector)? = nil,
+                  guests: (all: [(id: String, line: String)], end: Selector)? = nil) -> NSMenu {
+    menu("Pact", callItems(call, target) + guestItems(guests, target) + [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
                                            item("Quit Pact", #selector(NSApplication.terminate(_:)))])
   }
 
@@ -48,6 +49,19 @@ import AppKit
     let says = NSMenuItem(title: titles(muted: call.muted)[0], action: nil, keyEquivalent: "")
     says.isEnabled = false
     return [says, item(titles(muted: call.muted)[1], call.mute, "", target), item(titles(muted: call.muted)[2], call.end, "", target), .separator()]
+  }
+
+  /// Who the person has let into a job: the same line as on the layer, with End under it.
+  private static func guestItems(_ guests: (all: [(id: String, line: String)], end: Selector)?, _ target: AnyObject?) -> [NSMenuItem] {
+    guard let guests, !guests.all.isEmpty else { return [] }
+    return guests.all.flatMap { one -> [NSMenuItem] in
+      let says = NSMenuItem(title: one.line, action: nil, keyEquivalent: "")
+      says.isEnabled = false
+      let end = item("End", guests.end, "", target)
+      end.representedObject = one.id
+      end.indentationLevel = 1
+      return [says, end]
+    } + [.separator()]
   }
 
   static func titles(muted: Bool) -> [String] { [muted ? "On a call, muted" : "On a call", muted ? "Unmute" : "Mute", "End"] }

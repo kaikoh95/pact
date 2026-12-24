@@ -49,16 +49,22 @@ function Bar({ job, line }: { job: string; line: string }) {
   )
 }
 
+const OLD_TAP = "The picture is old, so nothing was pressed. Try again when it moves."
+
 /** Fingers, the keyboard and the private field: for a phone, while they have the window. */
-function Hands({ job, box, canvas, shown, sign }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined }) {
+function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
   // Each goes as it comes, without waiting for the one before: the Mac does them in the order they were sent.
   const tell = (sent: Promise<unknown>) => void sent.then(() => setWhy(undefined), (error: Error) => setWhy(error.message))
+  // A finger on a picture that is old presses nothing: what is there now may be something else. It waits for a live one.
+  const waits = useRef(old)
+  waits.current = old
+  useEffect(() => { if (!old) setWhy((was) => (was === OLD_TAP ? undefined : was)) }, [old])
 
-  useEffect(() => fingers(box, canvas, shown, (finger, picture) => tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
-  useEffect(() => keyboard(field.current!, (keys) => tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))), [job])
+  useEffect(() => fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
+  useEffect(() => keyboard(field.current!, (keys) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))), [job])
   // Once they hand back, the private field goes.
   useEffect(() => () => typeHere(undefined), [job])
 
@@ -142,7 +148,7 @@ export function Live({ job, line: words, still, onPress, control, sign }: { job:
           </Act>
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} />}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
       {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && (
         <>

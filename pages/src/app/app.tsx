@@ -10,6 +10,7 @@ import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
+import { FriendStrip } from "./friends.tsx"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -210,6 +211,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
           </p>
         )}
         <CallStrip />
+        <FriendStrip path={path} />
         {me ? route(path) : <Loading />}
       </main>
       {gone}

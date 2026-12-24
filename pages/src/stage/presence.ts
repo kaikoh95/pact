@@ -47,16 +47,16 @@ export function look(state: Presence, own: Rect[]): "solid" | "see" | "behind" {
   return state.pointer && !state.keyboard && !state.list && !on(own, state.pointer) ? "see" : "solid"
 }
 
-export type Pieces = { circle?: Rect; line?: Rect; card?: Rect; list?: Rect; bar?: Rect }
+export type Pieces = { circle?: Rect; line?: Rect; card?: Rect; list?: Rect; bar?: Rect; guests?: Rect } // guests: who the owner let in, with End
 
 /** Where a click belongs to the layer. Behind, that is only its line, and the bar, which is how they steer, stop and hand back. */
 export function clickable(state: Presence, pieces: Pieces): [number, number, number, number][] {
-  const taking = state.front ? [pieces.circle, pieces.line, pieces.card, state.list ? pieces.list : undefined, pieces.bar] : [pieces.line, pieces.bar]
+  const taking = state.front ? [pieces.circle, pieces.line, pieces.card, state.list ? pieces.list : undefined, pieces.bar, pieces.guests] : [pieces.line, pieces.bar, pieces.guests]
   return taking.filter((r) => r !== undefined).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)])
 }
 
 /** The short line. "card" is the kind of the question whose card is on the screen. */
-export function lineWords(stage: { line: string; mood: string; control: "pact" | "you" }, asks: { job: string; kind: Question["kind"] }[], card: Question["kind"] | null): { words: string; needs: boolean } {
+export function lineWords(stage: { line: string; mood: string; control: "pact" | "you" | "friend" }, asks: { job: string; kind: Question["kind"] }[], card: Question["kind"] | null): { words: string; needs: boolean } {
   const tasks = new Set(asks.map((ask) => ask.job)).size
   if (tasks > 1) return { words: `${tasks} need you`, needs: true }
   if (tasks === 1) return { words: card === "yes" ? "Waiting for your yes" : card === "open" ? "Waiting for your answer" : card === "yours" ? "Needs you" : "1 needs you", needs: true }

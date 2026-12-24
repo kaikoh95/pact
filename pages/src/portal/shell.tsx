@@ -176,7 +176,7 @@ function Through({ mac, macs, removed }: { mac: Paired; macs: Paired[]; removed:
   }
   return (
     <>
-      {mac.as === "friend" ? <Friend of={mac.of} /> : mac.as === "second" ? <Second extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} of={mac.of} /> : <App extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} />}
+      {mac.as === "friend" ? <Friend of={mac.of} extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} /> : mac.as === "second" ? <Second extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} of={mac.of} /> : <App extra={macs.length > 1 && <WhichMac macs={macs} chosen={mac} />} />}
       <Notes />
     </>
   )

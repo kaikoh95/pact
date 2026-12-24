@@ -35,6 +35,10 @@ export function FriendLines({ list }: { list: Friend[] }) {
               End
             </Act>
           </div>
+          <label className="tick">
+            <input type="checkbox" checked={one.keep} onChange={(event) => void send("keepShowing", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Keep showing
+            <span className="note"> while you are in control</span>
+          </label>
         </Card>
       ))}
     </>
@@ -46,6 +50,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   const [name, setName] = useState("")
   const [watch, setWatch] = useState(false)
   const [control, setControl] = useState(false)
+  const [keep, setKeep] = useState(false)
   const [minutes, setMinutes] = useState(15)
   const [code, setCode] = useState<{ code: string; until: number }>()
   const [outcome, setOutcome] = useState<string>()
@@ -61,7 +66,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   const make = () =>
     void run(async () => {
       setOutcome(undefined)
-      setCode(await send("code", { what: "friend", job, may: control ? "control" : "watch", minutes, ...(called && { name: called }) }))
+      setCode(await send("code", { what: "friend", job, may: control ? "control" : "watch", minutes, ...(called && { name: called }), ...(keep && { keep: true as const }) }))
       setNow(Date.now())
     })
   return (
@@ -93,6 +98,9 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
           </label>
           <label className="tick">
             <input type="checkbox" checked={control} onChange={(event) => (setControl(event.target.checked), event.target.checked && setWatch(true))} /> They may take control
+          </label>
+          <label className="tick">
+            <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} /> Keep showing while you are in control
           </label>
           <label className="labelled">
             <span>For how long</span>
@@ -137,4 +145,11 @@ export function Friends({ job }: { job: string }) {
       {inviting && <Invite job={job} onClose={() => setInviting(false)} />}
     </>
   )
+}
+
+/** On every page of the owner's: who is in a job other than the one this page is about, with End beside it. */
+export function FriendStrip({ path }: { path: string }) {
+  const friends = useView("friends")
+  const [, first, id] = path.split("/")
+  return <FriendLines list={(friends?.list ?? []).filter((one) => !(first === "job" && one.job === id))} />
 }

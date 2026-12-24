@@ -3,7 +3,7 @@
 // count, pace and numbers. The hands make one stream, so all who watch share it: it goes at the slowest one's pace,
 // and whoever falls under 5 a second is left out until it is ready, then gets a picture that can be shown by itself.
 import type { Hands } from "./hands.ts"
-import { MOST, Pace, most } from "./pace.ts"
+import { MEETING, MOST, Pace, carries, mayAsk, most } from "./pace.ts"
 import { privateNames } from "./private-fields.ts"
 
 export const HEAD = 13 // in front of each piece: u8 1 fresh, 2 last piece; u32 number; f64 ms
@@ -32,6 +32,7 @@ export type Live = {
 export type Watch = {
   hands: Hands; window: number
   may(): boolean // asked right before anything is sent
+  far?: boolean // a paired browser: without a direct line its pictures go over the meeting point, at most 1 Mbit and 10 a second
   meeting(piece: Uint8Array): void
   behind?(): boolean // the meeting point's line can't take more now: pieces wait here, not in it
   spread?(bits: number): void // for the meeting point's line, which keeps a pace itself: during a call, else 0
@@ -60,6 +61,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
   const after = o.after ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   const viewers: Viewer[] = [] // the last one in says which window it is
   let window: number | null = null, asked = 0, got = 0, rate = 0, stop: (() => void) | undefined
+  let askedAt = -MEETING.every // when the last picture was asked for
+  const overMeeting = (v: Viewer) => v.far === true && v.way === "meeting"
 
   const tellHands = <K extends "live" | "liveNext" | "liveChange">(what: K, details: Parameters<Hands["ask"]>[1]) => void hands.ask(what, details as never).catch(() => {})
   const watching = () => viewers.filter(v => v.window === window)
@@ -77,16 +80,18 @@ function openCamera(hands: Hands, o: Watch): Camera {
 
   function ask() {
     const waited = watching().filter(v => !v.left)
-    const atOnce = waited.some(v => v.spread) ? 1 : MOST
-    while (waited.length && asked < atOnce && waited.every(v => !v.waits.length && v.pace.waiting + asked < most(v.pace.rtt))) {
+    const capped = waited.some(overMeeting)
+    const atOnce = capped || waited.some(v => v.spread) ? 1 : MOST
+    while (waited.length && asked < atOnce && mayAsk(now() - askedAt, capped) && waited.every(v => !v.waits.length && v.pace.waiting + asked < most(v.pace.rtt))) {
       asked++
+      askedAt = now()
       tellHands("liveNext", {})
     }
   }
 
   function pace() {
     for (const v of watching()) if (v.spread && v.spread > v.pace.rate * SPREAD) slow(v, v.pace.rate * SPREAD)
-    const rates = watching().filter(v => !v.left).map(v => v.spread || v.pace.rate)
+    const rates = watching().filter(v => !v.left).map(v => carries(v.spread || v.pace.rate, v.far === true, v.way))
     const next = Math.min(...rates)
     if (!rates.length || Math.abs(next - rate) <= rate * 0.1) return
     rate = Math.round(next)
@@ -163,6 +168,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
     v.left = false
     freshFor(v)
     v.moved(way)
+    pace() // the meeting point carries less than a direct line may
     ask()
   }
 

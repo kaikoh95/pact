@@ -16,3 +16,6 @@ export function payRefused(shown: string): boolean {
 
 /** What the job says of a payment that the window refused. */
 export const notPaid = (amount: string | undefined, place: string): string => `The payment${amount ? ` of ${amount}` : ""} at ${place} did not go through.`
+
+/** What a press came to, once the window was read afterwards: a pay press that the window refused was not done. */
+export const counted = <R extends string>(result: R, meaning: string, shown: string): R | "failed" => (result === "done" && meaning === "pay" && payRefused(shown) ? "failed" : result)

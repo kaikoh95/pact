@@ -45,6 +45,10 @@ import Hand
   private var switching: Switching!
   private var steps: Task<Void, Never>?
   private var calls: Task<Void, Never>?
+  private var visits: Task<Void, Never>?
+  private var muted: Bool?
+  private var guests: [OwnLine.Guest] = []
+  private var own: OwnLine?
   private var awake: (any NSObjectProtocol)?
   private var unseen: Unseen!
 
@@ -102,6 +106,9 @@ import Hand
     link = nil
     steps?.cancel()
     calls?.cancel()
+    visits?.cancel()
+    own = nil
+    guests = []
     onCall(nil)
     switching.step = nil
     if let awake { ProcessInfo.processInfo.endActivity(awake) }
@@ -132,6 +139,10 @@ import Hand
       calls = Task { [weak self] in
         for await muted in OwnLine(address: address, secret: secret, life: life).calls() { self?.onCall(muted) }
       }
+      own = OwnLine(address: address, secret: secret, life: life)
+      visits = Task { [weak self] in
+        for await guests in OwnLine(address: address, secret: secret, life: life).guests() { self?.onGuests(guests) }
+      }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
     }
@@ -158,9 +169,27 @@ import Hand
 
   /// The menu bar says "On a call", with Mute and End. The call is the window's page's, so that is who is asked.
   private func onCall(_ muted: Bool?) {
+    self.muted = muted
+    showMenu()
+  }
+
+  /// The menu bar also says who was let into a job, "Ben is watching" or "Ben is in control", with End.
+  private func onGuests(_ guests: [OwnLine.Guest]) {
+    guard guests != self.guests else { return }
+    self.guests = guests
+    showMenu()
+  }
+
+  private func showMenu() {
     status?.menu = Menus.bar(target: self, open: #selector(openPact), stop: #selector(stopEverything),
-                             call: muted.map { ($0, #selector(muteCall), #selector(endCall)) })
-    status?.button?.setAccessibilityLabel(muted == nil ? "Pact" : "Pact, on a call")
+                             call: muted.map { ($0, #selector(muteCall), #selector(endCall)) },
+                             guests: (guests.map { ($0.id, $0.line) }, #selector(endVisit(_:))))
+    let says = [muted == nil ? nil : "on a call"] + guests.map { Optional($0.line) }
+    status?.button?.setAccessibilityLabel((["Pact"] + says.compactMap { $0 }).joined(separator: ", "))
+  }
+  @objc func endVisit(_ sender: NSMenuItem) {
+    guard let id = sender.representedObject as? String, let own else { return }
+    Task { _ = await own.ask("browser", ["id": id, "end": true]) }
   }
   @objc func muteCall() { main.page?.say(.call(.mute)) }
   @objc func endCall() { main.page?.say(.call(.end)) }

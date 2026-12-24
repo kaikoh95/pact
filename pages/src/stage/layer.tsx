@@ -164,7 +164,7 @@ export function Layer() {
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()
 
-  // Someone else in this job: said on the layer, in every window of the owner's. Ending it is in the job's own page.
+  // Someone else in this job: said on the layer, in every window of the owner's, with End beside it.
   const here = (friends?.list ?? []).filter((one) => one.job === stage?.job)
 
   return (
@@ -189,7 +189,16 @@ export function Layer() {
             </div>
           )}
           {place && <Bar stage={stage} place={place} why={line === "coming back" ? "Pact can’t be reached just now." : undefined} onSteer={steer} onTake={take} onBack={back} />}
-          {here.map((one, i) => <p key={one.id} className="recording gel frost" style={{ top: 9 + 32 * (i + (stage.recording ? 1 : 0)) }}><span>{one.name} {one.control ? "is in control" : "is watching"}</span></p>)}
+          {here.length > 0 && (
+            <div className="guests" data-own style={{ top: 9 + (stage.recording ? 32 : 0) }}>
+              {here.map((one) => (
+                <p key={one.id} className="recording gel frost" role="status">
+                  <span>{one.name} {one.control ? "is in control" : "is watching"}</span>
+                  <button type="button" className="guest-end" onClick={() => void send("browser", { id: one.id, end: true }).catch(() => {})}>End</button>
+                </p>
+              ))}
+            </div>
+          )}
           {/* On a call the avatar has rings, where it is: at home, or out beside what it uses. */}
           {stage.call && <span className="call-rings" data-rings={stage.call === "speaking" ? 2 : 1} aria-hidden="true" style={at(beside ? beside.box : disc)} />}
           {stage.call && !beside && <p className="call-word gel frost" style={{ left: circle.cx, top: disc.h + 40 }}>On a call</p>}
