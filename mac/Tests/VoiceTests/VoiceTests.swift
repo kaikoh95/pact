@@ -144,3 +144,34 @@ struct PermissionTests {
     #expect(SFSpeechRecognizer.authorizationStatus() == .notDetermined)
   }
 }
+
+@Suite(.timeLimit(.minutes(1)))
+struct RecordingThatFailsTests {
+  let loud = [Int16](repeating: 1000, count: 320)
+
+  /// Takes one piece and then no more, as a writer that has failed does.
+  final class Breaks: SoundFile, @unchecked Sendable {
+    var writes = 0, closed = false
+    func write(_ samples: [Int16]) -> Bool {
+      writes += 1
+      return writes < 2
+    }
+    func close() { closed = true }
+  }
+  final class Count: @unchecked Sendable { var told = 0 }
+
+  @Test func isSaidOnceAndNothingMoreIsTaken() async throws {
+    let file = Breaks(), count = Count()
+    let recording = Recording(failed: { count.told += 1 }, make: { _ in file })
+    #expect(recording.start(URL(fileURLWithPath: "/nowhere/call.m4a")))
+    recording.add(loud, voice: .spoken, number: 0)
+    try await Task.sleep(for: .milliseconds(2200))
+    #expect(count.told == 1)
+    #expect(file.writes == 2) // the one that was taken and the one that wasn't
+    recording.add(loud, voice: .spoken, number: 0)
+    try await Task.sleep(for: .milliseconds(600))
+    let done = try #require(recording.end())
+    #expect(file.writes == 2 && file.closed && count.told == 1)
+    #expect(done.seconds > 0) // what was written before is told of
+  }
+}

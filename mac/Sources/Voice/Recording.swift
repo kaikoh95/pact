@@ -9,12 +9,24 @@ public final class Recording: @unchecked Sendable {
   private let clock = DispatchQueue(label: "io.kaikoh.pact.voice.recording")
   private var open: (file: SoundFile, url: URL, mix: Mix, began: ContinuousClock.Instant, started: Int, written: Int)?
   private var tick: DispatchSourceTimer?
+  private var broken = false
+  private let failed: () -> Void
+  private let make: (URL) -> SoundFile?
 
-  public init() {}
+  /// `failed` is told once, if the file stops taking sound. What is in it stays.
+  public convenience init(failed: @escaping @Sendable () -> Void = {}) {
+    self.init(failed: failed, make: { url -> SoundFile? in url.pathExtension == "wav" ? Plain(url) : InPieces(url) })
+  }
+
+  init(failed: @escaping () -> Void, make: @escaping (URL) -> SoundFile?) {
+    self.failed = failed
+    self.make = make
+  }
 
   public func start(_ url: URL) -> Bool {
     lock.withLock {
-      guard open == nil, let file: SoundFile = url.pathExtension == "wav" ? Plain(url) : InPieces(url) else { return false }
+      guard open == nil, let file = make(url) else { return false }
+      broken = false
       try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
       open = (file, url, Mix(), .now, Int(Date.now.timeIntervalSince1970 * 1000), 0)
       // By the clock, not by what arrives: what Pact said is written also when nothing comes after it.
@@ -34,7 +46,7 @@ public final class Recording: @unchecked Sendable {
 
   public func add(_ samples: [Int16], voice: Mix.Voice, number: Int) {
     lock.withLock {
-      guard var one = open else { return }
+      guard !broken, var one = open else { return }
       one.mix.add(samples, voice: voice, number: number, now: now(one.began))
       open = one
     }
@@ -42,12 +54,17 @@ public final class Recording: @unchecked Sendable {
 
   /// Writes what is old enough. A quiet time is written too, so that the file runs as long as the call.
   private func keep() {
-    lock.withLock {
-      guard var one = open else { return }
+    let stopped = lock.withLock {
+      guard !broken, var one = open else { return false }
       let samples = one.mix.take(through: now(one.began) - Self.held)
-      if !samples.isEmpty, one.file.write(samples) { one.written += samples.count }
+      if !samples.isEmpty {
+        if one.file.write(samples) { one.written += samples.count } else { broken = true }
+      }
+      if broken { one.mix = Mix() } // nothing waits for a file that takes nothing
       open = one
+      return broken
     }
+    if stopped { failed() }
   }
 
   public func hush() {
@@ -65,7 +82,7 @@ public final class Recording: @unchecked Sendable {
       tick?.cancel()
       tick = nil
       let rest = one.mix.finish()
-      if !rest.isEmpty, one.file.write(rest) { one.written += rest.count }
+      if !broken, !rest.isEmpty, one.file.write(rest) { one.written += rest.count }
       one.file.close()
       let bytes = (try? FileManager.default.attributesOfItem(atPath: one.url.path)[.size] as? Int) ?? 0
       return (one.started, Double(one.written) / 16_000, bytes)
@@ -73,7 +90,7 @@ public final class Recording: @unchecked Sendable {
   }
 }
 
-private protocol SoundFile {
+protocol SoundFile {
   func write(_ samples: [Int16]) -> Bool
   func close()
 }
@@ -131,8 +148,13 @@ private final class InPieces: SoundFile {
 
   /// What the writer can't take yet goes with the next.
   func write(_ samples: [Int16]) -> Bool {
+    guard writer.status == .writing else {
+      waiting = []
+      return false
+    }
     waiting += samples
-    return writer.status == .writing && (send() || true)
+    _ = send()
+    return writer.status == .writing
   }
 
   private func send() -> Bool {
@@ -155,6 +177,8 @@ private final class InPieces: SoundFile {
 
   /// Waits for the writer: whoever ends a recording is on a queue of its own.
   func close() {
+    // A writer that has failed is left as it is: what it wrote can be read, and finishing it would be an error.
+    guard writer.status == .writing else { return }
     for _ in 0..<200 where !waiting.isEmpty && !send() { Thread.sleep(forTimeInterval: 0.005) }
     input.markAsFinished()
     let done = DispatchSemaphore(value: 0)

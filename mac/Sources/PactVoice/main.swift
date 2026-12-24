@@ -39,7 +39,7 @@ private struct Failed: Encodable { var failed: String }
 private struct Recorded: Encodable { struct File: Encodable { var started: Int; var seconds: Double; var bytes: Int }; var recorded: File }
 
 let out = Out()
-let desk = Recording()
+let desk = Recording(failed: { out.say(Failed(failed: "The recording stopped. The call goes on.")) })
 let mouth = Speaking()
 
 actor Program {
