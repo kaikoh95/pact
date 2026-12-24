@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import fs, { existsSync } from "node:fs"
-import { chmod, mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises"
 import { createServer, request, type Server } from "node:http"
 import { syncBuiltinESMExports } from "node:module"
 import type { AddressInfo } from "node:net"
@@ -520,20 +520,27 @@ test("a client that goes away closes the file", { timeout: 10_000 }, async t => 
     syncBuiltinESMExports()
     for (const stream of opened) stream.destroy()
   })
-  let gone: Promise<unknown> | undefined
-  server.once("request", (_, response) => (gone = once(response, "close")))
-  await new Promise<void>((done, fail) => {
-    const asked = request({ host: "127.0.0.1", port, path: "/big.mp4" }, answer => {
-      answer.once("data", () => {
-        asked.destroy()
-        done()
+  const rows: { name: string; headers: Record<string, string> }[] = [
+    { name: "the whole film", headers: {} },
+    { name: "a part, as Safari asks", headers: { range: "bytes=0-" } },
+  ]
+  for (const { name, headers } of rows) {
+    opened.length = 0
+    let gone: Promise<unknown> | undefined
+    server.once("request", (_, response) => (gone = once(response, "close")))
+    await new Promise<void>((done, fail) => {
+      const asked = request({ host: "127.0.0.1", port, path: "/big.mp4", headers }, answer => {
+        answer.once("data", () => {
+          asked.destroy()
+          done()
+        })
       })
+      asked.on("error", fail).end()
     })
-    asked.on("error", fail).end()
-  })
-  await gone
-  assert.equal(opened.length, 1)
-  assert.equal(opened[0]?.destroyed, true, "the file is let go")
+    await gone
+    assert.equal(opened.length, 1, name)
+    assert.equal(opened[0]?.destroyed, true, `${name}: the file is let go`)
+  }
   assert.equal((await raw("/")).status, 200)
 })
 
@@ -567,4 +574,78 @@ test("stopped during the first build, it takes it along", { timeout: 20_000 }, a
   child.kill("SIGTERM")
   assert.equal(await ended, 0, wrong())
   assert.deepEqual(await readdir(builds), [])
+})
+
+test("a build already waiting when it starts to close is skipped", async t => {
+  const made = maker()
+  const builds = await scratch()
+  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  made.hold = held()
+  made.started = held()
+  const moving = site.again()
+  await made.started.kept
+  const queued = site.again()
+  const closing = site.close()
+  made.hold.release()
+  await Promise.all([moving, closing])
+  assert.equal(await queued, false)
+  assert.equal(made.outs.length, 2, "two builds in all")
+  assert.deepEqual(await readdir(builds), [])
+})
+
+test("a saved file leads to one more build", { timeout: 5000 }, async t => {
+  const builds = await scratch()
+  const sources = await scratch()
+  const words = join(sources, "deeper/words.txt")
+  await mkdir(join(sources, "deeper"))
+  await writeFile(words, "as it was")
+  // Only watches: each watcher is real, and its closing is noted.
+  const real = fs.watch
+  const closed: { mock: { callCount(): number } }[] = []
+  const watches = t.mock.method(fs, "watch", (...given: Parameters<typeof real>) => {
+    const watcher = real(...given)
+    closed.push(t.mock.method(watcher, "close"))
+    return watcher
+  })
+  syncBuiltinESMExports()
+  const made = maker()
+  const site = await preview({
+    port: 0,
+    builds,
+    watching: [sources],
+    make: async out => {
+      made.words = await readFile(words, "utf8")
+      await made.make(out)
+    },
+  })
+  t.after(async () => {
+    watches.mock.restore()
+    syncBuiltinESMExports()
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+    await rm(sources, { recursive: true, force: true })
+  })
+  const served = async () => (await look(site.server))[0]?.words
+  assert.equal(await served(), "<h1>as it was</h1>")
+
+  await writeFile(words, "saved once")
+  await writeFile(words, "saved twice")
+  // Ends when the new words are served, or when the test's time is up.
+  while (!t.signal.aborted && (await served()) !== "<h1>saved twice</h1>") await setImmediate()
+  assert.equal(await served(), "<h1>saved twice</h1>")
+
+  await site.close()
+  assert.deepEqual(
+    closed.map(one => one.mock.callCount()),
+    [1],
+    "it stops watching",
+  )
+  const builtBy = made.outs.length
+  await writeFile(words, "saved after closing")
+  await setImmediate()
+  assert.equal(made.outs.length, builtBy)
 })

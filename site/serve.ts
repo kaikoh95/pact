@@ -225,6 +225,8 @@ export async function preview({
   make = build as (out: string) => Promise<void>,
   // Not the system's temporary folder: that is cleared of old files, and a preview can run for days.
   builds = here(".preview"),
+  // Folders where a change leads to another build.
+  watching = [] as string[],
 } = {}) {
   await sweep(builds)
   async function made(): Promise<Site> {
@@ -274,8 +276,18 @@ export async function preview({
           return closing ? false : (running = move())
         }))
 
+  // The site stays as fresh as its files. A save can be several changes close together.
+  let due: NodeJS.Timeout | undefined
+  const changed = () => {
+    clearTimeout(due)
+    due = setTimeout(() => void again(), 60)
+  }
+  const watchers = watching.map(folder => watch(folder, { recursive: true }, changed))
+
   async function close() {
     closing = true
+    for (const watcher of watchers) watcher.close()
+    clearTimeout(due)
     server.closeAllConnections()
     await new Promise(done => server.close(done))
     await (waiting ?? running)
@@ -290,6 +302,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     port: Number(process.env.PORT || 4173),
     // Where the builds go, if not the usual .preview/.
     builds: process.env.PACT_PREVIEW || undefined,
+    watching: [here("src"), here("public")],
   })
   // Stopped, even while the first build is still going, it takes its folders with it.
   const stop = () =>
@@ -300,12 +313,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
   const site = await starting
-  // The site stays as fresh as its files: a change to one makes it again.
-  let due: NodeJS.Timeout | undefined
-  const changed = () => {
-    clearTimeout(due)
-    due = setTimeout(() => void site.again(), 60)
-  }
-  for (const folder of ["src", "public"]) watch(here(folder), { recursive: true }, changed)
   console.log(`Pact is at http://127.0.0.1:${(site.server.address() as AddressInfo).port}`)
 }
