@@ -120,7 +120,7 @@ export async function start(o: {
     const views = openViews()
     closing.push(() => views.close())
     followStore(views, store, record)
-    storeViews(views, { record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined })
+    const kept = storeViews(views, { record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined })
 
     let port = 0
     const server = createServer((request, response) => {
@@ -167,7 +167,9 @@ export async function start(o: {
     let recordings: ReturnType<typeof openRecordings> | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
+    let rooms: ReturnType<typeof openRooms> | undefined
     const jobs = openJobs({
+      mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
       home, record, private: store, hands, views, keys, now, later, ais, recipes,
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
@@ -187,10 +189,10 @@ export async function start(o: {
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
-    const rooms = openRooms({ circles, private: store, now })
-    closing.push(() => rooms.close())
-    views.provide("room/", name => rooms.list().find(room => `room/${room.id}` === name) ?? null)
-    rooms.onChange(id => views.changed(`room/${id}`))
+    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn })
+    closing.push(() => shared.close())
+    views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
+    shared.onChange(id => views.changed(`room/${id}`))
     views.provide("circles", () => circles.list())
     views.provide("joining", () => circles.joining())
     views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)
@@ -203,7 +205,7 @@ export async function start(o: {
       commands: {
         ...browsers.handlers,
         ...circles.handlers,
-        ...rooms.handlers,
+        ...shared.handlers,
         ...settings.handlers,
         ...jobs.handlers,
         ...ais.handlers,
@@ -238,7 +240,7 @@ export async function start(o: {
       close: () => closed ??= (async () => {
         line.close()
         browsers.close()
-        rooms.close()
+        shared.close()
         circles.close()
         cleanup() // the direct lines' own threads
         jobs.close() // nothing new starts, and what only reads or waits is let go

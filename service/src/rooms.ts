@@ -3,12 +3,13 @@
 // leave something out unnoticed. Nothing here believes another Mac: an entry is taken only by the rules of the record.
 import { randomBytes } from "node:crypto"
 import { newKeys, print } from "../../engine/src/crypto.ts"
+import { written } from "../../engine/src/money.ts"
 import { append, write } from "../../engine/src/record.ts"
 import { acceptsRoom, applyRoom, follows, forked, gone, late, readRoom, take, tally, without, type Cards, type RoomState, type Theirs } from "../../engine/src/room.ts"
-import type { Device, Entry, Event, Hex, Id, Kind, RoomBody, RoomTerms, Rule, Seen, Signer } from "../../engine/src/types.ts"
-import type { Between, Card } from "./between.ts"
+import type { Device, Entry, Event, Hex, Id, Kind, RoomBody, RoomTerms, Rule, Seen, Signer, Step } from "../../engine/src/types.ts"
+import { readBetween, type Between, type Card } from "./between.ts"
 import type { Circles } from "./circles.ts"
-import type { Room, RoomLine, Trouble } from "./contract.ts"
+import type { JobLine, Room, RoomLine, Trouble } from "./contract.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { Private } from "./private.ts"
@@ -18,6 +19,7 @@ export type RoomKept = {
   id: Id; circle: Id
   gate?: { secret: Hex; key: Hex } // only on the Mac that keeps the order
   title?: { salt: string; text: string }
+  said?: Record<Hex, { salt: string; text: string }> // by their print: the lines a step came with, one list in each
   chat: { id: Id; who: Id; words: string; at: number }[]
   outbox: Event<RoomBody>[] // signed here and not in the record yet
   trouble?: string // what ends all that is shared here
@@ -43,6 +45,7 @@ export function openRooms(o: {
   private: Private
   now(): number
   later?(ms: number, done: () => void): () => void
+  jobs?(room: Id): JobLine[] // this person's own jobs for a room
   wait?(): number // how long a voter's Mac waits before it confirms, for tests
   /** A dishonest Mac, for tests: what it sends to this person instead, or nothing. */
   lie?(to: Id, m: Between): Between | undefined
@@ -124,7 +127,27 @@ export function openRooms(o: {
     }
   }
 
-  const sendFrom = (r: Live, to: Id, from: number) => { for (const entry of r.entries.slice(from - 1)) send(r, to, { entry }) }
+  /** The words behind a step's print, for those in the room. */
+  const wordsOf = (r: Live, print: Hex): Between | undefined => {
+    const said = r.kept.said?.[print]
+    return said && { contents: { print, salt: said.salt, text: said.text } }
+  }
+  const asksFor = (event: Event<RoomBody>): Hex | undefined => event.body.kind === "step.asked" ? event.body.step.what : undefined
+
+  function sendFrom(r: Live, to: Id, from: number) {
+    for (const entry of r.entries.slice(from - 1)) {
+      send(r, to, { entry })
+      const words = asksFor(entry.event) && wordsOf(r, asksFor(entry.event)!)
+      if (words) send(r, to, words)
+    }
+  }
+
+  const lines = (text: string | undefined): string[] => {
+    try {
+      const list = JSON.parse(text ?? "[]") as unknown
+      return Array.isArray(list) ? list.filter((line): line is string => typeof line === "string").slice(0, 12).map(line => line.slice(0, 500)) : []
+    } catch { return [] }
+  }
 
   // ---------- The record ----------
 
@@ -271,7 +294,11 @@ export function openRooms(o: {
         if (theirs < r.state.n) sendFrom(r, from.member, theirs + 1)
         if (theirs === 0 && r.kept.title) send(r, from.member, { contents: { print: r.state.terms!.goal, salt: r.kept.title.salt, text: r.kept.title.text } })
         // what hasn't been put in yet is said again
-        for (const one of r.kept.outbox) send(r, from.member, { event: one })
+        for (const one of r.kept.outbox) {
+          send(r, from.member, { event: one })
+          const words = asksFor(one) && wordsOf(r, asksFor(one)!)
+          if (words) send(r, from.member, words)
+        }
       }
       return
     }
@@ -297,12 +324,17 @@ export function openRooms(o: {
       return
     }
     if ("contents" in m) {
+      const { print: of_, salt, text } = m.contents
+      if (print(text, salt) !== of_) return
       for (const r of live.values()) {
-        if (r.kept.circle === circleId && !r.kept.title && r.state.terms!.goal === m.contents.print && print(m.contents.text, m.contents.salt) === m.contents.print) {
-          r.kept.title = { salt: m.contents.salt, text: m.contents.text }
-          save(r)
-          changed(r)
-        }
+        if (r.kept.circle !== circleId || !named(r).includes(from.member)) continue
+        // the room's words, or those of a step that is in the record or on its way there
+        if (!r.kept.title && r.state.terms!.goal === of_) r.kept.title = { salt, text }
+        else if (!r.kept.said?.[of_] && (Object.values(r.state.steps).some(step => step.step.what === of_) || [...r.heard.values()].some(one => asksFor(one.event) === of_))) {
+          r.kept.said = { ...r.kept.said, [of_]: { salt, text } }
+        } else continue
+        save(r)
+        changed(r)
       }
       return
     }
@@ -317,8 +349,9 @@ export function openRooms(o: {
 
   // ---------- Signing ----------
 
-  /** Signs as this person or their Pact. Resolves once the entry is back in this Mac's own copy. */
-  async function put(r: Live, as: "person" | "pact", body: RoomBody): Promise<Entry<RoomBody>> {
+  /** Signs as this person or their Pact, or takes what a phone of theirs signed. Resolves once the entry is back in this
+   *  Mac's own copy. words: what goes to the others right after it. */
+  async function put(r: Live, as: "person" | "pact", body: RoomBody, signed?: Event<RoomBody>, words?: Between): Promise<Entry<RoomBody>> {
     const c = me(r) === undefined ? undefined : circle(r)
     if (!c) throw new Sorry(NOT_HERE)
     if (r.kept.trouble) throw new Sorry(r.kept.trouble)
@@ -326,13 +359,14 @@ export function openRooms(o: {
     // however the opening is dated, their own Pact waits its ten minutes from when it came here
     if (body.kind === "step.asked" && o.now() < r.got[1]! + JOINING && named(r).some(m => !r.state.members[m]!.joined && !r.state.members[m]!.left)) throw new Sorry("Someone may still come.")
     const by: Signer = as === "person" ? { as, id: c.me, device: c.keys.person.device } : { as, id: c.keys.pact.id }
-    const made = write(r.kept.id, newId(), by, body, (as === "person" ? c.keys.person : c.keys.pact).secret, { n: r.state.n, head: r.state.heads[r.state.n]! } as Seen) as Event<RoomBody>
+    const made = signed ?? write(r.kept.id, newId(), by, body, (as === "person" ? c.keys.person : c.keys.pact).secret, { n: r.state.n, head: r.state.heads[r.state.n]! } as Seen) as Event<RoomBody>
     const why = acceptsRoom(r.state, made, Math.max(o.now(), r.state.at))
     if (why !== null) throw new Sorry(why)
     if (keeping(r)) {
       const refused = order(r, made)
       if (refused !== undefined) throw new Sorry(refused)
       send(r, "all", { event: made }) // so that the others know what there was to put in
+      if (words) send(r, "all", words)
       return r.entries.find(e => e.event.nonce === made.nonce)!
     }
     r.kept.outbox = [...r.kept.outbox, made]
@@ -350,6 +384,7 @@ export function openRooms(o: {
       waiting.set(made.nonce, one => { off(); done(one) })
     })
     send(r, "all", { event: made })
+    if (words) send(r, "all", words)
     return back
   }
 
@@ -429,7 +464,37 @@ export function openRooms(o: {
     await put(r, "person", { kind: "checkpoint.signed", n: r.state.n, head: r.state.heads[r.state.n]! })
   }
 
-  const handlers: Pick<Handlers, "openRoom" | "room"> = {
+  /** What a phone signed has to be this person's, and exactly what the command says. */
+  function fromPhone(r: Live, signed: unknown, body: RoomBody): Event<RoomBody> | undefined {
+    if (signed === undefined) return
+    const read = readBetween(JSON.stringify({ event: signed }), false)
+    const event = read !== null && typeof read === "object" && "event" in read ? read.event as Event<RoomBody> : undefined
+    const same = event && JSON.stringify(Object.entries(event.body).sort()) === JSON.stringify(Object.entries(body).sort())
+    if (!same || event.log !== r.kept.id || event.by.as !== "person" || event.by.id !== r.kept.me) throw new Sorry(NOT_UNDERSTOOD)
+    return event
+  }
+  const stepIn = (r: Live, step: unknown) => {
+    if (typeof step !== "string" || !Object.hasOwn(r.state.steps, step)) throw new Sorry("Pact doesn’t know that question.")
+    return r.state.steps[step]!
+  }
+
+  const handlers: Pick<Handlers, "openRoom" | "room" | "vote" | "check"> = {
+    async vote({ room, step, yes, signed }) {
+      const r = live_(room)
+      if (typeof yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+      const body: RoomBody = { kind: "step.answered", step, asked: stepIn(r, step).hash, yes }
+      await put(r, "person", body, fromPhone(r, signed, body))
+    },
+    async check({ room, step, right, signed }) {
+      const r = live_(room)
+      stepIn(r, step)
+      if (typeof right !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+      const done = r.entries.find(e => e.event.body.kind === "step.done" && e.event.body.step === step)
+      if (!done) throw new Sorry("That isn’t done yet.")
+      const body: RoomBody = { kind: "step.checked", step, done: done.hash, found: right ? "right" : "wrong" }
+      await put(r, "person", body, fromPhone(r, signed, body))
+    },
+
     async openRoom(details) {
       const c = o.circles.of(details.circle)
       const words = typeof details.words === "string" ? details.words.trim().slice(0, 2000) : ""
@@ -500,6 +565,14 @@ export function openRooms(o: {
     return { id: r.kept.id, circle: r.kept.circle, title: r.kept.title?.text ?? "A room", people: named(r).filter(m => inIt(r, m)).length, state: over(r) ? "over" : inIt(r, mine) ? "in" : "asked" }
   }
 
+  /** The question, from what was signed: nothing anyone wrote beside it. */
+  const titleOf = ({ meaning, money }: Step): string => {
+    const amount = money && written(money, money.currency)
+    if (meaning === "pay") return amount ? `Pay ${amount}?` : "Pay?"
+    if (meaning === "book") return amount ? `Book for ${amount}?` : "Book this?"
+    return { send: "Send this?", delete: "Delete this?", share: "Share this?", unsure: "Press this?" }[meaning]
+  }
+
   function view(r: Live): Room {
     const c = circle(r), mine = r.kept.me, { rule, opener, until } = { rule: r.state.terms!.rule, opener: r.state.opener!, until: r.state.terms!.until }
     const out = lost(r)
@@ -513,8 +586,9 @@ export function openRooms(o: {
       const begun = r.entries.find(e => e.event.body.kind === "step.begun" && e.event.body.step === step)
       const askedAt = r.entries.find(e => e.hash === asked.hash)!
       const dated = begun && late(begun, r.got[begun.n]!)
+      const at = asked.step.where.site ?? asked.step.where.app
       return {
-        step, by: asked.by, title: asked.step.where.site ?? asked.step.where.app, answers: asked.answers, without: without(r.state), need: t.need, of: t.of, until: asked.step.until,
+        step, by: asked.by, title: titleOf(asked.step), lines: [at, ...lines(r.kept.said?.[asked.step.what]?.text)], answers: asked.answers, without: without(r.state), need: t.need, of: t.of, until: asked.step.until,
         ...asked.voters.includes(mine) && { you: true }, sign: { log: r.kept.id, asked: asked.hash, circle: r.kept.circle }, state: t.is, checked: asked.checks,
         ...out.some(x => asked.voters.includes(x.member)) && { gone: [...new Set(out.map(x => nameOf(r, x.member)))] },
         ...askedAt.at < r.got[1]! + JOINING && named(r).some(m => !r.entries.some(e => e.n < askedAt.n && e.event.by.id === m)) && { early: true as const },
@@ -522,7 +596,8 @@ export function openRooms(o: {
       }
     })
     const why = trouble(r)
-    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, ...why && { trouble: why } }
+    const own = { jobs: o.jobs?.(r.kept.id) ?? [], shares: {} }
+    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, ...why && { trouble: why } }
   }
 
   // ---------- Following the circles ----------
@@ -572,6 +647,11 @@ export function openRooms(o: {
 
   return {
     handlers,
+    /** Why a job can't be asked for in this room, if it can't. */
+    mayWork(room: Id): string | undefined {
+      const r = live.get(room)
+      return !r || me(r) === undefined || !inIt(r, r.kept.me) ? "Join that room first." : over(r) ? "That room is over." : undefined
+    },
     /** What another Mac of a circle said about its rooms. Open so that a test can say what no honest Mac would. */
     heard,
     list: (): Room[] => [...live.values()].map(view),
@@ -579,6 +659,13 @@ export function openRooms(o: {
       const r = live_(room)
       return {
         sign: (as: "person" | "pact", body: RoomBody) => put(r, as, body),
+        /** Asks the room as this person's Pact. The lines are what the room reads beside the title and the site. */
+        ask(body: RoomBody & { kind: "step.asked" }, said: string[]) {
+          const salt = newId(), text = JSON.stringify(said), of = print(text, salt)
+          r.kept.said = { ...r.kept.said, [of]: { salt, text } }
+          save(r)
+          return put(r, "pact", { ...body, step: { ...body.step, what: of } }, undefined, { contents: { print: of, salt, text } })
+        },
         state: (): RoomState => r.state,
         entries: (): Entry<RoomBody>[] => [...r.entries],
         /** For this Mac's own Pact's steps, without the devices that are gone. */
