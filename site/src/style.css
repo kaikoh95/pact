@@ -1373,7 +1373,6 @@ details p {
 
 /* ---------- The current place ---------- */
 /* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names. */
-/* Kept on one line each: the formatter's added semicolon would change the value as it is built, by one space. */
 :root[data-pact="fire"] {
   --pact: 255 92 56;
 }
