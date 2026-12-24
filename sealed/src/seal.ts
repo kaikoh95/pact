@@ -79,6 +79,7 @@ export function seal(o: {
   meet: Uint8Array; who?: string; hello?: Uint8Array
   most?: number // the longest message taken from the other side, in bytes
   later?(ms: number, done: () => void): () => void
+  admit?(them: Uint8Array): boolean // a pairing's answering side: whether this key may go on. Asked before `r` leaves
   put(packet: Uint8Array): void
   broken(): void // the line is over: whatever carried it can be closed
   // words: only a pairing has them, for both people to compare.
@@ -222,7 +223,7 @@ export function seal(o: {
     }
     state = got.finished
     if (!pairing) return through(new Uint8Array(0))
-    if (got.message.length < 32) throw new Error("not a last message")
+    if (got.message.length < 32 || o.admit && !o.admit(h.remoteStaticPublicKey!)) throw new Error("not one to go on with")
     o.put(state.send.encrypt(r!))
     through(got.message.slice(32), r)
   }

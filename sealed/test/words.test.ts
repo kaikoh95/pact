@@ -126,3 +126,15 @@ for (const pattern of ["XKpsk3", "KK"] as const) test(`${pattern}: a handshake t
   stuck.carry()
   assert.equal(stuck.A.about, undefined)
 })
+
+test("whoever the Mac won't have gets no bytes to make words from", () => {
+  const mac = newKeys(), guest = newKeys(), out: Uint8Array[] = []
+  let ready = 0, broken = 0, shown: Uint8Array | undefined
+  const feed = seal({ pattern: "XKpsk3", role: "responder", me: mac, secret, meet, admit: them => { shown = them; return false }, put: p => out.push(p), broken: () => { broken++ }, ready: () => { ready++ } })
+  const h = byHand("initiator", guest, mac.public)
+  feed(h.writeMessage(new Uint8Array(0)).packet)
+  h.readMessage(out[0]!)
+  feed(h.writeMessage(text.encode("n".repeat(32))).packet)
+  assert.deepEqual([out.length, ready, broken], [1, 0, 1])
+  assert.deepEqual(shown, guest.public)
+})

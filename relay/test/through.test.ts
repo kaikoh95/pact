@@ -51,6 +51,7 @@ test("someone photographed the code and is faster: the person's phone says so, a
     put: p => other.ws.send(p), broken() {}, ready: line => { theirs = line },
   })
   feed(new Uint8Array(await other.binary()))
+  feed(new Uint8Array(await other.binary())) // the bytes that the Mac held back
 
   let words = 0
   await assert.rejects(pair(local.at, code, { name: "Ana's phone", sign: "" }, { socket: socketFor(local.at), words: () => { words++ } }), { message: "That code didn't work. It may be used or too old. Ask your Mac for a new one." })
