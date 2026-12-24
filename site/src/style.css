@@ -1464,6 +1464,9 @@ details p {
   position: fixed;
   z-index: 3;
 }
+#flyer.sliding {
+  position: fixed;
+}
 #interest {
   margin-top: 36px;
 }

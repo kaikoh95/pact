@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { eased, onBox, paceOf, seatAt, turn, via } from "../src/flight.ts"
+import { eased, onBox, paceOf, seatAt, slides, turn, via } from "../src/flight.ts"
 import type { Seat, Turn } from "../src/flight.ts"
 import type { Avatar } from "../src/journey/light.ts"
 import { curve, soft } from "../src/journey/path.ts"
@@ -134,6 +134,17 @@ test("where it sits as its box goes up", () => {
     const [x, middle] = seatAt("film", "fire", box, text, 72, row.room)
     near([x, middle], [174.4, row.middle], row.name)
   }
+})
+
+test("while it slides it stands still in the window", () => {
+  const rows: { name: string; room: typeof MIDDLE; middle: number; slides: boolean }[] = [
+    { name: "on the box's top edge it moves with the page", room: MIDDLE, middle: 89.6, slides: false }, // prettier-ignore
+    { name: "its head at the window's top", room: MIDDLE, middle: 36, slides: true },
+    { name: "at the box's bottom it moves with the page again", room: MIDDLE, middle: 30, slides: false }, // prettier-ignore
+    { name: "whole below the circle", room: OVER, middle: 147, slides: true },
+    { name: "under the circle and still on the edge", room: OVER, middle: 148.6, slides: false },
+  ]
+  for (const row of rows) assert.equal(slides([174.4, row.middle, 72, 1], row.room), row.slides, row.name) // prettier-ignore
 })
 
 // The avatar measures 72, so half of it is 36. Under the circle the free part of the window starts at 111, beside it at 0.

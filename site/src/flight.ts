@@ -16,6 +16,9 @@ type Room = { h: number; top: number; left: number; right: number }
 // pass under it, and at the window's top beside it.
 const freeTop = (x: number, size: number, { top, left, right }: Room) =>
   x - size / 2 < right && x + size / 2 > left ? top : 0
+// Whether the seat stands still in the window while the page moves: it has slid to where the free part starts.
+export const slides = ([x, y, size]: Seat, room: Room) =>
+  Math.abs(y - freeTop(x, size, room) - size / 2) < 0.01
 // The seat on a box, kept clear of the words above it. width is what the avatar's canvas measures.
 // With room given it stays in the window: once the box's top has gone up past what is free, it slides down the box's side.
 export function seatAt(
@@ -157,9 +160,12 @@ export function createFlight({
     at = [x, y, size, solid]
     // The style takes a number and writes it as text. Its type only names the text.
     ;(flyer.style as { opacity: string | number }).opacity = solid
+    // A seat that slides is fixed in the window, so that no scroll moves it before the script has its say.
+    const sliding = !flight && slides(at, room())
     const a = flyer.offsetWidth,
-      base = flight ? { left: 0, top: 0 } : after.getBoundingClientRect()
+      base = flight || sliding ? { left: 0, top: 0 } : after.getBoundingClientRect()
     flyer.classList.toggle("flying", !!flight)
+    flyer.classList.toggle("sliding", sliding)
     flyer.style.transform = `translate(${x - size / 2 - base.left}px, ${y - size / 2 - base.top}px) scale(${size / a})`
   }
   function step(time: number) {
@@ -203,7 +209,7 @@ export function createFlight({
     away = false
     out(false)
     flyer.hidden = line.hidden = true
-    flyer.classList.remove("flying")
+    flyer.classList.remove("flying", "sliding")
     round.classList.remove("out")
   }
   function draw() {
@@ -258,8 +264,8 @@ export function createFlight({
           if (!read!(time)) return
           const want = seat(place as Boxed, time),
             t = flyer.getBoundingClientRect()
-          if (Math.hypot(t.left + t.width / 2 - want[0], t.top + t.height / 2 - want[1]) > 0.5)
-            put(want)
+          const moved = Math.hypot(t.left + t.width / 2 - want[0], t.top + t.height / 2 - want[1])
+          if (moved > 0.5 || flyer.classList.contains("sliding") !== slides(want, room())) put(want)
         }
         draw()
       })

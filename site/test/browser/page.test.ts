@@ -408,6 +408,21 @@ test(
     })
     for (const { pair, holds } of over) assert.ok(holds, pair)
 
+    // While it slides down its box's side, the browser holds it still: the page moves, and it doesn't wait for a script.
+    const filmAt = async (top: number) => {
+      await by(page, (await box(page, "#film .frame")).top - top)
+      await page.clock.runFor(100)
+      await standsAt(page, "film")
+      return (await box(page, "#flyer")).top
+    }
+    const held = await filmAt(20)
+    await by(page, 50)
+    assert.equal((await box(page, "#flyer")).top, held, "it slides standing still in the window")
+    // Back on the box's top edge it moves with the page again.
+    const standing = await filmAt(200)
+    await by(page, 50)
+    assert.equal((await box(page, "#flyer")).top, standing - 50, "and with the page when it stands")
+
     await jump(page, 0)
     await until(page, () => {
       const hidden = (selector: string) => document.querySelector<HTMLElement>(selector)!.hidden
