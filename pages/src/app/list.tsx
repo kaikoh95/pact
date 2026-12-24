@@ -26,7 +26,7 @@ const STATES: Record<State, { words: string; icon: "clock" | "plus" | "play" | "
   disputed: { words: "Disputed", icon: "triangle-alert", tone: "bad" },
   stuck: { words: "Stuck", icon: "pause", tone: "bad" },
 }
-const BACK: State[] = ["checking", "right", "used", "disputed"]
+export const BACK: State[] = ["checking", "right", "used", "disputed"]
 const SETTLED: State[] = ["right", "used", "disputed"]
 const TAKEN: State[] = ["working", "checking"]
 
@@ -55,7 +55,7 @@ export function useNames(list: WorkList): { name: Named; people: Room["people"] 
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
 /** "after 1 to 4" */
-function after(numbers: number[]) {
+export function after(numbers: number[]) {
   const inARow = numbers.length > 2 && numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1)
   return `after ${inARow ? `${numbers[0]} to ${numbers.at(-1)}` : and(numbers.map(String))}`
 }

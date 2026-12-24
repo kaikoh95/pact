@@ -479,3 +479,23 @@ button.name { min-height: 24px }
 .limits-own .link { margin-left: 8px }
 .limit-picks { display: flex; flex-wrap: wrap; gap: 12px }
 .invited .tick { flex: none }
+.sharing { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 56px }
+.streams { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; overflow: visible }
+.streams path { fill: none; stroke: var(--hue); stroke-width: 5; stroke-linecap: round; opacity: .55 }
+.streams path[data-flowing] { opacity: 1; stroke-dasharray: 12 10; animation: stream .5s linear infinite }
+@keyframes stream { to { stroke-dashoffset: -22 } }
+@media (prefers-reduced-motion: reduce) { .streams path[data-flowing] { animation: none } }
+:root[data-still] .streams path[data-flowing] { animation: none }
+.hub { display: flex; flex-direction: column; align-self: center; min-width: 12rem; text-align: center; padding: 12px 22px; border-radius: 22px; background: var(--card); overflow-wrap: anywhere }
+.did { padding: 6px 14px; overflow: hidden }
+.did table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left }
+.did th { font-size: .875rem; font-weight: 600; color: var(--soft); text-align: left }
+.did th, .did td { padding: 10px 8px 10px 0; vertical-align: top; overflow-wrap: anywhere }
+.did tbody tr { border-top: 1px solid var(--bubble) }
+.did th:first-child { width: 36% }
+.did th:nth-child(2) { width: 24% }
+.did td .note { display: block }
+.did .n { color: var(--soft) }
+.did .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; white-space: normal }
+.judge { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.judge .btn { white-space: normal; padding-inline: 12px }

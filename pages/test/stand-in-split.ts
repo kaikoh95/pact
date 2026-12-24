@@ -60,6 +60,10 @@ export function splitEffects(store: Store, command: string, details: any): { got
     helped(store, details)
     return { got: null }
   }
+  if (command === "checkPart") {
+    changeList(store, (list) => void list.parts.forEach((each) => each.id === details.part && each.checks.push({ by: "ana", how: "person", right: details.right, why: details.why })))
+    return { got: null }
+  }
   if (command !== "list") return undefined
   changeList(store, (list) => {
     const one = (id: string) => list.parts.find((each) => each.id === id)!

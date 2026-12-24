@@ -1,5 +1,5 @@
 // A room: who is there, what it was asked, what people write, and the way out. And opening one.
-import { useState, type FormEvent } from "react"
+import { Fragment, useRef, useState, type FormEvent } from "react"
 import type { Rule } from "../../../engine/src/types.ts"
 import type { Circle, GroupQuestion, Room } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -15,6 +15,7 @@ import { Question } from "../look/question.tsx"
 import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Helping } from "./help.tsx"
+import { farAlong, Streams, WhoDidWhat } from "./shared.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { JobRow } from "./now.tsx"
 import { Page } from "./page.tsx"
@@ -82,6 +83,8 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const others = room.people.filter((person) => !person.you && person.state === "in")
   const alone = !over && inIt && others.length === 0
   const shown = alone ? [me] : room.people
+  const row = useRef<HTMLUListElement>(null)
+  const going = over ? undefined : room.lists.find((list) => list.state === "going")
   const mark = marks(shown)
   const title = `${cut(opener.name)} opened a room`
   const narrow = useNarrow()
@@ -138,11 +141,12 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           </div>
         </Card>
       )}
-      <ul className="someones in-room" aria-label="Who is in the room">
+      {sharing(going, shown, row, (
+      <ul ref={row} className="someones in-room" aria-label="Who is in the room">
         {shown.map((person, i) => {
           const at = doing(person, over ? undefined : waiting)
           return (
-            <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words} faded={person.state !== "in" || !person.here}>
+            <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words ?? (going && farAlong(going, person.id))} faded={person.state !== "in" || !person.here}>
               {mine && inIt && !person.you && person.state !== "left" && (
                 <Menu
                   className="person-more"
@@ -156,6 +160,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           )
         })}
       </ul>
+      ))}
       {alone && (
         <div className="empty">
           <p>
@@ -202,11 +207,25 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
 }
 
 /** What happens in the room: what it is asked, and their own Pact's part in it. */
+/** While a list is going, the people stand over the streams to the Mac that asked. */
+function sharing(list: Room["lists"][number] | undefined, people: Member[], row: React.RefObject<HTMLUListElement | null>, members: React.ReactNode) {
+  return list ? (
+    <Streams list={list} people={people} row={row}>
+      {members}
+    </Streams>
+  ) : (
+    members
+  )
+}
+
 function Happens({ room, mine }: { room: Room; mine: boolean }) {
   return (
     <>
       {room.lists.map((list) => (
-        <Helping key={list.id} list={list} room={room} />
+        <Fragment key={list.id}>
+          <Helping list={list} room={room} />
+          <WhoDidWhat list={list} room={room} />
+        </Fragment>
       ))}
       {room.steps.length > 0 && (
         <section aria-labelledby="asked">

@@ -8,6 +8,7 @@ import { ended } from "../look/words.ts"
 import { useCircles } from "./circles.tsx"
 import { useGroupAsks } from "./group-asks.ts"
 import { offered } from "./here.tsx"
+import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
 
 export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean } {
@@ -27,7 +28,8 @@ export function saying(now: Views["now"] | null | undefined, paused: boolean, gr
 
 function inRoom(room: Room): { line: string; needs: boolean } {
   const asked = room.steps.find((step) => step.state === "waiting")
-  if (!asked) return { line: "In the room", needs: false }
+  const going = room.lists.find((list) => list.state === "going")
+  if (!asked) return { line: going ? back(going) : "In the room", needs: false }
   const me = room.people.find((person) => person.you)!.id
   if (asked.you && asked.answers[me] === undefined) return { line: "Waiting for your yes", needs: true }
   return { line: `Waiting for ${Math.max(1, asked.of - Object.keys(asked.answers).length)}`, needs: false }

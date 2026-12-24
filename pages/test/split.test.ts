@@ -286,3 +286,98 @@ describe("the layer over a helper’s window", () => {
     assert.equal(await button("Stop").count(), 0)
   })
 })
+
+const table = () => page.getByRole("table", { name: "Who did what" })
+const row = (title: string) => table().getByRole("row").filter({ hasText: title })
+const shared = (edit: (list: WorkList) => void = () => {}) => ({
+  path: "/room/places",
+  before: (stand: StandIn) => {
+    const list = going()
+    edit(list)
+    split(stand, list)
+  },
+})
+const flowing = () => page.locator(".streams path[data-flowing]")
+
+describe("who did what, in the room", () => {
+  test("is one table with headings: each part, on whose Mac, and how it was checked", async () => {
+    await open(shared())
+    await heading("Who did what", 2)
+    assert.deepEqual(await table().getByRole("columnheader").allTextContents(), ["Part", "Done by", "Checked"])
+    for (const words of ["Ben’s Mac", "Checked", "Pages opened again by Chi"]) await row("Places 1 to 12").getByText(words, { exact: true }).waitFor()
+    await row("Places 25 to 36").getByText("Dee’s Mac").waitFor()
+    await row("Best three").getByText("after 1 to 4").waitFor()
+    await sees("Asked by you")
+  })
+
+  test("names the Mac where a person has several", async () => {
+    await open(shared((list) => void (list.parts[0]!.mac = "Ben’s mini")))
+    await row("Places 1 to 12").getByText("Ben’s mini").waitFor()
+  })
+
+  test("can be said to be right, or wrong with why, by anyone but who did it", async () => {
+    await open(shared((list) => void Object.assign(list.parts[1]!, { who: "ana" })))
+    assert.equal(await row("Places 13 to 24").getByRole("button").count(), 0)
+    assert.equal(await row("Places 37 to 48").getByRole("button").count(), 0, "nothing is back")
+    await row("Places 1 to 12").getByRole("button", { name: "It’s right" }).click()
+    await until(() => sent("checkPart").length === 1, "checkPart")
+    await row("Places 1 to 12").getByText("You say it’s right").waitFor()
+    assert.equal(await row("Places 1 to 12").getByRole("button").count(), 0)
+    assert.deepEqual(sent("checkPart"), [{ room: "places", list: "l1", part: "p1", right: true }])
+  })
+
+  test("asks what is wrong", async () => {
+    await open(shared())
+    await row("Places 1 to 12").getByRole("button", { name: "Something’s wrong" }).click()
+    await dialog().getByRole("textbox", { name: "What is wrong?" }).fill("The price is old")
+    await dialog().getByRole("button", { name: "Send" }).click()
+    await until(() => sent("checkPart").length === 1, "checkPart")
+    assert.deepEqual(sent("checkPart"), [{ room: "places", list: "l1", part: "p1", right: false, why: "The price is old" }])
+  })
+
+  test("shows how far each helper is, under their avatar", async () => {
+    await open(shared())
+    const people = page.getByRole("list", { name: "Who is in the room" })
+    await people.getByRole("listitem").filter({ hasText: "Dee" }).getByText("9 of 12").waitFor()
+    await page.getByText("Ana’s Mac").waitFor()
+    await sees("2 of 5 back")
+  })
+
+  test("says the news politely, at most once in ten seconds", async () => {
+    await open(shared())
+    const news = page.locator("[aria-live=polite].news")
+    await until(async () => (await news.textContent()) === "2 of 5 back", "the news")
+    changeList(stand, (list) => void (list.parts[2]!.state = "checking"))
+    await sees("3 of 5 back")
+    assert.equal(await news.textContent(), "2 of 5 back")
+  })
+
+  test("moves a stream only when a result travels", async () => {
+    await open(shared())
+    await table().waitFor()
+    await page.waitForTimeout(300)
+    assert.equal(await flowing().count(), 0, "still while nothing comes")
+    changeList(stand, (list) => void (list.parts[2]!.state = "checking"))
+    await flowing().first().waitFor()
+    assert.equal(await flowing().count(), 1)
+    await until(async () => (await flowing().count()) === 0, "it stops")
+  })
+
+  test("keeps the streams still with reduced motion", async () => {
+    await open({ ...shared(), motion: "reduce" })
+    await table().waitFor()
+    changeList(stand, (list) => void (list.parts[2]!.state = "checking"))
+    await sees("3 of 5 back")
+    assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect).target?.closest(".streams")).length), 0)
+  })
+
+  for (const [width, scheme] of [[390, "light"], [390, "dark"], [768, "light"], [1280, "dark"]] as const) {
+    test(`fits and reads, ${width} ${scheme}`, async () => {
+      await open({ ...shared((list) => void (list.parts[0]!.title = "Donaudampfschifffahrtsgesellschaft ".repeat(6).trim())), width, scheme })
+      await table().waitFor()
+      assert.deepEqual(await spillsOn(page), [])
+      assert.deepEqual(await faintOn(page), [])
+      assert.deepEqual(await unnamedOn(page), [])
+    })
+  }
+})
