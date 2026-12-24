@@ -4,6 +4,7 @@ import { useState } from "react"
 import type { Job, Room, Views, WorkList } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { Act, Button, Card } from "../look/button.tsx"
+import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { day } from "../look/words.ts"
 import { offered } from "./here.tsx"
@@ -47,7 +48,7 @@ export function YourPart({ job }: { job: Job }) {
         </div>
       )}
       {part.sent && (
-        <section aria-label={`What goes to ${cut(part.for)}`}>
+        <section className="goes" aria-label={`What goes to ${cut(part.for)}`}>
           <Button look="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
             What goes to {cut(part.for)}
           </Button>
@@ -107,23 +108,29 @@ function Offer({ list, room, asker }: { list: WorkList; room: Room; asker: strin
         <div className="limit-picks">
           <label className="labelled">
             At most
-            <select className="field" value={String(minutes)} onChange={(event) => setOwn({ ...own, minutes: event.target.value === "null" ? null : Number(event.target.value) })}>
+            <span className="select">
+              <select className="field" value={String(minutes)} onChange={(event) => setOwn({ ...own, minutes: event.target.value === "null" ? null : Number(event.target.value) })}>
               {[30, 60, 120, 240, null].map((one) => (
                 <option key={String(one)} value={String(one)}>
                   {long(one)}
                 </option>
               ))}
             </select>
+            <Icon name="chevron-down" size={16} />
+            </span>
           </label>
           <label className="labelled">
             Keep of your plan
-            <select className="field" value={keep} onChange={(event) => setOwn({ ...own, keep: Number(event.target.value) })}>
+            <span className="select">
+              <select className="field" value={keep} onChange={(event) => setOwn({ ...own, keep: Number(event.target.value) })}>
               {[10, 20, 50, 80].map((one) => (
                 <option key={one} value={one}>
                   {one}%
                 </option>
               ))}
             </select>
+            <Icon name="chevron-down" size={16} />
+            </span>
           </label>
         </div>
       )}

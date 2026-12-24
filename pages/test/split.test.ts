@@ -203,6 +203,7 @@ const offer = () => page.getByRole("group", { name: "Help Ben?" })
 describe("being asked to help", () => {
   test("says what would happen, what it costs and who sees what", async () => {
     await open({ path: "/room/places", before: forBen() })
+    assert.equal(await page.locator(".streams").count(), 0, "no streams before anybody helps")
     for (const words of ["Places to stay", "5 parts", /in a clean window\. It can’t see your things\./, /Your AI is used, and its maker’s terms may not foresee this\./, /Sites in Ben’s parts see your internet address\./, "Up to 1 hour of your AI’s work, keeping 20% of its plan."]) await offer().getByText(words).first().waitFor()
   })
 
@@ -543,4 +544,25 @@ describe("a share of something bought together", () => {
     await sees("You paid Ana back $10.33")
     assert.equal(await button("Pay Ana back").count(), 0)
   })
+})
+
+describe("what fits", () => {
+  const table = [`| ${Array.from({ length: 20 }, (_, i) => `Column ${i}`).join(" | ")} |`, `|${"---|".repeat(20)}`, ...Array.from({ length: 2000 }, (_, row) => `| ${Array.from({ length: 20 }, (_, i) => `${row}.${i}`).join(" | ")} |`)].join("\n")
+
+  for (const [width, scheme] of [[390, "dark"], [768, "light"], [1280, "light"]] as const) {
+    test(`a result of 2,000 rows and 20 columns, ${width} ${scheme}`, async () => {
+      await open({ ...job(going(), { state: "done", result: table }), width, scheme })
+      await page.getByRole("region", { name: "Result" }).getByRole("columnheader", { name: "Column 19" }).waitFor()
+      assert.deepEqual(await spillsOn(page), [])
+    })
+
+    test(`a stuck list with nobody helping, ${width} ${scheme}`, async () => {
+      const list = Object.assign(going(), { helpers: [], stuck: { part: "p4", words: "Nobody is left who can do “Places 37 to 48”." } })
+      await open({ ...job(list), width, scheme })
+      await sees("2 of 5 back · Nobody is helping yet")
+      assert.deepEqual(await spillsOn(page), [])
+      assert.deepEqual(await faintOn(page), [])
+      assert.deepEqual(await unnamedOn(page), [])
+    })
+  }
 })

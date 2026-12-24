@@ -85,7 +85,8 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const alone = !over && inIt && others.length === 0
   const shown = alone ? [me] : room.people
   const row = useRef<HTMLUListElement>(null)
-  const going = over ? undefined : room.lists.find((list) => list.state === "going")
+  // The streams are drawn once somebody helps.
+  const going = over ? undefined : room.lists.find((list) => list.state === "going" && list.helpers.length > 0)
   const mark = marks(shown)
   const title = `${cut(opener.name)} opened a room`
   const narrow = useNarrow()
