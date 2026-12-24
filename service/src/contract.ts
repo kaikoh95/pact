@@ -256,6 +256,7 @@ export type Commands = {
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
+  tryRoom: [Record<string, never>, { circle: string; room: string }] // practice friends on this Mac, and a room with them
   openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string }, { room: string }]
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there

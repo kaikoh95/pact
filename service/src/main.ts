@@ -15,6 +15,7 @@ import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { cleanup } from "./direct.ts"
 import { openRooms } from "./rooms.ts"
+import { openPractice, PRACTICE, withPractice } from "./practice.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -199,17 +200,26 @@ export async function start(o: {
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
-    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
+    const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
+    closing.push(() => practice.close())
+    practice.resume()
+    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
     shared.onChange(id => {
       views.changed(`room/${id}`)
       jobs.roomChanged(id)
     })
-    views.provide("circles", () => circles.list())
+    const everyCircle = () => {
+      const made = practice.circle()
+      return [...circles.list().filter(circle => circle.id !== PRACTICE), ...made ? [made] : []]
+    }
+    views.provide("circles", everyCircle)
     views.provide("joining", () => circles.joining())
-    views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)
-    circles.onChange(id => { views.changed("joining"); views.changed("circles"); views.changed(`circle/${id}`) })
+    views.provide("circle/", name => everyCircle().find(circle => `circle/${circle.id}` === name) ?? null)
+    const circleChanged = (id: string) => { views.changed("joining"); views.changed("circles"); views.changed(`circle/${id}`) }
+    circles.onChange(circleChanged)
+    practice.under.onChange(circleChanged)
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     let address = ""
     const line = openLine({
@@ -221,6 +231,24 @@ export async function start(o: {
         ...browsers.handlers,
         ...circles.handlers,
         ...shared.handlers,
+        async tryRoom() {
+          const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
+          if (on) return { circle: PRACTICE, room: on.id }
+          const people = practice.start()
+          const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try a room", people, rule: { by: "all" }, minutes: 120 })
+          return { circle: PRACTICE, room }
+        },
+        // Practice has no invitations and nobody to hand it to: all that can be done with it is to remove it
+        async invite(details) {
+          if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
+          return circles.handlers.invite!(details)
+        },
+        async circle(details) {
+          if (details.id !== PRACTICE) return circles.handlers.circle!(details)
+          if (!details.leave) throw new Sorry("Practice can only be removed.")
+          shared.forget(PRACTICE)
+          practice.remove()
+        },
         ...settings.handlers,
         ...jobs.handlers,
         ...openFingers({ hands, jobs }),

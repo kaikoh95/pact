@@ -63,8 +63,17 @@ export type Group = {
   done(step: Id, result: Result, evidence: Print): Promise<void>
 }
 
+/** What rooms need of the circles they are in. Practice brings its own, with lines inside the Mac. */
+export type Under = {
+  list(): { id: Id }[]
+  of(circle: Id): Pick<ReturnType<Circles["of"]>, "me" | "keys" | "mesh" | "cards" | "history" | "card">
+  attach: Circles["attach"]
+  touched: Circles["touched"]
+  onChange: Circles["onChange"]
+}
+
 export function openRooms(o: {
-  circles: Circles
+  circles: Under
   private: Private
   now(): number
   later?(ms: number, done: () => void): () => void
@@ -661,7 +670,7 @@ export function openRooms(o: {
     const out = lost(r)
     const people = named(r).map(id => ({
       id, name: nameOf(r, id), avatar: c?.cards[id]?.avatar ?? r.kept.who[id]?.avatar ?? "fire" as Kind, pact: c?.cards[id]?.pact.name ?? r.kept.who[id]?.pact ?? "",
-      ...id === mine && { you: true as const }, here: me(r) !== undefined && (id === mine || !!c?.mesh?.here(id)), macs: c?.cards[id]?.macs.length ?? 0,
+      ...id === mine && { you: true as const }, ...c?.cards[id]?.practice && { practice: true as const }, here: me(r) !== undefined && (id === mine || !!c?.mesh?.here(id)), macs: c?.cards[id]?.macs.length ?? 0,
       state: r.state.members[id]!.left ? "left" as const : r.state.members[id]!.joined ? "in" as const : "asked" as const,
     }))
     const steps = Object.entries(r.state.steps).map(([step, asked]) => {
@@ -688,7 +697,7 @@ export function openRooms(o: {
 
   /** One listener for each circle's lines, and what a change of its cards means for its rooms. */
   function follow(circleId: Id) {
-    let c: ReturnType<Circles["of"]>
+    let c: ReturnType<Under["of"]>
     try { c = o.circles.of(circleId) } catch { return }
     if (c.mesh && followed.get(circleId)?.mesh !== c.mesh) {
       followed.get(circleId)?.off()
@@ -705,7 +714,7 @@ export function openRooms(o: {
   }
 
   /** Whoever the circle no longer has is taken out of the rooms this Mac opened, as by hand. */
-  function dropGone(r: Live, c: ReturnType<Circles["of"]>) {
+  function dropGone(r: Live, c: ReturnType<Under["of"]>) {
     // taken out oneself, this Mac says nothing more
     if (!keeping(r) || over(r) || me(r) === undefined || !c.cards[c.me]) return
     for (const member of named(r)) {
@@ -714,7 +723,7 @@ export function openRooms(o: {
   }
 
   /** A device of one's own that the newest card no longer has is taken out of the room, from a Mac. */
-  function takeOut(r: Live, c: ReturnType<Circles["of"]>) {
+  function takeOut(r: Live, c: ReturnType<Under["of"]>) {
     if (over(r) || !inIt(r, c.me)) return
     for (const x of lost(r)) {
       if (x.member !== c.me || x.device === c.keys.person.device) continue
@@ -795,6 +804,18 @@ export function openRooms(o: {
     part(room: Id, steps: Id[]): (Entry<RoomBody> | Hidden)[] | undefined {
       const r = live.get(room)
       return r && steps.some(step => r.state.steps[step]) ? partOf(r.entries, steps) : undefined
+    },
+    /** Takes every room of a circle away, with what is kept of it here. */
+    forget(circle: Id): void {
+      for (const r of [...live.values()]) {
+        if (r.kept.circle !== circle) continue
+        r.confirming?.()
+        r.hold?.()
+        o.private.forget(r.kept.id)
+        o.private.remove("room", r.kept.id)
+        live.delete(r.kept.id)
+        for (const listen of [...listeners]) listen(r.kept.id)
+      }
     },
     /** The circle of a room, which what is remembered in its jobs stays with. */
     circleOf: (room: Id): Id | undefined => live.get(room)?.kept.circle,
