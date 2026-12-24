@@ -134,7 +134,9 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     if (!pen || !mood) return
     face ??= createFace(L, own!)
     const to = pen.canvas
-    const px = Math.round((to.clientWidth || 1) * Math.min(window.devicePixelRatio || 1, 2)),
+    // Out of the circle it flies back to the circle's size, so it is made for the larger of the two and never enlarged.
+    const wide = Math.max(to.clientWidth, away ? circle!.clientWidth : 0) || 1
+    const px = Math.round(wide * Math.min(window.devicePixelRatio || 1, 2)),
       [left, top] = [canvas.width, canvas.height].map(all => Math.floor((all - px) / 2)) as [
         number,
         number,
