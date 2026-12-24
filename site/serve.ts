@@ -296,7 +296,9 @@ export async function preview({
     for (const folder of watching)
       watchers.push(
         watch(folder, { recursive: true }, changed).on("error", error =>
-          console.error(`Changes in ${folder} may be missed: ${error.message}`),
+          console.error(
+            `Changes in ${folder} are no longer seen, so start the preview again: ${error.message}`,
+          ),
         ),
       )
     const first = made()

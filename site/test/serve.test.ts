@@ -342,7 +342,8 @@ test(
         await answer.text()
         assert.equal(answer.status, 200, path)
       }
-      assert.equal((await readdir(builds)).length, 1, "its build is in the folder it was given")
+      // A save in the checkout while this runs adds a build, so there may be more than one.
+      assert.ok((await readdir(builds)).length >= 1, "its build is in the folder it was given")
       child.kill(signal)
       assert.equal(await ended, 0, signal)
       assert.deepEqual(await readdir(builds), [], signal)
@@ -704,7 +705,9 @@ test("a watcher that fails is said, and the server carries on", async t => {
   asked[0]?.watcher.emit("error", new Error("the folder went"))
   assert.equal(logged.mock.callCount(), 1)
   const line = logged.mock.calls[0]?.arguments.join(" ") ?? ""
-  assert.ok(line.includes("the folder went") && !line.includes("\n"), line)
+  for (const words of ["the folder went", "no longer seen", "start the preview again"])
+    assert.ok(line.includes(words), line)
+  assert.ok(!line.includes("\n"), line)
   assert.equal((await look(site.server))[0]?.status, 200)
 })
 
@@ -749,12 +752,15 @@ test("a save during the first build isn't missed", { timeout: 5000 }, async t =>
     await pause(20)
     if (look % 10 === 0) await writeFile(words, "saved meanwhile")
   }
+  // Long enough for the rebuild to have been asked for (60 ms), with the first build still held.
+  await pause(150)
   made.hold.release()
   made.hold = null
   const site = await starting
   const served = async () => (await look(site.server))[0]?.words
   while (!t.signal.aborted && (await served()) !== "<h1>saved meanwhile</h1>") await pause(20)
   assert.equal(await served(), "<h1>saved meanwhile</h1>")
+  assert.equal(made.most, 1, "never two builds at once")
 })
 
 test("a folder that can't be watched fails the start, with nothing left open", async t => {
