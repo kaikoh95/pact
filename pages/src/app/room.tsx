@@ -21,6 +21,7 @@ import { AT_THE_MAC, offered } from "./here.tsx"
 import { JobRow } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
+import { Sharing, useSigns } from "./far.tsx"
 
 type Member = Room["people"][number]
 
@@ -85,6 +86,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const alone = !over && inIt && others.length === 0
   const shown = alone ? [me] : room.people
   const row = useRef<HTMLUListElement>(null)
+  const signs = useSigns(room.id) // what each one's Pact shows of itself
   // The streams are drawn once somebody helps.
   const going = over ? undefined : room.lists.find((list) => list.state === "going" && list.helpers.length > 0)
   const mark = marks(shown)
@@ -148,7 +150,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
         {shown.map((person, i) => {
           const at = doing(person, over ? undefined : waiting)
           return (
-            <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words ?? (going && farAlong(going, person.id))} faded={person.state !== "in" || !person.here}>
+            <Someone key={person.id} size={face} name={person.you ? "You" : person.name} avatar={person.avatar} mark={mark[i]!} mood={at.mood} doing={at.words ?? ((going && farAlong(going, person.id)) || (person.state === "in" && !over ? signs[person.id]?.line : undefined))} faded={person.state !== "in" || !person.here}>
               {mine && inIt && !person.you && person.state !== "left" && (
                 <Menu
                   className="person-more"
@@ -189,6 +191,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           {written && <Chat room={room} say={inIt} />}
         </>
       )}
+      <Sharing room={room} />
       {dialog === "leave" && (
         <Sure title="Leave the room?" go="Leave the room" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, leave: true })}>
           You can’t come back into this room.

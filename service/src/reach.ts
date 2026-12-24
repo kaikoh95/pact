@@ -17,6 +17,7 @@ export const VIEWS: Record<string, boolean> = {
   second: false, // only for the one who says a second yes
   "sharing/": false, // 0.3: Watch and Control are the Mac's, as its circles are
   theirs: false, // 0.3: recipes from one's circles
+  macs: false, // 0.3: which of the person's Macs this is
 }
 
 /** Every command, and whether your own browser may ask for it. */
@@ -33,6 +34,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   newCircle: false, invite: false, joinCircle: false, stopJoining: false, tryRoom: false, openRoom: false, room: false, vote: false, check: false, getHelp: false, list: false, help: false, checkPart: false, addFile: false, paid: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
   share: false, reach: false, // 0.3: Watch and Control in a room
   sendRecipe: false, keepRecipe: false, // 0.3: recipes in a circle
+  mac: false, till: true, // 0.3: another Mac of the person's is paired as their own browser is, and asks the main one for the month's total
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }

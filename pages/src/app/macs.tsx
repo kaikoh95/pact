@@ -1,0 +1,53 @@
+// One person, several Macs. The main Mac keeps the limits and the month's total. Another Mac is added with a code
+// from the main one and three words on both, as a phone is.
+import { useState, type FormEvent } from "react"
+import { send, useView } from "../line.ts"
+import { useAction } from "../look/action.ts"
+import { Button, Problem } from "../look/button.tsx"
+
+export function Macs() {
+  const macs = useView("macs")
+  const [code, setCode] = useState("")
+  const { busy, why, run } = useAction()
+  if (!macs) return null
+  function join(event: FormEvent) {
+    event.preventDefault()
+    if (code.trim()) void run(async () => (await send("mac", { join: code.trim() }), setCode("")))
+  }
+  return (
+    <section className="panel gel" aria-labelledby="macs">
+      <h2 id="macs">Your Macs</h2>
+      {macs.role === "main" ? (
+        <>
+          <p className="note">This is your main Mac. It keeps your limits and this month’s total for all your Macs. To add another Mac, make a code under “Phones and browsers” here, then enter it on the other Mac.</p>
+          {macs.joining?.words ? (
+            <p role="status">
+              Check that your main Mac shows the same words: <b>{macs.joining.words.join(" · ")}</b>
+            </p>
+          ) : (
+            <form onSubmit={join}>
+              <label className="labelled">
+                Code from your main Mac
+                <input className="field" value={code} onChange={(event) => setCode(event.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+              </label>
+              <Button submit busy={busy}>
+                Make this a second Mac
+              </Button>
+            </form>
+          )}
+          {macs.joining?.note && <p className="note" role="status">{macs.joining.note}</p>}
+        </>
+      ) : (
+        <>
+          <p className="note">
+            {macs.here ? "Your main Mac is within reach. It keeps your limits and this month’s total." : "Pact can’t reach your main Mac, so it can’t tell this month’s total. It asks before every payment, and limits can’t be changed here now."}
+          </p>
+          <Button look="danger" busy={busy} onClick={() => void run(() => send("mac", { leave: true }))}>
+            Use this Mac by itself
+          </Button>
+        </>
+      )}
+      <Problem why={why} />
+    </section>
+  )
+}

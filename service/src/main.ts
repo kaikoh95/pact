@@ -10,6 +10,7 @@ import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
+import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { openCalls } from "./call.ts"
 import { openVoice } from "./voice.ts"
@@ -40,6 +41,9 @@ import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 import { openLive } from "./live.ts"
 import { openShares } from "./shares.ts"
+import { openMacs } from "./macs.ts"
+import { socketFrom } from "./mesh.ts"
+import { openTill } from "./till.ts"
 import { openSharedRecipes } from "./shared-recipes.ts"
 import { newId } from "./keys.ts"
 
@@ -187,10 +191,30 @@ export async function start(o: {
     let recordings: ReturnType<typeof openRecordings> | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
+    // 0.3, one person with several Macs: this Mac's line to the main one if it has one, and one limit over them all
+    const month = () => { const from = new Date(now()); from.setDate(1); from.setHours(0, 0, 0, 0); return from.getTime() }
+    const macs = openMacs({
+      at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
+      kept: { get: () => store.get("main", "main"), put: value => store.put("main", "main", value), remove: () => store.remove("main", "main") },
+      limits: all => void settings.limits(all, false).catch(() => {}),
+      line: () => till.line(),
+      changed: () => views.changed("macs"),
+    })
+    closing.push(() => macs.close())
+    const till = openTill({
+      now, later, month, toMain: macs.toMain,
+      local: () => record.spent(store.get("limits", "limits")!.currency, month()),
+      currency: () => store.get("limits", "limits")!.currency,
+      held: { get: id => store.get("held", id), put: (id, value) => store.put("held", id, value), remove: id => store.remove("held", id), list: () => store.list("held") },
+      owed: { get: id => store.get("owed", id), put: (id, value) => store.put("owed", id, value), remove: id => store.remove("owed", id), list: () => store.list("owed") },
+      setLimits: change => settings.limits(change, false),
+    })
+    views.provide("macs", () => macs.view())
     let fromOthers: ReturnType<typeof openSharedRecipes> | undefined // 0.3: recipes from one's circles, once they are open
     let rooms: ReturnType<typeof openRooms> | undefined
     const jobs = openJobs({
       theirs: { firstRun: id => fromOthers?.firstRun(id) ?? false, quoted: id => fromOthers?.quoted(id) },
+      till,
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
       circleOf: room => rooms?.circleOf(room),
@@ -329,6 +353,10 @@ export async function start(o: {
         ...proof.handlers,
         ...sharing.handlers,
         ...theirs.handlers,
+        ...macs.handlers,
+        till: said => till.take(said),
+        // on a Mac that isn't the main one, a change of limits goes to the main Mac first
+        limits: details => macs.toMain() ? till.limits(details as Partial<Limits>) : settings.handlers.limits!(details),
         keepRecipe: details => theirs.keep(details),
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),

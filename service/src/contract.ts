@@ -247,6 +247,10 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
   lists: WorkList[]; shares: Share[]; most?: Money; usedCents: number
 }
 
+/** This Mac among the person's own. role: the main one keeps the limits and the month's total. here: whether the main Mac
+ *  is within reach of this other one. joining: the words to compare while it is being added, or why that came to nothing. */
+export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string } }
+
 /** Watch and Control in one room, as this person sees it. gave: a row for everyone else in the room, what they may do on
  *  this Mac, and the sentence to read before Control goes on. changed: their Pact's AI is another one since, so its hands
  *  wait. got: what this person may do on theirs. hand: whose turn it is on this Mac. signs: what each one's Pact shows of
@@ -278,10 +282,11 @@ export type Views = {
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   circles: Circle[]
+  theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
+  macs: Macs // 0.3: one person, several Macs
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
-  & { theirs: TheirsLine[] } // 0.3: recipes that people in one's circles shared
 
 export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
 export type Spot = [x: number, y: number]
@@ -347,6 +352,9 @@ export type Commands = {
   // 0.3, recipes in a circle. Only the flow goes: never a login, nor any way into a Mac
   sendRecipe: [{ recipe: string; circle: string; see?: true }, { shown: Draft & { name: string } }] // see: only shows what would go
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }] // someone else's, kept among one's own
+  // 0.3, one person with several Macs. mac: on the Mac that is added, with the main Mac's code. till: what such a Mac asks of the main one
+  mac: [{ join: string } | { leave: true }, { words?: string[] }]
+  till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 
 // ---------- On the line ----------

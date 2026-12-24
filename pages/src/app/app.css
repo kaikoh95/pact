@@ -529,3 +529,11 @@ button.name { min-height: 24px }
   .did th:nth-child(2) { width: 21% }
   .judge .btn { padding-inline: 8px }
 }
+
+/* 0.3: Watch and Control in a room, and the sign that a Mac is recording */
+.who-can, .their-mac { margin-top: 16px }
+.who-can .switches { display: flex; flex-wrap: wrap; gap: 8px 18px }
+.who-can .switches label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px }
+.recording-sign { color: var(--bad); font-weight: 650 }
+.their-mac > .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.share-recipe { margin-top: 12px }

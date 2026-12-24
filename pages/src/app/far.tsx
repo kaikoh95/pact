@@ -1,0 +1,152 @@
+// Watch and Control in a room: who may see or use the window of this room's job on this Mac, each switch off until it
+// is turned on, and the windows that others show from theirs. "Recording" shows to everyone while one runs.
+import { useState, type FormEvent, type MouseEvent } from "react"
+import type { Room, Sharing as Shown } from "../../../service/src/contract.ts"
+import { send, useView } from "../line.ts"
+import { useAction } from "../look/action.ts"
+import { Button, Card, Problem, Switch } from "../look/button.tsx"
+import { Live } from "../live/live.tsx"
+import { cut } from "../look/people.tsx"
+import { Dialog } from "./dialog.tsx"
+
+type Member = Room["people"][number]
+const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
+
+/** What each one's Pact shows of itself to the room, for the line under their avatar. */
+export function useSigns(room: string): Shown["signs"] {
+  return useView(`sharing/${room}`)?.signs ?? {}
+}
+
+export function Sharing({ room }: { room: Room }) {
+  const shown = useView(`sharing/${room.id}`)
+  if (!shown || room.state !== "in") return null
+  const name = (id: string) => { const person = room.people.find((one) => one.id === id); return person?.you ? "You" : cut(person?.name ?? "Someone") }
+  const others = room.people.filter((person) => !person.you && person.state === "in" && shown.gave[person.id])
+  const theirs = Object.entries(shown.got)
+  return (
+    <>
+      {shown.recording.length > 0 && (
+        <p className="note recording-sign" role="status">
+          <span aria-hidden="true">● </span>
+          Recording: {and(shown.recording.map(name))}
+        </p>
+      )}
+      {others.length > 0 && <Mine room={room} shown={shown} others={others} />}
+      {theirs.map(([owner, got]) => (
+        <Theirs key={owner} room={room.id} owner={owner} name={name(owner)} may={got.may} line={shown.signs[owner]?.line ?? ""} />
+      ))}
+    </>
+  )
+}
+
+/** Two switches for each person. Control is read about before it goes on. */
+function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Member[] }) {
+  const [asking, setAsking] = useState<Member>()
+  const { busy, why, run } = useAction()
+  const any = others.some((person) => shown.gave[person.id]!.watch || shown.gave[person.id]!.control)
+  const hand = shown.hand && others.find((person) => person.id === shown.hand!.who)
+  return (
+    <Card as="section" className="who-can" aria-labelledby="who-can">
+      <h2 id="who-can">Who can use your Mac</h2>
+      <p className="note">Only the window this room’s job works in. Both are off until you turn them on, and end when the room closes.</p>
+      <ul className="lines">
+        {others.map((person) => {
+          const gave = shown.gave[person.id]!
+          return (
+            <li key={person.id}>
+              <span>
+                <span title={person.name}>{cut(person.name)}</span>
+                {gave.changed && <span className="note">Their Pact now uses {gave.changed}. Turn Control on again to let its hands in.</span>}
+              </span>
+              <span className="switches">
+                <label>
+                  Watch <Switch label={`${cut(person.name)} can watch`} on={gave.watch} onChange={(on) => void run(() => send("share", { room: room.id, person: person.id, watch: on }))} />
+                </label>
+                <label>
+                  Control{" "}
+                  <Switch
+                    label={`${cut(person.name)} can control`}
+                    on={gave.control && !gave.changed}
+                    onChange={(on) => (on ? setAsking(person) : void run(() => send("share", { room: room.id, person: person.id, control: false })))}
+                  />
+                </label>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {hand && (
+        <p className="note" role="status">
+          {cut(hand.name)}
+          {shown.hand!.pact ? "’s Pact" : ""} has the window now. Take over in your job to take it back.
+        </p>
+      )}
+      <Problem why={why} />
+      {any && (
+        <Button busy={busy} onClick={() => void run(() => Promise.all(others.map((person) => send("share", { room: room.id, person: person.id, watch: false, control: false }))))}>
+          Stop all sharing
+        </Button>
+      )}
+      {asking && (
+        <Dialog title={`Let ${cut(asking.name)} control?`} onClose={() => setAsking(undefined)}>
+          <p>{shown.gave[asking.id]?.says}</p>
+          <p className="note">One hand at a time. Your limits hold, and you are asked as always.</p>
+          <div className="buttons end">
+            <Button onClick={() => setAsking(undefined)}>Not now</Button>
+            <Button look="go" busy={busy} onClick={() => void run(async () => (await send("share", { room: room.id, person: asking.id, control: true }), setAsking(undefined)))}>
+              Turn on Control
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </Card>
+  )
+}
+
+/** Somebody else's window, as they show it. With control, a press in the picture is a press there. */
+function Theirs({ room, owner, name, may, line }: { room: string; owner: string; name: string; may: "watch" | "control"; line: string }) {
+  const [open, setOpen] = useState(false)
+  const [words, setWords] = useState("")
+  const { busy, why, run } = useAction()
+  const reach = (what: { point?: [number, number]; words?: string; key?: "Return"; pass?: true }) => run(() => send("reach", { room, person: owner, ...what }))
+  function press(event: MouseEvent<HTMLDivElement>) {
+    const screen = (event.target as HTMLElement).closest(".live-screen")
+    if (may !== "control" || !screen) return
+    const box = screen.getBoundingClientRect()
+    if (box.width && box.height) void reach({ point: [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height] })
+  }
+  function type(event: FormEvent) {
+    event.preventDefault()
+    if (words) void reach({ words }).then(() => setWords(""))
+  }
+  return (
+    <Card as="section" className="their-mac" aria-label={`${name}’s Mac`}>
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
+        {name}’s Mac · {may === "control" ? "You can control" : "You can watch"}
+      </Button>
+      {open && (
+        <div onClickCapture={press}>
+          <Live job={`far/${room}/${owner}`} control="pact" line={line} still={<p className="note">Nothing to see yet.</p>} />
+          {may === "control" && (
+            <form className="say" onSubmit={type}>
+              <label className="labelled">
+                Type there
+                <input className="field" value={words} onChange={(event) => setWords(event.target.value)} />
+              </label>
+              <div className="buttons">
+                <Button submit busy={busy}>
+                  Type
+                </Button>
+                <Button onClick={() => void reach({ key: "Return" })}>Return</Button>
+                <Button look="quiet" onClick={() => void reach({ pass: true })}>
+                  Pass it on
+                </Button>
+              </div>
+            </form>
+          )}
+          <Problem why={why} />
+        </div>
+      )}
+    </Card>
+  )
+}

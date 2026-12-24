@@ -1113,8 +1113,24 @@ export function openAct(floor: Floor) {
     }, job.id)
   }
 
-  /** From the gate to the receipt. */
+  /** One limit over the person's own Macs: where there is more than this one, the amount is held on the main Mac before
+   *  the gate decides, and afterwards it is told as paid or let go. With this Mac alone nothing is waited for here. */
   async function go(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
+    then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
+    const till = first.money ? floor.till() : undefined
+    if (!till) return decided(job, wanted, first, taken, signal, then)
+    const held = { id: newId(), cents: first.money!.cents, currency: first.money!.currency }
+    await till.hold(held)
+    let acted: Acted | undefined
+    try {
+      return acted = await decided(job, wanted, first, taken, signal, then)
+    } finally {
+      till.end(held, acted?.how === "done" ? "done" : acted?.how === "unknown" ? "unknown" : "not done")
+    }
+  }
+
+  /** From the gate to the receipt. */
+  async function decided(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
     then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
     let reading = first
     /** Nothing: it is gone. "unread": Pact couldn't look, which is not the same, and nothing is done either way. */

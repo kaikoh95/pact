@@ -1,0 +1,154 @@
+// A person's second Mac. It is added as a phone is: a code from the main Mac, and three words on both. The other Mac
+// then keeps a sealed line to the main one and speaks as one of its windows does: it asks the main Mac to hold what it is
+// about to pay, tells it what it paid, and follows its limits. Each Mac keeps its own keys, record, history and files.
+import { open, pair, type Paired, type Socket } from "../../sealed/src/browser.ts"
+import { say, type Sealed } from "../../sealed/src/seal.ts"
+import { words as wordList } from "../../sealed/src/words.ts"
+import type { Limits } from "../../engine/src/types.ts"
+import type { Macs } from "./contract.ts"
+import { Sorry } from "./line.ts"
+import type { TillAnswer, TillSaid } from "./till.ts"
+
+export type MainKept = { id: "main"; paired: Omit<Paired, "sign">; since: number }
+declare module "./private.ts" {
+  interface Kinds {
+    main: MainKept // on a Mac that isn't the main one: how it reaches it
+    held: import("./till.ts").Held
+    owed: { id: string; said: TillSaid }
+  }
+}
+
+type Dial = (url: string, protocols: string[]) => Socket
+
+/** Speaks to the main Mac as one of its windows: asks get answers by their number, and its limits come as a view. */
+export function windowOn(line: Pick<Sealed, "send">, o: { limits(all: Limits): void }) {
+  const waiting = new Map<number, { done(got: unknown): void; fail(error: Error): void }>()
+  let ids = 0
+  line.send(0, JSON.stringify({ hello: { paired: true } }))
+  line.send(0, JSON.stringify({ watch: { limits: 0 }, hidden: true }))
+  return {
+    ask<T>(what: string, details: unknown): Promise<T> {
+      const id = ++ids
+      return new Promise<T>((done, fail) => {
+        waiting.set(id, { done: done as (got: unknown) => void, fail })
+        line.send(0, JSON.stringify({ id, do: what, with: details }))
+      })
+    },
+    heard(text: string) {
+      let told: { id?: number; ok?: boolean; got?: unknown; why?: string; view?: string; all?: unknown } = {}
+      try { told = Object(JSON.parse(text)) } catch { return }
+      if (told.view === "limits" && told.all && typeof told.all === "object") {
+        // the limits only: how much is used, and what was stopped, are the main Mac's own
+        // nor who says a second yes, which each Mac is given for itself
+        const { usedCents: _, stopped: __, secondName: ___, secondLeft: ____, second: _____, ...limits } = told.all as Record<string, unknown>
+        return o.limits(limits as unknown as Limits)
+      }
+      const asked = typeof told.id === "number" ? waiting.get(told.id) : undefined
+      if (!asked) return
+      waiting.delete(told.id!)
+      if (told.ok) asked.done(told.got)
+      else asked.fail(new Error(typeof told.why === "string" ? told.why : "The main Mac said no."))
+    },
+    close() {
+      for (const asked of waiting.values()) asked.fail(new Error("The line to the main Mac is gone."))
+      waiting.clear()
+    },
+  }
+}
+
+export function openMacs(o: {
+  at?: string | undefined // the portal's address. Without one no Mac can be added
+  name(): string // this Mac's
+  now(): number
+  later(ms: number, done: () => void): () => void
+  kept: { get(): MainKept | undefined; put(value: MainKept): void; remove(): void }
+  socket?: Dial
+  /** The main Mac's limits, to be this Mac's too. */
+  limits(all: Limits): void
+  /** There is a line to the main Mac again: what it hasn't been told can go. */
+  line(): void
+  changed(): void
+}) {
+  let joining: { words?: string[]; note?: string } | undefined
+  let dialled: { close(): void; check(): void } | undefined
+  let window: ReturnType<typeof windowOn> | undefined
+  let here = false
+
+  function dial() {
+    const main = o.kept.get()
+    dialled?.close()
+    dialled = undefined
+    if (!main || !o.at) return
+    dialled = open(main.paired, {
+      ...o.socket && { socket: o.socket }, later: o.later,
+      state: s => {
+        if (s !== "here") { here = false; window?.close(); window = undefined }
+        // the main Mac took this one off: it is by itself again
+        if (s === "removed") { o.kept.remove(); dialled?.close(); dialled = undefined }
+        o.changed()
+      },
+      ready(line) {
+        const mine = window = windowOn(line, { limits: o.limits })
+        line.onmessage = (kind, data) => { if (kind === 0) mine.heard(say(data)) }
+        line.onclose = () => { if (window === mine) { here = false; window = undefined; mine.close(); o.changed() } }
+        here = true
+        o.line()
+        o.changed()
+      },
+    })
+  }
+  dial()
+
+  return {
+    handlers: {
+      /** On the Mac that is being added: the code from the main Mac's "Add a phone or a Mac". leave: it is by itself again. */
+      async mac(details: { join: string } | { leave: true }): Promise<{ words?: string[] }> {
+        if ("leave" in details) {
+          o.kept.remove()
+          dialled?.close()
+          dialled = undefined
+          window?.close()
+          window = undefined
+          here = false
+          joining = undefined
+          o.changed()
+          return {}
+        }
+        if (!o.at) throw new Sorry("Pact was given no portal, so no Mac can be added.")
+        if (o.kept.get()) throw new Sorry("This Mac already has a main Mac. Leave it first.")
+        const code = String(details.join).trim().split("#").at(-1)!.replace(/^code=/, "")
+        joining = {}
+        o.changed()
+        const three = new Promise<string[]>((shown, fail) => {
+          pair(o.at!, code, { name: o.name() }, { words: places => shown(places.map(place => wordList[place]!)), ...o.socket && { socket: o.socket } }).then(({ sign: _, ...paired }) => {
+            o.kept.put({ id: "main", paired, since: o.now() })
+            joining = undefined
+            dial()
+            o.changed()
+          }, (error: Error) => {
+            joining = { note: error.message }
+            o.changed()
+            fail(new Sorry(error.message))
+          })
+        })
+        const words = await three
+        joining = { words }
+        o.changed()
+        return { words }
+      },
+    },
+    /** The line to the main Mac, for the till. Nothing on a Mac that is its own main one. */
+    toMain(): ((said: TillSaid) => Promise<TillAnswer>) | undefined {
+      if (!o.kept.get()) return
+      return said => window ? window.ask<TillAnswer>("till", said) : Promise.reject(new Error("away"))
+    },
+    view(): Macs {
+      const main = o.kept.get()
+      return { role: main ? "other" : "main", ...main && { here }, ...joining && { joining } }
+    },
+    close() {
+      dialled?.close()
+      window?.close()
+    },
+  }
+}

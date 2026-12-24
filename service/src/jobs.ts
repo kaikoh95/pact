@@ -106,6 +106,7 @@ type Deps = {
   recording?: (job: Id) => boolean // whether a film of it is running
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
+  till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
   /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
   theirs?: { firstRun(recipe: Id | undefined): boolean; quoted(recipe: Id | undefined): string | undefined }
 }
@@ -1068,12 +1069,14 @@ function openFloor(o: Deps) {
     own: (address: string) => o.own?.(address) ?? false,
     limits: () => store.get("limits", "limits")!,
     spent() {
+      if (o.till?.active()) return o.till.total() // over all their Macs, or null where it isn't known
       const month = new Date(now())
       month.setDate(1)
       month.setHours(0, 0, 0, 0)
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
     allow: o.allow,
+    till: () => o.till?.active() ? o.till : undefined, // one limit over their own Macs, where there is more than this one
     firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false, // someone else's recipe that hasn't worked here yet
     owner: (window: number) => owners.get(window),
     changes: () => changes,
