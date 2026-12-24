@@ -37,8 +37,11 @@ async function interest(request: Request, env: Env): Promise<number> {
   if (form.get("website")) return 204
   if (email.length > 254 || !WHOLE.test(email)) return 400
 
-  const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })
-  if (!success) return 429
+  // With no answer from the limit nothing goes on the list, and as everywhere here nothing is logged.
+  const key = request.headers.get("cf-connecting-ip") ?? ""
+  const limit = await env.LIMIT.limit({ key }).catch(() => null)
+  if (!limit) return 503
+  if (!limit.success) return 429
   return (await add(email, env)) ? 204 : 503
 }
 
