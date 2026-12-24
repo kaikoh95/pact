@@ -213,8 +213,10 @@ const events: Pick<JourneyOptions, "onStep" | "onProgress" | "onAsk" | "onEnd" |
     flight?.stop()
     journey = null
     mine = { kind: null, had: null }
+    const lost = round.contains(document.activeElement) // asked before it goes
     round.hidden = true
     show("plain")
+    if (lost) $("#plain").focus({ preventScroll: true })
   },
 }
 
