@@ -95,7 +95,7 @@ export function open(p: Paired, o: {
   const page = o.page ?? thePage()
   const later: Later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   let ws: Socket | undefined, line: Sealed | undefined, feed: ((packet: Uint8Array) => void) | undefined
-  let era = 0, tries = 0, over = false
+  let era = 0, tries = 0, over = false, unanswered = 0 // questions this socket has yet to answer. It answers them in turn
   let retry: (() => void) | undefined, patience: (() => void) | undefined
 
   function drop() {
@@ -108,16 +108,27 @@ export function open(p: Paired, o: {
     patience?.()
     patience = undefined
   }
+  /**
+   * Only the answer to the last question shows that the line lives: anything else may have been on its way since
+   * before a phone slept. It gives the line more time, though: on a slow one the answer can stand behind a lot.
+   */
+  function wait() {
+    hush()
+    const asked = ws
+    patience = later(PATIENCE, () => { if (asked === ws) replace() })
+  }
 
   function dial() {
     retry?.()
     retry = undefined
     hush()
+    unanswered = 0
     const socket = ws = (o.socket ?? browserSocket)(lineTo(p.at, p.meet), ["pact.1", p.pass])
     socket.binaryType = "arraybuffer"
     socket.onmessage = event => {
       if (socket !== ws) return
-      hush() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
+      if (event.data === "!" && unanswered) unanswered--
+      if (patience) unanswered ? wait() : hush()
       if (event.data === "!") return
       if (event.data === "away") {
         drop()
@@ -176,9 +187,11 @@ export function open(p: Paired, o: {
     if (!ws) return dial()
     if (ws.readyState > 1) return replace()
     if (patience) return
-    if (ws.readyState === 1) ws.send("?")
-    const asked = ws
-    patience = later(PATIENCE, () => { if (asked === ws) replace() })
+    if (ws.readyState === 1) {
+      ws.send("?")
+      unanswered++
+    }
+    wait()
   }
 
   function stop() {

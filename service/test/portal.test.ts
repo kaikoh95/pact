@@ -270,6 +270,30 @@ test("check, for when the Mac wakes: one question mark on a good line", async t 
   assert.equal(meeting.greetings.length, 1)
 })
 
+test("only the answer to its last question shows that the line lives: what comes before that gives it another 1.5 s", async t => {
+  const { meeting, time, portal } = await world(t)
+  const patience = () => time.waiting().filter(ms => ms === 1500)
+  /** Until the Mac has heard everything said to it so far. */
+  const through = () => new Promise<void>(done => { meeting.mac()!.once("pong", () => done()); meeting.mac()!.ping() })
+  meeting.deaf = true
+  portal.check()
+  for (let i = 0; i < 3; i++) meeting.tell(JSON.stringify({ gone: 99 })) // on its way since before the line died
+  await through()
+  assert.deepEqual(patience(), [1500])
+  meeting.tell("!") // the answer, behind a lot of others
+  await through()
+  assert.deepEqual(patience(), [])
+
+  portal.check()
+  meeting.tell(JSON.stringify({ gone: 99 }))
+  await through()
+  time.fire(1500)
+  meeting.deaf = false
+  assert.equal(portal.reached(), false)
+  time.fire(0)
+  await meeting.until(() => meeting.greetings.length === 2)
+})
+
 test("a lost line is dialled again, unless another of this Mac's took its place", async t => {
   const { meeting, time, portal } = await world(t)
   meeting.mac()!.close()

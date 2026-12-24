@@ -8,7 +8,7 @@ import type { Device, Hex, Id, Limits, Money, Print, Private as Theirs, Result }
 import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, News, Run, Use } from "./brains/brain.ts"
-import { answers, brief, type Stuck } from "./brief.ts"
+import { answers, brief, theirsAlone, type Stuck } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
@@ -576,7 +576,7 @@ function openFloor(o: Deps) {
     const result = await follow({
       steps: following.steps, signal,
       act: wanted => { from(); return actor.act(job.id, wanted, signal) },
-      hand: async (what, words) => await actor.ready(job, signal) ?? actor.handOver(job, what, words, signal),
+      hand: async (what, words, there) => await actor.ready(job, signal) ?? actor.handOver(job, what, words, signal, there),
       look: () => { from(); return actor.look(job, signal) },
       async changed(ms) {
         let late = false
@@ -837,7 +837,7 @@ function openFloor(o: Deps) {
       ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }),
     }
     if (following) {
-      const steps = following.steps.map(step => step.words)
+      const steps = following.steps.map(step => step.yours ? theirsAlone(step.words) : step.words)
       kept.recipe = following.recipe
       kept.stood = { [following.recipe]: following.filled }
       kept.follows = { recipe: following.recipe, name: following.name, exact: following.exact, alone: following.exact, steps }

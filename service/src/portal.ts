@@ -276,13 +276,12 @@ export function openPortal(o: {
     })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws) return
-      patience?.() // whatever arrives shows that the line lives: on a slow one the "!" can stand behind a lot
-      patience = undefined
-      if (binary) {
+      const text = binary ? undefined : String(data)
+      if (patience) text === "!" ? hush() : wait()
+      if (text === undefined) {
         if (data.length >= 4) lines.get(data.readUInt32BE(0))?.feed(new Uint8Array(data.subarray(4)))
         return
       }
-      const text = String(data)
       if (text === "!") return changed()
       try {
         heard(JSON.parse(text))
@@ -308,8 +307,7 @@ export function openPortal(o: {
 
   function lost(code: number) {
     ws = undefined
-    patience?.()
-    patience = undefined
+    hush()
     for (const n of [...lines.keys()]) forget(n)
     for (const answer of [...known.values()]) answer(false)
     changed()
@@ -330,6 +328,19 @@ export function openPortal(o: {
     if (!ws) return connect()
     if (!reached() || patience) return
     ws.send("?")
+    wait()
+  }
+
+  function hush() {
+    patience?.()
+    patience = undefined
+  }
+  /**
+   * Only the answer shows that the line lives: anything else may have been on its way since before the Mac slept.
+   * It gives the line more time, though: on a slow one the answer can stand behind a lot.
+   */
+  function wait() {
+    hush()
     patience = later(PATIENCE, () => {
       patience = undefined
       drop()
@@ -421,7 +432,7 @@ export function openPortal(o: {
       closed = true
       again?.()
       ping?.()
-      patience?.()
+      hush()
       for (const off of ends.values()) off()
       for (const n of [...lines.keys()]) forget(n)
       for (const answer of [...known.values()]) answer(false)

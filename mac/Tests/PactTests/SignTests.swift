@@ -34,13 +34,17 @@ struct SignTests {
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.copyItem(at: Self.mac.appending(path: "Info.plist"), to: app.appending(path: "Contents/Info.plist"))
-    for name in ["Pact", "node"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: programs.appending(path: name)) }
+    for name in ["Pact", "node", "PactVoice"] { try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: programs.appending(path: name)) }
 
     #expect(try Self.run("/bin/bash", [Self.mac.appending(path: "sign.sh").path, app.path]).0 == 0)
     #expect(try Self.run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path]).0 == 0)
     #expect(try Self.entitlements(programs.appending(path: "node")) == ["com.apple.security.cs.allow-jit", "com.apple.security.cs.disable-library-validation"])
     // Nothing yet: the microphone comes back with calls.
     #expect(try Self.entitlements(app) == [])
+    // The ears and mouth open no microphone and load nothing: signed by us, with no right at all.
+    let voice = programs.appending(path: "PactVoice")
+    #expect(try Self.entitlements(voice) == [])
+    #expect(try Self.run("/usr/bin/codesign", ["-d", "-r-", voice.path]).1.contains("identifier \"io.kaikoh.pact.voice\" and certificate leaf"))
   }
 
   /// Node may load libraries that aren't Apple's. That mustn't let another program put one of its own in.

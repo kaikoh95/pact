@@ -308,7 +308,7 @@ function Body({ job }: { job: Job }) {
             <p>{job.wish}</p>
           </Card>
           {job.questions.map((question) => (
-            <Question key={question.id} question={question} level={2} />
+            <Question key={question.id} question={question} level={2} inJob />
           ))}
           {job.result && (
             <section aria-labelledby="result">
