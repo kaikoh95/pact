@@ -48,6 +48,7 @@ function useReturning(out: boolean) {
 export function Layer() {
   useLook()
   const stage = useView("stage") ?? null, now = useView("now"), me = useView("me"), line = useLine()
+  const friends = useView("friends")
   const win = useWindow()
   const [state, happen] = useReducer(presence, start)
   const question = stage?.question
@@ -163,6 +164,9 @@ export function Layer() {
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()
 
+  // Someone else in this job: said on the layer, in every window of the owner's. Ending it is in the job's own page.
+  const here = (friends?.list ?? []).filter((one) => one.job === stage?.job)
+
   return (
     <main className="layer" aria-label="Pact over this window">
       {over && <img className="over" src={over} alt="" />}
@@ -185,6 +189,7 @@ export function Layer() {
             </div>
           )}
           {place && <Bar stage={stage} place={place} why={line === "coming back" ? "Pact can’t be reached just now." : undefined} onSteer={steer} onTake={take} onBack={back} />}
+          {here.map((one, i) => <p key={one.id} className="recording gel frost" style={{ top: 9 + 32 * (i + (stage.recording ? 1 : 0)) }}><span>{one.name} {one.control ? "is in control" : "is watching"}</span></p>)}
           {stage.recording && <p className="recording gel frost" data-away={covers({ x: win.w - 130, y: 8, w: 122, h: 28 }) || undefined}><i aria-hidden="true" /><span>Recording</span></p>}
         </>
       )}

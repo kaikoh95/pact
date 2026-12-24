@@ -8,6 +8,11 @@ import { away } from "../wire.ts"
 import { fingers, keyboard } from "./fingers.ts"
 import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
 import { screen } from "./screen.ts"
+import type { Event } from "../../../engine/src/types.ts"
+import type { Touched } from "../../../service/src/touched.ts"
+
+/** A friend signs what they do: this gives the signed touch that goes with it. */
+export type Sign = (what: Touched) => { signed: Event }
 
 const BEAT = 500
 const OLD = 2000 // without an answer for this long, what shows is not now
@@ -45,15 +50,15 @@ function Bar({ job, line }: { job: string; line: string }) {
 }
 
 /** Fingers, the keyboard and the private field: for a phone, while they have the window. */
-function Hands({ job, box, canvas, shown }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number }) {
+function Hands({ job, box, canvas, shown, sign }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
   // Each goes as it comes, without waiting for the one before: the Mac does them in the order they were sent.
   const tell = (sent: Promise<unknown>) => void sent.then(() => setWhy(undefined), (error: Error) => setWhy(error.message))
 
-  useEffect(() => fingers(box, canvas, shown, (finger, picture) => tell(send("touch", { job, picture, finger }))), [box, canvas, job])
-  useEffect(() => keyboard(field.current!, (keys) => tell(send("keys", { job, ...keys }))), [job])
+  useEffect(() => fingers(box, canvas, shown, (finger, picture) => tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
+  useEffect(() => keyboard(field.current!, (keys) => tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))), [job])
   // Once they hand back, the private field goes.
   useEffect(() => () => typeHere(undefined), [job])
 
@@ -65,16 +70,19 @@ function Hands({ job, box, canvas, shown }: { job: string; box: HTMLDivElement; 
         <Button icon="keyboard" onClick={() => field.current!.focus()}>
           Keyboard
         </Button>
-        <Button icon="lock" aria-pressed={!!what} onClick={() => typeHere(what ? undefined : job)}>
-          Private field
-        </Button>
+        {/* what is private is the owner's alone to type */}
+        {!sign && (
+          <Button icon="lock" aria-pressed={!!what} onClick={() => typeHere(what ? undefined : job)}>
+            Private field
+          </Button>
+        )}
       </div>
       <Problem why={why} />
     </>
   )
 }
 
-export function Live({ job, line: words, still, onPress, control }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you" }) {
+export function Live({ job, line: words, still, onPress, control, sign }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -120,7 +128,7 @@ export function Live({ job, line: words, still, onPress, control }: { job: strin
 
   return (
     <div className="seen live">
-      <div ref={box} className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={onPress ?? (away() && control === "pact" ? () => setOffer(true) : undefined)} onLoad={shape}>
+      <div ref={box} className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={onPress ?? (away() && control === "pact" && !sign ? () => setOffer(true) : undefined)} onLoad={shape}>
         {!drawn && still}
         {/* For eyes only: a screen reader has the steps, which say what happens. */}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
@@ -134,7 +142,7 @@ export function Live({ job, line: words, still, onPress, control }: { job: strin
           </Act>
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} />}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} />}
       {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && (
         <>

@@ -529,3 +529,9 @@ button.name { min-height: 24px }
   .did th:nth-child(2) { width: 21% }
   .judge .btn { padding-inline: 8px }
 }
+
+/* Someone else in a job */
+.friend-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
+.friend-line p { margin: 0 }
+.friend h1 { display: flex; align-items: center; gap: 10px }
+label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }

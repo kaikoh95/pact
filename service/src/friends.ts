@@ -6,7 +6,6 @@
 // A friend's browser is told one view, "visit", and may ask for six things: live, take, back, touch, keys, and browser
 // for itself. With Watch only live and browser. Anything else is not theirs.
 import { canon } from "../../engine/src/canon.ts"
-import { hash } from "../../engine/src/crypto.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
 import { showsTotal, toPay, written } from "../../engine/src/money.ts"
@@ -21,6 +20,7 @@ import { Sorry, type Handlers } from "./line.ts"
 import { clean, hideText, privateField, privateNames } from "./private-fields.ts"
 import type { Private } from "./private.ts"
 import type { Reach } from "./reach.ts"
+import { touchPrint } from "./touched.ts"
 import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
 
@@ -44,8 +44,7 @@ export const under = (sight: Sight, [x, y]: [number, number]): Control | undefin
   return sight.controls.filter(control => contains(control.at, point)).sort((a, b) => a.at[2] * a.at[3] - b.at[2] * b.at[3])[0]
 }
 
-/** What a friend's browser signs a touch with: which picture and where, or what the keyboard did. */
-export const touchPrint = (what: { picture: number; finger: unknown } | { keys: { back: number; words: string } }): string => hash(JSON.stringify(what))
+export { touchPrint }
 
 export function openFriends(o: {
   record: Ledger; jobs: Jobs; hands: Hands; views: Views; private: Private

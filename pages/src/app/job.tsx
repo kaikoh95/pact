@@ -20,6 +20,7 @@ import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { go, Link } from "./router.tsx"
 import { WhyList } from "./why.tsx"
+import { Friends } from "./friends.tsx"
 
 function Controls({ job }: { job: Job }) {
   return (
@@ -303,6 +304,7 @@ function Body({ job }: { job: Job }) {
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
         </Card>
       )}
+      {!over && <Friends job={job.id} />}
       {offered && (
         <Card className="notice">
           <p>This has worked twice. Save it, and next time is quicker.</p>
