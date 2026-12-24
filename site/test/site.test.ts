@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { existsSync } from "node:fs"
+import fs from "node:fs/promises"
+import { syncBuiltinESMExports } from "node:module"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
@@ -292,4 +294,43 @@ test("a build that fails leaves the one before", async t => {
   assert.deepEqual(await listed(out), whole)
   assert.equal(await read("index.html"), page)
   assert.deepEqual(await beside(), [])
+})
+
+test("a build that can't be put in place keeps the old site", async t => {
+  const rows = [
+    { name: "the new one can't be moved in", failures: 1, kept: "in its place" },
+    { name: "nor the old one put back", failures: 2, kept: "beside it" },
+  ]
+  for (const row of rows) {
+    const home = await mkdtemp(join(tmpdir(), "pact-swap-"))
+    t.after(() => rm(home, { recursive: true, force: true }))
+    const to = join(home, "site")
+    await mkdir(to)
+    await writeFile(join(to, "index.html"), "the old one")
+    // Only the move into place fails; everything else is the real file system.
+    const real = fs.rename
+    let left = row.failures
+    const moves = t.mock.method(fs, "rename", async (from: string, into: string) => {
+      if (into === to && left-- > 0) throw new Error("it wouldn't move")
+      await real(from, into)
+    })
+    syncBuiltinESMExports()
+    try {
+      await assert.rejects(build(to), /it wouldn't move/, row.name)
+    } finally {
+      moves.mock.restore()
+      syncBuiltinESMExports()
+    }
+    // The pages that still say what the old one said.
+    const where: string[] = []
+    for (const one of await fs.readdir(home, { recursive: true }))
+      if (
+        one.endsWith("index.html") &&
+        (await fs.readFile(join(home, one), "utf8")) === "the old one"
+      )
+        where.push(one)
+    assert.equal(where.length, 1, row.name)
+    assert.equal(where[0] === join("site", "index.html"), row.kept === "in its place", row.name)
+    if (row.kept === "in its place") assert.deepEqual(await fs.readdir(home), ["site"], row.name)
+  }
 })

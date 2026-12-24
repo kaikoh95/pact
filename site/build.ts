@@ -50,17 +50,26 @@ export async function build(out = here("dist"), from = here(".")): Promise<void>
   const to = resolve(out)
   await mkdir(dirname(to), { recursive: true })
   const beside = await mkdtemp(`${to}.build-`)
+  // Set when the old site is in there and couldn't be put back, so that it isn't cleared away.
+  let stranded = false
   try {
     const next = join(beside, "next"),
       before = join(beside, "before")
     await mkdir(next)
     await make(next, from)
-    await rename(to, before).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error
+    const had = await rename(to, before).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error
+        return false
+      },
+    )
+    await rename(next, to).catch(async error => {
+      if (had) await rename(before, to).catch(() => (stranded = true))
+      throw error
     })
-    await rename(next, to)
   } finally {
-    await rm(beside, { recursive: true, force: true })
+    if (!stranded) await rm(beside, { recursive: true, force: true })
   }
 }
 
