@@ -38,6 +38,7 @@ export function openDirect(o: {
     const sound = peer.createDataChannel("sound", { unordered: true, maxRetransmits: 0 })
     sound.onOpen(() => open(packet => { if (!over && sound.isOpen()) sound.sendMessageBinary(packet) }))
     sound.onMessage(message => heard(Buffer.from(message as ArrayBuffer)))
+    sound.onClosed(() => {}) // without one the library keeps the channel, and with it the program, for ever
   }
   peer.setLocalDescription("offer")
 

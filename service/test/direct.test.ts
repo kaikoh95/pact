@@ -1,7 +1,9 @@
 // The direct line from the Mac to a browser, with a real browser at the other end, both on this Mac's own loopback.
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { fileURLToPath } from "node:url"
 import test, { after, before } from "node:test"
 import { chromium, type Browser, type Page } from "playwright"
 import { cleanup, openDirect, type Told } from "../src/direct.ts"
@@ -92,4 +94,15 @@ test("a line with another certificate never opens", async t => {
   t.after(() => line.direct.close())
   const which = await Promise.race([line.open.then(() => "opened"), line.closed.then(() => "closed")])
   assert.equal(which, "closed")
+})
+
+for (const who of ["mac", "browser"]) test(`a program whose direct line the ${who} has ended ends by itself within 5 s`, async t => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("direct-ends.ts", import.meta.url)), who], { stdio: ["ignore", "pipe", "inherit"] })
+  t.after(() => child.kill("SIGKILL"))
+  const ended = new Promise<number | null>(done => child.once("exit", done))
+  await new Promise<void>((done, failed) => { child.stdout.once("data", () => done()); void ended.then(code => failed(new Error(`it ended early, with ${code}`))) })
+  let late: NodeJS.Timeout | undefined
+  const code = await Promise.race([ended, new Promise<string>(done => { late = setTimeout(done, 5000, "still running") })])
+  clearTimeout(late)
+  assert.equal(code, 0)
 })
