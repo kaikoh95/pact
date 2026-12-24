@@ -1,5 +1,6 @@
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { button, calls, open, origin, pick, site, state, told } from "./helpers.js"
 
 const SLOW = { tick: 60000 }
@@ -1138,6 +1139,31 @@ describe("page", { concurrency: 6 }, () => {
     await page.keyboard.press("Home")
     await still(page)
     assert.deepEqual(await calls(page, "goTo"), [4])
+  })
+
+  // A player can only rewind a film that answers for parts of itself, as Cloudflare does.
+  const inParts = page => page.route("**/*.mp4", route => {
+    const film = readFileSync(new URL(`../public${new URL(route.request().url()).pathname}`, import.meta.url))
+    const [, from, to] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "bytes=0-")
+    const last = to ? Number(to) : film.length - 1
+    route.fulfill({ status: 206, headers: { "content-type": "video/mp4", "accept-ranges": "bytes", "content-range": `bytes ${from}-${last}/${film.length}` }, body: film.subarray(Number(from), last + 1) })
+  })
+
+  test("the Home key on the film stays with the film's player", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await inParts(page)
+    await pick(page)
+    await dot(page, 5).click()
+    await page.locator(".frame").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await button(page, "Play the film").click()
+    await page.waitForFunction(() => document.querySelector("video").currentTime > 1.5)
+    const before = await page.evaluate(() => scrollY)
+    await page.keyboard.press("Home")
+    await page.waitForFunction(() => document.querySelector("video").currentTime < 1)
+    await still(page)
+    assert.equal(await page.evaluate(() => scrollY), before, "the page stays where it is")
+    assert.deepEqual(await calls(page, "goTo"), [4])
+    assert.equal(await page.locator("video").evaluate(video => video.paused), false, "and the film plays on")
   })
 
   // A phone on its side: wider than tall, and under 60em wide.

@@ -480,7 +480,7 @@ addEventListener("scroll", () => {
 // The browser's own glide to the top covers more than a window in one frame, which reads as a leap. So the Home key is answered here.
 addEventListener("keydown", event => {
   if (event.key !== "Home" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (event.target.closest("input, textarea, [role=menu]")) return
+  if (event.target.closest("input, textarea, video, [role=menu]")) return
   if (!journey || !["telling", "asking", "done"].includes(stage.dataset.state) || tooTall()) return
   event.preventDefault()
   startOver()
