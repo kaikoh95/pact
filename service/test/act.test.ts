@@ -213,6 +213,22 @@ test("a question about money says where that very amount stands, so that the car
   await call
 })
 
+test("a private value on a line of its own before the total doesn't shift where the amount stands", async t => {
+  const checkout = (): Page => ({
+    title: "Checkout", words: ["90210-secret", "Order total", "$24.00", "Next time $5.00 off"],
+    controls: [control("field", "Password", { value: "90210-secret", at: [10, 10, 200, 30] }), control("button", "Pay now", { at: [200, 300, 120, 40] })],
+    figures: [{ line: 0, at: [10, 50, 60, 20] }, { line: 2, at: [330, 310, 60, 20] }, { line: 3, at: [200, 500, 60, 20] }],
+  })
+  const s = await shopping(t, { pages: { "https://shop.example/checkout": checkout } })
+  const got = await s.ai.call("open", { address: "https://shop.example/checkout", say: "To the till" })
+  const call = s.press(got, 'button "Pay now"')
+  const question = await s.asked()
+  assert.equal(question.title, "Pay $24.00?")
+  assert.deepEqual(question.keep, [[330 / 800, 310 / 600, 60 / 800, 20 / 600]])
+  await s.window.ask("answer", { question: question.id, yes: false })
+  await call
+})
+
 test("6: something plainly harmless is pressed without reading the whole page or asking", async t => {
   const s = await shopping(t)
   await s.press(s.got, 'button "Add to basket"')

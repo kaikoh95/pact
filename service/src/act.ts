@@ -277,7 +277,8 @@ const apart = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => Math.hypot(Math.max(
 function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark: string | undefined, mine: string): Box[] {
   const says = (words: string) => amounts([words], mine).some(one => one.cents === cents && one.currency === currency)
   const lines = (sight.figures ?? []).filter(({ line }) => {
-    const words = sight.words[line]!
+    const words = sight.words[line]
+    if (words === undefined) return false
     // the sign may be a line of its own, before the figure
     return says(words) || !amounts([words], mine).length && says(sight.words.slice(line - 1, line + 1).join("\t"))
   })

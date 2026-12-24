@@ -147,5 +147,7 @@ export function clean(sight: Sight): Sight {
   for (const control of controls) control.after = kept[Math.min(control.after, sight.words.length)]!
   const window = { ...sight.window, title: hideText(sight.window.title) }
   if (window.url !== undefined) window.url = address(window.url)
-  return { ...sight, window, controls, words: hide(words) }
+  // a figure goes with its line, and follows it to its new number
+  const figures = sight.figures?.flatMap(figure => kept[figure.line + 1]! > kept[figure.line]! ? [{ ...figure, line: kept[figure.line]! }] : [])
+  return { ...sight, window, controls, words: hide(words), ...(figures && { figures }) }
 }
