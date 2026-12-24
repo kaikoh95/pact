@@ -323,7 +323,6 @@ let landed = 0
 let down = true   // which way the last scroll went
 let heading = 1   // which way the scroll that has arrived was going
 let against = 0   // pixels scrolled the other way since
-let leapt = -Infinity   // when the page last moved by more than a scroll does, or was still coming to rest from it
 
 // Paused, or with reduced motion, it goes from one still picture to the next.
 const stepwise = () => paused || stillWanted.matches
@@ -450,18 +449,8 @@ addEventListener("scroll", () => {
   if (Math.abs(to - at) < 1) return
   // A leap to somewhere else on the page isn't scrolling through it.
   if (gliding || Math.abs(to - at) > innerHeight) {
-    if (!gliding) leapt = performance.now()
     at = to
     remember()
-    return
-  }
-  // What follows a leap without a rest is the end of it, such as the browser's own glide to the top slowing down.
-  if (performance.now() - leapt < REST) {
-    leapt = performance.now()
-    at = to
-    remember()
-    clearTimeout(stopping)
-    stopping = setTimeout(rest, REST)
     return
   }
   if (!stopping) stretch()
