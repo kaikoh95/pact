@@ -10,7 +10,7 @@ struct ContractTests {
     #"{"id":4,"do":"see","with":{"window":3,"picture":{"longest":1280,"tags":true},"blank":["card"],"settle":500,"all":true}}"#,
     #"{"id":5,"do":"glance","with":{"window":3,"at":[1,2,3,4]}}"#,
     #"{"id":6,"do":"press","with":{"window":3,"mark":"a"}}"#,
-    #"{"id":7,"do":"point","with":{"window":3,"at":[10,20],"times":2}}"#,
+    #"{"id":7,"do":"point","with":{"window":3,"at":[10,20],"times":2,"mark":"4"}}"#,
     #"{"id":8,"do":"watch","with":{"windows":[3,4]}}"#,
     #"{"id":9,"do":"choose","with":{"window":3,"mark":"a","option":"Peru"}}"#,
     #"{"id":10,"do":"type","with":{"window":3,"words":"hi","clear":true}}"#,
@@ -37,7 +37,7 @@ struct ContractTests {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
     #expect(read.map(\.id) == Array(1...27))
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
-    #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil)
+    #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil && point.mark == "4")
     guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }
     #expect(watch.windows == [3, 4])
     guard case .see(let see) = read[3].1 else { return #expect(Bool(false), "not a see") }
@@ -92,6 +92,29 @@ struct ContractTests {
     for one in all { #expect(try JSONDecoder().decode(Told.self, from: Data(try json(one).utf8)) == one) }
     for did in [Did.did(.value), .not(.unsure), .not(.gone, options: ["a"])] {
       #expect(try JSONDecoder().decode(Did.self, from: Data(try json(did).utf8)) == did)
+    }
+  }
+
+  /// And every field of every request: one that the service sends and the hands don't name is dropped without a word.
+  @Test func sameFields() throws {
+    let file = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../service/src/hand.ts").standardized
+    let text = try String(contentsOf: file, encoding: .utf8)
+    let block = try #require(text.split(separator: "export type Do = {\n").last?.components(separatedBy: "\n}").first)
+    var declared: [String: Set<String>] = [:]
+    for line in block.split(separator: "\n") {
+      guard let found = line.firstMatch(of: /^  (\w+): \[(\{.*?\}|Record<string, never>),/) else { continue }
+      var with = String(found.2)
+      with = with.hasPrefix("{") ? String(with.dropFirst().dropLast()) : ""
+      // Only the fields themselves, not what is inside one.
+      var before = ""
+      while before != with { before = with; with = with.replacing(/\{[^{}]*\}|\[[^\[\]]*\]/, with: "") }
+      declared[String(found.1)] = Set(with.matches(of: /(\w+)\??:/).map { String($0.1) })
+    }
+    #expect(Set(declared.keys) == Set(Request.kinds))
+    for line in Self.lines {
+      let request = try Request.read(Data(line.utf8)).1
+      let asked = Mirror(reflecting: request).children.first.map { Mirror(reflecting: $0.value).children.compactMap(\.label) } ?? []
+      #expect(Set(asked) == declared[request.kind], "\(request.kind)")
     }
   }
 
