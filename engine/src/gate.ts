@@ -82,7 +82,7 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
  *  the lines after it decide. Without `only` it is the clean window, which has nothing of anyone's: there what can't be
  *  undone stays with the person who asked, and what is unclear is allowed. */
 export function partLine(part: NonNullable<Grant["part"]>, { meaning, where, money, owes }: Action): "ok" | "for_asker" | "outside" | undefined {
-  if (part.only) return part.only.some(name => isAt(where, name)) ? undefined : "outside"
+  if (part.only) return part.only.some(name => isAt(where, name, true)) ? undefined : "outside"
   if (where.app.toLowerCase() !== "pact.clean") return "outside"
   const free = money === undefined && owes === undefined && (meaning === "look" || meaning === "harmless" || meaning === "unsure")
   return free ? "ok" : "for_asker"
@@ -110,11 +110,12 @@ const same = (a: string, b: string) => a.trim() !== "" && a.normalize("NFKC").tr
 /** A host name as a person might have typed it. */
 const host = (name: string) => name.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "").replace(/\.+$/, "").replace(/^www\./, "")
 
-/** This app, or this site, or a longer host name ending in it. */
-function isAt(where: Where, name: string): boolean {
+/** This app, or this site, or a longer host name ending in it. whole: a bare ending such as "com", which is also what
+ *  "www.com" comes to, has no longer names under it. That is for what a place allows. What it forbids may be an ending. */
+function isAt(where: Where, name: string, whole = false): boolean {
   const wanted = host(name)
   if (wanted === "") return false
   if (where.app.toLowerCase() === wanted) return true
   const site = where.site === undefined ? "" : host(where.site)
-  return site === wanted || site.endsWith(`.${wanted}`)
+  return site === wanted || ((!whole || wanted.includes(".")) && site.endsWith(`.${wanted}`))
 }

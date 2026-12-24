@@ -71,6 +71,8 @@ function unfit(all: Part[]): string | null {
     if (one.minutes < 1 || one.minutes > longest) return `A part has 1 to ${longest} minutes.`
     if (one.for?.length === 0) return "A part that is for nobody can't be done."
     if (one.own && !one.own.length) return "An own part names what it needs."
+    // "com" would be every such site, signed in as the helper
+    if (one.own?.some(name => !/[^.]\.[^.]/.test(name))) return "A place is a whole name, not an ending."
     if (one.own && one.for?.length !== 1) return "An own part is for exactly one person."
     before.add(one.id)
   }

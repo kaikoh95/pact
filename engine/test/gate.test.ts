@@ -352,3 +352,11 @@ test("after their yes a share is allowed, by the gate and by the record", () => 
   is(log, "allow", "ok")
   assert.equal(accepts(read(log.entries), log.event(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "ok" }), 10), null)
 })
+test("an own part: a bare ending is no place, and www.com is that host and not every .com", () => {
+  const at = (site: string) => ({ where: { app: "com.apple.Safari", site } })
+  for (const only of ["com", "com.", "www.com"]) is(partJob("look", at("bank.com"), [only]), "refuse", "outside")
+  is(partJob("look", at("www.com"), ["www.com"]), "allow", "ok")
+  is(partJob("look", at("a.mail.example"), ["www.mail.example"]), "allow", "ok")
+  // where a place is switched off, an ending still switches off all of it
+  is(partJob("look", at("bank.com"), ["bank.com"]), "refuse", "switched_off", { limits: { off: ["com"] } })
+})

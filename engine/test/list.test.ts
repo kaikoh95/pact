@@ -575,3 +575,10 @@ test("a part is used once", () => {
   l.r.put("person", "ana", used)
   l.r.refused("person", "ana", used, /used already/)
 })
+
+test("the form: a place of an own part is a whole name, never an ending", () => {
+  const r = room()
+  const own = (name: string) => made([part("p1", { own: [name], for: ["ben"] })])
+  for (const name of ["com", "com.", ".com", "example"]) r.refused("person", "ana", own(name), /whole name/)
+  for (const name of ["www.com", "mail.example", "com.apple.Mail"]) assert.equal(r.why("person", "ana", own(name)), null, name)
+})
