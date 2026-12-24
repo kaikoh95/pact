@@ -26,5 +26,5 @@
     "unicorn/consistent-function-scoping": "off"
   },
   "env": { "builtin": true, "node": true },
-  "ignorePatterns": ["dist", "public", "node_modules"]
+  "ignorePatterns": ["dist", ".preview", "public", "node_modules"]
 }

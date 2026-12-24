@@ -1,4 +1,5 @@
 dist/
+.preview/
 public/
 art/
 pnpm-lock.yaml

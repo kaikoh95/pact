@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises"
 import { createServer, request, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join, sep } from "node:path"
 import { after, before, test, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { headerRules, preview, serve } from "../serve.ts"
@@ -21,6 +21,7 @@ before(async () => {
     "site/404.html": "<h1>lost</h1>",
     "site/note.html": "<h1>note</h1>",
     "site/a/one.txt": "one",
+    "site/film.mp4": "0123456789",
     "secret.txt": SECRET,
     "site-other/secret.txt": SECRET,
   }
@@ -211,11 +212,24 @@ async function look(server: Server) {
   return seen
 }
 
+/** A folder for one test's builds. */
+const scratch = () => mkdtemp(join(tmpdir(), "pact-builds-"))
+
+/** A preview that builds in a folder of its own, closed and cleared when the test ends. */
+async function start(t: TestContext, make: (out: string) => Promise<void>) {
+  const builds = await scratch()
+  const site = await preview({ port: 0, make, builds })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  return site
+}
+
 test("a page is whole while the site is made again", async t => {
   const logged = t.mock.method(console, "error", () => {})
   const made = maker()
-  const site = await preview({ port: 0, make: out => made.make(out) })
-  t.after(() => site.close())
+  const site = await start(t, out => made.make(out))
   const first = await look(site.server)
   assert.deepEqual(
     first.map(one => [one.status, one.words]),
@@ -259,8 +273,7 @@ test("a page is whole while the site is made again", async t => {
 
 test("changes during a build lead to one more, never two at once", async t => {
   const made = maker()
-  const site = await preview({ port: 0, make: out => made.make(out) })
-  t.after(() => site.close())
+  const site = await start(t, out => made.make(out))
   made.hold = held()
   made.started = held()
   const running = site.again()
@@ -274,8 +287,7 @@ test("changes during a build lead to one more, never two at once", async t => {
 
 test("one build behind is kept, never more", async t => {
   const made = maker()
-  const site = await preview({ port: 0, make: out => made.make(out) })
-  t.after(() => site.close())
+  const site = await start(t, out => made.make(out))
   const there = () => made.outs.map(out => existsSync(out))
   await site.again()
   assert.deepEqual(there(), [true, true], "after the second build")
@@ -287,16 +299,16 @@ test("one build behind is kept, never more", async t => {
 
 /** Starts serve.ts as the preview does, with a temporary folder of its own. */
 async function run(t: TestContext, port: number) {
-  const temp = await mkdtemp(join(tmpdir(), "pact-run-"))
+  const builds = await scratch()
   const child = spawn(process.execPath, [fileURLToPath(new URL("../serve.ts", import.meta.url))], {
-    env: { ...process.env, PORT: String(port), TMPDIR: temp },
+    env: { ...process.env, PORT: String(port), PACT_PREVIEW: builds },
     stdio: ["ignore", "pipe", "pipe"],
   })
   const ended = new Promise<number | null>(done => child.once("close", done))
   t.after(async () => {
     child.kill("SIGKILL")
     await ended
-    await rm(temp, { recursive: true, force: true })
+    await rm(builds, { recursive: true, force: true })
   })
   let said = "",
     wrong = ""
@@ -310,7 +322,7 @@ async function run(t: TestContext, port: number) {
     })
     void ended.then(() => done(null))
   })
-  return { child, at, ended, temp, wrong: () => wrong }
+  return { child, at, ended, builds, wrong: () => wrong }
 }
 
 test(
@@ -318,7 +330,7 @@ test(
   { timeout: 20_000 },
   async t => {
     for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      const { child, at, ended, temp, wrong } = await run(t, 0)
+      const { child, at, ended, builds, wrong } = await run(t, 0)
       const address = await at
       assert.ok(address, wrong())
       assert.notEqual(new URL(address).port, "4173")
@@ -327,9 +339,10 @@ test(
         await answer.text()
         assert.equal(answer.status, 200, path)
       }
+      assert.equal((await readdir(builds)).length, 1, "its build is in the folder it was given")
       child.kill(signal)
       assert.equal(await ended, 0, signal)
-      assert.deepEqual(await readdir(temp), [], signal)
+      assert.deepEqual(await readdir(builds), [], signal)
     }
   },
 )
@@ -339,10 +352,133 @@ test("run directly, it listens where PORT says", { timeout: 20_000 }, async t =>
   await new Promise<void>(done => holder.listen(0, "127.0.0.1", done))
   t.after(() => void holder.close())
   const taken = (holder.address() as AddressInfo).port
-  const { at, ended, temp, wrong } = await run(t, taken)
+  const { at, ended, builds, wrong } = await run(t, taken)
   const address = await at
   assert.equal(address, null, "it can't start on a port that is taken")
   assert.equal(await ended, 1)
   assert.ok(wrong().includes(`EADDRINUSE: address already in use 127.0.0.1:${taken}`), wrong())
-  assert.deepEqual(await readdir(temp), [], "and it leaves nothing behind")
+  assert.deepEqual(await readdir(builds), [], "and it leaves nothing behind")
+})
+
+test("a folder that can't be removed doesn't stop the server", async t => {
+  const logged = t.mock.method(console, "error", () => {})
+  const made = maker()
+  const builds = await scratch()
+  let locked = ""
+  const site = await preview({
+    port: 0,
+    builds,
+    make: async out => {
+      await made.make(out)
+      if (locked) return
+      locked = join(out, "locked")
+      await mkdir(locked)
+      await writeFile(join(locked, "file"), "held")
+      await chmod(locked, 0o500)
+    },
+  })
+  t.after(async () => {
+    await site.close()
+    await chmod(locked, 0o700).catch(() => {})
+    await rm(builds, { recursive: true, force: true })
+  })
+  assert.equal(await site.again(), true)
+  assert.equal(await site.again(), true, "the move that removes the first folder")
+  assert.equal((await look(site.server))[0]?.status, 200)
+  assert.equal(logged.mock.callCount(), 1, "and it says so")
+})
+
+test("the preview's builds aren't kept in the system's temporary folder", async t => {
+  const usual = fileURLToPath(new URL("../.preview", import.meta.url))
+  const had = existsSync(usual)
+  // Only an empty folder is taken away, so a running preview's is left alone.
+  t.after(() => (had ? undefined : rmdir(usual).catch(() => {})))
+  let given = ""
+  // It writes nothing, so there is no site and the preview doesn't start.
+  await assert.rejects(preview({ port: 0, make: async out => void (given = out) }))
+  assert.ok(given.startsWith(usual + sep), given)
+  assert.equal(existsSync(given), false)
+})
+
+test("starting clears what a preview that is gone left, and nothing else", async t => {
+  const gone = spawn(process.execPath, ["--version"], { stdio: "ignore" })
+  await new Promise(done => gone.once("close", done))
+  const builds = await scratch()
+  const made = maker()
+  const running = `build-${process.pid}-running`
+  for (const name of [`build-${gone.pid}-old`, `build-${gone.pid}-old.build-half`, running])
+    await mkdir(join(builds, name))
+  await writeFile(join(builds, "notes.txt"), "not a build")
+  const site = await preview({ port: 0, builds, make: out => made.make(out) })
+  t.after(async () => {
+    await site.close()
+    await rm(builds, { recursive: true, force: true })
+  })
+  const own = basename(made.outs[0] as string)
+  assert.deepEqual((await readdir(builds)).toSorted(), [own, running, "notes.txt"].toSorted())
+  await site.close()
+  assert.deepEqual((await readdir(builds)).toSorted(), [running, "notes.txt"].toSorted())
+})
+
+test("a part of a file can be asked for", async () => {
+  const whole = "0123456789"
+  const tag = (await get("/film.mp4", { method: "HEAD" })).headers.get("etag") ?? ""
+  type Row = {
+    name: string
+    headers: Record<string, string>
+    status: number
+    words: string
+    range: string | null
+  }
+  const part = (name: string, range: string, words: string, at: string): Row => ({
+    name,
+    headers: { range },
+    status: 206,
+    words,
+    range: `bytes ${at}/10`,
+  })
+  const all = (name: string, headers: Record<string, string>): Row => ({
+    name,
+    headers,
+    status: 200,
+    words: whole,
+    range: null,
+  })
+  const never = (name: string, range: string): Row => ({
+    name,
+    headers: { range },
+    status: 416,
+    words: "",
+    range: "bytes */10",
+  })
+  const rows: Row[] = [
+    part("the first two", "bytes=0-1", "01", "0-1"),
+    part("from the sixth on", "bytes=5-", "56789", "5-9"),
+    part("the last three", "bytes=-3", "789", "7-9"),
+    part("an end past the end", "bytes=8-99", "89", "8-9"),
+    part("more from the end than there is", "bytes=-99", whole, "0-9"),
+    never("a start past the end", "bytes=10-"),
+    never("none from the end", "bytes=-0"),
+    all("no Range", {}),
+    all("several ranges", { range: "bytes=0-1,3-4" }),
+    all("not a range", { range: "bytes=abc" }),
+    all("no numbers", { range: "bytes=-" }),
+    all("an end before the start", { range: "bytes=5-2" }),
+    all("another unit", { range: "lines=0-1" }),
+    all("If-Range with another ETag", { range: "bytes=0-1", "if-range": '"other"' }),
+    {
+      ...part("If-Range with this ETag", "bytes=0-1", "01", "0-1"),
+      headers: { range: "bytes=0-1", "if-range": tag },
+    },
+  ]
+  for (const row of rows)
+    for (const method of ["GET", "HEAD"]) {
+      const answer = await get("/film.mp4", { method, headers: row.headers })
+      const name = `${method}, ${row.name}`
+      assert.equal(answer.status, row.status, name)
+      assert.equal(answer.headers.get("content-range"), row.range, name)
+      assert.equal(answer.headers.get("accept-ranges"), "bytes", name)
+      assert.equal(answer.headers.get("content-length"), String(row.words.length), name)
+      assert.equal(await answer.text(), method === "GET" ? row.words : "", name)
+    }
 })

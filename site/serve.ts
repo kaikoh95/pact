@@ -1,9 +1,8 @@
 import { createReadStream, watch } from "node:fs"
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
-import { extname, join, sep } from "node:path"
+import { extname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { build } from "./build.ts"
 import worker from "./worker.ts"
@@ -52,6 +51,19 @@ const siteIn = async (root: string): Promise<Site> => ({
   root,
   rules: headerRules(await readFile(join(root, "_headers"), "utf8")),
 })
+
+/**
+ * The part of a file a Range header asks for, first and last byte. "none" is a part the file doesn't
+ * have. Nothing means the whole file: no header, several ranges, or one that can't be read.
+ */
+function partOf(header: string | undefined, size: number): [number, number] | "none" | undefined {
+  const [, from, to] = header?.match(/^bytes=(\d*)-(\d*)$/) ?? []
+  if (!from && !to) return
+  if (!from) return Number(to) && size ? [Math.max(0, size - Number(to)), size - 1] : "none"
+  if (to && Number(to) < Number(from)) return
+  if (Number(from) >= size) return "none"
+  return [Number(from), to ? Math.min(Number(to), size - 1) : size - 1]
+}
 
 /** Answers each request from the site that is current when it comes in. */
 async function listen(port: number, current: () => Site): Promise<Server> {
@@ -119,16 +131,37 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`
     response.setHeader("cache-control", "public, max-age=0, must-revalidate")
     response.setHeader("etag", tag)
+    // Safari on an iPhone asks for a film a part at a time.
+    response.setHeader("accept-ranges", "bytes")
     if (request.headers["if-none-match"] === tag) return response.writeHead(304).end()
 
+    // A part of another version of the file is no use, so then the whole of this one is sent.
+    const since = request.headers["if-range"]
+    const part = since && since !== tag ? undefined : partOf(request.headers.range, info.size)
+    if (part === "none")
+      return response
+        .writeHead(416, { "content-range": `bytes */${info.size}`, "content-length": 0 })
+        .end()
+    const [start, end] = part ?? [0, info.size - 1]
+    if (part) {
+      response.statusCode = 206
+      response.setHeader("content-range", `bytes ${start}-${end}/${info.size}`)
+    }
     response.setHeader("content-type", types[extname(file)] ?? "application/octet-stream")
-    response.setHeader("content-length", info.size)
+    response.setHeader("content-length", end - start + 1)
     if (request.method === "HEAD") return response.end()
-    createReadStream(file)
+    createReadStream(file, part && { start, end })
       .on("error", () => {
         // Part of it has gone out: cut it off, so it isn't taken for the whole file.
         if (response.headersSent) return response.destroy()
-        for (const name of ["cache-control", "etag", "content-type", "content-length"])
+        for (const name of [
+          "accept-ranges",
+          "cache-control",
+          "content-length",
+          "content-range",
+          "content-type",
+          "etag",
+        ])
           response.removeHeader(name)
         void miss(root, request, response)
       })
@@ -148,6 +181,30 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
   return listen(port, () => site)
 }
 
+// Removing a folder is housekeeping: if it fails, that is said and the server carries on.
+const discard = (folder: string) =>
+  rm(folder, { recursive: true, force: true }).catch(error =>
+    console.error(`${folder} could not be removed.`, error),
+  )
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0) // sends nothing; only asks whether it is there
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH"
+  }
+}
+
+/** Clears the builds of previews that are gone. A running one's are left alone, and so is all else. */
+async function sweep(builds: string) {
+  await mkdir(builds, { recursive: true })
+  for (const name of await readdir(builds)) {
+    const owner = name.match(/^build-(\d+)-/)?.[1]
+    if (owner && !alive(Number(owner))) await discard(join(builds, name))
+  }
+}
+
 /**
  * Serves the site while it is worked on. Each build goes to a new folder, and the server moves to it
  * only when the build is whole. The folder before stays until the next move, so that a request
@@ -156,18 +213,22 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
 export async function preview({
   port = 4173,
   make = build as (out: string) => Promise<void>,
+  // Not the system's temporary folder: that is cleared of old files, and a preview can run for days.
+  builds = here(".preview"),
 } = {}) {
+  await sweep(builds)
   async function made(): Promise<Site> {
-    const root = await mkdtemp(join(tmpdir(), "pact-preview-"))
+    // Named for this process, so that another preview knows these are in use.
+    const root = await mkdtemp(join(resolve(builds), `build-${process.pid}-`))
     try {
       await make(root)
       return await siteIn(root)
     } catch (error) {
-      await rm(root, { recursive: true, force: true })
+      await discard(root)
       throw error
     }
   }
-  const remove = ({ root }: Site) => rm(root, { recursive: true, force: true })
+  const remove = ({ root }: Site) => discard(root)
 
   let site = await made()
   const server = await listen(port, () => site).catch(async error => {
@@ -210,7 +271,11 @@ export async function preview({
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const starting = preview({ port: Number(process.env.PORT || 4173) })
+  const starting = preview({
+    port: Number(process.env.PORT || 4173),
+    // Where the builds go, if not the usual .preview/.
+    builds: process.env.PACT_PREVIEW || undefined,
+  })
   // Stopped, even while the first build is still going, it takes its folders with it.
   const stop = () =>
     void starting.then(async ({ close }) => {
