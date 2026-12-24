@@ -1588,6 +1588,34 @@ const everyPage = async (check: (name: string) => Promise<void>) => {
   }
 }
 
+/** Where the keyboard can go on this page without showing that it is there. */
+async function unseenStops() {
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+  const stops = new Set<string>()
+  for (let i = 0; i < 70; i++) {
+    await page.keyboard.press("Tab")
+    const at = await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement
+      if (e === document.body) return null
+      // A hidden radio or field shows the ring on what stands for it.
+      const seen = [e, e.parentElement!, e.nextElementSibling as HTMLElement].some((one) => one && getComputedStyle(one).outlineStyle !== "none" && parseFloat(getComputedStyle(one).outlineWidth) >= 2)
+      return { seen, id: e.outerHTML.slice(0, 100) }
+    })
+    if (!at) continue
+    if (!at.seen) stops.add(at.id)
+  }
+  return [...stops]
+}
+
+/** The steps of set-up, which are no page of their own and so aren't among PAGES. */
+const everyStep = async (check: (step: string) => Promise<void>) => {
+  for (const [setUp, title] of [["avatar", "Pick your avatar"], ["ai", "Your AI is ready"], ["switches", "Turn on two switches"]] as const) {
+    stand.change("me", (me: any) => (me.setUp = setUp))
+    await heading(title)
+    await check(setUp)
+  }
+}
+
 describe("every page", () => {
   for (const scene of ["full", "long"] as const) {
     test(`keeps within the window at 375, 768, 1280 and 1920, with ${scene === "long" ? "very long names" : "everyday words"}`, { timeout: 90_000 }, async () => {
@@ -1621,21 +1649,7 @@ describe("every page", () => {
     await open({ motion: "reduce" })
     const bad: string[] = []
     await everyPage(async (name) => {
-      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
-      const stops = new Set<string>()
-      for (let i = 0; i < 70; i++) {
-        await page.keyboard.press("Tab")
-        const at = await page.evaluate(() => {
-          const e = document.activeElement as HTMLElement
-          if (e === document.body) return null
-          // A hidden radio or field shows the ring on what stands for it.
-          const seen = [e, e.parentElement!, e.nextElementSibling as HTMLElement].some((one) => one && getComputedStyle(one).outlineStyle !== "none" && parseFloat(getComputedStyle(one).outlineWidth) >= 2)
-          return { seen, id: e.outerHTML.slice(0, 100) }
-        })
-        if (!at) continue
-        if (!at.seen) stops.add(at.id)
-      }
-      bad.push(...[...stops].map((stop) => `${name}: ${stop}`))
+      bad.push(...(await unseenStops()).map((stop) => `${name}: ${stop}`))
     })
     assert.deepEqual(bad.slice(0, 8), [])
   })
@@ -1669,6 +1683,80 @@ describe("every page", () => {
     await open({ motion: "reduce" })
     await heading("Now")
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+  })
+})
+
+describe("every step of set-up", () => {
+  test("keeps within the window at 375, 768, 1280 and 1920, and every control has a name", { timeout: 90_000 }, async () => {
+    await open({ scene: "setup" })
+    const bad: string[] = []
+    for (const width of [375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+      await everyStep(async (step) => void bad.push(...[...(await spills()), ...(await unnamed())].map((what) => `${step} at ${width}: ${what}`)))
+    }
+    assert.deepEqual(bad, [])
+  })
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`is easy to read in ${scheme}, at both widths`, async () => {
+      await open({ scene: "setup", scheme, motion: "reduce" })
+      const bad: string[] = []
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+        await everyStep(async (step) => void bad.push(...(await faint()).map((text) => `${step} at ${width}: ${text}`)))
+      }
+      assert.deepEqual(bad, [])
+    })
+  }
+
+  test("shows where the keyboard is, and can be gone through with it alone", { timeout: 90_000 }, async () => {
+    await open({ scene: "setup", motion: "reduce" })
+    const bad: string[] = []
+    await everyStep(async (step) => void bad.push(...(await unseenStops()).map((stop) => `${step}: ${stop}`)))
+    assert.deepEqual(bad, [])
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+
+    stand.change("me", (me: any) => (me.setUp = "avatar"))
+    await heading("Pick your avatar")
+    const press = async (name: string) => {
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab")
+        const at = await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label") || (document.activeElement as HTMLElement).innerText || "")
+        if (at.trim() === name) return page.keyboard.press("Space")
+      }
+      assert.fail(`Tab never reached ${name}`)
+    }
+    await press("Continue")
+    await heading("Your AI is ready")
+    await press("Continue")
+    await heading("Turn on two switches")
+  })
+})
+
+describe("very many", () => {
+  test("Recipes, a job, its Replay and This Mac stay readable with five hundred of each", { timeout: 90_000 }, async () => {
+    await open({ scene: "many" })
+    const last: [string, () => Promise<unknown>][] = [
+      ["/recipes", () => page.locator("main").getByText("Recipe number 500").scrollIntoViewIfNeeded()],
+      ["/job/bought", () => page.locator("main").getByText("Message number 500").scrollIntoViewIfNeeded()],
+      ["/job/bought/replay", () => page.getByText("Step number 500").first().waitFor({ state: "attached" })],
+      ["/mac", async () => (await button("Clean up").first().click(), await page.getByRole("checkbox", { name: /Film number 500/ }).scrollIntoViewIfNeeded())],
+    ]
+    const bad: string[] = []
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
+      for (const [path, reach] of last) {
+        await visit("/nowhere")
+        await visit(path)
+        await reach()
+        // a card that was off the screen is measured anew only after it has been drawn once, without the avatars' glow
+        await spills()
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
+        bad.push(...(await spills()).map((spill) => `${path} at ${width}: ${spill}`))
+        await page.keyboard.press("Escape")
+      }
+    }
+    assert.deepEqual(bad, [])
   })
 })
 

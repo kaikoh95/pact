@@ -294,6 +294,16 @@ export function scene(which: Scene, now = Date.now()): Record<string, unknown> {
     views.history = lots
     views.now = { jobs: lots.map((line) => ({ ...line, state: "working" as const, line: "Working on it" })), asks: [] }
     for (const line of lots.slice(0, 3)) views[`job/${line.id}`] = job(line)
+    const each = <T>(of: (n: number, i: number) => T) => Array.from({ length: 500 }, (_, i) => of(i + 1, i))
+    views.recipes = each((n): RecipeLine => ({ ...recipes[0]!, id: `r${n}`, name: `Recipe number ${n}` }))
+    views["job/bought"] = job(finished[0]!, {
+      plan: each((n) => ({ words: `Part number ${n}`, state: "done" as const, who: "pact" as const })),
+      steps: each((n, i): Step => ({ id: `m${n}`, words: `Step number ${n}`, who: "pact", at: now - HOUR + i, state: "done", second: i / 20, spot: spots[i % spots.length]! })),
+      chat: each((n) => ({ id: `c${n}`, from: "pact" as const, words: `Message number ${n}`, at: now })),
+      why: each((n) => ({ who: "pact" as const, words: `Reason number ${n}`, at: now })),
+      recordings: (details.bought as Job).recordings,
+    })
+    ;(views.machine as Machine).kept[0]!.items = each((n) => ({ id: `f${n}`, name: `Film number ${n}`, at: now - n * HOUR, bytes: 1e6 }))
   }
   if (which === "long") {
     const word = "Donaudampfschifffahrtsgesellschaftskapitänsmützenhalterung".repeat(2)
