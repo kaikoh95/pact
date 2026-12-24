@@ -1,7 +1,7 @@
 // What a call's screen says and shows, from its view alone. No browser, no sound and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { announced, callSecond, clock, hearing, keyOf, languageOf, rings, STATE_WORDS, stateWord } from "../src/app/call-words.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, movedWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
 
 test("every state has a word: starting, listening, heard, thinking, speaking, muted, away", () => {
   assert.deepEqual(Object.keys(STATE_WORDS).sort(), ["away", "heard", "listening", "muted", "speaking", "starting", "thinking"])
@@ -70,4 +70,47 @@ test("Replay: a call's sound is where the job's film is, also after a film that 
   assert.equal(callSecond(call, 89), 119)
   assert.equal(callSecond(call, 90), undefined, "the call had ended")
   assert.equal(callSecond({ ...call, films: [] }, 10), undefined)
+})
+
+test("the mouth follows the loudness of what is played, and with reduced motion it is open or closed", () => {
+  assert.equal(mouth(0, false), 0, "silence closes it")
+  assert.ok(mouth(0.02, false) > 0 && mouth(0.02, false) < mouth(0.1, false), "louder is wider")
+  assert.equal(mouth(3, false), 1, "never wider than open")
+  assert.deepEqual([...new Set(Array.from({ length: 250 }, (_, i) => mouth(Math.abs(Math.sin(i)) * 0.3 + 0.01, true)))], [1], "nothing in between")
+  assert.equal(mouth(0, true), 0)
+})
+
+test("where a job's films are while its call is at a second, and back", () => {
+  const call = { started: 100_000, seconds: 60, films: [{ from: 0, started: 110_000, seconds: 20 }, { from: 20, started: 140_000, seconds: 30 }] }
+  assert.equal(filmSecond(call, 15), 5)
+  assert.equal(filmSecond(call, 45), 25, "in the second film")
+  assert.equal(filmSecond(call, 5), undefined, "before the first window opened")
+  assert.equal(filmSecond(call, 32), undefined, "between two films")
+  assert.equal(callSecond(call, filmSecond(call, 45)!), 45)
+})
+
+test("what a device says about a call whose sound isn't on it", () => {
+  assert.equal(movedWords("b1", "mac"), "Your call moved to your phone.")
+  assert.equal(movedWords("mac", "b1"), "Your call moved to your Mac.")
+  assert.equal(movedWords("b1", "b1"), "Your call is still on.", "after the page was loaded again: one press brings it back")
+})
+
+test("on a phone: Keep Pact open is said once when the page comes back, and the microphone taken until Go on", () => {
+  assert.equal(KEEP_OPEN, "Keep Pact open while you talk.")
+  assert.equal(TOOK_MICROPHONE, "Your phone took the microphone")
+  let state = phoneSound(phoneStart, "shown")
+  assert.ok(!state.keepOpen, "it never went away")
+  state = phoneSound(phoneSound(state, "hidden"), "shown")
+  assert.ok(state.keepOpen)
+  state = phoneSound(state, "read")
+  state = phoneSound(phoneSound(state, "hidden"), "shown")
+  assert.ok(!state.keepOpen, "once")
+  state = phoneSound(state, "taken")
+  assert.ok(state.taken)
+  assert.ok(!phoneSound(state, "on").taken)
+})
+
+test("a Mac with little memory is told what an open model needs, and why a download came to nothing", () => {
+  const told = hearing({ hears: [{ language: "de", state: "download", by: "pact", bytes: 488e6, memory: 1200e6, note: "The download didn't finish." }] }, "de")
+  assert.ok("download" in told && told.download.includes("about 488 MB") && told.download.includes("about 1.2 GB of memory while you call") && told.download.endsWith("The download didn't finish."))
 })

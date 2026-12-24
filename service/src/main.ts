@@ -120,6 +120,7 @@ export async function start(o: {
   dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops" | "holds"> // a Mac that keeps a room's order badly, for tests
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
+  voice?: string // 0.5: the program that is the Mac's ears and mouth, or one that stands in for it when all the pieces are tried together
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
@@ -315,7 +316,7 @@ export async function start(o: {
     const models = openModels({ folder: join(home, "models"), changed: () => voices.changed() })
     closing.push(() => models.close())
     const voices = openVoices({
-      private: store, views, voice: listener => openVoice({ program: voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
+      private: store, views, voice: listener => openVoice({ program: o.voice ?? voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
       // signed with the limits. On a Mac that isn't the main one, the change goes to the main Mac first
       spoken: {
         now: () => store.get("limits", "limits")!.spoken,
@@ -357,7 +358,7 @@ export async function start(o: {
       },
     })
     practiceCall = openPracticeCall({
-      voice: listener => openVoice({ program: voiceProgram(), ...listener }), room: inRoom, now, later,
+      voice: listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), room: inRoom, now, later,
       heard: (from, said) => roomCalls.heard(from, said), sounded: (from, message) => roomCalls.sounded(from, message),
     })
     closing.push(() => practiceCall?.close())
@@ -380,7 +381,7 @@ export async function start(o: {
       // the layer over the work window shows a call's rings, so it looks again when the call changes
       jobs, views: { ...views, changed: name => { views.changed(name); if (name === "call") views.changed("stage") } }, now, later,
       // Apple's ears first. An open model only where the Mac has nothing for the language and the person has downloaded one.
-      voice: models.hearing(listener => openVoice({ program: voiceProgram(), ...listener }), voices.macHears),
+      voice: models.hearing(listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), voices.macHears),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
       record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
       speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,

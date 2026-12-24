@@ -40,7 +40,7 @@ export function keyOf(key: string, o: { typing: boolean; hold: boolean; modified
 export const lastSaid = (captions: Caption[]): Caption | undefined => captions.at(-1)
 
 /** While a call is on, a screen reader is given only what Pact doesn't say itself, so that two voices never talk at once. */
-export const announced = (caption: Caption | undefined, here: boolean): string => (!caption || (here && caption.who === "pact") ? "" : `${caption.name}: ${caption.words}`)
+export const announced = (caption: Caption | undefined, here: boolean): string => (!caption || caption.draft || (here && caption.who === "pact") ? "" : `${caption.name}: ${caption.words}`)
 
 export const languageOf = (tag: string) => tag.toLowerCase().split(/[-_]/)[0]!
 const named = (language: string) => {
@@ -79,8 +79,12 @@ export function filmSecond(call: Pick<CallFile, "started"> & { films: { from: nu
   return film && film.from + (at - film.started) / 1000
 }
 
-/** What the device that had the call says when it went to another one. */
-export const movedWords = (on: string) => `Your call moved to your ${on === "mac" ? "Mac" : "phone"}.`
+/**
+ * What a page says about a call whose sound isn't on it. It went to another device: the first one says where. Or it is
+ * this device's own, as after the page was loaded again: one press brings it back. mine: "mac", or this browser's id.
+ */
+export const movedWords = (on: string, mine?: string) =>
+  mine !== undefined && on === mine ? "Your call is still on." : `Your call moved to your ${on === "mac" ? "Mac" : "phone"}.`
 
 export const KEEP_OPEN = "Keep Pact open while you talk."
 export const TOOK_MICROPHONE = "Your phone took the microphone"

@@ -50,6 +50,17 @@ public final class Speaking: @unchecked Sendable {
     return all.first { $0.quality.rawValue == best && $0.language == usual?.language } ?? all.first { $0.quality.rawValue == best }
   }
 
+  /// Another of the Mac's voices for a language, for someone made up: counted from the best, and round again when
+  /// there are fewer. Nil: none speaks it.
+  public static func voice(for language: String, nth: Int) -> AVSpeechSynthesisVoice? {
+    guard nth > 0, let first = voice(for: language) else { return voice(for: language) }
+    let rest = AVSpeechSynthesisVoice.speechVoices()
+      .filter { ($0.language == language || $0.language.hasPrefix(language + "-")) && $0.identifier != first.identifier }
+      .sorted { ($0.quality.rawValue, $1.identifier) > ($1.quality.rawValue, $0.identifier) }
+    let all = [first] + rest
+    return all[nth % all.count]
+  }
+
   /// Apple's rate is no factor: these give the lengths nearest to the speeds in Settings.
   static func rate(_ speed: Double) -> Float {
     speed < 0.9 ? 0.35 : speed < 1.1 ? AVSpeechUtteranceDefaultSpeechRate : speed < 1.4 ? 0.54 : 0.575
@@ -62,8 +73,8 @@ public final class Speaking: @unchecked Sendable {
 
   /// False: no voice here speaks the language.
   @discardableResult
-  public func say(_ words: String, in language: String, speed: Double, _ heard: Heard) -> Bool {
-    guard let voice = Self.voice(for: language) else { return false }
+  public func say(_ words: String, in language: String, speed: Double, voice nth: Int = 0, _ heard: Heard) -> Bool {
+    guard let voice = Self.voice(for: language, nth: nth) else { return false }
     let utterance = AVSpeechUtterance(string: words)
     utterance.voice = voice
     utterance.rate = Self.rate(speed)

@@ -2,6 +2,7 @@
 // this decides nothing that a press couldn't: all it does to a job goes through the same handlers as a press.
 import { mkdirSync, renameSync } from "node:fs"
 import { callName } from "./call-files.ts"
+import { ringsOf } from "./call-rings.ts"
 import { freeFile, roomNeeded, type Room } from "./recordings.ts"
 import { answerTo, openAloud, reading, type Line } from "./aloud.ts"
 import type { Call, Caption, Commands, Job, Question } from "./contract.ts"
@@ -90,6 +91,8 @@ export function openCalls(o: {
     let ready = false, muted = false, note: string | undefined, talking = false
     let toPact = false // in a room: what they say now is for their Pact
     let silent = false // PactVoice can't be had: what Pact says is on the screen only
+    let quiet = false // they said "Quiet.": nothing is said until they speak to Pact again. Questions still show
+    let drafted: Caption | undefined // what is heard just now, in words that can still change. Only for showing
     let saying: Saying | undefined, spoken = 0, number = 0
     let lastSaid = "", interrupted: Saying["line"] | undefined
     let echoes = 0, barge = true // whether a voice silences Pact
@@ -125,6 +128,7 @@ export function openCalls(o: {
     const show = (next: typeof state) => { if (state !== next) { state = next; changed() } }
     const caption = (from: "you" | "pact", text: string) => {
       const id = newId()
+      if (from === "you") drafted = undefined
       captions.push({ id, who: from, name: from === "you" ? "You" : "Pact", words: text, at: o.now() })
       captions.splice(0, captions.length - CAPTIONS)
       changed()
@@ -196,7 +200,9 @@ export function openCalls(o: {
     function hush() {
       if (!saying) return
       voice.say({ hush: true })
-      ear.speak(writePacket({ voice: 0, number: number++, opus: new Uint8Array(0) }))
+      // three times, because one can be lost
+      const quiet = writePacket({ voice: 0, number: number++, opus: new Uint8Array(0) })
+      for (let times = 0; times < 3; times++) ear.speak(quiet)
       leg?.pact(number, new Uint8Array(0))
       saying = undefined
       o.timing?.("hushed")
@@ -209,6 +215,7 @@ export function openCalls(o: {
       if (state === "speaking") show("listening")
       const wait = quietSince + AFTER_SOMEONE - o.now()
       if (wait > 0) return after("next", wait, next)
+      if (quiet) return
       const line = aloud.next()
       // To a room, a Pact only answers its own person and reads out what is asked.
       if (line && (!leg || line.why === "question")) speak(line)
@@ -259,6 +266,12 @@ export function openCalls(o: {
         const question = reads.get(saying.line.words)
         if (question !== undefined) yes?.read(question, (saying.first ?? o.now()) + saying.packets * PACKET)
         after("next", Math.max(0, (saying.first ?? o.now()) + saying.packets * PACKET - o.now()), next)
+      } else if ("draft" in message) {
+        // A draft is only for showing: nothing is done on words that can still change.
+        const words = hideText(message.draft).trim()
+        if (!words || !(someone || (turn && !turn.done))) return
+        drafted = { id: drafted?.id ?? newId(), who: "you", name: "You", words, at: o.now(), draft: true }
+        changed()
       } else if ("heard" in message) {
         stretches.set(message.heard, message.words)
         turns.words(message.heard, message.words)
@@ -320,6 +333,7 @@ export function openCalls(o: {
         // A voice, and no words. Pact goes on with what it was saying.
         const short = turn && turn.ended - turn.began < 800
         turn = undefined
+        if (drafted) { drafted = undefined; changed() }
         if (interrupted) {
           aloudAgain()
         } else if (short && o.now() - sorry >= AGAIN_SORRY) {
@@ -392,6 +406,7 @@ export function openCalls(o: {
     }
 
     function echo() {
+      drafted = undefined
       echoes++
       if (echoes >= 2) {
         barge = false
@@ -406,6 +421,7 @@ export function openCalls(o: {
 
     async function act(what: Meant | null, heard: string) {
       const view = seen, running = view && !["done", "stopped", "failed"].includes(view.state)
+      quiet = what === "quiet" // anything else they say is speaking to Pact again
       if (heardYes && (what === "no" || what === "stop" || what === "wait")) notNow()
       if (what && view) {
         if (what === "stop" && running) return await o.jobs.handlers.stop({ job: view.id }), answer(words.stopped)
@@ -420,7 +436,11 @@ export function openCalls(o: {
         }
         const [question] = view.questions
         if (what === "no" && question?.kind === "yes") return await o.jobs.handlers.answer({ question: question.id, yes: false }), answer(say.wont)
-        if (what === "yes" && question) return answer(say.pressIt(question.yes, who === "mac" ? "mac" : "phone"))
+        if (what === "yes" && question) {
+          // A yes alone is never enough. With a word it can be said: the word is English, as the trial's were.
+          const word = yes?.current()
+          return answer(word?.question === question.id ? `Say: yes, ${word.word}.` : say.pressIt(question.yes, who === "mac" ? "mac" : "phone"))
+        }
       }
       if (what === "again") return answer(lastSaid)
       if (what === "quiet") return void hush()
@@ -577,7 +597,7 @@ export function openCalls(o: {
         after("end", AWAY, () => end())
       },
       view: (): Call => ({
-        id, since, language, on: who, state: job && o.jobs.typing(job) ? "listening" : state, muted, hold, talking: leg ? toPact : talking, captions, recording,
+        id, since, language, on: who, state: job && o.jobs.typing(job) ? "listening" : state, muted, hold, talking: leg ? toPact : talking, captions: drafted ? [...captions, drafted] : captions, recording,
         ...(job !== undefined && { job }),
         ...(room !== undefined && { room, people: leg!.people() }),
         ...(yes?.current() && { word: yes.current()! }),
@@ -652,13 +672,10 @@ export function openCalls(o: {
       void one?.end()
     },
     /** What the layer over the work window shows of a call: rings on the avatar. */
-    stage: (): "listening" | "speaking" | undefined => one ? onStage(one.view()!) : undefined,
+    stage: (): "listening" | "speaking" | undefined => one ? ringsOf(one.view()!) : undefined,
     async close() {
       await one?.end()
     },
   }
 }
 export type Calls = ReturnType<typeof openCalls>
-
-/** The rings on the avatar over the work window: two while Pact speaks, one while it listens. */
-export const onStage = (call: Pick<NonNullable<Call>, "state">): "listening" | "speaking" => call.state === "speaking" ? "speaking" : "listening"

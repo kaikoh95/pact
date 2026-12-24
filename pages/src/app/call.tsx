@@ -13,7 +13,7 @@ import { Icon } from "../look/icon.tsx"
 import { Rings } from "../look/rings.tsx"
 import { Talking } from "../look/talking.tsx"
 import { endCall, goOnCall, heardTone, muteCall, readKeepOpen, startCall, stopSound, useCalling } from "../sound/calling.ts"
-import { useFile } from "../wire.ts"
+import { away, useFile } from "../wire.ts"
 import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, lastSaid, movedWords, rings, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
 import { useSpokenYes } from "./call-yes.ts"
 import { Dialog } from "./dialog.tsx"
@@ -198,6 +198,7 @@ export function CallPage() {
   const me = useView("me")
   const settings = useView("settings")
   const calling = useCallKeeper(call)
+  const browser = useView("browsers")?.signer?.device
   const job = useView(call?.job !== undefined ? `job/${call.job}` : undefined)
   const held = useRef(false)
   const hold = call?.hold ?? false, muted = call?.muted ?? false
@@ -273,7 +274,7 @@ export function CallPage() {
         )}
         {!calling.here && (
           <p className="note" role="status">
-            {movedWords(call.on)}{" "}
+            {movedWords(call.on, away() ? browser : "mac")}{" "}
             <button type="button" className="link" onClick={() => void startCall({}).catch(() => {})}>
               Go on here
             </button>
@@ -340,7 +341,7 @@ export function CallPage() {
         <Typed call={call} />
         <ol className="chat call-captions" aria-label="What was said">
           {call.captions.map((caption) => (
-            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"}>
+            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"} data-draft={caption.draft || undefined}>
               <span className="note">{caption.who === "you" ? "You" : caption.who === "pact" ? (me?.pact ?? "Pact") : caption.name}</span>
               <p>{caption.words}</p>
             </li>

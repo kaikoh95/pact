@@ -66,6 +66,8 @@ export function openPracticeCall(o: {
     // Each friend has a voice of its own, where the Mac has several.
     call.voice.say({ speak: ++call.spoken, words: turn.words, language: o.language?.() ?? "en", speed: 1, voice: turn.who.place })
     o.heard(turn.who.id, { callSaid: { room: call.room, id: newId(), words: turn.words, at: o.now() } })
+    // Whatever becomes of the voice, a sentence is over after this long, and the next one has its turn.
+    after(15_000, () => { if (call.speaking?.turn === turn) call.speaking.whole = true })
     after(PACKET, play)
   }
 
@@ -87,9 +89,8 @@ export function openPracticeCall(o: {
   function heard(message: FromVoice) {
     const speaking = on?.speaking
     if (!speaking) return
-    if ("spoken" in message) speaking.whole = true
-    // No voice for it, or no PactVoice: the sentence is on the screen, and the next one follows.
-    else if ("failed" in message) speaking.whole = true
+    // Said to its end. Or there is no voice for it, or no PactVoice: the sentence is on the screen, and the next one follows.
+    if ("spoken" in message || "failed" in message) speaking.whole = true
   }
 
   function stop() {

@@ -108,6 +108,7 @@ export type Question = {
 export type Recording = {
   url: string
   from: number // where it begins, in seconds over all of them
+  started: number // when its first picture was taken, to play a call's sound beside it
   seconds: number
   bytes: number
   file: string

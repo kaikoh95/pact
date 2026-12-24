@@ -115,9 +115,26 @@ private final class Plain: SoundFile {
   func close() { file.close() }
 }
 
-/// AAC in pieces of half a second, each readable by itself once it is there: the file of a call that was cut off
-/// opens like any other, up to its last pieces. Refuses a file that is there already.
+/// The file's own rate: three samples for each one that is mixed. Each lies on the line between its neighbours, so
+/// nothing is added to the sound but the rate. `last`: the sample before these, which the first ones lean on.
+func upsampled(_ samples: [Int16], last: Int16) -> [Int16] {
+  var out = [Int16](repeating: 0, count: samples.count * 3)
+  var before = Int32(last)
+  for (i, sample) in samples.enumerated() {
+    let now = Int32(sample)
+    out[i * 3] = Int16((before * 2 + now) / 3)
+    out[i * 3 + 1] = Int16((before + now * 2) / 3)
+    out[i * 3 + 2] = sample
+    before = now
+  }
+  return out
+}
+
+/// AAC, one channel, 48,000 a second, 64 kbit, in pieces of half a second, each readable by itself once it is there:
+/// the file of a call that was cut off opens like any other, up to its last pieces. Refuses a file that is there already.
 private final class InPieces: SoundFile {
+  private static let rate: Int32 = 48_000
+  private var last: Int16 = 0
   private let writer: AVAssetWriter
   private let input: AVAssetWriterInput
   private let format: CMAudioFormatDescription
@@ -126,7 +143,7 @@ private final class InPieces: SoundFile {
 
   init?(_ url: URL) {
     var plain = AudioStreamBasicDescription(
-      mSampleRate: 16_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+      mSampleRate: Float64(Self.rate), mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
       mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
     var format: CMAudioFormatDescription?
     CMAudioFormatDescriptionCreate(allocator: nil, asbd: &plain, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
@@ -136,7 +153,7 @@ private final class InPieces: SoundFile {
     // With it on, nothing could be read after a kill.
     writer.shouldOptimizeForNetworkUse = false
     input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
+      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: Int(Self.rate), AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000,
     ])
     input.expectsMediaDataInRealTime = true
     writer.add(input)
@@ -152,7 +169,8 @@ private final class InPieces: SoundFile {
       waiting = []
       return false
     }
-    waiting += samples
+    waiting += upsampled(samples, last: last)
+    last = samples.last ?? last
     _ = send()
     return writer.status == .writing
   }
@@ -168,7 +186,7 @@ private final class InPieces: SoundFile {
     _ = waiting.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: length) }
     CMAudioSampleBufferCreateReadyWithPacketDescriptions(
       allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: waiting.count,
-      presentationTimeStamp: CMTime(value: count, timescale: 16_000), packetDescriptions: nil, sampleBufferOut: &buffer)
+      presentationTimeStamp: CMTime(value: count, timescale: Self.rate), packetDescriptions: nil, sampleBufferOut: &buffer)
     guard let buffer, input.append(buffer) else { return false }
     count += Int64(waiting.count)
     waiting = []

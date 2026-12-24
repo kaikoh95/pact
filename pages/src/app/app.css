@@ -560,6 +560,7 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .call-people li[data-loud] { border-color: #ffc95c }
 .call .say, .call-captions { width: min(100%, 560px) }
 .call-captions { text-align: start; font-size: 1.125rem }
+.call-captions [data-draft] { opacity: .6 }
 .rings { position: relative; display: inline-grid; place-items: center; margin: 28px }
 .rings > i { position: absolute; inset: -14px; border-radius: 50%; border: 3px solid #ffc95c; opacity: .7; scale: var(--ring, 1); transition: scale .08s linear; pointer-events: none }
 .rings > i + i { inset: -28px; opacity: .4 }
