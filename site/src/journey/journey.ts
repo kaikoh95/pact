@@ -54,9 +54,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   let paused = false,
     inView = true,
     showing = true,
-    // The film with the whole screen to itself: as an element, or in the player of an iPhone.
-    filled = false,
-    native = false,
     mood: string | null = null,
     own: Avatar | null = null,
     felt = 0,
@@ -179,12 +176,18 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     const { w, h } = size()
     if (L.resize(w, h, ratio()) && !lost && !over) draw(0)
   }
+  // Whether the film has the whole screen, as an element or in an iPhone's own player. Asked every time, never
+  // remembered: an iPhone can leave its player without saying so.
+  const film = document.querySelector<HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }>(
+    "video",
+  )
+  const full = () => !!document.fullscreenElement || !!film?.webkitDisplayingFullscreen
   const rate = () =>
     framesPerSecond({
       paused,
       still,
       hidden: document.hidden,
-      full: filled || native,
+      full: full(),
       lost,
       over,
       inView,
@@ -319,12 +322,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     wake()
     if (lost) patience()
   }
-  const fills = (e: Event) => {
-    if (e.type === "fullscreenchange") filled = !!document.fullscreenElement
-    else native = e.type === "webkitbeginfullscreen"
-    shown()
-  }
-  // An iPhone's player only says so to the video itself, so these are heard on the way down to it.
+  // These only wake it. An iPhone's player says so to the video alone, so they are heard on the way down to it.
   const SCREEN = ["fullscreenchange", "webkitbeginfullscreen", "webkitendfullscreen"]
   const sized = new ResizeObserver(() => {
       fit()
@@ -348,7 +346,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     sized.disconnect()
     watched.disconnect()
     document.removeEventListener("visibilitychange", shown)
-    for (const name of SCREEN) document.removeEventListener(name, fills, true)
+    for (const name of SCREEN) document.removeEventListener(name, shown, true)
     canvas.removeEventListener("webglcontextlost", drop)
     canvas.removeEventListener("webglcontextrestored", mend)
     free(canvas)
@@ -372,7 +370,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   ready = true
   cast = createCast(L)
   document.addEventListener("visibilitychange", shown)
-  for (const name of SCREEN) document.addEventListener(name, fills, true)
+  for (const name of SCREEN) document.addEventListener(name, shown, true)
   sized.observe(canvas)
   watched.observe(canvas)
   fit()

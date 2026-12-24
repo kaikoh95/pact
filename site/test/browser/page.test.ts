@@ -827,6 +827,7 @@ test("F3: the outline shows while the flight is still on its way", LIMIT, async 
   // A press in the menu flies ahead of the page, to a seat that isn't in the window yet. The glide is the browser's, on
   // real time, so it is kept back here and made when the flight has been seen.
   await page.evaluate(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- called below with its own `this`
     const glide = Element.prototype.scrollIntoView
     Element.prototype.scrollIntoView = function () {
       window.glide = () => glide.call(this, { block: "start", behavior: "instant" })
@@ -934,5 +935,45 @@ test("the real drawing starts", LIMIT, async t => {
       return opaque >= 100
     })
   })
+
+  // While the film has the whole screen the drawing rests. The film is asked, so an end that is never said, as an
+  // iPhone's player may leave it, is put right by the next thing that wakes the drawing.
+  await standsAt(page, "film")
+  const picture = () =>
+    page.locator("#flyer").evaluate(element => {
+      const canvas = element as HTMLCanvasElement
+      const copy = new OffscreenCanvas(canvas.width, canvas.height)
+      const pen = copy.getContext("2d", { willReadFrequently: true })!
+      pen.drawImage(canvas, 0, 0)
+      return pen.getImageData(0, 0, canvas.width, canvas.height).data.join()
+    })
+  const moves = async () => {
+    await page.clock.runFor(100)
+    const before = await picture()
+    await page.clock.runFor(700)
+    return (await picture()) !== before
+  }
+  const film = (full: boolean, event?: string) =>
+    page.evaluate(
+      ([full, event]) => {
+        const video = document.querySelector("video")!
+        Object.defineProperty(video, "webkitDisplayingFullscreen", {
+          configurable: true,
+          value: full,
+        })
+        if (event) video.dispatchEvent(new Event(event))
+      },
+      [full, event] as const,
+    )
+  assert.ok(await moves(), "the avatar moves")
+  await film(true, "webkitbeginfullscreen")
+  assert.equal(await moves(), false, "it rests under the film")
+  await film(false, "webkitendfullscreen")
+  assert.ok(await moves(), "and goes on when the film has left")
+  await film(true, "webkitbeginfullscreen")
+  assert.equal(await moves(), false, "it rests again")
+  await film(false)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  assert.ok(await moves(), "no end was said, and the film is asked")
   clean(page)
 })
