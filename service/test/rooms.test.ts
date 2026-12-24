@@ -749,3 +749,61 @@ test("what a member can make another Mac hold has a bound: entries that are earl
   forge("after-one-is-over")
   assert.equal(ben!.rooms.list().length, 21)
 })
+
+test("a join that is held back until after a question is asked is named, with who isn't asked because of it", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!], { by: "all" }, [ben!]) // Chi hasn't said
+  ana!.drops = e => e.body.kind === "member.joined"
+  const joining = chi!.rooms.handlers.room({ id: room, join: true }).catch(() => {})
+  await until(() => ben!.rooms.record(room).held().heard, 8000, "Ben has heard it")
+  for (const m of [ana!, ben!]) m.later(11 * MIN)
+  await ask(ana!, room)
+  await until(() => /left out what Chi said, so Chi isn’t asked/.test(ben!.rooms.record(room).trouble()?.words ?? ""), 15_000, "named")
+  await joining
+})
+
+test("someone who joins both rooms that go on from one is seen by the others, with both signatures", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi", "Dee")
+  const [ana, ben, chi, dee] = c.macs
+  const room = await roomOf(c, [ben!, chi!, dee!])
+  ana!.stop()
+  await until(() => [ben!, chi!, dee!].every(m => !m.circles.of(c.circle).mesh.here(c.id(ana!))), 15_000, "Ana is away")
+  const again = async (by: Mac) => (await by.rooms.handlers.openRoom({ circle: c.circle, words: "Again", people: [], rule: { by: "all" }, minutes: 60, after: room })).room
+  const first = await again(ben!)
+  await until(() => dee!.room(first) && chi!.room(first), 8000, "the first")
+  await dee!.rooms.handlers.room({ id: first, join: true })
+  const second = await again(chi!)
+  await until(() => dee!.room(second) && ben!.room(second), 8000, "the second")
+  assert.equal(ben!.rooms.record(second).trouble(), undefined)
+  // Dee's Mac would not sign into the second as well, so it is signed here as Dee
+  const of = dee!.circles.of(c.circle), s = chi!.rooms.record(second).state()
+  const twice = write(second, "twice", { as: "person", id: of.me, device: of.keys.person.device }, { kind: "member.joined", terms: s.heads[1]! }, of.keys.person.secret, { n: s.n, head: s.heads[s.n]! }) as Event<RoomBody>
+  chi!.rooms.heard(c.circle, { member: of.me, mac: of.keys.person.device }, { event: twice })
+  await until(() => [ben!, chi!].every(m => [first, second].every(id => /Dee joined both/.test(m.rooms.record(id).trouble()?.words ?? ""))), 8000, "both see it")
+  for (const id of [first, second]) assert.ok(ben!.rooms.record(id).entries().some(e => e.event.body.kind === "member.joined" && e.event.by.id === of.me))
+})
+
+test("a Mac that doesn't keep the order can restart at any moment: what it signed is in once", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const room = await roomOf(c, [ben!, chi!])
+  for (let i = 0; i < 6; i++) {
+    const step = await ask(ana!, room)
+    const who = i % 2 ? chi! : ben!
+    await until(() => who.rooms.record(room).state().steps[step], 8000, "the question")
+    const record = who.rooms.record(room)
+    const said = record.sign("person", { kind: "step.answered", step, asked: record.state().steps[step]!.hash, yes: true }).catch(() => {})
+    if (i % 3) await pause(i % 3 === 1 ? 2 : 15) // before it is sent, on its way, and back again
+    who.stop()
+    who.start()
+    await said
+    await until(() => [ana!, ben!, chi!].every(m => m.rooms.record(room).state().steps[step]?.answers[c.id(who)] === true) && same([ana!, ben!, chi!], room), 20_000, `answer ${i + 1}`)
+    const entries = ana!.rooms.record(room).entries()
+    assert.equal(entries.filter(e => e.event.body.kind === "step.answered" && e.event.body.step === step).length, 1)
+    assert.equal(new Set(entries.map(e => e.n)).size, entries.length)
+  }
+})

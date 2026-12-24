@@ -17,6 +17,8 @@ export type Questions = {
   ask(job: Id, question: Asking, on?: { heard?(answer: Answer): void; gone?(why: Withdrawn): void }): { id: Id; reply: Promise<Reply> }
   answer(id: Id, answer: Answer): Id // the job it was in
   withdraw(job: Id, why: Withdrawn, which?: (question: Question) => boolean): void
+  /** The same question under a newer title, such as how many are still to say. */
+  retitle(id: Id, title: string): void
   of(job: Id): Question | undefined // the oldest still open
 }
 
@@ -50,6 +52,12 @@ export function openQuestions(o: { private: Private; now: () => number; title: (
       if (open.has(id)) close(one, { yes: answer.yes, ...(answer.words !== undefined && { words: answer.words }) })
       one.done(answer)
       return one.question.job
+    },
+    retitle(id, title) {
+      const one = open.get(id)
+      if (!one) return
+      one.question.title = visible(title)
+      o.private.put("question", id, one.question, one.question.job)
     },
     withdraw(job, why, which) {
       for (const one of [...open.values()]) {

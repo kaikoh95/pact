@@ -154,7 +154,7 @@ export type Settings = {
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
-export type Like = { id: string; words: string; at: number; from?: string }
+export type Like = { id: string; words: string; at: number; from?: string; circle?: string } // circle: said in a room of it, and used in its rooms only
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
 /** Where the avatar is, for the layer over the window Pact is working in. */
@@ -187,6 +187,8 @@ export type GroupQuestion = {
   step: string; by: string; title: string; lines: string[]; answers: Record<string, boolean>; without: string[]; need: number; of: number; until: number; you?: boolean
   sign: { log: string; asked: string; circle: string }; state: "waiting" | "yes" | "no" | "late" | "ended" | "begun" | "done" | "failed" | "unknown"
   checked: Record<string, "right" | "wrong">
+  why?: "changed" | "withdrawn" | "left" // of one that ended: the price or place changed, the asker's Pact took it back, someone left
+  disputed?: true // somebody who looked says it's wrong, which outweighs any number of right
   gone?: string[] // whose lost device isn't counted
   early?: true // asked before everyone had time to join
   late?: number // by how long the beginning came after the time it gives

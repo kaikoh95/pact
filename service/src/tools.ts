@@ -324,7 +324,7 @@ export function openTools(floor: Floor, actor: Actor) {
         const words = ownWords(hideText(d.words).slice(0, 500), [...job.filled, ...job.heard])?.slice(0, 500)
         if (!words) return { words: answers.notTheirs }
         const id = newId()
-        floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title })
+        floor.store.put("like", id, { id, words, at: floor.now(), from: job.kept.title, ...job.kept.circle !== undefined && { circle: job.kept.circle } })
         return { words: answers.remembered }
       }
       default:

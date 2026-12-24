@@ -9,6 +9,7 @@ import type { Act, Action, Find, Meaning, Money, Outcome, Private as Theirs, Rea
 import { answers, refused } from "./brief.ts"
 import type { Box } from "./contract.ts"
 import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
+import { askTheRoom, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
@@ -662,6 +663,8 @@ export function openAct(floor: Floor) {
     const action: Action = {
       id, grant: job.grant, act: wanted.act as Act, meaning: reading.meaning, where: reading.where, ...(reading.money && { money: reading.money }),
       ...(reading.to && { to: reading.to }), what: floor.store.keep(reading.identity, job.id),
+      // in a room, what is weighty or unsure waits for the group, except signing in
+      ...(job.kept.room !== undefined && reading.meaning !== "sign_in" && (weighty.has(reading.meaning) || reading.meaning === "unsure") && { step: newId() }),
     }
     floor.record.write(job.id, "pact", { kind: "action.asked", action })
     return { id, reading, ...settle(job, id, reading) }
@@ -784,6 +787,45 @@ export function openAct(floor: Floor) {
     return "gone" in reply ? "gone" : reply.yes ? "yes" : "no"
   }
 
+  // ---------- Asking the room ----------
+
+  /** What the gate would say now, without writing its answer. It only says yes on a record that is sealed. */
+  function wouldAllow(job: Going, id: string) {
+    floor.record.seal(job.id)
+    return decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).outcome === "allow"
+  }
+
+  /** Their press, then the room's answer. Their yes is in their own record, the room's is written by their gate. */
+  async function theRoom(job: Going, wanted: Wanted, deed: Deed, signal: AbortSignal, same: () => Promise<boolean>) {
+    const { reading } = deed
+    const action = floor.record.state(job.id).deeds[deed.id]!
+    const card = question(job, wanted, deed)
+    const button = reading.control && reading.control.role !== "field" && reading.control.name
+      ? `The ${reading.control.role === "link" ? "link" : "button"} says “${hideText(reading.control.name).replace(/\s+/g, " ").slice(0, 60)}”` : undefined
+    const verbs: Partial<Record<Meaning, string>> = { pay: "pay", book: "book", send: "send", delete: "delete", share: "share" }
+    const got = await askTheRoom({
+      job: job.id, group: floor.group(job.kept.room!), questions: floor.questions, signal,
+      wish: {
+        id: action.action.step!, meaning: reading.meaning as "pay", where: reading.where, ...(reading.money && { money: reading.money }), own: action.hash,
+        title: card.title, yes: `Ask the room, then ${verbs[reading.meaning] ?? "go ahead"}`, place: reading.where.site ?? reading.where.app,
+        lines: [...(button ? [button] : []), itsOwn(wanted.say, wanted.why) ?? "Nothing more was said."],
+      },
+      answered: yes => {
+        floor.record.write(job.id, "person", { kind: "action.answered", action: deed.id, yes })
+        floor.record.seal(job.id)
+      },
+      gone: why => drop(job, deed, why === "taken" ? "person_in_control" : why === "paused" ? "paused" : why === "ended" ? "closed" : "needs_yes"),
+      until: ready => floor.until(job, ready, signal),
+      later: floor.later, wake: () => floor.wake(job), save: () => floor.save(job),
+      changed: () => job.changed, same,
+    })
+    if (got.is === "yes" || got.is === "no" && floor.record.state(job.id).deeds[deed.id]?.answer !== "no") {
+      const group = floor.group(job.kept.room!)
+      if (!job.end) floor.record.write(job.id, "gate", { kind: "step.heard", action: deed.id, step: action.action.step!, yes: got.is === "yes", seen: group.seen() })
+    }
+    return got
+  }
+
   // ---------- Their keyboard ----------
 
   /**
@@ -887,6 +929,8 @@ export function openAct(floor: Floor) {
 
   /** The receipt, with the fingerprint of what showed afterwards. */
   function receipt(job: Going, deed: Deed, result: Result, evidence: string) {
+    const waited = floor.record.state(job.id).deeds[deed.id]?.action.step
+    if (waited !== undefined) floor.group(job.kept.room!).done(waited, result, print(evidence, newId())).catch(() => {})
     try {
       floor.record.write(job.id, "gate", { kind: "action.done", action: deed.id, result, evidence: floor.store.keep(evidence, job.id) })
     } catch (error) {
@@ -988,7 +1032,33 @@ export function openAct(floor: Floor) {
         return notDone(whyNot(deed.reason), refused[deed.reason])
       }
 
-      const answer = await answered(job, wanted, deed, signal)
+      let room: Awaited<ReturnType<typeof theRoom>> | undefined
+      let answer: "yes" | "no" | "gone"
+      if (deed.reason === "needs_group") {
+        const identity = reading.identity, at = reading.window
+        room = await theRoom(job, wanted, deed, signal, async () => {
+          const fresh = await anew()
+          return !!fresh && fresh !== "unread" && fresh.identity === identity && fresh.window === at
+        })
+        const stop = fromRoom(job, wanted, deed, reading, room)
+        if (stop === "again") {
+          // the room is asked again, and their own press comes first
+          const fresh = await anew()
+          if (!fresh || fresh === "unread") return notDone("gone", answers.changed, await look(job, signal))
+          reading = fresh
+          round = -1
+          continue
+        }
+        if (stop === "interrupted") return interrupted(job, taken, signal)
+        if (stop) return notDone(stop.why, stop.words, await look(job, signal))
+        // the room said yes, and the gate has their own limits to look at yet
+        answer = "yes"
+        if (!wouldAllow(job, deed.id)) {
+          room!.close?.()
+          deed = { ...deed, reading, ...settle(job, deed.id, reading) }
+          answer = deed.outcome === "ask" ? await answered(job, wanted, deed, signal) : "no"
+        }
+      } else answer = await answered(job, wanted, deed, signal)
       if (answer === "gone") return interrupted(job, taken, signal)
       if (answer === "no") {
         job.declined.add(reading.same)
@@ -1025,12 +1095,71 @@ export function openAct(floor: Floor) {
         drop(job, deed, "needs_yes")
         return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
       }
+      const waits = floor.record.state(job.id).deeds[deed.id]!.action.step
+      const back = () => room?.taken?.() === true
+      if (waits !== undefined && back()) return takenBack(job, deed, waits, false)
+      if (waits !== undefined && wouldAllow(job, deed.id)) {
+        // "begun" is in the room's record before anything is pressed, and the gate allows only after that
+        const group = floor.group(job.kept.room!)
+        try {
+          await group.begin(waits)
+        } catch (error) {
+          room?.close?.()
+          drop(job, deed, "needs_yes")
+          return notDone("refused", `${error instanceof Sorry ? error.message : answers.notAllowed} Nothing was done.`, await look(job, signal))
+        }
+        if (back()) return takenBack(job, deed, waits, true)
+        room?.close?.()
+        if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
+          group.done(waits, "failed", print("", newId())).catch(() => {})
+          drop(job, deed, "needs_yes")
+          return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
+        }
+      }
       // ---- nothing is waited for from here until the hands have it ----
       deed = { ...deed, reading, ...settle(job, deed.id, reading) }
       if (deed.outcome === "allow") return then(deed, still)
       step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
       return notDone(whyNot(deed.reason), refused[deed.reason])
     }
+  }
+
+  /** What the room's answer means for this action: go on (nothing), ask it anew, or stop and say why. */
+  function fromRoom(job: Going, wanted: Wanted, deed: Deed, reading: Reading, got: Asked): undefined | "again" | "interrupted" | { why: Why; words: string } {
+    if (got.is === "yes") return
+    if (got.is === "gone") return "interrupted"
+    if (got.is === "changed" || got.is === "left") {
+      drop(job, deed, "needs_yes")
+      return "again"
+    }
+    if (got.is === "no" && floor.record.state(job.id).deeds[deed.id]?.answer !== "no") {
+      // the room's no
+      job.declined.add(reading.same)
+      settle(job, deed.id, reading)
+      step(job, deed.id, { state: "refused", reason: "The room said no" })
+      return { why: "no", words: answers.roomNo }
+    }
+    if (got.is === "no" || got.is === "back") {
+      job.declined.add(reading.same)
+      drop(job, deed, "declined")
+      if (got.is === "back") step(job, deed.id, { reason: "You took it back" })
+      return { why: "no", words: refused.declined }
+    }
+    drop(job, deed, "needs_yes")
+    const why = got.is === "late" ? "The room didn't answer in time" : got.why!
+    step(job, deed.id, { reason: why })
+    return { why: "refused", words: `${why.replace(/\.$/, "")}, so nothing was done.` }
+  }
+
+  /** Taken back after the last yes: before "begun" the question ends, after it the step is written as not done. */
+  function takenBack(job: Going, deed: Deed, id: string, begun: boolean): Acted {
+    const group = floor.group(job.kept.room!)
+    if (begun) group.done(id, "failed", print("", newId())).catch(() => {})
+    else group.end(id, "withdrawn").catch(() => {})
+    job.declined.add(deed.reading.same)
+    drop(job, deed, "declined")
+    step(job, deed.id, { reason: "You took it back" })
+    return notDone("no", refused.declined)
   }
 
   async function press(job: Going, wanted: Wanted, signal: AbortSignal): Promise<Acted> {

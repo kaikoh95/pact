@@ -91,6 +91,7 @@ export async function start(o: {
   home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
   brains?: Brain[]; later?: (ms: number, done: () => void) => () => void // later: tests decide when a long wait is over
   room?: Room // on the disk that recordings go to
+  dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops"> // a Mac that keeps a room's order badly, for tests
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
@@ -170,6 +171,8 @@ export async function start(o: {
     let rooms: ReturnType<typeof openRooms> | undefined
     const jobs = openJobs({
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
+      circleOf: room => rooms?.circleOf(room),
+      group: room => rooms!.group(room),
       home, record, private: store, hands, views, keys, now, later, ais, recipes,
       looked: ais.look().catch(error => console.error(`Pact couldn't look for AIs: ${error instanceof Error ? error.name : "unknown"}`)),
       allow: free => void settings.handlers.limits!({ free: [...store.get("limits", "limits")!.free, free] }).catch(() => {}),
@@ -189,10 +192,13 @@ export async function start(o: {
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
-    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn })
+    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, ...o.dishonest })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
-    shared.onChange(id => views.changed(`room/${id}`))
+    shared.onChange(id => {
+      views.changed(`room/${id}`)
+      jobs.roomChanged(id)
+    })
     views.provide("circles", () => circles.list())
     views.provide("joining", () => circles.joining())
     views.provide("circle/", name => circles.list().find(circle => `circle/${circle.id}` === name) ?? null)

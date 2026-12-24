@@ -181,6 +181,7 @@ export const answers = {
   noPicture: "Get a picture first, with look. Then point to a place in it.",
   oldNumber: (n: number) => `There is no ${n} in the window now, so nothing was done. Here is the window.`,
   gone: "That was no longer there, so nothing was done. Here is the window now.",
+  roomNo: "The room said no. Don't look for another way to do the same thing. Go on with the rest, or finish.",
   changed: "That changed just before it was used, so nothing was done. Here is the window now.",
   covered: "Something covers that, so nothing was done. Here is the window now.",
   off: "That can't be used right now. Something may have to be filled in first.",

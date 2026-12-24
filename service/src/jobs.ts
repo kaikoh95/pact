@@ -19,6 +19,7 @@ import { hideText, visible } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
+import type { Group } from "./rooms.ts"
 import { openStage, type OnStage } from "./stage.ts"
 import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
@@ -96,6 +97,8 @@ type Deps = {
   looked: Promise<unknown> // the first look for AIs
   allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
   mayWork?(room: Id): string | undefined // why a job can't be asked for in a room, if it can't
+  circleOf?(room: Id): Id | undefined
+  group?(room: Id): Group // what a room's job asks of its room
   onPause(listen: (on: boolean) => void): () => void
   limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
   recording?: (job: Id) => boolean // whether a film of it is running
@@ -492,7 +495,7 @@ function openFloor(o: Deps) {
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
-      likes: store.list("like").map(like => like.words),
+      likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words), // a circle's stay in it
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
@@ -765,7 +768,7 @@ function openFloor(o: Deps) {
     const title = following?.name ?? wish.replace(/\s+/g, " ").slice(0, 40)
     const kept: JobKept = {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
-      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room }),
+      ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room, circle: o.circleOf?.(room) }),
     }
     if (following) {
       const steps = following.steps.map(step => step.words)
@@ -959,6 +962,10 @@ function openFloor(o: Deps) {
   // ---------- What acting needs ----------
 
   const floor = {
+    group(room: Id): Group {
+      if (!o.group) throw new Sorry("That room is over.")
+      return o.group(room)
+    },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
@@ -1028,6 +1035,8 @@ function openFloor(o: Deps) {
   return {
     floor,
     handlers,
+    /** Something happened in a room: its jobs look again. */
+    roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,
     use: (job: Id): Use => use(job),
     /** The processes of the AIs that are running, for This Mac. */
