@@ -1,7 +1,8 @@
 import { createReadStream, watch } from "node:fs"
-import { readFile, stat } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
 import { extname, join, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { build } from "./build.ts"
@@ -44,12 +45,18 @@ export function headerRules(text: string): Rule[] {
   return rules
 }
 
-/** Serves the made site the way Cloudflare does, on this machine only. */
-export async function serve({ port = 4173, root = here("dist") } = {}): Promise<Server> {
-  const rules = headerRules(await readFile(join(root, "_headers"), "utf8"))
+/** A made site: its folder and the header rules in it. */
+type Site = { root: string; rules: Rule[] }
 
+const siteIn = async (root: string): Promise<Site> => ({
+  root,
+  rules: headerRules(await readFile(join(root, "_headers"), "utf8")),
+})
+
+/** Answers each request from the site that is current when it comes in. */
+async function listen(port: number, current: () => Site): Promise<Server> {
   // The file behind an address. As on Cloudflare, a page's address leaves out its .html.
-  async function find(path: string) {
+  async function find(root: string, path: string) {
     if (path === "/_headers") return
     for (const name of path.endsWith("/") ? [`${path}index.html`] : [path, `${path}.html`]) {
       const file = join(root, name)
@@ -60,7 +67,7 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
   }
 
   // As on Cloudflare, what matches no file goes to the Worker.
-  async function pass(request: IncomingMessage, response: ServerResponse) {
+  async function pass(root: string, request: IncomingMessage, response: ServerResponse) {
     const origin = `http://127.0.0.1:${request.socket.localPort}`
     // A stand-in for the list: it takes each email and keeps nothing.
     if (request.method === "POST" && request.url === "/rest/v1/rpc/pact_interest")
@@ -88,17 +95,22 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
       .end(Buffer.from(await reply.arrayBuffer()))
   }
 
+  // What matches no file, or a file that can't be read.
+  const miss = (root: string, request: IncomingMessage, response: ServerResponse) =>
+    pass(root, request, response).catch(() => response.writeHead(500).end())
+
   async function answer(request: IncomingMessage, response: ServerResponse) {
+    const { root, rules } = current()
     let path = ""
     try {
       path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname)
     } catch {}
-    const found = await find(path)
+    const found = await find(root, path)
     if (path !== "/interest")
       for (const rule of rules)
         if (rule.match.test(path))
           for (const [name, value] of rule.headers) response.setHeader(name, value)
-    if (!found) return pass(request, response).catch(() => response.writeHead(500).end())
+    if (!found) return miss(root, request, response)
     if (path.endsWith(".html"))
       return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
     const { file, info } = found
@@ -112,7 +124,15 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
     response.setHeader("content-type", types[extname(file)] ?? "application/octet-stream")
     response.setHeader("content-length", info.size)
     if (request.method === "HEAD") return response.end()
-    createReadStream(file).pipe(response)
+    createReadStream(file)
+      .on("error", () => {
+        // Part of it has gone out: cut it off, so it isn't taken for the whole file.
+        if (response.headersSent) return response.destroy()
+        for (const name of ["cache-control", "etag", "content-type", "content-length"])
+          response.removeHeader(name)
+        void miss(root, request, response)
+      })
+      .pipe(response)
   }
 
   const server = createServer((request, response) => void answer(request, response))
@@ -122,20 +142,72 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
   return server
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await build()
-  // The site stays as fresh as its files: a change to one makes it again, one making at a time.
-  let due: NodeJS.Timeout | undefined
-  let making = Promise.resolve()
-  const again = () => {
-    clearTimeout(due)
-    due = setTimeout(() => {
-      making = making
-        .then(() => build())
-        .catch(error => console.error("The site could not be made.", error))
-    }, 60)
+/** Serves the made site in one folder the way Cloudflare does, on this machine only. */
+export async function serve({ port = 4173, root = here("dist") } = {}): Promise<Server> {
+  const site = await siteIn(root)
+  return listen(port, () => site)
+}
+
+/**
+ * Serves the site while it is worked on. Each build goes to a new folder, and the server moves to it
+ * only when the build is whole.
+ */
+export async function preview({
+  port = 4173,
+  make = build as (out: string) => Promise<void>,
+} = {}) {
+  async function made(): Promise<Site> {
+    const root = await mkdtemp(join(tmpdir(), "pact-preview-"))
+    try {
+      await make(root)
+      return await siteIn(root)
+    } catch (error) {
+      await rm(root, { recursive: true, force: true })
+      throw error
+    }
   }
-  for (const folder of ["src", "public"]) watch(here(folder), { recursive: true }, again)
-  const server = await serve()
-  console.log(`Pact is at http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+  const remove = ({ root }: Site) => rm(root, { recursive: true, force: true })
+
+  let site = await made()
+  const server = await listen(port, () => site)
+
+  async function move(): Promise<boolean> {
+    const before = site
+    try {
+      site = await made()
+    } catch (error) {
+      console.error("The site could not be made.", error)
+      return false
+    }
+    await remove(before)
+    return true
+  }
+  // One build at a time. Whatever asks during one shares the single build that follows it.
+  let running = Promise.resolve(true)
+  let waiting: Promise<boolean> | undefined
+  const again = () =>
+    (waiting ??= running.then(() => {
+      waiting = undefined
+      return (running = move())
+    }))
+
+  async function close() {
+    server.closeAllConnections()
+    await new Promise(done => server.close(done))
+    await (waiting ?? running)
+    await remove(site)
+  }
+  return { server, again, close }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const site = await preview()
+  // The site stays as fresh as its files: a change to one makes it again.
+  let due: NodeJS.Timeout | undefined
+  const changed = () => {
+    clearTimeout(due)
+    due = setTimeout(() => void site.again(), 60)
+  }
+  for (const folder of ["src", "public"]) watch(here(folder), { recursive: true }, changed)
+  console.log(`Pact is at http://127.0.0.1:${(site.server.address() as AddressInfo).port}`)
 }

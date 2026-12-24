@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { request, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
-import { headerRules, serve } from "../serve.ts"
+import { headerRules, preview, serve } from "../serve.ts"
 
 const SECRET = "kept out of reach"
 let folder: string, server: Server, port: number, origin: string
@@ -143,4 +144,129 @@ test("the headers go on every page, and the form reaches the Worker", async () =
     body: new URLSearchParams({ email: "mum@example.com" }),
   })
   assert.equal(sent.status, 204)
+})
+
+test("a file that can't be opened doesn't stop the server", async () => {
+  const file = join(folder, "site/shut.txt")
+  await writeFile(file, "shut")
+  await chmod(file, 0o000)
+  const shut = await raw("/shut.txt")
+  assert.equal(shut.status, 404)
+  assert.ok(shut.words.includes("lost"), "answered as a missing file")
+  assert.equal((await raw("/")).status, 200)
+})
+
+/** A promise, and the way to keep it. */
+function held() {
+  let release = () => {}
+  const kept = new Promise<void>(done => (release = done))
+  return { kept, release }
+}
+
+/** Stands in for the build: writes a small site that says `words`, and stops half-way while held. */
+function maker() {
+  const made = {
+    words: "first",
+    broken: false,
+    hold: null as ReturnType<typeof held> | null,
+    started: held(),
+    outs: [] as string[],
+    running: 0,
+    most: 0,
+    async make(out: string) {
+      made.outs.push(out)
+      made.most = Math.max(made.most, ++made.running)
+      try {
+        await mkdir(join(out, "assets"), { recursive: true })
+        await writeFile(join(out, "_headers"), "/*\n  X-Everywhere: yes\n")
+        await writeFile(join(out, "index.html"), `<h1>${made.words}</h1>`)
+        made.started.release()
+        await made.hold?.kept
+        if (made.broken) throw new Error("the sources are broken")
+        await writeFile(join(out, "style.css"), `/* ${made.words} */`)
+        await writeFile(join(out, "assets/picture.webp"), `picture ${made.words}`)
+      } finally {
+        made.running--
+      }
+    },
+  }
+  return made
+}
+
+/** What the server answers for the page, its style sheet and a picture. */
+async function look(server: Server) {
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const seen = []
+  for (const path of ["/", "/style.css", "/assets/picture.webp"]) {
+    const answer = await fetch(at + path)
+    seen.push({
+      path,
+      status: answer.status,
+      tag: answer.headers.get("etag"),
+      words: await answer.text(),
+    })
+  }
+  return seen
+}
+
+test("a page is whole while the site is made again", async t => {
+  const logged = t.mock.method(console, "error", () => {})
+  const made = maker()
+  const site = await preview({ port: 0, make: made.make })
+  t.after(() => site.close())
+  const first = await look(site.server)
+  assert.deepEqual(
+    first.map(one => [one.status, one.words]),
+    [
+      [200, "<h1>first</h1>"],
+      [200, "/* first */"],
+      [200, "picture first"],
+    ],
+  )
+
+  made.words = "the second"
+  made.hold = held()
+  made.started = held()
+  const moving = site.again()
+  await made.started.kept
+  assert.deepEqual(await look(site.server), first, "while the next is half made")
+  made.hold.release()
+  assert.equal(await moving, true)
+  const second = await look(site.server)
+  assert.deepEqual(
+    second.map(one => [one.status, one.words]),
+    [
+      [200, "<h1>the second</h1>"],
+      [200, "/* the second */"],
+      [200, "picture the second"],
+    ],
+  )
+  assert.equal(existsSync(made.outs[0] as string), false, "the folder before is gone")
+
+  made.words = "never served"
+  made.broken = true
+  made.hold = null
+  assert.equal(await site.again(), false)
+  assert.deepEqual(await look(site.server), second, "after a build that fails")
+  assert.equal(logged.mock.callCount(), 1)
+  assert.equal(existsSync(made.outs[2] as string), false, "the failed folder is gone")
+
+  await site.close()
+  assert.equal(site.server.listening, false)
+  assert.equal(existsSync(made.outs[1] as string), false, "the current folder is gone")
+})
+
+test("changes during a build lead to one more, never two at once", async t => {
+  const made = maker()
+  const site = await preview({ port: 0, make: made.make })
+  t.after(() => site.close())
+  made.hold = held()
+  made.started = held()
+  const running = site.again()
+  await made.started.kept
+  const after = [site.again(), site.again(), site.again()]
+  made.hold.release()
+  assert.deepEqual(await Promise.all([running, ...after]), [true, true, true, true])
+  assert.equal(made.outs.length, 3, "the first, the one running and one more")
+  assert.equal(made.most, 1)
 })
