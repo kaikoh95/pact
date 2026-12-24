@@ -35,8 +35,8 @@ contents="$app/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources/licences" "$stage/Pact.iconset" "$stage/home"
 
-# PactVoice is the Mac's ears and mouth, which the service starts.
-for product in Pact PactVoice; do
+# PactVoice is the Mac's ears and mouth, which the service starts. PactClean is the clean window, which the hands start.
+for product in Pact PactVoice PactClean; do
   swift build "${swift_flags[@]}" --product "$product"
   cp "$(swift build "${swift_flags[@]}" --show-bin-path)/$product" "$contents/MacOS/$product"
 done

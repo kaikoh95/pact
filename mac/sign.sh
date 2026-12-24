@@ -37,5 +37,6 @@ sign() { codesign --force --sign "$certificate" --keychain "$keychain" --timesta
 # others debug it and slip libraries into it.
 sign --entitlements "$here/Node.entitlements" --identifier io.kaikoh.pact.node "$app/Contents/MacOS/node"
 if [[ -f "$app/Contents/MacOS/PactVoice" ]]; then sign --identifier io.kaikoh.pact.voice "$app/Contents/MacOS/PactVoice"; fi
+if [[ -f "$app/Contents/MacOS/PactClean" ]]; then sign --identifier io.kaikoh.pact.clean "$app/Contents/MacOS/PactClean"; fi
 sign --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
 codesign --verify --strict --deep "$app"

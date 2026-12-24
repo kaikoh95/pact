@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny"
-import type { Browser, Page } from "playwright"
+import type { Browser, BrowserContext, Download, Page } from "playwright"
 import { WebSocket } from "ws"
 import type { Do, Frame, Request, Told, Window } from "../src/hand.ts"
 import { Sorry } from "../src/line.ts"
@@ -27,6 +27,8 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
   const bin = mkdtempSync(join(tmpdir(), "pact-bin-"))
   const marks = openMarks()
   const windows = new Map<number, Open>()
+  // A part's clean window: a context of its own, out through the doorway only, with nothing of the person's in it.
+  const cleans = new Map<string, Promise<BrowserContext>>(), partOf = new WeakMap<BrowserContext, string>()
   const watched = new Set<number>()
   const switches = { see: true, click: true, mic: false }
   const recordings = new Map<string, { started: number; ended?: Do["recordEnd"][1] }>()
@@ -48,9 +50,33 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     if (now !== toldFront) tell({ told: "front", window: toldFront = now })
   }
 
+  async function cleanContext({ part, door, folder }: NonNullable<Do["open"][0]["clean"]>) {
+    let made = cleans.get(part)
+    if (!made) cleans.set(part, made = o.browser.newContext({
+      viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: DENSITY, serviceWorkers: "block",
+      // Chromium goes past a proxy to this Mac unless told not to.
+      proxy: { server: `http://127.0.0.1:${door}`, bypass: "<-loopback>" },
+    }).then(context => {
+      partOf.set(context, part)
+      context.on("page", page => page.on("download", download => void save(download, part, folder)))
+      return context
+    }))
+    return made
+  }
+
+  async function save(download: Download, part: string, folder: string) {
+    const name = basename(download.suggestedFilename()).replace(/^[. ]+/, "") || "file"
+    const file = join(folder, name)
+    try {
+      await download.saveAs(file)
+      if (statSync(file).size > 100 * 1024 * 1024) return rmSync(file, { force: true })
+      tell({ told: "downloaded", part, file, from: download.url() })
+    } catch { /* the part ended first */ }
+  }
+
   async function adopt(page: Page): Promise<Open> {
     const id = ++ids
-    const session = await context.newCDPSession(page)
+    const session = await page.context().newCDPSession(page)
     const picture = await watchPicture(session, () => { if (watched.has(id)) tell({ told: "changed", window: id }) })
     const one: Open = { id, page, session, picture, turn: Promise.resolve(), front: () => front === id }
     windows.set(id, one)
@@ -75,8 +101,10 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
   async function describe({ id, page }: Open): Promise<Window> {
     const url = page.url()
     const title = await page.title().catch(() => "")
-    return { id, ...safari, title, ...(url !== "about:blank" && { url }), frame: [0, 0, WIDTH, HEIGHT], front: front === id }
+    return { id, ...appOf(page), title, ...(url !== "about:blank" && { url }), frame: [0, 0, WIDTH, HEIGHT], front: front === id }
   }
+
+  const appOf = (page: Page) => partOf.has(page.context()) ? { app: "Clean window", bundle: "pact.clean" } : safari
 
   function found(id: number): Open {
     const one = windows.get(id)
@@ -84,9 +112,18 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     return one
   }
 
-  async function open({ url, bundle, window }: Do["open"][0]): Promise<Do["open"][1]> {
+  async function open({ url, bundle, window, clean }: Do["open"][0]): Promise<Do["open"][1]> {
     if (url !== undefined && !/^https?:\/\//i.test(url)) throw new Sorry("Pact can only open a web address.")
     if (url === undefined && bundle !== undefined && bundle !== safari.bundle) throw new Sorry("Pact can't find that app on this Mac.")
+    if (clean) {
+      const context = await cleanContext(clean)
+      const one = window !== undefined ? found(window) : await adopt(await context.newPage())
+      if (one.page.context() !== context) throw new Sorry("That window has closed.")
+      // a file that comes down ends the going there, which is no failure
+      if (url !== undefined) await one.page.goto(url, { timeout: 10_000 }).catch(() => {})
+      cameForward(one.id)
+      return { window: await describe(one) }
+    }
     const known = window !== undefined ? found(window) : url === undefined ? windows.get(front ?? 0) ?? [...windows.values()][0] : undefined
     const one = known ?? await adopt(await context.newPage())
     // a page that can't be reached, or never finishes, is shown as far as it got
@@ -214,7 +251,12 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
   }
 
   const how: { [K in keyof Do]: (details: Do[K][0]) => unknown } = {
-    windows: async ({ bundle }) => ({ windows: !bundle || bundle === safari.bundle ? await Promise.all([...windows.values()].map(describe)) : [] }),
+    windows: async ({ bundle }) => ({ windows: await Promise.all([...windows.values()].filter(one => !bundle || appOf(one.page).bundle === bundle).map(describe)) }),
+    cleanEnd: async ({ part }) => {
+      const made = cleans.get(part)
+      cleans.delete(part)
+      await (await made)?.close()
+    },
     apps: () => ({ apps: [{ name: safari.app, bundle: safari.bundle, running: true }], browser: safari.bundle }),
     open,
     see,
@@ -284,6 +326,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
   send({ hello: { secret: o.secret, mac: "A Mac", system: "26.0" } })
 
   return {
+    context, // their own browser
     page: (window: number) => found(window).page,
     /** The person touched it, with their own hand. */
     touch(window: number, how: Extract<Told, { told: "touched" }>["how"]) {
@@ -311,6 +354,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
       closing = true
       socket.terminate()
       for (const one of windows.values()) one.picture.stop()
+      for (const made of cleans.values()) await (await made).close()
       await context.close()
       await darkroom.close()
       rmSync(bin, { recursive: true, force: true })

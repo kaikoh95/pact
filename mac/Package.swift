@@ -9,6 +9,7 @@ let package = Package(
     .executable(name: "Pact", targets: ["Pact"]),
     .executable(name: "Bench", targets: ["Bench"]),
     .executable(name: "PactVoice", targets: ["PactVoice"]),
+    .executable(name: "PactClean", targets: ["PactClean"]),
   ],
   targets: [
     .target(name: "Hand"),
@@ -18,6 +19,8 @@ let package = Package(
     // The Mac's ears and mouth: a program of its own, which decides nothing.
     .target(name: "Voice"),
     .executableTarget(name: "PactVoice", dependencies: ["Voice"]),
+    // The clean window, for a part of somebody else's job: a program of its own, with nothing of the person's.
+    .executableTarget(name: "PactClean"),
     .testTarget(name: "VoiceTests", dependencies: ["Voice"]),
     .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),
