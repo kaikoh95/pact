@@ -11,6 +11,7 @@ import {
   pressed,
   reached,
   rested,
+  restStep,
   restores,
   scrolled,
   seated,
@@ -436,7 +437,17 @@ function keep(next: Track, followed = false) {
   if (wanted && history.scrollRestoration !== wanted) history.scrollRestoration = wanted
 }
 
+let fingers = 0
+
+function startRest() {
+  clearTimeout(stopping)
+  stopping = setTimeout(rest, REST)
+}
+
 function rest() {
+  const wait = restStep(track, "due", fingers)
+  track = wait.track
+  if (wait.do !== "rest") return
   // Up at the very top is home. Asked first, because the page would be moved back down.
   // Not during a glide, which going home would end.
   const top = !gliding && atTop(track.at, track.rising, tooTall(), SLIP * EACH)
@@ -492,15 +503,23 @@ addEventListener(
     if (next === track) return // less than a pixel, and not onto the very top
     // Kept before anything is done: the drawing calls straight back, and finds the page as it is now.
     keep(next, true)
-    if (settle) {
-      clearTimeout(stopping)
-      stopping = setTimeout(rest, REST)
-    }
+    if (settle) startRest()
     if (up) unpress()
     carryOut(act)
   },
   { passive: true },
 )
+
+// Without touch events there are never any fingers, and a rest comes when its time is up.
+for (const type of ["touchstart", "touchend", "touchcancel"] as const)
+  addEventListener(
+    type,
+    event => {
+      fingers = event.touches.length
+      if (type !== "touchstart" && restStep(track, "lifted", fingers).do === "start") startRest()
+    },
+    { passive: true },
+  )
 
 // The Home key does what the menu's Home does, at once: to the top, where their Pact waits.
 // It is answered here because the browser's own glide up covers more than a window in one frame, which reads as a leap.

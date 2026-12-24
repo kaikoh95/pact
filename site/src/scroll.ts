@@ -226,6 +226,20 @@ export function movedOn(track: Track, told: Told, world: World): Track {
   return rested({ ...track, rising: false }, told, world)
 }
 
+/**
+ * A finger on the page may be in mid-drag while nothing moves, so nothing is moved under it: the rest waits, and stays owed.
+ * due: the time is up, or a glide has ended. lifted: a touch has ended. fingers: how many are still down.
+ */
+export function restStep(
+  track: Track,
+  why: "due" | "lifted",
+  fingers: number,
+): { track: Track; do: "rest" | "start" | "nothing" } {
+  if (why === "lifted") return { track, do: !fingers && track.moving ? "start" : "nothing" }
+  if (fingers) return { track: { ...track, moving: true }, do: "nothing" }
+  return { track, do: "rest" }
+}
+
 /** The page has stopped. Whether that is home has to be asked first, because this can move the page back down. */
 export function rested(track: Track, told: Told, world: World): Track {
   const still = { ...track, moving: false, landed: null }

@@ -10,6 +10,7 @@ import {
   pressed,
   reached,
   rested,
+  restStep,
   restores,
   room,
   scrolled,
@@ -407,6 +408,32 @@ test("a press that moves the story forgets the rest that was waiting", () => {
     {},
     "where these rows left the page instead: at, run, moving, landed, rising",
   )
+})
+
+test("a rest waits for the finger", () => {
+  type Row = {
+    name: string
+    why: "due" | "lifted"
+    fingers: number
+    moving: boolean
+    want: [what: string, moving: boolean]
+  }
+  // prettier-ignore
+  const rows: Row[] = [
+    { name: "the time is up", why: "due", fingers: 0, moving: true, want: ["rest", true] },
+    { name: "the time is up under a finger", why: "due", fingers: 1, moving: true, want: ["nothing", true] },
+    { name: "a glide ends under a finger, so a rest is owed", why: "due", fingers: 1, moving: false, want: ["nothing", true] },
+    { name: "the last finger lifts with a rest owed", why: "lifted", fingers: 0, moving: true, want: ["start", true] },
+    { name: "a tap, with nothing owed", why: "lifted", fingers: 0, moving: false, want: ["nothing", false] },
+    { name: "one of two fingers lifts", why: "lifted", fingers: 1, moving: true, want: ["nothing", true] },
+  ]
+  const wrong: Record<string, unknown> = {}
+  for (const row of rows) {
+    const got = restStep(track(100, { moving: row.moving }), row.why, row.fingers)
+    const stands = [got.do, got.track.moving]
+    if (stands.join() !== row.want.join()) wrong[row.name] = stands
+  }
+  assert.deepEqual(wrong, {}, "what these rows did instead, and whether a rest is owed")
 })
 
 test("starting over, and coming back by a reload", () => {

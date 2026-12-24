@@ -746,6 +746,48 @@ test("Next right after a scroll up isn't undone", LIMIT, async t => {
   assert.equal(await scrolledTo(page), 720)
 })
 
+test("a rest waits for the finger", LIMIT, async t => {
+  // With reduced motion a step is a still picture, so where a rest seats the page is known.
+  const page = await open(t, { reducedMotion: true })
+  await pick(page, "grass")
+  // One finger down, or none.
+  const touch = (type: string, fingers: number) =>
+    page.evaluate(
+      ([type, fingers]) => {
+        const target = document.body
+        const touches = fingers ? [new Touch({ identifier: 1, target })] : []
+        target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches }))
+      },
+      [type, fingers] as const,
+    )
+  // Each round starts on the third step: from the second, the same drag would end on the first, where the page may stay.
+  for (const [end, nexts] of [
+    ["touchend", 2],
+    ["touchcancel", 1],
+  ] as const) {
+    for (let i = 0; i < nexts; i++) await page.locator("#next").click()
+    await page.clock.runFor(200)
+    assert.equal(await scrolledTo(page), 1080, `${end}: on the third step`)
+    await touch("touchstart", 1)
+    await by(page, -460)
+    const dragged = await scrolledTo(page)
+    await page.clock.runFor(400)
+    assert.equal(await scrolledTo(page), dragged, `${end}: nothing moves under the finger`)
+    await touch(end, 0)
+    await page.clock.runFor(100)
+    assert.equal(await scrolledTo(page), dragged, `${end}: nor right after it has lifted`)
+    await page.clock.runFor(100)
+    assert.notEqual(await scrolledTo(page), dragged, `${end}: then it is seated`)
+  }
+  // A tap with nothing owed leaves the page alone.
+  const at = await scrolledTo(page)
+  await touch("touchstart", 1)
+  await touch("touchend", 0)
+  await page.clock.runFor(400)
+  assert.equal(await scrolledTo(page), at)
+  clean(page)
+})
+
 test("F3: the outline shows while the flight is still on its way", LIMIT, async t => {
   const page = await open(t)
   let asked = false
