@@ -1222,3 +1222,97 @@ test("the starter's Pact stops in the middle of a large welcome: what had arrive
   const cards = cardsIn(mia.heard)
   assert.equal(new Set(cards).size, cards.length, "nothing came twice")
 })
+
+test("what a removed person's Mac is told afterwards is as it was when they were removed", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), zed = mac(t, "Zed"), circle = await make(ana)
+  await enter(ana, circle, zed)
+  const zedId = id(zed, circle)
+  zed.stop()
+  await ana.circles.handlers.circle({ id: circle, remove: zedId })
+  await ana.circles.handlers.circle({ id: circle, me: { name: "Ana Newname" } })
+  zed.heard.length = 0
+  zed.start()
+  await until(() => zed.circle(circle)?.note === "You are no longer in this circle.", 15_000, "Zed hears")
+  assert.ok(!zed.heard.join().includes("Ana Newname"))
+})
+
+test("removed while asleep, and then the starter leaves: their Mac still hears it", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t), chiId = id(chi, circle)
+  chi.stop()
+  await ana.circles.handlers.circle({ id: circle, remove: chiId })
+  await ana.circles.handlers.circle({ id: circle, leave: true })
+  await until(() => /no longer/.test(ben.circle(circle)?.note ?? ""), 15_000, "Ben hears")
+  chi.start()
+  await until(() => chi.circle(circle)?.note === "You are no longer in this circle." && folders(ana).length === 0, 15_000, "Chi hears, and all is gone at Ana's")
+})
+
+/** What a line that knows only a code's secret hears from the meeting point. */
+async function knock(code: string) {
+  const c = readCode(code.split("#join=")[1]!)!, said: string[] = []
+  const ws = new WebSocket(`${meeting.ws}/line/${b64(c.meet)}`, ["pact.1", passOf(c.secret)], { origin: meeting.at })
+  ws.on("error", () => {})
+  ws.on("message", (data: Buffer, binary) => { if (!binary) said.push(String(data)) })
+  ws.on("close", closed => said.push(`closed ${closed}`))
+  await until(() => said.length, 8000, "an answer")
+  await pause(200)
+  ws.close()
+  return said
+}
+
+test("a code that is used up or taken back is forgotten by the meeting point", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia"), circle = await make(ana)
+  const used = await invite(ana, circle)
+  assert.deepEqual(await knock(used), ["here"])
+  await mia.circles.handlers.joinCircle({ code: used, me: mia.me })
+  await yes(ana, circle)
+  await until(() => mia.people(circle).length === 2, 8000, "in")
+  assert.deepEqual(await knock(used), ["closed 4403"])
+  const back = await invite(ana, circle)
+  await ana.circles.handlers.circle({ id: circle, uninvite: ana.circle(circle)!.invites[0]!.id })
+  await pause(200)
+  assert.deepEqual(await knock(back), ["closed 4403"])
+})
+
+test("a guest who isn't let in is said so at the invitation, and the note goes with it", { timeout: 60_000 }, async t => {
+  const { ana, ben, circle } = await three(t)
+  const line = ben.circles.of(circle).cards[id(ben, circle)]!.macs[0]!.line, key = newKeys()
+  // a card that names Ben's meeting point
+  const meet = ben.circles.of(circle).cards[id(ben, circle)]!.macs[0]!.meet
+  stranger(await invite(ana, circle), d => ({ ...d, name: "Zed", macs: [{ ...d.macs[0], meet }] }), "Zed", key).come()
+  const note = "Zed's card names a Mac that is Ben's. Pact didn't take it."
+  await until(() => ana.circle(circle)!.invites[0]?.note === note, 8000, "said at the invitation")
+  assert.equal(ana.circle(circle)!.note, undefined)
+  ana.stop()
+  ana.start()
+  assert.equal(ana.circle(circle)!.invites[0]!.note, note, "also after a restart")
+  await ana.circles.handlers.circle({ id: circle, uninvite: ana.circle(circle)!.invites[0]!.id })
+  assert.ok(!JSON.stringify(ana.circle(circle)).includes("Zed"))
+  assert.ok(line)
+})
+
+test("somebody who stops waiting after the yes leaves again, also when the starter's Mac is away just then", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia"), circle = await make(ana)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  mia.onHeard = text => { if (text.includes('"lists"')) { mia.onHeard = undefined; mia.stop() } }
+  await yes(ana, circle)
+  await pause(500)
+  ana.stop()
+  mia.start()
+  await pause(500)
+  await mia.circles.handlers.stopJoining({ id: mia.circles.joining()[0]!.id })
+  assert.deepEqual(mia.circles.joining(), [])
+  mia.stop() // and their own Pact stops before it could be said
+  mia.start()
+  assert.deepEqual(mia.circles.joining(), [])
+  ana.start()
+  await until(() => ana.people(circle).join() === "Ana" && folders(mia).length === 0, 30_000, "Mia is out again")
+  assert.deepEqual(mia.circles.list(), [])
+})
+
+test("eight invitations asked for at once: five, and the others are told", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), circle = await make(ana)
+  const all = await Promise.allSettled(Array.from({ length: 8 }, () => invite(ana, circle)))
+  assert.equal(all.filter(one => one.status === "fulfilled").length, 5)
+  assert.equal(ana.circle(circle)!.invites.length, 5)
+  for (const one of all) if (one.status === "rejected") assert.match((one.reason as Error).message, /Five invitations are open/)
+})

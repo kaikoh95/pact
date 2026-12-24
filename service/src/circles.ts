@@ -26,7 +26,7 @@ import type { Private } from "./private.ts"
 
 /** Something that one Mac of the circle is still to get: the last words, or an invitation to another circle. */
 export type Owed = { member: Id; mac: Mac; until: number } & (
-  | { last: { upTo: number; left?: Signed<Left> }; bring?: never } // upTo: the last list that is theirs to see
+  | { last: { upTo: number; seen: Record<Id, number>; left?: Signed<Left> }; bring?: never } // upTo and seen: the last list and cards that are theirs to see
   | { bring: { circle: string; code: string; until: number; invite: string }; last?: never })
 
 /** What is kept of a circle, with the words in it. Its keys are in its folder. */
@@ -50,6 +50,7 @@ export type Coming = {
   id: Id; folder: string; link: string; name: string; avatar: Kind; until: number
   circle?: Id // known once the starter said yes: the card for it has been sent
   shown?: number // how often there were words for it
+  leaving?: true // they stopped waiting after the card had gone: it is still to be said that they leave
 }
 
 const LASTS = 24 * 3_600_000 // how long an invitation works
@@ -57,6 +58,7 @@ const AGAIN = [1000, 2000, 5000, 15_000] // between tries to come in, longer eac
 const PING = 45_000
 const OWED = 30 * 24 * 3_600_000 // how long the last words of a circle are kept for a Mac that doesn't come
 const HOURLY = 3_600_000 // when what is kept for too long goes
+const LONGEST = 2 ** 31 - 1 // ms that a timer can wait. A longer one goes off at once
 const VERSIONS = 500 // of one person's card in one circle
 const PART = 50 // the most cards in one message
 const PART_BYTES = 32_000 // and the most they weigh
@@ -258,7 +260,7 @@ export function openCircles(o: {
 
   /** The last words for one who is out, or whom this Mac is leaving: the lists that are theirs to see, and the cards
    *  to check them with. */
-  function lastWords(c: Live, member: Id, { upTo, left }: { upTo: number; left?: Signed<Left> }): Between {
+  function lastWords(c: Live, member: Id, { upTo, seen, left }: { upTo: number; seen: Record<Id, number>; left?: Signed<Left> }): Between {
     // none from before they were in: those name people they never knew of
     const all = c.kept.lists.filter(s => s.what.v <= upTo), has = (s: Signed<List> | undefined) => !!s?.what.members.some(m => m.id === member)
     let from = all.length - 1
@@ -266,7 +268,8 @@ export function openCircles(o: {
     while (has(all[from - 1])) from--
     const lists = all.slice(from).slice(-100)
     const signers = new Set([...lists.map(s => s.what.starter), ...left ? [left.what.member] : []])
-    return { last: { lists, cards: [...signers].flatMap(member => c.kept.cards[member] ?? []).slice(-200), ...left && { left } } }
+    const cards = [...signers].flatMap(member => (c.kept.cards[member] ?? []).filter(s => s.what.v <= (seen[member] ?? 0)))
+    return { last: { lists, cards: cards.slice(-200), ...left && { left } } }
   }
 
   /** The first words on a line to a Mac. */
@@ -569,10 +572,13 @@ export function openCircles(o: {
   function write(c: Live, change: Partial<List>, owed: Owed[] = []) {
     const list = { ...listOf(c.kept), ...change, v: listOf(c.kept).v + 1 }
     if (takeList(c.kept, signedBy("list", list, c.keys!)) !== "taken") throw new Sorry(NOT_UNDERSTOOD)
-    if (owed.length) c.kept.owed = [...(c.kept.owed ?? []).filter(one => !owed.some(next => next.member === one.member)), ...owed]
+    if (owed.length) owe(c, owed)
     settle(c)
     announce(c)
   }
+
+  /** Adds to what is owed: whoever was owed something before, and isn't in this, still is. */
+  const owe = (c: Live, more: Owed[]) => { c.kept.owed = [...(c.kept.owed ?? []).filter(one => !more.some(next => next.member === one.member)), ...more] }
 
   /** The next card of this Mac's person. */
   function recard(c: Live, change: Partial<Pick<Card, "name" | "avatar" | "macs" | "phones">>) {
@@ -584,9 +590,11 @@ export function openCircles(o: {
   }
 
   /** The last words to every Mac of these people, up to the newest list. */
-  const lastTo = (c: Live, members: Id[], left?: Signed<Left>): Owed[] => members.flatMap(member =>
-    (cardOf(c.kept, member)?.macs ?? []).filter(mac => member !== meOf(c) || mac.id !== c.keys!.person.device)
-      .map(mac => ({ member, mac, until: o.now() + OWED, last: { upTo: listOf(c.kept).v + (left ? 0 : 1), ...left && { left } } })))
+  function lastTo(c: Live, members: Id[], left?: Signed<Left>): Owed[] {
+    const seen = Object.fromEntries(Object.keys(c.kept.cards).map(m => [m, cardOf(c.kept, m)!.v]))
+    return members.flatMap(member => (cardOf(c.kept, member)?.macs ?? []).filter(mac => member !== meOf(c) || mac.id !== c.keys!.person.device)
+      .map(mac => ({ member, mac, until: o.now() + OWED, last: { upTo: listOf(c.kept).v + (left ? 0 : 1), seen, ...left && { left } } })))
+  }
 
   /** Leaving, or ending it: gone from here at once, and kept until the others have the words. */
   function depart(c: Live) {
@@ -596,10 +604,11 @@ export function openCircles(o: {
       // a starter who goes without handing it over ends the circle for everyone
       const owed = lastTo(c, others)
       if (takeList(c.kept, signedBy("list", { ...listOf(c.kept), v: listOf(c.kept).v + 1, members: [] }, c.keys!)) !== "taken") throw new Sorry(NOT_UNDERSTOOD)
-      c.kept.owed = owed
+      owe(c, owed)
     } else {
-      c.kept.owed = lastTo(c, others, signedBy("left", { circle: c.kept.id, member: meOf(c) }, c.keys!))
+      owe(c, lastTo(c, others, signedBy("left", { circle: c.kept.id, member: meOf(c) }, c.keys!)))
     }
+    c.kept.owed = c.kept.owed!.filter(one => one.last) // a circle that is gone brings nobody anywhere
     c.kept.gone = true
     delete c.kept.brought
     save(c)
@@ -645,12 +654,7 @@ export function openCircles(o: {
       throw new Error("not someone who can come in")
     }
     const other = !back && clash(c.kept, whole)
-    if (other) {
-      c.kept.note = `${draft.name}'s card names a Mac that is ${other}'s. Pact didn't take it.`
-      save(c)
-      changed(c.kept.id)
-      throw new Error("not someone who can come in")
-    }
+    if (other) return { refused: `${draft.name}'s card names a Mac that is ${other}'s. Pact didn't take it.` }
     const same = membersOf(c.kept).some(m => looks(nameIn(c.kept, m.id)) === looks(draft.name))
     const note = [
       ...same ? [`There is already a ${draft.name} in this circle.`] : [],
@@ -752,6 +756,15 @@ export function openCircles(o: {
       function stop(why?: string) {
         if (over) return
         end()
+        // the card has gone, so they may be on the list: they leave again, as anybody does
+        if (!why && !c && coming.circle) {
+          Object.assign(coming, { leaving: true, until: o.now() + OWED })
+          o.private.put("joining", id, coming)
+          joining.delete(id)
+          farewell(coming)
+          used()
+          return changed("")
+        }
         if (!c) {
           dropCards(o.private, folder)
           rmSync(folder, { recursive: true, force: true })
@@ -973,6 +986,34 @@ export function openCircles(o: {
     })
   }
 
+  const farewells = new Set<() => void>() // what closes each
+
+  /** Says that they leave, to the Mac that the invitation was of, until its meeting point has no pass for this one:
+   *  then that Mac has heard it, or never had the card. */
+  function farewell(coming: Coming) {
+    const { id, folder, link } = coming, code = readCode(link.split("#join=").at(-1)!.trim())!
+    const keys = openKeys(folder, "Mac")
+    const me = (JSON.parse(readFileSync(join(folder, "portal.json"), "utf8")) as { me: { secret: string; public: string } }).me
+    const left = signedBy("left", { circle: coming.circle!, member: keys.person.id }, keys)
+    const done = () => {
+      shut()
+      o.private.remove("joining", id)
+      rmSync(folder, { recursive: true, force: true })
+    }
+    const shut = () => {
+      off()
+      line.close()
+      farewells.delete(shut)
+    }
+    const off = later(Math.min(LONGEST, Math.max(0, coming.until - o.now())), done)
+    const line = open({ at: at!, meet: b64(code.meet), mac: b64(code.mac), me, pass: passBetween(me, code.mac, unb64(me.public), coming.circle!) }, {
+      socket: socketFrom(at!), later,
+      state: s => { if (s === "removed") done() },
+      ready: sealed => sealed.send(0, JSON.stringify({ left })),
+    })
+    farewells.add(shut)
+  }
+
   function makeFolder() {
     const folder = join(o.home, "circles", newId())
     mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -1147,7 +1188,7 @@ export function openCircles(o: {
     const invites = (c.portal?.codes() ?? []).map(code => {
       for (const one of live.values()) {
         const owed = one.kept.owed?.find(owed => owed.bring?.invite === code.id)
-        if (owed) return { ...code, note: `For ${nameIn(one.kept, owed.member)}. Their Mac gets it when it wakes.` }
+        if (owed) return { ...code, note: [`For ${nameIn(one.kept, owed.member)}. Their Mac gets it when it wakes.`, ...code.note ? [code.note] : []].join(" ") }
       }
       return code
     })
@@ -1168,7 +1209,10 @@ export function openCircles(o: {
         o.private.remove("joining", coming.id)
         continue
       }
-      try { comeIn(coming, true).catch(() => {}) }
+      try {
+        if (coming.leaving) farewell(coming)
+        else comeIn(coming, true).catch(() => {})
+      }
       catch {
         console.error("Pact: an invitation that was opened couldn't be taken up again.")
         o.private.remove("joining", coming.id)
@@ -1216,6 +1260,7 @@ export function openCircles(o: {
       closed = true
       hourly?.()
       for (const one of [...joining.values()]) one.shut()
+      for (const shut of [...farewells]) shut()
       for (const c of live.values()) hangUp(c)
     },
   }
