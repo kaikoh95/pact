@@ -62,7 +62,11 @@ test("every file the pages name is there", async () => {
     named.push(...all(script, /(assets\/[\w.-]+\.(?:mp4|webp))/g))
     named.push(...all(script, /["'`](\.\/[\w.-]+\.js)["'`]/g))
   }
-  const looked = named.filter(address => !/^(mailto:|#)/.test(address))
+  // An address on another site, such as the portal's, has no file here.
+  const looked = named.filter(
+    address =>
+      !/^(mailto:|#)/.test(address) && (address.startsWith(HOME) || !/^https?:/.test(address)),
+  )
   const missing = looked.filter(address => !existsSync(join(out, file(address))))
   assert.deepEqual(missing, [])
   assert.ok(looked.length >= 20, `only ${looked.length} were looked at`)
