@@ -34,13 +34,21 @@ afterEach(async () => {
   assert.deepEqual(troubles.splice(0), [], "the page had script or security errors")
 })
 
-type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends { scene?: infer S } ? S : never : never; path?: string; width?: number; height?: number; scheme?: "light" | "dark"; motion?: "reduce"; before?: (stand: StandIn, page: Page) => unknown }
+type Open = { scene?: Parameters<typeof standIn>[0] extends infer O ? O extends { scene?: infer S } ? S : never : never; path?: string; width?: number; height?: number; scheme?: "light" | "dark"; motion?: "reduce"; draws?: true; before?: (stand: StandIn, page: Page) => unknown }
 
 /** A new service and a new browser profile, with the page open and welcomed. */
 async function open(options: Open = {}) {
   stand = await (via?.stand(options.scene ?? "full") ?? standIn({ scene: options.scene ?? "full" }))
   const size = via?.size ?? { width: 1280, height: 800 }
   context = await browser.newContext({ ...via?.context, viewport: { width: options.width ?? size.width, height: options.height ?? size.height }, colorScheme: options.scheme ?? "light", reducedMotion: options.motion ?? "no-preference", locale: "en-US" })
+  // This browser has no graphics chip, so it draws the avatar in software, and the first copy into the page can hold
+  // the page for seconds, in which it answers nothing. Without WebGL2 the avatar stays its still picture.
+  if (!options.draws) await context.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      return args[0] === "webgl2" ? null : real.apply(this, args)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
   page = await context.newPage()
   page.setDefaultTimeout(4000)
   page.on("pageerror", (error) => troubles.push(String(error)))
@@ -83,6 +91,14 @@ test("the logo is never on screen without its P", async () => {
   await page.locator(".logo").waitFor()
   assert.equal(await page.evaluate(() => (window as any).letter), true, "it was there when the word was")
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".logo img")].map((i) => i.decoding)), ["sync", "sync", "sync"], "and is drawn in the same frame after a change of page")
+})
+
+// The one test here that lets the avatar be drawn, so it waits out the hold that drawing in software can be.
+test("draws the avatar in its round window", async () => {
+  await open({ draws: true })
+  const drawn = page.locator(".home .face:not(:has(img)) canvas")
+  await drawn.waitFor({ timeout: 30_000 })
+  assert.ok(await drawn.evaluate((c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(c.width / 2, c.height / 2, 1, 1).data[3]! > 0), "something is in the middle of it")
 })
 
 describe("the line", () => {
