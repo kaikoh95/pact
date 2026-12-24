@@ -1,7 +1,8 @@
 // What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
+import { acceptsList, applyList, listShapes, type ListState } from "./list.ts"
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
 import { bool, each, fields, id, maybe, one, signer, str, whole, type Check } from "./shapes.ts"
-import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Terms } from "./types.ts"
+import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Signer, Terms } from "./types.ts"
 
 export type Deed = {
   action: Action
@@ -29,6 +30,7 @@ export type State = {
   grants: Record<Id, Grant & { ended: boolean }>
   deeds: Record<Id, Deed>
   questions: Record<Id, { answered: boolean }>
+  lists: Record<Id, ListState> // a job's parts over one's own Macs
   control: "pact" | "person" | Id // an id: the guest who has it
   guests: Record<Id, Guest & { ended: boolean; wait?: true }> // wait: the person took control from them, and has to give it back
   touches: Record<Id, { by: Id; used: boolean; old?: true }> // old: control changed since the finger, so it asks for nothing now
@@ -41,7 +43,7 @@ export type State = {
 }
 
 const empty = (): State => ({
-  status: "new", devices: [], passports: {}, grants: {}, deeds: {}, questions: {}, guests: {}, touches: {}, control: "pact", sealed: false, n: 0, head: "0".repeat(64), nonces: {},
+  status: "new", devices: [], passports: {}, grants: {}, deeds: {}, questions: {}, lists: {}, guests: {}, touches: {}, control: "pact", sealed: false, n: 0, head: "0".repeat(64), nonces: {},
 })
 
 /** A record's own entry, never something every object has, such as "constructor". */
@@ -93,6 +95,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "limits.set": { limits },
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
+  ...listShapes,
 }
 
 // seen belongs to a room's record, and is refused by name below
@@ -138,7 +141,9 @@ export function overJob(state: State, deed: Deed): boolean {
 const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended"])
 const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passport.paused", "passport.resumed"])
 /** What can still be written once a job is closed or past its time, so that what happened is all told. */
-const afterwards = new Set<Body["kind"]>(["action.done", "recording.kept", "checkpoint.signed", "guest.ended"])
+const afterwards = new Set<Body["kind"]>([
+  "action.done", "recording.kept", "checkpoint.signed", "guest.ended", "part.back", "part.done", "part.checked", "part.used", "list.ended",
+])
 
 const stoppedBy = { person_in_control: "They took over after this was asked.", paused: "Its passport was paused after this was asked." }
 
@@ -328,10 +333,21 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "device.removed":
       if (!state.devices.some(d => d.id === body.device)) return "There is no such device."
       return state.devices.length > 1 ? null : "The last device can't be removed."
+    case "list.made":
+    case "part.taken":
+    case "part.back":
+    case "part.done":
+    case "part.checked":
+    case "part.used":
+    case "list.ended":
+      return acceptsList(state.lists, ownerOf(state, by), by.as as "person" | "pact", body, now)
     default:
       return null
   }
 }
+
+/** The person who signed, or whose Pact it was. In a list's rules both are the same one. */
+const ownerOf = (state: State, by: Signer): Id => (by.as === "pact" ? state.passports[by.id]!.person : by.id)
 
 /** An answer is given once, with these exceptions. Where the gate then asks what their yes didn't cover, that the
  *  month's total isn't known, they answer that. A yes given while the room was asked can also be taken back, and be
@@ -514,6 +530,15 @@ export function apply(state: State, entry: Entry): void {
     }
     case "pact.closed":
       state.status = "closed"
+      break
+    case "list.made":
+    case "part.taken":
+    case "part.back":
+    case "part.done":
+    case "part.checked":
+    case "part.used":
+    case "list.ended":
+      applyList(state.lists, ownerOf(state, by), entry)
       break
   }
 }

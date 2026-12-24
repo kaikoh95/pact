@@ -88,6 +88,7 @@ export type JobBody =
   | { kind: "recording.kept"; print: Hex; seconds: number }
   | { kind: "checkpoint.signed"; n: number; head: Hex }
   | { kind: "pact.closed"; outcome: "done" | "stopped" | "failed" | "expired"; result: Print }
+  | Exclude<ListBody, { kind: "help.offered" | "help.ended" }>
 
 /** What can be written in a person's own log, which is about them and not about one job. */
 export type OwnBody =
@@ -103,6 +104,23 @@ export type OwnBody =
 
 export type Body = JobBody | OwnBody
 
+// ---------- A list of parts ----------
+
+/** One part of a job. ask: the print of its words. own: the places an own part needs, bundle ids and host names, and then `for` has exactly one. */
+export type Part = { id: Id; title: Print; ask: Print; after: Id[]; from?: number; minutes: number; for?: Id[]; own?: string[] }
+
+/** The same in a room's record and, for one's own Macs, in a job's. by a member's person or Pact. */
+export type ListBody =
+  | { kind: "list.made"; list: Id; v: number; parts: Part[] } // whole each time
+  | { kind: "help.offered"; list: Id }
+  | { kind: "help.ended"; list: Id }
+  | { kind: "part.taken"; list: Id; part: Id; mac?: Id } // mac: which of the person's own, if not the one that signs
+  | { kind: "part.back"; list: Id; part: Id; taken: Hex; why: "back" | "quiet" | "late" }
+  | { kind: "part.done"; list: Id; part: Id; taken: Hex; result: Print; ai: string } // taken: the hash of the part.taken entry. ai: the kind of AI
+  | { kind: "part.checked"; list: Id; part: Id; done: Hex; how: "form" | "looked" | "read" | "person"; found: "right" | "wrong"; why: Print; ai?: string }
+  | { kind: "part.used"; list: Id; part: Id; done: Hex } // without a check, or in spite of one
+  | { kind: "list.ended"; list: Id; outcome: "done" | "stopped"; from: Hex[]; result: Print }
+
 // ---------- A room's record ----------
 
 /** The newest entry its writer had seen, so that nobody's signature can be moved into another story. */
@@ -115,7 +133,10 @@ export type RoomTerms = {
   after?: { log: Id; n: number; head: Hex; still: Id[] } // the room this one goes on from. still: who counts, here or not
 }
 /** own: the hash of action.asked in the asker's own record. */
-export type Step = { id: Id; meaning: Exclude<Weighty, "sign_in"> | "unsure"; where: Where; money?: Money; what: Print; own: Hex; until: number }
+export type Step = {
+  id: Id; meaning: Exclude<Weighty, "sign_in"> | "unsure"; where: Where; money?: Money; what: Print; own: Hex; until: number
+  shares?: { pays: Id; cents: Record<Id, number> } // who pays for all, and what each one's part of it is
+}
 
 export type RoomBody =
   | { kind: "room.opened"; terms: RoomTerms; gate: Hex } // the terms name everyone's keys, so that joining brings none
@@ -131,6 +152,8 @@ export type RoomBody =
   | { kind: "step.checked"; step: Id; done: Hex; found: "right" | "wrong" }
   | { kind: "checkpoint.signed"; n: number; head: Hex }
   | { kind: "room.closed"; outcome: "done" | "stopped" | "failed" | "expired" }
+  | ListBody
+  | { kind: "share.paid"; step: Id; member: Id } // signed by who paid: this one has paid them back
 
 /** Signed by whoever did it, over the canonical form of everything but sig. seen: only in a room's record. */
 export type Event<B extends Body | RoomBody = Body> = { log: Id; nonce: Id; by: Signer; seen?: Seen; body: B; sig: Hex }

@@ -162,4 +162,52 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
     return { r, as: "person", name: "ben", body: { kind: "checkpoint.signed", ...r.head() } }
   },
   "room.closed": () => ({ r: room(), as: "person", name: "ana", body: { kind: "room.closed", outcome: "done" } }),
+  "list.made": () => ({ r: room(), as: "person", name: "ana", body: { kind: "list.made", list: "l1", v: 1, parts: [onePart] } }),
+  "help.offered": () => ({ r: listed(), as: "person", name: "ben", body: { kind: "help.offered", list: "l1" } }),
+  "help.ended": () => ({ r: listed("ben"), as: "person", name: "ben", body: { kind: "help.ended", list: "l1" } }),
+  "part.taken": () => ({ r: listed("ben"), as: "pact", name: "ben", body: { kind: "part.taken", list: "l1", part: "p1" } }),
+  "part.back": () => {
+    const { r, taken } = takenBy("ben")
+    return { r, as: "pact", name: "ben", body: { kind: "part.back", list: "l1", part: "p1", taken, why: "back" } }
+  },
+  "part.done": () => {
+    const { r, taken } = takenBy("ben")
+    return { r, as: "pact", name: "ben", body: { kind: "part.done", list: "l1", part: "p1", taken, result: fingerprint, ai: "claude" } }
+  },
+  "part.checked": () => {
+    const { r, done } = doneBy("ben")
+    return { r, as: "person", name: "chi", body: { kind: "part.checked", list: "l1", part: "p1", done, how: "person", found: "right", why: fingerprint } }
+  },
+  "part.used": () => {
+    const { r, done } = doneBy("ben")
+    return { r, as: "person", name: "ana", body: { kind: "part.used", list: "l1", part: "p1", done } }
+  },
+  "list.ended": () => ({ r: listed(), as: "person", name: "ana", body: { kind: "list.ended", list: "l1", outcome: "stopped", from: [], result: fingerprint } }),
+  "share.paid": () => {
+    const r = room()
+    const id = r.ask("ana")
+    // step.asked takes no shares yet: they are put there by hand
+    r.state.steps[id]!.step.shares = { pays: "ana", cents: { ana: 1550, ben: 1550 } }
+    for (const n of ["ana", "ben", "chi"]) r.answer(n, id, true)
+    r.begin("ana", id)
+    r.done("ana", id)
+    return { r, as: "person", name: "ana", body: { kind: "share.paid", step: id, member: "ben" } }
+  },
+}
+
+const onePart = { id: "p1", title: fingerprint, ask: fingerprint, after: [], minutes: 30 }
+/** A room with Ana's list of one part in it, and these helping. */
+function listed(...helpers: string[]): Room {
+  const r = room()
+  r.put("person", "ana", { kind: "list.made", list: "l1", v: 1, parts: [onePart] })
+  for (const n of helpers) r.put("person", n, { kind: "help.offered", list: "l1" })
+  return r
+}
+function takenBy(name: string) {
+  const r = listed(name)
+  return { r, taken: r.put("pact", name, { kind: "part.taken", list: "l1", part: "p1" }).hash }
+}
+function doneBy(name: string) {
+  const { r, taken } = takenBy(name)
+  return { r, done: r.put("pact", name, { kind: "part.done", list: "l1", part: "p1", taken, result: fingerprint, ai: "claude" }).hash }
 }

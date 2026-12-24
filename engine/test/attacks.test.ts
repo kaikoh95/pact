@@ -408,7 +408,7 @@ test("H: a checkpoint is from someone in it, and only after something new", () =
   for (const name of ["ana", "ben"]) r.refused("person", name, sign(), /nothing new/i)
 })
 test("SIZE: from 5,000 entries on, nothing new is asked, added or signed, and what was asked is finished", () => {
-  const stops = new Set(["step.asked", "device.added", "checkpoint.signed"])
+  const stops = new Set(["step.asked", "device.added", "checkpoint.signed", "list.made", "help.offered", "part.taken"])
   for (const [kind, row] of Object.entries(rows)) {
     if (kind === "room.opened") continue
     const { r, as, name, body } = row()

@@ -4,7 +4,7 @@ import { hash, sign, signed } from "./crypto.ts"
 import { acceptsRoom, applyRoom, readRoom } from "./room.ts"
 import { entryShape } from "./shapes.ts"
 import { accepts, apply, read } from "./state.ts"
-import type { Body, Device, Entry, Event, Hex, Id, Kept, RoomBody, Seen, Signer } from "./types.ts"
+import type { Body, Device, Entry, Event, Hex, Id, Kept, ListBody, RoomBody, Seen, Signer } from "./types.ts"
 
 export function write<B extends Body | RoomBody>(log: Id, nonce: Id, by: Signer, body: B, secret: Hex, seen?: Seen): Event<B> {
   const unsigned = { log, nonce, by, ...(seen !== undefined && { seen }), body }
@@ -13,12 +13,15 @@ export function write<B extends Body | RoomBody>(log: Id, nonce: Id, by: Signer,
 
 const start = "0".repeat(64)
 
-/** The step of a room's record that an event belongs to, or null. */
+/** The step or list of a room's record that an event belongs to, or null. */
 export function stepOf(event: Event<Body | RoomBody>): Id | null {
   const body = event?.body as { kind?: unknown; step?: unknown } | undefined
-  if (typeof body?.kind !== "string" || !body.kind.startsWith("step.")) return null
-  const step = body.kind === "step.asked" ? (body.step as { id?: unknown } | undefined)?.id : body.step
-  return typeof step === "string" ? step : null
+  if (typeof body?.kind !== "string") return null
+  const of = /^(list|help|part)\./.test(body.kind) ? (body as { list?: unknown }).list
+    : body.kind === "step.asked" ? (body.step as { id?: unknown } | undefined)?.id
+    : body.kind.startsWith("step.") || body.kind === "share.paid" ? body.step
+    : null
+  return typeof of === "string" ? of : null
 }
 
 type Place = { n: number; prev: Hex; at: number; event: Event<Body | RoomBody> }
@@ -39,6 +42,10 @@ export function append<B extends Body | RoomBody = Body>(last: Entry<B> | undefi
 // ---------- Who may write what, and with which key ----------
 
 type As = Signer["as"]
+const ofLists: Record<Exclude<ListBody["kind"], "help.offered" | "help.ended">, readonly As[]> = {
+  "list.made": ["person"], "part.taken": ["pact"], "part.back": ["pact"], "part.done": ["pact"],
+  "part.checked": ["person", "pact"], "part.used": ["person", "pact"], "list.ended": ["person", "pact"],
+}
 /** Each kind of thing, and who may sign it. A kind that isn't here can't be written. */
 export const signers: Record<Body["kind"], readonly As[]> = {
   "pact.opened": ["person"], "passport.added": ["person"], "grant.given": ["person"], "grant.ended": ["person"],
@@ -51,12 +58,14 @@ export const signers: Record<Body["kind"], readonly As[]> = {
   "limits.set": ["person"], "recipe.signed": ["person"], "recipe.ended": ["person"],
   "guest.added": ["person"], "guest.ended": ["person", "gate", "guest"], "touch.made": ["guest"], "action.seconded": ["guest"],
   "step.heard": ["gate"],
+  ...ofLists,
 }
 /** The same for a room's record. */
 export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
   "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
   "step.checked": ["person"], "checkpoint.signed": ["person"], "room.closed": ["person", "gate"],
+  ...ofLists, "help.offered": ["person"], "help.ended": ["person"], "share.paid": ["person"],
 }
 
 /** The keys a log has vouched for so far. of: in a room each member has devices of their own, and `devices` is empty. */

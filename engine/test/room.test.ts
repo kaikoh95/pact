@@ -64,6 +64,8 @@ const may: Record<RoomBody["kind"], string[]> = {
   "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
   "step.checked": ["person"], "checkpoint.signed": ["person"], "room.closed": ["person", "gate"],
+  "list.made": ["person"], "help.offered": ["person"], "help.ended": ["person"], "part.taken": ["pact"], "part.back": ["pact"], "part.done": ["pact"],
+  "part.checked": ["person", "pact"], "part.used": ["person", "pact"], "list.ended": ["person", "pact"], "share.paid": ["person"],
 }
 for (const [kind, row] of Object.entries(rows) as [RoomBody["kind"], () => ReturnType<(typeof rows)["room.opened"]>][]) {
   test(`who may write ${kind}: the right one, and nobody else`, () => {
