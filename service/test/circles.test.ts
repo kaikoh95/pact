@@ -11,7 +11,7 @@ import { startLocal, type Local } from "../../relay/test/local.ts"
 import { macKeys, macOpen, packet } from "../../relay/test/raw.ts"
 import { newKeys as edKeys, sign } from "../../engine/src/crypto.ts"
 import { b64, meetOf, newKeys, passOf, printOf, readCode, say, seal, unb64, writeCode } from "../../sealed/src/seal.ts"
-import { open } from "../../sealed/src/browser.ts"
+import { open, pair } from "../../sealed/src/browser.ts"
 import { socketFor } from "../../relay/test/visit.ts"
 import { openCircles, passBetween, type Circles } from "../src/circles.ts"
 import { openPrivate } from "../src/private.ts"
@@ -1137,4 +1137,12 @@ test("removed while asleep and invited back before hearing it: the newer list of
   await ben.circles.handlers.joinCircle({ code: await invite(ana, circle), me: ben.me })
   await yes(ana, circle)
   await until(() => ben.circles.list().length === 1 && ben.people(circle).join() === "Ana,Ben" && !ben.circles.joining().length, 8000, "back in")
+})
+
+test("something else opens the invitation first, such as a phone's camera: the right person still comes in", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia"), circle = await make(ana), code = await invite(ana, circle)
+  await assert.rejects(pair(meeting.at, code.split("#join=")[1]!, { name: "Phone", sign: "" }, { socket: socketFor(meeting.at), words: () => {} }))
+  await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await yes(ana, circle)
+  await until(() => mia.people(circle).length === 2, 8000, "in")
 })
