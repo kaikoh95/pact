@@ -139,7 +139,8 @@ let (frames, feed) = AsyncStream<Frame>.makeStream()
 
 let reading = Thread {
   var reader = FrameReader()
-  while let bytes = try? FileHandle.standardInput.read(upToCount: 1 << 16), !bytes.isEmpty {
+  // What is there now. read(upToCount:) would wait until it had that much.
+  while case let bytes = FileHandle.standardInput.availableData, !bytes.isEmpty {
     guard let got = try? reader.take(bytes) else { break }
     for frame in got { feed.yield(frame) }
   }

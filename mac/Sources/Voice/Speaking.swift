@@ -68,10 +68,14 @@ public final class Speaking: @unchecked Sendable {
     utterance.voice = voice
     utterance.rate = Self.rate(speed)
     let sentence = Sentence(heard)
-    lock.withLock { current = sentence }
+    // Stopping a synthesizer that says nothing still costs a tenth of a second at the next sentence.
+    let busy = lock.withLock {
+      defer { current = sentence }
+      return current != nil
+    }
     nonisolated(unsafe) let (one, box) = (utterance, sentence)
     DispatchQueue.main.async { [self] in
-      synthesizer.stopSpeaking(at: .immediate)
+      if busy { synthesizer.stopSpeaking(at: .immediate) }
       synthesizer.write(one) { [self] buffer in
         guard let buffer = buffer as? AVAudioPCMBuffer else { return }
         take(buffer, for: box)
