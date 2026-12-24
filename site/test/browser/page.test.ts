@@ -1,8 +1,15 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
-import type { Page } from "playwright"
+import type { Page, Route } from "playwright"
 import { seatAt } from "../../src/flight.ts"
 import { by, calls, clean, jump, jumpPast, open, start, state, stop, until } from "./open.ts"
+
+declare global {
+  interface Window {
+    /** A menu's glide, kept back by the test until it asks for it. */
+    glide: () => void
+  }
+}
 
 const LIMIT = { timeout: 20_000 }
 const SIZES = {
@@ -805,15 +812,35 @@ test("a rest waits for the finger", LIMIT, async t => {
 
 test("F3: the outline shows while the flight is still on its way", LIMIT, async t => {
   const page = await open(t)
-  let asked = false
-  await page.route("**/flight-*.js", () => {
-    asked = true
-  })
+  const asked: Route[] = []
+  await page.route("**/flight-*.js", route => void asked.push(route))
   await past(page, "fire")
   await page.clock.runFor(2000)
-  assert.ok(asked, "the flight was asked for")
+  assert.equal(asked.length, 1, "the flight was asked for")
   assert.deepEqual(await lit(page), ["film"])
   assert.equal(await visible(page, "#flyer"), false)
+
+  // It arrives late, and is told the place there already is.
+  await asked[0]!.continue()
+  await standsAt(page, "film")
+
+  // A press in the menu flies ahead of the page, to a seat that isn't in the window yet. The glide is the browser's, on
+  // real time, so it is kept back here and made when the flight has been seen.
+  await page.evaluate(() => {
+    const glide = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function () {
+      window.glide = () => glide.call(this, { block: "start", behavior: "instant" })
+    }
+  })
+  const onFilm = (await box(page, "#flyer")).top
+  await go(page, "signup")
+  // Less than the twelve still frames after which the page takes a glide to be over.
+  await page.clock.runFor(150)
+  assert.ok((await box(page, "#email")).top > 844, "the email field isn't in the window yet")
+  assert.equal(await visible(page, "#flyer"), true, "out of the circle")
+  assert.ok((await box(page, "#flyer")).top > onFilm, "and on its way down to it, not home")
+  await page.evaluate(() => window.glide())
+  await standsAt(page, "signup")
   clean(page)
 })
 
