@@ -635,10 +635,7 @@ test(
   },
 )
 
-// Faults that are known and not yet fixed. Each is switched on with its fix, and then folds into the test it belongs to.
-const due = (finding: string) => ({ ...LIMIT, todo: `${finding}, switched on with the fix` })
-
-test("R1: at rest the page sits where the story is", due("R1"), async t => {
+test("R1: at rest the page sits where the story is", LIMIT, async t => {
   await every({
     "after a flick down, home is one step above the first slide": async () => {
       const page = await open(t, { random: 0.5 })
@@ -668,7 +665,7 @@ test("R1: at rest the page sits where the story is", due("R1"), async t => {
   })
 })
 
-test("R2: Play on a half-scrolled home isn't undone", due("R2"), async t => {
+test("R2: Play on a half-scrolled home isn't undone", LIMIT, async t => {
   const page = await open(t, { reducedMotion: true })
   await past(page)
   await logo(page)
@@ -683,7 +680,7 @@ test("R2: Play on a half-scrolled home isn't undone", due("R2"), async t => {
   assert.equal(await state(page), "telling")
 })
 
-test("R3: a pick right after a scroll up starts the story", due("R3"), async t => {
+test("R3: a pick right after a scroll up starts the story", LIMIT, async t => {
   const page = await open(t)
   await by(page, 20)
   await by(page, -20)
@@ -693,7 +690,7 @@ test("R3: a pick right after a scroll up starts the story", due("R3"), async t =
   assert.equal(await state(page), "telling")
 })
 
-test("R4: the end of a glide knows where the page is", due("R4"), async t => {
+test("R4: the end of a glide knows where the page is", LIMIT, async t => {
   await every({
     "a glide interrupted to the top ends at home": async () => {
       const page = await open(t, { reducedMotion: true })
@@ -715,7 +712,7 @@ test("R4: the end of a glide knows where the page is", due("R4"), async t => {
   })
 })
 
-test("R7: going home by tap doesn't make the Pact hop", due("R7"), async t => {
+test("R7: going home by tap doesn't make the Pact hop", LIMIT, async t => {
   const page = await open(t, { reducedMotion: true })
   await pick(page, "grass")
   await jump(page, 0)
@@ -725,7 +722,7 @@ test("R7: going home by tap doesn't make the Pact hop", due("R7"), async t => {
   assert.notEqual(look?.[1], "grass", "the last Pact the drawing was told to look at")
 })
 
-test("R9: with enlarged text the Home key still goes home", due("R9"), async t => {
+test("R9: with enlarged text the Home key still goes home", LIMIT, async t => {
   const page = await open(t)
   await page.evaluate(() => (document.documentElement.style.fontSize = "40px"))
   await pick(page, "grass")
@@ -733,6 +730,20 @@ test("R9: with enlarged text the Home key still goes home", due("R9"), async t =
   await page.keyboard.press("Home")
   await page.clock.runFor(200)
   assert.equal(await state(page), "chosen")
+})
+
+test("Next right after a scroll up isn't undone", LIMIT, async t => {
+  // Back and Next show only with reduced motion.
+  const page = await open(t, { reducedMotion: true })
+  await pick(page, "grass")
+  await page.clock.runFor(200)
+  assert.equal(await scrolledTo(page), 360, "on the first step")
+  await by(page, -340)
+  await page.locator("#next").click()
+  await page.clock.runFor(200)
+  assert.equal(await state(page), "telling")
+  assert.equal(await page.locator("#now h2").textContent(), "Your Pact takes it on")
+  assert.equal(await scrolledTo(page), 720)
 })
 
 test("F3: the outline shows while the flight is still on its way", LIMIT, async t => {
