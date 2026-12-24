@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import { existsSync } from "node:fs"
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { basename, join, relative } from "node:path"
 import { after, before, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { build } from "../build.ts"
+import { ART } from "../src/journey/light.ts"
 
 const HOME = "https://pact-landing.kaikoh.io/"
 const PAGES = ["index.html", "privacy.html", "404.html"]
@@ -50,6 +51,8 @@ test("every file the pages name is there", async () => {
   for (const page of PAGES) named.push(...all(await read(page), /\s(?:href|src|poster)="([^"]*)"/g))
   named.push(...all(await read("style.css"), /url\(\s*["']?([^"')]+)["']?\s*\)/g))
   named.push(...(await manifest()).icons.map(icon => icon.src))
+  // The drawing puts these names together as it loads them.
+  named.push(...ART.map(name => `assets/${name}.webp`))
   for (const name of await readdir(out)) {
     if (!name.endsWith(".js")) continue
     const script = await read(name)
@@ -254,4 +257,39 @@ test("the note says what happens to an email", async () => {
     assert.match(words, about)
   const form = (await read("index.html")).match(/<form id="interest".*?<\/form>/s)?.[0] ?? ""
   assert.match(form, /<p>[^<]*<a href="privacy">Privacy<\/a><\/p>/)
+})
+
+const listed = async (folder: string) => (await readdir(folder, { recursive: true })).toSorted()
+/** What a build left beside the folder it was asked for. */
+const beside = async () =>
+  (await readdir(tmpdir())).filter(name => name.startsWith(`${basename(out)}.`))
+
+test("nothing from an earlier build stays", async () => {
+  const whole = await listed(out)
+  await writeFile(join(out, "old.html"), "old")
+  await writeFile(join(out, "assets/old.webp"), "old")
+  await build(out)
+  assert.deepEqual(await listed(out), whole)
+  assert.deepEqual(await beside(), [])
+  // A picture keeps its time, so a browser that has it isn't sent it again.
+  const source = await stat(fileURLToPath(new URL("../public/assets/fire.webp", import.meta.url)))
+  const copy = await stat(join(out, "assets/fire.webp"))
+  assert.ok(Math.abs(copy.mtimeMs - source.mtimeMs) < 1, `${copy.mtimeMs} ${source.mtimeMs}`)
+})
+
+test("a build that fails leaves the one before", async t => {
+  const from = await mkdtemp(join(tmpdir(), "pact-broken-"))
+  t.after(() => rm(from, { recursive: true, force: true }))
+  await mkdir(join(from, "public"))
+  await mkdir(join(from, "src"))
+  await writeFile(join(from, "public/new.txt"), "new")
+  await writeFile(join(from, "src/main.ts"), "export const =")
+  await writeFile(join(from, "src/early.ts"), "")
+  await writeFile(join(from, "src/style.css"), "")
+  const whole = await listed(out)
+  const page = await read("index.html")
+  await assert.rejects(build(out, from))
+  assert.deepEqual(await listed(out), whole)
+  assert.equal(await read("index.html"), page)
+  assert.deepEqual(await beside(), [])
 })

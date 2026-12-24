@@ -385,7 +385,7 @@ export const free = (canvas: HTMLCanvasElement) =>
   canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
 
 // Every picture, which is what the landing page needs. Another page can ask for fewer.
-const ART = [...Object.keys(EYES), ...PICTURES]
+export const ART = [...Object.keys(EYES), ...PICTURES]
 
 export async function light(
   canvas: HTMLCanvasElement,
