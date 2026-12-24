@@ -34,7 +34,7 @@ const light = (channel: number) =>
   channel <= 0.04045 * 255 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4
 const luminance = ([r, g, b]: Colour) => 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b)
 const contrast = (a: Colour, b: Colour) => {
-  const [more, less] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  const [more, less] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number]
   return (more + 0.05) / (less + 0.05)
 }
 
