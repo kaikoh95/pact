@@ -150,7 +150,8 @@ export async function serve({ port = 4173, root = here("dist") } = {}): Promise<
 
 /**
  * Serves the site while it is worked on. Each build goes to a new folder, and the server moves to it
- * only when the build is whole.
+ * only when the build is whole. The folder before stays until the next move, so that a request
+ * already on its way still finds its file.
  */
 export async function preview({
   port = 4173,
@@ -169,17 +170,24 @@ export async function preview({
   const remove = ({ root }: Site) => rm(root, { recursive: true, force: true })
 
   let site = await made()
-  const server = await listen(port, () => site)
+  const server = await listen(port, () => site).catch(async error => {
+    await remove(site)
+    throw error
+  })
 
+  let before: Site | undefined
   async function move(): Promise<boolean> {
-    const before = site
+    let next: Site
     try {
-      site = await made()
+      next = await made()
     } catch (error) {
       console.error("The site could not be made.", error)
       return false
     }
-    await remove(before)
+    const old = before
+    before = site
+    site = next
+    if (old) await remove(old)
     return true
   }
   // One build at a time. Whatever asks during one shares the single build that follows it.
@@ -195,13 +203,23 @@ export async function preview({
     server.closeAllConnections()
     await new Promise(done => server.close(done))
     await (waiting ?? running)
+    if (before) await remove(before)
     await remove(site)
   }
   return { server, again, close }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const site = await preview()
+  const starting = preview({ port: Number(process.env.PORT || 4173) })
+  // Stopped, even while the first build is still going, it takes its folders with it.
+  const stop = () =>
+    void starting.then(async ({ close }) => {
+      await close()
+      process.exit(0)
+    })
+  process.once("SIGINT", stop)
+  process.once("SIGTERM", stop)
+  const site = await starting
   // The site stays as fresh as its files: a change to one makes it again.
   let due: NodeJS.Timeout | undefined
   const changed = () => {

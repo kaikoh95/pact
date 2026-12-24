@@ -7,7 +7,9 @@ It needs Node 25 or newer and pnpm.
     pnpm install
     node serve.ts    # http://127.0.0.1:4173
 
-`node serve.ts` builds the site into `dist/` and serves it. It makes it again when a file in `src/` or `public/` changes.
+`node serve.ts` builds the site and serves it, and makes it again when a file in `src/` or `public/` changes. Each build goes to a new temporary folder, and the server moves to it only when the build is whole, so a build that fails leaves the one before being served. Stopping it removes those folders. Set `PORT` to listen somewhere other than 4173 (0 picks a free port).
+
+`node build.ts` makes `dist/`, the folder the Worker sends.
 
 The local server answers the way Cloudflare does. Nothing is deployed yet. Locally the email form is a stand-in: it keeps nothing.
 

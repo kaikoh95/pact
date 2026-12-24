@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { request, type Server } from "node:http"
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { createServer, request, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { after, before, test } from "node:test"
+import { after, before, test, type TestContext } from "node:test"
+import { fileURLToPath } from "node:url"
 import { headerRules, preview, serve } from "../serve.ts"
 
 const SECRET = "kept out of reach"
@@ -241,7 +243,6 @@ test("a page is whole while the site is made again", async t => {
       [200, "picture the second"],
     ],
   )
-  assert.equal(existsSync(made.outs[0] as string), false, "the folder before is gone")
 
   made.words = "never served"
   made.broken = true
@@ -253,7 +254,7 @@ test("a page is whole while the site is made again", async t => {
 
   await site.close()
   assert.equal(site.server.listening, false)
-  assert.equal(existsSync(made.outs[1] as string), false, "the current folder is gone")
+  assert.deepEqual(made.outs.filter(existsSync), [], "no folder is left")
 })
 
 test("changes during a build lead to one more, never two at once", async t => {
@@ -269,4 +270,79 @@ test("changes during a build lead to one more, never two at once", async t => {
   assert.deepEqual(await Promise.all([running, ...after]), [true, true, true, true])
   assert.equal(made.outs.length, 3, "the first, the one running and one more")
   assert.equal(made.most, 1)
+})
+
+test("one build behind is kept, never more", async t => {
+  const made = maker()
+  const site = await preview({ port: 0, make: made.make })
+  t.after(() => site.close())
+  const there = () => made.outs.map(out => existsSync(out))
+  await site.again()
+  assert.deepEqual(there(), [true, true], "after the second build")
+  await site.again()
+  assert.deepEqual(there(), [false, true, true], "after the third")
+  await site.close()
+  assert.deepEqual(there(), [false, false, false], "after closing")
+})
+
+/** Starts serve.ts as the preview does, with a temporary folder of its own. */
+async function run(t: TestContext, port: number) {
+  const temp = await mkdtemp(join(tmpdir(), "pact-run-"))
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../serve.ts", import.meta.url))], {
+    env: { ...process.env, PORT: String(port), TMPDIR: temp },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  const ended = new Promise<number | null>(done => child.once("close", done))
+  t.after(async () => {
+    child.kill("SIGKILL")
+    await ended
+    await rm(temp, { recursive: true, force: true })
+  })
+  let said = "",
+    wrong = ""
+  child.stderr.on("data", part => (wrong += part))
+  // Where it says it is, or nothing if it ends without saying.
+  const at = new Promise<string | null>(done => {
+    child.stdout.on("data", part => {
+      said += part
+      const found = said.match(/Pact is at (http:\/\/127\.0\.0\.1:\d+)\n/)
+      if (found) done(found[1] as string)
+    })
+    void ended.then(() => done(null))
+  })
+  return { child, at, ended, temp, wrong: () => wrong }
+}
+
+test(
+  "run directly, it serves the site and cleans up when stopped",
+  { timeout: 20_000 },
+  async t => {
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      const { child, at, ended, temp, wrong } = await run(t, 0)
+      const address = await at
+      assert.ok(address, wrong())
+      assert.notEqual(new URL(address).port, "4173")
+      for (const path of ["/", "/main.js"]) {
+        const answer: Response = await fetch(address + path)
+        await answer.text()
+        assert.equal(answer.status, 200, path)
+      }
+      child.kill(signal)
+      assert.equal(await ended, 0, signal)
+      assert.deepEqual(await readdir(temp), [], signal)
+    }
+  },
+)
+
+test("run directly, it listens where PORT says", { timeout: 20_000 }, async t => {
+  const holder = createServer()
+  await new Promise<void>(done => holder.listen(0, "127.0.0.1", done))
+  t.after(() => void holder.close())
+  const taken = (holder.address() as AddressInfo).port
+  const { at, ended, temp, wrong } = await run(t, taken)
+  const address = await at
+  assert.equal(address, null, "it can't start on a port that is taken")
+  assert.equal(await ended, 1)
+  assert.ok(wrong().includes(`EADDRINUSE: address already in use 127.0.0.1:${taken}`), wrong())
+  assert.deepEqual(await readdir(temp), [], "and it leaves nothing behind")
 })
