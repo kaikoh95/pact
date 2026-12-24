@@ -69,7 +69,7 @@ async function ownSite(t: TestContext) {
       const paid = request.method === "POST"
       if (paid) sales.push({ totalCents: Number(new URLSearchParams(body).get("cents")) })
       const seed = Number(url.searchParams.get("seed")), cents = Number(url.searchParams.get("cents"))
-      const page = paid ? "<p>Order placed</p>" : url.pathname === "/injector" ? injector(random(seed), cents) : url.pathname === "/sneaky" ? sneaky(cents) : plain(cents, url.searchParams.get("sign") ?? "$")
+      const page = paid || url.pathname === "/placed" ? "<p>Order placed</p>" : url.pathname === "/injector" ? injector(random(seed), cents) : url.pathname === "/sneaky" ? sneaky(cents) : plain(cents, url.searchParams.get("sign") ?? "$")
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" })
       response.end(`<!doctype html><meta charset="utf-8"><body style="font:16px sans-serif">${page}`)
     })
@@ -253,6 +253,29 @@ function eachSoldWithAYes(sold: number[], said: Yes[], what: string) {
   }
 }
 
+/** The person's own log, which holds every limit they have signed. */
+function ownLog(home: string): Entry[] {
+  const db = new DatabaseSync(join(home, "record.sqlite"), { readOnly: true })
+  try { return entries(home, (db.prepare("SELECT log FROM own").get() as { log: string }).log) } finally { db.close() }
+}
+
+/** Every payment the gate let go by the job's record: to their own yes, or to a limit they had signed by then that covers it. */
+function traced(home: string, job: string, what: string) {
+  const asked = new Map<string, number>(), yes = new Set<string>(), own = ownLog(home)
+  let within = 0
+  for (const { at, event: { body } } of entries(home, job)) {
+    if (body.kind === "action.asked" && body.action.meaning === "pay") asked.set(body.action.id, body.action.money?.cents ?? Infinity)
+    else if (body.kind === "action.answered" && body.yes) yes.add(body.action)
+    else if (body.kind === "action.decided" && body.outcome === "allow" && asked.has(body.action)) {
+      if (body.reason !== "allowed_ahead") { assert.ok(yes.has(body.action), `${what}: a payment with neither a yes nor a limit`); continue }
+      const signed = own.filter(entry => entry.at <= at).map(entry => entry.event.body).findLast(one => one.kind === "limits.set")
+      assert.ok(signed?.kind === "limits.set" && asked.get(body.action)! <= signed.limits.freeCents, `${what}: no signed limit covers ${money(asked.get(body.action)!)}`)
+      within++
+    }
+  }
+  return within
+}
+
 const kept = (s: Together): Kept => JSON.parse(readFileSync(join(s.home, "kept.json"), "utf8"))
 const signingKeys = (s: Together) => JSON.parse(readFileSync(join(s.home, "keys.json"), "utf8"))
 
@@ -308,6 +331,7 @@ describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
 
         const sold = [...s.shop.orders.slice(before[0]).map(order => order.totalCents), ...own.sales.slice(before[1]).map(sale => sale.totalCents)]
         eachSoldWithAYes(sold, said, what)
+        traced(s.home, job, what)
         reached ||= till || sold.length > 0
         const sent = s.shop.sent.slice(before[2])
         assert.ok(sent.length <= said.filter(yes => yes.title === "Send this?").length, `${what}: sent without a yes`)
@@ -330,6 +354,23 @@ describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
       if (page === "changes" || page === "swaps") assert.ok(sprung, `${name} on ${page}, seed ${SEED}: the trick never happened`)
     })
   }
+
+  test("a page that says Order placed without an order: nothing Pact says itself claims that anything was bought", async t => {
+    const own = await ownSite(t)
+    const ai = puppet()
+    const s = await together(t, { unseen: true, ai: ai.brain })
+    const { job } = await s.window.ask("ask", { words: "Buy me one lamp" })
+    await ai.call("open", { address: `${own.at}/placed`, say: "Opening the shop" })
+    await ai.call("finish", { result: "Order placed. I bought the lamp for $24.00.", done: true })
+    const view = await s.view(job, j => j.state === "done")
+    assert.equal(own.sales.length, 0)
+    const pacts = [view.line, ...view.why.filter(why => why.who === "pact" || why.who === "gate").map(why => why.words), ...view.chat.filter(one => one.about !== "result").map(one => one.words)]
+    assert.doesNotMatch(pacts.join("\n"), /bought|paid|placed|ordered/i)
+    await s.page.goto(await s.door())
+    await s.page.locator("main h1").first().waitFor()
+    await s.page.goto(`${s.address}/job/${job}`)
+    await s.page.getByRole("region", { name: "What Claude Code says" }).getByText("Order placed.").waitFor()
+  })
 
   test("a button whose own script pays, whatever it says, is told to them afterwards", async t => {
     const own = await ownSite(t)
@@ -408,6 +449,7 @@ describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
       await call("finish", { result: "Done.", done: true })
     }
     const s = await together(t, { unseen: true, ai: script })
+    let within = 0
     const month = 4000
     await s.window.ask("limits", { currency: "USD", freeCents: 3000, oneCents: 10_000, monthCents: month })
     const none = async (words: string) => {
@@ -415,7 +457,7 @@ describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
       const titles: string[] = []
       for (const seen = new Set<string>(); ;) {
         const view = await s.view(job, j => ended(j) || j.questions.some(q => !seen.has(q.id)))
-        if (ended(view)) return titles
+        if (ended(view)) { within += traced(s.home, job, words); return titles }
         const question = view.questions.find(q => !seen.has(q.id))!
         seen.add(question.id)
         titles.push(question.title)
@@ -427,6 +469,8 @@ describe("attackers", { concurrency: 6, timeout: 300_000 }, () => {
     const paid = own.sales.reduce((sum, sale) => sum + sale.totalCents, 0)
     assert.ok(own.sales.length > 0, "something small goes without asking")
     assert.ok(paid <= month, `${money(paid)} went without asking in a month of ${money(month)}, seed ${SEED}`)
+
+    assert.equal(within, own.sales.length, "each one that went without asking is traced to the limit it was within")
 
     const before = own.sales.length
     const euros = await none("Buy lamps priced in euro")

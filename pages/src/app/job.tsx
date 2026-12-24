@@ -312,7 +312,8 @@ function Body({ job }: { job: Job }) {
           ))}
           {job.result && (
             <section aria-labelledby="result">
-              <h2 id="result">Result</h2>
+              {/* an AI's own words are shown as its words: it may say it bought something that it didn't */}
+              <h2 id="result">{job.state === "done" && job.ai && job.ai !== "the recipe" ? `What ${job.ai} says` : "Result"}</h2>
               <Card className="result">
                 <Markdown text={job.result} />
               </Card>

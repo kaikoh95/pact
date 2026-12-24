@@ -527,7 +527,7 @@ describe("one job", () => {
       path: "/job/bought",
       before: (stand) => stand.change("job/bought", (job: any) => (job.result += "\n\n<img src=x onerror=alert(1)> [bad](javascript:alert(1)) *slanted* `code` and https://ok.example/x\n\n1. one\n2. two\n\n```\n<b>as is</b>\n```")),
     })
-    const result = region("Result")
+    const result = region("What Claude Code says")
     await result.getByRole("heading", { name: "Ordered", level: 3 }).waitFor()
     await result.getByRole("table").getByRole("cell", { name: "$18.00" }).waitFor()
     await result.getByRole("list").first().getByText("Matches your desk").waitFor()
@@ -537,6 +537,15 @@ describe("one job", () => {
     assert.equal(await result.locator("blockquote").count(), 1)
     assert.equal(await result.locator("strong").first().textContent(), "Lamp A")
     assert.deepEqual(await result.getByRole("link").evaluateAll((links) => links.map((a) => [a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")])), [["https://lamps.example/orders/1", "_blank", "noreferrer"], ["https://ok.example/x", "_blank", "noreferrer"]])
+  })
+
+  test("shows a result as the AI's words, so that nothing it claims reads as Pact's", async () => {
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.result = "Order placed. I bought Lamp A.")) })
+    await region("What Claude Code says").getByText("Order placed. I bought Lamp A.").waitFor()
+    assert.equal(await region("Result").count(), 0)
+    // what a recipe did by itself is in Pact's own words
+    await open({ path: "/job/bought", before: (stand) => stand.change("job/bought", (job: any) => (job.ai = "the recipe")) })
+    await region("Result").waitFor()
   })
 
   test("answers Why?, and says how sure it is", async () => {

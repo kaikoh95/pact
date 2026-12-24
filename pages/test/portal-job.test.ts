@@ -95,7 +95,7 @@ test("a job is asked for, answered and watched to its end from a phone", async t
   assert.match(await phone.locator(".seen img").getAttribute("src") ?? "", /^blob:/)
   await pay.getByRole("button", { name: "Pay" }).click()
 
-  await phone.getByRole("region", { name: "Result" }).getByText("Order placed.").waitFor()
+  await phone.getByRole("region", { name: /^(Result|What .+ says)$/ }).getByText("Order placed.").waitFor()
   assert.deepEqual(brain.failed, [])
   assert.deepEqual(shop.orders.map(order => order.totalCents), [2400])
 })
