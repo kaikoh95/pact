@@ -40,6 +40,8 @@ actor Live {
   private var shown: [(ms: Double, look: Look, window: CGSize)] = []
   private var wake: AsyncStream<Void>.Continuation?
   private var pump: Task<Void, Never>?
+  /// Which start or end is the last one. One that was overtaken goes no further.
+  private var turn = 0
 
   init(make: @escaping MakeFrames = WindowStream.make, find: @escaping @Sendable (Int) throws -> Seen = Windows.find,
        places: @escaping Places = Live.places, send: @escaping @Sendable (Data) async -> Void) {
@@ -57,10 +59,13 @@ actor Live {
 
   /// No window ends it.
   func start(window: Int?, longest: Int, rate: Int, blank: [String]) async throws {
-    await end()
-    guard let window else { return }
+    turn += 1
+    let mine = turn
+    await stop()
+    guard mine == turn, let window else { return }
     watched = Watched(window: window, longest: longest, rate: rate, hidden: try Private(blank))
     try await open()
+    guard mine == turn else { return }
     let (stream, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     pump = Task { [weak self] in
@@ -79,6 +84,11 @@ actor Live {
   }
 
   func end() async {
+    turn += 1
+    await stop()
+  }
+
+  private func stop() async {
     pump?.cancel()
     wake?.finish()
     pump = nil
@@ -100,13 +110,16 @@ actor Live {
   /// The stream of the window as it is now, at its own shape.
   private func open() async throws {
     guard let watched else { return }
+    let mine = turn
     let seen = try find(watched.window)
     let size = Self.size(of: seen.frame, longest: watched.longest)
     // Read before the first picture is drawn, so that picture can be used.
-    read = try await places(seen, watched.hidden)
-    since = Self.now
-    encoder = try Encoder(width: size.width, height: size.height, rate: watched.rate)
-    fresh = true
+    let fields = try await places(seen, watched.hidden), then = Self.now
+    let encoder = try await aside { try Encoder(width: size.width, height: size.height, rate: watched.rate) }
+    guard mine == turn else { return }
+    if let rate = self.watched?.rate, rate != watched.rate { encoder.set(rate: rate) }
+    self.encoder = encoder
+    (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
     let made = make(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
@@ -118,6 +131,7 @@ actor Live {
     aimed = seen.frame
     sent = 0
     try await made.start(seen)
+    if mine != turn { await made.stop() } // ended while it was only starting
   }
 
   private func poked() { wake?.yield() }
@@ -138,6 +152,7 @@ actor Live {
         // Moved or another size: the stream is cut to where it was, so it starts again.
         if frames == nil || seen.frame != aimed {
           await close()
+          try Task.checkCancellation() // ended, or another window, meanwhile
           try await open()
           continue
         }
@@ -151,6 +166,7 @@ actor Live {
         let one = ready
         let began = Self.now
         let now = try await places(seen, watched.hidden)
+        try Task.checkCancellation()
         if Picture.moved(read, now) {
           read = now
           since = Self.now

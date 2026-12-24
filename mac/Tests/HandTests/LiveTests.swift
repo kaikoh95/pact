@@ -21,22 +21,33 @@ private final class Scene: Frames, @unchecked Sendable {
       return self
     }
   }
+  var startTakes = Duration.zero
+  let starting = OSAllocatedUnfairLock(initialState: false)
   func start(_ window: Seen) async throws {
-    state.withLockUnchecked { $0.log.append("start \(profile.width)x\(profile.height)"); $0.size = (profile.width, profile.height) }
+    starting.withLock { $0 = true }
+    try? await Task.sleep(for: startTakes)
+    state.withLockUnchecked { $0.log.append("start \(window.id)"); $0.size = (profile.width, profile.height) }
     draw()
   }
   func aim(_ window: Seen) async throws {
     state.withLockUnchecked { $0.log.append("aim") }
     draw()
   }
-  func stop() async { state.withLockUnchecked { $0.log.append("stop") } }
+  var stopTakes = Duration.zero
+  func stop() async {
+    try? await Task.sleep(for: stopTakes)
+    state.withLockUnchecked { $0.log.append("stop") }
+  }
 
   var find: @Sendable (Int) throws -> Seen {
     { id in Seen(id: CGWindowID(id), pid: 1, bundle: "test", frame: self.state.withLockUnchecked { $0.window }) }
   }
+  /// How long the fields of a window take to read, by its number.
+  var slow: [Int: Duration] = [:]
   var places: Live.Places {
-    { _, _ in
-      try self.state.withLockUnchecked { state in
+    { seen, _ in
+      if let time = self.slow[Int(seen.id)] { try await Task.sleep(for: time) }
+      return try self.state.withLockUnchecked { state in
         if state.unread { throw Sorry("Too much in it.") }
         return state.field.map { [$0] } ?? []
       }
@@ -240,6 +251,72 @@ private func quiet() async { try? await Task.sleep(for: .milliseconds(400)) }
     await quiet()
     #expect(out.count == 0)
     await live.end()
+  }
+
+  /// Somebody goes on to the next window while the first is still being opened.
+  @Test func theWindowAskedForLastIsTheOnlyOneShown() async throws {
+    let scene = Scene(), out = Out()
+    scene.slow = [7: .milliseconds(300)]
+    let live = Live(make: scene.make, find: scene.find, places: scene.places, send: out.send)
+    let first = Task { try await live.start(window: 7, longest: 1280, rate: 1_000_000, blank: []) }
+    try await Task.sleep(for: .milliseconds(100))
+    try await live.start(window: 8, longest: 1280, rate: 1_000_000, blank: [])
+    try await first.value
+    #expect(scene.state.withLockUnchecked { $0.log } == ["start 8"])
+    await live.next()
+    #expect(await out.picture(0).window == 8)
+    await live.end()
+    #expect(scene.state.withLockUnchecked { $0.log } == ["start 8", "stop"])
+  }
+
+  @Test func theOrderHoldsHoweverLongAStopTakes() async throws {
+    let scene = Scene(), out = Out(), live = try await live(scene, out)
+    scene.stopTakes = .milliseconds(200)
+    let second = Task { try await live.start(window: 8, longest: 1280, rate: 1_000_000, blank: []) }
+    try await Task.sleep(for: .milliseconds(50))
+    try await live.start(window: 9, longest: 1280, rate: 1_000_000, blank: [])
+    try await second.value
+    #expect(scene.state.withLockUnchecked { $0.log }.filter { $0 != "stop" } == ["start 7", "start 9"])
+    await live.end()
+  }
+
+  /// A stream may not be stoppable before it runs.
+  @Test func endedWhileItsStreamStartsItIsStoppedOnceItRuns() async throws {
+    let scene = Scene(), out = Out()
+    scene.startTakes = .milliseconds(200)
+    let live = Live(make: scene.make, find: scene.find, places: scene.places, send: out.send)
+    let first = Task { try await live.start(window: 7, longest: 1280, rate: 1_000_000, blank: []) }
+    while !scene.starting.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+    await live.end()
+    try await first.value
+    #expect(scene.state.withLockUnchecked { $0.log }.suffix(2) == ["start 7", "stop"])
+  }
+
+  /// The window moved, so its stream starts again, and just then somebody goes on to the next.
+  @Test func leftWhileItsStreamStartsAgain() async throws {
+    let scene = Scene(), out = Out(), live = try await live(scene, out)
+    scene.stopTakes = .milliseconds(200)
+    scene.state.withLockUnchecked { $0.window.origin.x = 50 }
+    await live.next()
+    try await Task.sleep(for: .milliseconds(50))
+    try await live.start(window: 8, longest: 1280, rate: 1_000_000, blank: [])
+    await quiet()
+    #expect(scene.state.withLockUnchecked { $0.log }.filter { $0 != "stop" } == ["start 7", "start 8"])
+    await live.end()
+  }
+
+  @Test func endedWhileItOpensNothingIsLeftRunning() async throws {
+    let scene = Scene(), out = Out()
+    scene.slow = [7: .milliseconds(300)]
+    let live = Live(make: scene.make, find: scene.find, places: scene.places, send: out.send)
+    let first = Task { try await live.start(window: 7, longest: 1280, rate: 1_000_000, blank: []) }
+    try await Task.sleep(for: .milliseconds(100))
+    await live.end()
+    try await first.value
+    #expect(scene.state.withLockUnchecked { $0.log } == [])
+    await live.next()
+    await quiet()
+    #expect(out.count == 0)
   }
 
   @Test func itFollowsTheWindowAndStops() async throws {
