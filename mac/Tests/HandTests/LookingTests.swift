@@ -14,6 +14,7 @@ private final class Fake: Sendable {
   struct State {
     var frame = CGRect(x: 100, y: 100, width: 300, height: 200)
     var field = CGRect(x: 20, y: 30, width: 100, height: 20) // in the window
+    var shows = true // whether the card field is in the page
     var count: [Asked: Int] = [:]
     var after: [Asked: [Int: @Sendable (inout State) -> Void]] = [:]
     var taken: [CGRect] = [] // the window's frame at each picture
@@ -47,6 +48,7 @@ private final class Fake: Sendable {
           var control = Control(mark: "", role: .field, name: "Card number",
                                 at: Frame(x: at.minX - seen.frame.minX, y: at.minY - seen.frame.minY, w: at.width, h: at.height))
           control.value = "4000"
+          guard s.shows else { return ([], []) }
           return ([node], [Named(control: control, node: 0, beside: "")])
         }
       },
@@ -132,6 +134,16 @@ struct LookingTests {
     }
   }
 
+  /// What a field holds is left out only where it is private; the box is black in both kinds of picture.
+  @Test func whatAPrivateFieldHoldsIsNeverSaid() async throws {
+    func value(_ blank: String) async throws -> String? {
+      let json = #"{"window":1,"blank":[\#(blank)],"settle":0}"#
+      return try await See.sight(try JSONDecoder().decode(Ask.See.self, from: Data(json.utf8)), marks: Marks(), eye: fake.eye).controls.first?.value
+    }
+    #expect(try await value("") == "4000")
+    #expect(try await value(#""card""#) == nil)
+  }
+
   @Test func aStillPictureOfAWindowThatMovedIsBlackedWhereTheFieldIs() async throws {
     fake.before(.look, 2, moveDown)
     let still = try await See.still(try JSONDecoder().decode(Ask.Still.self, from: Data(#"{"window":1,"blank":["card"],"longest":900}"#.utf8)), eye: fake.eye)
@@ -151,6 +163,15 @@ struct LookingTests {
   func noWordsOfAWindowThatMoved(look: Int) async throws {
     fake.before(.look, look, moveDown)
     #expect(try await glance() == "")
+  }
+
+  /// A private field that shows up between the first reading and the picture is in the picture: another try, and black.
+  @Test func aPrivateFieldThatAppearedIsBlack() async throws {
+    fake.before(.look, 1) { $0.shows = false }
+    fake.before(.look, 2) { $0.shows = true }
+    let sight = try await sight(settle: 0)
+    #expect(fake.state.withLock { $0.taken.count } == 2)
+    try expectOneFrame(sight)
   }
 
   /// The window is still and the field moves in it, as when the page scrolls: another try, and both places are black.

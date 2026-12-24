@@ -97,7 +97,8 @@ export function Layer() {
   const place = stage?.bar ? barAt(win, target ?? about) : null
   const floor = place ?? { x: 0, y: win.h, w: win.w, h: 0, compact: false }
   const shown = question && state.card === question.id ? question : undefined
-  const card = shown ? askAt(win, shown.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill], floor) : null
+  const prices = shown?.spot ? (shown.keep ?? []).map(box => targetAt(win, box)) : [] // the amount the card asks about
+  const card = shown ? askAt(win, shown.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill, ...prices], floor) : null
   const held = useRef<Stand | null>(null)
   const beside = target ? stand(win, target, [disc, pill], held.current, [...(place ? [place] : []), ...(card ? [card] : [])]) : null
   const outlined = stage?.avatar.used ? null : target

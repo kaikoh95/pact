@@ -67,6 +67,7 @@ export type Question = {
   ahead?: string // offered as a tick: "Don't ask again on this site today"
   private?: Private
   spot?: Box // it stands beside this
+  keep?: Box[] // on money: where else the amount stands, the nearest to the button first. The card keeps off them if there is a way
   at: number
 }
 

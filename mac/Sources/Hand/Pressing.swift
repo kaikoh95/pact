@@ -84,12 +84,15 @@ extension Acts {
   }
 
   /// Whether what lies at a place is the thing meant: it, something inside it, or the words of its own label, which
-  /// may lie beside it (a tick box) under the same parent. `around`: what is there and everything around it.
-  static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, group: E?, role: String?, words: String?) -> Bool {
+  /// may lie beside it (a tick box). `around`: what is there and everything around it. Where the thing names the element
+  /// that titles it, only words inside that one are its label. Else they must be its whole name, under the same parent:
+  /// a part of it may be a neighbour's label.
+  static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, title: E?, group: E?, role: String?, words: String?) -> Bool {
     if around.contains(meant) { return true }
-    guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty,
-          named.localizedCaseInsensitiveContains(words), let group else { return false }
-    return around.prefix(3).contains(group)
+    guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return false }
+    if let title { return around.contains(title) }
+    guard let group, around.prefix(3).contains(group) else { return false }
+    return words.caseInsensitiveCompare(named.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
   }
 
   /// Presses what is there.
@@ -113,7 +116,8 @@ extension Acts {
     let around = chain(hit)
     // Another window of the same app may lie over this one.
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
-    if let meant, !isThere(around, meant.node.element, named: meant.name, group: meant.node.element.element(kAXParentAttribute),
+    if let meant, !isThere(around, meant.node.element, named: meant.name,
+                           title: meant.node.element.element(kAXTitleUIElementAttribute), group: meant.node.element.element(kAXParentAttribute),
                            role: hit.role, words: hit.get(kAXValueAttribute, as: String.self)) { return .not(.gone) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
     let link = within.contains { $0.role == "AXLink" }

@@ -49,6 +49,12 @@ public struct More: Codable, Equatable, Sendable {
   public init(up: Bool, down: Bool) { self.up = up; self.down = down }
 }
 
+/// Where a line of `words` that has a digit in it stands in the window. `line`: its place in `words`, from 0.
+public struct Figure: Codable, Equatable, Sendable {
+  public var line: Int, at: Frame
+  public init(line: Int, at: Frame) { (self.line, self.at) = (line, at) }
+}
+
 public struct Sight: Codable, Sendable {
   public var window: Window
   public var picture: String?
@@ -56,6 +62,7 @@ public struct Sight: Codable, Sendable {
   public var controls: [Control]
   public var words: [String]
   public var more: More
+  public var figures: [Figure]?
   public init(window: Window, picture: String? = nil, scale: Double, controls: [Control], words: [String], more: More) {
     self.window = window; self.picture = picture; self.scale = scale; self.controls = controls; self.words = words; self.more = more
   }

@@ -69,3 +69,15 @@ test("what a window shows is cleaned before anything else sees it", () => {
   assert.ok(got.words.includes("Total $24.00"))
   assert.equal(sight.controls[1]!.value, "987", "the one given is left as it was")
 })
+
+test("a line that goes takes its figure with it, and each other figure follows its own line", () => {
+  const at = (line: number) => ({ line, at: [1, line, 1, 1] as [number, number, number, number] })
+  const got = clean({
+    window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Checkout", frame: [0, 0, 800, 600], front: true }, scale: 1, more: { up: false, down: false },
+    controls: [{ mark: "1", role: "field", name: "Password", value: "90210-secret", at: [1, 1, 1, 1], after: 0 }],
+    words: ["90210-secret", "Order total", "$24.00"],
+    figures: [at(0), at(2)],
+  })
+  assert.deepEqual(got.words, ["Order total", "$24.00"])
+  assert.deepEqual(got.figures, [{ line: 1, at: [1, 2, 1, 1] }])
+})

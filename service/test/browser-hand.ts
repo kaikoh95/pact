@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny"
 import type { Browser, Page } from "playwright"
 import { WebSocket } from "ws"
-import type { Do, Request, Told, Window } from "../src/hand.ts"
+import type { Do, Frame, Request, Told, Window } from "../src/hand.ts"
 import { Sorry } from "../src/line.ts"
 import * as acts from "./hand-acts.ts"
 import { DENSITY, glance, HEIGHT, moved, openDarkroom, passwordBoxes, watchPicture, WIDTH } from "./hand-look.ts"
@@ -149,6 +149,10 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     const made = taken && wanted && picture(taken, wanted.longest, list.map(({ item, mark }) => wanted.tags && shows(item) ? { box: item.box, number: mark } : null))
     const scrolled = await steady(() => one.page.evaluate(() => ({ up: scrollY > 1, down: scrollY + innerHeight < document.documentElement.scrollHeight - 1 })))
     const off = look.items.filter(item => item.reach && !shows(item))
+    const figures = view.words.flatMap((words, line) => {
+      const item = look.items[view.places[line]!]!
+      return /\p{N}/u.test(words) && shows(item) ? [{ line, at: item.box.map(Math.round) as Frame }] : []
+    }).sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).slice(0, 300)
     return {
       window: await describe(one),
       ...(made && { picture: await made.drawn }),
@@ -159,6 +163,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
         return control
       }),
       words: view.words,
+      ...(figures.length && { figures }),
       more: { up: scrolled.up || off.some(item => item.above), down: scrolled.down || off.some(item => item.below) },
     }
   }

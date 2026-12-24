@@ -101,6 +101,7 @@ export function fitting(controls: Control[], find: Find): Control[] {
 type Reading = {
   meaning: Meaning
   money?: Money
+  keep?: Box[] // where the amount stands besides the button
   least?: Money // the page shows this price and no total
   to?: string
   message?: string
@@ -267,6 +268,24 @@ export function box(sight: Sight, frame: Frame): Box {
 /** What the person is asked to do when a step is only theirs. */
 export const handWords: Record<Theirs, string> = {
   password: "Type your password", card: "Enter your card details", code: "Enter the code", check: "Show that you are a person",
+}
+
+/** How far apart two places are, edge to edge. */
+const apart = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => Math.hypot(Math.max(0, a - x - w, x - a - c), Math.max(0, b - y - h, y - b - d))
+
+/** Where that very amount shows besides the button itself, in a line or on another control: the three nearest to it. */
+function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark: string | undefined, mine: string): Box[] {
+  const says = (words: string) => amounts([words], mine).some(one => one.cents === cents && one.currency === currency)
+  const lines = (sight.figures ?? []).filter(({ line }) => {
+    const words = sight.words[line]
+    if (words === undefined) return false
+    // the sign may be a line of its own, before the figure
+    return says(words) || !amounts([words], mine).length && says(sight.words.slice(line - 1, line + 1).join("\t"))
+  })
+  const controls = sight.controls.filter(one => one.mark !== mark && (says(one.name) || says(one.value ?? "")))
+  const [, , width, height] = sight.window.frame
+  return [...lines, ...controls].map(one => one.at).filter(([x, y, w, h]) => overlaps([x, y, w, h], [0, 0, width, height]))
+    .sort((a, b) => apart(a, button) - apart(b, button)).slice(0, 3).map(frame => box(sight, frame))
 }
 
 export function openAct(floor: Floor) {
@@ -597,6 +616,9 @@ export function openAct(floor: Floor) {
       priced = true
       asks = atLeast(words, currency)
     }
+    // only an amount that is certain
+    const sum = money ?? (meaning === "unsure" ? toPay(button, words, currency) : undefined)
+    const prices = sum && frame ? standsAt(sight, sum, frame, control?.mark, currency) : undefined
     if (meaning === "send" || meaning === "share") recipients = everybody(sight)
     if (meaning === "send") {
       to = recipient(sight)
@@ -618,7 +640,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
@@ -756,7 +778,7 @@ export function openAct(floor: Floor) {
     const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
       : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
         : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
-    return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot }) }
+    return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
   /** What they ticked: not to be asked about this again. */

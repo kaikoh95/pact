@@ -117,7 +117,7 @@ export function number(got: Got, what: string): number {
 // ---------- The pretend hands ----------
 
 export const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: name, role, name, at: [10, 10, 100, 30], after: 0, ...more })
-export type Page = { title: string; url?: string; controls: Control[]; words: string[] }
+export type Page = { title: string; url?: string; controls: Control[]; words: string[]; figures?: Do["see"][1]["figures"] }
 export type Pretend = Page & { window: Window; shows: Record<string, string> } // shows: what is really drawn on a control, by its mark
 export type Asked = { [K in keyof Do]: { do: K; with: Do[K][0] } }[keyof Do]
 type Answering<K extends keyof Do> = (details: Do[K][0], usual: () => Do[K][1]) => Do[K][1] | Promise<Do[K][1]>
@@ -169,7 +169,7 @@ export function pretendHands(pages: Record<string, () => Page>) {
     },
     see: ({ window, picture }) => {
       const at = found(window)
-      return structuredClone({ window: at.window, controls: at.controls, words: at.words, more: { up: false, down: false }, scale: 1, ...(picture && { picture: "cGljdHVyZQ==" }) })
+      return structuredClone({ window: at.window, controls: at.controls, words: at.words, ...(at.figures && { figures: at.figures }), more: { up: false, down: false }, scale: 1, ...(picture && { picture: "cGljdHVyZQ==" }) })
     },
     glance: ({ window, at }) => {
       const page = found(window)
