@@ -103,18 +103,24 @@ export async function openDoorway(o: {
     const out = await reach(url.hostname.replace(/^\[|\]$/g, ""), Number(url.port || 80))
     if (!out) return no()
     const headers = Object.fromEntries(Object.entries(asked.headers).filter(([name]) => !name.startsWith("proxy-") && name !== "connection"))
-    const onward = request({ createConnection: () => out, method: asked.method, path: url.pathname + url.search, headers: { ...headers, host: url.host, connection: "close" } }, answer => {
-      reply.writeHead(answer.statusCode ?? 502, answer.headers)
-      answer.pipe(reply)
-    })
-    onward.on("error", () => reply.destroy())
-    reply.on("close", () => out.destroy())
-    asked.pipe(onward)
+    // What a far site answers, or a request asks for, can be something Node throws on. Only this one exchange ends with it.
+    const drop = () => { out.destroy(); reply.destroy() }
+    try {
+      const onward = request({ createConnection: () => out, method: asked.method, path: url.pathname + url.search, headers: { ...headers, host: url.host, connection: "close" } }, answer => {
+        try {
+          reply.writeHead(answer.statusCode ?? 502, answer.headers)
+          answer.pipe(reply)
+        } catch { drop() }
+      })
+      onward.on("error", drop)
+      reply.on("close", () => out.destroy())
+      asked.pipe(onward)
+    } catch { drop() }
   }
 
-  const server = createServer((asked, reply) => void forward(asked, reply))
+  const server = createServer((asked, reply) => void forward(asked, reply).catch(() => reply.destroy()))
   server.on("connection", keep)
-  server.on("connect", (asked, socket, head) => void tunnel(asked, socket, head))
+  server.on("connect", (asked, socket, head) => void tunnel(asked, socket, head).catch(() => socket.destroy()))
   await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", done) })
   return {
     port: (server.address() as AddressInfo).port,
