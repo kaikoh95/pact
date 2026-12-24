@@ -1,4 +1,5 @@
 // Runs the drawing and answers the page. The page owns every word and button; this owns the canvas.
+import { due, framesPerSecond } from "./awake.ts"
 import { firstView } from "./first.ts"
 import { free, light } from "./light.ts"
 import type { Avatar, Light } from "./light.ts"
@@ -53,6 +54,9 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   let paused = false,
     inView = true,
     showing = true,
+    // The film with the whole screen to itself: as an element, or in the player of an iPhone.
+    filled = false,
+    native = false,
     mood: string | null = null,
     own: Avatar | null = null,
     felt = 0,
@@ -173,10 +177,24 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     const { w, h } = size()
     if (L.resize(w, h, ratio()) && !lost && !over) draw(0)
   }
-  const moving = () => !paused && !still && (inView || mood) && !document.hidden && !lost && !over
+  const rate = () =>
+    framesPerSecond({
+      paused,
+      still,
+      hidden: document.hidden,
+      full: filled || native,
+      lost,
+      over,
+      inView,
+      showing,
+      face: !!mood,
+    })
+  const moving = () => rate() > 0
   function loop(time: number) {
     frame = 0
-    if (!moving()) return
+    const often = rate()
+    if (!often) return
+    if (last && !due((time - last) / 1000, often)) return wake()
     const gap = last ? (time - last) / 1000 : 1 / 60,
       dt = Math.min(gap, 0.05)
     last = time
@@ -299,6 +317,13 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     wake()
     if (lost) patience()
   }
+  const fills = (e: Event) => {
+    if (e.type === "fullscreenchange") filled = !!document.fullscreenElement
+    else native = e.type === "webkitbeginfullscreen"
+    shown()
+  }
+  // An iPhone's player only says so to the video itself, so these are heard on the way down to it.
+  const SCREEN = ["fullscreenchange", "webkitbeginfullscreen", "webkitendfullscreen"]
   const sized = new ResizeObserver(() => {
       fit()
       refresh()
@@ -321,6 +346,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     sized.disconnect()
     watched.disconnect()
     document.removeEventListener("visibilitychange", shown)
+    for (const name of SCREEN) document.removeEventListener(name, fills, true)
     canvas.removeEventListener("webglcontextlost", drop)
     canvas.removeEventListener("webglcontextrestored", mend)
     free(canvas)
@@ -344,6 +370,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   ready = true
   cast = createCast(L)
   document.addEventListener("visibilitychange", shown)
+  for (const name of SCREEN) document.addEventListener(name, fills, true)
   sized.observe(canvas)
   watched.observe(canvas)
   fit()
