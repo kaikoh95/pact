@@ -9,13 +9,13 @@ import { basename, join } from "node:path"
 import { x25519 } from "@noble/curves/ed25519.js"
 import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
-import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { WebSocket } from "ws"
 import { canon } from "../../engine/src/canon.ts"
 import { sign, signed } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Seen } from "../../engine/src/types.ts"
 import { open } from "../../sealed/src/browser.ts"
 import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from "../../sealed/src/seal.ts"
+import { words } from "../../sealed/src/words.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
@@ -958,10 +958,10 @@ export function openCircles(o: {
               if (coming.shown > WORDS) return stop(NO_GOOD)
               o.private.put("joining", id, coming)
               line.onmessage = (_, data) => told(line, data)
-              const words = about.words!.map(i => wordlist[i]!)
+              const three = about.words!.map(i => words[i]!)
               shut = tries = 0
-              show({ words })
-              answer(words)
+              show({ words: three })
+              answer(three)
             },
           })
           feed = mine

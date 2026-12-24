@@ -26,8 +26,8 @@ function talking(t: TestContext, paired: Paired, at = local.at) {
 test("a browser pairs with the same three words on both screens, then both ways are sealed, also 200 KB in pieces", async t => {
   const w = world(t)
   const v = await visit(w.portal, local.at, { name: "Ana's phone" }), paired = await v.done
-  const { wordlist } = await import("@scure/bip39/wordlists/english.js")
-  assert.deepEqual(v.onPhone().map(i => wordlist[i]), v.asked.words)
+  const { words: list } = await import("../../sealed/src/words.ts")
+  assert.deepEqual(v.onPhone().map(i => list[i]), v.asked.words)
   const phone = talking(t, paired)
   await phone.until(() => phone.lines.length)
   phone.say("hello")

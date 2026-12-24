@@ -7,9 +7,9 @@ import { randomBytes } from "node:crypto"
 import { chmodSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ed25519 } from "@noble/curves/ed25519.js"
-import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { WebSocket } from "ws"
 import { b64, meetOf, newKeys, passOf, printOf, say, seal, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
+import { words } from "../../sealed/src/words.ts"
 import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -235,7 +235,7 @@ export function openPortal(o: {
   // ---------- Pairing ----------
 
   function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: number[] }, code: Code, print: string) {
-    const id = newId(), words = about.words!.map(i => wordlist[i]!), { visit } = code
+    const id = newId(), three = about.words!.map(i => words[i]!), { visit } = code
     const done = () => {
       const waiting = asks.get(id)
       if (!waiting) return false
@@ -326,7 +326,7 @@ export function openPortal(o: {
       done()
       shut(n)
     }
-    asks.set(id, { id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
+    asks.set(id, { id, name, words: three, ...by !== undefined && { by }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
     changed()
   }
 

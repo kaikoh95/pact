@@ -6,11 +6,12 @@ import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { Handshake, noble } from "../src/noise.ts"
 import { newKeys, seal, threeOf, type Keys } from "../src/seal.ts"
+import { words } from "../src/words.ts"
 import { two } from "./two.ts"
 
 const PAIRINGS = 10_000, AT_ONCE = 6 // split, or it takes a minute on one core
 
-test("ten thousand pairings: both sides get the same three words, and every one of the 2,048 comes up", async () => {
+test("ten thousand pairings: both sides get the same three words, and every one of the list comes up", async () => {
   const parts = await Promise.all(Array.from({ length: AT_ONCE }, (_, part) => new Promise<{ same: number; seen: number[] }>((done, fail) => {
     const worker = new Worker(new URL("pairings.ts", import.meta.url), { workerData: { seed: 0x2545f491 + part, count: Math.floor(PAIRINGS / AT_ONCE) + (part < PAIRINGS % AT_ONCE ? 1 : 0) } })
     worker.once("message", done)
@@ -18,17 +19,17 @@ test("ten thousand pairings: both sides get the same three words, and every one 
   })))
   const seen = new Set(parts.flatMap(p => p.seen))
   assert.equal(parts.reduce((n, p) => n + p.same, 0), PAIRINGS)
-  assert.equal(seen.size, 2048)
-  assert.ok([...seen].every(n => Number.isInteger(n) && n >= 0 && n < 2048))
+  assert.equal(seen.size, words.length)
+  assert.ok([...seen].every(n => Number.isInteger(n) && n >= 0 && n < words.length))
 })
 
-test("changing any of the hash's first 33 bits changes a word, and no other bit does", () => {
+test("changing any of the hash's first 96 bits changes a word, and no other bit does", () => {
   const hash = Uint8Array.from({ length: 32 }, (_, i) => 37 * i + 11)
-  const words = threeOf(hash).join()
+  const three = threeOf(hash).join()
   for (let bit = 0; bit < 256; bit++) {
     const changed = hash.slice()
     changed[bit >> 3]! ^= 128 >> (bit & 7)
-    assert.equal(threeOf(changed).join() !== words, bit < 33, `bit ${bit}`)
+    assert.equal(threeOf(changed).join() !== three, bit < 96, `bit ${bit}`)
   }
 })
 
@@ -64,7 +65,7 @@ function attempt() {
 }
 
 test("one in the middle who tries 2,000 last messages learns nothing: the words also come from what isn't sent yet", () => {
-  // One try in 2,048 hits by chance, so it takes two hits to say that Eve chose the word.
+  // One try in about 1,850 hits by chance, so it takes two hits to say that Eve chose the word.
   assert.ok(!(attempt() && attempt()))
 })
 

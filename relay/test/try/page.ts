@@ -1,5 +1,5 @@
 // The smallest page that does what a paired browser does: pair, keep the keys, and hold a line.
-import { wordlist } from "@scure/bip39/wordlists/english.js"
+import { words } from "../../../sealed/src/words.ts"
 import { open, pair } from "../../../sealed/src/browser.ts"
 import { keep, kept } from "../../../sealed/src/keep.ts"
 import { say } from "../../../sealed/src/seal.ts"
@@ -11,7 +11,7 @@ history.replaceState(null, "", location.pathname) // the code has done its part
 try {
   let paired = (await kept())[0]
   if (code) {
-    paired = await pair(location.origin, code, { name: "Try browser", sign: "" }, { words: three => show("words", three.map(i => wordlist[i]).join(" ")) })
+    paired = await pair(location.origin, code, { name: "Try browser", sign: "" }, { words: three => show("words", three.map(i => words[i]).join(" ")) })
     await keep(paired)
   }
   if (!paired) throw new Error("Open the address that the try printed.")

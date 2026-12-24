@@ -5,6 +5,7 @@ import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { Handshake, noble, type Keys } from "./noise.ts"
 export { newKeys, type Keys } from "./noise.ts"
+import { words } from "./words.ts"
 
 const text = new TextEncoder()
 export const b64 = (b: Uint8Array) => btoa(Array.from(b, n => String.fromCharCode(n)).join("")).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
@@ -40,8 +41,9 @@ export const meetOf = (key: Uint8Array) => sha256(key).slice(0, 16)
  * so trying one last message after another finds nothing.
  */
 export function threeOf(hash: Uint8Array): [number, number, number] {
-  const n = hash[0]! * 2 ** 25 + hash[1]! * 2 ** 17 + hash[2]! * 2 ** 9 + hash[3]! * 2 + (hash[4]! >> 7)
-  return [Math.floor(n / 2 ** 22), Math.floor(n / 2 ** 11) % 2048, n % 2048]
+  // a 32-bit number for each, so no word comes up more often than another by as much as one in a million
+  const at = (from: number) => new DataView(hash.buffer, hash.byteOffset).getUint32(from) % words.length
+  return [at(0), at(4), at(8)]
 }
 
 // Every sealed message starts with one byte: which kind it is, and whether more of the same is to come.
