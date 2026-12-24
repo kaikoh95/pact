@@ -466,7 +466,7 @@ export function openCircles(o: {
   // ---------- A circle of this Mac ----------
 
   /** The folder's meeting point and keys. The circle itself may not be there yet, while an invitation is being opened. */
-  function meetingPoint(folder: string, guest: (hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>) => ReturnType<NonNullable<Parameters<typeof openPortal>[0]["guest"]>>) {
+  function meetingPoint(folder: string, guest: NonNullable<Parameters<typeof openPortal>[0]["guest"]>) {
     return openPortal({ home: folder, at: at!, now: o.now, later: o.later, lasts: LASTS, guest })
   }
 
@@ -508,7 +508,7 @@ export function openCircles(o: {
       }
       if (!at) return
       if (!kept.gone) {
-        c.portal = meetingPoint(kept.folder, (hello, visit) => guest(c, hello, visit))
+        c.portal = meetingPoint(kept.folder, (hello, visit, them) => guest(c, hello, visit, them))
         reach(c)
       } else {
         lines(c)
@@ -596,14 +596,18 @@ export function openCircles(o: {
   type Draft = Omit<Card, "circle" | "v">
 
   /** On the starter's Mac: someone came with an invitation. Nothing is said to them before the yes. */
-  function guest(c: Live, hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>) {
+  function guest(c: Live, hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array) {
     const draft = JSON.parse(say(hello)) as Draft
     const whole: Card = { ...draft, circle: c.kept.id, v: 1 }
     const shaped = readBetween(JSON.stringify({ cards: [{ what: whole, key: draft.macs?.[0]?.key, sig: "0".repeat(128) }] }), false)
-    // someone who is in already, and whose Mac didn't hear it through, comes again with the same card
-    const first = () => c.kept.cards[draft.member]?.[0]?.what
-    const back = !!first() && canon(first()) === canon(whole)
-    if (!shaped || draft.macs.length !== 1 || draft.phones.length || draft.practice || !usable(whole) || (inList(c.kept, draft.member) && !back)) {
+    // the card's line key is the one that this line was made with, or it is somebody else's card
+    if (!shaped || draft.macs.length !== 1 || draft.phones.length || draft.practice || !usable(whole) || draft.macs[0]!.line !== b64(them)) {
+      throw new Error("not someone who can come in")
+    }
+    // someone who is in already, with the same member, signing key and line key: they get it again, and nothing is written
+    const first = inList(c.kept, draft.member) ? c.kept.cards[draft.member]?.[0]?.what.macs[0] : undefined
+    const back = first?.key === draft.macs[0]!.key && first.line === draft.macs[0]!.line
+    if (inList(c.kept, draft.member) && !back) {
       throw new Error("not someone who can come in")
     }
     const other = !back && clash(c.kept, whole)
@@ -620,8 +624,9 @@ export function openCircles(o: {
     ].join(" ")
     return {
       name: draft.name,
+      card: printOf(canon(whole)),
       ...note && { note },
-      letIn(line: Sealed, used: () => void) {
+      letIn(line: Sealed, open: () => boolean, used: () => void) {
         if (!back && membersOf(c.kept).length >= PEOPLE) throw new Sorry(`A circle holds ${PEOPLE} people.`)
         const send = (m: unknown) => line.send(0, JSON.stringify(m))
         const no = () => {
@@ -632,10 +637,12 @@ export function openCircles(o: {
         line.onmessage = (kind, data) => {
           const said = kind === 0 ? readBetween(say(data), false) : null
           if (said === "unknown") return
+          line.onmessage = () => {} // one card, once
           const s = said && "cards" in said && said.cards.length === 1 ? said.cards[0]! : undefined
           // the card they signed has to be the one they showed
           if (!s || canon(s.what) !== canon(whole) || s.key !== draft.macs[0]!.key || !real("card", s)) return no()
-          if (!inList(c.kept, draft.member)) {
+          if (!back) {
+            if (!open() || inList(c.kept, draft.member)) return no()
             // the list and the card are kept together, or neither
             const copy = structuredClone(c.kept)
             const list = { ...listOf(copy), v: listOf(copy).v + 1, members: [...listOf(copy).members, { id: draft.member, root: s.key }] }
@@ -646,6 +653,9 @@ export function openCircles(o: {
           }
           used()
           welcome(c, send)
+          // the code is used up, so its last line goes too, once all of it is on its way
+          const over = () => { if (line.behind) line.ondrain = over; else line.close() }
+          over()
         }
         send({ paired: true, circle: c.kept.id })
       },
@@ -660,7 +670,7 @@ export function openCircles(o: {
     const code = readCode(link.split("#join=").at(-1)!.trim())!
     const keys = openKeys(folder, "Mac")
     let c: Live | undefined
-    const portal = meetingPoint(folder, (hello, visit) => guest(c!, hello, visit))
+    const portal = meetingPoint(folder, (hello, visit, them) => guest(c!, hello, visit, them))
     const own = portal.own()
     const draft: Draft = {
       member: keys.person.id, name: coming.name, avatar: coming.avatar,
@@ -915,7 +925,7 @@ export function openCircles(o: {
       const circle = name(details.name), mine = name(details.me?.name), look = avatar(details.me?.avatar)
       const folder = makeFolder(), keys = openKeys(folder, "Mac"), id = newId()
       let c: Live | undefined
-      const portal = meetingPoint(folder, (hello, visit) => guest(c!, hello, visit))
+      const portal = meetingPoint(folder, (hello, visit, them) => guest(c!, hello, visit, them))
       const { line, meet } = portal.own()
       const card: Card = {
         circle: id, member: keys.person.id, v: 1, name: mine, avatar: look,

@@ -18,16 +18,19 @@ export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string;
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
-/** Someone who came with a circle's code. letIn: the person said yes, and the line is theirs to go on with.
- *  used: they are in, so the code has done its work. */
-export type Guest = { name: string; note?: string; letIn(line: Sealed, used: () => void): void }
+/** Someone who came with a circle's code. card: the fingerprint of what they showed. letIn: the person said yes to
+ *  exactly that, and the line is theirs to go on with. open: whether the code is still good, to ask right before
+ *  anything is written. used: they are in, so the code has done its work. */
+export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
 
 type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
 // A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
-// comes in with it. shown: how often there were words for it. yes: it was answered with one, so they aren't asked again.
-type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: true }
+// comes in with it. shown: how often there were words for it. yes: the fingerprint of the card that was said yes to,
+// which isn't asked about again. Another card gets nowhere.
+type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: string }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: (Omit<Code, "secret"> & { secret: string })[] } // codes: only those that outlast a restart
-type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; sealed?: Sealed; here?: boolean; ask?: string }
+// code: it came with a circle's code. off: it ends when that code does
+type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
 const ASK_LASTS = 120_000
@@ -78,7 +81,7 @@ export function openPortal(o: {
   now(): number
   later?(ms: number, done: () => void): () => void
   lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
-  guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>): Guest // needed for a circle's codes
+  guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array): Guest // needed for a circle's codes
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -163,6 +166,7 @@ export function openPortal(o: {
     const line = lines.get(n)
     if (!line) return
     lines.delete(n)
+    line.off?.()
     line.sealed?.close()
   }
   function shut(n: number) {
@@ -182,7 +186,7 @@ export function openPortal(o: {
     if ((!circle || o.now() > code!.until) && codes.delete(print)) noteCodes() // a browser's code works once
     if (!browser && !member && !(code && o.now() <= code.until)) return tell({ close: n })
 
-    const line: Line = { print, browser: browser?.id, member: member?.id, feed: () => {} }
+    const line: Line = { print, browser: browser?.id, member: member?.id, ...circle && { code: print }, feed: () => {} }
     lines.set(n, line)
     const shared = {
       me, meet, role: "responder" as const, most: MOST_SAID, later: o.later,
@@ -241,6 +245,8 @@ export function openPortal(o: {
       if (codes.get(print) !== code) return
       codes.delete(print)
       noteCodes()
+      // whatever else came with it has nothing left to say
+      for (const [other, one] of lines) if (one.code === print && other !== n) shut(other)
       changed()
     }
     const no = () => {
@@ -252,28 +258,33 @@ export function openPortal(o: {
     // what each kind of visit is shown as, and what a yes does
     let name: string, by: string | undefined, note: string | undefined, yes: () => void, until = o.now() + ASK_LASTS
     if (visit.what === "circle") {
+      const guest = o.guest!(about.hello, visit, about.them) // first: whoever isn't someone leaves no trace on the code
       code.theirs = b64(about.them)
       code.shown = (code.shown ?? 0) + 1
       noteCodes()
       // the line that they had before is over, whether or not anybody has noticed
       for (const before of [...asks.values()]) if (before.code === print) before.drop()
-      const guest = o.guest!(about.hello, visit)
+      line.sealed = sealed
+      if (code.yes !== undefined && code.yes !== guest.card) {
+        sealed.send(0, JSON.stringify({ paired: false }))
+        return shut(n)
+      }
       const letIn = () => {
         done()
-        try { guest.letIn(sealed, used) }
+        line.off = later(Math.max(0, code.until - o.now()), () => shut(n))
+        try { guest.letIn(sealed, () => codes.get(print) === code && o.now() <= code.until, used) }
         catch (error) {
           no()
           throw error
         }
       }
-      line.sealed = sealed
-      if (code.yes) return letIn() // said already, and the line dropped before they had it
+      if (code.yes !== undefined) return letIn() // said already, and the line dropped before they had it
       name = guest.name
       note = guest.note
       by = visit.by
       until = code.until
       yes = () => {
-        code.yes = true
+        code.yes = guest.card
         noteCodes()
         letIn()
       }
@@ -455,6 +466,7 @@ export function openPortal(o: {
     codes: (): { id: string; until: number }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until })),
     drop(id?: string): void {
       for (const ask of [...asks.values()]) if (ask.code !== undefined && (id === undefined || ask.code === id)) ask.no()
+      for (const [n, line] of lines) if (line.code !== undefined && (id === undefined || line.code === id)) shut(n)
       if (id === undefined) codes.clear()
       else codes.delete(id)
       noteCodes()

@@ -449,10 +449,11 @@ test("the 24 hours pass while they wait: nobody gets in, and they are told", { t
 // ---------- What the review of circles found ----------
 
 /** A client that isn't Pact's own, which comes with an invitation. Its keys stay the same from one call to the next. */
-function stranger(link: string, change: (draft: any) => any = d => d, who = "Zed") {
-  const c = readCode(link.split("#join=")[1]!)!, me = newKeys(), k = edKeys(randomBytes(32))
+function stranger(link: string, change: (draft: any) => any = d => d, who = "Zed", me = newKeys()) {
+  const c = readCode(link.split("#join=")[1]!)!, k = edKeys(randomBytes(32))
   const draft = change({ member: `${who}-member`, name: who, avatar: "fire", pact: { id: `${who}-pact`, key: "a".repeat(64), name: who, ai: "" }, macs: [{ id: `${who}-mac`, key: k.key, line: b64(me.public), meet: "A".repeat(22) }], phones: [] })
   const said: string[] = []
+  let hand = () => {} // sends the card on the newest line that was told to
   const come = (card = true) => {
     const ws = new WebSocket(`${meeting.ws}/line/${b64(c.meet)}`, ["pact.1", passOf(c.secret)], { origin: meeting.at })
     let feed: ((packet: Uint8Array) => void) | undefined
@@ -469,14 +470,18 @@ function stranger(link: string, change: (draft: any) => any = d => d, who = "Zed
           line.onmessage = (_, d) => {
             const text = say(d), j = JSON.parse(text)
             said.push(text)
-            if (card && j.paired && j.circle) line.send(0, JSON.stringify({ cards: [signed("card", { ...draft, circle: j.circle, v: 1 }, k)] }))
+            if (!j.paired || !j.circle) return
+          hand = () => line.send(0, JSON.stringify({ cards: [signed("card", { ...draft, circle: j.circle, v: 1 }, k)] }))
+          if (card) hand()
           }
         },
       })
     })
     return ws
   }
-  return { said, come }
+  /** Whether it was told that it may send its card. */
+  const let_ = () => said.some(text => text.includes('"paired":true'))
+  return { said, come, let: let_, hand: () => hand(), closed: () => said.some(text => text.startsWith("closed")) }
 }
 const signed = <T>(word: string, what: T, k: { key: string; secret: string }) => ({ what, key: k.key, sig: sign([`pact/1 ${word}`, what], k.secret) })
 const asked = (m: Mac, circle: string) => until(() => m.circle(circle)?.asks?.[0], 15_000, "the ask")
@@ -1033,4 +1038,63 @@ test("the last words hold nothing from before the one who gets them was in the c
   chi.start()
   await until(() => chi.circle(circle)?.note === "You are no longer in this circle.", 15_000, "Chi hears")
   assert.ok(!chi.heard.some(text => text.includes("Before Chi")))
+})
+
+// The second look
+
+test("one yes writes one card, the one that was shown: nobody else comes in on it", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), circle = await make(ana), code = await invite(ana, circle), key = newKeys()
+  const mia = stranger(code, d => d, "Mia", key)
+  mia.come(false)
+  await yes(ana, circle)
+  await until(mia.let, 8000, "let in")
+  const zed = stranger(code, d => d, "Zed", key) // the same key on the line, another card
+  zed.come(false)
+  await until(() => zed.closed() || zed.let(), 8000, "an answer to Zed")
+  assert.equal(zed.let(), false)
+  mia.hand()
+  await until(() => ana.people(circle).join() === "Ana,Mia", 8000, "Mia is in")
+  zed.hand()
+  await pause(500)
+  assert.deepEqual(ana.people(circle), ["Ana", "Mia"])
+})
+
+test("a card that names another line key than the handshake's is no card at all", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), circle = await make(ana)
+  const zed = stranger(await invite(ana, circle), d => ({ ...d, macs: [{ ...d.macs[0], line: b64(newKeys().public) }] }))
+  zed.come()
+  await pause(700)
+  assert.equal(ana.circle(circle)!.asks, undefined)
+})
+
+test("removed, and the card sent once more on an old line: they stay out", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), circle = await make(ana), code = await invite(ana, circle), key = newKeys()
+  const mia = stranger(code, d => d, "Mia", key)
+  mia.come(false)
+  await yes(ana, circle)
+  await until(mia.let, 8000, "let in")
+  const first = mia.hand
+  const old = mia.said.length
+  mia.come(false) // a second line with the same card, before it is in
+  await until(() => mia.said.slice(old).some(text => text.includes('"paired":true')), 8000, "told again")
+  mia.hand()
+  await until(() => ana.people(circle).length === 2, 8000, "in")
+  await until(() => mia.said.filter(text => text.startsWith("closed")).length === 2, 8000, "both lines of the code close")
+  await ana.circles.handlers.circle({ id: circle, remove: ana.circle(circle)!.people.find(p => !p.you)!.id })
+  first()
+  mia.hand()
+  await pause(500)
+  assert.deepEqual(ana.people(circle), ["Ana"])
+})
+
+test("taken back after the yes and before the card: nobody is written, and the line closes", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), circle = await make(ana), mia = stranger(await invite(ana, circle), d => d, "Mia")
+  mia.come(false)
+  await yes(ana, circle)
+  await until(mia.let, 8000, "let in")
+  await ana.circles.handlers.circle({ id: circle, uninvite: ana.circle(circle)!.invites[0]!.id })
+  await until(mia.closed, 8000, "shut")
+  mia.hand()
+  await pause(500)
+  assert.deepEqual(ana.people(circle), ["Ana"])
 })
