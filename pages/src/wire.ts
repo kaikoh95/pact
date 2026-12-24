@@ -3,6 +3,7 @@
 import type { Body, Event, Id, Signer } from "../../engine/src/types.ts"
 import type { FilmSize } from "../../sealed/src/files.ts"
 import type { Hello } from "../../service/src/contract.ts"
+import { SOUND } from "../../service/src/sound.ts"
 import type { Film, Player } from "./look/player.ts"
 
 /** One line's worth of words to the service and back. It opens once, closes once, and is not used again. */
@@ -16,6 +17,9 @@ export type Wire = {
   // The live picture: its pieces come in, and what is said about them goes back over the line each came by.
   picture(message: Uint8Array, over: Over): void
   onpicture: ((piece: Uint8Array, over: Over) => void) | null
+  // A call's sound, a packet at a time, as service/src/sound.ts writes them. Which line it takes is this wire's own affair.
+  sound(packet: Uint8Array): void
+  onsound: ((packet: Uint8Array) => void) | null
 }
 export type Over = "line" | "direct"
 
@@ -56,19 +60,30 @@ export type Way = {
   play?(video: HTMLVideoElement, canvas: HTMLCanvasElement, film: Film): Player // only where a recording can't be played from its address
 }
 
+function marked(packet: Uint8Array) {
+  const message = new Uint8Array(packet.length + 1)
+  message[0] = SOUND
+  message.set(packet, 1)
+  return message
+}
+
 const mac: Way = {
   away: false,
   open() {
     const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/line`)
     socket.binaryType = "arraybuffer"
-    const wire: Wire = { send: (text) => socket.send(text), quick: (text) => socket.send(text), picture: (message) => socket.readyState === 1 && socket.send(message as Uint8Array<ArrayBuffer>), onpicture: null, onopen: null, onmessage: null, onclose: null, close: () => socket.close() }
+    const wire: Wire = { send: (text) => socket.send(text), quick: (text) => socket.send(text), picture: (message) => socket.readyState === 1 && socket.send(message as Uint8Array<ArrayBuffer>), onpicture: null, sound: (packet) => socket.readyState === 1 && socket.send(marked(packet)), onsound: null, onopen: null, onmessage: null, onclose: null, close: () => socket.close() }
     // A line that opens and then says nothing is as good as lost.
     const patience = setTimeout(() => socket.close(), 10_000)
     socket.onopen = () => wire.onopen?.()
     socket.onmessage = (event) => {
       clearTimeout(patience)
       if (typeof event.data === "string") wire.onmessage?.(event.data)
-      else wire.onpicture?.(new Uint8Array(event.data), "line")
+      else {
+        const data = new Uint8Array(event.data)
+        if (data[0] === SOUND) wire.onsound?.(data.subarray(1))
+        else wire.onpicture?.(data, "line")
+      }
     }
     socket.onclose = (event) => {
       clearTimeout(patience)

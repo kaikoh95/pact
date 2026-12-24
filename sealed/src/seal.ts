@@ -62,6 +62,9 @@ export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at
 export const STUCK = 30_000 // a line on which nothing is read for this long is over
 const SHAKING = 20_000 // and so is one whose handshake takes this long
 const TELL = 65_536 // how much is read before it is said, if no message ends first
+// While what is sent is paced, less may be on its way, so that a sound never waits behind much. It is more than TELL and
+// a piece, or the other end would not yet have said what it read and nothing more could be sent.
+const PACED_WINDOW = 96 * 1024
 const MOST_WAITING = 8 * WINDOW // beyond this the other end asks and doesn't read, and the line is over
 const PROOF = 16
 
@@ -71,6 +74,7 @@ export type Sealed = {
   onclose: () => void // once, however the line ends
   close(): void
   piece: number // how much of a message goes in one packet from here on, from SMALLEST to PIECE
+  pace: number // bits a second to which all but sound is spread out, as during a call. 0: as fast as it can go
   readonly behind: boolean // the other end hasn't read enough to be sent all there is
   ondrain: () => void // everything there was is on its way
 }
@@ -82,6 +86,7 @@ export function seal(o: {
   most?: number // the longest message taken from the other side, in bytes
   later?(ms: number, done: () => void): () => void
   admit?(them: Uint8Array): boolean // a pairing's answering side: whether this key may go on. Asked before `r` leaves
+  now?(): number // ms
   put(packet: Uint8Array): void
   broken(): void // the line is over: whatever carried it can be closed
   // words: only a pairing has them, for both people to compare.
@@ -115,6 +120,9 @@ export function seal(o: {
   let queued = 0, sent = 0, taken = 0, read = 0, said = 0 // taken: read at the other end
   let stuck: (() => void) | undefined
   let size = PIECE
+  const now = o.now ?? Date.now
+  let rate = 0, due = 0 // the pace, and when the next piece that keeps to it may leave
+  let resting: (() => void) | undefined
 
   function end() {
     if (dead) return
@@ -123,6 +131,7 @@ export function seal(o: {
     shaking?.()
     waiting.length = flying.length = 0
     stuck?.()
+    resting?.()
     o.broken()
     line.onclose()
   }
@@ -134,6 +143,14 @@ export function seal(o: {
     get behind() { return waiting.length > 0 },
     get piece() { return size },
     set piece(bytes) { size = Math.min(PIECE, Math.max(SMALLEST, Math.floor(bytes) || PIECE)) },
+    get pace() { return rate },
+    set pace(bits) {
+      rate = bits > 0 ? bits : 0
+      due = 0
+      resting?.()
+      resting = undefined
+      resume()
+    },
     send(kind, data) {
       if (dead || !state) return
       const all = typeof data === "string" ? text.encode(data) : data.slice()
@@ -150,18 +167,33 @@ export function seal(o: {
 
   /** As many pieces as the other end has room for, one after the other. Every piece of every message leaves here. */
   function pump() {
-    while (!dead && waiting.length && sent - taken < WINDOW) {
-      const one = waiting[0]!, more = one.at + size < one.all.length
+    while (!dead && waiting.length) {
+      // Sound that fits in a piece waits for nothing but a window that is full to the brim.
+      const one = waiting[0]!, spread = rate && !(one.kind === SOUND && one.all.length <= SMALLEST)
+      if (sent - taken >= (spread ? PACED_WINDOW : WINDOW)) break
+      if (spread && due > now()) {
+        resting ??= later(due - now(), () => { resting = undefined; resume() })
+        break
+      }
+      const more = one.at + size < one.all.length
       const plain = join(Uint8Array.of(one.kind | (more ? MORE : 0)), one.all.subarray(one.at, one.at + size))
       const packet = state!.send.encrypt(plain)
       one.at += size
       queued -= plain.length - 1
       if (!more) waiting.shift()
       sent += plain.length
+      if (spread) due = Math.max(due, now()) + plain.length * 8000 / rate
       flying.push({ end: sent, proof: packet.slice(-PROOF) })
       stuck ??= later(STUCK, end)
       o.put(packet)
     }
+  }
+
+  /** Sends what there is room for, and says so if that was everything that waited. */
+  function resume() {
+    if (!waiting.length) return
+    pump()
+    if (!waiting.length && !dead) line.ondrain()
   }
 
   /** The other end has read up to here. Only what was really sent can be. */
@@ -174,9 +206,7 @@ export function seal(o: {
     taken = upTo
     stuck?.()
     stuck = flying.length ? later(STUCK, end) : undefined
-    if (!waiting.length) return
-    pump()
-    if (!waiting.length && !dead) line.ondrain()
+    resume()
   }
 
   /** Says how far this end has read: when a message is complete, and on the way through a long one. */

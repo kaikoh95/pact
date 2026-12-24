@@ -43,7 +43,7 @@ after(async () => {
   await local.stop()
   local.remove()
   rmSync(folder, { recursive: true, force: true })
-  cleanup() // the phone line's library keeps the process alive now and then
+  cleanup() // a direct line that closed before it opened still holds the library's threads
 })
 
 type At = [x: number, y: number] // shares of the picture

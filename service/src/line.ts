@@ -1,5 +1,6 @@
 // The line to the windows: who is let in, what they watch and what they ask for. A window on the Mac comes over a
 // WebSocket. A paired browser comes over a sealed line, and is told and may ask only what reach.ts allows it.
+import type { Calls } from "./call.ts"
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
 import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
@@ -7,6 +8,7 @@ import type { Commands, Tell } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
 import { everything, type Reach } from "./reach.ts"
+import { SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
 
@@ -33,6 +35,10 @@ export type Wire = {
   file?(data: Uint8Array): void // only where a file can't be fetched by its address
   picture?(piece: Uint8Array): void // of a live picture
   signal?(text: string): void // about a direct line: only for a window that isn't on this Mac
+  sound?(message: Uint8Array): void // of a call
+  together?: number // how many packets of sound go in one message of this line. Unless said, one
+  spread?(bits: number): void // keep what isn't sound to this many bits a second, or with 0 as fast as it goes
+  onsound?: (message: Uint8Array) => void
   onpicture?: (data: Buffer) => void
   onsignal?: (text: string) => void
   readonly behind: boolean // it hasn't taken what it was sent: views wait until it has
@@ -66,15 +72,17 @@ export function words(error: unknown): string {
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
+  calls?: Pick<Calls, "window" | "gone">
   seen?(window: object, showing: boolean, mac: boolean): void // whether a window shows Pact's pages now
   came?(): void // something was done in a window of the Mac's own: the person is there
-}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void } {
+}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
   /** own: commands that mean this window and no other. */
-  function talk(wire: Wire, reach: Reach, own: Partial<Handlers> = {}, mac = false) {
+  function talk(wire: Wire, reach: Reach, more: Partial<Handlers> = {}, mac = false, who?: string) {
     const viewer = o.viewing?.(wire, reach)
+    const own: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
     const watching = new Map<string, () => void>()
     const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
     const shown = new Set<string>() // the files it has been told of
@@ -192,6 +200,7 @@ export function openLine(o: {
       } catch (error) { failed(error) }
     }
     wire.onpicture = data => { try { if (welcome) viewer?.heard(data) } catch (error) { failed(error) } }
+    wire.onsound = message => { try { if (welcome) viewer?.sounded(message) } catch (error) { failed(error) } }
     wire.onsignal = text => { try { if (welcome) viewer?.signal(text) } catch (error) { failed(error) } }
     wire.ondrain = () => {
       try {
@@ -205,6 +214,7 @@ export function openLine(o: {
     wire.onclose = () => {
       gone = true
       o.seen?.(wire, false, mac)
+      if (viewer) o.calls?.gone(viewer)
       viewer?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
@@ -222,16 +232,18 @@ export function openLine(o: {
         ws.send(text)
       },
       picture: piece => { if (ws.readyState === ws.OPEN) ws.send(piece) },
+      sound: packet => { if (ws.readyState === ws.OPEN) ws.send(Buffer.concat([Buffer.of(SOUND), packet])) },
       close: code => ws.close(code),
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
-    talk(wire, everything, {}, true)
+    talk(wire, everything, {}, true, "mac")
     ws.on("error", () => {}) // too much at once, or a broken line: it closes
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
       if (ws.readyState !== ws.OPEN) return
-      if (binary) wire.onpicture?.(data as Buffer)
+      // What is said about a picture is 4 bytes at most, so sound can't be taken for it.
+      if (binary) (data as Buffer).length > 4 && (data as Buffer)[0] === SOUND ? wire.onsound?.((data as Buffer).subarray(1)) : wire.onpicture?.(data as Buffer)
       else wire.onmessage(String(data))
     })
   }
@@ -243,7 +255,7 @@ export function openLine(o: {
   })
 
   return {
-    serve: (wire, reach, own) => talk(wire, reach, own),
+    serve: (wire, reach, own, who) => talk(wire, reach, own, false, who),
     close() {
       for (const ws of sockets.clients) {
         const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for

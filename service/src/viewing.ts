@@ -5,8 +5,11 @@ import { openDirect } from "./direct.ts"
 import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry, type Wire } from "./line.ts"
-import { openLive, type Live } from "./live.ts"
+import { openLive, type Live, type Way } from "./live.ts"
 import type { Reach } from "./reach.ts"
+import { soundWay, unbundle } from "./sound.ts"
+
+const SPREAD = 600_000 // bits a second a line is kept to during a call, until a picture has shown what it can carry
 
 export type Viewer = {
   live(details: { job: string; on: boolean }): Promise<void>
@@ -15,6 +18,11 @@ export type Viewer = {
   signal(text: string): void // about the direct line
   drained(): void
   close(): void
+  // Sound, for whoever holds a call with this window. A packet at a time, as sound.ts writes them.
+  call(on: boolean): void // pictures and everything else give way to the sound
+  speak(packet: Uint8Array): void
+  listen(take: (packet: Uint8Array) => void): void
+  sounded(message: Uint8Array): void // sound that came on the window's own line
 }
 
 export function openViewing(o: {
@@ -22,6 +30,9 @@ export function openViewing(o: {
   direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
 }) {
   return (wire: Wire, reach: Reach): Viewer => {
+    const sound = soundWay({ send: message => wire.sound?.(message), together: wire.together ?? 1 })
+    let take: (packet: Uint8Array) => void = () => {}
+    let calling = false
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
 
     function stop() {
@@ -29,8 +40,10 @@ export function openViewing(o: {
       if (!was) return
       now = undefined
       for (const off of was.off) off()
+      sound.over(undefined)
       was.direct?.close()
       was.live.stop()
+      if (calling) wire.spread?.(SPREAD)
     }
 
     function heard(data: Buffer) {
@@ -39,6 +52,11 @@ export function openViewing(o: {
       else if (data.length === 1) now?.live.fresh()
     }
 
+    // Sound takes the direct line when the pictures do, and leaves it when they do.
+    let pictures: Way = "meeting"
+    let channel: ((packet: Uint8Array) => void) | undefined
+    const follow = () => sound.over(pictures === "direct" ? channel : undefined)
+
     function direct(one: NonNullable<typeof now>) {
       if (!o.direct || !wire.signal) return
       one.direct = openDirect({
@@ -46,7 +64,16 @@ export function openViewing(o: {
         tell: message => wire.signal?.(JSON.stringify(message)),
         open: send => { if (now === one) one.live.direct(send) },
         heard: data => { if (now === one) heard(data) },
-        closed: () => { if (now === one) one.live.back() },
+        closed: () => {
+          if (now !== one) return
+          channel = undefined
+          follow()
+          one.live.back()
+        },
+        sound: {
+          open: send => { if (now === one) { channel = send; follow() } },
+          heard: packet => { if (now === one) take(packet) },
+        },
       })
     }
 
@@ -66,10 +93,14 @@ export function openViewing(o: {
             may: () => reach.may("live", details) && o.jobs.window(job) === one.window,
             meeting: piece => wire.picture?.(piece),
             behind: () => wire.behind,
-            moved: () => {},
+            moved: way => { pictures = way; follow() },
+            spread: bits => wire.spread?.(bits),
           }),
         }
         now = one
+        pictures = "meeting"
+        channel = undefined
+        if (calling) one.live.calling(true)
         one.off.push(
           o.jobs.onWindow((other, next) => { if (other === job) { one.window = next; one.live.to(next) } }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
@@ -85,7 +116,18 @@ export function openViewing(o: {
         else if (typeof said.candidate === "string" && typeof said.mid === "string") now?.direct?.candidate(said.candidate, said.mid)
       },
       drained: () => now?.live.drained(),
-      close: stop,
+      close() {
+        calling = false
+        stop()
+      },
+      call(on) {
+        calling = on
+        wire.spread?.(on ? SPREAD : 0)
+        now?.live.calling(on)
+      },
+      speak: packet => sound.send(packet),
+      listen: heard => void (take = heard),
+      sounded: message => { for (const packet of unbundle(message)) take(packet) },
     }
   }
 }

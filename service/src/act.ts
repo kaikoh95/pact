@@ -8,7 +8,7 @@ import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import type { Act, Action, Body, Device, Event, Find, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
-import type { Box } from "./contract.ts"
+import type { Box, Parts } from "./contract.ts"
 import type { Control, Did, Frame, Sight, Window } from "./hand.ts"
 import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
@@ -187,6 +187,19 @@ const itsOwn = (...said: (string | undefined)[]): string | undefined => {
   if (first === undefined) return
   const words = others.reduce((line, next) => `${line}${/[.!?…:。！？]$/.test(line) ? "" : "."} ${next}`, first)
   return `“${words.replace(/[“”„‟«»"]/g, "'")}”`
+}
+
+type Card = [line: string | 0 | false | undefined, is?: "own" | "place" | "to" | "found"][]
+
+/** The lines of a question, and which of them is what. */
+function laidOut(card: Card, sum?: { sum: string; orMore?: boolean }): { lines: string[]; parts: Parts } {
+  const there = card.filter((one): one is [string, Card[number][1]] => !!one[0])
+  const where = (is: Card[number][1]) => there.flatMap((one, i) => one[1] === is ? [i] : [])
+  const [own] = where("own"), [place] = where("place"), to = where("to"), found = where("found")
+  return {
+    lines: there.map(one => one[0]),
+    parts: { ...sum, ...(own !== undefined && { own }), ...(place !== undefined && { place }), ...(to.length && { to }), ...(found.length && { found }) },
+  }
 }
 
 const bare = (text: string | undefined) => text?.normalize("NFKC").replace(/\p{N}+/gu, "#")
@@ -467,7 +480,7 @@ export function openAct(floor: Floor) {
     job.handing = what
     const url = sight?.window.url
     const place = what === "other" || !sight ? undefined : whereOf(sight).place
-    const asking: Asking = { kind: "yours", title: words, lines: [...(place && url ? [place] : []), ...(more ? [itsOwn(said)!] : [])], yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
+    const asking: Asking = { kind: "yours", title: words, ...laidOut([[url ? place : undefined, "place"], [more ? itsOwn(said) : undefined, "own"]]), yes: "Take over", no: "Not now", ...(what !== "other" && { private: what }), ...(spot && { spot }) }
     const question = floor.questions.ask(job.id, asking, { heard: answer => { if (answer.yes) floor.take(job, what === "other" ? "chose" : "private") } })
     floor.save(job)
     const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === question.id)
@@ -773,16 +786,18 @@ export function openAct(floor: Floor) {
         : deed.reason === "amount_unclear" ? (least ? "The page shows no total" : "Pact can't tell the amount")
           : money && job.most ? `Within this job's ${written(job.most, limits.currency)}`
             : money ? `Within your ${written({ cents: limits.oneCents, currency: limits.currency }, limits.currency)} limit` : undefined
-    const lines = [
-      itsOwn(nothingNew(wanted.say ?? "", meaning, title) ? undefined : wanted.say, wanted.why), wanted.act !== "choose" && itsWords(meaning, title, control), place, ...reading.recipients ?? [], reading.field && `Typed in “${reading.field}”`,
-      reading.message, reading.more && `It goes on for ${reading.more} more letters. The rest is on the page.`, reading.filled && `Filled in: ${reading.filled}`,
-      reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, reading.returns && "Pressing Return can pay here.",
-      finding, before !== undefined && `Pact already did this once, at ${clock(before)}`,
-    ].filter((line): line is string => !!line)
+    const sum = (meaning === "pay" ? money ?? least : meaning === "book" ? money : undefined)
+    const { lines, parts } = laidOut([
+      [itsOwn(nothingNew(wanted.say ?? "", meaning, title) ? undefined : wanted.say, wanted.why), "own"], [wanted.act !== "choose" && itsWords(meaning, title, control)], [place, "place"],
+      ...(reading.recipients ?? []).map((one): Card[number] => [one, "to"]), [reading.field && `Typed in “${reading.field}”`],
+      [reading.message], [reading.more && `It goes on for ${reading.more} more letters. The rest is on the page.`], [reading.filled && `Filled in: ${reading.filled}`],
+      [reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, "found"], [reading.returns && "Pressing Return can pay here.", "found"],
+      [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
+    ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
       : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
         : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
-    return { kind: "yes", title, lines, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
+    return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
   /** What they ticked: not to be asked about this again. */

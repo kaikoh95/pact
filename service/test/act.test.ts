@@ -267,6 +267,7 @@ test("8: a yes is signed, the page is read again, and the thing is done once", a
   const question = await s.asked()
   assert.deepEqual(question.lines, ["shop.example", "Within your $100.00 limit"])
   assert.equal(question.title, "Pay $24.00?")
+  assert.deepEqual(question.parts, { sum: "$24.00", place: 0, found: [1] })
   assert.equal(question.ahead, undefined, "paying is never allowed ahead by a tick")
   assert.equal(s.hands.count("press"), 0)
   assert.equal((await s.view(j => j.state === "asking")).steps.at(-1)!.state, "asked")

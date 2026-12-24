@@ -57,6 +57,16 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## sherpa-onnx
+
+`sherpa-onnx-node` 2.0.4 with its library for this Mac, unchanged, from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+It runs the voice detector. Copyright (c) the sherpa-onnx authors, Apache License 2.0.
+
+## Silero VAD
+
+`service/models/silero_vad.int8.onnx`, the voice detector of [Silero](https://github.com/snakers4/silero-vad), SHA-256
+`c36d490aff5ab924ca6c7aeec4d8f6bd3d22db6fa17611b9c5b17eae58ac3a20`. MIT License, Copyright (c) 2020-present Silero Team.
+
 ## Licence texts
 
 For each work above marked MIT, under its own copyright line, the MIT terms are those printed under Luma, from

@@ -3,12 +3,13 @@
 import type { Sealed } from "../../../sealed/src/seal.ts"
 import type { Wire } from "../wire.ts"
 
-export function openDirect() {
-  let peer: RTCPeerConnection | undefined, channel: RTCDataChannel | undefined, early: RTCIceCandidateInit[] = []
+/** cameDirect: something came over the direct line. */
+export function openDirect(cameDirect: () => void = () => {}) {
+  let peer: RTCPeerConnection | undefined, channel: RTCDataChannel | undefined, sound: RTCDataChannel | undefined, early: RTCIceCandidateInit[] = []
 
   function close() {
     peer?.close()
-    peer = channel = undefined
+    peer = channel = sound = undefined
     early = []
   }
 
@@ -21,10 +22,22 @@ export function openDirect() {
         const made = (peer = new RTCPeerConnection())
         made.onicecandidate = (event) => event.candidate && sealed.send(3, JSON.stringify({ candidate: event.candidate.candidate, mid: event.candidate.sdpMid }))
         made.ondatachannel = ({ channel: open }) => {
-          if (open.label !== "pact") return // the pictures' one. Others can come beside it
+          if (open.label === "sound") {
+            sound = open
+            open.binaryType = "arraybuffer"
+            open.onmessage = (event) => {
+              cameDirect()
+              to.onsound?.(new Uint8Array(event.data as ArrayBuffer))
+            }
+            return
+          }
+          if (open.label !== "pact") return // the pictures' one
           channel = open
           open.binaryType = "arraybuffer"
-          open.onmessage = (event) => to.onpicture?.(new Uint8Array(event.data as ArrayBuffer), "direct")
+          open.onmessage = (event) => {
+            cameDirect()
+            to.onpicture?.(new Uint8Array(event.data as ArrayBuffer), "direct")
+          }
         }
         await made.setRemoteDescription({ type: "offer", sdp: said.offer })
         await made.setLocalDescription()
@@ -40,5 +53,8 @@ export function openDirect() {
     }
   }
 
-  return { heard, close, send: (message: Uint8Array) => void (channel?.readyState === "open" && channel.send(message as Uint8Array<ArrayBuffer>)) }
+  /** Sends a packet of sound over its own channel, while there is one. */
+  const soundOver = () => (sound?.readyState === "open" ? (packet: Uint8Array) => sound!.send(packet as Uint8Array<ArrayBuffer>) : undefined)
+
+  return { heard, close, soundOver, send: (message: Uint8Array) => void (channel?.readyState === "open" && channel.send(message as Uint8Array<ArrayBuffer>)) }
 }

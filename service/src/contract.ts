@@ -60,7 +60,23 @@ export type Step = {
   second?: number // where it is in the recordings, counted over all of them
 }
 
-export type Message = { id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result" }
+export type Message = {
+  id: string; from: "you" | "pact"; words: string; at: number; about?: "steer" | "answer" | "result"
+  spoken?: true // it was said on a call
+}
+
+/**
+ * What a question of a deed is made of, so that nothing has to read it back out of the sentences. A number is a line's
+ * place in lines. A question without this is Pact's own, or an AI's asked in words.
+ */
+export type Parts = {
+  sum?: string // as the title writes it, "$18.00"
+  orMore?: boolean // the sum is the least it can be
+  own?: number // the AI's own words
+  place?: number // the shop, the site or the app
+  to?: number[] // who it goes to
+  found?: number[] // what Pact found: a limit, what the page asks, that it was done before
+}
 
 /** Something that needs the person. It never blocks anything but its own job. */
 export type Question = {
@@ -75,6 +91,7 @@ export type Question = {
   yes: string // "Pay", "Take over"
   no: string // "Not now"
   choices?: string[]
+  parts?: Parts
   ahead?: string // offered as a tick: "Don't ask again on this site today"
   private?: Private
   waiting?: true // the room has it: nothing is needed from them, though they may take it back
@@ -169,6 +186,17 @@ export type Settings = {
   offerRecipes: boolean
 }
 
+export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true } // who: "you", "pact", or a member's id
+export type Call = {
+  id: string; since: number; job?: string; room?: string; language: string
+  on: string // "mac", or the paired browser's id
+  state: "starting" | "listening" | "heard" | "thinking" | "speaking" | "away"
+  muted: boolean; hold: boolean; talking: boolean // hold: only while pressed. talking: what they say now is for their Pact
+  captions: Caption[] // the newest 50. All of them are in the job's chat
+  recording: boolean
+  note?: string // one plain line, such as "Pact hears itself. Headphones help."
+} | null
+
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
@@ -231,6 +259,7 @@ export type Views = {
   settings: Settings
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
+  call: Call
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null // signer: what this paired browser signs as. asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
@@ -253,6 +282,9 @@ export type Commands = {
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string }, void]
   stop: [{ job: string }, void]
+  call: [{ job?: string; hold?: boolean }, { call: string }]
+  onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true }, void] // pressed: the hold button is down now
+  hangUp: [Record<string, never>, void]
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   look: [Record<string, never>, void] // asks every AI again how it is

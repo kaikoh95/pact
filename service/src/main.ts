@@ -1,16 +1,18 @@
 // The service on the person's Mac: it listens on 127.0.0.1 only, and puts the rest together.
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { chmodSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs"
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { homedir, userInfo } from "node:os"
-import { extname, join } from "node:path"
+import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import type { Machine } from "./contract.ts"
 import { openAis } from "./ais.ts"
+import { openCalls } from "./call.ts"
+import { openVoice } from "./voice.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { cleanup } from "./direct.ts"
@@ -33,11 +35,16 @@ import { openPrivate } from "./private.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
-import { openRecordings, type Room } from "./recordings.ts"
+import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 
 const PORT = 4180
+/** PactVoice lies beside the app's own Node. From the source it is where a build of mac/ leaves it. */
+const voiceProgram = () => {
+  const beside = join(dirname(process.execPath), "PactVoice")
+  return existsSync(beside) ? beside : process.env.PACT_VOICE ?? fileURLToPath(new URL("../../mac/.build/debug/PactVoice", import.meta.url))
+}
 const usual = join(homedir(), "Library", "Application Support", "Pact")
 
 const ask = (command: string, args: string[]) => {
@@ -135,7 +142,7 @@ export async function start(o: {
         `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
       response.setHeader("x-content-type-options", "nosniff")
       response.setHeader("referrer-policy", "no-referrer")
-      response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()")
+      response.setHeader("permissions-policy", "camera=(), microphone=(self), geolocation=()")
       try {
         if (!ours(request)) return void response.writeHead(403).end()
         if (!files.serve(request, response)) page(pages, request, response)
@@ -241,8 +248,15 @@ export async function start(o: {
     circles.onChange(circleChanged)
     practice.under.onChange(circleChanged)
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
+    const calls = openCalls({
+      jobs, views, now, later, voice: listener => openVoice({ program: voiceProgram(), ...listener }),
+      model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
+      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn },
+    })
+    closing.push(() => void calls.close())
     let address = ""
     const line = openLine({
+      calls,
       server, door, views, files,
       viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" } }),
       seen: browsers.seen,
@@ -302,6 +316,7 @@ export async function start(o: {
       address,
       code: door.code(),
       close: () => closed ??= (async () => {
+        await calls.close()
         line.close()
         browsers.close()
         shared.close()

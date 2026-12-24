@@ -69,6 +69,7 @@ test("every page address opens, the layer at /stage, and every answer has strict
     assert.doesNotMatch(rules, /unsafe|\*/)
     assert.equal(headers["x-content-type-options"], "nosniff")
     assert.equal(headers["referrer-policy"], "no-referrer")
+    assert.equal(headers["permissions-policy"], "camera=(), microphone=(self), geolocation=()") // for a call, and for Pact's own pages only
     assert.equal(headers["set-cookie"], undefined)
   }
   for (const path of ["/assets/..%2fsecret.txt", "/assets/../secret.txt", "/assets/%2e%2e%2fsecret.txt", "/assets/", "/assets/none.js", "/assets/%"]) {

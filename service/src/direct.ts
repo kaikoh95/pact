@@ -13,6 +13,7 @@ export function openDirect(o: {
   open(send: (bytes: Uint8Array) => void): void
   heard(bytes: Buffer): void
   closed(): void // once, however it ends, also if it never opened
+  sound?: { open(send: (packet: Uint8Array) => void): void; heard(packet: Buffer): void } // the second channel
 }) {
   const peer = new native.PeerConnection("pact", { iceServers: o.stun, ...(o.bind && { bindAddress: o.bind }), disableAutoNegotiation: true })
   let over = false
@@ -31,6 +32,14 @@ export function openDirect(o: {
   pictures.onOpen(() => o.open(bytes => { if (!over && pictures.isOpen()) pictures.sendMessageBinary(bytes) }))
   pictures.onMessage(message => o.heard(Buffer.from(message as ArrayBuffer)))
   pictures.onClosed(close)
+  // Sound has a channel of its own beside it, without order and never sent again: what comes late is of no use.
+  if (o.sound) {
+    const { open, heard } = o.sound
+    const sound = peer.createDataChannel("sound", { unordered: true, maxRetransmits: 0 })
+    sound.onOpen(() => open(packet => { if (!over && sound.isOpen()) sound.sendMessageBinary(packet) }))
+    sound.onMessage(message => heard(Buffer.from(message as ArrayBuffer)))
+    sound.onClosed(() => {}) // without one the library keeps the channel, and with it the program, for ever
+  }
   peer.setLocalDescription("offer")
 
   // What the browser says comes from outside: a fault in it ends this line, and nothing else.

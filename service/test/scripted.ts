@@ -261,7 +261,8 @@ export async function openWindow(address: string, code: string) {
   let welcomed!: () => void
   const welcome = new Promise<void>(done => { welcomed = done })
   socket.on("error", () => {})
-  socket.on("message", data => {
+  socket.on("message", (data, binary) => {
+    if (binary) return // sound and pictures
     const told = JSON.parse(String(data))
     if (told.welcome) return welcomed()
     if (told.view) {
@@ -297,7 +298,7 @@ export async function openWindow(address: string, code: string) {
     socket.send(JSON.stringify({ id, do: command, with: details }))
     return new Promise((resolve, reject) => waiting.set(id, told => told.ok ? resolve(told.got) : reject(new Error(told.why))))
   }
-  return { view, ask, close: () => socket.terminate() }
+  return { view, ask, socket, close: () => socket.terminate() }
 }
 
 // ---------- A Pact of its own for each test ----------

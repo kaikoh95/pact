@@ -13,7 +13,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, joining: false, circles: false, "room/": false, "circle/": false, helping: false, "job/": true, "recipe/": true, "draft/": true,
+  stage: true, browsers: true, call: true, joining: false, circles: false, "room/": false, "circle/": false, helping: false, "job/": true, "recipe/": true, "draft/": true,
   second: false, // only for the one who says a second yes
 }
 
@@ -22,6 +22,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
+  call: true, onCall: true, hangUp: true,
   live: true, touch: true, keys: true, enter: true,
   notices: true, // for itself: the Mac's own windows have no such command
   limits: true, // from a browser a second yes can only be made stricter, which the settings see to

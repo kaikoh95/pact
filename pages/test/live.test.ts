@@ -12,6 +12,7 @@ import { build } from "vite"
 import { buildCamera, camera } from "../../relay/test/camera.ts"
 import { startLocal, type Local } from "../../relay/test/local.ts"
 import { changed, codeFor, macAt } from "../../relay/test/visit.ts"
+import { cleanup } from "../../service/src/direct.ts"
 import { standIn } from "./stand-in.ts"
 
 const folder = mkdtempSync(join(tmpdir(), "pact-live-"))
@@ -27,6 +28,7 @@ after(async () => {
   await local.stop()
   local.remove()
   rmSync(folder, { recursive: true, force: true })
+  cleanup() // a direct line that closed before it opened still holds the library's threads
 })
 
 /** The age of what the canvas shows: the picture carries the time it was drawn, in squares along its top. */

@@ -18,7 +18,10 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
       if (what === "liveNext" && !o.leaveOut?.(++asks)) owed++
     },
   } as unknown as Hands
-  const clock = { now: () => now, every: (_: number, tick: () => void) => (ticks.add(tick), () => void ticks.delete(tick)) }
+  const clock = {
+    now: () => now, every: (_: number, tick: () => void) => (ticks.add(tick), () => void ticks.delete(tick)),
+    after: (ms: number, done: () => void) => { const one: [number, () => void] = [now + Math.ceil(ms), done]; later.push(one); return () => { const at = later.indexOf(one); if (at >= 0) later.splice(at, 1) } },
+  }
   function shoot(window = 7) {
     if (!owed) return false
     owed--
@@ -31,18 +34,19 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
     return true
   }
   /** One browser watching. It answers each picture `there` ms after it was sent, unless it is deaf. */
-  function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number } = {}) {
+  function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number; spread?: (bits: number) => void; piece?: (length: number) => void } = {}) {
     const got: { n: number; flags: number; bytes: number; at: number; over: string }[] = [], moved: string[] = []
     const state = { deaf: false, pieces: 0 }
     const take = (over: string) => (piece: Uint8Array) => {
       const view = new DataView(piece.buffer, piece.byteOffset), flags = piece[0]!, n = view.getUint32(1)
       state.pieces++
+      options.piece?.(piece.length)
       assert.ok(piece.length <= 32_768, `a piece of ${piece.length}`)
       if (got.at(-1)?.n !== n) got.push({ n, flags, bytes: 0, at: now, over })
       got.at(-1)!.bytes += piece.length - HEAD
       if (flags & 2 && !state.deaf) later.push([now + (options.there ?? 40), () => live.arrived(n)])
     }
-    const live = openLive({ hands, window: options.window ?? 7, may: options.may ?? (() => true), meeting: take("meeting"), ...(options.behind && { behind: options.behind }), moved: (way) => moved.push(way), ...clock })
+    const live = openLive({ hands, window: options.window ?? 7, may: options.may ?? (() => true), meeting: take("meeting"), ...(options.behind && { behind: options.behind }), ...(options.spread && { spread: options.spread }), moved: (way) => moved.push(way), ...clock })
     return { live, got, moved, state, direct: () => live.direct(take("direct")) }
   }
   function pass(ms: number, camera = true) {
@@ -53,7 +57,7 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
       if (camera && now % 67 === 0) shoot()
     }
   }
-  return { hands, told, viewer, pass, shoot, asked: (what: string) => told.filter((one) => one.do === what), owed: () => owed }
+  return { now: () => now, hands, told, viewer, pass, shoot, asked: (what: string) => told.filter((one) => one.do === what), owed: () => owed }
 }
 
 test("a picture goes out in pieces with its number and time, and no more are asked for than may be on their way", () => {
@@ -151,4 +155,36 @@ test("the hands are told when nobody watches, and whoever watched last has its w
   assert.equal(w.asked("live").at(-1)!.with.window, 7)
   one.live.stop()
   assert.equal(w.asked("live").at(-1)!.with.window, null)
+})
+
+test("while a call is on, pictures go in pieces of 4 KB, spread out at 60% of what the line can carry, and go back after", () => {
+  for (const way of ["direct", "meeting"] as const) {
+    const w = world({ size: 20_000 })
+    const spread: number[] = [], sizes: number[] = [], times: number[] = []
+    let calling = false
+    const one = w.viewer({ spread: bits => spread.push(bits), piece: length => { if (calling) { sizes.push(length); times.push(w.now()) } } })
+    if (way === "direct") one.direct()
+    w.pass(3000)
+    const before = one.live.rate()
+    calling = true
+    one.live.calling(true)
+    w.pass(4000)
+    assert.ok(sizes.length > 20 && Math.max(...sizes) <= 4096, `${way}: ${sizes.length} pieces of up to ${Math.max(...sizes)}`)
+    assert.ok(spread.at(-1)! > 0 && spread.at(-1)! <= before * 0.6 + 1, `${way}: spread at ${spread.at(-1)} of ${before}`)
+    assert.ok(w.asked("liveChange").some(c => c.with.rate <= spread.at(-1)!), "the pictures are made small enough to fit")
+    assert.ok(one.live.rate() <= before, "and the line isn't taken to carry more than before the call")
+    if (way === "direct") {
+      // the line's own pace does this on the meeting point
+      const apart = times.slice(1).map((at, i) => at - times[i]!)
+      assert.ok(Math.min(...apart) >= Math.floor(4096 * 8000 / spread.at(-1)!) - 1, `pieces ${Math.min(...apart)} ms apart`)
+    }
+    calling = false
+    one.live.calling(false)
+    assert.equal(spread.at(-1), 0)
+    sizes.length = 0
+    const got = one.got.length
+    w.pass(2000)
+    assert.ok(one.got.length > got + 10, `${one.got.length - got} pictures in 2 s after the call`)
+    one.live.stop()
+  }
 })
