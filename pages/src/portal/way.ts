@@ -1,13 +1,15 @@
 // The way to the Mac from a browser that isn't on it: one sealed line that browser.ts keeps and brings back.
 // The page's own line runs over it, and pictures and recordings come down it in the pieces that are asked for.
 import { useEffect, useSyncExternalStore } from "react"
+import { write } from "../../../engine/src/record.ts"
 import { open, type Paired } from "../../../sealed/src/browser.ts"
 import { askForFile, readFilePiece, FILM_PART, type FilmAsk } from "../../../sealed/src/files.ts"
 import { say, type Sealed } from "../../../sealed/src/seal.ts"
-import { signEntry } from "../../../sealed/src/sign.ts"
+import { keep, kept } from "../../../sealed/src/keep.ts"
+import { newSigning, signEntry, type Signing } from "../../../sealed/src/sign.ts"
 import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
-import { comeBy, NoFilm, type PieceOptions, type Wire } from "../wire.ts"
+import { comeBy, NoFilm, type Phone, type PieceOptions, type Wire } from "../wire.ts"
 import { openDirect } from "./direct.ts"
 import { openSoundBack } from "./sound.ts"
 import { noticesFor } from "./notices.ts"
@@ -18,6 +20,11 @@ const AT_ONCE = 2 // files on their way
 const KEPT = 1024 * 1024 // a file longer than this is let go once nothing shows it
 // Parts of recordings on their way, over all of them. More would make a tap wait behind them.
 const PARTS = 2
+
+/** A key for each circle, beside the one for this Mac. told: the Mac has heard of it. */
+type CircleKeys = Record<string, Signing & { told?: true }>
+type Kept = Paired & { circles?: CircleKeys }
+const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
 
 class Dropped extends Error {
   constructor() {
@@ -201,9 +208,36 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     return () => void watchers.delete(changed)
   }
 
+  // ---------- A key for each circle ----------
+
+  const circles: CircleKeys = { ...(mac as Kept).circles }
+  /** Written beside this Mac's other keys, onto what is kept now. Without storage the key lasts as long as the page. */
+  async function keepCircles() {
+    try {
+      const now = (await kept()).find((one) => one.meet === mac.meet) as Kept | undefined
+      if (now) await keep({ ...now, circles: { ...now.circles, ...circles } } as Kept)
+    } catch {
+      // The next visit makes a new key, and tells the Mac of it.
+    }
+  }
+  async function phone(circle: string): Promise<Phone> {
+    if (!circles[circle]) {
+      circles[circle] = newSigning()
+      await keepCircles()
+    }
+    const mine = circles[circle]!
+    return {
+      key: mine.key,
+      told: !!mine.told,
+      heard: () => ((mine.told = true), keepCircles()),
+      write: (log, by, body, seen) => write(log, nonce(), by, body, mine.secret, seen),
+    }
+  }
+
   comeBy({
     away: true,
     sign: (log, by, body) => signEntry(mac.sign, log, by, body),
+    phone,
     notices: noticesFor(mac.meet),
     open: openWire,
     hello: () => ({ paired: true }),

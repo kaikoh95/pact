@@ -1,6 +1,6 @@
 // The one place that knows whether a page is on the Mac or in the portal. On the Mac the service is at the page's own
 // address. The portal puts its own way in here before anything is shown, so that none of it is loaded on the Mac.
-import type { Body, Event, Id, Signer } from "../../engine/src/types.ts"
+import type { Body, Event, Hex, Id, RoomBody, Seen, Signer } from "../../engine/src/types.ts"
 import type { FilmSize } from "../../sealed/src/files.ts"
 import type { Hello } from "../../service/src/contract.ts"
 import { SOUND } from "../../service/src/sound.ts"
@@ -49,10 +49,15 @@ export type Notices = {
   off(): Promise<void>
 }
 
+/** This browser's own signing key for one circle. No other circle sees it, and its secret half never leaves the browser.
+ *  told: the Mac has heard of it. heard: remembers that it has. */
+export type Phone = { key: Hex; told: boolean; heard(): Promise<void>; write<B extends RoomBody>(log: Id, by: Signer, body: B, seen: Seen): Event<B> }
+
 export type Way = {
   notices?: Notices | undefined // only a browser away from the Mac has them
   away: boolean // a browser that is not on the Mac
   sign?(log: Id, by: Signer, body: Body): Event // only away: what this browser signs with a key of its own
+  phone?(circle: Id): Promise<Phone> // only away: made when first needed, and kept beside the browser's usual key
   open(): Wire
   hello(): Hello["hello"] | undefined // nothing: the window has a code or a key of its own to say
   useFile(address: string | undefined): string | undefined // an address that an <img> or <video> can show
@@ -102,6 +107,7 @@ export const comeBy = (other: Way) => void (way = other)
 
 export const away = () => way.away
 export const signs = () => way.sign
+export const phones = () => way.phone
 export const openWire = () => way.open()
 export const hello = () => way.hello()
 export const useFile = (address: string | undefined) => way.useFile(address)

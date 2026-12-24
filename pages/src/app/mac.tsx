@@ -7,7 +7,7 @@ import { Button, Card, Loading, Problem } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { day, percent, size } from "../look/words.ts"
 import { Browsers } from "./browsers.tsx"
-import { Macs } from "./macs.tsx"
+import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 
@@ -142,7 +142,7 @@ export function Mac() {
           </section>
         </>
       )}
-      <Macs />
+      <YourMacs />
       <Browsers />
       {kept && <CleanUp kept={kept} onClose={() => setCleaning(null)} onDone={setDone} />}
     </Page>

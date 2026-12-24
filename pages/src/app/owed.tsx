@@ -6,7 +6,6 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { cut } from "../look/people.tsx"
 import { money } from "../look/words.ts"
-import { offered } from "./here.tsx"
 import { go } from "./router.tsx"
 
 export function Owed({ room }: { room: Room }) {
@@ -51,7 +50,7 @@ function Owes({ share, room, me }: { share: Share; room: Room; me: string | unde
           Pay {name(share.to)} back
         </Button>
       )}
-      {!share.paid && share.to === me && offered("paid") && <Act onPress={() => send("paid", { room: room.id, step: share.step, member: share.from })}>I got it</Act>}
+      {!share.paid && share.to === me && <Act onPress={() => send("paid", { room: room.id, step: share.step, member: share.from })}>I got it</Act>}
       <Problem why={why} />
     </li>
   )

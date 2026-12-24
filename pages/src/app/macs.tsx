@@ -3,9 +3,10 @@
 import { useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Problem } from "../look/button.tsx"
+import { Act, Button, Problem } from "../look/button.tsx"
+import { missingMac } from "./room-words.ts"
 
-export function Macs() {
+export function YourMacs() {
   const macs = useView("macs")
   const [code, setCode] = useState("")
   const { busy, why, run } = useAction()
@@ -36,15 +37,20 @@ export function Macs() {
             </form>
           )}
           {macs.joining?.note && <p className="note" role="status">{macs.joining.note}</p>}
+          {macs.missing && <p role="status">{missingMac(macs.missing)}</p>}
         </>
       ) : (
         <>
           <p className="note">
             {macs.here ? "Your main Mac is within reach. It keeps your limits and this month’s total." : "Pact can’t reach your main Mac, so it can’t tell this month’s total. It asks before every payment, and limits can’t be changed here now."}
           </p>
-          <Button look="danger" busy={busy} onClick={() => void run(() => send("mac", { leave: true }))}>
-            Use this Mac by itself
-          </Button>
+          <div className="buttons">
+            <Act onPress={() => send("mac", { main: true })}>Make this the main Mac</Act>
+            <Button look="danger" busy={busy} onClick={() => void run(() => send("mac", { leave: true }))}>
+              Use this Mac by itself
+            </Button>
+          </div>
+          <p className="note">As the main Mac it keeps your limits, and this month’s total starts from what this Mac has paid. Add your other Macs to it again with a code.</p>
         </>
       )}
       <Problem why={why} />

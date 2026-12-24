@@ -18,9 +18,10 @@ import { Dialog } from "./dialog.tsx"
 import { Helping } from "./help.tsx"
 import { Owed } from "./owed.tsx"
 import { farAlong, Streams, WhoDidWhat } from "./shared.tsx"
-import { AT_THE_MAC, offered } from "./here.tsx"
 import { JobRow } from "./now.tsx"
 import { Page } from "./page.tsx"
+import { SaveProof } from "./proof.tsx"
+import { aboutRoom, askedAtFirst, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "./room-words.ts"
 import { go, Link } from "./router.tsx"
 import { Sharing, useSigns } from "./far.tsx"
 
@@ -50,17 +51,6 @@ function doing(person: Member, asked: GroupQuestion | undefined): { words?: stri
 }
 
 export function RoomPage({ id }: { id: string }) {
-  if (!offered("room")) {
-    return (
-      <Page title="Room">
-        <p>{AT_THE_MAC}</p>
-      </Page>
-    )
-  }
-  return <Inside id={id} />
-}
-
-function Inside({ id }: { id: string }) {
   const room = useView(`room/${id}`)
   const circle = useView(room ? `circle/${room.circle}` : undefined)
   if (!room) {
@@ -100,7 +90,8 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       {mine ? "Close the room" : "Leave"}
     </Button>
   )
-  const about = `${room.people.length} people · ${ruled(room.rule, room.people)}${over ? "" : ` · ${left(room.until)}`}`
+  const about = aboutRoom(room.people.length, ruled(room.rule, room.people), over ? undefined : left(room.until))
+  const help = room.trouble && troubleButton(room.trouble)
   const happens = room.steps.length > 0 || room.lists.length > 0 || room.shares.length > 0 || (inIt && !alone)
   const written = room.chat.length > 0 || (inIt && !alone)
   return (
@@ -124,7 +115,8 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       {room.trouble && (
         <Card className="notice">
           <p role="alert">{room.trouble.words}</p>
-          {room.trouble.goOn && <GoOn room={room} without={opener} />}
+          {help === "proof" && <SaveProof room={room.id} look="go" />}
+          {help === "goOn" && <GoOn room={room} without={opener} />}
         </Card>
       )}
       {over && !room.trouble && (
@@ -297,7 +289,7 @@ function GoOn({ room, without }: { room: Room; without: Member }) {
       look="go"
       onPress={async () => {
         const made = await send("openRoom", {
-          circle: room.circle, words: room.title, rule: room.rule, after: room.id,
+          circle: room.circle, words: room.title, rule: ruleWithout(room.rule, without.id), after: room.id,
           people: room.people.filter((person) => !person.you && person.state !== "left").map((person) => person.id),
           minutes: Math.max(1, Math.ceil((room.until - Date.now()) / 60_000)),
         })
@@ -369,7 +361,7 @@ const LASTS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 
 export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => void }) {
   const others = circle.people.filter((person) => !person.you)
   const [words, setWords] = useState("")
-  const [asked, setAsked] = useState(() => new Set(others.map((person) => person.id)))
+  const [asked, setAsked] = useState(() => new Set(askedAtFirst(others.map((person) => person.id))))
   const [by, setBy] = useState<Rule["by"]>("all")
   const [leader, setLeader] = useState(circle.people[0]!.id)
   const [minutes, setMinutes] = useState(120)
@@ -399,10 +391,11 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
           <legend>Who is asked</legend>
           {others.map((person) => (
             <label key={person.id} className="tick">
-              <input type="checkbox" checked={asked.has(person.id)} onChange={() => toggle(person.id)} />
+              <input type="checkbox" checked={asked.has(person.id)} aria-disabled={(!asked.has(person.id) && !roomFor(asked.size)) || undefined} onChange={() => (asked.has(person.id) || roomFor(asked.size)) && toggle(person.id)} />
               <span>{cut(person.name)}</span>
             </label>
           ))}
+          {!roomFor(asked.size) && <p className="note" role="status">{ROOM_FULL}</p>}
         </fieldset>
         <fieldset>
           <legend>Who says yes</legend>

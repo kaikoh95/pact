@@ -10,8 +10,8 @@ import { Menu } from "../look/menu.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { AT_THE_MAC, offered } from "./here.tsx"
-import { Ask, AvatarPick, Invite, Join, NewCircle, Waiting } from "./join.tsx"
+import { Ask, AvatarPick, Invite, Join, NewCircle, NewWithThese, Waiting } from "./join.tsx"
+import { starterLost } from "./room-words.ts"
 import { Page } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
@@ -22,18 +22,9 @@ const REMOVED = "You are no longer in this circle."
 const count = (n: number) => (n === 1 ? "1 person" : `${n} people`)
 const open = (circle: Circle) => circle.rooms.filter((room) => room.state !== "over")
 
-/** The circles, where they can be had: a paired browser is told nothing of them. */
+/** The circles, the same at the Mac and in a browser paired with it. */
 export function useCircles() {
-  return useView(offered("newCircle") ? "circles" : undefined)
-}
-
-/** What means something only at the Mac: a phone has no key of its own for a circle yet. */
-function AtTheMac() {
-  return (
-    <Page title="Circles">
-      <p>{AT_THE_MAC}</p>
-    </Page>
-  )
+  return useView("circles")
 }
 
 function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
@@ -48,10 +39,6 @@ function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
 }
 
 export function Circles() {
-  return offered("newCircle") ? <List /> : <AtTheMac />
-}
-
-function List() {
   const circles = useView("circles")
   const [dialog, setDialog] = useState<"new" | "join">()
   const joining = useView("joining")
@@ -99,11 +86,7 @@ function List() {
   )
 }
 
-export function CirclePage({ id }: { id: string }) {
-  return offered("newCircle") ? <One id={id} /> : <AtTheMac />
-}
-
-type Asked = "room" | "invite" | "rename" | "me" | "leave" | { remove: Person } | { starter: Person } | { join: string }
+type Asked = "room" | "invite" | "rename" | "me" | "leave" | "again" | { remove: Person } | { starter: Person } | { join: string }
 
 export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
   return (
@@ -119,7 +102,7 @@ export function RoomRow({ room, circle }: { room: RoomLine; circle?: string }) {
   )
 }
 
-function One({ id }: { id: string }) {
+export function CirclePage({ id }: { id: string }) {
   const circle = useView(`circle/${id}`)
   const [dialog, setDialog] = useState<Asked>()
   const close = () => setDialog(undefined)
@@ -238,6 +221,12 @@ function One({ id }: { id: string }) {
                 <p className="note">Only {cut(starter?.name ?? "whoever started it")} can invite people.</p>
               )}
             </div>
+            {!starts && circle.people.length > 1 && (
+              <div>
+                <Button onClick={() => setDialog("again")}>New circle with these people</Button>
+                <p className="note">{starterLost(cut(starter?.name ?? "whoever started it"))}</p>
+              </div>
+            )}
             <div className="buttons">
               {starts && (
                 <Button look="quiet" onClick={() => setDialog("rename")}>
@@ -253,6 +242,7 @@ function One({ id }: { id: string }) {
       </div>
       {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
       {dialog === "invite" && <Invite circle={circle} onClose={close} />}
+      {dialog === "again" && <NewWithThese circle={circle} onClose={close} />}
       {dialog === "rename" && <Rename circle={circle} onClose={close} />}
       {dialog === "me" && <Me circle={circle} me={me} onClose={close} />}
       {dialog === "leave" && <Leave circle={circle} me={me} onClose={close} />}

@@ -7,7 +7,6 @@ import type { Mood } from "../look/face.tsx"
 import { ended } from "../look/words.ts"
 import { useCircles } from "./circles.tsx"
 import { useGroupAsks } from "./group-asks.ts"
-import { offered } from "./here.tsx"
 import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
 
@@ -93,7 +92,7 @@ export function Home() {
   const group = useGroupAsks()
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
   const [, first, id] = usePath().split("/")
-  const room = useView(first === "room" && id && offered("room") ? `room/${id}` : undefined)
+  const room = useView(first === "room" && id ? `room/${id}` : undefined)
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])

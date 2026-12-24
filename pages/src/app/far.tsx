@@ -7,7 +7,10 @@ import { useAction } from "../look/action.ts"
 import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Live } from "../live/live.tsx"
 import { cut } from "../look/people.tsx"
+import { ended } from "../look/words.ts"
+import { away } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
+import { Picture } from "./picture.tsx"
 
 type Member = Room["people"][number]
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
@@ -32,6 +35,7 @@ export function Sharing({ room }: { room: Room }) {
         </p>
       )}
       {others.length > 0 && <Mine room={room} shown={shown} others={others} />}
+      <Yours room={room} />
       {theirs.map(([owner, got]) => (
         <Theirs key={owner} room={room.id} owner={owner} name={name(owner)} may={got.may} line={shown.signs[owner]?.line ?? ""} />
       ))}
@@ -65,7 +69,7 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
                 <label>
                   Control{" "}
                   <Switch
-                    label={`${cut(person.name)} can control`}
+                    label={`${cut(person.name)} and ${cut(person.name)}’s Pact can control`}
                     on={gave.control && !gave.changed}
                     onChange={(on) => (on ? setAsking(person) : void run(() => send("share", { room: room.id, person: person.id, control: false })))}
                   />
@@ -75,6 +79,10 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
           )
         })}
       </ul>
+      <div className="row keep-showing">
+        <span>Keep showing my window while I use it myself</span>
+        <Switch label="Keep showing my window while I use it myself" on={shown.keeps} onChange={(keep) => void run(() => send("share", { room: room.id, keep }))} />
+      </div>
       {hand && (
         <p className="note" role="status">
           {cut(hand.name)}
@@ -88,7 +96,7 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
         </Button>
       )}
       {asking && (
-        <Dialog title={`Let ${cut(asking.name)} control?`} onClose={() => setAsking(undefined)}>
+        <Dialog title={`Let ${cut(asking.name)} and ${cut(asking.name)}’s Pact control?`} onClose={() => setAsking(undefined)}>
           <p>{shown.gave[asking.id]?.says}</p>
           <p className="note">One hand at a time. Your limits hold, and you are asked as always.</p>
           <div className="buttons end">
@@ -99,6 +107,23 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
           </div>
         </Dialog>
       )}
+    </Card>
+  )
+}
+
+/** Their own Mac: the window this room's job works in, as the others would see it. While they have the window themselves
+ *  at the Mac, they are at it, and a picture of it would only be in the way. */
+function Yours({ room }: { room: Room }) {
+  const [open, setOpen] = useState(false)
+  const job = room.mine.jobs.findLast((one) => !ended(one.state))
+  if (!job) return null
+  const seen = job.picture && !(job.state === "yours" && !away())
+  return (
+    <Card as="section" className="their-mac" aria-label="Your Mac">
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
+        Your Mac · {job.line || job.title}
+      </Button>
+      {open && (seen ? <Live job={job.id} control={job.state === "yours" ? "you" : "pact"} line={job.line} still={<Picture address={job.picture!} />} /> : <p className="note">{job.picture ? "You have the window yourself." : "Nothing to see yet."}</p>)}
     </Card>
   )
 }

@@ -10,7 +10,6 @@ import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
-import { offered } from "./here.tsx"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -36,11 +35,9 @@ const PLACES: [string, string, IconName][] = [
   ["/settings", "Settings", "settings"],
 ]
 
-/** The places. At a phone's bottom edge there are six, with Circles second and Limits as the first line of Settings. Where
- *  circles can't be had, a phone paired with the Mac, Limits stays where it was. */
+/** The places. At a phone's bottom edge there are six, with Circles second and Limits as the first line of Settings. */
 function usePlaces() {
   const phone = useNarrow()
-  if (!offered("newCircle")) return PLACES.filter(([to]) => to !== "/circles")
   if (!phone) return PLACES
   const circles = PLACES.find(([to]) => to === "/circles")!
   const rest = PLACES.filter(([to]) => to !== "/circles" && to !== "/limits")
@@ -70,7 +67,6 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   // A job is found under Now while it goes on, and under History once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
   const places = usePlaces()
-  const listed = places.some(([to]) => to === "/circles")
   const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : first === "room" ? "/circles" : `/${first}`
   return (
     <header className="rail">
@@ -86,7 +82,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
                 <Icon name={icon} />
                 <span>{name}</span>
               </Link>
-              {to === "/circles" && listed && <Under path={path} />}
+              {to === "/circles" && <Under path={path} />}
             </li>
           ))}
         </ul>

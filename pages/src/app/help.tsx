@@ -7,7 +7,6 @@ import { Act, Button, Card } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { day } from "../look/words.ts"
-import { offered } from "./here.tsx"
 import { Markdown } from "./markdown.tsx"
 
 type Part = NonNullable<Job["part"]>
@@ -19,7 +18,7 @@ const long = (minutes: number | null) => (minutes === null ? "as long as it take
 
 /** The list this Mac helps with for a part's job, and the part of it being worked on. */
 export function usePart(part: Part | undefined) {
-  const room = useView(part?.room && offered("room") ? `room/${part.room}` : undefined)
+  const room = useView(part?.room ? `room/${part.room}` : undefined)
   const me = room?.people.find((person) => person.you)?.id
   const list = room?.lists.find((one) => one.you === "helping")
   return { list, line: list?.parts.find((one) => one.who === me && one.state === "working") }

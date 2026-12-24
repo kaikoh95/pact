@@ -1,5 +1,5 @@
 // Coming into a circle and starting one: the forms, the three words, waiting for the other Mac, and an invitation to send.
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Circle, Joining } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
@@ -10,6 +10,7 @@ import { cut, Words } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Code, CopyLink } from "./pair.tsx"
+import { introduced } from "./room-words.ts"
 import { go } from "./router.tsx"
 import { AVATARS } from "./settings.tsx"
 
@@ -92,6 +93,46 @@ export function NewCircle({ onClose }: { onClose: () => void }) {
         <Mine mine={mine} />
         <Problem why={why} />
         <Buttons go="Start it" busy={busy} onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+/** A new circle with the people of this one, for when its starter's only Mac is lost and its list can't change any more.
+ *  Each of them is brought in over the line they already share, so no words are compared. */
+export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () => void }) {
+  const [title, setTitle] = useState("")
+  const mine = useMine()
+  const { busy, why, run, say } = useAction()
+  const others = circle.people.filter((person) => !person.you)
+  // Pressed again after something went wrong, it goes on where it was: one circle, and nobody is invited twice.
+  const made = useRef<string>(undefined)
+  const sent = useRef(new Set<string>())
+  function start(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim() || !mine.name.trim()) return say("Type a name first.")
+    void run(async () => {
+      made.current ??= (await send("newCircle", { name: title.trim(), me: { name: mine.name.trim(), avatar: mine.avatar } })).circle
+      for (const person of others) {
+        if (sent.current.has(person.id)) continue
+        await send("invite", { circle: made.current, person: person.id, from: circle.id })
+        sent.current.add(person.id)
+      }
+      onClose()
+      go(`/circles/${made.current}`)
+    })
+  }
+  return (
+    <Dialog title="New circle with these people" onClose={onClose}>
+      <form onSubmit={start}>
+        <label className="labelled">
+          Its name
+          <input className="field" value={title} maxLength={60} onChange={(event) => setTitle(event.target.value)} />
+        </label>
+        <Mine mine={mine} />
+        <p className="note">{introduced(others.map((person) => cut(person.name)))}</p>
+        <Problem why={why} />
+        <Buttons go="Start it and invite them" busy={busy} onClose={onClose} />
       </form>
     </Dialog>
   )
