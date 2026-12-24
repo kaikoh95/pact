@@ -112,6 +112,31 @@ describe("the portal", () => {
     await second.sees(/used or too old/)
   })
 
+  test("tells somebody who was invited what it is and where to open it, and sends the code nowhere", async t => {
+    const code = "A".repeat(86)
+    const { context, page, asked, sees, heading } = await open(t, `/#join=${code}`, { paired: false })
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await heading("You’re invited to a circle")
+    assert.equal(new URL(page.url()).hash, "", "gone from the address")
+    for (const words of [/does things on your Mac/, /Open it in Pact on a Mac: Circles, then “I have an invitation”/, "It works once.", "Get Pact"]) await sees(words)
+    assert.equal(await page.getByRole("link").count(), 0)
+    await page.getByRole("button", { name: "Copy link" }).click()
+    await sees("Copied")
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${local.at}/#join=${code}`)
+    await page.waitForTimeout(500)
+    assert.deepEqual(asked.filter((url) => url.startsWith("ws")), [], "no line to anything")
+    assert.ok(asked.every((url) => !url.includes(code) || url === `${local.at}/#join=${code}`), "the code goes to no server")
+    assert.equal(await page.evaluate((code) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]).includes(code), code), false)
+    await page.reload()
+    await heading("No Mac is paired with this browser")
+  })
+
+  test("says when an invitation's link is not one", async t => {
+    const { page, heading } = await open(t, "/#join=nonsense", { paired: false })
+    await heading("That isn’t an invitation from Pact")
+    assert.equal(await page.getByRole("button", { name: "Copy link" }).count(), 0)
+  })
+
   test("says the Mac is away, keeps the last page marked as old, and comes back by itself", async t => {
     const away = await open(t)
     await away.heading("Your Mac is away")
