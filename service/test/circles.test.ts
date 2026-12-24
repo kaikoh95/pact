@@ -1098,3 +1098,42 @@ test("taken back after the yes and before the card: nobody is written, and the l
   await pause(500)
   assert.deepEqual(ana.people(circle), ["Ana"])
 })
+
+/** Eve takes a circle that she is in, or one of her own, and makes a list of its id that only she signed. */
+function madeUp(eve: Mac, from: string, circle: string) {
+  eve.stop()
+  const store = openPrivate(eve.home), kept = store.get("circle", from)!, k = keysIn(eve)
+  const me = kept.me, card = signed("card", { ...kept.cards[me]!.at(-1)!.what, circle, v: 1 }, k)
+  store.remove("circle", from)
+  store.put("circle", circle, { ...kept, id: circle, owed: undefined, lefts: [], lists: [signed("list", { circle, v: 1, name: "Book club", starter: me, members: [{ id: me, root: k.key }] }, k)], cards: { [me]: [card] } })
+  store.close()
+  eve.start()
+}
+
+test("a member's made-up circle with the id of a live one gets nowhere, and the live one isn't touched", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  madeUp(chi, circle, circle)
+  const before = ben.people(circle)
+  await ben.circles.handlers.joinCircle({ code: await invite(chi, circle), me: ben.me })
+  await yes(chi, circle)
+  await until(() => ben.circles.joining()[0]?.note, 8000, "it came to nothing")
+  assert.equal(ben.circle(circle)!.name, "Friends")
+  assert.deepEqual(ben.people(circle), before)
+  assert.deepEqual(ana.people(circle), before)
+})
+
+test("removed while asleep and invited back before hearing it: the newer list of the known starter replaces the circle", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), circle = await make(ana)
+  await enter(ana, circle, ben)
+  ben.stop()
+  await ana.circles.handlers.circle({ id: circle, remove: ana.circle(circle)!.people.find(p => !p.you)!.id })
+  ana.stop() // and Ben never gets the last words
+  const store = openPrivate(ana.home)
+  store.put("circle", circle, { ...store.get("circle", circle)!, owed: [] })
+  store.close()
+  ana.start()
+  ben.start()
+  await ben.circles.handlers.joinCircle({ code: await invite(ana, circle), me: ben.me })
+  await yes(ana, circle)
+  await until(() => ben.circles.list().length === 1 && ben.people(circle).join() === "Ana,Ben" && !ben.circles.joining().length, 8000, "back in")
+})

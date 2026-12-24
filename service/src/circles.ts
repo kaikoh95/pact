@@ -752,11 +752,13 @@ export function openCircles(o: {
         for (const s of cards) takeCard(kept, s)
         if (list.what.circle !== circle || !real("list", list) || !macKeys(cardOf(kept, list.what.starter)).includes(list.key) || !cardOf(kept, keys.person.id)) return stop(NO_GOOD)
         if (was) {
-          // Only an ended circle, or one that no longer has this Mac's person, is replaced. And only by a list whose
-          // signer it already knows by their first key: a made-up circle with the same id replaces nothing.
-          const ended = was.kept.over || was.kept.gone || !list.what.members.some(m => m.id === meOf(was))
+          // A made-up circle with the same id replaces nothing. One that is over here is replaced only by a list whose
+          // signer it knows by their first key. A live one only by a newer list of the starter that it knows.
           const signer = list.what.members.find(m => m.id === list!.what.starter)!.root
-          if (!ended || was.broken || !was.kept.lists.some(s => s.what.members.some(m => m.root === signer))) return stop(NO_GOOD)
+          const known = was.kept.over || was.kept.gone
+            ? was.kept.lists.some(s => s.what.members.some(m => m.root === signer))
+            : list.what.v > listOf(was.kept).v && macKeys(cardOf(was.kept, listOf(was.kept).starter)).includes(list.key)
+          if (was.broken || !known) return stop(NO_GOOD)
           destroy(was)
         }
         c = newCircleLive(kept, { keys, portal })
