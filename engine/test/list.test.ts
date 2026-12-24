@@ -482,3 +482,64 @@ test("who checks: a check that said wrong counts too", () => {
   l.do("ben", "p2")
   assert.deepEqual(checkers(l.list, "p2"), ["dee", "chi", "ana"])
 })
+
+// ---------- What one person can make another Mac hold ----------
+
+test("one person makes a list or a new version 200 times in a room, and takes parts 200 times", () => {
+  const l = new Listed([part("p1")], ["ben", "chi"])
+  const stop = (list: string) => l.r.put("person", "chi", { kind: "list.ended", list, outcome: "stopped", from: [], result: fingerprint })
+  for (let i = 0; i < 199; i++) {
+    l.r.put("person", "chi", made([part("p1")], 1, `m${i}`))
+    stop(`m${i}`)
+  }
+  l.r.put("person", "chi", made([part("p1")], 1, "last"))
+  l.r.refused("person", "chi", made([part("p1")], 2, "last"), /as many lists/)
+  stop("last")
+  l.r.refused("person", "chi", made([part("p1")], 1, "more"), /as many lists/)
+  // and everybody else still can
+  l.r.put("person", "ben", made([part("p1")], 1, "bens"))
+
+  // an asker who takes their own parts, with new ids each time round
+  let v = 1, ids: string[] = []
+  for (let i = 0; i < 200; i++) {
+    if (i % 30 === 0) {
+      ids = Array.from({ length: 10 }, (_, k) => `q${i}-${k}`)
+      l.r.put("person", "ana", made(ids.map(id => part(id)), ++v))
+    }
+    const id = ids[Math.floor((i % 30) / 3)]!
+    l.r.put("pact", "ana", { kind: "part.back", list: "l1", part: id, taken: l.take("ana", id), why: "back" })
+  }
+  l.r.put("person", "ana", made([part("z")], ++v))
+  l.r.refused("pact", "ana", { kind: "part.taken", list: "l1", part: "z" }, /as many parts/)
+  l.take("chi", "z")
+})
+
+test("list.ended holds nothing but hashes, and no more of them than a list has parts", () => {
+  const l = new Listed()
+  const stopped = (from: string[]): RoomBody => ({ kind: "list.ended", list: "l1", outcome: "stopped", from, result: fingerprint })
+  l.r.refused("person", "ana", stopped(["Ben never helps"]), /sense/)
+  l.r.refused("person", "ana", stopped(["a".repeat(65)]), /sense/)
+  l.r.refused("person", "ana", stopped(Array(51).fill(fingerprint)), /sense/)
+  l.r.put("person", "ana", stopped(Array(50).fill(fingerprint)))
+})
+
+test("the form: after, for and own have a most, and a part waits for another once", () => {
+  const r = room()
+  const no = (parts: Part[], pattern: RegExp) => r.refused("person", "ana", made(parts), pattern)
+  no([part("p1"), part("p2", { after: ["p1", "p1"] })], /once/)
+  no([part("p1"), part("p2", { after: Array(51).fill("p1") })], /sense/)
+  no([part("p1", { for: Array.from({ length: 13 }, (_, i) => `x${i}`) })], /sense/)
+  no([part("p1", { own: Array(13).fill("mail.example"), for: ["ben"] })], /sense/)
+  r.put("person", "ana", made([part("p1", { own: Array.from({ length: 12 }, (_, i) => `s${i}.example`), for: ["ben"] }), part("p2", { for: NAMES })]))
+})
+
+test("part.taken: the Mac it names is one of the person's own", () => {
+  const l = new Listed([part("p1")])
+  const on = (mac: string): RoomBody => ({ kind: "part.taken", list: "l1", part: "p1", mac })
+  l.r.refused("pact", "ben", on(who("ana").device), /Mac of theirs/)
+  l.r.refused("pact", "ben", on("no-such-mac"), /Mac of theirs/)
+  l.r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(101).key } })
+  l.r.refused("pact", "ben", on("ben-phone"), /Mac of theirs/)
+  l.r.put("person", "ben", { kind: "device.added", device: { id: "ben-mini", name: "Mac", key: keys(100).key } })
+  l.r.put("pact", "ben", on("ben-mini"))
+})

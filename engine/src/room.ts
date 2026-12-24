@@ -4,7 +4,7 @@ import { canon } from "./canon.ts"
 import { hash, signed } from "./crypto.ts"
 import { acceptsList, applyList, leftList, listShapes, takenOut, type ListState } from "./list.ts"
 import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
-import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "./shapes.ts"
+import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
@@ -56,8 +56,6 @@ const empty = (): RoomState => ({ status: "new", n: 0, news: 0, heads: ["0".repe
 // ids and nonces, in base64url as they are made, so that none of them can be a sentence
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
 const print = hex(64) // keys, fingerprints and the hashes of entries
-const people = 12 // what a room was tried with, and so what is offered
-const few = (max: number, item: Check): Check => v => each(item)(v) && v.length <= max
 
 const device = fields({ id: short, name: one("Mac", "Phone"), key: print })
 const pact = fields({ id: short, key: print })
@@ -345,6 +343,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     case "list.ended":
       if (!inIt(state, signer)) return "That person isn't in it."
       if (body.kind === "list.made" && own(state.steps, body.list)) return "That id is taken."
+      // the receipt says on whose Mac it was done
+      if (body.kind === "part.taken" && body.mac !== undefined && !state.members[signer]!.devices.some(d => d.id === body.mac && d.name === "Mac")) return "That isn't a Mac of theirs."
       return acceptsList(state.lists, signer, by.as as "person" | "pact", body, at)
     case "room.closed":
       if (by.as === "gate") return at >= until ? null : "It is too early to close it."

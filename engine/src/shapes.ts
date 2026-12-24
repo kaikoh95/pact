@@ -8,6 +8,8 @@ export const bool: Check = v => typeof v === "boolean"
 export const one = (...values: string[]): Check => v => values.includes(v)
 export const maybe = (check: Check): Check => v => v === undefined || check(v)
 export const each = (check: Check): Check => v => Array.isArray(v) && v.every(check)
+export const few = (max: number, item: Check): Check => v => each(item)(v) && v.length <= max
+export const people = 12 // what a room was tried with, and so what is offered
 const object: Check = v => typeof v === "object" && v !== null && !Array.isArray(v)
 /** Exactly these: a field that isn't named is refused, and one that may be left out is `maybe`. */
 export const fields = (shape: Record<string, Check>): Check => v =>

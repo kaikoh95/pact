@@ -1,7 +1,7 @@
 // A list of parts: what may be written about it, and what it amounts to. A room's record and, for one's own Macs, a job's
 // read it by these rules. Pure: who signed has been checked before. It imports neither record, so both may use it while loading.
 import { canon } from "./canon.ts"
-import { each, fields, hex, id, maybe, one, str, whole, type Check } from "./shapes.ts"
+import { each, few, fields, hex, id, maybe, one, people, whole, type Check } from "./shapes.ts"
 import type { Entry, Hex, Id, ListBody, Part, Print } from "./types.ts"
 
 type How = Extract<ListBody, { kind: "part.checked" }>["how"]
@@ -30,6 +30,8 @@ const versions = 50
 const offers = 10 // of one person for one list
 const takings = 3 // of one part by one person
 const longest = 720 // minutes: 12 hours, for one that watches
+const places = 12 // that an own part names
+const inAll = 200 // lists or new versions of one person, and takings of theirs: as many as they may ask questions
 
 /** A record's own entry, never something every object has. */
 const find = <T>(record: Record<Id, T>, key: Id): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -42,7 +44,7 @@ const print = hex(64)
 const place: Check = v => typeof v === "string" && /^[\w.-]{1,255}$/.test(v)
 const ai = one("claude", "codex", "local", "other") // the ids of the AIs Pact knows, so that no words get in
 const part = fields({
-  id: short, title: print, ask: print, after: each(short), from: maybe(whole), minutes: whole, for: maybe(each(short)), own: maybe(each(place)),
+  id: short, title: print, ask: print, after: few(parts, short), from: maybe(whole), minutes: whole, for: maybe(few(people, short)), own: maybe(few(places, place)),
 })
 
 export const listShapes: Record<ListBody["kind"], Record<string, Check>> = {
@@ -54,7 +56,7 @@ export const listShapes: Record<ListBody["kind"], Record<string, Check>> = {
   "part.done": { list: short, part: short, taken: print, result: print, ai },
   "part.checked": { list: short, part: short, done: print, how: one("form", "looked", "read", "person"), found: one("right", "wrong"), why: print, ai: maybe(ai) },
   "part.used": { list: short, part: short, done: print },
-  "list.ended": { list: short, outcome: one("done", "stopped"), from: each(str), result: print },
+  "list.ended": { list: short, outcome: one("done", "stopped"), from: few(parts, print), result: print },
 }
 
 /** Why these can't be a list, or null. */
@@ -65,6 +67,7 @@ function unfit(all: Part[]): string | null {
     if (before.has(one.id)) return "A part is named twice."
     // only after earlier ones, so that there are no rings
     if (one.after.some(a => !before.has(a))) return "A part can only come after earlier ones."
+    if (new Set(one.after).size !== one.after.length) return "A part waits for another once."
     if (one.minutes < 1 || one.minutes > longest) return `A part has 1 to ${longest} minutes.`
     if (one.for?.length === 0) return "A part that is for nobody can't be done."
     if (one.own && !one.own.length) return "An own part names what it needs."
@@ -109,12 +112,19 @@ export function checkers(list: ListState, part: Id): Id[] {
 
 // ---------- What may be written ----------
 
+/** How often this person has taken a part, in any list. */
+const takenBy = (lists: Lists, who: Id): number =>
+  Object.values(lists).flatMap(l => Object.values(l.parts)).reduce((sum, one) => sum + (find(one.had, who) ?? 0), 0)
+
 /** Why it can't be written, or null. who: the member who signed, themselves or with their Pact. */
 export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: ListBody, at: number): string | null {
   const list = find(lists, body.list)
   if (body.kind === "list.made") {
     const bad = unfit(body.parts)
     if (bad) return bad
+    // or one person fills the record that everyone shares
+    const made = Object.values(lists).reduce((sum, l) => sum + (l.asker === who ? l.v : 0), 0)
+    if (made >= inAll) return "They have made as many lists as one person can here."
     if (!list) {
       if (body.v !== 1) return "There is no such list."
       return Object.values(lists).some(l => l.asker === who && !l.ended) ? "One list at a time for each person." : null
@@ -150,6 +160,7 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
   switch (body.kind) {
     case "part.taken":
       if (whereIs(list, body.part, at) !== "open") return "That part isn't open."
+      if (takenBy(lists, who) >= inAll) return "They have taken as many parts as one person can here."
       return mayDo(list, body.part, who) ? null : "It isn't theirs to take."
     case "part.back":
       if (one.taken?.hash !== body.taken) return "That taking is over."
