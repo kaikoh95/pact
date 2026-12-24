@@ -471,7 +471,7 @@ export function openAct(floor: Floor) {
     else forget()
     // for a recipe of steps, which is made of the plan
     const at = job.kept.plan.findIndex(one => one.state === "doing")
-    if (what !== "other" && job.taken.n !== taken && at >= 0) (job.kept.privates ??= []).push({ at, what })
+    if (what !== "other" && job.taken.n !== taken) (job.kept.privates ??= []).push({ at, what })
     floor.save(job)
     if (job.taken.n === taken) return interrupted(job, taken, signal)
     const after = await look(job, signal)

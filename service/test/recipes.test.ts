@@ -735,3 +735,21 @@ for (const [how, plan, theirs, kept] of [
     assert.match(s.ai.brain.runs[0]!.brief, /- Theirs alone, so use hand_over: You type your password/)
   })
 }
+
+test("what was done alone before the AI planned again stays first, and takes no other step's place", async t => {
+  const at = "https://lamps.example/account"
+  const s = await service(t, { hands: shop({ [at]: account() }) })
+  const { job } = await s.window.ask("ask", { words: "Sign me in" })
+  await s.ai.call("plan", { title: "Sign in", steps: ["Open your account", "Sign in by hand"], yours: [2] })
+  const got = await s.ai.call("open", { address: at, say: "Opening", step: 1 })
+  const handing = s.ai.call("type", { number: number(got, 'field "Password"'), words: "x", say: "Over to you", step: 2 })
+  await s.yes(job)
+  await s.view(job, j => j.control === "you")
+  await s.window.ask("back", { job })
+  await handing
+  await s.ai.call("plan", { title: "Sign in", steps: ["Look at your account", "Type the code"], yours: [2] })
+  await s.ai.call("finish", { result: "Signed in.", done: true })
+  await s.view(job, j => j.state === "done")
+  const { steps } = await recipeView(s, await save(s, job, "steps", "Sign in"))
+  assert.deepEqual(steps.map(step => step.words), ["You type your password", "Look at your account", "Type the code"])
+})

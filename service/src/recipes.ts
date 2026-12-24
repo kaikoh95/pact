@@ -74,10 +74,13 @@ const pressed = (did: Did[]) => did.filter(d => d.control && (d.act === "press" 
 // ---------- Keeping ----------
 
 /** The plan, with what they did alone where they did it. It takes the place of a step the AI had planned as theirs. */
-const planned = ({ plan, privates = [] }: JobKept) => plan.flatMap((step, at) => {
-  const alone = [...new Set(privates.filter(one => one.at === at).map(one => one.what))].map(yours => ({ yours }))
-  return alone.length && step.who === "you" ? alone : [...alone, step.words]
-})
+const planned = ({ plan, privates = [] }: JobKept) => {
+  const alone = (at: number) => [...new Set(privates.filter(one => one.at === at).map(one => one.what))].map(yours => ({ yours }))
+  return [...alone(-1), ...plan.flatMap((step, at) => {
+    const theirs = alone(at)
+    return theirs.length && step.who === "you" ? theirs : [...theirs, step.words]
+  })]
+}
 
 /** filled: what stands in its blanks this time. */
 export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[]; filled: Record<string, string> }
