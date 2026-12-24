@@ -116,7 +116,7 @@ function namesIn(text: string): string[] {
 // ---------- Making one ----------
 
 type Making = {
-  id: string; name: string; about: string; kind: Recipe["kind"]; person: string; job: string; at: number; plan: string[]; did: Did[]; wish?: string
+  id: string; name: string; about: string; kind: Recipe["kind"]; person: string; job: string; at: number; plan: (string | { yours: Private })[]; did: Did[]; wish?: string
   theirs?: string[] // words that are the person's own, such as their name
 }
 
@@ -142,7 +142,7 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   const place = (b: Blank) => (used.add(b), `{${b.id}}`)
 
   const sites = [...new Set(o.did.flatMap(d => (d.where.site ? siteNames(d.where.site) : [])))]
-  const names = [...new Set([...namesIn(o.wish ?? ""), ...(exact ? [] : [o.about, ...o.plan].flatMap(namesIn))])]
+  const names = [...new Set([...namesIn(o.wish ?? ""), ...(exact ? [] : [o.about, ...o.plan.filter(step => typeof step === "string")].flatMap(namesIn))])]
     .filter(name => !sites.includes(name.toLowerCase()))
 
   // what was typed or chosen, and at which step
@@ -233,7 +233,7 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
 
   const name = scrub(o.name)
   const about = scrub(o.about)
-  const steps: RecipeStep[] = exact ? o.did.flatMap(d => exactStep(d)) : o.plan.map(words => ({ words: scrub(words) }))
+  const steps: RecipeStep[] = exact ? o.did.flatMap(d => exactStep(d)) : o.plan.map(step => typeof step === "string" ? { words: scrub(step) } : { words: own[step.yours], yours: step.yours })
 
   function exactStep(d: Did): RecipeStep[] {
     if (d.yours !== undefined) return [{ words: own[d.yours], yours: d.yours }]

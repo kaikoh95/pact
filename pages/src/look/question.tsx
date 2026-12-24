@@ -17,7 +17,8 @@ const KEPT: Record<Private, string> = {
   check: "This check is for a person. Pact covers its eyes until you hand back.",
 }
 
-export function Question({ question, open, level = 3 }: { question: Asked; open?: () => void; level?: 2 | 3 }) {
+/** `inJob`: on the job's own page, whose heading is its title already. */
+export function Question({ question, open, level = 3, inJob }: { question: Asked; open?: () => void; level?: 2 | 3; inJob?: true }) {
   const { busy, why, run } = useAction()
   const [answered, setAnswered] = useState(false)
   const [ahead, setAhead] = useState(false)
@@ -52,7 +53,7 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
 
   return (
     <div ref={card} className="ask" role="group" aria-label={question.title} tabIndex={-1}>
-      {question.jobTitle &&
+      {question.jobTitle && !inJob &&
         (open ? (
           <button type="button" className="ask-job link" onClick={open}>
             {question.jobTitle}
