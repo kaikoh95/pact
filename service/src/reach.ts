@@ -13,7 +13,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it. */
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
-  stage: true, browsers: true, joining: false, circles: false, "room/": false, "circle/": false, "job/": true, "recipe/": true, "draft/": true,
+  stage: true, browsers: true, joining: false, circles: false, "room/": false, "circle/": false, helping: false, "job/": true, "recipe/": true, "draft/": true,
 }
 
 /** Every command, and whether your own browser may ask for it. */

@@ -12,7 +12,7 @@ import { cut } from "../look/people.tsx"
 import { time } from "../look/words.ts"
 import { useCircles } from "./circles.tsx"
 import { Dialog } from "./dialog.tsx"
-import { offered } from "./here.tsx"
+import { AT_THE_MAC, offered } from "./here.tsx"
 import { Link } from "./router.tsx"
 
 type State = PartLine["state"]
@@ -113,6 +113,7 @@ export function YourList({ list }: { list: WorkList }) {
   const draft = list.state === "draft"
   const going = list.state === "going"
   if (list.state === "stopped") return null
+  const may = offered("list") // a browser elsewhere only reads it
   const others = people.filter((person) => !person.you)
 
   function pick(part: PartLine, what: string) {
@@ -137,7 +138,7 @@ export function YourList({ list }: { list: WorkList }) {
           {going && list.helpers.length === 0 && " · Nobody is helping yet"}
         </p>
       )}
-      {list.stuck && going && (
+      {list.stuck && going && may && (
         <Card className="notice" role="group" aria-label={list.stuck.words}>
           <p>{list.stuck.words}</p>
           <div className="buttons">
@@ -151,7 +152,7 @@ export function YourList({ list }: { list: WorkList }) {
       )}
       <ol className="parts" aria-label="The list">
         {list.parts.map((part, i) => {
-          const menu = (draft || going) && !SETTLED.includes(part.state)
+          const menu = may && (draft || going) && !SETTLED.includes(part.state)
           return (
             <PartRow key={part.id} part={part} list={list} name={name} draft={draft}>
               {menu && (
@@ -173,12 +174,13 @@ export function YourList({ list }: { list: WorkList }) {
       </ol>
       {draft && others.length > 0 && <p className="note">{and(others.map((person) => cut(person.name)))} see the titles. Helpers see their part.</p>}
       <div className="buttons">
-        {(draft || going) && (
+        {!may && (draft || going) && <p className="note">{AT_THE_MAC}</p>}
+        {may && (draft || going) && (
           <Button icon="plus" onClick={() => setDialog({ edit: "new" })}>
             Add a part
           </Button>
         )}
-        {draft && (
+        {may && draft && (
           <>
             <Act onPress={() => send("list", { list: list.id, stop: true })}>Not now</Act>
             <Act look="go" onPress={() => send("list", { list: list.id, send: true })}>
