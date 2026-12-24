@@ -1,12 +1,12 @@
 // Every round window on a page is drawn by one graphics context, on a canvas nobody sees, and copied into place.
 // One loop serves them all and stops when none of them is both seen and moving. It is calm while they only work, and at
 // most 30 times a second while one of them does something brief.
-import { HUE, light, type Light } from "../../../site/public/journey/light.js"
-import { createFace } from "../../../site/public/journey/scene.js"
-import { clamp } from "../../../site/public/journey/path.js"
+import { HUE, light, type Light } from "../../../site/src/journey/light.ts"
+import { createFace } from "../../../site/src/journey/scene.ts"
+import { clamp } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import type { Mood } from "../look/face.tsx"
-import { ART, NEST, dark, nextFrame, onLook, still } from "./draw.ts"
+import { ART, NEST, address, dark, nextFrame, onLook, still } from "./draw.ts"
 import { lively, pose } from "./pose.ts"
 
 /** The canvas is this much wider than the circle, so its glow has room. */
@@ -28,7 +28,7 @@ const before = new WeakMap<HTMLCanvasElement, Mood>()
 function start(): Promise<Shared> {
   return shared ??= (async () => {
     const canvas = document.createElement("canvas")
-    const L = await light(canvas, { art: Object.values(ART).flat().filter((name) => name !== "fire-reach") })
+    const L = await light(canvas, { art: Object.values(ART).flat().filter((name) => name !== "fire-reach"), address })
     // Kept inside the circle. Clipping goes through here because scene.js draws the face without it.
     const clipped: Light = { ...L, avatar: (kind, x, y, size, look) => L.avatar(kind, x, y, size, { ...look, clip: [0, 0, 99] }) }
     const faces = new Map((["fire", "water", "grass"] as const).map((kind) => [kind, createFace(clipped, kind)]))

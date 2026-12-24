@@ -386,10 +386,15 @@ export const free = (canvas: HTMLCanvasElement) =>
 
 // Every picture, which is what the landing page needs. Another page can ask for fewer.
 export const ART = [...Object.keys(EYES), ...PICTURES]
+// Where the landing page keeps a picture. A page whose pictures live elsewhere says where each one is.
+const beside = (name: string) => `assets/${name}.webp`
 
 export async function light(
   canvas: HTMLCanvasElement,
-  { art: wanted = ART }: { art?: string[] } = {},
+  {
+    art: wanted = ART,
+    address = beside,
+  }: { art?: string[]; address?: (name: string) => string } = {},
 ) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
@@ -464,7 +469,7 @@ export async function light(
     }),
     ...wanted.map(async name => {
       const img = new Image()
-      img.src = `assets/${name}.webp`
+      img.src = address(name)
       await img.decode()
       art[name] = texture(img)
     }),

@@ -1,7 +1,7 @@
 // Where everything on the layer stands, in points from the window's top left. Nothing here draws or measures.
 // The page knows only where the target is, so "free room" means: beside the target, inside the window, and clear
 // of Pact's own circle, line, card and bar.
-import { curve } from "../../../site/public/journey/path.js"
+import { curve, type Point } from "../../../site/src/journey/path.ts"
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Win = { w: number; h: number }
@@ -153,15 +153,15 @@ function turning(path: Tie["path"], to: number) {
  */
 export function tieAt(win: Win, circle: Circle, at: Stand, target: Rect, card?: Rect): Tie {
   const { box, side } = at
-  const end = side === "right" ? [box.x + box.w * 0.8, at.cy + 4] : side === "left" ? [box.x + box.w * 0.2, at.cy + 4] : side === "below" ? [at.cx, box.y + box.h * 0.7] : [at.cx, box.y + box.h * 0.3]
+  const end: Point = side === "right" ? [box.x + box.w * 0.8, at.cy + 4] : side === "left" ? [box.x + box.w * 0.2, at.cy + 4] : side === "below" ? [at.cx, box.y + box.h * 0.7] : [at.cx, box.y + box.h * 0.3]
   const out = side === "right" ? 1 : side === "left" ? -1 : at.cx >= circle.cx ? 1 : -1
   const row = { x: target.x - 6, y: target.y - 28, w: target.w + 12, h: target.h + 36 }
-  const hold = (x: number, y: number) => [clamp(x, 8, win.w - 8), clamp(y, 8, win.h - 8)]
-  const from = (...through: number[][]) => {
+  const hold = (x: number, y: number): Point => [clamp(x, 8, win.w - 8), clamp(y, 8, win.h - 8)]
+  const from = (...through: Point[]) => {
     const [x, y] = through[0]!, far = Math.hypot(x! - circle.cx, y! - circle.cy) || 1
     return curve([circle.cx + (x! - circle.cx) / far * circle.r, circle.cy + (y! - circle.cy) / far * circle.r], ...through, end)
   }
-  const [ex, ey] = end as [number, number]
+  const [ex, ey] = end
   const half = (k: number) => hold(circle.cx + (ex - circle.cx) * k, Math.max(circle.cy + (ey - circle.cy) * k, Math.min(ey, circle.cy + circle.r * 0.8)))
   // Nothing on the way is higher than the circle's underside, or than the avatar if that is higher still.
   const roof = Math.min(ey, circle.cy + circle.r)
@@ -170,8 +170,8 @@ export function tieAt(win: Win, circle: Circle, at: Stand, target: Rect, card?: 
   for (const bulge of [36, 90, -36, 170, -100]) for (const lift of [90, 40, 160, -20]) routes.push(() => from(half(0.4), hold(ex + out * bulge, Math.max(roof, ey - lift))))
   routes.push(() => from(half(0.5)))
   // Out of the circle's underside, for a target that is level with the circle.
-  const under = [circle.cx, circle.cy + circle.r + 24]
-  for (const bulge of [40, 140, -60, -160]) routes.push(() => from(under, hold(ex + out * bulge, Math.max(ey - 30, under[1]! + 10))))
+  const under: Point = [circle.cx, circle.cy + circle.r + 24]
+  for (const bulge of [40, 140, -60, -160]) routes.push(() => from(under, hold(ex + out * bulge, Math.max(ey - 30, under[1] + 10))))
   for (const way of [out, -out]) for (const spare of [70, 130]) {
     const lane = way > 0 ? Math.max(target.x + target.w, box.x + box.w) + spare : Math.min(target.x, box.x) - spare
     routes.push(() => from(hold(lane, Math.max(roof, target.y - 60)), hold(lane, ey)))

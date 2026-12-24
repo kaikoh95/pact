@@ -6,7 +6,10 @@ export const ART: Record<Kind, string[]> = {
   water: ["water", "water-hide"],
   grass: ["grass", "grass-hide"],
 }
-// Where scene.js stands each one in its round window of radius 100: the side of its picture, and where its feet are.
+// The built pages only have each picture under its hashed name, so the drawing is told where every one is.
+const files = import.meta.glob<string>("../../../site/public/assets/{fire,fire-hide,fire-working,fire-reach,water,water-hide,grass,grass-hide}.webp", { eager: true, query: "?url", import: "default" })
+export const address = (name: string) => files[`../../../site/public/assets/${name}.webp`]!
+// Where scene.ts stands each one in its round window of radius 100: the side of its picture, and where its feet are.
 export const NEST: Record<Kind, [size: number, floor: number]> = { fire: [204, 91], water: [194, 62], grass: [196, 90] }
 
 /** Frames a second while an avatar only works or waits. Every frame drawn costs the same, however little is on it. */

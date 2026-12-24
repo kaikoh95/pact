@@ -1,11 +1,11 @@
 // The drawing on the layer over another app: the circle, the avatar's trips, the soft line and the ring.
 // Where things stand is decided in stage/geometry.ts. This only draws it, on a canvas no bigger than what
 // there is to draw, and only while something moves.
-import { HUE, light, type Light, type Path } from "../../../site/public/journey/light.js"
-import { curve, mix, pop, smooth, soft } from "../../../site/public/journey/path.js"
+import { HUE, light, type Light } from "../../../site/src/journey/light.ts"
+import { curve, mix, pop, smooth, soft, type Curve } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { before as cameFrom, type Circle, type Rect, type Stand, type Tie, type Win } from "../stage/geometry.ts"
-import { ART, dark, nextFrame, onLook, still } from "./draw.ts"
+import { ART, address, dark, nextFrame, onLook, still } from "./draw.ts"
 import type { Mood } from "../look/face.tsx"
 
 export type Scene = {
@@ -27,7 +27,7 @@ const DROP = 0.6
 const RISE: Record<Kind, number> = { fire: 0.4, water: 0.29, grass: 0.42 }
 
 type Point = [number, number]
-type Trip = { t0: number; path: Path; out: boolean; tie: Tie | null }
+type Trip = { t0: number; path: Curve; out: boolean; tie: Tie | null }
 
 export type Layer = { set(scene: Scene): void; steer(from: Point): void; wake(): void; end(): void }
 
@@ -35,7 +35,7 @@ export type Layer = { set(scene: Scene): void; steer(from: Point): void; wake():
 export const HOME_MS = FLIGHT * 0.8 * 1000
 
 export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => void): Promise<Layer> {
-  const L = await light(canvas, { art: ART[kind] })
+  const L = await light(canvas, { art: ART[kind], address })
   canvas.addEventListener("webglcontextlost", lost, { once: true })
   const hue = HUE[kind]
 
@@ -43,7 +43,7 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   let trip: Trip | null = null
   let ring: { from: Rect; to: Rect; t0: number; fresh: boolean } | null = null
   let gone: { rect: Rect; t0: number } | null = null
-  let drop: { path: Path; t0: number } | null = null
+  let drop: { path: Curve; t0: number } | null = null
   let next: (() => void) | undefined, calm = false
   const seconds = () => performance.now() / 1000
 
@@ -59,9 +59,9 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   }
 
   // The way between two places. To and from home it follows the soft line.
-  function way(from: Point, to: Point, along: Tie | null): Path {
+  function way(from: Point, to: Point, along: Tie | null): Curve {
     if (along && along.to > 20) {
-      const spot = (k: number) => along.path.at(along.to * k).slice(0, 2)
+      const spot = (k: number) => along.path.at(along.to * k).slice(0, 2) as Point
       const first = Math.hypot(from[0] - spot(0)[0]!, from[1] - spot(0)[1]!) < Math.hypot(to[0] - spot(0)[0]!, to[1] - spot(0)[1]!)
       return curve(from, ...(first ? [spot(0.35), spot(0.7)] : [spot(0.7), spot(0.35)]), to)
     }
@@ -119,7 +119,7 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
       left = Math.min(left, x - spare); right = Math.max(right, x + spare); top = Math.min(top, y - spare); bottom = Math.max(bottom, y + spare)
     }
     const rect = (r: Rect) => { take(r.x, r.y, 30); take(r.x + r.w, r.y + r.h, 30) }
-    const path = (p: Path, spare: number) => { for (let u = 0; u <= p.length; u += p.length / 16 || 1) take(...(p.at(u).slice(0, 2) as Point), spare) }
+    const path = (p: Curve, spare: number) => { for (let u = 0; u <= p.length; u += p.length / 16 || 1) take(...(p.at(u).slice(0, 2) as Point), spare) }
     const busy = (trip && now < trip.t0 + TRIP) || (drop && now < drop.t0 + DROP) || (gone && now < gone.t0 + RING)
     if (!at && !target && !busy) return null
     if (at) { rect(at.box); if (tie) path(tie.path, 16) }
@@ -135,13 +135,13 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   function line(now: number) {
     const { at, tie } = scene!, going = trip && now - trip.t0 < TRIP ? trip : null
     const k = going ? smooth((now - going.t0) / TRIP) : 1
-    const stroke = (path: Path, to: number) => { if (to > 4) L.ribbon(path, 0, to, `${kind}-line`, 1.6, { even: 1, alpha: scene!.behind ? 0.5 : 1 }) }
+    const stroke = (path: Curve, to: number) => { if (to > 4) L.ribbon(path, 0, to, `${kind}-line`, 1.6, { even: 1, alpha: scene!.behind ? 0.5 : 1 }) }
     if (at && tie) {
       // Between two places it swings across. From home it follows the avatar out.
       if (going?.tie && k < 1) {
         const dots = Array.from({ length: 15 }, (_, i) => {
           const a = going.tie!.path.at(going.tie!.to * i / 14), b = tie.path.at(tie.to * i / 14)
-          return [mix(a[0], b[0], k), mix(a[1], b[1], k)]
+          return [mix(a[0], b[0], k), mix(a[1], b[1], k)] as Point
         })
         const swung = curve(...dots)
         stroke(swung, swung.length)
