@@ -324,7 +324,7 @@ export type Commands = {
   call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void] // pressed: the hold button is down now. talking: in a room, to their Pact
   hangUp: [Record<string, never>, void]
-  voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: only at the Mac, but null, which turns it off, from anywhere
+  voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: what a yes out loud may answer, or null for nothing
   hearIn: [{ language: string }, void] // has the Mac download it
   live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
@@ -333,7 +333,7 @@ export type Commands = {
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings
   ai: [{ id: string; use: boolean; model?: string | null }, void]
-  limits: [Partial<Omit<Limits, "second">> & { second?: Limits["second"] | null }, void] // second: null takes it away, on the Mac only
+  limits: [Partial<Omit<Limits, "second">> & { second?: Limits["second"] | null }, void] // second: null takes it away
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]

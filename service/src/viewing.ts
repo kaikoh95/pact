@@ -103,6 +103,7 @@ export function openViewing(o: {
           live: openLive({
             hands: o.hands, window,
             may: () => reach.may("live", details) && o.jobs.window(job) === one.window,
+            far: wire.signal !== undefined,
             meeting: piece => wire.picture?.(piece),
             behind: () => wire.behind,
             moved: way => { pictures = way; follow() },

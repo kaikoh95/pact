@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client"
 import "../look/look.css"
 import "../app/app.css"
 import { ready } from "../look/logo.tsx"
+import { chooseMac } from "./notices.ts"
 import { Invitation, Portal } from "./shell.tsx"
 
 /** A code comes after "#", which no server is sent. It leaves the address at once, so it stays out of history.
@@ -10,6 +11,13 @@ function takeCode() {
   const found = /^#(pair|join)=(.*)$/.exec(location.hash)
   if (found) history.replaceState(history.state, "", location.pathname + location.search)
   return found ? { [found[1]!]: found[2]! } as { pair?: string; join?: string } : undefined
+}
+
+// A notice that was tapped with no page open says which Mac asked.
+const asked = /^#mac=([\w-]{1,64})$/.exec(location.hash)
+if (asked) {
+  chooseMac(asked[1]!)
+  history.replaceState(history.state, "", location.pathname + location.search)
 }
 
 const root = createRoot(document.getElementById("root")!)

@@ -202,7 +202,7 @@ export function openSettings(o: {
   hands.onTold(told => {
     if (told.told === "switches") switches = { see: told.see, click: told.click, mic: told.mic }
     else if (told.told === "awake") {
-      awake = told.awake
+      awake = told.awake && !told.locked // the pages say "asleep or locked"
       turned?.() // a timer stands still while the Mac sleeps
     }
     else return

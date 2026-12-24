@@ -162,7 +162,11 @@ export class Meeting extends DurableObject<Env> {
       return void this.#macs()[0]?.send(out)
     }
     if (typeof data !== "string") {
-      if (data.byteLength >= 4) this.#line(new DataView(data).getUint32(0))?.send(data.slice(4))
+      if (data.byteLength < 4) return
+      const to = this.#line(new DataView(data).getUint32(0))
+      // a packet that is too large closes its line, whichever side it comes from
+      if (to && data.byteLength - 4 > PACKET) return this.#shut(to, 1009)
+      to?.send(data.slice(4))
       return
     }
     let said: { let?: unknown; once?: { print?: unknown; until?: unknown; again?: unknown }; forget?: unknown; close?: unknown }

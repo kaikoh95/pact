@@ -41,7 +41,14 @@ export function noticesFor(meet: string): Notices | undefined {
     }
     document.addEventListener("visibilitychange", seen)
     seen()
-    navigator.serviceWorker.addEventListener("message", (event) => event.data === "now" && go("/"))
+    // A tap on the notice opens Now, of the Mac that asked.
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const asked = event.data === "now" ? meet : (Object(event.data) as { now?: unknown }).now
+      if (typeof asked !== "string") return
+      if (asked === meet || !asked) return go("/")
+      chooseMac(asked)
+      location.assign("/")
+    })
     navigator.serviceWorker.startMessages()
   }
 
@@ -79,5 +86,14 @@ export function noticesFor(meet: string): Notices | undefined {
       await (await subscription())?.unsubscribe()
       become("off")
     },
+  }
+}
+
+/** The Mac this browser shows from here on, among those it is paired with. */
+export function chooseMac(meet: string): void {
+  try {
+    localStorage.setItem("pact.mac", meet)
+  } catch {
+    // Without storage the first Mac is shown each time.
   }
 }

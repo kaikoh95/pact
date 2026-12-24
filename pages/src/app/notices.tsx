@@ -8,6 +8,7 @@ import { notices } from "../wire.ts"
 
 const OFFERED = "pact.notices.offered"
 const HOME = "To get notices on an iPhone, add Pact to your Home Screen: press Share, then “Add to Home Screen”, and open Pact from there. You pair it once more there."
+const PRIVACY = "If you turn notices on, your Mac asks your phone’s push service to show one, and sends nothing in it. The push service still sees the Mac’s address, which phone is meant, and when."
 const BLOCKED = "Off. Allow notices for Pact in this browser’s settings."
 
 // Since when the page has been looked at. A question older than that was missed.
@@ -43,6 +44,7 @@ export function NoticesSetting() {
             <span>
               <span>Tell me when Pact needs me</span>
               <span className="note">{state === "blocked" ? BLOCKED : "The notice says only “Pact needs you”"}</span>
+              <span className="note">{PRIVACY}</span>
             </span>
             <Switch label="Tell me when Pact needs me" on={state === "on"} onChange={() => void (state === "on" ? turnOff() : turnOn())} />
             <Problem why={why} />

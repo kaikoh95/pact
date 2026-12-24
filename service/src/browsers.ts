@@ -140,7 +140,7 @@ export function openBrowsers(o: {
     if (told.told !== "awake") return
     awake = told.awake && !told.locked
     for (const window of macs) notices.showing(window, awake, true)
-    if (awake) portal.check()
+    if (told.awake) portal.check() // also behind a locked screen: the line is the Mac's, not the screen's
   })
 
   /** What a paired browser is shown, and the commands that mean that browser and no other. */

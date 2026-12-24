@@ -11,7 +11,9 @@ actor Live {
   /// Where the private fields are, in points from the window's top left.
   typealias Places = @Sendable (Seen, Private) async throws -> [Frame]
 
-  private static let rate = 15, mostAsked = 8, kept = 120
+  private static let rate = 15, mostAsked = 6, kept = 120
+  /// Reading where the private fields are may take this long. Longer, and nothing goes for that picture.
+  private static let readWithin = 0.25
   /// An app tells where its fields are a moment after it has drawn them there.
   private static let tells = 0.1
   /// With nothing new for this long, the window is as it was drawn last.
@@ -167,7 +169,11 @@ actor Live {
         let began = Self.now
         let now = try await places(seen, watched.hidden)
         try Task.checkCancellation()
+        guard Self.now - began <= Self.readWithin else { return later() }
+        // Where they were before the picture and where they are after it are both covered.
+        var covered = now
         if Picture.moved(read, now) {
+          covered = read + now
           read = now
           since = Self.now
         }
@@ -176,7 +182,7 @@ actor Live {
         let drawn = latest.withLockUnchecked { $0.last?.at ?? 0 }
         guard since <= one.at || (Self.now - since >= Self.still && Self.now - drawn >= Self.still) else { return later() }
         guard let encoder else { return }
-        black(one.buffer, read, window: aimed.size)
+        black(one.buffer, covered, window: aimed.size)
         guard let h264 = await encoder.encode(one, fresh: fresh) else { return later() }
         guard self.watched?.window == watched.window, encoder === self.encoder else { return }
         sent = one.number
@@ -210,7 +216,7 @@ actor Live {
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
     // As the stream does it: the window as large as fits, from the top left.
-    let scale = min(Double(width) / window.width, Double(height) / window.height), margin = 3.0
+    let scale = min(Double(width) / window.width, Double(height) / window.height), margin = 4.0
     for field in fields {
       let left = max(0, Int(((field.x - margin) * scale).rounded(.down))) & ~1
       let top = max(0, Int(((field.y - margin) * scale).rounded(.down))) & ~1
