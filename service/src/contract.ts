@@ -212,6 +212,7 @@ export type Commands = {
   code: [{ what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number }, { code: string; until: number }] // code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
+  notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
 }
 
 // ---------- On the line ----------
@@ -223,7 +224,7 @@ export type Welcome = { welcome: { key: string } } // kept in this browser only
 
 export type Ask =
   | { id: number; do: keyof Commands; with: unknown }
-  | { watch: Record<string, number> } // every view it is showing now, with the version it has, or 0. The rest stop
+  | { watch: Record<string, number>; hidden?: true } // every view it is showing now, with the version it has, or 0. The rest stop. hidden: nobody can see the window
 /**
  * Changes to a view, applied in order. With a value: set it there. In a list, the place after the last one adds to it.
  * Without a value: take it away. In a list, the later ones move down. An empty path is the whole view.

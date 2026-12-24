@@ -22,6 +22,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
   live: true,
+  notices: true, // for itself: the Mac's own windows have no such command
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
   code: false, pair: false, // another browser of one's own is added at the Mac
 }
