@@ -395,7 +395,9 @@ export function openCircles(o: {
 
   /** What someone who has just come in needs to start, and that this is all of it. */
   function welcome(c: Live, send: (m: Between) => void) {
-    send({ lists: [c.kept.lists.at(-1)!] })
+    // a list that hands over is signed by the starter before it, so it goes with the one that says who that was
+    const [before, last] = [c.kept.lists.at(-2), c.kept.lists.at(-1)!]
+    send({ lists: before && before.what.starter !== last.what.starter ? [before, last] : [last] })
     for (const cards of chains(c, {})) send({ cards })
     send({ all: true })
   }
@@ -686,7 +688,7 @@ export function openCircles(o: {
       let socket: WebSocket | undefined, member: { close(): void } | undefined
       let again: (() => void) | undefined, ping: (() => void) | undefined
       let over = false, answered = resumed, tries = 0, shut = 0
-      let list: Signed<List> | undefined, cards: Signed<Card>[] = []
+      let list: Signed<List> | undefined, before: Signed<List> | undefined, cards: Signed<Card>[] = []
       const answer = (words?: string[]) => {
         if (answered) return
         answered = true
@@ -743,18 +745,20 @@ export function openCircles(o: {
       /** A list or cards that are needed to start, and at last the word that it is all. */
       function gather(said: ReturnType<typeof readBetween>) {
         if (!said || said === "unknown") return
-        if ("lists" in said) list = said.lists.at(-1)
+        if ("lists" in said) [list, before] = [said.lists.at(-1), said.lists.at(-2)]
         if ("cards" in said) cards.push(...said.cards)
         if (!("all" in said) || !list) return
         const circle = coming.circle!, was = live.get(circle)
         // The words were compared over this line, so the list on it is where this Mac starts from.
-        const kept: CircleKept = { id: circle, folder, me: keys.person.id, lists: [list], cards: {}, lefts: [], shows: "plain" }
+        const handed = before && before.what.circle === circle && before.what.v === list.what.v - 1 && before.what.starter !== list.what.starter ? before : undefined
+        const starter = (handed ?? list).what.starter // whose Mac signed the newest
+        const kept: CircleKept = { id: circle, folder, me: keys.person.id, lists: handed ? [handed, list] : [list], cards: {}, lefts: [], shows: "plain" }
         for (const s of cards) takeCard(kept, s)
-        if (list.what.circle !== circle || !real("list", list) || !macKeys(cardOf(kept, list.what.starter)).includes(list.key) || !cardOf(kept, keys.person.id)) return stop(NO_GOOD)
+        if (list.what.circle !== circle || !real("list", list) || !macKeys(cardOf(kept, starter)).includes(list.key) || !cardOf(kept, keys.person.id)) return stop(NO_GOOD)
         if (was) {
           // A made-up circle with the same id replaces nothing. One that is over here is replaced only by a list whose
           // signer it knows by their first key. A live one only by a newer list of the starter that it knows.
-          const signer = list.what.members.find(m => m.id === list!.what.starter)!.root
+          const signer = (handed ?? list).what.members.find(m => m.id === starter)!.root
           const known = was.kept.over || was.kept.gone
             ? was.kept.lists.some(s => s.what.members.some(m => m.root === signer))
             : list.what.v > listOf(was.kept).v && macKeys(cardOf(was.kept, listOf(was.kept).starter)).includes(list.key)
@@ -770,7 +774,7 @@ export function openCircles(o: {
         stop()
       }
 
-      const fresh = () => { list = undefined; cards = [] }
+      const fresh = () => { list = before = undefined; cards = [] }
       const retry = (how: () => void) => { again = later(AGAIN[Math.min(tries++, AGAIN.length - 1)]!, how) }
 
       /** After the card has gone: as anybody in the circle reaches another's Mac. */

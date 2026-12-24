@@ -1146,3 +1146,17 @@ test("something else opens the invitation first, such as a phone's camera: the r
   await yes(ana, circle)
   await until(() => mia.people(circle).length === 2, 8000, "in")
 })
+
+test("handed over before the newcomer's Mac is back: they still come in", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), mia = mac(t, "Mia"), circle = await make(ana)
+  await enter(ana, circle, ben)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  mia.onHeard = text => { if (text.includes('"lists"')) { mia.onHeard = undefined; mia.stop() } }
+  await yes(ana, circle)
+  await pause(800)
+  await ana.circles.handlers.circle({ id: circle, starter: id(ben, circle) })
+  await pause(500)
+  mia.start()
+  await until(() => mia.people(circle).join() === "Ana,Ben,Mia" && !mia.circles.joining().length, 8000, "in")
+  assert.equal(mia.circle(circle)!.starter, id(ben, circle))
+})
