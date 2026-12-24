@@ -671,8 +671,10 @@ test("a card with a key or a meeting point of somebody else's is refused, and ta
   }
   // Chi got there first with what is in fact Ben's next Mac
   const second = { ...benCard, id: "second", key: "b".repeat(64), line: b64(newKeys().public), meet: "B".repeat(22) }
+  ben.stop() // so that Ben's Mac hasn't got Chi's card when it makes its own
   chi.circles.of(circle).recard({ macs: [own, second] })
   await until(() => ana.circles.of(circle).history(chiId).length === 2, 8000, "Chi's is there")
+  ben.start()
   ben.circles.of(circle).recard({ macs: [benCard, second] })
   await until(() => ana.circle(circle)!.note?.startsWith("Ben's card"), 8000, "Ben's is refused")
   await ana.circles.handlers.circle({ id: circle, remove: chiId })
@@ -830,8 +832,7 @@ test("ended while the others sleep: they hear it when they wake, and the folder 
   ana.start()
   assert.deepEqual(ana.circles.list(), [])
   ben.start()
-  await until(() => ben.circle(circle)?.note, 15_000, "Ben hears")
-  assert.match(ben.circle(circle)!.note!, /no longer/)
+  await until(() => /no longer/.test(ben.circle(circle)?.note ?? ""), 15_000, "Ben hears")
   await assert.rejects(invite(ben, circle))
   assert.equal(folders(ana).length, 1, "Chi hasn't heard")
   chi.start()
