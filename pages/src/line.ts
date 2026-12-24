@@ -172,10 +172,13 @@ function watch() {
     if (!welcomed) return
     // Away from the Mac nothing is watched while the page is hidden, so that nothing is worked out for nobody.
     const showing = away() && document.visibilityState === "hidden" ? [] : [...wanted.keys()]
+    // A window on the Mac goes on watching while hidden, and says so: a notice may be wanted elsewhere.
+    const hidden = !away() && document.visibilityState === "hidden" ? true : undefined
     const names = showing.sort().join("\n")
-    if (names === asked) return
-    asked = names
-    socket!.send(JSON.stringify({ watch: Object.fromEntries(showing.map((name) => [name, views.get(name)?.v ?? 0])) }))
+    const key = hidden ? `hidden\n${names}` : names
+    if (key === asked) return
+    asked = key
+    socket!.send(JSON.stringify({ watch: Object.fromEntries(showing.map((name) => [name, views.get(name)?.v ?? 0])), hidden }))
   })
 }
 

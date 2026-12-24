@@ -3,7 +3,8 @@
 //   node relay/test/compare.ts [chromium|webkit] [seconds] [only the networks with this in their name]
 // The age is read back from the clock drawn into the picture. A new page comes every 12 s: its one large picture is
 // the longest gap where the speed is limited. The bad network is relay/test/pipe.ts on the direct line,
-// 20 ms each way. The other line, a plain WebSocket, stands in for the meeting point and isn't slowed. webkit is this
+// 20 ms each way. The other line, a plain WebSocket, stands in for the meeting point, and is slowed only where the
+// network's name says so. webkit is this
 // Mac's Safari engine, in a window of its own that is kept off the screen (swift/page.swift).
 import { execFileSync, spawn } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
@@ -24,6 +25,8 @@ import { pipe } from "./pipe.ts"
 const [engine = "chromium", seconds = "20", only = ""] = process.argv.slice(2)
 const RUNS = [
   { name: "no limit", bps: 0, loss: 0 },
+  { name: "meeting point, 5 Mbit", bps: 5_000_000, loss: 0, meeting: true },
+  { name: "meeting point, 1 Mbit", bps: 1_000_000, loss: 0, meeting: true },
   { name: "5 Mbit", bps: 5_000_000, loss: 0, half: 60, most: 300 },
   { name: "5 Mbit, 2% lost", bps: 5_000_000, loss: 0.02, half: 60, most: 300 },
   { name: "1 Mbit", bps: 1_000_000, loss: 0, half: 80, most: 300 },
@@ -98,9 +101,17 @@ async function run(o: (typeof RUNS)[number]) {
       }
       socket.send(JSON.stringify(said))
     }))
-    const viewer = viewing({ behind: false, picture: (piece: Uint8Array) => socket.send(piece), signal } as unknown as Wire, everything)
+    // Over the meeting point there is one line in order: the same speed and the same 20 ms, but nothing lost.
+    let free = 0
+    const slowed = (piece: Uint8Array) => {
+      const now = performance.now()
+      free = Math.max(now, free) + (o.bps ? piece.length * 8000 / o.bps : 0)
+      setTimeout(() => socket.readyState === 1 && socket.send(piece), free - now + 20)
+    }
+    const wire = "meeting" in o ? { behind: false, picture: slowed } : { behind: false, picture: (piece: Uint8Array) => socket.send(piece), signal }
+    const viewer = viewing(wire as unknown as Wire, everything)
     socket.on("message", (data, binary) => {
-      if (binary) return viewer.heard(data as Buffer)
+      if (binary) return void ("meeting" in o ? setTimeout(() => viewer.heard(data as Buffer), 20) : viewer.heard(data as Buffer))
       const message = JSON.parse(String(data)) as { signal?: string } & Partial<Shown>
       if (message.signal) {
         const said = JSON.parse(message.signal) as { answer?: string; candidate?: string }

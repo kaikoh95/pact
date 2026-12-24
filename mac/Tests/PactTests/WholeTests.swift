@@ -21,6 +21,16 @@ struct WholeTests {
     return app
   }
 
+  /// Asked many times at once, the check must not stand on the threads of Swift's tasks: it waits for work of its own.
+  @Test func askedFromManyPlacesAtOnceItStillAnswers() async throws {
+    let app = try app()
+    let all = await withTaskGroup(of: Bool.self) { group in
+      for _ in 0..<32 { group.addTask { await Whole.holds(app) } }
+      return await group.reduce(into: []) { $0.append($1) }
+    }
+    #expect(all == [Bool](repeating: true, count: 32))
+  }
+
   @Test func holdsAsItWasSigned() async throws {
     #expect(await Whole.holds(try app()))
   }

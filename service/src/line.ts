@@ -16,11 +16,17 @@ export class Sorry extends Error {
   override name = "Sorry"
 }
 
+/** Words that are too long are turned down with what they are and how much fits. */
+export function fits(value: unknown, most: number, what: string): void {
+  if (typeof value === "string" && value.length > most) throw new Sorry(`${what} is too long. Up to ${most.toLocaleString("en-US")} letters fit.`)
+}
+
 export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Promise<Commands[K][1]> }
 
 const MOST_SAID = 1024 * 1024 // no window has this much to say
 const MOST_UNREAD = 32 * 1024 * 1024 // beyond this a window is not reading, and gets the views again when it comes back
 const AT_ONCE = 50 // commands of one window under way
+const BY_ITSELF = ["live", "look", "notices"] // commands a page also sends with nobody there
 
 /** What carries one window's words. The line sets the four that begin with "on"; whoever carries them calls them. */
 export type Wire = {
@@ -65,16 +71,20 @@ export function words(error: unknown): string {
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
-}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach): void } {
+  seen?(window: object, showing: boolean, mac: boolean): void // whether a window shows Pact's pages now
+  came?(): void // something was done in a window of the Mac's own: the person is there
+}): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
-  function talk(wire: Wire, reach: Reach) {
+  /** own: commands that mean this window and no other. */
+  function talk(wire: Wire, reach: Reach, own: Partial<Handlers> = {}, mac = false) {
     const viewer = o.viewing?.(wire, reach)
     const watching = new Map<string, () => void>()
     const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
     const shown = new Set<string>() // the files it has been told of
     let welcome = false, asked = 0, gone = false
+    let on: string | undefined // the views it last watched, by name
     const late = setTimeout(() => wire.close(4401), 10_000)
 
     const tell = (message: Tell | { welcome: { key: string } }) => { if (!gone) wire.send(JSON.stringify(message)) }
@@ -118,11 +128,15 @@ export function openLine(o: {
 
     async function ask(id: number, name: string, details: unknown) {
       const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
+        : Object.hasOwn(own, name) ? own[name as keyof Commands] as (details: unknown) => Promise<unknown>
+        // A finger names the picture it was on by this line's own number for it.
+        : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
       if (!reach.may(name as keyof Commands, details)) return tell({ id, ok: false, why: "You can do that only on your Mac." })
       if (asked >= AT_ONCE) return tell({ id, ok: false, why: "Pact is still busy with the last things you asked. Try again in a moment." })
+      if (mac && !BY_ITSELF.includes(name)) o.came?.()
       asked++
       try {
         tell({ id, ok: true, got: await command(details) ?? null })
@@ -155,7 +169,15 @@ export function openLine(o: {
         return tell({ welcome: let_in })
       }
       if (!isRecord(message)) return wire.close(1008)
-      if (Object.hasOwn(message, "watch")) { if (!watch(message.watch)) wire.close(1008); return }
+      if (Object.hasOwn(message, "watch")) {
+        if (!watch(message.watch)) return wire.close(1008)
+        // The layer over other apps isn't a page: it shows while Pact works, whether anybody is there or not.
+        const names = [...watching.keys()].sort().join("\n")
+        const shows = message.hidden !== true && [...watching.keys()].some(name => name !== "stage")
+        if (mac && shows && on !== undefined && on !== names) o.came?.() // somebody went to another page
+        on = names
+        return o.seen?.(wire, shows, mac)
+      }
       if (!Number.isSafeInteger(message.id) || typeof message.do !== "string") return wire.close(1008)
       under(ask(message.id as number, message.do, message.with))
     }
@@ -188,6 +210,7 @@ export function openLine(o: {
     }
     wire.onclose = () => {
       gone = true
+      o.seen?.(wire, false, mac)
       viewer?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
@@ -210,7 +233,7 @@ export function openLine(o: {
       enter: hello => o.door.enter(hello),
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
-    talk(wire, everything)
+    talk(wire, everything, {}, true)
     ws.on("error", () => {}) // too much at once, or a broken line: it closes
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
@@ -228,7 +251,7 @@ export function openLine(o: {
   })
 
   return {
-    serve: talk,
+    serve: (wire, reach, own) => talk(wire, reach, own),
     close() {
       for (const ws of sockets.clients) {
         const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for

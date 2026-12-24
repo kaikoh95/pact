@@ -121,3 +121,15 @@ test("while a call is on the window's line is kept to a pace, with a picture or 
   assert.equal(spread.at(-1), 0)
   one.close()
 })
+
+test("says when the picture of a number sent to this window was captured", async () => {
+  const w = world()
+  const one = w.viewing(w.wire, everything)
+  await one.live({ job: "lamp", on: true })
+  w.shoot()
+  assert.equal(one.drawn(1), 0) // the stand-in's pictures carry no time
+  assert.equal(one.drawn(2), undefined)
+  assert.equal(one.drawn("1"), undefined)
+  await one.live({ job: "lamp", on: false })
+  assert.equal(one.drawn(1), undefined)
+})

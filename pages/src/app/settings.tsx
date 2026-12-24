@@ -11,6 +11,7 @@ import { day, percent, time } from "../look/words.ts"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
+import { NoticesSetting } from "./notices.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
 
@@ -140,7 +141,7 @@ function Look() {
         ))}
       </fieldset>
       <Problem why={why} />
-      {me && <Named value={me.pact} label="Your Pact’s name" button="Rename your Pact" onSave={(pact) => send("me", { pact })} />}
+      {me && <Named value={me.pact} label="Your Pact’s name" button="Rename your Pact" most={60} onSave={(pact) => send("me", { pact })} />}
     </section>
   )
 }
@@ -232,7 +233,7 @@ function LikeRow({ like }: { like: Like }) {
         </>
       ) : (
         <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" aria-label="Change what it remembers" autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+          <input className="field" aria-label="Change what it remembers" maxLength={500} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
           <Button submit look="go" busy={busy}>
             Save
           </Button>
@@ -262,7 +263,7 @@ function Likes() {
         ))}
       </ul>
       <form className="inline" onSubmit={add}>
-        <input className="field" aria-label="Something to remember" placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
+        <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
         <Button submit busy={busy}>
           Add
         </Button>
@@ -330,6 +331,7 @@ export function Settings() {
             <Look />
             <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />
             <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />
+            <NoticesSetting />
             <Screen />
             <Likes />
           </div>

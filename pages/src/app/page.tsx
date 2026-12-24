@@ -12,7 +12,8 @@ export function Page({ title, sub, side, back, wide, children }: { title: string
   }, [title])
   // After going somewhere, a screen reader starts from the new page's name.
   useEffect(() => {
-    if (shown) heading.current!.focus({ preventScroll: true })
+    // unless they are writing, such as when the page changes under them
+    if (shown && !document.activeElement?.matches("input, textarea")) heading.current!.focus({ preventScroll: true })
     shown = true
   }, [])
   return (

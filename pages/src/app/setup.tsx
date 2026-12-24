@@ -92,7 +92,7 @@ function Ai() {
           <p className="note">It runs on your Mac, so nothing leaves it.</p>
         ) : (
           <p className="note">
-            Uses the plan you already have
+            Uses the plan you already have.
             <br />
             What you ask is sent to the company that makes it.
           </p>
@@ -100,19 +100,21 @@ function Ai() {
       }
     >
       {!ais && <Loading />}
-      <fieldset className="choices">
-        <legend className="hidden">AI</legend>
-        {here.map((ai) => (
-          <label key={ai.id} className="choice card">
-            <input type="radio" name="ai" disabled={ai.state === "signed out"} checked={chosen?.id === ai.id} onChange={() => setPicked(ai.id)} />
-            <span>
-              <b>{ai.name}</b>
-              <span className="note">{ai.note ?? ai.about}</span>
-            </span>
-            <Icon name="check" size={24} />
-          </label>
-        ))}
-      </fieldset>
+      {here.length > 0 && (
+        <fieldset className="choices">
+          <legend className="hidden">AI</legend>
+          {here.map((ai) => (
+            <label key={ai.id} className="choice card">
+              <input type="radio" name="ai" disabled={ai.state === "signed out"} checked={chosen?.id === ai.id} onChange={() => setPicked(ai.id)} />
+              <span>
+                <b>{ai.name}</b>
+                <span className="note">{ai.note ?? ai.about}</span>
+              </span>
+              <Icon name="check" size={24} />
+            </label>
+          ))}
+        </fieldset>
+      )}
       {none &&
         ais.map((ai) => (
           <div key={ai.id} className="choice card">

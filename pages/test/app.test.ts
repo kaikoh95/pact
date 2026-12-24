@@ -255,7 +255,8 @@ describe("Now", () => {
     await card("Which day?").getByRole("textbox", { name: "Your answer" }).fill("Tuesday")
     await card("Which day?").getByRole("textbox").press("Enter")
     await card("Type your card").getByText(/Pact won’t see/).waitFor()
-    await card("Type your card").getByRole("button", { name: "Take over" }).click()
+    // From a paired browser a private field is typed into from here.
+    await card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }).click()
     await until(() => sent("take").length === 1, "take")
     assert.deepEqual(sent("answer"), [{ question: "q-which", words: "White" }, { question: "q-words", words: "Tuesday" }])
   })
@@ -442,10 +443,10 @@ describe("one job", () => {
       assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
     }
     assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
-    // an old picture would only be in the way of what they do themselves
-    await button("Take over").click()
+    // at the Mac it would only be in the way of what they do themselves; from elsewhere it is what they do it on
+    await button("Take over").first().click() // from a paired browser the touch on the picture offers it too
     await sees("You’re in control")
-    assert.equal(await seen.count(), 0)
+    assert.equal(await seen.count(), atTheMac ? 0 : 1)
   })
 
   test("shows no window for a job that has none, or that has ended", async () => {
@@ -457,14 +458,14 @@ describe("one job", () => {
     assert.equal(await page.locator(".seen").count(), 0)
   })
 
-  test("says which private step you did when you hand back", async () => {
+  test("hands back without saying what you did, which Pact knows itself", async () => {
     await open({
       path: "/job/lamp",
       before: (stand) => stand.change("job/lamp", (job: any) => Object.assign(job, { control: "you", state: "yours", questions: [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }] })),
     })
     await button("Hand back").click()
     await until(() => sent("back").length === 1, "back")
-    assert.deepEqual(sent("back"), [{ job: "lamp", did: "card" }])
+    assert.deepEqual(sent("back"), [{ job: "lamp" }])
   })
 
   test("shows what a waiting job waits for, with nothing to press", async () => {
@@ -1241,6 +1242,24 @@ describe("set-up", () => {
     await heading("Your AI is ready")
     await button("Back").click()
     await heading("Pick your avatar")
+  })
+
+  test("keeps the button by what it goes on from in a wide window, under a title that stays put, and at the bottom of a phone", async () => {
+    const places = async (setUp: string) => {
+      stand.change("me", (me: any) => (me.setUp = setUp))
+      await heading({ avatar: "Pick your avatar", ai: "Your AI is ready", switches: "Turn on two switches" }[setUp]!)
+      return page.locator(".setup").evaluate((all) => {
+        const box = (one: Element) => one.getBoundingClientRect(), go = [...all.children].at(-1)!
+        return { above: box(all.firstElementChild!).top, title: box(all.querySelector("h1")!).top, gap: box(go).top - box(go.previousElementSibling!).bottom, under: innerHeight - box(go).bottom }
+      })
+    }
+    await open({ scene: "setup", width: 1280, height: 900 })
+    const wide = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(wide.every(({ title, gap }) => title === wide[0]!.title && gap >= 16 && gap <= 40), JSON.stringify(wide))
+    assert.ok(Math.abs(wide[0]!.above - wide[0]!.under) < 50, `as much above as below: ${JSON.stringify(wide[0])}`)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const narrow = [await places("avatar"), await places("ai"), await places("switches")]
+    assert.ok(narrow.every(({ under }) => under >= 16 && under <= 40), JSON.stringify(narrow))
   })
 
   test("offers where to get an AI when there is none", async () => {
@@ -2065,5 +2084,228 @@ describe("Replay of several films", () => {
   test("adds up the size on the job’s page too", async () => {
     await open({ path: "/job/tokyo" })
     await sees(/Recording on this Mac, 20 MB\. Pact was closed part way\./)
+  })
+})
+
+describe("amounts as people write them", () => {
+  test("in the ask box, a comma is a decimal point, and leaving the field shows what was understood", async () => {
+    await open()
+    await button("Options").click()
+    const most = page.getByRole("textbox", { name: "Spend at most" })
+    await most.fill("12,50")
+    await most.blur()
+    await until(async () => (await most.inputValue()) === "12.50", "what was understood")
+    await page.getByRole("textbox", { name: "What would you like done?" }).fill("A lamp")
+    await button("Ask Pact to do it").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "A lamp", mostCents: 1250 }])
+  })
+
+  test("in the ask box, what nobody can read isn't an amount, and the page says how to write one", async () => {
+    await open()
+    await button("Options").click()
+    const most = page.getByRole("textbox", { name: "Spend at most" })
+    await most.fill("1.2.3")
+    await most.blur()
+    await page.getByRole("alert").getByText(/such as 30 or 12\.50/).waitFor()
+    assert.equal(await most.inputValue(), "1.2.3")
+    await most.fill("30")
+    await page.getByRole("alert").waitFor({ state: "detached" })
+    await most.fill("abc")
+    await page.getByRole("textbox", { name: "What would you like done?" }).fill("A lamp")
+    await button("Ask Pact to do it").click()
+    await page.getByRole("alert").getByText(/such as 30 or 12\.50/).waitFor()
+    assert.deepEqual(sent("ask"), [])
+  })
+
+  for (const [name, field] of [["Without asking", "freeCents"], ["One thing", "oneCents"], ["Each month", "monthCents"]] as const) {
+    test(`on Limits, “${name}” reads 1.250,50 as a thousand two hundred and fifty and a half`, async () => {
+      await open({ path: "/limits" })
+      await button(`Change “${name}”`).click()
+      const box = page.getByRole("textbox", { name })
+      await box.fill("12,3,4")
+      await box.blur()
+      await page.getByRole("alert").getByText(/such as 30 or 12\.50/).waitFor()
+      await box.fill("1.250,50")
+      await box.blur()
+      await until(async () => (await box.inputValue()) === "1250.50", "what was understood")
+      await box.press("Enter")
+      await page.getByText("$1,250.50").waitFor()
+      assert.deepEqual(sent("limits"), [{ [field]: 125050 }])
+    })
+  }
+})
+
+describe("a new job half written", () => {
+  test("stays as it is when the page changes around it", async () => {
+    await open({ scene: "empty" })
+    await button("Options").click()
+    await page.getByRole("textbox", { name: "Spend at most" }).fill("12,50")
+    await page.getByRole("switch", { name: "Record this one" }).click()
+    const wish = page.getByRole("textbox", { name: "What would you like done?" })
+    await wish.fill("A lamp")
+    stand.change("now", (now: any) => now.jobs.push({ id: "other", title: "From the circle", line: "Getting started", state: "working", started: Date.now() }))
+    await heading("Now")
+    assert.equal(await wish.inputValue(), "A lamp")
+    await until(() => wish.evaluate((field) => field === document.activeElement), "the caret stays where it was")
+    assert.equal(await page.getByRole("textbox", { name: "Spend at most" }).inputValue(), "12.50")
+    assert.equal(await page.getByRole("switch", { name: "Record this one" }).isChecked(), false)
+    await button("Ask Pact to do it").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "A lamp", mostCents: 1250, record: false }])
+  })
+})
+
+describe("stopped after it went through", () => {
+  test("History says what was paid or sent, once", async () => {
+    await open({
+      path: "/history",
+      before: (stand) =>
+        stand.change("history", (history: any) =>
+          history.unshift({ id: "late", title: "Desk lamp", line: "Stopped. $24.00 was already paid at shop.example.", state: "stopped", cents: 2400, currency: "USD", started: Date.now(), ended: Date.now() }),
+        ),
+    })
+    const row = page.getByRole("list", { name: "Finished" }).getByRole("link").first()
+    await row.getByText("Today. Stopped. $24.00 was already paid at shop.example.", { exact: true }).waitFor()
+  })
+
+  test("and so for a job that didn’t work", async () => {
+    await open({
+      path: "/history",
+      before: (stand) =>
+        stand.change("history", (history: any) =>
+          history.unshift({ id: "late", title: "Desk lamp", line: "It didn't work. $24.00 was already paid at shop.example.", state: "failed", cents: 2400, currency: "USD", started: Date.now(), ended: Date.now() }),
+        ),
+    })
+    const row = page.getByRole("list", { name: "Finished" }).getByRole("link").first()
+    await row.getByText("Today. It didn't work. $24.00 was already paid at shop.example.", { exact: true }).waitFor()
+  })
+})
+
+describe("what is asked before", () => {
+  const free = (stand: StandIn) => stand.change("limits", (limits: any) => Object.assign(limits, { freeCents: 5000, oneCents: 10000, messages: "people", people: ["Mo", "Ana"], free: [{ what: "book", until: Date.now() + 86_400_000 }] }))
+
+  test("Limits says it as the limits are", async () => {
+    await open({ path: "/limits", before: free })
+    const asked = region("Always asks you")
+    for (const words of ["Paying more than $50.00", "Sending to anyone but Mo and Ana", "Deleting"]) await asked.getByText(words, { exact: true }).waitFor()
+    assert.equal(await asked.getByText(/Booking/).count(), 0)
+    stand.change("limits", (limits: any) => (limits.freeCents = 0))
+    await asked.getByText("Paying", { exact: true }).waitFor()
+  })
+
+  test("so does the line on the first page", async () => {
+    await open({ scene: "empty", before: free })
+    await sees("I’ll ask before I pay more than $50.00 or send to anyone but Mo and Ana")
+  })
+})
+
+describe("a short field", () => {
+  const stops = async (box: ReturnType<Page["getByRole"]>, most: number) => assert.equal(await box.getAttribute("maxlength"), String(most))
+
+  test("stops where the words stop fitting", async () => {
+    await open({ path: "/passport" })
+    await button("Change your name").click()
+    await stops(page.getByRole("textbox", { name: "Your name" }), 100)
+    await page.goto(stand.url("/settings"))
+    await button("Rename your Pact").click()
+    await stops(page.getByRole("textbox", { name: "Your Pact’s name" }), 60)
+    await stops(page.getByRole("textbox", { name: "Something to remember" }), 500)
+    await button("Change “Aisle seats”").click()
+    await stops(page.getByRole("textbox", { name: "Change what it remembers" }), 500)
+    await page.goto(stand.url("/recipes/dentist")) // one that is picked: a phone lists them first
+    await button("Rename").click()
+    await stops(page.getByRole("textbox", { name: "Name" }), 100)
+    await page.goto(stand.url("/job/bought"))
+    await button("Save as a recipe").click()
+    await stops(page.getByRole("dialog").getByRole("textbox", { name: "Name" }), 100)
+    await page.goto(stand.url("/limits"))
+    await region("Messages").getByRole("radio", { name: "Send to people I pick" }).check()
+    await stops(page.getByRole("textbox", { name: "Add a person" }), 200)
+  })
+})
+
+describe("the keyboard keeps its place", () => {
+  /** Tabs until it is there, as somebody without a pointer does. */
+  async function tabTo(target: ReturnType<Page["getByRole"]>) {
+    await target.waitFor()
+    for (let i = 0; i < 60; i++) {
+      if (await target.evaluate((el) => el === document.activeElement)) return
+      await page.keyboard.press("Tab")
+    }
+    assert.fail("never reached by Tab")
+  }
+  const focused = () => page.evaluate(() => {
+    const on = document.activeElement!
+    return `${on.tagName} ${on.getAttribute("aria-label") ?? on.textContent}`
+  })
+  const goesTo = (what: string) => until(async () => (await focused()) === what, `the focus on ${what}`)
+
+  test("through Take over, Hand back and Stop", async () => {
+    await open({ path: "/job/lamp" })
+    await tabTo(button("Take over"))
+    await page.keyboard.press("Enter")
+    await goesTo("BUTTON Hand back")
+    await page.keyboard.press("Enter")
+    await goesTo("BUTTON Take over")
+    await tabTo(button("Stop"))
+    await page.keyboard.press("Enter")
+    await goesTo("H1 Desk lamp")
+  })
+
+  test("after an answer on a job, on its heading", async () => {
+    await open({ path: "/job/lamp" })
+    await tabTo(button("Pay"))
+    await page.keyboard.press("Enter")
+    await goesTo("H1 Desk lamp")
+  })
+
+  test("after an answer on Now, on the next question, and then the heading", async () => {
+    await open()
+    await tabTo(card("Pay $24.00?").getByRole("button", { name: "Not now" }))
+    await page.keyboard.press("Enter")
+    await goesTo("DIV Send 3 replies?")
+    await tabTo(card("Send 3 replies?").getByRole("button", { name: "Send" }))
+    await page.keyboard.press("Enter")
+    await goesTo("H1 Now")
+  })
+
+  test("after the last answer of all, on what the first page asks", async () => {
+    await open({
+      scene: "empty",
+      before: (stand) => stand.change("now", (now: any) => (now.asks = [{ id: "q-pay", job: "gone", jobTitle: "Desk lamp", kind: "yes", title: "Pay $24.00?", lines: [], yes: "Pay", no: "Not now", at: 1 }])),
+    })
+    await tabTo(button("Pay"))
+    await page.keyboard.press("Enter")
+    await goesTo("H1 What can I do for you?")
+  })
+
+  test("after Take over on a card, on Hand back", async () => {
+    await open({
+      path: "/job/lamp",
+      before: (stand) => stand.change("job/lamp", (job: any) => (job.questions = [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }])),
+    })
+    await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
+    await page.keyboard.press("Enter")
+    // the card goes with the same news that hands them the window
+    await until(() => sent("take").length + sent("answer").length === 1, "the yes")
+    stand.change("job/lamp", (job: any) => (job.questions = []))
+    await goesTo("BUTTON Hand back")
+  })
+})
+
+describe("small things", () => {
+  test("says no “With” where no AI has the job", async () => {
+    await open({ path: "/job/lamp", before: (stand) => stand.change("job/lamp", (job: any) => (job.ai = "")) })
+    await heading("Desk lamp")
+    assert.equal(await page.getByText(/^With\s*$/).count(), 0)
+  })
+
+  test("an address that can't be read has a way back", async () => {
+    await open({ path: "/job/%" })
+    // a meeting point writes the address out whole first, so there it names a job there isn't
+    await heading(atTheMac ? "There’s nothing here" : "That job isn’t here")
+    await page.getByRole("link", { name: "Go to Now" }).click()
+    await heading("Now")
   })
 })

@@ -4,16 +4,18 @@
 const HEAD = 13
 const EARLY = 12 // this many later pictures and the missing one isn't coming: a whole one is asked for
 
-export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: string): void; lost(): void; drawn(): void }) {
+export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: string): void; lost(): void; drawn(n: number): void }) {
   const context = canvas.getContext("2d", { alpha: false })!
   const parts: Record<string, { n: number; all: Uint8Array[] }> = {}, early = new Map<number, [boolean, number, Uint8Array]>()
   let decoder: VideoDecoder | undefined, next = 0, closed = false
+  const decoding: number[] = [] // the numbers of what the decoder has, in the order they come out
 
   function broken() {
     decoder = undefined
+    decoding.length = 0
     if (!closed) o.lost()
   }
-  function show(fresh: boolean, ms: number, data: Uint8Array) {
+  function show(fresh: boolean, ms: number, data: Uint8Array, n: number) {
     if (!decoder || decoder.state === "closed") {
       if (!fresh) return o.lost()
       decoder = new VideoDecoder({
@@ -22,17 +24,19 @@ export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: 
           if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
             canvas.width = frame.displayWidth
             canvas.height = frame.displayHeight
-            canvas.style.setProperty("--shape", String(frame.displayWidth / frame.displayHeight))
+            canvas.style.aspectRatio = `${frame.displayWidth} / ${frame.displayHeight}`
+            canvas.parentElement!.style.setProperty("--shape", String(frame.displayWidth / frame.displayHeight))
           }
           context.drawImage(frame, 0, 0)
           frame.close()
-          o.drawn()
+          o.drawn(decoding.shift()!)
         },
       })
       // The profile and level, from the sequence parameters that stand first in a whole picture.
       decoder.configure({ codec: "avc1." + [...data.subarray(5, 8)].map((x) => x.toString(16).padStart(2, "0")).join(""), optimizeForLatency: true })
     }
     try {
+      decoding.push(n)
       decoder.decode(new EncodedVideoChunk({ type: fresh ? "key" : "delta", timestamp: ms * 1000, data: data as Uint8Array<ArrayBuffer> }))
     } catch {
       broken()
@@ -59,7 +63,7 @@ export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: 
       }
       if (n < next) return
       early.set(n, [(flags & 1) === 1, ms, data])
-      for (let one; (one = early.get(next)); next++) (early.delete(next), show(...one))
+      for (let one; (one = early.get(next)); next++) (early.delete(next), show(...one, next))
       if (early.size > EARLY) (early.clear(), o.lost())
     },
     close() {

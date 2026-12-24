@@ -164,7 +164,7 @@ test("sound and what is said about pictures share the window's line and are told
   let spoke: ((packet: Uint8Array) => void) | undefined
   const { welcomed } = await serving(t, {}, wire => {
     spoke = packet => wire.sound!(packet)
-    return { live: async () => {}, signal: () => {}, drained: () => {}, close: () => {}, call: () => {}, speak: () => {}, listen: () => {}, heard: data => void heard.push(["picture", [...data]]), sounded: data => void heard.push(["sound", [...data]]) }
+    return { live: async () => {}, signal: () => {}, drained: () => {}, close: () => {}, call: () => {}, speak: () => {}, listen: () => {}, drawn: () => undefined, heard: data => void heard.push(["picture", [...data]]), sounded: data => void heard.push(["sound", [...data]]) }
   })
   const window = await welcomed()
   const got: number[][] = []
