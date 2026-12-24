@@ -404,10 +404,17 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     out(yes: boolean) {
       if (yes === away || !beyond) return
       away = yes
-      const { canvas: old } = (yes ? inside : beyond)!
+      if (over) return
+      const [{ canvas: old }, next] = yes ? [inside!, beyond] : [beyond, inside!]
+      // While the graphics chip is gone nothing new can be drawn, so the last picture goes along with the avatar.
+      if (lost) {
+        next.canvas.width = old.width
+        next.canvas.height = old.height
+        next.drawImage(old, 0, 0)
+      }
       // oxlint-disable-next-line eslint/no-self-assign -- setting a canvas's width, even to the same number, empties it
       old.width = old.width
-      if (lost || over) return
+      if (lost) return
       if (moving()) {
         drawFace()
         if (showing) draw(0)
