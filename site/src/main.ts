@@ -363,7 +363,10 @@ for (const button of document.querySelectorAll<HTMLElement>("#picks button")) {
   const look = (value: Avatar | null) => journey?.look(value)
   button.addEventListener("click", () => press(name))
   button.addEventListener("pointerenter", () => look(name))
-  button.addEventListener("focus", () => look(name))
+  // Only a focus that can be seen: going home gives their Pact the focus, and after a tap it would hop without end.
+  button.addEventListener("focus", () => {
+    if (button.matches(":focus-visible")) look(name)
+  })
   button.addEventListener("pointerleave", () => look(null))
   button.addEventListener("blur", () => look(null))
 }
