@@ -249,21 +249,31 @@ async function pages(request: Request, env: Env): Promise<Response> {
   return env.ASSETS.fetch(new Request(new URL("/portal/", url), request))
 }
 
+/** What isn't a page: an account's addresses and the two sides of a meeting point. */
+async function lines(request: Request, env: Env, side: string, meet: string | undefined, more: string[]): Promise<Response> {
+  if (side === "account") {
+    if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
+    return account(request, env, isMac)
+  }
+  if (!/^[\w-]{22}$/.test(meet ?? "") || more.length) return refuse(404)
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)
+  const portal = new URL(env.PORTAL)
+  if (side === "line" && (request.headers.get("origin") !== portal.origin || protocols(request)[0] !== "pact.1")) return refuse(403)
+  if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
+  // Checked here, so that a stranger never wakes a meeting point or makes it keep anything.
+  if (side === "mac" && !await isMac(request, meet!, portal.host)) return refuse(403)
+  return env.MEETING.get(env.MEETING.idFromName(meet!)).fetch(request)
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [, side, meet, ...more] = new URL(request.url).pathname.split("/")
-    if (side === "account") {
-      if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
-      return account(request, env, isMac)
-    }
-    if (side !== "mac" && side !== "line") return pages(request, env)
-    if (!/^[\w-]{22}$/.test(meet ?? "") || more.length) return refuse(404)
-    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return refuse(426)
-    const portal = new URL(env.PORTAL)
-    if (side === "line" && (request.headers.get("origin") !== portal.origin || protocols(request)[0] !== "pact.1")) return refuse(403)
-    if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
-    // Checked here, so that a stranger never wakes a meeting point or makes it keep anything.
-    if (side === "mac" && !await isMac(request, meet!, portal.host)) return refuse(403)
-    return env.MEETING.get(env.MEETING.idFromName(meet!)).fetch(request)
+    if (side !== "account" && side !== "mac" && side !== "line") return pages(request, env)
+    const answer = await lines(request, env, side, meet, more)
+    if (answer.status === 101) return answer // a WebSocket, which is no page
+    // None of these is for a search engine. The portal's pages say the same in their _headers.
+    const kept = new Response(answer.body, answer)
+    kept.headers.set("x-robots-tag", "noindex")
+    return kept
   },
 }
