@@ -69,7 +69,6 @@ function Hands({ job, box, canvas, shown }: { job: string; box: HTMLDivElement; 
           Private field
         </Button>
       </div>
-      {what && <PrivateField job={job} what={what} />}
       <Problem why={why} />
     </>
   )
@@ -81,6 +80,9 @@ export function Live({ job, line: words, still, onPress, control }: { job: strin
   const showing = useRef(0)
   const [offer, setOffer] = useState(false)
   const fingering = away() && control === "you"
+  // The private field needs no picture: a question opens it too.
+  const what = useTypeHere(job)
+  useEffect(() => (fingering ? () => typeHere(undefined) : undefined), [fingering])
   const line = useLine()
   const shown = useSyncExternalStore(watch, visible)
   const [paused, setPaused] = useState(false)
@@ -133,6 +135,7 @@ export function Live({ job, line: words, still, onPress, control }: { job: strin
         </div>
       )}
       {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} />}
+      {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && (
         <>
           <Bar job={job} line={words} />
