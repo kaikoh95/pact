@@ -32,6 +32,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
   stood?: Record<Id, Record<string, string>> // what stood in the blanks of a recipe it made or used, for the next time
+  privates?: { at: number; what: Private_ }[] // what they did alone, and at which step of the plan
   offer?: boolean
   look?: boolean
   again?: Job["again"]

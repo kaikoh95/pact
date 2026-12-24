@@ -168,6 +168,9 @@ export const refused: Record<Reason, string> = {
   already_decided: "That was already decided. Do it again if it is still needed.", unproven: "Pact couldn't write this down, so it wasn't done. Try again.",
 }
 
+/** A step of a recipe that only they can do, as the next AI reads it. */
+export const theirsAlone = (words: string) => `Theirs alone, so use hand_over: ${words}`
+
 export const answers = {
   unreadable: "Pact couldn't read that, so nothing was done. Call one of your tools, with the details it asks for.",
   noApp: "There is no app of that name on this Mac, so nothing was opened. Try another name, or a website.",

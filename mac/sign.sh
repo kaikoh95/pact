@@ -36,5 +36,6 @@ sign() { codesign --force --sign "$certificate" --keychain "$keychain" --timesta
 # From the inside out, each with what it needs and no more. Node comes with its maker's signature, which would let
 # others debug it and slip libraries into it.
 sign --entitlements "$here/Node.entitlements" --identifier io.kaikoh.pact.node "$app/Contents/MacOS/node"
+if [[ -f "$app/Contents/MacOS/PactVoice" ]]; then sign --identifier io.kaikoh.pact.voice "$app/Contents/MacOS/PactVoice"; fi
 sign --entitlements "$here/Pact.entitlements" --identifier io.kaikoh.pact "$app"
 codesign --verify --strict --deep "$app"

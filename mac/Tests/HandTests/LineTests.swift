@@ -71,6 +71,9 @@ struct LineTests {
     var links = server.links.makeAsyncIterator()
     let link = try #require(await links.next())
     _ = await link.next()
+    // Pictures come only after the service has asked for them. Before its first answer the line may not count as up.
+    link.say(#"{"id":1,"do":"press","with":{"window":1,"mark":"a"}}"#)
+    #expect(await link.next()?["id"] as? Int == 1)
     await hands.picture?(Data([1, 0, 0, 0, 0, 7]))
     #expect(await link.next()?["binary"] as? Int == 6)
   }
