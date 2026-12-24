@@ -23,6 +23,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, show: false, door: false, // only mean something at the Mac
   call: true, onCall: true, hangUp: true,
+  voice: details => details.spoken === undefined || details.spoken === null, hearIn: true, // a yes out loud is turned on and raised at the Mac only. Turning it off works from everywhere
   live: true, touch: true, keys: true, enter: true,
   notices: true, // for itself: the Mac's own windows have no such command
   limits: true, // from a browser a second yes can only be made stricter, which the settings see to
@@ -30,6 +31,11 @@ export const COMMANDS: Record<keyof Commands, May> = {
   code: false, pair: false, // another browser of one's own is added at the Mac
   newCircle: false, invite: false, joinCircle: false, stopJoining: false, tryRoom: false, openRoom: false, room: false, vote: false, check: false, getHelp: false, list: false, help: false, checkPart: false, addFile: false, paid: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
 }
+
+// 0.5: what the Mac hears and speaks, and the calls a job was part of. A room's call is the Mac's, as rooms are.
+VIEWS.voices = true
+VIEWS["calls/"] = true
+VIEWS["roomCall/"] = false
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
 

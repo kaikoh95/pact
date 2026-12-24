@@ -21,6 +21,10 @@ export type Mesh = {
   pictures(to: From, b: Uint8Array): void
   on(listen: (from: From, m: Between) => void): () => void
   onPictures(listen: (from: From, b: Uint8Array) => void): () => void
+  // A call's sound: one message of packets to every Mac of a member, and what comes from them. cut: ends a Mac's lines
+  sound?(member: Id, b: Uint8Array): void
+  onSound?(listen: (from: From, b: Uint8Array) => void): () => void
+  cut?(from: From): void
 }
 
 const QUIET = 10_000 // how long a dialled line outlasts its last word
@@ -81,6 +85,7 @@ export function openMesh(o: {
   const retries = new Set<() => void>()
   const listeners = new Set<(from: From, m: Between) => void>()
   const picturing = new Set<(from: From, b: Uint8Array) => void>()
+  const sounding = new Set<(from: From, b: Uint8Array) => void>()
   let holds = 0, closed = false
 
   const socket = socketFrom(o.at)
@@ -163,6 +168,7 @@ export function openMesh(o: {
       touch(mac)
       const going = !!peers.get(mac)?.going
       if (kind === 2 && !going) { for (const listen of [...picturing]) listen(from, data) }
+      if (kind === 4 && !going) { for (const listen of [...sounding]) listen(from, data) }
       if (kind !== 0) return
       const text = say(data)
       o.heard?.(text)
@@ -253,6 +259,22 @@ export function openMesh(o: {
     onPictures(listen: (from: From, b: Uint8Array) => void) {
       picturing.add(listen)
       return () => { picturing.delete(listen) }
+    },
+    /** A call's sound, on the lines that are there. It dials nobody: a voice that waited would be of no use. */
+    sound(member: Id, b: Uint8Array) {
+      for (const mac of macsOf(member)) {
+        const line = newest(mac)
+        if (!line) continue
+        line.send(4, b)
+        touch(mac)
+      }
+    },
+    onSound(listen: (from: From, b: Uint8Array) => void) {
+      sounding.add(listen)
+      return () => { sounding.delete(listen) }
+    },
+    cut(from: From) {
+      for (const line of [...lines.get(nameOf(from)) ?? []]) line.sealed.close()
     },
 
     /** Everyone who is in the circle now, and whoever is still owed something, whole each time. Whoever isn't among
