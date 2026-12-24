@@ -6,7 +6,8 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
-import type { Blank, Event, Kind, Limits, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
+import type { Blank, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
+import type { PartAsk } from "./parts.ts"
 export type { Why }
 
 export type Box = [x: number, y: number, w: number, h: number] // from 0 to 1 of the window it is in
@@ -34,6 +35,13 @@ export type JobLine = {
   room?: string // the room it was asked for in
 }
 
+export type PartLine = { id: string; n: number; title: string; state: "waiting" | "open" | "working" | "checking" | "right" | "used" | "disputed" | "stuck"
+  minutes: number; who?: string; mac?: string; ai?: string; found?: number; of?: number; after: number[]; from?: number; for?: string; own?: string[]; checks: { by: string; how: "form" | "looked" | "read" | "person"; right: boolean; why?: string; ai?: string }[]; note?: string; times: { taken?: number; done?: number } }
+export type WorkList = { id: string; room?: string; job?: string; asker: string; title: string; parts: PartLine[]; state: "draft" | "going" | "done" | "stopped"; you: "asker" | "asked" | "helping" | "no"; helpers: string[]
+  asks?: Record<string, PartAsk & { mentions: string[] }>       // the asker's own, and a helper's own part
+  stuck?: { part: string; words: string } }
+export type Share = { step: string; from: string; to: string; cents: number; currency: string; paid: boolean }
+
 /** The few steps a person follows. An AI suggests them, and they change as the job does. */
 export type PlanStep = { words: string; state: "done" | "doing" | "next"; who: "pact" | "you" }
 
@@ -59,7 +67,9 @@ export type Question = {
   id: string
   job: string
   jobTitle: string
-  kind: "yes" | "open" | "yours" | "room" // a yes or no, a question in words, something only they can do, or what the room would read
+  kind: "yes" | "open" | "yours" | "room" | "help" | "own" | "leaves" // a yes or no, a question in words, something only they can do, what the room would read, a friend who would like help, a part that uses one's own apps, or what would leave
+  shows?: string // Markdown, exactly what would go. It can be changed there
+  money?: Money // asked for by the pages: what a "room" question would pay, so that it can be shared
   title: string // "Pay $24.00?"
   lines: string[] // "Lamp A, arrives Friday", "Within your $30.00 limit"
   yes: string // "Pay", "Take over"
@@ -90,6 +100,8 @@ export type Job = JobLine & {
   chat: Message[]
   questions: Question[]
   result?: string // Markdown
+  list?: WorkList
+  part?: { for: string; room?: string; sent?: string } // a part of somebody else's job
   recordings: Recording[] // one after the other, each once it has ended
   why: Why[]
   labels: { allowed: "enforced" | "not controlled"; happened: "claimed" | "witnessed" | "disputed" }
@@ -195,6 +207,7 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
   rule: Rule; opener: string; until: number; people: (Person & { state: "asked" | "in" | "left" })[]
   steps: GroupQuestion[]; chat: { id: string; who: string; words: string; at: number }[]; trouble?: Trouble
   mine: { jobs: JobLine[]; shares: Record<string, { may: "watch" | "control"; until: number }>; hand?: string } // this person's own, for this room
+  lists: WorkList[]; shares: Share[]; most?: Money; usedCents: number
 }
 
 export type Views = {
@@ -208,6 +221,7 @@ export type Views = {
   ais: Ai[]
   likes: Like[]
   settings: Settings
+  helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
   browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string } | null // asks: waiting for a yes, with the words both screens show. null: Pact was given no portal
   circles: Circle[]
@@ -221,7 +235,7 @@ export type Spot = [x: number, y: number]
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string }, { job: string }] // after: an ended job it goes on from. With a recipe, its own words count
   say: [{ job: string; words: string }, { job: string } | void] // steers it, or answers its open question. To an ended job: starts a new one, and says which
-  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean }, void]
+  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; shares?: { pays: string; cents: Record<string, number> } }, void]
   take: [{ job: string }, void]
   touch: [{ job: string; picture: number; finger: Finger }, void] // on the live picture of that number, while they are in control
   keys: [{ job: string; back?: number; words?: string; key?: "Return" }, void] // what the phone's keyboard did
@@ -253,13 +267,20 @@ export type Commands = {
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number }] // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
-  openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string }, { room: string }]
+  openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string; mostCents?: number }, { room: string }]
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there
   check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string }, void]
   notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
+  getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
+  list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }
+    | { use: string } | { mine: string } | { drop: string } | { stop: true }), void] // parts: the whole list again, those with an id unchanged. mine: do it on my Mac
+  help: [{ room: string; list: string; yes: boolean; minutes?: number | null; keep?: number; always?: number; signed?: Event }, void] // always: until when
+  checkPart: [{ room: string; list: string; part: string; right: boolean; why?: string; signed?: Event }, void]
+  addFile: [{ job: string; list?: string; part?: string }, void] // opens the Mac's own window for choosing
+  paid: [{ room: string; step: string; member: string; signed?: Event }, void]
 }
 
 // ---------- On the line ----------

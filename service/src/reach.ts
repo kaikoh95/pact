@@ -25,7 +25,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   notices: true, // for itself: the Mac's own windows have no such command
   limits: details => !Object.hasOwn(details, "second"), // whether it gets looser can't be told from here, so it isn't changed at all
   code: false, pair: false, // another browser of one's own is added at the Mac
-  newCircle: false, invite: false, joinCircle: false, stopJoining: false, openRoom: false, room: false, vote: false, check: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
+  newCircle: false, invite: false, joinCircle: false, stopJoining: false, openRoom: false, room: false, vote: false, check: false, getHelp: false, list: false, help: false, checkPart: false, addFile: false, paid: false, letIn: false, circle: false, // circles are the Mac's until a phone has its own key for them
 }
 
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }

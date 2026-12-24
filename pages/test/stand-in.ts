@@ -18,6 +18,7 @@ import { openFiles } from "../../service/src/files.ts"
 import { openPortal } from "../../service/src/portal.ts"
 import { FILM, remake } from "../../service/test/films.ts"
 import { circleViews, circleEffects } from "./stand-in-circles.ts"
+import { splitEffects } from "./stand-in-split.ts"
 import type { Draft, Ai, Ask, Box, Hello, Job, JobLine, Like, Machine, Me, Patch, Question, RecipeLine, Settings, Step, Tell, Views, Why } from "../../service/src/contract.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 
@@ -336,6 +337,8 @@ function effects(store: Store, command: string, details: any): unknown {
     if (store.get(`job/${id}`)) store.change<Job>(`job/${id}`, (job) => void (job.questions = []))
     store.change<JobLine[]>("history", (history) => void history.unshift({ ...found, state, line: words, ended: Date.now() }))
   }
+  const list = splitEffects(store, command, details)
+  if (list !== undefined) return list.got
   const circle = circleEffects(store, command, details)
   if (circle !== undefined) return circle.got
   switch (command) {

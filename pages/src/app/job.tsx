@@ -1,3 +1,4 @@
+import { GetHelp, YourList } from "./list.tsx"
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
@@ -310,11 +311,12 @@ function Body({ job }: { job: Job }) {
           {job.questions.map((question) => (
             <Question key={question.id} question={question} level={2} />
           ))}
+          {job.list?.you === "asker" && <YourList list={job.list} />}
           {job.result && (
             <section aria-labelledby="result">
               <h2 id="result">Result</h2>
               <Card className="result">
-                <Markdown text={job.result} />
+                <Markdown text={job.result} theirs={!!job.list} />
               </Card>
             </section>
           )}
@@ -336,6 +338,7 @@ function Body({ job }: { job: Job }) {
         </div>
         <div className="job-side">
           <Plan plan={job.plan} />
+          {!over && !job.list && !job.part && <GetHelp job={job.id} />}
           {over && <Kept job={job} />}
           {over && !job.recipe && !offered && (
             <Button icon="layers" onClick={() => setSaving(true)} hidden={job.state !== "done"}>

@@ -461,3 +461,16 @@ button.name { min-height: 24px }
 .someones .name { max-width: 100% }
 .invited > p { flex: none }
 .room-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100% }
+
+/* A job for several people */
+.parts { display: flex; flex-direction: column; border-radius: 22px; background: var(--card); padding: 4px 16px; list-style: none }
+.part { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 12px 0; min-width: 0 }
+.part + .part { border-top: 1px solid var(--bubble) }
+.part-words { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
+.part-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; text-align: left; min-height: 28px }
+.part-title .n { color: var(--soft); font-variant-numeric: tabular-nums }
+.part-title .icon { flex: none; align-self: center }
+.part .chip { display: inline-flex; align-items: center; gap: 4px; flex: none }
+.holds { display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600 }
+.why, .part .said { display: block; white-space: pre-wrap }
+.asked-words { white-space: pre-wrap }

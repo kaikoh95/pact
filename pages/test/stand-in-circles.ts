@@ -27,7 +27,7 @@ export function circleViews(which: Scene, now: number): Record<string, unknown> 
       { id: "c2", who: "ana", words: "Lamp C is the one", at: now - 6 * MIN },
     ],
     people: [ana, ben, chi, dee, eli].map((one, i) => ({ ...one, state: i === 4 ? "asked" as const : "in" as const })),
-    mine: { jobs: [], shares: {} },
+    mine: { jobs: [], shares: {} }, lists: [], shares: [], usedCents: 0,
     steps: [{ step: "s1", by: "ana", title: "Pay $31.00?", lines: ["lamps.example", "Lamp C"], answers: { ana: true, ben: true, dee: true }, without: ["eli"], need: 4, of: 4, until: now + 30 * MIN, you: true, sign: { log: "lamps", asked: "h1", circle: "friends" }, state: "waiting", checked: {} }],
   }
   const circles = [friends, family]
@@ -118,7 +118,7 @@ export function circleEffects(store: Store, command: string, details: any): { go
       const id = `room${++made}`, circle = store.get<Circle>(`circle/${details.circle}`), mine = me()
       const people = [mine, ...circle.people.filter((one) => details.people.includes(one.id) && !one.you)]
       store.set(`room/${id}`, {
-        id, circle: details.circle, title: details.words, state: "in", mine: { jobs: [], shares: {} }, rule: details.rule, opener: mine.id, until: Date.now() + details.minutes * MIN, steps: [], chat: [],
+        id, circle: details.circle, title: details.words, state: "in", mine: { jobs: [], shares: {} }, lists: [], shares: [], usedCents: 0, rule: details.rule, opener: mine.id, until: Date.now() + details.minutes * MIN, steps: [], chat: [],
         people: people.map((one) => ({ ...one, state: one.you ? "in" : "asked" })),
       } satisfies Room)
       changeCircle(store, details.circle, (c) => void c.rooms.push({ id, circle: details.circle, title: details.words, people: 1, state: "in" }))
