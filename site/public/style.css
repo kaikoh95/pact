@@ -178,6 +178,8 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #ask h2 { font-size: clamp(1.45rem, 1.2rem + .9vw, 2rem) }
 #ask .btn { padding-inline: .75em }
 #end #done h2 { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
+/* At the end the steps are gone, so upright the words would sit right on the two buttons. */
+@media (orientation: portrait) and (max-width: 59.98em) { #end { padding-bottom: clamp(16px, 4svh, 36px) } }
 
 /* Narrow: the steps, then Back and Next where they show, then the two buttons at the right edge, each in a row of its own. */
 #bar { grid-area: bar; position: relative; display: flex; flex-wrap: wrap; align-content: flex-end; align-items: center; gap: 8px 12px; min-width: 0; padding: 0 var(--edge) 14px }

@@ -215,6 +215,15 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await moving(), 0)
   })
 
+  test("at the end the words keep clear of the two buttons on an upright phone", async t => {
+    for (const [width, height] of [[440, 956], [390, 844], [360, 640]]) {
+      const page = await open(t, { width, height })
+      await toDone(page)
+      const gap = await page.evaluate(() => document.querySelector("#other").getBoundingClientRect().top - document.querySelector("#done p").getBoundingClientRect().bottom)
+      assert.ok(gap >= 30, `${width}x${height}: ${gap} px between the words and the buttons`)
+    }
+  })
+
   test("at the end the full stop drops in and act slides out beside the P", async t => {
     const page = await open(t, { standIn: QUICK }), still = await open(t, { standIn: QUICK, reducedMotion: "reduce" })
     const at = (page, seconds) => page.locator("#done").evaluate((el, seconds) => {
