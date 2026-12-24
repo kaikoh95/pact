@@ -183,7 +183,7 @@ export type Views = {
 } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
 
-export type Finger = { tap: Spot; times?: 2 } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
+export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
 export type Spot = [x: number, y: number]
 
 /** What a window can ask for. Each answers once, with what is after the arrow. */

@@ -15,21 +15,22 @@ function world(o: { holds?: boolean; answer?: (what: string, details: any) => un
     },
   } as unknown as Hands
   let holds = o.holds ?? true
-  const fingers = openFingers({ hands, jobs: { window: (job: string) => (job === "lamp" ? 7 : undefined), holds: () => holds } })
-  return { fingers, asked, acts: () => asked.filter((one) => one.do !== "windows"), give: (yes: boolean) => { holds = yes } }
+  const queues = new Map<string, Promise<unknown>>()
+  const fingers = openFingers({ hands, queues, jobs: { window: (job: string) => (job === "lamp" ? 7 : undefined), holds: () => holds } })
+  return { fingers, queues, asked, acts: () => asked.filter((one) => one.do !== "windows"), give: (yes: boolean) => { holds = yes } }
 }
 const touch = (finger: any) => ({ job: "lamp", picture: 3, finger })
 
 test("each finger is what the Mac would do with it, at the same place in the window", async () => {
   const w = world()
   await w.fingers.touch(touch({ tap: [0.5, 0.25] }), 1000)
-  await w.fingers.touch(touch({ tap: [0, 1], times: 2 }), 1000)
+  await w.fingers.touch(touch({ tap: [0, 1], again: true }), 1000)
   await w.fingers.touch(touch({ hold: [0.1, 0.1] }), 1000)
   await w.fingers.touch(touch({ drag: [0.1, 0.5], to: [0.9, 0.5] }), 1000)
   await w.fingers.touch(touch({ scroll: [0.5, 0.5], by: [0.25, -0.5] }), 1000)
   assert.deepEqual(w.acts(), [
     { do: "point", with: { window: 7, at: [400, 150], seen: 1000 } },
-    { do: "point", with: { window: 7, at: [0, 600], times: 2, seen: 1000 } },
+    { do: "point", with: { window: 7, at: [0, 600], again: true, seen: 1000 } },
     { do: "point", with: { window: 7, at: [80, 60], right: true, seen: 1000 } },
     { do: "drag", with: { window: 7, from: [80, 300], to: [720, 300], seen: 1000 } },
     // The hands count both ways in window heights.
@@ -43,7 +44,7 @@ test("nothing is touched unless they are in control, and a finger that is not a 
   await assert.rejects(w.fingers.keys({ job: "lamp", words: "a" }), /Take over first/)
   await assert.rejects(w.fingers.enter({ job: "lamp", what: "card", words: "4000" }), /Take over first/)
   w.give(true)
-  for (const finger of [null, {}, { tap: [1.2, 0] }, { tap: ["0", 0] }, { tap: [0, 0], times: 3 }, { drag: [0, 0] }, { scroll: [0, 0], by: [NaN, 0] }])
+  for (const finger of [null, {}, { tap: [1.2, 0] }, { tap: ["0", 0] }, { tap: [0, 0], again: 3 }, { drag: [0, 0] }, { scroll: [0, 0], by: [NaN, 0] }])
     await assert.rejects(w.fingers.touch(touch(finger), 1000), /couldn't use that/)
   assert.deepEqual(w.acts(), [])
 })
@@ -91,4 +92,29 @@ test("a friend or a second is refused what is private before its words are read"
     const unread = { job: "lamp", get words(): string { throw new Error("read") } }
     assert.equal(reachOf({ id: "b", name: "Ben", what, here: true, seen: 0 }).may("enter", unread), false)
   }
+})
+
+test("a job's line is forgotten when its last one is done", async () => {
+  const w = world()
+  const both = [w.fingers.touch(touch({ tap: [0.5, 0.5] }), 1000), w.fingers.keys({ job: "lamp", words: "a" })]
+  assert.equal(w.queues.size, 1)
+  await Promise.all(both)
+  await assert.rejects(w.fingers.keys({ job: "other", words: "a" }), /no window/)
+  await new Promise((done) => setImmediate(done))
+  assert.equal(w.queues.size, 0)
+})
+
+test("scrolls that wait are added up to one, and what comes after them goes after them", async () => {
+  let go: () => void = () => {}
+  const held = new Promise<void>((done) => (go = done))
+  const w = world({ answer: (what) => (what === "scroll" ? held.then(() => ({ did: true })) : { did: true }) })
+  const scroll = (by: number, at = 0.5) => w.fingers.touch(touch({ scroll: [at, 0.5], by: [0, by] }), undefined)
+  const first = scroll(0.125)
+  await new Promise((done) => setImmediate(done)) // it is under way
+  const all = [first, scroll(0.125), scroll(0.25), scroll(0.5), w.fingers.touch(touch({ tap: [0.5, 0.5] }), 1000), scroll(0.0625), scroll(0.125, 0.2), w.fingers.keys({ job: "lamp", words: "a" }), scroll(0.25, 0.2)]
+  go()
+  await Promise.all(all)
+  assert.deepEqual(w.acts().map((one) => (one.do === "scroll" ? [one.with.at[0], one.with.by[1]] : one.do)), [
+    [400, 0.125], [400, 0.875], "point", [400, 0.0625], [160, 0.125], "type", [160, 0.25],
+  ])
 })

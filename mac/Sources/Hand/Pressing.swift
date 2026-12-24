@@ -55,9 +55,9 @@ extension Acts {
   }
 
   /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
-  private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false) async throws -> Did {
+  private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false, again: Bool = false) async throws -> Did {
     guard Touch.hasPointer else { return .not(.notAllowed) }
-    try await Touch.click(window, at: at, times: times, right: right)
+    try await Touch.click(window, at: at, times: times, right: right, again: again)
     return .did(.pointer)
   }
 
@@ -100,8 +100,8 @@ extension Acts {
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
     let link = within.contains { $0.role == "AXLink" }
-    let times = ask.times ?? 1, right = ask.right ?? false
-    if times > 1 || right { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right) }
+    let times = ask.times ?? 1, right = ask.right ?? false, again = ask.again ?? false
+    if times > 1 || right || again { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right, again: again) }
     // The nearest control. Only a drawing or a map, which is none, gets the pointer at this very place.
     for element in within {
       guard let role = element.role, Naming.hasRole(role) else { continue }

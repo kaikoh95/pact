@@ -145,8 +145,8 @@ describe("fingers on the live picture", () => {
     let got = await fingers(stand, 5)
     for (const end = Date.now() + 8000; !got.some((one) => one.hold); got = await fingers(stand, got.length + 1)) assert.ok(Date.now() < end, JSON.stringify(got))
     near(got[0].tap, [0.2, 0.3])
-    assert.equal(got[0].times, undefined)
-    assert.equal(got[1].times, 2)
+    assert.equal(got[0].again, undefined)
+    assert.equal(got[1].again, true)
     near(got[2].scroll, [0.5, 0.7])
     assert.ok(got.slice(2).filter((one) => one.scroll).every((one) => one.by[1] > 0 && Math.abs(one.by[0]) < 0.02))
     const rest = got.filter((one) => !one.tap && !one.scroll)
@@ -238,6 +238,24 @@ describe("fingers on the live picture", () => {
     assert.deepEqual(sent(stand).map((one) => { const { job: _, ...keys } = one.with as Record<string, unknown>; return keys }), [
       { words: "Hi 你好" }, { back: 1 }, { key: "Return" }, { words: "teh" }, { back: 2, words: "he" }, { words: "👨‍👩‍👧" },
     ])
+  })
+
+  test("a whole sign deleted on the phone is one backspace on the Mac", async t => {
+    const { stand, page } = await open(t)
+    await page.getByRole("button", { name: "Keyboard" }).click()
+    const field = page.getByRole("textbox", { name: "Keyboard for the Mac" })
+    const signs = ["👨‍👩‍👧", "🇸🇬", "👋🏽", "e\u0301"]
+    await page.keyboard.insertText(signs.join(""))
+    await fingers(stand, 1)
+    for (const sign of [...signs].reverse()) {
+      // As the phone's keyboard does it: the whole sign goes at once.
+      await field.evaluate((area: HTMLTextAreaElement, sign) => {
+        area.value = area.value.slice(0, -sign.length)
+        area.dispatchEvent(new Event("input", { bubbles: true }))
+      }, sign)
+    }
+    for (const end = Date.now() + 8000; sent(stand).length < 5; await pause(20)) assert.ok(Date.now() < end, JSON.stringify(sent(stand)))
+    assert.deepEqual(sent(stand).slice(1).map((one) => (one.with as { back: number }).back), [1, 1, 1, 1])
   })
 
   test("what is typed in the private field goes to the Mac and is nowhere on the phone afterwards", async t => {

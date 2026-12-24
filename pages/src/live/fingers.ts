@@ -98,7 +98,8 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
     else if (!mode) {
       const again = e.timeStamp - tapped < AGAIN
       tapped = again ? 0 : e.timeStamp
-      say(again ? { tap: at, times: 2 } : { tap: at }, start.picture)
+      // The first has pressed already: the second is only the second click.
+      say(again ? { tap: at, again: true } : { tap: at }, start.picture)
     }
     mode = ""
   }
@@ -148,13 +149,16 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
 export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: "Return" }) => void) {
   const pad = "\u200b".repeat(4) // something to delete
   let had = pad, composing = false
+  // By whole signs: the Mac deletes a family or a flag with one backspace.
+  const signs = new Intl.Segmenter()
+  const parts = (text: string) => Array.from(signs.segment(text), (one) => one.segment)
   const reset = () => {
     field.value = had = pad
     field.setSelectionRange(pad.length, pad.length)
   }
   const look = () => {
     if (composing) return
-    const now = [...field.value], was = [...had]
+    const now = parts(field.value), was = parts(had)
     let same = 0
     while (same < was.length && same < now.length && was[same] === now[same]) same++
     const back = was.length - same, words = now.slice(same).join("")
