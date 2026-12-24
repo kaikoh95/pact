@@ -659,7 +659,7 @@ function glide(target: HTMLElement) {
   else target.scrollIntoView({ block: "start", behavior })
   whenStill(() => {
     endGlide()
-    keep(stretched(track, told(), world()))
+    rest() // whether it arrived or the visitor took over, a way up to the top counts
     finder.arrived()
   })
 }
