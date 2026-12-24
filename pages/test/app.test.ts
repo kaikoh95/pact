@@ -1690,6 +1690,10 @@ describe("fitting", () => {
     const who = (await page.locator(".plan .who").first().boundingBox())!
     assert.ok(words.width > who.width * 1.5, `the step is ${words.width} wide beside a name of ${who.width}`)
     assert.ok(who.height < 30, `the name takes ${who.height}`)
+  })
+
+  test("a very long title on Now's card starts at the left like the rest of it", async () => {
+    await open({ scene: "long", path: "/" })
     assert.equal(await page.locator(".ask-job").first().evaluate((e) => getComputedStyle(e).textAlign), "left")
   })
 
@@ -2219,7 +2223,7 @@ describe("the keyboard keeps its place", () => {
       path: "/job/lamp",
       before: (stand) => stand.change("job/lamp", (job: any) => (job.questions = [{ ...job.questions[0], kind: "yours", private: "card", title: "Type your card", yes: "Take over" }])),
     })
-    await tabTo(card("Type your card").getByRole("button", { name: "Take over" }))
+    await tabTo(card("Type your card").getByRole("button", { name: atTheMac ? "Take over" : "Type it here" }))
     await page.keyboard.press("Enter")
     // the card goes with the same news that hands them the window
     await until(() => sent("take").length + sent("answer").length === 1, "the yes")
@@ -2233,6 +2237,13 @@ describe("small things", () => {
     await open({ path: "/job/lamp", before: (stand) => stand.change("job/lamp", (job: any) => (job.ai = "")) })
     await heading("Desk lamp")
     assert.equal(await page.getByText(/^With\s*$/).count(), 0)
+  })
+
+  test("a question says which job it is of on Now, and not again under the job's own title", async () => {
+    await open({ path: "/" })
+    await card("Pay $24.00?").getByRole("button", { name: "Desk lamp" }).click()
+    await heading("Desk lamp")
+    assert.equal(await card("Pay $24.00?").getByText("Desk lamp").count(), 0)
   })
 
   test("an address that can't be read has a way back", async () => {
