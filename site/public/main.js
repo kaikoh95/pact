@@ -16,6 +16,7 @@ const back = $("#back")
 const pauseButton = $("#pause")
 const round = $("#round")
 const circle = $("#circle")
+const yesButton = $("#yes")
 const steps = [...$("#steps").children].map(item => ({
   title: item.querySelector("b").textContent,
   line: item.querySelector("span").textContent,
@@ -41,6 +42,7 @@ const pickButton = name => $(`#picks [data-kind="${name}"]`)
 function show(state) {
   if (state === "plain") startOver()
   stage.dataset.state = state
+  if (state !== "asking") unpress()
   keepFocus()
   fit()
   reach(state)
@@ -78,7 +80,11 @@ function buildSteps() {
     button.type = "button"
     button.append(document.createElement("i"))
     button.setAttribute("aria-label", dots.dataset.name.replace("{n}", i + 1).replace("{all}", steps.length).replace("{title}", title))
-    button.addEventListener("click", () => journey.goTo(i))
+    button.addEventListener("click", () => {
+      unpress()
+      agreed = i > askAt   // a step after the question counts as the yes
+      journey.goTo(i)
+    })
     dots.append(button)
   })
 }
@@ -92,6 +98,7 @@ function setStep(next) {
     now.animate([{ opacity: 0 }, { opacity: 1 }], 200)
   }
   index = next
+  if (next <= askAt) agreed = false   // gone back past the question, so it asks again
   back.disabled = index === 0
   ;[...dots.children].forEach((dot, i) => {
     if (i === index) dot.setAttribute("aria-current", "step")
@@ -102,10 +109,6 @@ function setStep(next) {
 }
 
 const setProgress = k => dots.children[index].style.setProperty("--k", k)
-
-function lockSteps() {
-  ;[...dots.children].forEach((dot, i) => { dot.disabled = i > askAt && !agreed })
-}
 
 // ---------- The drawing ----------
 
@@ -135,7 +138,10 @@ function fit() {
 }
 
 const events = {
-  onStep: setStep,
+  onStep(next) {
+    setStep(next)
+    seat()
+  },
   onProgress: setProgress,
   onAsk(open) {
     if (open) show("asking")
@@ -206,7 +212,6 @@ function begin(picked) {
   kind = picked
   agreed = false
   owed = 0
-  lockSteps()
   setStep(0)
   // The drawing measures the pick boxes as it starts, so it starts before the page changes.
   journey.start(kind, pickButton(kind).textContent.trim())
@@ -220,12 +225,36 @@ function press(picked) {
   focusWords()
 }
 
-function answer(yes) {
-  agreed = yes
-  lockSteps()
+// The one answer there is. The button says it, and so does a scroll down at the question.
+function agree() {
+  agreed = true
+  journey.answer()
+}
+
+function answer() {
+  unpress()
   resume()
-  journey.answer(yes)
+  agree()
   focusWords()
+}
+
+// A scroll presses the button where it can be seen: down for a moment, then the yes. It takes no focus and doesn't un-pause.
+const PRESS = 300
+let pressing = 0
+
+function pressYes() {
+  if (pressing) return
+  yesButton.classList.add("pressed")
+  pressing = setTimeout(() => {
+    unpress()
+    agree()
+  }, PRESS)
+}
+
+function unpress() {
+  clearTimeout(pressing)
+  pressing = 0
+  yesButton.classList.remove("pressed")
 }
 
 function pickAnother(options) {
@@ -246,8 +275,7 @@ for (const button of document.querySelectorAll("#picks button")) {
   button.addEventListener("blur", () => look(null))
 }
 
-$("#yes").addEventListener("click", () => answer(true))
-$("#no").addEventListener("click", () => answer(false))
+yesButton.addEventListener("click", answer)
 $("#again").addEventListener("click", () => {
   startOver()
   press(kind)
@@ -274,10 +302,10 @@ stillWanted.addEventListener("change", () => {
 
 // ---------- Scrolling through the journey ----------
 
-// A scroll moves the journey along, or back. The first screen stays where it is until there is nothing left to scroll through.
+// A scroll moves the journey along, or back. The first screen stays where it is while there is anything left to scroll through.
 // The browser scrolls as it always does. The page is only longer, and this follows along.
 const EACH = 360   // pixels for each step, on every screen, because a flick is as long on a small one
-const WAIT = 900   // pixels that a question holds it for
+const WAIT = 900   // pixels to spare for what is left of a flick that is let go
 const SLIP = .08   // of a step: less than this isn't a scroll yet
 const REST = 150   // milliseconds without scrolling: it has stopped
 const LONG = 1200   // milliseconds: a scroll that goes on for longer than this counts again
@@ -286,19 +314,22 @@ let run = 0   // how far down the page the first screen stays where it is
 let owed = 0   // steps scrolled that haven't moved anything yet
 let stopping = 0
 let landed = 0
-let nudged = false
+let down = true   // which way the last scroll went
 
 // Paused, or with reduced motion, it goes from one still picture to the next.
 const stepwise = () => paused || stillWanted.matches
 const left = () => (stepwise() ? (agreed ? steps.length : askAt) - index - owed : journey.left())
+// Enlarged text, or the plain version: the first screen has to move to be read.
+const tooTall = () => stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1
 
-// How much further it can be scrolled before the first screen goes along. A question holds it for a while, and is never answered by scrolling.
-function ahead(fresh) {
-  if (stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1) return 0   // enlarged text, or the plain version: it has to move to be read
+// How much further it can be scrolled before the first screen goes along: all that is left of the story, the question included.
+function ahead() {
+  if (tooTall()) return 0
+  const after = (last - askAt) * EACH + WAIT   // the steps after the question
   switch (stage.dataset.state) {
-    case "intro": return (askAt + 1) * EACH + WAIT
-    case "telling": return left() * EACH + WAIT
-    case "asking": return fresh ? WAIT : Math.min(run - at, WAIT)
+    case "intro": return (steps.length + 1) * EACH + WAIT
+    case "telling": return Math.max(0, left()) * EACH + (agreed ? WAIT : after)
+    case "asking": return after
     default: return 0
   }
 }
@@ -309,46 +340,71 @@ function hold(until) {
 }
 
 // Nothing ever moves under someone who is reading further down.
-function stretch(fresh = true) {
-  if (!gliding && at <= run) hold(at + ahead(fresh))
+function stretch() {
+  if (!gliding && at <= run) hold(at + ahead())
 }
 
-// A scroll that gets to the question or to the end stops there, and what is left of it is let go.
+// What has played by itself needn't be scrolled through on the way down, but it can be scrolled back through.
+// So there is always as much page above as there is story behind. Moving along it while the first screen stays put can't be seen.
+function seat() {
+  if (stopping || gliding || at > run || !journey || tooTall()) return
+  const state = stage.dataset.state
+  if (state !== "telling" && state !== "asking" && state !== "done") return
+  const behind = state === "done" && index === last ? steps.length : index
+  const above = behind && (behind + 1) * EACH
+  if (at >= above) return
+  hold(above + ahead())
+  scrollTo({ top: at = above, behavior: "instant" })
+}
+
+// A scroll that gets down to the question or to the end stops there, and what is left of it is let go.
 function reach(state) {
-  if (!stopping) stretch()
-  else if (state !== "telling") landed = performance.now()
   if (state !== "telling") owed = 0
+  if (!stopping) {
+    stretch()
+    seat()
+  } else if (state !== "telling" && down) landed = performance.now()
 }
 
 function rest() {
-  const fresh = landed > 0
   clearTimeout(stopping)
   stopping = landed = 0
-  nudged = false
-  stretch(fresh)
+  stretch()
+  seat()
 }
 
 // The way that was scrolled while the first screen stayed put is taken back. That can't be seen.
 function startOver() {
   clearTimeout(stopping)
   stopping = landed = owed = 0
+  unpress()
   const top = at - Math.min(at, run)
   hold(0)
   if (top !== at) scrollTo({ top: at = top, behavior: "instant" })
 }
 
-function nudge() {
-  if (!nudged && !stillWanted.matches) $("#ask").animate([{ scale: 1 }, { scale: 1.03 }, { scale: 1 }], { duration: 350, easing: "ease-in-out" })
-  nudged = true
-}
-
 function go(by) {
   const state = stage.dataset.state
-  if (state === "asking" && by > 0) return nudge()
+  if (by < 0) unpress()
+  if (state === "done" && by > 0) return
+  if (state === "asking") {
+    owed = by > 0 ? Math.max(0, owed) + by : Math.min(0, owed)
+    if (by > 0) {
+      if (owed <= SLIP) return
+      owed = 0
+      landed = performance.now()   // the rest of this flick mustn't run on through the next steps
+      return pressYes()
+    }
+  }
   if (!stepwise()) return journey.push(by)
-  const from = { done: steps.length, stopped: askAt + 1 }[state] ?? index
+  const from = state === "done" ? steps.length : index
   owed = from ? owed + by : Math.max(0, owed + by)
   const whole = Math.trunc(owed)
+  // Paused on the way to the question, a scroll down shows the question.
+  if (state === "telling" && from === askAt && !agreed && whole > 0) {
+    owed = 0
+    return journey.goTo(askAt)
+  }
   const to = Math.min(Math.max(from + whole, 0), agreed ? steps.length : Math.max(from, askAt))
   owed = to === from + whole ? owed - whole : 0
   if (to === from) return
@@ -365,18 +421,20 @@ addEventListener("scroll", () => {
     at = to
     return
   }
-  if (!stopping) stretch(false)   // what has played by itself needn't be scrolled through any more
+  if (!stopping) stretch()
   const by = (Math.min(to, run) - Math.min(at, run)) / EACH
   if (at > run && to <= run) landed = performance.now()
   at = to
   clearTimeout(stopping)
   stopping = setTimeout(rest, REST)
   if (landed) {
-    if (performance.now() - landed < LONG) return
+    // The first screen holds still for the rest of the flick, however far that goes.
+    if (performance.now() - landed < LONG) return at <= run && hold(Math.max(run, at + WAIT))
     landed = 0
     stretch()
   }
   if (!by) return
+  down = by > 0
   if (stage.dataset.state !== "intro") return go(by)
   owed = Math.max(0, owed + by)
   if (owed <= SLIP || !journey) return
@@ -630,7 +688,7 @@ buildSteps()
 setStep(0)
 new ResizeObserver(() => {
   fit()
-  if (!stopping) stretch(false)
+  if (!stopping) stretch()
 }).observe(stage)
 new ResizeObserver(fit).observe(words)
 new ResizeObserver(fit).observe(intro.querySelector("p"))

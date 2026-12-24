@@ -1,8 +1,8 @@
 // Runs the drawing and answers the page. The page owns every word and button; this owns the canvas.
 import { free, light } from "./light.js";
-import { clamp, mix, soft } from "./path.js";
+import { clamp, mix } from "./path.js";
 import { createCast, createFace, createScene, SHARE } from "./scene.js";
-import { ASK, asking, camera, fresh, gone, HOLD, jump, left, move, outcome, progress, stepAt, still as stillAt, STOPPING, tick } from "./story.js";
+import { ASK, asking, camera, fresh, gone, HOLD, jump, left, move, outcome, progress, stepAt, still as stillAt, tick } from "./story.js";
 
 const NAME_SPACE = 70, CALM = 2.4;   // room for the name under an avatar, and the one moment used for still pictures
 const PIXELS = 4.6e6, SHARPEST = 2, PATIENCE = 4000;   // how sharp, and how long to wait for a graphics chip that dropped out
@@ -35,12 +35,12 @@ export async function createJourney(canvas, options) {
     const { w, h } = size(), room = safe(), k = still || !view ? 1 : 1 - Math.exp(-dt * 8); let target, places;
     if (mode === "intro") { const first = waiting(); if (!first) return; target = view = first.view; places = first.places; }
     else {
-      const back = story.answer === false ? soft(story.after, .2, 1.7) : 0; target = camera(story.t, { w, h }, room, back);
+      target = camera(story.t, { w, h }, room);
       view = view ? { x: mix(view.x, target.x, k), y: mix(view.y, target.y, k), zoom: view.zoom * (target.zoom / view.zoom) ** k } : target;
     }
     L.begin(now, view, dark);
     if (mode === "intro") cast.draw(places, still ? 99 : since, now, dark, look);
-    else scene.draw(story.t, now, { ...view, half: w / 2 / view.zoom, word: [0, h / 2 - room.bottom * .5] }, dark, story.answer === false ? story.after : 0);
+    else scene.draw(story.t, now, { ...view, half: w / 2 / view.zoom, word: [0, h / 2 - room.bottom * .5] }, dark);
   }
 
   // The avatar in the page's own round window. It is drawn on the big canvas and copied before anyone sees it there, so there is one set of pictures and one graphics chip in use.
@@ -54,11 +54,11 @@ export async function createJourney(canvas, options) {
   // Tells the page what changed. A still picture belongs to the step that was asked for. A moving one says how far it has got.
   function report() {
     if (mode !== "telling" || over) return;
-    const there = stepAt(story.t), at = still || paused ? step : story.answer && story.t >= HOLD ? Math.max(there, ASK + 1) : there, part = still ? 1 : at === there ? progress(story.t) : 0;
+    const there = stepAt(story.t), at = still || paused ? step : story.yes && story.t >= HOLD ? Math.max(there, ASK + 1) : there, part = still ? 1 : at === there ? progress(story.t) : 0;
     if (at !== step || filled < 0) { step = at; filled = -1; onStep(at); }
     if (part !== filled && (part === 1 || Math.abs(part - filled) > .004)) { filled = part; onProgress(part); }
     if (asking(story) !== open) { open = asking(story); onAsk(open); }
-    const how = outcome(story), end = story.answer !== false && (still || paused) ? null : how;
+    const how = outcome(story), end = still || paused ? null : how;
     if (end && !ended) { ended = true; onEnd(end); } else if (!how && ended) { ended = false; onEnd(null); }
   }
 
@@ -107,16 +107,16 @@ export async function createJourney(canvas, options) {
   }
   function goTo(index) {
     if (mode !== "telling") return;
-    const from = story.answer === false ? fresh() : story; step = from.answer ? index : Math.min(index, ASK); filled = -1; pushed = 0;
-    story = still || paused ? { ...from, t: stillAt(step), after: 0 } : jump(from, step); ended = false; fade(); report();
+    step = index; filled = -1; pushed = 0;
+    story = still || paused ? { ...jump(story, index), t: stillAt(index) } : jump(story, index); ended = false; fade(); report();
   }
-  function answer(yes) {
-    if (!asking(story)) return; story = { ...story, answer: yes }; pushed = 0;
-    if (!still) { report(); refresh(); } else if (yes) goTo(ASK + 1); else { story.after = STOPPING; fade(); report(); }
+  function answer() {
+    if (!asking(story)) return; story = { ...story, yes: true }; pushed = 0;
+    if (still || paused) goTo(ASK + 1); else { report(); refresh(); }
   }
   function setStill(on) {
-    still = on; if (mode === "telling" && !ended && !open && story.answer !== false) return goTo(step);
-    if (on && story.answer === false) story = { ...story, after: STOPPING }; refresh();
+    still = on; if (mode === "telling" && !ended && !open) return goTo(step);
+    refresh();
   }
 
   // A graphics chip that drops the drawing is usually back within a second or two. If it isn't, the page carries on without a drawing.

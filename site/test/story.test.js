@@ -28,23 +28,20 @@ test("the story waits at the question for as long as it takes", () => {
 });
 
 test("a yes carries on to the end", () => {
-  const after = run({ ...run(fresh(), 60), answer: true }, 60);
+  const after = run({ ...run(fresh(), 60), yes: true }, 60);
   assert.equal(asking(after), false);
   assert.equal(after.t, END);
   assert.equal(outcome(after), "done");
 });
 
-test("not now ends it there, with nothing ordered", () => {
-  const after = run({ ...run(fresh(), 60), answer: false }, 60);
-  assert.equal(after.t, HOLD);
-  assert.equal(asking(after), false);
-  assert.equal(outcome(after), "stopped");
+test("there is no other answer: without a yes it never gets past the question", () => {
+  assert.deepEqual(fresh(), { t: 0, yes: false });
+  assert.equal(run(fresh(), 6000).t, HOLD);
 });
 
-test("nobody can skip past the question without a yes", () => {
-  for (const i of [7, 8, 9]) assert.equal(stepAt(jump(fresh(), i).t), ASK);
-  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 9).t), 9);
-  assert.equal(stepAt(jump({ ...fresh(), answer: true }, 2).t), 2);
+test("a step past the question counts as the yes, and the question or an earlier one takes it back", () => {
+  for (const i of [7, 8, 9]) assert.deepEqual(jump(fresh(), i), { t: STEPS[i], yes: true });
+  for (const i of [6, 2, 0]) assert.deepEqual(jump({ t: END, yes: true }, i), { t: STEPS[i], yes: false });
 });
 
 test("it can be moved by steps, however long each one takes to watch", () => {
@@ -60,23 +57,22 @@ test("moving it stops at the question and at the end, exactly", () => {
   assert.equal(asked.t, HOLD);
   assert.equal(asking(asked), true);
   assert.equal(left(asked), 0);
-  const done = move({ ...asked, answer: true }, 40);
+  const done = move({ ...asked, yes: true }, 40);
   assert.equal(done.t, END);
   assert.equal(outcome(done), "done");
   assert.equal(left(done), 0);
   for (const by of [.1, 1, 3.7]) assert.ok(Math.abs(left(fresh()) - left(move(fresh(), by)) - by) < 1e-9, `${by} fewer to go`);
 });
 
-test("going back keeps a yes and takes back a no", () => {
-  const yes = move({ ...fresh(), t: STEPS[8], answer: true }, -4);
-  assert.equal(yes.answer, true);
-  assert.equal(yes.t, STEPS[4]);
-  const no = { ...fresh(), t: HOLD, answer: false, after: 3 };
-  assert.deepEqual(move(no, 1), no, "there is nothing after a no");
-  const back = move(no, -.5);
-  assert.equal(back.answer, null);
-  assert.equal(outcome(back), null);
-  assert.ok(back.t < HOLD && stepAt(back.t) === ASK);
+test("going back keeps a yes until it passes the question", () => {
+  const back = move({ t: STEPS[9], yes: true }, -2);
+  assert.deepEqual(back, { t: STEPS[7], yes: true });
+  const past = move(back, -.5);
+  assert.equal(past.yes, false);
+  assert.ok(past.t < HOLD && stepAt(past.t) === ASK);
+  assert.equal(asking(move(past, 40)), true, "and it asks again on the way down");
+  // On from the question after a yes, however little, the yes stays.
+  assert.equal(move({ t: HOLD, yes: true }, .01).yes, true);
 });
 
 test("each still picture shows its own step, and the seventh shows the question", () => {

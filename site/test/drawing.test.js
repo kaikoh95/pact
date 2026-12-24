@@ -235,7 +235,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await state(page, "asking")
     await rest(page)
     await state(page, "asking")
-    await button(page, "Yes, order it").click()
+    await button(page, "Yes").click()
     await state(page, "telling")
     assert.equal(await dot(page, 8).getAttribute("aria-current"), "step")
     await dot(page, 10).click()
@@ -249,7 +249,7 @@ describe("the real drawing", { concurrency: 5 }, () => {
     assert.deepEqual(page.problems, [])
   })
 
-  test("a scroll carries it along in one smooth stretch, stops it at the question, and can take it back", async t => {
+  test("a scroll carries it along in one smooth stretch, stops it at the question, says yes there, and can take it back", async t => {
     const page = await open(t, { width: 900, height: 700 })
     await page.evaluate(() => {
       window.passed = [1]
@@ -269,25 +269,17 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await state(page, "asking")
     assert.deepEqual(await page.evaluate(() => window.passed), [1, 2, 3, 4, 5, 6, 7], "it passes through every step")
     await rest(page, 700)
-    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100)
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100)
+    await state(page, "telling")
+    await rest(page, 900)
+    assert.equal(await current(page), 8, "the yes, and no further")
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100)
     await rest(page, 900)
     assert.equal(await now(page), "telling")
-    assert.equal(await current(page), 6)
-    assert.equal(await page.locator("#stage").evaluate(el => el.getBoundingClientRect().top), 0)
-    assert.deepEqual(page.problems, [])
-  })
-
-  test("a no stops it where it is", async t => {
-    const page = await counted(t)
-    await pick(page)
-    await dot(page, 7).click()
+    assert.ok(await current(page) < 7, `back past the question, at ${await current(page)}`)
+    for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 100)
     await state(page, "asking")
-    await button(page, "Not now").click()
-    await state(page, "stopped")
-    await button(page, "Play it again").click()
-    await state(page, "telling")
-    await rest(page)
-    await state(page, "telling")
+    assert.equal(await page.locator("#stage").evaluate(el => el.getBoundingClientRect().top), 0)
     assert.deepEqual(page.problems, [])
   })
 
@@ -336,8 +328,10 @@ describe("the real drawing", { concurrency: 5 }, () => {
     }
     assert.equal(new Set(seen.map(shot => shot.toString("base64"))).size, 7, "every step looks different")
     await state(page, "asking")
-    await button(page, "Not now").click()
-    await state(page, "stopped")
+    await button(page, "Yes").click()
+    await rest(page)
+    assert.equal(await current(page), 8)
+    assert.equal(await now(page), "telling")
     assert.deepEqual(page.problems, [])
   })
 
@@ -400,30 +394,30 @@ describe("the real drawing", { concurrency: 5 }, () => {
     }), true)
   })
 
-  test("after a yes, going back to the question stays there and doesn't ask twice", async t => {
+  test("after a yes, going back to the question takes it back and asks again", async t => {
     const page = await counted(t, { reducedMotion: "reduce" })
     await toQuestion(page)
-    await button(page, "Yes, order it").click()
+    await button(page, "Yes").click()
     await rest(page)
     assert.equal(await current(page), 8)
-    for (const n of [7, 6]) {
+    for (const [n, state] of [[7, "asking"], [6, "telling"]]) {
       await button(page, "Back").click()
       await rest(page)
       assert.equal(await current(page), n)
-      assert.equal(await now(page), "telling")
+      assert.equal(await now(page), state)
     }
   })
 
   test("while it is paused every step can be looked at, the last one too", async t => {
     const page = await counted(t)
     await toQuestion(page)
-    await button(page, "Yes, order it").click()
+    await button(page, "Yes").click()
     await button(page, "Pause").click()
-    for (const n of [7, 10]) {
+    for (const [n, state] of [[7, "asking"], [10, "telling"]]) {
       await dot(page, n).click()
       await rest(page)
       assert.equal(await current(page), n)
-      assert.equal(await now(page), "telling")
+      assert.equal(await now(page), state)
     }
     await button(page, "Play").click()
     await state(page, "done")
@@ -443,18 +437,6 @@ describe("the real drawing", { concurrency: 5 }, () => {
     await press("#again", step(6), "#next")
     assert.equal(await current(page), 7)
     assert.equal(await now(page), "asking", "a new run asks again")
-  })
-
-  test("not now stays not now when motion is turned off or on", async t => {
-    const page = await counted(t)
-    await toQuestion(page)
-    await button(page, "Not now").click()
-    for (const reducedMotion of ["reduce", "no-preference"]) {
-      await page.emulateMedia({ reducedMotion })
-      await state(page, "stopped")
-      await rest(page, 300)
-      assert.equal(await now(page), "stopped")
-    }
   })
 
   test("with reduced motion a new picture fades in", async t => {

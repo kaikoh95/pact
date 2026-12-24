@@ -46,6 +46,7 @@ fieldset { border: 0; min-width: 0 }
 .icon svg { width: 1.25rem; height: 1.25rem }
 /* On the pale page the gel needs a firmer rim to read as a button. */
 :is(.btn, #picks span).gel { box-shadow: 0 0 0 1px light-dark(rgba(150, 100, 80, .24), rgba(0, 0, 0, .35)), 0 2px 4px light-dark(rgba(120, 66, 44, .08), rgba(0, 0, 0, .3)), 0 14px 30px -16px light-dark(rgba(120, 66, 44, .45), rgba(0, 0, 0, .7)), inset 0 0 18px light-dark(rgba(255, 226, 212, .6), rgba(255, 215, 235, .05)) }
+.btn.go.pressed { translate: 0 1px; filter: brightness(.9); box-shadow: inset 0 3px 8px rgba(120, 70, 10, .35) }
 .btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 20px -8px rgba(240, 160, 20, .7) }
 
 /* The first screen, with the header lying over it, stays where it is while the journey is scrolled through. The page is longer by that much, which main.js sets. */
@@ -168,7 +169,7 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #caption > * { grid-area: 1 / 1 }
 .sizer { visibility: hidden }
 #ask { width: min(100%, 30rem); padding: clamp(18px, 3vw, 28px); border-radius: 30px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .78), 0 22px 50px -18px light-dark(rgba(150, 92, 40, .42), rgba(0, 0, 0, .75)), inset 0 0 22px light-dark(rgba(255, 232, 206, .6), rgba(255, 215, 235, .05)) }
-.buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 10px; margin-top: 1.1rem }
+.buttons { display: grid; justify-content: center; grid-template-columns: minmax(0, 14rem); margin-top: 1.1rem }
 #ask h2 { font-size: clamp(1.45rem, 1.2rem + .9vw, 2rem) }
 #ask .btn { padding-inline: .75em }
 #end #done h2 { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.02 }
@@ -181,9 +182,8 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 #dots button:focus-visible { outline-offset: -2px }
 #dots i { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: light-dark(rgba(90, 60, 50, .58), rgba(255, 235, 225, .42)); transition: height .2s }
 #dots i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--k, 0)) }
-#dots button:hover:not(:disabled) i, #dots [aria-current] i { height: 10px; border-radius: 5px }
+#dots button:hover i, #dots [aria-current] i { height: 10px; border-radius: 5px }
 #dots [aria-current] i { box-shadow: inset 0 0 0 1.5px var(--ink) }
-#dots button:disabled i { opacity: .45 }
 #mid, #controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px }
 #mid { flex-basis: 100% }
 #controls { min-height: 48px }
@@ -226,17 +226,15 @@ h1 { max-width: 13.5em; font-size: clamp(2.1rem, min(1.3rem + 5.6vw, 11.2vw, 12s
 
 /* ---------- What each state shows ---------- */
 #stage:not([data-state="intro"], [data-state="plain"]) #intro { display: none }
-#stage:is([data-state="telling"], [data-state="asking"], [data-state="done"], [data-state="stopped"]) #words { visibility: visible }
+#stage:is([data-state="telling"], [data-state="asking"], [data-state="done"]) #words { visibility: visible }
 #stage:not([data-state="telling"]) #caption,
 #stage:not([data-state="asking"]) #ask,
-#stage:not([data-state="done"], [data-state="stopped"]) #end,
-#stage:not([data-state="done"]) #done,
-#stage:not([data-state="stopped"]) #stopped,
+#stage:not([data-state="done"]) #end,
 #stage:not([data-state="plain"]) #plain,
 #stage[data-state="intro"] :is(#dots, #restart),
-#stage:not([data-state="done"], [data-state="stopped"]) :is(#again, #other),
-#stage:is([data-state="done"], [data-state="stopped"]) #dots,
-#stage:not([data-state="done"], [data-state="stopped"]) #mid { display: none }
+#stage:not([data-state="done"]) :is(#again, #other),
+#stage[data-state="done"] #dots,
+#stage:not([data-state="done"]) #mid { display: none }
 #stage:is([data-state="telling"], [data-state="asking"]) #dots { visibility: visible }
 
 .when-paused, .paused .when-playing, #back, #next { display: none }

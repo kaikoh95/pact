@@ -49,7 +49,7 @@ async function toQuestion(page, name) {
 
 async function toDone(page, name) {
   await toQuestion(page, name)
-  await button(page, "Yes, order it").click()
+  await button(page, "Yes").click()
   await state(page, "done")
 }
 
@@ -231,7 +231,7 @@ describe("page", { concurrency: 6 }, () => {
 
     await pick(still)
     for (let n = 2; n <= 7; n++) await button(still, "Next").click()
-    await button(still, "Yes, order it").click()
+    await button(still, "Yes").click()
     for (let n = 9; n <= 11; n++) await button(still, "Next").click()
     await state(still, "done")
     const kept = await still.locator("#done").evaluate(el => el.getAnimations({ subtree: true }).length)
@@ -281,42 +281,39 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await dot(page, 6).evaluate(el => el.style.getPropertyValue("--k")), "0")
   })
 
-  test("the question waits, locks what follows, and yes carries on", async t => {
+  test("the question has one answer, Yes, and nothing is locked", async t => {
     const page = await open(t, { standIn: QUICK })
+    assert.equal(await page.locator("#steps li[data-ask] span").textContent(), "Ready to order the lamp for Mum? $18, split three ways.")
     await toQuestion(page)
-    assert.ok(await shown(page.getByRole("heading", { name: "Order the lamp for Mum?" })))
+    assert.ok(await shown(page.getByRole("heading", { name: "Ready to order the lamp for Mum?" })))
     assert.ok(await shown(page.getByText("$18, split three ways", { exact: true })))
+    assert.deepEqual(await page.locator("#ask button").allInnerTexts(), ["Yes"])
+    assert.equal(await page.locator("#no, #stopped").count(), 0)
+    assert.doesNotMatch(await page.locator("body").textContent(), /not now/i)
     assert.equal(await focused(page), "words", "focus must not move by itself")
-    for (const n of [8, 9, 10]) assert.ok(await dot(page, n).isDisabled(), `step ${n}`)
-    assert.ok(await dot(page, 6).isEnabled())
-    const yes = await button(page, "Yes, order it").evaluate(el => getComputedStyle(el).backgroundImage)
-    assert.match(yes, /rgb\(255, 201, 92\)/)
+    assert.equal(await page.locator("#dots button:disabled").count(), 0)
     const gold = await page.locator("button").evaluateAll(all => all.filter(el => getComputedStyle(el).backgroundImage.includes("255, 201, 92")).map(el => el.innerText))
-    assert.deepEqual(gold, ["Yes, order it"])
-
-    await dot(page, 2).click()
-    await state(page, "telling")
-    await state(page, "asking")
-    await button(page, "Yes, order it").click()
+    assert.deepEqual(gold, ["Yes"])
+    await button(page, "Yes").click()
     assert.equal(await focused(page), "words")
-    assert.deepEqual(await calls(page, "answer"), [true])
-    for (const n of [8, 9, 10]) assert.ok(await dot(page, n).isEnabled(), `step ${n}`)
+    assert.equal((await calls(page, "answer")).length, 1)
     await state(page, "done")
   })
 
-  test("not now stops it and orders nothing", async t => {
-    const page = await open(t, { standIn: QUICK })
-    await toQuestion(page)
-    await button(page, "Not now").click()
-    await state(page, "stopped")
-    assert.deepEqual(await calls(page, "answer"), [false])
-    assert.equal(await focused(page), "words")
-    assert.ok(await shown(page.getByRole("heading", { name: "Nothing was ordered" })))
-    assert.ok(await shown(page.getByText("You said not now, so it stopped there.")))
-    assert.equal(await shown(page.getByText("The layer above all")), false)
-    await button(page, "Play it again").click()
-    await state(page, "asking")
-    for (const n of [8, 9, 10]) assert.ok(await dot(page, n).isDisabled(), `step ${n}`)
+  test("a step after the question counts as the yes, and the question or an earlier one takes it back", async t => {
+    const page = await open(t, { standIn: SLOW })
+    await pick(page)
+    await dot(page, 9).click()
+    await state(page, "telling")
+    assert.equal(await dot(page, 9).getAttribute("aria-current"), "step")
+    assert.deepEqual(await calls(page, "answer"), [], "the step itself is the yes")
+    for (const n of [7, 2]) {
+      await dot(page, n).click()
+      if (n !== 7) await dot(page, 7).click()
+      await state(page, "asking")
+      await dot(page, 10).click()
+      await state(page, "telling")
+    }
   })
 
   test("play it again keeps the avatar, and another can be picked", async t => {
@@ -328,7 +325,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(await focused(page), "words")
     await state(page, "asking")
     assert.deepEqual(await calls(page, "start"), ["grass", "grass"])
-    await button(page, "Yes, order it").click()
+    await button(page, "Yes").click()
     await state(page, "done")
 
     await button(page, "Pick another Pact").click()
@@ -376,13 +373,7 @@ describe("page", { concurrency: 6 }, () => {
       const page = await open(t, { width, height, standIn: QUICK })
       const [before] = await row(page, "pause")
       await toDone(page)
-      for (const end of ["done", "stopped"]) {
-        if (end === "stopped") {
-          await button(page, "Play it again").click()
-          await state(page, "asking")
-          await button(page, "Not now").click()
-          await state(page, "stopped")
-        }
+      for (const end of ["done"]) {
         const found = await row(page, "preview", "again", "other", "restart", "pause")
         const [preview, again, other, home, pause] = found
         assert.ok(level(found), `${end} ${JSON.stringify(found)}`)
@@ -416,9 +407,7 @@ describe("page", { concurrency: 6 }, () => {
       await same("#dots button:first-child i", "left", logo.left)
       await same("#dots button:last-child i", "right", theme.right)
       await state(page, "asking")
-      const [yes, no] = [await box("#yes"), await box("#no")]
-      if (width >= 360) assert.ok(yes.top === no.top && yes.right < no.left, `yes and no share a row at ${width}`)
-      await button(page, "Yes, order it").click()
+      await button(page, "Yes").click()
       await state(page, "done")
       const found = await row(page, "again", "other", "preview", "restart", "pause")
       const [again, other, preview, home, pause] = found
@@ -465,7 +454,7 @@ describe("page", { concurrency: 6 }, () => {
       await check("intro")
       await toQuestion(page)
       await check("asking")
-      await button(page, "Yes, order it").click()
+      await button(page, "Yes").click()
       await state(page, "telling")
       await check("telling")
       await state(page, "done")
@@ -581,90 +570,201 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(await stays(page))
   })
 
-  test("scrolling never says yes: the question stops it, and lets go after one more screen", async t => {
-    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
-    await page.mouse.move(500, 400)
-    await scroll(page, 200)
-    await scroll(page, EACH * 6)
-    await state(page, "asking")
-    await scroll(page, 500)
-    assert.ok(await stays(page), "it waits")
-    assert.equal(await page.locator("#stage").getAttribute("data-state"), "asking")
-    await scroll(page, 900)
-    assert.equal(await stays(page), false, "nobody is held there")
-    assert.deepEqual(await calls(page, "answer"), [])
-    // Back up, the question is still there to be answered.
-    await scroll(page, -700)
-    await state(page, "asking")
-    assert.ok(await stays(page))
-    await button(page, "Yes, order it").click()
-    await state(page, "telling")
-    await scroll(page, EACH * 3 + 10)
-    await state(page, "done")
-    assert.ok(await stays(page), "the end is seen before the page moves on")
-    await scroll(page, 300)
-    assert.equal(await stays(page), false)
-    assert.deepEqual(await calls(page, "answer"), [true])
-  })
-
   test("once the journey has ended by itself, the next scroll goes straight on", async t => {
-    for (const answer of ["Yes, order it", "Not now"]) {
-      const page = await open(t, { standIn: QUICK })
-      await toQuestion(page)
-      await button(page, answer).click()
-      await state(page, answer === "Not now" ? "stopped" : "done")
-      await page.waitForTimeout(250)
-      await page.mouse.move(700, 500)
-      await scroll(page, 300)
-      assert.ok(Math.abs(await top(page, "#stage") + 300) <= 1, `after "${answer}" the page is at ${await top(page, "#stage")}`)
+    const page = await open(t, { standIn: QUICK })
+    await toDone(page)
+    await page.waitForTimeout(250)
+    await page.mouse.move(700, 500)
+    await scroll(page, 300)
+    assert.ok(Math.abs(await top(page, "#stage") + 300) <= 1, `the page is at ${await top(page, "#stage")}`)
+  })
+
+  const step = page => page.evaluate(() => [...document.querySelectorAll("#dots button")].findIndex(dot => dot.ariaCurrent === "step") + 1)
+  const answers = async page => (await calls(page, "answer")).length
+  const now = page => page.locator("#stage").getAttribute("data-state")
+  // Notes every moment the Yes button is shown pressed.
+  const watchYes = page => page.evaluate(() => {
+    window.presses = 0
+    let on = false
+    new MutationObserver(() => {
+      const next = document.querySelector("#yes").classList.contains("pressed")
+      if (next && !on) window.presses++
+      on = next
+    }).observe(document.querySelector("#yes"), { attributes: true, attributeFilter: ["class"] })
+  })
+  // Scrolls up a step at a time and notes each step that shows, until nothing changes.
+  async function climb(page) {
+    const seen = [await step(page)]
+    for (let i = 0; i < 16; i++) {
+      await scroll(page, -EACH)
+      assert.ok(await stays(page), `the first screen left on the way up, at step ${await step(page)}`)
+      if (await step(page) !== seen.at(-1)) seen.push(await step(page))
     }
-  })
+    return seen
+  }
 
-  test("scrolling back from the end goes back into the journey, and a no can be thought over", async t => {
-    const page = await open(t, { standIn: SLOW, width: 1000, height: 800 })
-    await page.mouse.move(500, 400)
-    await scroll(page, 200)
-    await scroll(page, EACH * 6)
-    await button(page, "Not now").click()
-    await state(page, "stopped")
-    await scroll(page, -EACH)
-    await state(page, "telling")
-    await scroll(page, EACH + 4)
-    await state(page, "asking")
-    await button(page, "Yes, order it").click()
-    await scroll(page, EACH * 3 + 4)
-    await state(page, "done")
-    await scroll(page, -EACH * 1.5)
-    await state(page, "telling")
-    assert.ok(await dot(page, 9).getAttribute("aria-current"))
-  })
+  for (const [width, height] of [[1440, 900], [440, 956]]) {
+    test(`a scroll goes down through it, says yes at the question, back up and down again, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW })
+      await watchYes(page)
+      await page.mouse.move(width / 2, height / 2)
+      for (const round of [1, 2]) {
+        await scroll(page, 200)
+        await state(page, "telling")
+        await scroll(page, EACH * 9)
+        await state(page, "asking")
+        assert.equal(await step(page), 7)
+        assert.equal(await answers(page), round - 1, "the flick that got there says nothing")
+        assert.ok(await stays(page))
+        await scroll(page, 20)
+        assert.equal(await answers(page), round - 1, "a small slip isn't a scroll")
+        await scroll(page, 500)
+        await state(page, "telling")
+        assert.equal(await answers(page), round)
+        assert.equal(await step(page), 8, "the rest of that flick is let go")
+        assert.equal(await page.evaluate(() => window.presses), round, "the button was seen pressed")
+        assert.ok(await stays(page))
+        await scroll(page, EACH * 6)
+        await state(page, "done")
+        assert.ok(await stays(page), "the end is seen before the page moves on")
+        await scroll(page, 300)
+        assert.equal(await stays(page), false, "then the next scroll moves the page on")
+        // Back to the first screen it stops, with the end showing. Further up goes back into the story.
+        await scroll(page, -900)
+        assert.ok(await stays(page))
+        assert.equal(await now(page), "done")
+        assert.deepEqual(await climb(page), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+        assert.equal(await now(page), "telling", "never back to the three choices")
+        assert.equal(await answers(page), round, "going up says nothing")
+      }
+      assert.deepEqual(page.problems, [])
+    })
 
-  test("while it is paused, or with reduced motion, scrolling goes one still picture at a time", async t => {
-    for (const reducedMotion of ["no-preference", "reduce"]) {
-      const page = await open(t, { standIn: SLOW, width: 1000, height: 800, reducedMotion })
-      if (reducedMotion !== "reduce") await button(page, "Pause").click()
-      await page.mouse.move(500, 400)
-      await scroll(page, 200)
+    test(`the same with a finger, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW, hasTouch: true, isMobile: width < 500 })
+      const session = await page.context().newCDPSession(page)
+      const drag = async by => {
+        await session.send("Input.synthesizeScrollGesture", { x: width / 2, y: height / 2, yDistance: -by, gestureSourceType: "touch", speed: 1500 })
+        await still(page)
+        await page.waitForTimeout(220)
+      }
+      // A finger goes no further than the screen is long.
+      const far = async by => { for (let left = Math.abs(by); left > 0; left -= 300) await drag(Math.sign(by) * Math.min(left, 300)) }
+      await far(300)
       await state(page, "telling")
-      if (reducedMotion !== "reduce") assert.ok(await shown(button(page, "Play")), "a scroll doesn't undo the pause")
-      for (let i = 0; i < 3; i++) await scroll(page, EACH / 3 + 1)
-      assert.ok(await dot(page, 2).getAttribute("aria-current"), "small scrolls add up")
-      await scroll(page, EACH * 5)
+      for (let i = 0; i < 12 && await now(page) !== "asking"; i++) await drag(300)
       await state(page, "asking")
-      await scroll(page, -EACH - 4)
-      assert.ok(await dot(page, 6).getAttribute("aria-current"))
-      assert.deepEqual(await calls(page, "push"), [])
-      await scroll(page, EACH + 8)
-      await button(page, "Yes, order it").click()
-      if (reducedMotion !== "reduce") await button(page, "Pause").click()
-      await scroll(page, EACH * 3 + 4)
-      await state(page, "done")
-      await scroll(page, -EACH - 4)
+      assert.equal(await answers(page), 0)
+      await drag(300)
       await state(page, "telling")
-      assert.ok(await dot(page, 10).getAttribute("aria-current"))
+      assert.equal(await answers(page), 1)
+      assert.equal(await step(page), 8)
+      for (let i = 0; i < 8 && await now(page) !== "done"; i++) await drag(300)
+      await state(page, "done")
       assert.ok(await stays(page))
-    }
+      for (let i = 0; i < 20 && await step(page) > 1; i++) await drag(-300)
+      assert.equal(await step(page), 1)
+      await drag(-300)
+      assert.equal(await now(page), "telling")
+      assert.equal(await answers(page), 1)
+      assert.ok(await stays(page))
+      for (let i = 0; i < 12 && await now(page) !== "asking"; i++) await drag(300)
+      await state(page, "asking")
+      await drag(300)
+      await state(page, "telling")
+      assert.equal(await answers(page), 2)
+      assert.deepEqual(page.problems, [])
+    })
+
+    test(`one steady scroll that never rests sees the question, says yes once, sees the end and moves on, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW })
+      await page.mouse.move(width / 2, height / 2)
+      await page.evaluate(() => {
+        window.seen = []
+        const look = () => {
+          const stage = document.querySelector("#stage"), box = stage.getBoundingClientRect()
+          const one = `${stage.dataset.state} ${box.top === 0 ? "stays" : "gone"}`
+          if (one !== window.seen.at(-1)) window.seen.push(one)
+          requestAnimationFrame(look)
+        }
+        look()
+      })
+      for (let i = 0; i < 600 && await stays(page); i++) { await page.mouse.wheel(0, 40); await page.waitForTimeout(16) }
+      const seen = await page.evaluate(() => window.seen)
+      assert.deepEqual(seen, ["intro stays", "telling stays", "asking stays", "telling stays", "done stays", "done gone"])
+      assert.equal(await answers(page), 1)
+    })
+
+    test(`a hard fling stops at the question and says nothing, ${width} by ${height}`, async t => {
+      const page = await open(t, { width, height, standIn: SLOW })
+      await page.mouse.move(width / 2, height / 2)
+      await scroll(page, 200)
+      await scroll(page, EACH * 4)
+      for (let i = 0; i < 25; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(16) }
+      await still(page)
+      await page.waitForTimeout(500)
+      assert.equal(await now(page), "asking")
+      assert.equal(await answers(page), 0)
+      assert.ok(await stays(page))
+    })
+  }
+
+  test("what has played by itself can still be scrolled back through", async t => {
+    const page = await open(t, { standIn: QUICK })
+    await toDone(page)
+    await page.evaluate(() => { window.standIn.tick = 60000 })   // from here on, only the scrolling moves it
+    await page.waitForTimeout(250)
+    await page.mouse.move(700, 500)
+    assert.deepEqual(await climb(page), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+    assert.equal((await calls(page, "answer")).length, 1)
   })
+
+  for (const [width, height] of [[1440, 900], [440, 956]]) {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      const how = reducedMotion === "reduce" ? "with reduced motion" : "while it is paused"
+      test(`${how}, scrolling goes one still picture at a time, and says yes too, ${width} by ${height}`, async t => {
+        const page = await open(t, { standIn: SLOW, width, height, reducedMotion })
+        if (reducedMotion !== "reduce") await button(page, "Pause").click()
+        await watchYes(page)
+        await page.mouse.move(width / 2, height / 2)
+        await scroll(page, 200)
+        await state(page, "telling")
+        if (reducedMotion !== "reduce") assert.ok(await shown(button(page, "Play")), "a scroll doesn't undo the pause")
+        for (let i = 0; i < 3; i++) await scroll(page, EACH / 3 + 1)
+        assert.equal(await step(page), 2, "small scrolls add up")
+        await scroll(page, EACH * 6)
+        await state(page, "asking")
+        await scroll(page, -EACH - 4)
+        assert.equal(await step(page), 6)
+        assert.deepEqual(await calls(page, "push"), [])
+        for (const round of [1, 2]) {
+          await scroll(page, EACH + 8)
+          await state(page, "asking")
+          await scroll(page, 500)
+          await state(page, "telling")
+          assert.equal(await step(page), 8, "the next still picture")
+          assert.equal(await answers(page), round)
+          if (reducedMotion !== "reduce") assert.ok(await shown(button(page, "Play")), "still paused")
+          await scroll(page, EACH * 3 + 4)
+          await state(page, "done")
+          assert.ok(await stays(page))
+          assert.deepEqual(await climb(page), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+          await scroll(page, EACH * 5 + 4)
+        }
+        // By Back too, the question's picture takes the yes back.
+        if (reducedMotion === "reduce") {
+          await scroll(page, EACH + 8)
+          await state(page, "asking")
+          await button(page, "Yes").click()
+          await button(page, "Back").click()
+          await state(page, "asking")
+          assert.equal(await shown(button(page, "Next")), false)
+        }
+        assert.equal(await page.evaluate(() => window.presses), 2)
+        assert.deepEqual(page.problems, [])
+      })
+    }
+  }
 
   test("scrolling back on the first still picture isn't held against anyone", async t => {
     const page = await open(t, { standIn: SLOW, width: 1000, height: 800, reducedMotion: "reduce" })
@@ -743,7 +843,7 @@ describe("page", { concurrency: 6 }, () => {
       await scroll(page, EACH * 5)
       if (name !== "Home") {
         await scroll(page, EACH + 4)
-        await button(page, "Yes, order it").click()
+        await button(page, "Yes").click()
         await scroll(page, EACH * 3 + 4)
         await state(page, "done")
       }
@@ -1037,7 +1137,7 @@ describe("page", { concurrency: 6 }, () => {
       await check("intro")
       await toQuestion(page)
       await check("asking")
-      await button(page, "Yes, order it").click()
+      await button(page, "Yes").click()
       await state(page, "done")
       await check("done")
     }
@@ -1101,7 +1201,7 @@ describe("page", { concurrency: 6 }, () => {
     await pick(page)
     await dot(page, 7).click()
     await state(page, "asking")
-    assert.deepEqual(await edgeless(["#ask", "#yes", "#no", "#back", "#dots i"]), [])
+    assert.deepEqual(await edgeless(["#ask", "#yes", "#back", "#dots i"]), [])
     const [done, behind] = await page.evaluate(() => [getComputedStyle(document.querySelector("#dots i"), "::after").backgroundColor, getComputedStyle(document.body).backgroundColor])
     assert.notEqual(done, behind, "the steps already seen are filled in")
   })
@@ -1161,7 +1261,7 @@ describe("page", { concurrency: 6 }, () => {
     await state(page, "asking")
     assert.equal(await shown(button(page, "Next")), false)
     assert.ok(await shown(button(page, "Back")))
-    await button(page, "Yes, order it").click()
+    await button(page, "Yes").click()
     for (let n = 9; n <= 10; n++) await button(page, "Next").click()
     assert.equal(await dot(page, 10).getAttribute("aria-current"), "step")
     await button(page, "Next").click()
@@ -1430,13 +1530,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.equal(outline, "solid")
     await page.keyboard.press("Enter")
     await state(page, "asking")
-    await tabTo("Not now")
-    await page.keyboard.press("Enter")
-    await state(page, "stopped")
-    await tabTo("Play it again")
-    await page.keyboard.press("Space")
-    await state(page, "asking")
-    await tabTo("Yes, order it")
+    await tabTo("Yes")
     await page.keyboard.press("Enter")
     await state(page, "done")
     await tabTo("Pick another Pact")
@@ -1479,7 +1573,7 @@ describe("page", { concurrency: 6 }, () => {
             const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
             const seen = el => el.checkVisibility({ visibilityProperty: true })
             const rect = el => el.getBoundingClientRect()
-            const words = [...document.querySelectorAll("header .brand, header .appearance, h1, #intro > p, #picks, #caption, #ask, #done, #stopped, #dots, #mid, #controls, .preview")]
+            const words = [...document.querySelectorAll("header .brand, header .appearance, h1, #intro > p, #picks, #caption, #ask, #done, #dots, #mid, #controls, .preview")]
               .filter(el => seen(el) && rect(el).height > 0)
             const clashes = []
             words.forEach((a, i) => words.slice(i + 1).forEach(b => {
@@ -1497,7 +1591,7 @@ describe("page", { concurrency: 6 }, () => {
         await check("telling")
         await state(page, "asking")
         await check("asking")
-        await button(page, "Yes, order it").click()
+        await button(page, "Yes").click()
         await state(page, "done")
         await check("done")
         await page.evaluate(() => { document.querySelector("#stage").dataset.state = "plain" })
@@ -1528,7 +1622,7 @@ describe("page", { concurrency: 6 }, () => {
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
       await toQuestion(page)
       assert.deepEqual(await small(), [], "asking")
-      await button(page, "Yes, order it").click()
+      await button(page, "Yes").click()
       await state(page, "done")
       assert.deepEqual(await small(), [], "done")
       await page.emulateMedia({ reducedMotion: "reduce" })
@@ -1539,6 +1633,8 @@ describe("page", { concurrency: 6 }, () => {
 
   // Hides the words, photographs what is behind each line, and compares it with the words' own colour.
   async function weakText(page, within = "body") {
+    // A picture of the whole page is taken from its top.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
     const lines = await page.evaluate(within => {
       const found = []
       const walk = document.createTreeWalker(document.querySelector(within), NodeFilter.SHOW_TEXT)
@@ -1607,8 +1703,6 @@ describe("page", { concurrency: 6 }, () => {
       await dot(page, 7).click()
       await state(page, "asking")
       assert.deepEqual(await weakText(page), [], "asking")
-      await button(page, "Not now").click()
-      assert.deepEqual(await weakText(page), [], "stopped")
       await page.evaluate(() => { document.querySelector("#stage").dataset.state = "done" })
       assert.deepEqual(await weakText(page), [], "done")
       await page.evaluate(() => { document.querySelector("#stage").dataset.state = "plain" })

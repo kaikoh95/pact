@@ -14,7 +14,7 @@ function written(draw) {
 }
 const drawn = (own, t, name = "Ember") => written(L => {
   const view = camera(t, SIZE, SAFE)
-  createScene(L, own, null, name).draw(t, t, { ...view, half: SIZE.w / 2 / view.zoom, word: [0, SIZE.h / 2 - SAFE.bottom / 2] }, false, 0)
+  createScene(L, own, null, name).draw(t, t, { ...view, half: SIZE.w / 2 / view.zoom, word: [0, SIZE.h / 2 - SAFE.bottom / 2] }, false)
 })
 const within = ([x, y, w, h], px, py) => px >= x && px <= x + w && py >= y && py <= y + h
 const every = (from, to) => Array.from({ length: Math.round((to - from) * 30) }, (_, i) => from + i / 30)

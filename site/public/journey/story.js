@@ -1,29 +1,31 @@
 // When each step comes, where everything stands and what the view looks at. No drawing here.
 import { clamp, curve, mix, soft } from "./path.js";
 
-// Seconds at which each step starts. The story stops at HOLD until the visitor answers, and later times count from there.
+// Seconds at which each step starts. The story stops at HOLD until the visitor says yes, and later times count from there.
 export const HOLD = 25.1, STEPS = [0, 3.9, 6.5, 9.8, 14.6, 19.9, 23.1, HOLD + .1, HOLD + 4.2, HOLD + 7.5], END = HOLD + 13.6;
-export const ASK = 6, STOPPING = 2;
+export const ASK = 6;
 const STILL = [2.9, 5.7, 8.9, 13.9, 18.3, 22.8, HOLD, HOLD + 3.9, HOLD + 7.2, END];
 
-export const fresh = () => ({ t: 0, answer: null, after: 0 });
-export const tick = (s, dt) => (s.answer === false ? { ...s, after: s.after + dt } : { ...s, t: Math.min(s.t + dt, s.answer ? END : HOLD) });
-export const jump = (s, i) => ({ ...s, t: STEPS[s.answer ? i : Math.min(i, ASK)], after: 0 });
-export const asking = (s) => s.answer === null && s.t >= HOLD;
-export const outcome = (s) => (s.answer === false ? (s.after >= STOPPING ? "stopped" : null) : s.t >= END ? "done" : null);
+const stop = (s) => (s.yes ? END : HOLD);
+export const fresh = () => ({ t: 0, yes: false });
+export const tick = (s, dt) => ({ ...s, t: Math.min(s.t + dt, stop(s)) });
+// A step past the question counts as the yes. The question's step, or an earlier one, takes it back.
+export const jump = (s, i) => ({ t: STEPS[i], yes: i > ASK });
+export const asking = (s) => !s.yes && s.t >= HOLD;
+export const outcome = (s) => (s.t >= END ? "done" : null);
 export const stepAt = (t) => STEPS.findLastIndex((from) => t >= from);
 export const progress = (t) => { const i = stepAt(t); return clamp((t - STEPS[i]) / ((STEPS[i + 1] ?? END) - STEPS[i])); };
 
 // The same story counted in steps, for someone who scrolls through it. Every step is then equally long.
-const place = (t) => stepAt(t) + progress(t), stop = (s) => (s.answer ? END : HOLD);
+const place = (t) => stepAt(t) + progress(t);
 const timeAt = (p) => { const i = Math.min(Math.floor(p), STEPS.length - 1); return mix(STEPS[i], STEPS[i + 1] ?? END, p - i); };
 // How many steps are behind it, and how many are left before it stops.
 export const gone = (s) => place(s.t);
-export const left = (s) => (s.answer === false ? 0 : place(stop(s)) - gone(s));
-// On or back by a number of steps. Going back takes back a "not now", never a yes.
+export const left = (s) => place(stop(s)) - gone(s);
+// On or back by a number of steps. Going back past the question takes the yes back, so that it asks again.
 export function move(s, by) {
-  if (s.answer === false) { if (by >= 0) return s; s = { ...fresh(), t: HOLD }; }
-  const to = gone(s) + by; return { ...s, t: to >= place(stop(s)) ? stop(s) : timeAt(Math.max(0, to)) };
+  const to = gone(s) + by, t = to >= place(stop(s)) ? stop(s) : timeAt(Math.max(0, to));
+  return { t, yes: s.yes && (by >= 0 || t >= STEPS[ASK + 1]) };
 }
 export const still = (i) => STILL[i];
 
@@ -53,15 +55,14 @@ const FRAMES = [
 const middle = ([x, y, w, h]) => [x + w / 2, y + h / 2, w, h];
 const between = (a, b, k, along = k) => [mix(a[0], b[0], along), mix(a[1], b[1], k), a[2] * (b[2] / a[2]) ** k, a[3] * (b[3] / a[3]) ** k];
 
-// The view: the world point in the middle of the canvas, and pixels per unit. "back" returns it to the avatar after a no.
-export function camera(t, size, safe, back = 0) {
+// The view: the world point in the middle of the canvas, and pixels per unit.
+export function camera(t, size, safe) {
   const w = size.w - safe.left - safe.right, h = size.h - safe.top - safe.bottom, wide = soft(w / h, .8, 1.4);
   const frame = (i) => middle(FRAMES[i].tall.map((v, j) => mix(v, FRAMES[i].wide[j], wide)));
   let rect = frame(0);
   for (let i = 1; i < FRAMES.length; i++) {
     const { move, along = move } = FRAMES[i]; rect = between(rect, frame(i), soft(t, ...move), soft(t, ...along.map((at, j) => mix(at, move[j], wide))));
   }
-  if (back) rect = between(rect, frame(1), back);
   const zoom = Math.min(w / rect[2], h / rect[3]);
   return { x: rect[0] + (safe.right - safe.left) / 2 / zoom, y: rect[1] + (safe.bottom - safe.top) / 2 / zoom, zoom };
 }

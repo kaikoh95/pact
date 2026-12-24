@@ -131,15 +131,15 @@ export function createScene(L, own, slots, called) {
     L.ribbon(WISH, smooth((p - .22) / .98) * WISH.length, smooth(p) * WISH.length, "gold", 12 * (1 - soft(p, 1, 1.25)), { alpha: soft(p, 0, .06), drop: p < .5 }); L.motes(pieces({ t: 2.2, T: 1.7, path: WISH, motes: 30 }, "gold", t, 12));
   }
 
-  function avatar(t, now, dark, asleep) {
+  function avatar(t, now, dark) {
     const hit = t - 3.88, glad = t - (Y + 12.1), jump = (s, T = .62) => (s > 0 && s < T ? Math.sin(s / T * Math.PI) : 0), arrive = near ? soft(t, 0, .7) : 1;
     const up = jump(hit - .16) * 46 + jump(glad) * 54 + jump(glad - .62) * 24 + (near ? jump(t, .7) * 60 : 0), size = mix(near ? start.size : BIG, BIG, arrive);
-    const squash = hit > 0 ? .10 * Math.exp(-7 * hit) * Math.sin(20 * hit) : 0, working = own === "fire" && t > 4.02 && t < Y + 11.2 && asleep < .1, work = swell(t, 3.95, 4.5, Y + 10.9, Y + 11.2) * (1 - asleep), shut = Math.max(blink(now, 1), soft(asleep, .3, .8));
+    const squash = hit > 0 ? .10 * Math.exp(-7 * hit) * Math.sin(20 * hit) : 0, working = own === "fire" && t > 4.02 && t < Y + 11.2, work = swell(t, 3.95, 4.5, Y + 10.9, Y + 11.2), shut = blink(now, 1);
     // The body flares for a moment when the wish lands, and again when the work is done.
     const flare = (own === "fire" ? .9 : .5) * Math.max(hit > -.06 ? Math.exp(-(((hit - .13) / .11) ** 2)) : 0, Math.exp(-(((t - Y - 11.2) / .1) ** 2)));
     L.pool(HOME[0], 1002, 300, 34, .34 * (1 - .4 * up / 60) * (self ? soft(t, .5, 1) : 1), hue); cast(HOME[0], 1000, 210, 15, (1 - up / 90) * (self ? soft(t, .5, 1) : 1), dark);
     if (self && t < 1.5) { self(L, t, { blink: shut }); return; }
-    const x = mix(near ? start[0] : HOME[0], HOME[0], arrive), y = mix(near ? start[1] : HOME[1], HOME[1], arrive) - up, o = { sx: 1 + squash, sy: 1 - squash, blink: shut, sway: 1 - .55 * asleep, seed: .6, heat: flare };
+    const x = mix(near ? start[0] : HOME[0], HOME[0], arrive), y = mix(near ? start[1] : HOME[1], HOME[1], arrive) - up, o = { sx: 1 + squash, sy: 1 - squash, blink: shut, sway: 1, seed: .6, heat: flare };
     L.avatar(own, x, y, size, working ? { ...o, pose: "working", ball: work } : own === "fire" ? o : { ...o, ball: work });
     if (hit > 0 && hit < .9) L.ripple(BELLY[0], BELLY[1], 60 + 560 * (1 - Math.exp(-2.6 * hit)), .34 * (1 - soft(hit, .1, .9)), 34, hue);
     L.motes(burst(BELLY[0], BELLY[1] - 40, "gold", hit, 26, 260));
@@ -198,24 +198,24 @@ export function createScene(L, own, slots, called) {
 
   // The lamp in its bubble. It leaves the screen, rides the stream and waits at the skin.
   const ride = (t) => { const k = smooth((t - 19.05) / 5.5); return RIDE.at(RIDE.length * k); };
-  function parcel(t, now, fade) {
+  function parcel(t, now) {
     const born = t - 18.5, s = t - Y; if (born <= 0 || s > 2.35) return null;
-    const [x, y] = s < .95 ? ride(t) : THROUGH.at(THROUGH.length * smooth((s - .95) / 1.25)), bob = 5 * Math.sin(now * 1.9), r = 66 * Math.min(1.04, pop(born * .8)) * fade, a = 1 - soft(s, 2.12, 2.3);
-    return { x, y: y + bob, draw(cut) { L.pool(x, y + bob, 74, 74, .32 * a * fade, [1, .82, .5]); L.picture("lamp", x, y + bob, r * 1.95, r * 1.95, { alpha: a * fade, cut, lean: .05 * Math.sin(now * 1.4) }); L.bubble(x, y + bob, r * (1 + .5 * soft(s, 2.1, 2.3)), a * fade, { cut }); } };
+    const [x, y] = s < .95 ? ride(t) : THROUGH.at(THROUGH.length * smooth((s - .95) / 1.25)), bob = 5 * Math.sin(now * 1.9), r = 66 * Math.min(1.04, pop(born * .8)), a = 1 - soft(s, 2.12, 2.3);
+    return { x, y: y + bob, draw(cut) { L.pool(x, y + bob, 74, 74, .32 * a, [1, .82, .5]); L.picture("lamp", x, y + bob, r * 1.95, r * 1.95, { alpha: a, cut, lean: .05 * Math.sin(now * 1.4) }); L.bubble(x, y + bob, r * (1 + .5 * soft(s, 2.1, 2.3)), a, { cut }); } };
   }
 
   // Each stream ends just behind the lamp. After the yes they run on to the doorstep, where a check turns them clear.
-  function braid(t, x, fade, side) {
+  function braid(t, x, side) {
     const on = smooth((t - Y - 1) / 1.9), clear = soft(t, Y + 6.1, Y + 7.1), cut = [GATE[0], side]; if (side > 0 && on <= 0) return;
     BRAID.forEach((path, i) => {
       const held = alongX(path, Math.min(x, REST) - 34), limit = mix(held, path.length, on), past = side > 0 ? clear : 0;
-      stream(path, t, [19.1, 21.6, 22.2][i], [4.6, 2.4, 2][i], kinds[i], 12, { limit, alpha: fade * (1 - past), cut, even: soft(t, 23.7, 24.9) });
+      stream(path, t, [19.1, 21.6, 22.2][i], [4.6, 2.4, 2][i], kinds[i], 12, { limit, alpha: 1 - past, cut, even: soft(t, 23.7, 24.9) });
       if (past > 0) { L.ribbon(path, 0, path.length, kinds[i], 12, { even: 1, alpha: past, cut: [GATE[0], 1, -150] }); L.ribbon(path, 0, path.length, "clear", 11, { even: 1, alpha: past, cut: [GATE[0], 1, 150] }); }
     });
   }
 
-  function gate(t, now, x, y, there, fade) {
-    const press = soft(t, 23.9, 24.45) * (.45 + .55 * Math.exp(-2.4 * Math.max(0, t - 24.45)) + .1 * Math.sin(now * 2)) * (1 - soft(t, Y + 1, Y + 1.8)) * fade;
+  function gate(t, now, x, y, there) {
+    const press = soft(t, 23.9, 24.45) * (.45 + .55 * Math.exp(-2.4 * Math.max(0, t - 24.45)) + .1 * Math.sin(now * 2)) * (1 - soft(t, Y + 1, Y + 1.8));
     L.gate(...GATE, soft(t, Y + .72, Y + 1.7), press, [Math.min(x, GATE[0]) - GATE[0] + 40, y - GATE[1]], t > Y + .5 ? HUE.gold : HUE.clear, there);
     const s = t - Y - .72; if (s > 0 && s < 1) L.ripple(GATE[0], GATE[1], 30 + 360 * (1 - Math.exp(-3 * s)), .5 * (1 - s), 9, HUE.gold);
   }
@@ -254,11 +254,11 @@ export function createScene(L, own, slots, called) {
   }
 
   // Every step has a name on it. Names stay the same size on screen, inside the view and off the moving light.
-  function names(t, view, fade) {
+  function names(t, view) {
     const h = Math.min(30 / view.zoom, 84), under = 1016 + h / 2, last = soft(t, Y + 11.4, Y + 12.2), s = t - Y;
     const name = (words, x, y, alpha, o = {}) => {
       const inside = clamp((view.half - Math.abs(x - view.x)) * view.zoom / 30), half = h * L.labelWidth(words, o.tick) / 2 + 12 / view.zoom;
-      L.label(words, clamp(x, view.x - view.half + half, view.x + view.half - half), y, h, { alpha: alpha * fade * inside, ...o });
+      L.label(words, clamp(x, view.x - view.half + half, view.x + view.half - half), y, h, { alpha: alpha * inside, ...o });
     };
     if (called) name(called, HOME[0], under, swell(t, 1.2, 1.6, 8.9, 9.6)); name(called ? `${called}, your Pact` : "Your Pact", HOME[0], under, last);
     name("Your AI", ORBS[0][0] + 17, under, Math.max(swell(t, 7.5, 7.9, 9, 9.6), last));
@@ -268,15 +268,15 @@ export function createScene(L, own, slots, called) {
   }
 
   return {
-    draw(t, now, view, dark, after) {
-      const there = start ? soft(t, .15, 1.05) : 1, fade = 1 - soft(after, 0, .9), asleep = soft(after, .5, 1.8), lamp = parcel(t, now, fade), x = lamp?.x ?? ride(t)[0], y = lamp?.y ?? GATE[1];
+    draw(t, now, view, dark) {
+      const there = start ? soft(t, .15, 1.05) : 1, lamp = parcel(t, now), x = lamp?.x ?? ride(t)[0], y = lamp?.y ?? GATE[1];
       // From back to front.
       gone.forEach((go) => t < 2.5 && go(L, t));
-      world(t, now, there, dark); braid(t, x, fade, 1); if (lamp && lamp.x > GATE[0] - 90) lamp.draw([GATE[0], 1]); doorstep(t); visitor(L, t, { blink: blink(now, 5), seed: 5, lean: -.05 });
-      gate(t, now, x, y, there, fade); braid(t, x, fade, -1);
-      friends.forEach(([kind, at, go], i) => { const here = soft(t, 20.4 + i * .3, 20.9 + i * .3) * fade; L.pool(at[0], 1002, 200, 24, .32 * here, HUE[kind]); cast(at[0], 1000, 140, 11, here, dark); go(L, t, { blink: blink(now, 4 + i), seed: 4 + i, ...(fade < 1 && { alpha: fade }) }); });
-      person(t, dark, there); avatar(t, now, dark, asleep); wish(t); machines(t, now, there); mac(t, now, there, dark); nudge(t, view); typing(t, view);
-      if (lamp) lamp.draw([GATE[0], -1]); yes(t, view); homecoming(t, now); names(t, view, fade);
+      world(t, now, there, dark); braid(t, x, 1); if (lamp && lamp.x > GATE[0] - 90) lamp.draw([GATE[0], 1]); doorstep(t); visitor(L, t, { blink: blink(now, 5), seed: 5, lean: -.05 });
+      gate(t, now, x, y, there); braid(t, x, -1);
+      friends.forEach(([kind, at, go], i) => { const here = soft(t, 20.4 + i * .3, 20.9 + i * .3); L.pool(at[0], 1002, 200, 24, .32 * here, HUE[kind]); cast(at[0], 1000, 140, 11, here, dark); go(L, t, { blink: blink(now, 4 + i), seed: 4 + i }); });
+      person(t, dark, there); avatar(t, now, dark); wish(t); machines(t, now, there); mac(t, now, there, dark); nudge(t, view); typing(t, view);
+      if (lamp) lamp.draw([GATE[0], -1]); yes(t, view); homecoming(t, now); names(t, view);
     },
   };
 }
