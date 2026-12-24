@@ -216,7 +216,7 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     glance: async ({ window, at }) => { mayLook(); return { words: await glance(found(window).session, at) } },
     press: ({ window, mark }) => acting(window, one => acts.press(one, marks, mark)),
     choose: ({ window, mark, option }) => acting(window, one => acts.choose(one, marks, mark, option)),
-    point: ({ window, at, times, right }) => acting(window, one => acts.point(one, at, times, right)),
+    point: ({ window, mark, at, times, right }) => acting(window, one => acts.point(one, marks, at, times, right, mark)),
     type: ({ window, mark, words, clear }) => acting(window, one => acts.type(one, marks, mark, words, clear)),
     keys: ({ window, keys }) => acting(window, one => acts.keys(one, keys)),
     scroll: ({ window, mark, by }) => acting(window, one => acts.scroll(one, marks, mark, by)),
@@ -241,14 +241,21 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     icon: async () => ({ picture: await darkroom.icon() }),
     trash,
     reveal: () => {},
+    live: () => {}, liveNext: () => {}, liveChange: () => {}, // no picture: making one takes an encoder
   }
 
   const theirs = new Set<number>() // windows whose app they are typing in elsewhere
   const needsKeyboard = new Set<keyof Do>(["type", "keys", "choose", "open"])
+  const unseen = new Set<number>() // windows that are minimised or on another Space
+  const actions = new Set<keyof Do>(["press", "choose", "point", "type", "keys", "scroll"])
 
   async function answer({ id, do: what, with: details }: Request) {
     asked.push({ do: what, with: details })
     const run = async () => {
+      if ("window" in details && unseen.has(details.window!)) {
+        if (actions.has(what)) return { did: false, why: "away" }
+        if (what === "see" || what === "open" || what === "glance" || what === "still") throw new Sorry("away")
+      }
       if (needsKeyboard.has(what) && "window" in details && theirs.has(details.window!) && !("borrow" in details && details.borrow)) {
         if (what === "open") throw new Sorry("busy")
         return { did: false, why: "busy" }
@@ -286,8 +293,11 @@ export async function openHands(o: { line: string; secret: string; browser: Brow
     },
     /** The person types in another window of the app: until usable, what needs the keyboard here says busy. */
     busy(window: number) { theirs.add(window) },
+    /** It is minimised or on another Space: nothing can be seen or done there until usable. */
+    away(window: number) { unseen.add(window) },
     usable(window: number) {
-      if (theirs.delete(window)) tell({ told: "usable", window })
+      const was = [theirs.delete(window), unseen.delete(window)]
+      if (was.includes(true)) tell({ told: "usable", window })
     },
     asked, // every request, in order
     bin, // where what was thrown away lies

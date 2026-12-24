@@ -278,6 +278,24 @@ describe("journeys", { concurrency: 4 }, () => {
     assert.equal(s.brain!.calls.length, calls)
   })
 
+  test("the window out of sight at the yes: the lamp is bought once, when it is back", async t => {
+    const ai = shopper()
+    const s: Together = await together(t, { ai: ai.script })
+    ai.at(s.shop.address)
+    const job = await s.ask("Buy me a desk lamp for under $30")
+    await enterCard(s)
+    const paying = await s.question()
+    const window = s.hands.asked.filter(one => one.do === "see").at(-1)!.with.window as number
+    s.hands.away(window)
+    await paying.yes()
+    await s.view(job.id, j => j.line === "Waiting for its window, which is minimised or on another Space")
+    assert.equal(s.shop.orders.length, 0)
+    s.hands.usable(window)
+    const done = await s.ended(job.id)
+    assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
+    assert.equal(done.result, "Order placed.")
+  })
+
   test("an appointment", async t => {
     const s: Together = await together(t, { ai: script => book(s.shop.address)(script) })
     const job = await s.ask("Book me a check-up with Dr. Ives")
@@ -429,7 +447,11 @@ describe("journeys", { concurrency: 4 }, () => {
     await s.ended(job.id)
     for (const one of [page, other]) await one.getByRole("heading", { name: "Result" }).waitFor()
     await page.locator("main .ask").first().waitFor({ state: "detached" })
-    assert.equal(await page.locator("main").innerText(), await other.locator("main").innerText())
+    // the last entries can reach one window a moment before the other
+    const both = () => Promise.all([page, other].map(one => one.locator("main").innerText()))
+    let [here, there] = await both()
+    for (const end = Date.now() + 10_000; here !== there && Date.now() < end;) [here, there] = await both()
+    assert.equal(here, there)
     assert.deepEqual(bought(s), [[2400, ["1 Lamp A"]]])
   })
 })

@@ -2,15 +2,25 @@
 // The page's own line runs over it, and pictures and recordings come down it in the pieces that are asked for.
 import { useEffect, useSyncExternalStore } from "react"
 import { open, type Paired } from "../../../sealed/src/browser.ts"
-import { askForFile, readFilePiece } from "../../../sealed/src/files.ts"
+import { askForFile, readFilePiece, FILM_PART, type FilmAsk } from "../../../sealed/src/files.ts"
 import { say, type Sealed } from "../../../sealed/src/seal.ts"
 import { again } from "../line.ts"
-import { comeBy, type Wire } from "../wire.ts"
+import { openPlayer } from "../look/player.ts"
+import { comeBy, NoFilm, type PieceOptions, type Wire } from "../wire.ts"
+import { openDirect } from "./direct.ts"
 
 export type There = "looking" | "here" | "away" | "gone" | "removed"
 
 const AT_ONCE = 2 // files on their way
 const KEPT = 1024 * 1024 // a file longer than this is let go once nothing shows it
+// Parts of recordings on their way, over all of them. More would make a tap wait behind them.
+const PARTS = 2
+
+class Dropped extends Error {
+  constructor() {
+    super("The line dropped.")
+  }
+}
 
 export function enter(mac: Paired): { there(): There; watch(changed: () => void): () => void } {
   let there: There = "looking"
@@ -25,10 +35,13 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     sealed.onmessage = (kind, data) => {
       if (kind === 0) to.onmessage?.(say(data))
       else if (kind === 1) arrived(data)
+      else if (kind === 2) to.onpicture?.(data, "line")
+      else if (kind === 3) void direct.heard(to, sealed, say(data))
     }
     sealed.onclose = () => {
+      direct.close()
       if (line === sealed) line = undefined
-      for (const piece of asked.values()) piece.reject(new Error("The line dropped."))
+      for (const piece of asked.values()) piece.reject(new Dropped())
       asked.clear()
       if (wire === to) wire = undefined
       to.onclose?.({ code: 1006 })
@@ -46,6 +59,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       onmessage: null,
       onclose: null,
       close: () => bound?.close(),
+      picture: (message, over) => (over === "direct" ? direct.send(message) : bound?.send(2, message)),
+      onpicture: null,
     }
     wire = next
     const join = () => {
@@ -59,6 +74,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   }
   let waiting = () => {}
 
+  const direct = openDirect()
+
   // ---------- Files ----------
 
   const asked = new Map<number, { resolve(data: Uint8Array): void; reject(why: Error): void }>()
@@ -70,13 +87,53 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     asked.delete(id)
   }
 
-  function ask(url: string, i: number) {
+  function ask(url: string, i: number, film?: FilmAsk) {
     return new Promise<ReturnType<typeof readFilePiece>>((resolve, reject) => {
-      if (!line) return reject(new Error("The line dropped."))
+      if (!line) return reject(new Dropped())
       const id = ++ids
       asked.set(id, { resolve: (data) => resolve(readFilePiece(data)), reject })
-      line.send(1, askForFile(id, url, i))
+      line.send(1, askForFile(id, url, i, film))
     })
+  }
+
+  // ---------- Recordings, by their pieces ----------
+
+  let flying = 0
+  const turns: { spare(): boolean; go(): void }[] = []
+  const onLine = new Set<() => void>() // what waits for the next line
+
+  function turn(spare: () => boolean) {
+    return new Promise<void>((go) => {
+      turns.push({ spare, go })
+      next()
+    })
+  }
+  function next() {
+    while (flying < PARTS && turns.length) {
+      const at = turns.findIndex((one) => !one.spare())
+      flying++
+      turns.splice(Math.max(0, at), 1)[0]!.go()
+    }
+  }
+
+  /** One part of one piece, asked for again if the line drops before it comes. */
+  async function part(url: string, i: number, film: FilmAsk, o: PieceOptions) {
+    for (;;) {
+      await turn(o.spare ?? (() => false))
+      try {
+        if (!line) await new Promise<void>((back) => onLine.add(back))
+        o.signal?.throwIfAborted() // while it waited, it may have stopped being needed
+        const found = await ask(url, i, film)
+        if (found.total === undefined) throw new NoFilm("gone")
+        if (!found.total) throw new NoFilm(found.type === "changed" || found.type === "gone" ? found.type : "broken")
+        return { total: found.total, bytes: found.bytes.slice() }
+      } catch (error) {
+        if (!(error instanceof Dropped)) throw error
+      } finally {
+        flying--
+        next()
+      }
+    }
   }
 
   // gone: the Mac has no such file. Asking again at once would be asking without end.
@@ -144,11 +201,22 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       useEffect(() => (address ? want(address) : undefined), [address])
       return useSyncExternalStore(subscribe, () => (address ? files.get(address)?.url : undefined))
     },
-    async piece(url, i) {
-      const found = await ask(url, i)
-      if (found.total === undefined) throw new Error("That file isn’t there.")
-      return found.bytes.slice().buffer
+    async piece(url, i, size, o = {}) {
+      const film = (at: number): FilmAsk => ({ size, part: at, ...(o.stamp && { stamp: o.stamp }) })
+      const first = await part(url, i, film(0), o)
+      const whole = new Uint8Array(first.total)
+      const take = (bytes: Uint8Array<ArrayBuffer>, at: number) => {
+        o.signal?.throwIfAborted()
+        whole.set(bytes, at * FILM_PART)
+        o.part?.(bytes)
+      }
+      take(first.bytes, 0)
+      const rest = Array.from({ length: Math.ceil(first.total / FILM_PART) - 1 }, (_, at) => part(url, i, film(at + 1), o))
+      for (const one of rest) one.catch(() => {}) // each is looked at in its turn
+      for (const [at, one] of rest.entries()) take((await one).bytes, at + 1)
+      return whole.buffer
     },
+    play: openPlayer,
   })
 
   open(mac, {
@@ -163,6 +231,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       for (const file of files.values()) file.gone = false // a new line: it may be there now
       again() // the page's line may be resting between two tries
       waiting()
+      for (const back of onLine) back()
+      onLine.clear()
       pull()
     },
   })

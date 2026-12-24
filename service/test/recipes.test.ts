@@ -226,7 +226,8 @@ test("a control that never comes is waited for ten seconds, and without an AI th
   const job = await use(s, first.recipe)
   assert.ok(await s.time.pass(5000) <= 10_000)
   const waiting = await s.view(job, j => j.state === "waiting")
-  assert.match(waiting.line, /No AI is ready/)
+  assert.equal(waiting.line, "The recipe stopped at “Adding it”: the page has changed. It needs an AI to go on.")
+  assert.equal(waiting.carry, true)
 })
 
 test("a recipe can't do more than its person allows: a changed price, a lower limit, a site switched off", async t => {
@@ -630,4 +631,15 @@ test("what a recipe left out of a name may be anything, as long as only one thin
   assert.deepEqual(found("link", "Lamp B"), ["Lamp B"])
   // a page can't write it into a name of its own and be taken for something else
   assert.deepEqual(matching(page, { role: "button", name: "More {…} here" }).map(one => one.name), ["More {…} here"])
+})
+
+test("the name Pact knows them by is left out of a recipe, though nobody typed it", async t => {
+  const page = () => ({ ...front(), controls: [control("link", "Show Ana’s list", { at: [10, 100, 200, 30] })] })
+  const s = await service(t, { hands: shop({ [SHOP]: page }) })
+  const { job } = await s.window.ask("ask", { words: "Say hello" })
+  const got = await s.ai.call("open", { address: SHOP, say: "Opening the shop" })
+  await s.ai.call("press", { number: number(got, 'link "Show Ana’s list"'), say: "Opening the list" })
+  await s.ai.call("finish", { result: "Done.", done: true })
+  await s.view(job, j => j.state === "done")
+  assert.equal((await draft(s, job, "exact")).steps.at(-1)!.find!.name, "Show {…}’s list")
 })

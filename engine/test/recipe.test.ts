@@ -205,3 +205,70 @@ for (const [path, kept] of [
 test("names are compared as a recipe keeps them: NFKC, one space, and braces as brackets", () => {
   assert.equal(kept("  Ａdd\u00a0 to\n{basket} "), "Add to (basket)")
 })
+
+// ---------- What says who somebody is, typed or not ----------
+
+const opened = (url: string) => did({ act: "open", url })
+const one = (d: Did, theirs: string[] = []) => recipeFrom(about("exact", { name: "x", about: "x", plan: [], did: [d], theirs })).steps[0]!
+
+for (const [what, personal] of [
+  ["telephone number", "+64 21 123 4567"], ["telephone number", "+6591234567"], ["telephone number", "(555) 123-4567"], ["telephone number", "555-123-4567"],
+  ["telephone number", "021 123 4567"], ["telephone number", "09-123 4567"], ["telephone number", "0412345678"], ["telephone number", "07700 900123"],
+  ["telephone number", "9123 4567"], ["telephone number", "01 23 45 67 89"], ["telephone number", "555-0199"],
+  ["telephone number", "91234567"], ["telephone number", "61234567"],
+  ["mail address", "ana.tan+news@mail.example.co.nz"], ["own name", "Ana Tan"], ["own name", "ANA"],
+] as const) {
+  test(`a ${what} is left out wherever it stands: ${personal}`, () => {
+    const step = one(did({ act: "press", words: `Call ${personal} now`, control: { role: "button", name: `Call ${personal} now`, near: `Saved: ${personal}` } }), ["Ana Tan"])
+    assert.deepEqual([step.words, step.find!.name, step.find!.near], ["Call … now", "Call {…} now", "Saved: {…}"])
+    if (what !== "telephone number" || personal.startsWith("+")) {
+      assert.equal(one(opened(`https://lumen.example/account/${encodeURIComponent(personal)}/orders`), ["Ana Tan"]).url, "https://lumen.example")
+    }
+  })
+}
+test("of a card only its ending is left out", () => {
+  for (const [name, left] of [
+    ["Visa •••• 4242", "Visa •••• {…}"], ["Card ending in 4242", "Card ending in {…}"], ["Mastercard **4242", "Mastercard **{…}"], ["xxxx-4242", "xxxx-{…}"],
+    ["Amex ending 4242", "Amex ending {…}"], ["Visa 4242", "Visa {…}"],
+  ]) {
+    assert.equal(one(did({ act: "press", control: { role: "button", name: name! } })).find!.name, left)
+  }
+})
+test("a name of their own is found however it is joined, and its parts alone", () => {
+  assert.equal(one(opened("https://lumen.example/u/ana-tan/orders"), ["Ana Tan"]).url, "https://lumen.example")
+  assert.equal(one(did({ act: "press", control: { role: "button", name: "Tan, deliver to you" } }), ["Ana Tan"]).find!.name, "{…}, deliver to you")
+  assert.equal(one(did({ act: "press", control: { role: "button", name: "Banana Stand" } }), ["Ana"]).find!.name, "Banana Stand")
+  assert.doesNotMatch(JSON.stringify(recipeFrom(about("steps", { name: "For 王小明", about: "王小明的灯", plan: ["寄给王小明"], did: [], theirs: ["王小明"] }))), /王/)
+})
+test("dates, sizes, prices and counts are not telephone numbers", () => {
+  for (const name of [
+    "24.12.2026", "2026-12-24", "12/24/2026", "24 December 2026", "2026–2027", "10:30 - 11:30", "120 x 200 x 75 cm", "Size 38 40 42", "$1,299.00", "1 299 000 ₫",
+    "Rp 150.000.000", "€1.234,56", "1,000,000 sold", "iPhone 17 256 GB", "Page 2 of 4000", "4.8 (12 345)", "Model WH-1000XM5", "Visa and 3 more", "Gift card $2000",
+  ]) assert.equal(one(did({ act: "press", control: { role: "button", name } })).find!.name, name)
+  for (const path of ["/sale/2026-12-24", "/p/1299"]) assert.equal(one(opened(`https://lumen.example${path}`)).url, `https://lumen.example${path}`)
+})
+test("something typed that is also personal still has its blank", () => {
+  const { recipe, stood } = recipeWith(about("exact", { theirs: ["Ana"], did: [
+    did({ act: "type", typed: "ana@mail.example", words: "Type ana@mail.example", control: { role: "field", name: "Email" } }),
+    did({ act: "type", typed: "021 123 4567", words: "Type 021 123 4567", control: { role: "field", name: "Phone" } }),
+  ] }))
+  assert.deepEqual(recipe.steps.map(step => step.words), ["Type {b1}", "Type {b2}"])
+  assert.deepEqual(stood, { b1: "ana@mail.example", b2: "021 123 4567" })
+})
+
+test("in an address a bare number is a product as likely as a telephone, so the page is kept", () => {
+  for (const path of ["/item/555-0199/buy", "/item/123-456-7890", "/p/0412-345-678", "/p/ending-4242"]) {
+    assert.equal(one(opened(`https://lumen.example${path}`)).url, `https://lumen.example${path}`)
+  }
+})
+test("an address that writes to somebody keeps only its site", () => {
+  for (const host of ["wa.me", "api.whatsapp.com", "t.me", "m.me", "signal.me", "www.wa.me"]) {
+    assert.equal(one(opened(`https://${host}/anatan/send`)).url, `https://${host}`)
+  }
+  assert.equal(one(opened("https://lumen.example/t.me/send")).url, "https://lumen.example/t.me/send")
+})
+test("a price of eight figures is not a telephone number", () => {
+  for (const name of ["₫ 30000000", "30000000 VND", "$80000000", "90000000₫", "Order 123456789"]) {
+    assert.equal(one(did({ act: "press", control: { role: "button", name } })).find!.name, name)
+  }
+})

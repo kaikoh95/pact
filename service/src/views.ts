@@ -55,6 +55,7 @@ export type Views = {
   /** A name ending in "/" answers for every view that starts with it. A later one takes the place of an earlier one. */
   provide(name: string, work: Work, live?: Live): void
   watch(name: string, have: number, send: Send): () => void
+  value(name: string): unknown // as it was last worked out
   /** Without a name, everything. */
   changed(name?: string): void
   watched(name: string): boolean // whether a window is looking at it now
@@ -133,6 +134,7 @@ export function openViews(): Views {
         looking.stop = undefined
       }
     },
+    value: name => open.get(name)?.value,
     changed(name) {
       for (const [at, view] of open) {
         if (view.watchers.size && (name === undefined || at === name || (name.endsWith("/") && at.startsWith(name)))) mark(at)
@@ -197,7 +199,7 @@ export function storeViews(views: Views, o: {
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used,
+      result: job.result, recordings, recipe: job.recipe, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },

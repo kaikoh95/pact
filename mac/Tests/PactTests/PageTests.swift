@@ -54,6 +54,31 @@ struct PageTests {
     #expect(site.requests.allSatisfy { !$0.contains(Self.secret) })
   }
 
+  /// While nobody can see the screen its pages are hidden, and AppKit then takes the keyboard from a hidden view.
+  @Test func whoeverHadTheKeyboardGetsItBackWhenThePageShowsAgain() async throws {
+    let (page, _) = try await page(.window, try await Site(Self.html))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+    window.contentView = box
+    page.view.frame = box.bounds
+    box.addSubview(page.view)
+
+    #expect(window.makeFirstResponder(page.view))
+    page.view.away(true)
+    page.view.away(true) // asleep, and then locked too
+    #expect(page.view.isHidden && window.firstResponder !== page.view)
+    page.view.away(false)
+    #expect(!page.view.isHidden && window.firstResponder === page.view)
+
+    // A page that didn't have it doesn't take it.
+    window.makeFirstResponder(nil)
+    page.view.away(true)
+    page.view.away(false)
+    #expect(window.firstResponder !== page.view)
+    #expect(!window.isVisible)
+  }
+
   @Test func theCodeDoesNotStayInTheAddressOrTheHistory() async throws {
     let (window, _) = try await page(.window, try await Site(Self.html))
     try await until { try await js(window, "location.hash") == "" }

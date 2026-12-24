@@ -76,7 +76,11 @@ export async function shopping(t: TestContext, o: { pages?: Record<string, () =>
   const { job } = await it.window.ask("ask", { words: "Buy me a desk lamp under $30", ...(o.most && { mostCents: o.most }) })
   const got = await ai.call("open", { address: SHOP, say: "Opening the shop" })
   const press = (from: typeof got, what: string, say = "Pressing it") => ai.call("press", { number: number(from, what), say })
-  const view = (ready?: Parameters<typeof it.window.view<`job/${string}`>>[1]) => it.window.view(`job/${job}`, ready)
+  /** The job as it is now: a round trip first, so that what was last told has arrived. */
+  const view = async (ready?: Parameters<typeof it.window.view<`job/${string}`>>[1]) => {
+    await it.window.ask("settings", {})
+    return it.window.view(`job/${job}`, ready)
+  }
   /** The yes or no question that stands now, once it is there. */
   const asked = async (after?: string) => (await view(j => j.questions.some(q => q.id !== after))).questions.find(q => q.id !== after)!
   return { ...it, ai, hands, job, got, press, view, asked, ids: () => kinds(entries(it.home, job)) }
@@ -85,7 +89,7 @@ export async function shopping(t: TestContext, o: { pages?: Record<string, () =>
 test("opening gives the window back as text, and the job shows the step in the person's words", async t => {
   const s = await shopping(t)
   assert.match(s.got.window!, /^Window "Desk lamp A" in Safari, at shop\.example\/lamp\n1 link "Little Lamps"/)
-  const job = await s.view(j => j.steps[0]?.state === "done")
+  const job = await s.view(j => j.steps[0]?.state === "done" && j.picture)
   assert.deepEqual([job.steps[0]!.words, job.steps[0]!.who, job.steps[0]!.site], ["Opening the shop", "pact", "shop.example"])
   assert.equal(job.state, "working")
   assert.ok(job.picture, "a still of its window")
@@ -214,7 +218,7 @@ test("8: a yes is signed, the page is read again, and the thing is done once", a
   })
   const call = s.press(s.got, 'button "Pay now"', "Paying")
   const question = await s.asked()
-  assert.deepEqual(question.lines, ["Paying", "shop.example", "Within your $100.00 limit"])
+  assert.deepEqual(question.lines, ["shop.example", "Within your $100.00 limit"])
   assert.equal(question.title, "Pay $24.00?")
   assert.equal(question.ahead, undefined, "paying is never allowed ahead by a tick")
   assert.equal(s.hands.count("press"), 0)
@@ -578,6 +582,93 @@ test("the picture before the newest can still be loaded, for a window that hasn'
   await s.view(j => j.state === "stopped")
   await s.window.ask("forget", { job: s.job })
   assert.deepEqual(readdirSync(join(s.home, "files")).filter(name => name.startsWith("job-")), [])
+})
+
+test("away: a press the hands couldn't make is made once the window is back, if it is still what they said yes to", async t => {
+  for (const changed of [false, true]) {
+    const s = await shopping(t)
+    let left = 1
+    s.hands.on("press", ((_: unknown, usual: () => unknown) => left-- > 0 ? { did: false, why: "away" } : usual()) as never)
+    const paying = s.press(s.got, 'button "Pay now"')
+    await s.window.ask("answer", { question: (await s.asked()).id, yes: true })
+    await s.view(j => j.line === "Waiting for its window, which is minimised or on another Space")
+    const window = [...s.hands.windows.values()][0]!
+    if (changed) window.words = ["Lamp A", "$99.00", "Order total", "$99.00"]
+    s.hands.tell({ told: "usable", window: window.window.id })
+    const got = await paying
+    assert.equal(s.hands.count("press"), changed ? 1 : 2)
+    assert.equal(got.words === answers.changed, changed)
+  }
+})
+
+/** A job whose pictures are given when the test says, each with its own words in it. */
+async function slowPictures(t: TestContext) {
+  const s = await shopping(t)
+  await s.view(j => j.picture)
+  const held: (() => void)[] = []
+  let taken = 0
+  s.hands.on("still", () => {
+    const picture = Buffer.from(`picture ${++taken}`).toString("base64")
+    return new Promise(done => { held.push(() => done({ picture })) }) as never
+  })
+  const press = () => s.press(s.got, 'link "Little Lamps"')
+  /** Lets the oldest one waiting arrive, once it has been asked for. */
+  const give = async (nth: number) => {
+    await s.hands.heard("still", nth + 1) // the first was the opening's
+    held.shift()!()
+  }
+  const shows = async (words: string) => {
+    for (let last: string | undefined; ;) {
+      const address = (await s.view(j => j.picture && j.picture !== last)).picture!
+      if (await (await fetch(s.service.address + address)).text() === words) return
+      last = address
+    }
+  }
+  return { ...s, press, give, shows, asked: () => s.hands.count("still") - 1 }
+}
+
+test("the answer to an act doesn't wait for the picture for the lists, and pictures stay in their order", async t => {
+  const s = await slowPictures(t)
+  await s.press()
+  await s.press()
+  await s.press()
+  assert.equal(s.asked(), 1, "one at a time")
+  await s.give(1)
+  await s.give(2)
+  await s.shows("picture 2")
+  assert.equal(s.asked(), 2, "one more for all that happened meanwhile")
+})
+
+test("a job finished right after an act still gets its last picture", async t => {
+  const s = await slowPictures(t)
+  await s.press()
+  await s.press()
+  const finishing = s.ai.call("finish", { result: "Done.", done: true })
+  await s.give(1)
+  await s.give(2)
+  await finishing
+  await s.shows("picture 2")
+  assert.equal((await s.view()).state, "done")
+})
+
+test("a picture still on its way when they take over is thrown away, and none is taken while the window is theirs", async t => {
+  const s = await slowPictures(t)
+  const before = (await s.view()).picture
+  await s.press()
+  await s.press()
+  await s.window.ask("take", { job: s.job })
+  await s.give(1)
+  await s.window.ask("stop", { job: s.job })
+  assert.equal((await s.view(j => j.state === "stopped")).picture, before)
+  assert.equal(s.asked(), 1)
+})
+
+test("the service closes with a picture on its way, and says nothing of it", async t => {
+  const s = await slowPictures(t)
+  await s.press()
+  const said = t.mock.method(console, "error")
+  await s.close()
+  assert.equal(said.mock.callCount(), 0)
 })
 
 test("9: what was sent to the hands is waited for, also when the person takes over meanwhile, and the receipt is true", async t => {
@@ -986,11 +1077,11 @@ test("a step that is theirs has Pact's own title, and what the AI said under it 
     last = question.id
     return [question.title, question.lines]
   }
-  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", []])
-  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", []])
-  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["Enter test card details only"]])
-  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["Sign in to Little Lamps"]])
-  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", []])
-  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["Tick the box"]])
+  assert.deepEqual(await asked("card", "Enter your card"), ["Enter your card details", ["shop.example"]])
+  assert.deepEqual(await asked("card", "enter your CARD details."), ["Enter your card details", ["shop.example"]])
+  assert.deepEqual(await asked("card", "Enter test card details only"), ["Enter your card details", ["shop.example", "“Enter test card details only”"]])
+  assert.deepEqual(await asked("password", "Sign in to Little Lamps"), ["Type your password", ["shop.example", "“Sign in to Little Lamps”"]])
+  assert.deepEqual(await asked("code", "Enter the code"), ["Enter the code", ["shop.example"]])
+  assert.deepEqual(await asked("check", "Tick the box"), ["Show that you are a person", ["shop.example", "“Tick the box”"]])
   assert.deepEqual(await asked("other", "Choose your photo"), ["Choose your photo", []])
 })

@@ -8,7 +8,8 @@ import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { WebSocket } from "ws"
-import { start } from "../src/main.ts"
+import { Sorry } from "../src/line.ts"
+import { forPerson, start } from "../src/main.ts"
 
 const secret = "the-apps-own-secret-32-characters"
 
@@ -216,4 +217,41 @@ test("a second Pact run on the same folder says one is running, and nothing else
   await run(t, [], home).ready
   const second = run(t, [], home)
   await assert.rejects(second.ready, /^Error: Pact is already running on this Mac\.\n$/)
+})
+
+// The app shows the person what this says on its output, and nothing else that goes wrong.
+test("run by the app, a start that fails says why to the person only when the sentence is meant for them", async t => {
+  const told = async (home: string) => {
+    const { child, ready, ended, said } = run(t, ["--app"], home)
+    ready.catch(() => {})
+    child.stdin.write(JSON.stringify({ secret }) + "\n")
+    assert.equal(await ended, 1, said())
+    let out = ""
+    for (const line of said().split("\n")) if (line.startsWith("{")) out = (JSON.parse(line) as { sorry: string }).sorry
+    return out
+  }
+  const damaged = folder(t)
+  writeFileSync(join(damaged, "keys.json"), "half a fi")
+  assert.equal(await told(damaged), "Pact's keys can't be read. Restore keys.json in Pact's folder from a backup.")
+
+  const kept = folder(t)
+  writeFileSync(join(kept, "kept.json"), "{}")
+  assert.equal(await told(kept), "Pact's kept copy, kept.json in its folder, can't be read. Restore it from a backup.")
+
+  const taken = folder(t)
+  await run(t, [], taken).ready
+  assert.equal(await told(taken), "Pact is already running on this Mac.")
+
+  const other = folder(t)
+  writeFileSync(join(other, "record.sqlite"), "x")
+  assert.match(await told(other), /^Pact's keys are missing/)
+})
+
+test("a full disk is said to the person, and what else goes wrong is not", () => {
+  const full = "This Mac's disk is full. Make some room, then try again."
+  assert.equal(forPerson(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })), full)
+  assert.equal(forPerson(new Error("database or disk is full")), full)
+  assert.equal(forPerson(new Sorry("Something for them.")), "Something for them.")
+  assert.equal(forPerson(new TypeError("x is undefined")), undefined)
+  assert.equal(forPerson("words"), undefined)
 })

@@ -133,7 +133,9 @@ import Hand
 
 extension Stage {
   /// The layer's page in its panel, loaded once and then only hidden. The stage keeps the page: nothing else does.
-  static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void) -> Stage {
+  static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void,
+                 waits: [Duration] = [.seconds(1), .seconds(2), .seconds(5)],
+                 trouble: @escaping (String, @escaping () -> Void) -> Void = { _, _ in }) -> Stage {
     panel.acceptsMouseMovedEvents = true
     page.view.frame = NSRect(origin: .zero, size: panel.frame.size)
     page.view.autoresizingMask = [.width, .height]
@@ -148,6 +150,27 @@ extension Stage {
       case .drag: break
       }
     }
+    // With its page gone, nothing of the layer takes clicks or has the keyboard.
+    page.lost = { [weak stage] in
+      stage?.take([])
+      stage?.typing(false)
+    }
+    var tried = 0
+    let loaded = page.loaded
+    page.loaded = { tried = 0; loaded() }
+    page.failed = { [weak page] in
+      page?.lost()
+      guard tried < waits.count else {
+        return trouble("What Pact shows over other windows couldn't load.") { tried = 0; page?.load() }
+      }
+      let wait = waits[tried]
+      tried += 1
+      Task { [weak page] in
+        try? await Task.sleep(for: wait)
+        page?.load()
+      }
+    }
+    page.gaveUp = { [weak page] in trouble("What Pact shows over other windows keeps stopping.") { page?.load() } }
     page.load()
     return stage
   }

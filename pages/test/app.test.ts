@@ -13,6 +13,7 @@ export type Via = {
 const via = (globalThis as { pactVia?: Via }).pactVia
 /** About the way in that only a window on the Mac has, or about its socket: the portal has tests of its own for these. */
 const onTheMac = { skip: via ? "about the Mac's own line" : false }
+const atTheMac = !via // elsewhere, what means something only at the Mac isn't offered
 /** What a window says it is when it comes back. */
 const AGAIN = via ? "paired" : "key"
 
@@ -21,6 +22,7 @@ let stand: StandIn
 let context: BrowserContext
 let page: Page
 const troubles: string[] = []
+const dropped: string[] = [] // files that never came: expected only where a test takes the service away
 
 before(async () => {
   browser = await chromium.launch()
@@ -45,6 +47,8 @@ async function open(options: Open = {}) {
   page.on("console", (message) => {
     if (message.type() === "error" && !/WebSocket|ERR_CONNECTION/.test(message.text())) troubles.push(message.text())
   })
+  dropped.length = 0
+  page.on("requestfailed", (request) => dropped.push(`${request.url()} ${request.failure()?.errorText}`))
   await options.before?.(stand, page)
   await page.goto(stand.url(options.path ?? "/"))
   return page
@@ -346,6 +350,7 @@ describe("Now", () => {
     await button("Resume").click()
     await page.getByText(/Nothing runs until you resume/).waitFor({ state: "hidden" })
     await sees(/See the screen is off/)
+    if (!atTheMac) return assert.equal(await button("Turn it on").count(), 0)
     await button("Turn it on").click()
     await until(() => sent("switch").length === 1, "switch")
     assert.deepEqual(sent("switch"), [{ which: "see" }])
@@ -413,14 +418,14 @@ describe("one job", () => {
     await button("Take over").click()
     await sees("You’re in control")
     await button("Hand back").click()
-    await button("Show window").click()
+    if (atTheMac) await button("Show window").click()
     await button("Stop").click()
     await sees("Stopped")
     await button("Stop").waitFor({ state: "detached" })
     assert.deepEqual(stand.commands, [
       { do: "take", with: { job: "flights" } },
       { do: "back", with: { job: "flights" } },
-      { do: "show", with: { job: "flights", what: "window" } },
+      ...(atTheMac ? [{ do: "show", with: { job: "flights", what: "window" } }] : []),
       { do: "stop", with: { job: "flights" } },
     ])
   })
@@ -431,9 +436,11 @@ describe("one job", () => {
     await until(() => seen.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), "its picture")
     assert.ok(await seen.evaluate((box) => box.closest(".job-main")!.lastElementChild!.previousElementSibling === box), "above what was said")
     await seen.click()
-    await until(() => sent("show").length === 1, "show")
-    assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
-    assert.equal(await button("Show window").count(), 1, "said once to a screen reader, and reached once with Tab")
+    if (atTheMac) {
+      await until(() => sent("show").length === 1, "show")
+      assert.deepEqual(sent("show"), [{ job: "flights", what: "window" }])
+    }
+    assert.equal(await button("Show window").count(), atTheMac ? 1 : 0, "said once to a screen reader, and reached once with Tab")
     // an old picture would only be in the way of what they do themselves
     await button("Take over").click()
     await sees("You’re in control")
@@ -475,6 +482,44 @@ describe("one job", () => {
     await until(() => sent("carryOn").length === 1, "carryOn")
   })
 
+  test("offers to look again at an AI only where a job waits for one", async () => {
+    await open({
+      path: "/job/support",
+      before: (stand) => stand.change("job/support", (job: any) => Object.assign(job, { carry: true, look: true, line: "Claude Code is signed out" })),
+    })
+    await sees("Claude Code is signed out")
+    await button("Look again").click()
+    await until(() => sent("look").length === 1, "look")
+    await button("Carry on").waitFor()
+  })
+
+  test("has a box on an ended job that starts a new one, and goes there", async () => {
+    await open({ path: "/job/bought" })
+    await page.getByRole("textbox", { name: "Tell Pact more" }).fill("now a bulb")
+    await button("Send").click()
+    await heading("now a bulb")
+    assert.deepEqual(sent("say"), [{ job: "bought", words: "now a bulb" }])
+    assert.match(page.url(), /\/job\/new/)
+  })
+
+  test("offers the same words once more where a job ended without getting there", async () => {
+    await open({ path: "/job/refund", before: (stand) => stand.change("job/refund", (job: any) => (job.again = "Start again")) })
+    await button("Start again").click()
+    await until(() => sent("ask").length === 1, "ask")
+    assert.deepEqual(sent("ask"), [{ words: "Northline refund", after: "refund" }])
+    await until(() => /\/job\/new/.test(page.url()), "the new job")
+  })
+
+  test("asks what else there is with no button to say no", async () => {
+    await open({
+      path: "/job/support",
+      before: (stand) => stand.change("job/support", (job: any) => (job.questions = [{ id: "q-else", job: "support", jobTitle: "Northline support", kind: "open", title: "Is there anything else?", lines: [], yes: "Send", no: "", choices: ["That's all"], at: 1 }])),
+    })
+    const card = page.getByRole("group", { name: "Is there anything else?" })
+    await card.getByRole("button", { name: "That's all" }).waitFor()
+    assert.equal(await card.getByRole("button").count(), 2)
+  })
+
   test("once ended, shows the result as written, without running anything in it", async () => {
     await open({
       path: "/job/bought",
@@ -512,6 +557,15 @@ describe("one job", () => {
     const entry = page.locator(".why li").filter({ hasText: "Ben pressed" })
     assert.match(await entry.locator(".note").innerText(), /^\d{1,2}:\d{2}(\s?[AP]M)?$/i)
     assert.equal(await entry.locator(".why-mark .icon").count(), 1)
+  })
+
+  test("offers to save a recipe in one place, whether or not Pact brings it up", async () => {
+    await open({ path: "/job/bought" })
+    await sees("This has worked twice. Save it, and next time is quicker.")
+    assert.equal(await button("Save as a recipe").count(), 1)
+    stand.change("settings", (settings) => { settings.offerRecipes = false })
+    await until(async () => await page.getByText("This has worked twice").count() === 0, "the offer goes")
+    assert.equal(await button("Save as a recipe").count(), 1)
   })
 
   test("saves a proof, and saves itself as a recipe shown whole first", async () => {
@@ -703,7 +757,7 @@ describe("Replay", () => {
     await until(() => page.evaluate(() => (window as any).spoken.includes("Added Lamp A, by Ember")), "spoken")
   })
 
-  test("keeps the recording on this Mac, and says where", async () => {
+  test("keeps the recording on this Mac, and says where", onTheMac, async () => {
     await open({ path: "/job/bought/replay" })
     await sees(/Recording on this Mac, 23 MB/)
     await button("Show in folder").click()
@@ -880,7 +934,9 @@ describe("Limits", () => {
     await open({ path: "/limits" })
     const messages = region("Messages")
     assert.equal(await messages.getByRole("radio", { name: "Ask before sending" }).isChecked(), true)
+    await messages.getByRole("radio", { name: /^Stay out of my messages.*Mail.*WhatsApp.*Messenger/ }).waitFor()
     await messages.getByRole("radio", { name: "Send to people I pick" }).check()
+    await messages.getByText("The first time in each app or on each site, I still ask.").waitFor()
     const add = messages.getByRole("textbox", { name: "Add a person" })
     await add.fill("Mia")
     await add.press("Enter")
@@ -978,7 +1034,7 @@ describe("Settings", () => {
     assert.deepEqual(sent("like"), [{ id: "l1", words: "Window seats" }, { id: "l2", words: null }, { words: "No nuts" }])
   })
 
-  test("keeps the way to this Mac, a copy of your data and Pact in a browser", async () => {
+  test("keeps the way to this Mac, a copy of your data and Pact in a browser", onTheMac, async () => {
     await open({ path: "/settings" })
     await button("Save a copy").click()
     await sees("Downloads/Pact copy")
@@ -988,7 +1044,7 @@ describe("Settings", () => {
     await heading("Ana’s Mac")
   })
 
-  test("says which switch is off and opens the page again", async () => {
+  test("says which switch is off and opens the page again", onTheMac, async () => {
     await open({ path: "/settings", before: (stand) => stand.change("me", (me: any) => (me.switches.click = false)) })
     await region("Screen").getByRole("switch", { name: "Click and type", checked: false }).click()
     await region("Screen").getByRole("switch", { name: "Click and type", checked: true }).waitFor()
@@ -1119,8 +1175,36 @@ describe("phones and browsers", () => {
   }
 })
 
+describe("an AI that isn't ready", () => {
+  const signedOut = (stand: StandIn) => stand.change("ais", (ais: any) => Object.assign(ais[0], { state: "signed out", note: "Open Claude Code and sign in, then look again." }))
+  const shown = () => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
+
+  test("is looked at again when the window comes to the front, and not otherwise", async () => {
+    await open()
+    await sees("Flights to Tokyo")
+    await shown()
+    await page.evaluate(() => void dispatchEvent(new Event("focus")))
+    assert.deepEqual(sent("look"), [], "every AI is ready")
+    signedOut(stand)
+    await until(async () => (await shown(), sent("look").length > 0), "look")
+  })
+
+  test("can be looked at again in Settings", async () => {
+    await open({ path: "/settings", before: signedOut })
+    await region("AI").getByRole("button", { name: "Look again" }).click()
+    await until(() => sent("look").length === 1, "look")
+  })
+
+  test("can be looked at again in set-up", async () => {
+    await open({ scene: "setup", before: (stand) => (stand.change("me", (me: any) => (me.setUp = "ai")), signedOut(stand), stand.change("ais", (ais: any) => ais.splice(1))) })
+    await heading("Sign in to your AI")
+    await button("Look again").click()
+    await until(() => sent("look").length === 1, "look")
+  })
+})
+
 describe("set-up", () => {
-  test("goes through the four steps", async () => {
+  test("goes through the four steps", onTheMac, async () => {
     await open({ scene: "setup", path: "/limits" })
     await heading("Pick your avatar")
     await page.getByRole("radio", { name: "Fern" }).click()
@@ -1188,6 +1272,14 @@ describe("the circle", () => {
     await line("2 need you").waitFor()
     await page.locator(".home").getByRole("status").filter({ hasText: "2 need you" }).waitFor()
     assert.equal(await line("2 need you").getByRole("status").count(), 0)
+  })
+
+  test("counts a job that waits for Carry on as needing them", async () => {
+    await open({ path: "/limits", before: (stand) => stand.set("now", { jobs: [{ id: "flights", title: "Flights", line: "Claude Code is signed out", state: "waiting", carry: true, started: 1 }], asks: [] }) })
+    await line("Waiting for you").waitFor()
+    assert.equal(await line("Waiting for you").getAttribute("data-needs"), "true")
+    stand.change("now", (now: any) => now.jobs.push({ ...now.jobs[0], id: "lamp" }))
+    await line("2 need you").waitFor()
   })
 })
 
@@ -1600,7 +1692,7 @@ describe("states", () => {
         },
       ],
     ]
-    for (const [path, press] of presses) {
+    for (const [path, press] of presses.filter(([path]) => atTheMac || path !== "/job/bought/replay")) {
       await visit("/nowhere")
       await visit(path)
       await press()
@@ -1651,8 +1743,9 @@ describe("fitting", () => {
     await open({ path: "/job/bought", width: 1024 })
     const title = page.getByRole("heading", { level: 1 })
     await title.waitFor()
-    const lines = await title.evaluate((h1) => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)))
-    assert.ok(lines <= 2, `${lines} lines`)
+    const seen = await title.evaluate((h1) => ({ height: h1.getBoundingClientRect().height, line: getComputedStyle(h1).lineHeight, here: h1.isConnected, sheets: document.styleSheets.length }))
+    // Seen once without a line height, on a busy Mac: if it comes back, this says whether the styles or the title were missing.
+    assert.ok(Math.round(seen.height / parseFloat(seen.line)) <= 2, JSON.stringify({ ...seen, dropped, troubles }))
   })
 
   test("the avatar in Replay shrinks with the picture", async () => {

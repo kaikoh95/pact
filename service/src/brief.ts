@@ -24,6 +24,7 @@ export type Briefing = {
   before?: { wish: string; result: string } // the ended job that this one goes on from
   soFar?: string[] // after a restart, or when another AI takes over: what was done, in the words the person read
   said?: string[] // and what the person said after the wish, in order
+  asked?: string // what the AI before had said when it stopped talking
 }
 
 export const flat = (text: string) => text.replace(/\s+/g, " ").trim()
@@ -45,6 +46,7 @@ export function brief(o: Briefing): string {
     o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
     o.before && `This goes on from an earlier job.\nThey asked: ${flat(o.before.wish)}\nIt ended with: ${flat(o.before.result)}`,
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,
+    o.asked && `The AI before you stopped and told them: ${flat(o.asked)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,
   ].filter(Boolean)
 
@@ -157,7 +159,7 @@ export const refused: Record<Reason, string> = {
   over_limit: "That isn't allowed for this job.", over_month: "That isn't allowed for this job.", amount_unclear: "Pact couldn't tell what it costs, so it wasn't done.",
   declined: "They said no. Don't look for another way to do the same thing. Go on with the rest, or finish.",
   drafts_only: "They send their messages themselves. Leave it as a draft, and say where it is when you finish.",
-  messages_off: "They don't let Pact send messages. Go on without it, or finish.",
+  messages_off: "They keep Pact out of their messages. Go on without it, or finish.",
   switched_off: "They have switched this app or site off for Pact. Use another one, or finish.",
   person_in_control: "They have taken over. Nothing was done.", paused: "They have paused Pact. Nothing was done.",
   no_grant: "This job may not do anything more.", expired: "This job's time is over.", closed: "This job has ended.",
@@ -169,6 +171,7 @@ export const answers = {
   unreadable: "Pact couldn't read that, so nothing was done. Call one of your tools, with the details it asks for.",
   noApp: "There is no app of that name on this Mac, so nothing was opened. Try another name, or a website.",
   webOnly: "Pact opens web addresses only, so http or https.",
+  ownPages: "This is Pact's own, which is theirs alone. Use another window, or finish.",
   planned: "They can see your plan. Now open what you need.",
   remembered: "Pact will remember that.",
   notTheirs: "Pact only remembers what they said themselves.",

@@ -1,15 +1,26 @@
 // The app takes along only what mac/pack.mjs copies. What it leaves out shows here, not first when the app is built.
 import assert from "node:assert/strict"
-import { execFile, spawn } from "node:child_process"
+import { execFile, execFileSync, spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { createInterface } from "node:readline"
-import { test } from "node:test"
+import { isBuiltin } from "node:module"
+import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 
 const repository = fileURLToPath(new URL("../../", import.meta.url))
+
+let made: string | undefined
+after(() => made && rmSync(made, { recursive: true, force: true }))
+/** What the app takes along, packed once. */
+function packed() {
+  if (made) return made
+  made = realpathSync(mkdtempSync(join(tmpdir(), "pact-packed-once-")))
+  execFileSync(process.execPath, [join(repository, "mac/pack.mjs"), repository, made])
+  return made
+}
 
 /** What a line of the list has to say for one package: its name, then its version, in the cells of one row. */
 function listed(list: string, name: string, version: string) {
@@ -63,4 +74,33 @@ test("the packed service starts from what was packed", async t => {
   assert.equal((await fetch(address)).status, 200)
   service.stdin.end()
   await new Promise(done => service.once("exit", done))
+})
+
+// Node looks for a package the app doesn't bring along in the folders above it, where anybody could put one.
+test("the packed app asks for no package it doesn't bring along, but for those that are switched off", () => {
+  const out = packed()
+  const missing = new Set<string>()
+  for (const path of readdirSync(join(out, "node_modules"), { recursive: true, encoding: "utf8" })) {
+    if (!/\.[cm]?js$/.test(path)) continue
+    const file = join(out, "node_modules", path)
+    const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
+    // "from" only at the start of a statement: the word stands in messages too.
+    for (const [, name] of source.matchAll(/(?:\brequire\(|\bimport\(|^\s*(?:import|export)\b[^"'`();=]*?\bfrom\s*|^\s*import\s*)\s*["']([^"'\n]+)["']/gm)) {
+      if (name!.startsWith(".") || isBuiltin(name!)) continue
+      const at = name!.split("/").slice(0, name!.startsWith("@") ? 2 : 1).join("/")
+      let folder = dirname(file)
+      while (folder.startsWith(out) && !existsSync(join(folder, "node_modules", at, "package.json"))) folder = dirname(folder)
+      if (!folder.startsWith(out)) missing.add(at)
+    }
+  }
+  // ws loads these two to be faster, unless the app says not to.
+  assert.deepEqual([...missing].sort(), ["bufferutil", "utf-8-validate"])
+  const surroundings = readFileSync(new URL("../../mac/Sources/Pact/Surroundings.swift", import.meta.url), "utf8")
+  for (const off of ["WS_NO_BUFFER_UTIL", "WS_NO_UTF_8_VALIDATE"]) assert.ok(surroundings.includes(`env["${off}"] = "1"`), off)
+})
+
+test("every model the app takes along is named in mac/THIRD-PARTY.md", () => {
+  const models = join(packed(), "service/models")
+  const list = readFileSync(join(repository, "mac/THIRD-PARTY.md"), "utf8")
+  assert.deepEqual(existsSync(models) ? readdirSync(models).filter(name => !list.includes(name)) : [], [])
 })
