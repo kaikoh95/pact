@@ -15,11 +15,16 @@ struct Target {
 enum Refused: Error { case no(Did) }
 
 extension Acts {
+  static func refusal(session: [String: Any]?, trusted: Bool, mayPost: Bool) -> WhyNot? {
+    if session?["CGSSessionScreenIsLocked"] as? Bool == true { return .locked }
+    return trusted && mayPost ? nil : .notAllowed
+  }
+
   /// The window to act on. Refuses while the Mac is locked or Pact may not click.
   static func ready(_ window: Int) throws -> Seen {
-    let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-    if session?["CGSSessionScreenIsLocked"] as? Bool == true { throw Refused.no(.not(.locked)) }
-    if !AXIsProcessTrusted() || !CGPreflightPostEventAccess() { throw Refused.no(.not(.notAllowed)) }
+    if let why = refusal(session: CGSessionCopyCurrentDictionary() as? [String: Any], trusted: AXIsProcessTrusted(), mayPost: CGPreflightPostEventAccess()) {
+      throw Refused.no(.not(why))
+    }
     do { return try Windows.find(window) }
     catch let error as Sorry where error == Windows.away { throw Refused.no(.not(.away)) }
     catch { throw Refused.no(.not(.gone)) }

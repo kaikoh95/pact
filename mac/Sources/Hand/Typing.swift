@@ -15,6 +15,17 @@ private actor Lists {
 extension Acts {
   private static func value(_ element: Element) -> String? { element.get(kAXValueAttribute) }
   private static func isSecret(_ element: Element) -> Bool { element.get(kAXSubroleAttribute, as: String.self) == "AXSecureTextField" }
+  /// Why words may not be written where the caret is: a password field, or one that can't be told from one.
+  static func mayNotWrite(found: Bool, error: AXError, subrole: String?) -> Did? {
+    if subrole == "AXSecureTextField" { return .not(.secret) }
+    return found && [.success, .noValue, .attributeUnsupported].contains(error) ? nil : .not(.gone)
+  }
+  private static func mayNotWrite(_ element: Element?) -> Did? {
+    guard let element else { return mayNotWrite(found: false, error: .success, subrole: nil) }
+    var value: CFTypeRef?
+    let error = AXUIElementCopyAttributeValue(element.ref, kAXSubroleAttribute as CFString, &value)
+    return mayNotWrite(found: true, error: error, subrole: value as? String)
+  }
 
   static func choose(_ ask: Ask.Choose, marks: Marks) async throws -> Did {
     let target = try await target(ask.window, mark: ask.mark, marks: marks, typing: true)
@@ -127,11 +138,11 @@ extension Acts {
     let seen = try ready(ask.window)
     return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
       let element = try await focused(in: seen)
-      if let element, isSecret(element) { return .not(.secret) }
+      if let no = mayNotWrite(element) { return no }
       let old = element.flatMap(value) ?? ""
       if ask.clear == true { try await clearByKeys(seen.pid, &gate) }
       try await Touch.type(ask.words, to: seen.pid, oneAtATime: Touch.oneAtATime(seen)) { try gate.pass() }
-      guard let element else { return .not(.unsure) } // nowhere to read it back from
+      guard let element else { return .not(.gone) }
       return try await readBack(ask.words, in: element, before: ask.clear == true ? "" : old) ? .did(.keys) : .not(.unsure)
     }
   }
@@ -153,7 +164,11 @@ extension Acts {
     let shortcut = try Shortcut(ask.keys)
     let seen = try ready(ask.window)
     return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
-      if changes(shortcut), let element = try await focused(in: seen), isSecret(element) { return .not(.secret) }
+      if changes(shortcut) {
+        let element = try await focused(in: seen)
+        // With nothing named as having the caret, only what writes a character is held back.
+        if element != nil || ask.keys.count == 1, let no = mayNotWrite(element) { return no }
+      }
       switch shortcut {
       case .selectAll: try await selectAll(seen.pid, &gate)
       case .menu(let letter, let shift):
