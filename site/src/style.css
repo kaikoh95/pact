@@ -396,6 +396,7 @@ header > * {
 /* One round button at the edge of the page, and a small menu under it. */
 .appearance {
   grid-column: 3;
+  grid-row: 1;
   justify-self: end;
   position: relative;
 }
