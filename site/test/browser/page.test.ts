@@ -853,6 +853,7 @@ test("a rest waits for the finger", LIMIT, async t => {
       await page.clock.runFor(400)
       await by(page, 100)
       assert.equal(await state(page), "telling")
+      assert.equal((await box(page, "#stage")).top, 0, "and the first screen is still held")
     },
     "a step the story takes by itself doesn't move the page under a finger": async () => {
       const page = await open(t)
