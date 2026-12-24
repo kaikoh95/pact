@@ -1,5 +1,6 @@
 // What gets signed and kept. Contents never appear here, only their fingerprints.
 // Each job is a Pact with one member. A room is a record of its own, which several people write in.
+import type { Hidden } from "./room.ts"
 
 export type Id = string // 16 random bytes in base64url. Whoever calls the engine makes them
 export type Hex = string
@@ -138,10 +139,12 @@ export type Event<B extends Body | RoomBody = Body> = { log: Id; nonce: Id; by: 
 export type Entry<B extends Body | RoomBody = Body> = { n: number; prev: Hex; at: number; event: Event<B>; hash: Hex; sig: Hex }
 
 /** What one person keeps on their own device, apart from the record, to catch it being rewritten. */
-export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[] }
+/** rooms: the gate of each room's record, which is the Mac's that keeps its order. The devices there are in `devices`. */
+export type Kept = { gate: Hex; devices: Device[]; checkpoints: { log: Id; n: number; head: Hex }[]; rooms?: { log: Id; gate: Hex }[] }
 
 /** What someone needs to check a job without trusting whoever sent it. A kept copy of their own makes it certain. */
-export type Proof = { pact: 1; entries: Entry[] }
+/** room: for a job that had a group's yes, its room's record without what belongs to other steps. */
+export type Proof = { pact: 1; entries: Entry[]; room?: (Entry<RoomBody> | Hidden)[] }
 
 /** One line of the answer to "Why?". */
 export type Why = { words: string; who: "you" | "pact" | "gate" | "ai" | "other"; note?: string; at: number } // other: someone else, named in the words

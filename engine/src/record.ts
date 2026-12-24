@@ -172,7 +172,9 @@ export function check(entries: Entry<Body | RoomBody>[], kept?: Kept): Checked {
       const { by, body, nonce } = entry.event
       if (i === 0) {
         keys = openingKeys(body)
-        if (keys && kept !== undefined && keys.gate !== kept?.gate) return bad("gate")
+        // a room's gate is another Mac's, so a kept copy names it beside the room
+        const gate = room ? list(kept?.rooms).find(r => r?.log === log)?.gate ?? kept?.gate : kept?.gate
+        if (keys && kept !== undefined && keys.gate !== gate) return bad("gate")
       }
       if (!keys?.gate || !signed(chained, entry.sig, keys.gate)) return bad("gate")
       if (!authentic(keys, entry.event)) return bad("author")

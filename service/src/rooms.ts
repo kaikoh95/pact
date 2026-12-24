@@ -1,16 +1,16 @@
 // Rooms on several Macs. The Mac that opened a room puts its entries in order, and every other Mac checks each one and
 // does its own counting. What a person signs goes to everyone in the room, not only to that Mac, so that it can't
 // leave something out unnoticed. Nothing here believes another Mac: an entry is taken only by the rules of the record.
-import { OVER } from "./group.ts"
 import { randomBytes } from "node:crypto"
 import { newKeys, print } from "../../engine/src/crypto.ts"
 import { written } from "../../engine/src/money.ts"
 import { append, write } from "../../engine/src/record.ts"
-import { acceptsRoom, applyRoom, follows, forked, full, gone, late, readRoom, take, tally, without, type Cards, type RoomState, type Theirs } from "../../engine/src/room.ts"
+import { acceptsRoom, applyRoom, follows, forked, full, gone, late, readRoom, take, tally, without, type Cards, type RoomState, type Theirs, partOf, type Hidden } from "../../engine/src/room.ts"
 import type { Device, Entry, Event, Hex, Id, Kind, RoomBody, RoomTerms, Result, Rule, Seen, Signer, Step, Print } from "../../engine/src/types.ts"
 import { readBetween, type Between, type Card } from "./between.ts"
 import type { Circles } from "./circles.ts"
 import type { JobLine, Room, RoomLine, Trouble } from "./contract.ts"
+import { OVER } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { Private } from "./private.ts"
@@ -75,6 +75,8 @@ export function openRooms(o: {
   /** A dishonest keeper, for tests: whether it leaves this one out. */
   drops?(event: Event<RoomBody>): boolean
   holds?(event: Event<RoomBody>): Promise<void> | undefined // one it takes its time over, for tests
+  /** What this Mac keeps of a room's record, to catch it being rewritten: the gate, everyone's devices and the newest entry. */
+  keeps?(copy: { log: Id; gate: Hex; devices: Device[]; n: number; head: Hex }): void
 }) {
   type Live = {
     kept: RoomKept; state: RoomState; entries: Entry<RoomBody>[]; got: number[]
@@ -139,7 +141,9 @@ export function openRooms(o: {
 
   /** Over for this Mac: nothing more will happen in it but how something ended. */
   const over = (r: Live) => r.state.status === "closed" || o.now() >= r.state.terms!.until ||
-    (o.now() >= r.state.terms!.join && named(r).filter(m => !r.state.members[m]!.left && r.state.members[m]!.joined).length < 2) ||
+    // one left, and nobody who may still come
+    (named(r).filter(m => !r.state.members[m]!.left && r.state.members[m]!.joined).length < 2 &&
+      (o.now() >= r.state.terms!.join || named(r).every(m => r.state.members[m]!.left || r.state.members[m]!.joined))) ||
     r.kept.trouble !== undefined || me(r) === undefined || r.state.members[r.kept.me]?.left === true
 
   /** How many rooms that are on this person opened. One whose opener told two stories is kept on until its time. */
@@ -197,11 +201,23 @@ export function openRooms(o: {
     }
     r.kept.outbox = r.kept.outbox.filter(event => !Object.hasOwn(r.state.nonces, event.nonce))
     save(r)
+    keepCopy(r)
     hold(r)
     confirm(r)
     finish(r)
     changed(r)
     for (const other of beside(r)) changed(other)
+  }
+
+  function keepCopy({ kept: { id }, state, entries }: Live) {
+    if (!o.keeps || !state.n) return
+    const devices = entries.flatMap(({ event: { body } }) =>
+      body.kind === "room.opened" ? body.terms.members.flatMap(m => m.devices) : body.kind === "device.added" ? [body.device] : [])
+    try {
+      o.keeps({ log: id, gate: state.gate!, devices, n: state.n, head: state.heads[state.n]! })
+    } catch (error) {
+      console.error(`Pact couldn't keep a copy of a room: ${error instanceof Error ? error.name : "unknown"}`)
+    }
   }
 
   /** A step of one's own that is begun in the record and that nobody is pressing is written as done: not done if it was
@@ -774,6 +790,11 @@ export function openRooms(o: {
           }
         },
       }
+    },
+    /** The part of a room's record that a job's proof takes along: these steps of it, if it has any of them. */
+    part(room: Id, steps: Id[]): (Entry<RoomBody> | Hidden)[] | undefined {
+      const r = live.get(room)
+      return r && steps.some(step => r.state.steps[step]) ? partOf(r.entries, steps) : undefined
     },
     /** The circle of a room, which what is remembered in its jobs stays with. */
     circleOf: (room: Id): Id | undefined => live.get(room)?.kept.circle,

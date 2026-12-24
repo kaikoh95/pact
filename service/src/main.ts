@@ -188,13 +188,18 @@ export async function start(o: {
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
+      roomPart: job => {
+        const room = store.get("job", job)?.room
+        if (room === undefined) return
+        return rooms?.part(room, record.entries(job).flatMap(({ event: { body } }) => body.kind === "action.asked" && body.action.step !== undefined ? [body.action.step] : []))
+      },
     })
 
     const browsers = openBrowsers({ home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush })
     closing.push(() => browsers.close())
     const circles = openCircles({ home, at: o.portal, private: store, now })
     closing.push(() => circles.close())
-    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, ...o.dishonest })
+    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), ...o.dishonest })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
     shared.onChange(id => {

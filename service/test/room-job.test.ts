@@ -1,7 +1,11 @@
 // The group's yes, from end to end: a whole service for each person, with its own page, pretend hands and AI, and the
 // meeting point between them in Cloudflare's local tool.
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { after, before, test, type TestContext } from "node:test"
+import type { Kept, Proof } from "../../engine/src/types.ts"
+import { roomSays, verdict } from "../../engine/src/verify.ts"
 import { startLocal, type Local } from "../../relay/test/local.ts"
 import { answers } from "../src/brief.ts"
 import { control, entries, number, pact, pretendHands, puppet, type Page } from "./scripted.ts"
@@ -463,3 +467,73 @@ for (const way of ways) {
     assert.equal(s.orders(), way.hands ? 1 : 0, way.hands ? "asked once, and the app did nothing" : "no order")
   })
 }
+
+test("the proof: it carries the room's part of this yes, and whoever has only the proof can check it", { timeout: 60_000 }, async t => {
+  const f = await friends(t, ["Ana", "Ben", "Chi"], { [SHOP]: () => lamp() })
+  const [ana, ben, chi] = f.people
+  const room = await open(f)
+  // something else this group was asked, which is nobody's business in the next job's proof
+  const other = await atTheShop(f, room)
+  await other.press()
+  await other.vote(ben!, false)
+  await other.bought
+  await ana!.window.ask("stop", { job: other.job })
+  const s = await atTheShop(f, room)
+  await s.press()
+  await s.vote(ben!)
+  await s.vote(chi!)
+  await s.bought
+  await s.view(ana!, q => q.state === "done")
+  const [first, second] = (await ana!.window.view(`room/${room}`)).steps.map(q => q.step)
+  const { file } = await ana!.window.ask("saveProof", { job: s.job })
+  const text = readFileSync(file, "utf8"), proof = JSON.parse(text) as Proof
+  const checked = verdict(proof)
+  assert.equal(checked.ok, true, checked.lines.join(" "))
+
+  const whole = proof.room!.flatMap(e => "event" in e ? [e.event.body] : [])
+  const hidden = proof.room!.filter(e => !("event" in e))
+  assert.ok(whole.every(body => !("step" in body) || (typeof body.step === "string" ? body.step : body.step.id) === second))
+  assert.ok(hidden.length >= 3 && hidden.every(e => "step" in e && e.step === first && Object.keys(e).length === 3), "only their places")
+  assert.ok(checked.lines.includes(`${hidden.length} more entries are about other things this group was asked.`), checked.lines.join(" "))
+  assert.ok(!text.includes(other.job), "nothing of the other job")
+
+  const kept = JSON.parse(readFileSync(join(ana!.home, "kept.json"), "utf8")) as Kept
+  assert.match(verdict(proof, kept).lines.join(" "), /matches your kept copy/)
+  assert.equal(verdict(proof, kept).ok, true)
+  // a kept copy that never heard of one of them
+  const bens = kept.devices.filter(d => d.id !== kept.devices[0]!.id).at(-1)!
+  assert.equal(verdict(proof, { ...kept, devices: kept.devices.filter(d => d.key !== bens.key) }).ok, false)
+
+  const changed = (change: (p: any) => void) => {
+    const copy = structuredClone(proof)
+    change(copy)
+    return verdict(copy).ok
+  }
+  const inRoom = (kind: string) => (p: { room: any[] }) => p.room.find(e => e.event?.body.kind === kind).event.body
+  const heard = (p: { entries: any[] }) => p.entries.find(e => e.event.body.kind === "step.heard").event.body
+  // and where each record is as it was signed, the two still have to be about the same thing
+  const mismatched = (change: (job: any[]) => void, room = proof.room!, copy?: Kept) => {
+    const entries = structuredClone(proof.entries) as any[]
+    change(entries)
+    return typeof roomSays(entries, room, copy)
+  }
+  const of = (job: any[], kind: string) => job.find(e => e.event.body.kind === kind && (kind !== "action.asked" || e.event.body.action.step !== undefined))
+  assert.equal(mismatched(() => {}), "object")
+  for (const [what, change] of Object.entries<(job: any[]) => void>({
+    "another action than the room was asked about": job => of(job, "action.asked").hash = "a".repeat(64),
+    "another meaning": job => of(job, "action.asked").event.body.action.meaning = "send",
+    "another place": job => of(job, "action.asked").event.body.action.where.site = "evil.example",
+    "another amount": job => of(job, "action.asked").event.body.action.money.cents = 1,
+    "heard somewhere this record never was": job => of(job, "step.heard").event.body.seen.head = "a".repeat(64),
+  })) assert.equal(mismatched(change), "string", what)
+  const log = kept.rooms!.at(-1)!.log
+  assert.equal(mismatched(() => {}, proof.room, { ...kept, checkpoints: [{ log, n: 2, head: "a".repeat(64) }] }), "string", "the room was rewritten")
+
+  assert.equal(changed(p => inRoom("step.answered")(p).yes = false), false, "an answer")
+  assert.equal(changed(p => inRoom("step.asked")(p).step.money.cents++), false, "the amount the room read")
+  assert.equal(changed(p => heard(p).yes = false), false, "what the gate heard")
+  assert.equal(changed(p => delete p.room), false, "without the room's part")
+  assert.equal(changed(p => p.room.pop()), true, "its last entry is one that came after")
+  assert.equal(changed(p => p.room.splice(2, 1)), false, "one left out of the middle")
+  assert.equal(changed(p => p.room = p.room.slice(0, p.room.findIndex((e: any) => e.event?.body.kind === "step.begun"))), false, "cut before it began")
+})

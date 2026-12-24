@@ -30,6 +30,7 @@ const write = (path: string, contents: string) => writeFileSync(path, contents, 
 export function openProof(o: {
   home: string; folder: string; private: Private; record: Ledger; hands: Hands; now: () => number
   settled?: (job: Id) => Promise<unknown> // whatever is still being written about an ended job
+  roomPart?: (job: Id) => Proof["room"] // what the room of a job says about what it was asked for it
   room?: Room; clone?: (from: string, to: string) => Promise<void> // clone: a copy that takes no room, or it throws
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
@@ -49,7 +50,8 @@ export function openProof(o: {
     } catch (error) {
       console.error(`Pact couldn't seal a record: ${error instanceof Error ? error.name : "unknown"}`)
     }
-    return `${JSON.stringify({ pact: 1, entries: record.entries(id) } satisfies Proof, null, 2)}\n`
+    const room = o.roomPart?.(id)
+    return `${JSON.stringify({ pact: 1, entries: record.entries(id), ...(room && { room }) } satisfies Proof, null, 2)}\n`
   }
 
   async function saveProof({ job: id }: Commands["saveProof"][0]) {

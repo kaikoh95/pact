@@ -8,7 +8,8 @@ import { startLocal, type Local } from "../../relay/test/local.ts"
 import { append, check, write } from "../../engine/src/record.ts"
 import { newKeys, print } from "../../engine/src/crypto.ts"
 import { without } from "../../engine/src/room.ts"
-import type { Entry, Event, RoomBody, Rule, Step } from "../../engine/src/types.ts"
+import type { Entry, Event, Kept, RoomBody, Rule, Step } from "../../engine/src/types.ts"
+import { verdict } from "../../engine/src/verify.ts"
 import { openCircles, type Circles } from "../src/circles.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRooms, type Rooms } from "../src/rooms.ts"
@@ -42,6 +43,7 @@ function mac(t: TestContext, name: string) {
     lie: undefined as undefined | ((to: string, m: Between) => Between | undefined),
     drops: undefined as undefined | ((e: Event<RoomBody>) => boolean),
     wait: 50,
+    copies: new Map<string, Kept>(), // of each room, as this Mac keeps it
     get circles() { return circles },
     get rooms() { return rooms },
     get store() { return store },
@@ -50,7 +52,7 @@ function mac(t: TestContext, name: string) {
     start() {
       store = openPrivate(home)
       circles = openCircles({ home, at: meeting.at, private: store, now: it.now, heard: text => heard.push(text) })
-      rooms = openRooms({ circles, private: store, now: it.now, wait: () => it.wait, lie: (to, m) => it.lie ? it.lie(to, m) : m, drops: e => it.drops?.(e) ?? false })
+      rooms = openRooms({ circles, private: store, now: it.now, wait: () => it.wait, lie: (to, m) => it.lie ? it.lie(to, m) : m, drops: e => it.drops?.(e) ?? false, keeps: ({ log, gate, devices, n, head }) => void it.copies.set(log, { gate, devices, checkpoints: [{ log, n, head }] }) })
       on = true
     },
     stop() {
@@ -805,5 +807,32 @@ test("a Mac that doesn't keep the order can restart at any moment: what it signe
     const entries = ana!.rooms.record(room).entries()
     assert.equal(entries.filter(e => e.event.body.kind === "step.answered" && e.event.body.step === step).length, 1)
     assert.equal(new Set(entries.map(e => e.n)).size, entries.length)
+  }
+})
+
+test("the end: closed, out of time, or one left, everyone keeps a record that checks against their own kept copy", { timeout: 60_000 }, async t => {
+  await fresh()
+  const c = await circleOf(t, "Ana", "Ben", "Chi")
+  const [ana, ben, chi] = c.macs
+  const ways: [string, (room: string) => unknown][] = [
+    ["closed", room => ana!.rooms.handlers.room({ id: room, close: true })],
+    ["out of time", () => { for (const mac of c.macs) mac.later(3 * 3_600_000) }],
+    ["one left", async room => {
+      await chi!.rooms.handlers.room({ id: room, leave: true })
+      await until(() => ana!.room(room)?.people.filter(p => p.state === "in").length === 2, 8000, "Chi left")
+      await ben!.rooms.handlers.room({ id: room, leave: true })
+    }],
+  ]
+  for (const [way, end] of ways) {
+    const room = await roomOf(c, [ben!, chi!])
+    await end(room)
+    await until(() => ana!.room(room)?.state === "over", 8000, way)
+    for (const mac of [ana!, ben!, chi!]) {
+      // whoever has left has the record up to there
+      await until(() => mac.room(room)?.state === "over" && (way === "one left" || mac.head(room) === ana!.head(room)), 8000, `${way}: ${mac.name}`)
+      const entries = mac.rooms.record(room).entries(), kept = mac.copies.get(room)!
+      const found = verdict({ pact: 1, entries }, kept)
+      assert.deepEqual([found.ok, found.lines[1]], [true, `It matches your kept copy up to entry ${entries.length}.`], `${way}: ${mac.name}: ${found.lines}`)
+    }
   }
 })

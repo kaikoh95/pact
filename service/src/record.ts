@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { append, check, write as signEvent } from "../../engine/src/record.ts"
 import { accepts, add, read, type State } from "../../engine/src/state.ts"
-import type { Body, Entry, Id, Kept, Signer } from "../../engine/src/types.ts"
+import type { Body, Device, Entry, Hex, Id, Kept, Signer } from "../../engine/src/types.ts"
 import { newId, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import { openDatabase } from "./private.ts"
@@ -24,6 +24,8 @@ export type Ledger = {
   spent(currency: string, since: number): number
   onWrite(listen: (log: Id) => void): () => void
   drop(log: Id): void
+  /** Keeps what a room's record is checked against. Only the newest entry of it is needed. */
+  keepRoom(copy: { log: Id; gate: Hex; devices: Device[]; n: number; head: Hex }): void
   close(): void
 }
 
@@ -179,6 +181,18 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
     onWrite(listen) {
       listeners.add(listen)
       return () => { listeners.delete(listen) }
+    },
+    keepRoom({ log, gate, devices, n, head }) {
+      const known = new Set(kept.devices.map(d => `${d.id} ${d.key}`))
+      const added = devices.filter(d => !known.has(`${d.id} ${d.key}`) && known.add(`${d.id} ${d.key}`))
+      if (!added.length && kept.checkpoints.some(point => point.log === log && point.n >= n)) return
+      const next = {
+        ...kept, devices: [...kept.devices, ...added],
+        checkpoints: [...kept.checkpoints.filter(point => point.log !== log), { log, n, head }],
+        rooms: [...(kept.rooms ?? []).filter(room => room.log !== log), { log, gate }],
+      }
+      writeSafe(path, JSON.stringify(next))
+      kept = next
     },
     drop(id) {
       if (id === own) throw new Refused("The person's own record stays.")
