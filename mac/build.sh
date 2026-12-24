@@ -1,5 +1,6 @@
 #!/bin/bash
-# mac/build.sh [--trial]: builds and signs mac/dist/Pact.app. Run pnpm build first.
+# mac/build.sh [--trial]: builds and signs mac/dist/Pact.app. Run pnpm build first, then mac/install.sh, which puts
+# the app in /Applications.
 # --trial builds mac/dist/trial/Pact.app, which can be tried without ever coming to the front (see Sources/Pact/Trial.swift).
 # The new app is made beside the old one and swapped in at the very end.
 set -euo pipefail
@@ -66,8 +67,7 @@ said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/h
 
 # macOS goes by the app's requirement: a new app has to meet the old one's, or the permissions are lost.
 if [[ -d "$out/Pact.app" ]]; then
-  requirement="$(codesign -d -r- "$out/Pact.app" 2>/dev/null | sed -n 's/^designated => //p')"
-  if [[ -z "$requirement" ]] || ! codesign --verify -R="$requirement" "$app"; then
+  if ! "$here/meets.sh" "$out/Pact.app" "$app"; then
     echo "The new app doesn't meet the old one's requirement, so macOS would ask for its permissions again. The old app stays; the new one is at $app." >&2
     exit 1
   fi

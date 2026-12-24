@@ -43,8 +43,9 @@ You need macOS 15 or newer, [Node](https://nodejs.org) 25, [pnpm](https://pnpm.i
 ```sh
 pnpm install
 pnpm build        # the pages
-mac/build.sh      # the app, at mac/dist/Pact.app
-open mac/dist/Pact.app
+mac/build.sh      # the app
+mac/install.sh    # puts it in /Applications
+open /Applications/Pact.app
 ```
 
 Pact then asks for two switches in System Settings: to see the screen, and to click and type.
