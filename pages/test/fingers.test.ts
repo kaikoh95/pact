@@ -8,6 +8,7 @@ import test, { after, before, describe, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from "playwright"
 import { build } from "vite"
+import { cleanup } from "../../service/src/direct.ts"
 import { buildCamera, camera } from "../../relay/test/camera.ts"
 import { startLocal, type Local } from "../../relay/test/local.ts"
 import { changed, codeFor, macAt } from "../../relay/test/visit.ts"
@@ -42,6 +43,7 @@ after(async () => {
   await local.stop()
   local.remove()
   rmSync(folder, { recursive: true, force: true })
+  cleanup() // the phone line's library keeps the process alive now and then
 })
 
 type At = [x: number, y: number] // shares of the picture

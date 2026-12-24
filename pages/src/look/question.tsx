@@ -38,8 +38,9 @@ export function Question({ question, open, level = 3 }: { question: Asked; open?
   const yes = () =>
     here
       ? answer(async () => {
+          // Asked for before the take, so that the field is there as soon as the window is theirs.
+          typeHere(question.job, question.private, question.title)
           await send("take", { job: question.job })
-          typeHere(question.job, question.private)
           open?.()
         })
       :

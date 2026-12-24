@@ -2290,7 +2290,9 @@ describe("the keyboard keeps its place", () => {
     // the card goes with the same news that hands them the window
     await until(() => sent("take").length + sent("answer").length === 1, "the yes")
     stand.change("job/lamp", (job: any) => (job.questions = []))
-    await goesTo("BUTTON Hand back")
+    // On a phone to the private field's group, which says what it is for; not into the field, whose keyboard would cover the picture.
+    await goesTo(atTheMac ? "BUTTON Hand back" : "DIV Type your card")
+    if (!atTheMac) assert.equal(await page.getByRole("group", { name: "Type your card" }).locator("input[type=password]").count(), 1)
   })
 })
 
