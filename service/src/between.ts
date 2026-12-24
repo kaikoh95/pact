@@ -25,6 +25,7 @@ export type Between =
   | { shared: { room: Id; may: "watch" | "control" | null; until: number } } | { do: number; with: unknown } | { did: number; got: unknown }
   // only between Macs of one person
   | { hold: { id: Id; at: number; cents: number; currency: string } } | { held: Id; spentCents: number } | { spent: { id: Id; at: number; cents: number; currency: string; result: Result } } | { free: Id } | { limits: Limits; v: number }
+  | BetweenLists
 
 export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 passes
 export const NAME = 60
@@ -97,3 +98,26 @@ export function readBetween(text: string, own: boolean): Between | "unknown" | n
   const word = words.find(key => Object.hasOwn(all, key))
   return word !== undefined && fields(all[word]!)(message) ? message as Between : null
 }
+
+// ---------- A list of parts (0.4) ----------
+import type { PartAsk, PartResult } from "./parts.ts"
+
+/** What is behind a list's fingerprints, each sent only to those it is for. */
+export type BetweenLists =
+  | { titles: { list: Id; title: string; all: { part: Id; title: string; salt: string }[] } } // to everyone in the room. title: the list's own
+  | { ask: { list: Id; part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string } } // asker to whoever has it
+  | { result: { list: Id; part: Id; done: Hex; result: PartResult; salt: string; ask?: PartAsk; askSalt?: string } } // helper to asker, and asker to who checks, with ask
+  | { reason: { list: Id; part: Id; done: Hex; words: string; salt: string } } // of a check, to the asker and the doer
+
+const strings = (most: number, length: number): Check => few(most, upTo(length))
+const askShape: Check = fields({ title: upTo(200), words: upTo(4 * 20_000), columns: maybe(strings(20, 500)), rows: maybe(strings(2000, 500)), files: maybe(few(10, object)) })
+const resultShape: Check = fields({
+  rows: maybe(few(2000, fields({ cells: strings(20, 500), from: upTo(2000), seen: strings(40, 2000) }))), text: maybe(upTo(1_000_000)),
+  pages: strings(2000, 2000), files: maybe(few(10, object)), note: maybe(upTo(4000)), whole: bool,
+})
+Object.assign(said, {
+  titles: { titles: fields({ list: short, title: upTo(200), all: few(50, fields({ part: short, title: upTo(200), salt: upTo(64) })) }) },
+  ask: { ask: fields({ list: short, part: short, ask: askShape, salt: upTo(64), before: few(50, fields({ title: upTo(200), result: resultShape })), wrong: maybe(upTo(WORDS)) }) },
+  result: { result: fields({ list: short, part: short, done: hex(64), result: resultShape, salt: upTo(64), ask: maybe(askShape), askSalt: maybe(upTo(64)) }) },
+  reason: { reason: fields({ list: short, part: short, done: hex(64), words: upTo(WORDS), salt: upTo(64) }) },
+})

@@ -201,8 +201,11 @@ export type Recipe = {
   name: string
   about: string
   kind: "steps" | "exact"
-  needs: { macs: number; apps: string[]; signedIn: string[] }
+  needs: { macs: number; apps: string[]; signedIn: string[]; people?: number } // people: how many different ones a list of parts needs, with the asker
   blanks: Blank[]
   steps: RecipeStep[]
   made: { by: Id; at: number; from: Id } // the person, when, and the job it came from
+  parts?: RecipePart[] // a list for several: never who did them, their Macs or what came back
 }
+/** One part of a recipe for several. after: places in the list, from 1. person: "person 1", "person 2", for a part that was for somebody certain. */
+export type RecipePart = { title: Words; words: Words; columns?: string[]; rows?: Words[]; after: number[]; minutes: number; person?: number; own?: string[] }

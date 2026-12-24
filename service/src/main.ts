@@ -38,6 +38,7 @@ import { openRecord } from "./record.ts"
 import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
+import { openSeveral } from "./several.ts"
 
 const PORT = 4180
 /** PactVoice lies beside the app's own Node. From the source it is where a build of mac/ leaves it. */
@@ -248,6 +249,12 @@ export async function start(o: {
     circles.onChange(circleChanged)
     practice.under.onChange(circleChanged)
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
+    // 0.4, a job for several people: lists of parts between Macs, parts done in the clean window, and shares
+    const several = openSeveral({
+      home, rooms: shared, circles: withPractice(circles, practice.under), jobs, hands, ais, views, shown: kept, private: store, record, keys, macName, now, later,
+      saveRecipe: recipes.handlers.saveRecipe!,
+    })
+    closing.push(() => several.close())
     const calls = openCalls({
       jobs, views, now, later, voice: listener => openVoice({ program: voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
@@ -291,6 +298,7 @@ export async function start(o: {
         ...proof.handlers,
         tidy: ({ what, ids }) => machine.tidy(what, ids),
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
+        ...several.handlers, // 0.4: after the others, because it takes shares, a part's Stop and a recipe for several first
       },
     })
     browsers.join(line)
