@@ -274,7 +274,7 @@ test("changes during a build lead to one more, never two at once", async t => {
 
 test("one build behind is kept, never more", async t => {
   const made = maker()
-  const site = await preview({ port: 0, make: made.make })
+  const site = await preview({ port: 0, make: out => made.make(out) })
   t.after(() => site.close())
   const there = () => made.outs.map(out => existsSync(out))
   await site.again()
