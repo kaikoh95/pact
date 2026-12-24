@@ -291,7 +291,7 @@ describe("page", { concurrency: 6 }, () => {
     assert.doesNotMatch(await page.locator("body").textContent(), /not now/i)
     assert.equal(await focused(page), "words", "focus must not move by itself")
     assert.equal(await page.locator("#dots button:disabled").count(), 0)
-    const gold = await page.locator("button").evaluateAll(all => all.filter(el => getComputedStyle(el).backgroundImage.includes("255, 201, 92")).map(el => el.innerText))
+    const gold = await page.locator("#stage button").evaluateAll(all => all.filter(el => getComputedStyle(el).backgroundImage.includes("255, 201, 92")).map(el => el.innerText))
     assert.deepEqual(gold, ["Yes"])
     await button(page, "Yes").click()
     assert.equal(await focused(page), "words")
@@ -1778,6 +1778,18 @@ describe("page", { concurrency: 6 }, () => {
     assert.ok(box.width <= 1 && box.height <= 1, JSON.stringify(box))
     assert.match(await page.locator("#film").ariaSnapshot(), /paragraph: Someone asks Pact for a desk lamp under/)
     assert.equal(await page.locator("#film [aria-describedby]").count(), 0, "too long to hear with every focus")
+  })
+
+  test("I’m interested! is the gold button, in both themes and in forced colours", async t => {
+    for (const colorScheme of ["light", "dark"]) {
+      const page = await open(t, { colorScheme })
+      const found = await button(page, "I’m interested!").evaluate(el => [el.className, getComputedStyle(el).backgroundImage, getComputedStyle(el).color])
+      assert.equal(found[0], "btn go")
+      assert.match(found[1], /rgb\(255, 201, 92\)/, colorScheme)
+      assert.equal(found[2], "rgb(43, 37, 36)", colorScheme)
+    }
+    const forced = await open(t, { forcedColors: "active" })
+    assert.equal(await button(forced, "I’m interested!").evaluate(el => getComputedStyle(el).borderTopWidth), "3px")
   })
 
   test("a large frame gets the large film", async t => {
