@@ -16,19 +16,23 @@ import { Sorry } from "./line.ts"
 
 export type Visit = { what: "mine" | "second" } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
-export type Asking = { id: string; name: string; words: string[]; by?: string } // a browser or a person that waits for a yes
+export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
-/** Someone who came with a circle's code. letIn: the person said yes, and the line is theirs to go on with. */
-export type Guest = { name: string; letIn(line: Sealed): void }
+/** Someone who came with a circle's code. letIn: the person said yes, and the line is theirs to go on with.
+ *  used: they are in, so the code has done its work. */
+export type Guest = { name: string; note?: string; letIn(line: Sealed, used: () => void): void }
 
 type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; job?: string; may?: "watch" | "control"; until?: number }
-type Code = { secret: Uint8Array; until: number; visit: Visit }
-type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: { secret: string; until: number; visit: Visit }[] } // codes: only those that outlast a restart
+// A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
+// comes in with it. shown: how often there were words for it. yes: it was answered with one, so they aren't asked again.
+type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: true }
+type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: (Omit<Code, "secret"> & { secret: string })[] } // codes: only those that outlast a restart
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
 const ASK_LASTS = 120_000
-const CODES = 5
+const CODES = 5 // at once, of each kind
+const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
 const LINES = 32
 const BROWSERS = 100 // as many as the meeting point keeps
 const MOST_SAID = 1024 * 1024 // as much as a window on the Mac may say at once
@@ -59,7 +63,7 @@ function load(path: string): Saved {
 }
 
 /** A name that someone else chose, as it can be shown: it can't reorder or swamp what is around it. */
-export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
+export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
 
 /** What a browser says about itself while it pairs. */
 function aboutOf(hello: Uint8Array) {
@@ -87,7 +91,7 @@ export function openPortal(o: {
   let members: Member[] = []
   const comers = new Set<(member: string, line: Sealed) => void>()
   const known = new Map<string, (there: boolean) => void>() // codes the meeting point hasn't said it knows yet
-  const asks = new Map<string, Asking & { until: number; off(): void; yes(): void; no(): void }>()
+  const asks = new Map<string, Asking & { until: number; code?: string; off(): void; yes(): void; no(): void; drop(): void }>() // code: a circle's
   const changes = new Set<() => void>()
   const listeners = new Set<(who: Browser, line: Sealed) => void>()
   const ends = new Map<string, () => void>() // a friend's id → stops the clock on their visit
@@ -174,7 +178,8 @@ export function openPortal(o: {
     const browser = saved.browsers.find(b => b.print === print)
     const member = browser ? undefined : members.find(m => m.print === print)
     const code = browser || member ? undefined : codes.get(print)
-    if (codes.delete(print)) noteCodes() // a code works once
+    const circle = code?.visit.what === "circle"
+    if ((!circle || o.now() > code!.until) && codes.delete(print)) noteCodes() // a browser's code works once
     if (!browser && !member && !(code && o.now() <= code.until)) return tell({ close: n })
 
     const line: Line = { print, browser: browser?.id, member: member?.id, feed: () => {} }
@@ -188,7 +193,11 @@ export function openPortal(o: {
       ? seal({ ...shared, pattern: "KK", them: unb64(browser.key), who: print, ready: sealed => hand(line, browser, sealed) })
       : member
       ? seal({ ...shared, pattern: "KK", them: unb64(member.key), who: print, ready: sealed => { line.sealed = sealed; for (const listen of [...comers]) listen(member.id, sealed) } })
-      : seal({ ...shared, pattern: "XKpsk3", secret: code!.secret, ready: (sealed, about) => ask(n, line, sealed, about, code!.visit) })
+      : seal({
+        ...shared, pattern: "XKpsk3", secret: code!.secret,
+        ...circle && { admit: (them: Uint8Array) => codes.get(print) === code && o.now() <= code!.until && (code!.theirs ?? b64(them)) === b64(them) && (code!.shown ?? 0) < WORDS },
+        ready: (sealed, about) => ask(n, line, sealed, about, code!, print),
+      })
   }
 
   /** A line to a paired browser, given to whoever serves it. */
@@ -219,8 +228,8 @@ export function openPortal(o: {
 
   // ---------- Pairing ----------
 
-  function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: number[] }, visit: Visit) {
-    const id = newId(), words = about.words!.map(i => wordlist[i]!)
+  function ask(n: number, line: Line, sealed: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: number[] }, code: Code, print: string) {
+    const id = newId(), words = about.words!.map(i => wordlist[i]!), { visit } = code
     const done = () => {
       const waiting = asks.get(id)
       if (!waiting) return false
@@ -228,24 +237,45 @@ export function openPortal(o: {
       waiting.off()
       return true
     }
+    const used = () => {
+      if (codes.get(print) !== code) return
+      codes.delete(print)
+      noteCodes()
+      changed()
+    }
     const no = () => {
       done()
+      if (visit.what === "circle") used()
       sealed.send(0, JSON.stringify({ paired: false }))
       shut(n)
     }
     // what each kind of visit is shown as, and what a yes does
-    let name: string, by: string | undefined, yes: () => void
+    let name: string, by: string | undefined, note: string | undefined, yes: () => void, until = o.now() + ASK_LASTS
     if (visit.what === "circle") {
+      code.theirs = b64(about.them)
+      code.shown = (code.shown ?? 0) + 1
+      noteCodes()
+      // the line that they had before is over, whether or not anybody has noticed
+      for (const before of [...asks.values()]) if (before.code === print) before.drop()
       const guest = o.guest!(about.hello, visit)
-      name = guest.name
-      by = visit.by
-      yes = () => {
+      const letIn = () => {
         done()
-        try { guest.letIn(sealed) }
+        try { guest.letIn(sealed, used) }
         catch (error) {
           no()
           throw error
         }
+      }
+      line.sealed = sealed
+      if (code.yes) return letIn() // said already, and the line dropped before they had it
+      name = guest.name
+      note = guest.note
+      by = visit.by
+      until = code.until
+      yes = () => {
+        code.yes = true
+        noteCodes()
+        letIn()
       }
     } else {
       const said = aboutOf(about.hello)
@@ -272,7 +302,11 @@ export function openPortal(o: {
     line.sealed = sealed
     line.ask = id
     sealed.onclose = () => { if (done()) changed() }
-    asks.set(id, { id, name, words, ...by !== undefined && { by }, until: o.now() + ASK_LASTS, off: later(ASK_LASTS, () => answer(id, false)), yes, no })
+    const drop = () => {
+      done()
+      shut(n)
+    }
+    asks.set(id, { id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
     changed()
   }
 
@@ -380,6 +414,8 @@ export function openPortal(o: {
     async code(visit: Visit): Promise<{ code: string; until: number }> {
       expire()
       if (visit.what !== "circle" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
+      const open = [...codes.values()].filter(c => c.visit.what === "circle" && o.now() <= c.until).length
+      if (visit.what === "circle" && open >= CODES) throw new Sorry("Five invitations are open. Take one back first.")
       // Just started, or between two tries: the person asked, so it is tried now and waited for.
       if (!ws && !closed) connect()
       const trying = ws
@@ -387,7 +423,8 @@ export function openPortal(o: {
       if (!reached()) throw new Sorry(UNREACHED)
       const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + (o.lasts ?? CODE_LASTS)
       codes.set(print, { secret, until, visit })
-      while (codes.size > CODES) codes.delete(codes.keys().next().value!)
+      // a phone's oldest goes. A circle's was refused above, and those whose time is over go anyway
+      for (const [old, c] of codes) if (codes.size > CODES && (visit.what !== "circle" || o.now() > c.until)) codes.delete(old)
       const there = new Promise<boolean>(done => {
         const off = later(ANSWERED, () => known.get(print)?.(false))
         known.set(print, yes => {
@@ -396,7 +433,7 @@ export function openPortal(o: {
           done(yes)
         })
       })
-      tell({ once: { print, until } })
+      tell({ once: { print, until, ...visit.what === "circle" && { again: true } } })
       if (!await there) {
         codes.delete(print)
         throw new Sorry(UNREACHED)
@@ -413,10 +450,11 @@ export function openPortal(o: {
       expire()
       return saved.browsers.map(listed)
     },
-    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by }) => ({ id, name, words, ...by !== undefined && { by } })),
+    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, note }) => ({ id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note } })),
     /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */
     codes: (): { id: string; until: number }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until })),
     drop(id?: string): void {
+      for (const ask of [...asks.values()]) if (ask.code !== undefined && (id === undefined || ask.code === id)) ask.no()
       if (id === undefined) codes.clear()
       else codes.delete(id)
       noteCodes()

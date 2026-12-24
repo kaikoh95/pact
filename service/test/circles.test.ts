@@ -1,13 +1,16 @@
 // Circles on several Macs of one test, through the meeting point itself, in Cloudflare's local tool.
 import test, { after, before, type TestContext } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { WebSocket } from "ws"
 import { startLocal, type Local } from "../../relay/test/local.ts"
-import { sign } from "../../engine/src/crypto.ts"
-import { b64, newKeys, printOf, readCode, unb64 } from "../../sealed/src/seal.ts"
+import { macKeys, macOpen, packet } from "../../relay/test/raw.ts"
+import { newKeys as edKeys, sign } from "../../engine/src/crypto.ts"
+import { b64, meetOf, newKeys, passOf, printOf, readCode, say, seal, unb64, writeCode } from "../../sealed/src/seal.ts"
 import { open } from "../../sealed/src/browser.ts"
 import { socketFor } from "../../relay/test/visit.ts"
 import { openCircles, passBetween, type Circles } from "../src/circles.ts"
@@ -26,14 +29,14 @@ const DAY = 24 * 3_600_000
 type Mac = ReturnType<typeof mac>
 
 /** One person's Mac, with a folder of its own. heard: every word that another Mac has sent it. */
-function mac(t: TestContext, name: string) {
+function mac(t: TestContext, name: string, later?: (ms: number, done: () => void) => () => void) {
   const home = mkdtempSync(join(tmpdir(), "pact-circle-")), heard: string[] = []
   let ahead = 0
   let circles: Circles, store: ReturnType<typeof openPrivate>, on = false
   const start = () => {
     store = openPrivate(home)
     on = true
-    circles = openCircles({ home, at: meeting.at, private: store, now: () => Date.now() + ahead, heard: text => heard.push(text) })
+    circles = openCircles({ home, at: meeting.at, private: store, now: () => Date.now() + ahead, later, heard: text => { heard.push(text); it.onHeard?.(text) } })
   }
   const stop = () => {
     if (!on) return
@@ -45,6 +48,7 @@ function mac(t: TestContext, name: string) {
   t.after(() => { stop(); rmSync(home, { recursive: true, force: true }) })
   const it = {
     name, home, heard,
+    onHeard: undefined as ((text: string) => void) | undefined,
     get circles() { return circles },
     stop, start,
     later: (ms: number) => { ahead += ms },
@@ -342,7 +346,7 @@ test("a picture goes from one Mac to another over their line", async t => {
   t.after(off)
   await until(() => a.here(id(ben, circle)))
   const picture = new Uint8Array(12_000).fill(7)
-  a.pictures(ben.circles.of(circle).cards[id(ben, circle)]!.macs[0]!.id, picture)
+  a.pictures({ member: id(ben, circle), mac: ben.circles.of(circle).cards[id(ben, circle)]!.macs[0]!.id }, picture)
   await until(() => got.length, 8000, "the picture")
   assert.deepEqual(got[0], picture)
 })
@@ -383,12 +387,14 @@ test("opened while the other Mac is away: it waits, also past a restart of one's
   const first = await mia.circles.handlers.joinCircle({ code, me: mia.me })
   assert.equal(first.words, undefined)
   assert.deepEqual(mia.circles.joining(), [{ id: first.id, waiting: WAITING }])
-  // their Pact starts again, and the same link works
+  // their Pact starts again, and is still waiting, with the same keys
   mia.stop()
   mia.start()
-  assert.deepEqual(mia.circles.joining(), [])
-  assert.equal(readdirSync(join(mia.home, "circles")).length, 0, "nothing is left of the first try")
-  await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await until(() => mia.circles.joining()[0]?.waiting, 8000, "waiting again")
+  assert.equal(mia.circles.joining()[0]!.id, first.id)
+  assert.equal(readdirSync(join(mia.home, "circles")).length, 1)
+  // opening the same link once more is the same wait, not a second one
+  assert.equal((await mia.circles.handlers.joinCircle({ code, me: mia.me })).id, first.id)
   await pause(1500) // much longer than the 15 s are not needed to see that nothing gives up
   ana.start()
   await letIn(ana, circle, mia)
@@ -438,4 +444,593 @@ test("the 24 hours pass while they wait: nobody gets in, and they are told", { t
   assert.deepEqual(ana.circle(circle)!.asks ?? [], [])
   await mia.circles.handlers.stopJoining({ id: waiting })
   assert.deepEqual(mia.circles.joining(), [])
+})
+
+// ---------- What the review of circles found ----------
+
+/** A client that isn't Pact's own, which comes with an invitation. Its keys stay the same from one call to the next. */
+function stranger(link: string, change: (draft: any) => any = d => d, who = "Zed") {
+  const c = readCode(link.split("#join=")[1]!)!, me = newKeys(), k = edKeys(randomBytes(32))
+  const draft = change({ member: `${who}-member`, name: who, avatar: "fire", pact: { id: `${who}-pact`, key: "a".repeat(64), name: who, ai: "" }, macs: [{ id: `${who}-mac`, key: k.key, line: b64(me.public), meet: "A".repeat(22) }], phones: [] })
+  const said: string[] = []
+  const come = (card = true) => {
+    const ws = new WebSocket(`${meeting.ws}/line/${b64(c.meet)}`, ["pact.1", passOf(c.secret)], { origin: meeting.at })
+    let feed: ((packet: Uint8Array) => void) | undefined
+    ws.on("error", () => {})
+    ws.on("close", code => said.push(`closed ${code}`))
+    ws.on("message", (data: Buffer, binary) => {
+      if (binary) return feed?.(new Uint8Array(data))
+      if (String(data) !== "here" || feed) return
+      feed = seal({
+        pattern: "XKpsk3", role: "initiator", me, them: c.mac, secret: c.secret, meet: c.meet, hello: new TextEncoder().encode(JSON.stringify(draft)),
+        put: p => ws.send(p), broken: () => ws.close(),
+        ready(line) {
+          said.push("words")
+          line.onmessage = (_, d) => {
+            const text = say(d), j = JSON.parse(text)
+            said.push(text)
+            if (card && j.paired && j.circle) line.send(0, JSON.stringify({ cards: [signed("card", { ...draft, circle: j.circle, v: 1 }, k)] }))
+          }
+        },
+      })
+    })
+    return ws
+  }
+  return { said, come }
+}
+const signed = <T>(word: string, what: T, k: { key: string; secret: string }) => ({ what, key: k.key, sig: sign([`pact/1 ${word}`, what], k.secret) })
+const asked = (m: Mac, circle: string) => until(() => m.circle(circle)?.asks?.[0], 15_000, "the ask")
+const yes = async (m: Mac, circle: string) => m.circles.handlers.letIn({ circle, id: (await asked(m, circle)).id, yes: true })
+const keysIn = (m: Mac) => json(join(circleFolder(m), "keys.json")).person as { key: string; secret: string }
+/** The next card of a person, signed with their own key and not yet taken in anywhere. */
+const nextCard = (m: Mac, circle: string, change: object) => {
+  const now = m.circles.of(circle).cards[id(m, circle)]!
+  return signed("card", { ...now, v: now.v + 1, ...change }, keysIn(m))
+}
+async function three(t: TestContext) {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), chi = mac(t, "Chi")
+  const circle = await make(ana)
+  await enter(ana, circle, ben)
+  await enter(ana, circle, chi, [ben])
+  return { ana, ben, chi, circle }
+}
+const folders = (m: Mac) => { try { return readdirSync(join(m.home, "circles")) } catch { return [] } }
+
+// An invitation's life
+
+test("the question stays for as long as the invitation does, past two minutes", { timeout: 60_000 }, async t => {
+  const quick = (ms: number, done: () => void) => { const timer = setTimeout(done, ms === 120_000 ? 300 : ms); return () => clearTimeout(timer) }
+  const ana = mac(t, "Ana", quick), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  await asked(ana, circle)
+  await pause(1000)
+  await yes(ana, circle)
+  await until(() => mia.people(circle).length === 2, 8000, "in")
+})
+
+test("both Macs sleep and wake in the middle of the question: the invitation is still good, with new words", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  const first = await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await asked(ana, circle)
+  ana.stop()
+  await until(() => mia.circles.joining()[0]?.waiting, 8000, "waiting, not over")
+  mia.stop()
+  ana.start()
+  assert.equal(ana.circle(circle)!.invites.length, 1)
+  mia.start()
+  const ask = await asked(ana, circle)
+  const words = await until(() => mia.circles.joining()[0]?.words, 8000, "new words")
+  assert.deepEqual(ask.words, words)
+  assert.notDeepEqual(words, first.words)
+  await yes(ana, circle)
+  await until(() => mia.people(circle).length === 2 && !mia.circles.joining().length, 8000, "in")
+  assert.deepEqual(ana.circle(circle)!.invites, [])
+})
+
+test("whoever opened it first can come back to it, and nobody else can, at most 20 times", { timeout: 90_000 }, async t => {
+  const ana = mac(t, "Ana")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  const first = stranger(code), other = stranger(code, d => d, "Other")
+  let ws = first.come()
+  await asked(ana, circle)
+  const second = other.come()
+  await until(() => other.said.some(s => s.startsWith("closed")), 8000, "the other is shut out")
+  assert.ok(!other.said.includes("words"))
+  second.close()
+  for (let n = 2; n <= 21; n++) {
+    ws.close()
+    await until(() => !ana.circle(circle)!.asks, 8000, "that question is over")
+    const before = first.said.length
+    ws = first.come()
+    await until(() => first.said.slice(before).some(s => s === "words" || s.startsWith("closed")), 8000, `try ${n}`)
+    if (n <= 20) await asked(ana, circle)
+  }
+  assert.equal(first.said.filter(s => s === "words").length, 20)
+  ws.close()
+})
+
+test("after a yes that never reached them, the same Mac gets in without being asked about again", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana")
+  const circle = await make(ana)
+  const them = stranger(await invite(ana, circle))
+  const lost = them.come(false) // their card never goes
+  await yes(ana, circle)
+  await until(() => them.said.some(s => s.includes('"paired":true')), 8000, "paired")
+  lost.close()
+  await pause(300)
+  const again = them.come()
+  await until(() => ana.people(circle).includes("Zed"), 8000, "in, with no question")
+  assert.equal(ana.circle(circle)!.asks, undefined)
+  again.close()
+})
+
+test("a sixth open invitation of a circle is refused", async t => {
+  const ana = mac(t, "Ana")
+  const circle = await make(ana)
+  for (let i = 0; i < 5; i++) await invite(ana, circle)
+  await assert.rejects(invite(ana, circle), { message: "Five invitations are open. Take one back first." })
+  assert.equal(ana.circle(circle)!.invites.length, 5)
+  await ana.circles.handlers.circle({ id: circle, uninvite: ana.circle(circle)!.invites[0]!.id })
+  await invite(ana, circle)
+})
+
+test("handing the circle over ends open invitations and open questions at once", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  await enter(ana, circle, ben)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  await asked(ana, circle)
+  await ana.circles.handlers.circle({ id: circle, starter: id(ben, circle) })
+  assert.equal(ana.circle(circle)!.asks, undefined)
+  assert.deepEqual(ana.circle(circle)!.invites, [])
+  await until(() => mia.circles.joining()[0]?.note, 8000, "told")
+})
+
+// Who is who
+
+test("a key that can't be used is refused before anything is kept, in a card and from someone who comes in", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const own = chi.circles.of(circle).cards[id(chi, circle)]!.macs[0]!
+  chi.circles.of(circle).mesh.send(id(ben, circle), { cards: [nextCard(chi, circle, { macs: [own, { ...own, id: "m2", line: "A".repeat(43) }] })] })
+  chi.circles.of(circle).mesh.send(id(ben, circle), { said: { room: "r", id: "after", words: "x", at: 1 } })
+  await until(() => ben.heard.some(x => x.includes('"after"')), 8000, "it arrived")
+  assert.equal(ben.circles.of(circle).history(id(chi, circle)).length, 1)
+  const bad = stranger(await invite(ana, circle), d => ({ ...d, macs: [{ ...d.macs[0], line: "A".repeat(43) }] }))
+  bad.come()
+  await until(() => bad.said.some(s => s.startsWith("closed")), 8000, "refused")
+  assert.equal(ana.circle(circle)!.asks, undefined)
+  ana.stop()
+  ana.start()
+  ben.stop()
+  ben.start()
+  assert.equal(ana.people(circle).length, 3)
+  assert.equal(ben.people(circle).length, 3)
+})
+
+test("one circle that can't be opened doesn't stop the rest, and can only be removed", async t => {
+  const ana = mac(t, "Ana")
+  const broken = await make(ana, "Broken")
+  const before = new Set(folders(ana))
+  const fine = await make(ana, "Fine")
+  ana.stop()
+  writeFileSync(join(ana.home, "circles", [...before][0]!, "keys.json"), "{")
+  ana.start()
+  assert.equal(ana.circle(broken)!.note, "Pact can't open this circle on this Mac.")
+  assert.deepEqual(ana.circle(broken)!.people, [])
+  assert.equal(ana.people(fine).length, 1)
+  await invite(ana, fine)
+  await assert.rejects(invite(ana, broken))
+  await ana.circles.handlers.circle({ id: broken, leave: true })
+  assert.deepEqual(ana.circles.list().map(c => c.id), [fine])
+  assert.equal(folders(ana).length, 1)
+})
+
+test("a Mac is named by its member and its id together: a card with another's Mac id gets nothing of theirs", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const benMac = ben.circles.of(circle).cards[id(ben, circle)]!.macs[0]!, own = chi.circles.of(circle).cards[id(chi, circle)]!.macs[0]!
+  const from: [string, string][] = []
+  ana.circles.of(circle).mesh.on((f, m) => { if ("said" in m) from.push([f.member, m.said.words]) })
+  const chiId = id(chi, circle), benId = id(ben, circle), anaId = id(ana, circle)
+  chi.circles.of(circle).mesh.send(anaId, { cards: [nextCard(chi, circle, { macs: [{ ...own, id: benMac.id }] })] })
+  await until(() => ana.circles.of(circle).history(chiId).length === 2, 8000, "taken")
+  chi.circles.check()
+  // said again until it arrives: the line that Chi had may be shut and not yet known to be
+  let n = 0
+  await until(() => {
+    if (++n % 25 === 1) chi.circles.of(circle).mesh.send(anaId, { said: { room: "r", id: `x${n}`, words: "I am Chi", at: 1 } })
+    return from.length
+  }, 15_000, "said")
+  assert.deepEqual(from[0], [chiId, "I am Chi"])
+  assert.ok(from.every(one => one[0] === chiId))
+  ben.stop()
+  ana.circles.of(circle).mesh.send(benId, { said: { room: "r", id: "y", words: "only for Ben", at: 1 } })
+  await pause(800)
+  assert.ok(!chi.heard.some(x => x.includes("only for Ben")))
+  ben.start()
+  await until(() => ana.circles.of(circle).mesh.here(benId), 8000, "Ben is reached")
+})
+
+test("a card with a key or a meeting point of somebody else's is refused, and taken once the other is out", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const chiId = id(chi, circle), benId = id(ben, circle), anaId = id(ana, circle)
+  const own = chi.circles.of(circle).cards[chiId]!.macs[0]!, benCard = ben.circles.of(circle).cards[benId]!.macs[0]!
+  for (const field of ["key", "line", "meet"] as const) {
+    chi.circles.of(circle).mesh.send(anaId, { cards: [nextCard(chi, circle, { macs: [{ ...own, [field]: benCard[field] }] })] })
+    await until(() => ana.circle(circle)!.note, 8000, field)
+    assert.equal(ana.circle(circle)!.note, "Chi's card names a Mac that is Ben's. Pact didn't take it.")
+    assert.equal(ana.circles.of(circle).history(chiId).length, 1)
+  }
+  // Chi got there first with what is in fact Ben's next Mac
+  const second = { ...benCard, id: "second", key: "b".repeat(64), line: b64(newKeys().public), meet: "B".repeat(22) }
+  chi.circles.of(circle).recard({ macs: [own, second] })
+  await until(() => ana.circles.of(circle).history(chiId).length === 2, 8000, "Chi's is there")
+  ben.circles.of(circle).recard({ macs: [benCard, second] })
+  await until(() => ana.circle(circle)!.note?.startsWith("Ben's card"), 8000, "Ben's is refused")
+  await ana.circles.handlers.circle({ id: circle, remove: chiId })
+  ben.circles.check()
+  await until(() => ana.circles.of(circle).history(benId).length === 2, 8000, "taken at the next know")
+  assert.equal(ana.circle(circle)!.note, undefined)
+})
+
+test("one rule for names: sixty signs as they are seen, never half a sign, for one's own and for everyone else's", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), dee = mac(t, "Dee")
+  const circle = await make(ana), foxes = "🦊".repeat(60)
+  await enter(ana, circle, ben)
+  await dee.circles.handlers.joinCircle({ code: await invite(ana, circle), me: { name: foxes, avatar: "fire" } })
+  await yes(ana, circle)
+  await until(() => dee.people(circle).length === 3, 8000, "in")
+  await ben.circles.handlers.circle({ id: circle, me: { name: `${foxes}🦊` } })
+  await until(() => ana.people(circle).filter(n => n === foxes).length === 2, 8000, "cut to sixty")
+  await ben.circles.handlers.circle({ id: circle, me: { name: "Ben \ud83e again\u202e" } })
+  await until(() => ana.people(circle).includes("Ben  again"), 8000, "no half sign, nothing that turns text")
+  const benId = id(ben, circle), versions = ana.circles.of(circle).history(benId).length
+  for (const name of [" \u202e\n", " spaced ", "x".repeat(61)]) {
+    ben.circles.of(circle).mesh.send(id(ana, circle), { cards: [nextCard(ben, circle, { name })] })
+  }
+  await pause(800)
+  assert.equal(ana.circles.of(circle).history(benId).length, versions)
+})
+
+test("two people whose names look the same are told apart, and a question about such a name says so", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const beside = () => ana.circle(circle)!.people.map(p => [p.name, p.beside])
+  assert.deepEqual(beside(), [["Ana", undefined], ["Ben", undefined], ["Chi", undefined]])
+  await chi.circles.handlers.circle({ id: circle, me: { name: "b en" } })
+  await until(() => ana.people(circle).includes("b en"), 8000, "renamed")
+  assert.deepEqual(beside(), [["Ana", undefined], ["Ben", "here first"], ["b en", "called Chi before"]])
+  const dee = mac(t, "Dee")
+  await dee.circles.handlers.joinCircle({ code: await invite(ana, circle), me: { name: "ANA", avatar: "fire" } })
+  assert.equal((await asked(ana, circle)).note, "There is already a ANA in this circle.")
+  await yes(ana, circle)
+  await until(() => ana.circle(circle)!.people.length === 4, 8000, "in")
+  assert.deepEqual(beside().filter(([n]) => n!.toLowerCase() === "ana"), [["Ana", "here first"], ["ANA", "joined later"]])
+})
+
+test("an invitation sent to someone in another circle says in the question whom it was for", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const friends = await make(ana, "Friends"), family = await make(ana, "Family")
+  await enter(ana, friends, mia)
+  const { code } = await ana.circles.handlers.invite({ circle: family, person: id(mia, friends), from: friends })
+  stranger(code).come()
+  assert.equal((await asked(ana, family)).note, "Zed opened the invitation you sent to Mia.")
+})
+
+// Coming in
+
+test("someone whose card is refused is on nobody's list, and others can still come in", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), dee = mac(t, "Dee")
+  const circle = await make(ana)
+  const them = stranger(await invite(ana, circle), d => ({ ...d, practice: true }))
+  them.come()
+  await until(() => them.said.some(s => s.startsWith("closed")) || ana.circle(circle)!.asks, 8000, "refused or asked")
+  if (ana.circle(circle)!.asks) await yes(ana, circle)
+  await pause(500)
+  assert.equal(ana.circles.of(circle).list.members.length, 1)
+  await enter(ana, circle, dee)
+})
+
+test("after 201 versions of one card somebody new still comes in, and there are never more than 500", { timeout: 90_000 }, async t => {
+  const ana = mac(t, "Ana"), chi = mac(t, "Chi"), dee = mac(t, "Dee")
+  const circle = await make(ana)
+  await enter(ana, circle, chi)
+  const chiId = id(chi, circle), now = chi.circles.of(circle).cards[chiId]!, keys = keysIn(chi)
+  const all = Array.from({ length: 500 }, (_, i) => signed("card", { ...now, v: i + 2 }, keys))
+  const send = (from: number, to: number) => { for (let at = from; at < to; at += 50) chi.circles.of(circle).mesh.send(id(ana, circle), { cards: all.slice(at, Math.min(at + 50, to)) }) }
+  send(0, 200)
+  await until(() => ana.circles.of(circle).history(chiId).length === 201, 20_000, "201")
+  await enter(ana, circle, dee, [chi])
+  await until(() => dee.circles.of(circle).history(chiId).length === 201, 8000, "all of them")
+  send(200, 500)
+  chi.circles.of(circle).mesh.send(id(ana, circle), { said: { room: "r", id: "after", words: "x", at: 1 } })
+  await until(() => ana.heard.some(x => x.includes('"after"')), 30_000, "all arrived")
+  assert.equal(ana.circles.of(circle).history(chiId).length, 500)
+})
+
+test("one's own Mac says when it has changed too often", { timeout: 90_000 }, async t => {
+  const ana = mac(t, "Ana")
+  const circle = await make(ana)
+  for (let i = 1; i < 500; i++) ana.circles.of(circle).recard({})
+  const often = { message: "You’ve changed this too often in this circle. Leave it and come back with a new invitation." }
+  assert.throws(() => ana.circles.of(circle).recard({}), often)
+  await assert.rejects(ana.circles.handlers.circle({ id: circle, me: { name: "Ana B" } }), often)
+})
+
+test("their Pact stops right after the yes: after a restart they are in", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  await mia.circles.handlers.joinCircle({ code: await invite(ana, circle), me: mia.me })
+  await asked(ana, circle)
+  mia.onHeard = text => { if (text.includes('"lists"')) { mia.onHeard = undefined; mia.stop() } }
+  await yes(ana, circle)
+  await until(() => !mia.onHeard, 8000, "stopped")
+  await pause(500)
+  mia.start()
+  await until(() => mia.people(circle).join() === "Ana,Mia" && !mia.circles.joining().length, 15_000, "in")
+  assert.equal(folders(mia).length, 1)
+})
+
+test("an ended circle is replaced when they are invited back, and by no list that its people didn't sign", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben"), eve = mac(t, "Eve")
+  const circle = await make(ana)
+  await enter(ana, circle, ben)
+  await ana.circles.handlers.circle({ id: circle, remove: id(ben, circle) })
+  await until(() => ben.circle(circle)!.note === "You are no longer in this circle.", 8000, "removed")
+  // somebody makes up a circle with the same id
+  const made = await make(eve, "Book club")
+  const store = openPrivate(eve.home), kept = store.get("circle", made)!, keys = keysIn(eve)
+  store.close()
+  eve.stop()
+  const db = openPrivate(eve.home)
+  db.remove("circle", made)
+  db.put("circle", circle, { ...kept, id: circle, lists: [signed("list", { ...kept.lists[0]!.what, circle }, keys)], cards: { [kept.me]: [signed("card", { ...kept.cards[kept.me]![0]!.what, circle }, keys)] } })
+  db.close()
+  eve.start()
+  await ben.circles.handlers.joinCircle({ code: await invite(eve, circle), me: ben.me })
+  await yes(eve, circle)
+  await until(() => ben.circles.joining()[0]?.note, 8000, "it came to nothing")
+  assert.match(ben.circle(circle)!.note!, /no longer/)
+  // and the real one does replace it
+  await ben.circles.handlers.joinCircle({ code: await invite(ana, circle), me: ben.me })
+  await yes(ana, circle)
+  await until(() => ben.people(circle).join() === "Ana,Ben" && !ben.circle(circle)!.note, 8000, "back in")
+  assert.equal(folders(ben).length, 1)
+})
+
+test("at the start, folders that belong to nothing are removed, and only those with a name that Pact gives", async t => {
+  const ana = mac(t, "Ana")
+  const circle = await make(ana)
+  ana.stop()
+  const left = "A".repeat(22), mine = "my own folder"
+  for (const name of [left, mine]) mkdirSync(join(ana.home, "circles", name))
+  ana.start()
+  assert.equal(folders(ana).length, 2)
+  assert.ok(folders(ana).includes(mine) && !folders(ana).includes(left))
+  assert.equal(ana.people(circle).length, 1)
+})
+
+// Going, and what others hear of it
+
+test("ended while the others sleep: they hear it when they wake, and the folder goes when all have the words", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  ben.stop()
+  chi.stop()
+  await ana.circles.handlers.circle({ id: circle, leave: true })
+  assert.deepEqual(ana.circles.list(), [])
+  assert.equal(folders(ana).length, 1)
+  ana.stop() // and so is her own Mac, for a while
+  ana.start()
+  assert.deepEqual(ana.circles.list(), [])
+  ben.start()
+  await until(() => ben.circle(circle)?.note, 15_000, "Ben hears")
+  assert.match(ben.circle(circle)!.note!, /no longer/)
+  await assert.rejects(invite(ben, circle))
+  assert.equal(folders(ana).length, 1, "Chi hasn't heard")
+  chi.start()
+  await until(() => chi.circle(circle)?.note && folders(ana).length === 0, 15_000, "all have it")
+  for (const m of [ben, chi]) assert.ok(!files(m.home).some(f => /(keys|portal)\.json$/.test(f)), `${m.name}'s keys are gone`)
+})
+
+test("removed while asleep: their Mac gets the list that says so", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben")
+  const circle = await make(ana)
+  await enter(ana, circle, ben)
+  const benId = id(ben, circle)
+  ben.stop()
+  await ana.circles.handlers.circle({ id: circle, remove: benId })
+  ana.stop()
+  ana.start()
+  ben.start()
+  await until(() => ben.circle(circle)?.note === "You are no longer in this circle.", 15_000, "Ben hears")
+  assert.ok(ben.people(circle).includes("Ben"), "names stay")
+})
+
+test("handed over and left while the new starter sleeps", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), ben = mac(t, "Ben")
+  const circle = await make(ana)
+  await enter(ana, circle, ben)
+  ben.stop()
+  await ana.circles.handlers.circle({ id: circle, starter: id(ben, circle) })
+  await ana.circles.handlers.circle({ id: circle, leave: true })
+  ben.start()
+  await until(() => ben.people(circle).join() === "Ben", 15_000, "Ben hears both")
+  await invite(ben, circle)
+  await until(() => folders(ana).length === 0, 8000, "done")
+})
+
+test("removing someone who sleeps while something else changes: both happen", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const chiId = id(chi, circle)
+  chi.stop()
+  const removing = ana.circles.handlers.circle({ id: circle, remove: chiId })
+  const renaming = ana.circles.handlers.circle({ id: circle, name: "New name" })
+  await Promise.all([removing, renaming])
+  assert.deepEqual(ana.people(circle), ["Ana", "Ben"])
+  chi.start()
+  await until(() => chi.circle(circle)?.note, 15_000, "Chi hears")
+  await until(() => ben.circle(circle)!.name === "New name" && ben.people(circle).length === 2, 8000, "Ben has both")
+})
+
+test("turned away by every Mac that was reached: the circle says so, until one lets this Mac in", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const chiId = id(chi, circle)
+  chi.stop()
+  // the starter's Mac signs the removal, only Ben's hears it, and the starter's sleeps before Chi's wakes
+  await ana.circles.handlers.circle({ id: circle, remove: chiId })
+  await until(() => ben.people(circle).length === 2, 8000, "Ben knows")
+  ana.stop()
+  chi.start()
+  await until(() => chi.circle(circle)!.note === "Nobody in this circle lets this Mac in. You may have been taken out.", 15_000, "the word")
+  ana.start()
+  await until(() => chi.circle(circle)!.note === "You are no longer in this circle.", 15_000, "and then it is known")
+})
+
+test("an introduction waits for a Mac that sleeps, and goes once it is used", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const friends = await make(ana, "Friends"), family = await make(ana, "The Tans")
+  await enter(ana, friends, mia)
+  const miaId = id(mia, friends)
+  mia.stop()
+  await ana.circles.handlers.invite({ circle: family, person: miaId, from: friends })
+  assert.equal(ana.circle(family)!.invites[0]!.note, "For Mia. Their Mac gets it when it wakes.")
+  await pause(12_000) // longer than a dialled line lasts
+  ana.stop()
+  ana.start()
+  mia.start()
+  const brought = await until(() => mia.circle(friends)!.brought, 15_000, "it arrives")
+  await until(() => !ana.circle(family)!.invites[0]!.note, 8000, "and is known to have")
+  await mia.circles.handlers.joinCircle({ code: brought.code, me: mia.me })
+  await yes(ana, family)
+  await until(() => mia.circle(family), 8000, "in")
+  assert.equal(mia.circle(friends)!.brought, undefined)
+  await mia.circles.handlers.circle({ id: family, leave: true })
+  mia.stop()
+  const after = openPrivate(mia.home)
+  assert.ok(!JSON.stringify(after.get("circle", friends)).includes("The Tans"))
+  after.close()
+})
+
+test("an introduction whose time is over is shown no more", async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const friends = await make(ana, "Friends"), family = await make(ana, "Family")
+  await enter(ana, friends, mia)
+  await ana.circles.handlers.invite({ circle: family, person: id(mia, friends), from: friends })
+  await until(() => mia.circle(friends)!.brought, 8000, "it arrives")
+  mia.later(DAY + 60_000)
+  assert.equal(mia.circle(friends)!.brought, undefined)
+})
+
+// The smaller ones
+
+test("a card that is old already costs no checking of its signature", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), chi = mac(t, "Chi")
+  const circle = await make(ana)
+  await enter(ana, circle, chi)
+  const old = signed("card", chi.circles.of(circle).cards[id(chi, circle)]!, keysIn(chi))
+  for (const name of ["Chi 2", "Chi 3"]) {
+    await chi.circles.handlers.circle({ id: circle, me: { name } })
+    await until(() => ana.people(circle).includes(name), 8000, name)
+  }
+  let worst = 0, last = performance.now()
+  const tick = setInterval(() => { worst = Math.max(worst, performance.now() - last); last = performance.now() }, 5)
+  for (let i = 0; i < 3; i++) chi.circles.of(circle).mesh.send(id(ana, circle), { cards: Array(200).fill(old) })
+  chi.circles.of(circle).mesh.send(id(ana, circle), { said: { room: "r", id: "after", words: "x", at: 1 } })
+  await until(() => ana.heard.some(x => x.includes('"after"')), 15_000, "all arrived")
+  clearInterval(tick)
+  assert.ok(worst < 400, `stood still for ${Math.round(worst)} ms`)
+})
+
+test("two versions says whose, and goes when the next one is in", { timeout: 60_000 }, async t => {
+  const { ana, ben, chi, circle } = await three(t)
+  const card = chi.circles.of(circle).cards[id(chi, circle)]!
+  chi.circles.of(circle).mesh.send(id(ben, circle), { cards: [signed("card", { ...card, name: "Another Chi" }, keysIn(chi))] })
+  await until(() => ben.circle(circle)!.note, 8000, "told")
+  assert.equal(ben.circle(circle)!.note, "Chi sent two different versions with one number. Pact kept the one it had.")
+  await chi.circles.handlers.circle({ id: circle, me: { name: "Chi B" } })
+  await until(() => ben.people(circle).includes("Chi B"), 8000, "the next")
+  assert.equal(ben.circle(circle)!.note, undefined)
+})
+
+test("after close() nothing keeps the process alive", { timeout: 60_000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), "pact-circle-"))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const script = `
+    import { openCircles } from ${JSON.stringify(new URL("../src/circles.ts", import.meta.url).href)}
+    import { openPrivate } from ${JSON.stringify(new URL("../src/private.ts", import.meta.url).href)}
+    const store = openPrivate(${JSON.stringify(home)}), me = { name: "Ana", avatar: "fire" }
+    const circles = openCircles({ home: ${JSON.stringify(home)}, at: ${JSON.stringify(meeting.at)}, private: store, now: Date.now })
+    const { circle } = await circles.handlers.newCircle({ name: "F", me })
+    const { code } = await circles.handlers.invite({ circle })
+    await circles.handlers.joinCircle({ code, me }).catch(() => {})
+    circles.close()
+    store.close()
+  `
+  const child = spawn(process.execPath, ["--input-type=module-typescript", "-e", script], { stdio: ["ignore", "inherit", "inherit"] })
+  const done = await new Promise<number | null>(resolve => {
+    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(null) }, 15_000)
+    child.on("exit", code => { clearTimeout(timer); resolve(code) })
+  })
+  assert.equal(done, 0)
+})
+
+test("a Pact that stopped between keeping the circle and forgetting the invitation loses nothing", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), mia = mac(t, "Mia")
+  const circle = await make(ana)
+  const code = await invite(ana, circle)
+  await mia.circles.handlers.joinCircle({ code, me: mia.me })
+  await yes(ana, circle)
+  await until(() => mia.people(circle).length === 2 && !mia.circles.joining().length, 8000, "in")
+  mia.stop()
+  const store = openPrivate(mia.home), folder = store.get("circle", circle)!.folder
+  store.put("joining", "left-over", { id: "left-over", folder, link: code, name: "Mia", avatar: "fire", until: Date.now() + DAY, circle })
+  store.close()
+  mia.start()
+  await pause(1000)
+  assert.deepEqual(mia.circles.joining(), [])
+  assert.equal(mia.people(circle).length, 2)
+  assert.equal(folders(mia).length, 1)
+  mia.stop()
+  mia.start()
+  assert.equal(mia.people(circle).length, 2)
+})
+
+test("an invitation shows new words at most 20 times to whoever opened it, whatever the other side does", { timeout: 60_000 }, async t => {
+  const mia = mac(t, "Mia")
+  // a Mac that isn't Pact's own, which breaks every line once it has words, to get new ones
+  const keys = macKeys(), sealing = newKeys(), secret = randomBytes(16)
+  const there = await macOpen(meeting, keys)
+  await there.json()
+  there.ws.send(JSON.stringify({ once: { print: printOf(passOf(secret)), until: Date.now() + 60_000, again: true } }))
+  await there.json()
+  const feeds = new Map<number, (packet: Uint8Array) => void>()
+  let pairings = 0
+  there.ws.on("message", (data: Buffer, binary) => {
+    if (binary) return feeds.get(data.readUInt32BE(0))?.(new Uint8Array(data.subarray(4)))
+    const n = JSON.parse(String(data)).came as number | undefined
+    if (n === undefined) return
+    feeds.set(n, seal({
+      pattern: "XKpsk3", role: "responder", me: sealing, secret, meet: meetOf(keys.key), put: p => there.ws.send(packet(n, p)), broken() {},
+      ready: () => { pairings++; setTimeout(() => there.ws.send(JSON.stringify({ close: n })), 50) },
+    }))
+  })
+  await mia.circles.handlers.joinCircle({ code: writeCode({ meet: meetOf(keys.key), mac: sealing.public, secret }), me: mia.me })
+  await until(() => mia.circles.joining()[0]?.note, 30_000, "it stops")
+  assert.ok(pairings <= 21, `${pairings} pairings`)
+  there.ws.close()
+})
+
+test("the last words hold nothing from before the one who gets them was in the circle", { timeout: 60_000 }, async t => {
+  const ana = mac(t, "Ana"), chi = mac(t, "Chi")
+  const circle = await make(ana, "Before Chi")
+  await ana.circles.handlers.circle({ id: circle, name: "With Chi" })
+  await enter(ana, circle, chi)
+  const chiId = id(chi, circle)
+  chi.stop()
+  await ana.circles.handlers.circle({ id: circle, remove: chiId })
+  chi.start()
+  await until(() => chi.circle(circle)?.note === "You are no longer in this circle.", 15_000, "Chi hears")
+  assert.ok(!chi.heard.some(text => text.includes("Before Chi")))
 })

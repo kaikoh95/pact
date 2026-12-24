@@ -19,6 +19,9 @@ const good: unknown[] = [
   { now: { room: id, line: "Reading", mood: "working", recording: false } },
   { said: { room: id, id, words: "hello", at: 1 } },
   { recipe: signed({ name: "r" }) }, { bring: { circle: "Family", code: "x".repeat(86) } },
+  { last: { lists: [signed(list)], cards: [signed(card)] } }, { last: { lists: [], cards: [], left: signed({ circle: id, member: id }) } }, { has: "last" }, { all: true },
+  { bring: { circle: "Family", code: "x".repeat(86), until: 1 } },
+  { cards: [signed({ ...card, name: "🦊".repeat(60), pact: { ...card.pact, name: `${"🦊".repeat(60)}'s Pact` } })] },
   { shared: { room: id, may: null, until: 0 } }, { do: 1, with: { any: 1 } }, { did: 1, got: null },
 ]
 const ownOnly: unknown[] = [
@@ -52,4 +55,11 @@ test("anything that isn't exactly one of them is nothing", () => {
     { know: { list: -1, cards: {}, rooms: {} } }, { said: { room: id, id, words: "a".repeat(4001), at: 1 } },
     { event: { ...event, extra: 1 } }, { entry: { ...entry, extra: 1 } },
   ]) assert.equal(read(m), null, JSON.stringify(m).slice(0, 80))
+})
+
+test("a name that couldn't be shown whole and as it is, on a card or a list, is refused", () => {
+  for (const name of ["", " Ana", "Ana\u202e", "half \ud83e", "x".repeat(61), "🦊".repeat(61)]) {
+    assert.equal(read({ cards: [signed({ ...card, name })] }), null, JSON.stringify(name))
+    assert.equal(read({ lists: [signed({ ...list, name })] }), null, JSON.stringify(name))
+  }
 })
