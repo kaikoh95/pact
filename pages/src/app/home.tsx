@@ -125,13 +125,13 @@ export function Home() {
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
   const said = useSaying()
-  const narrow = useNarrow() // on a phone the title is right under it, so it keeps its size there
+  const narrow = useNarrow() // on a phone the title is right under it, so it is only a little larger there, and only while it rests
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
   if (!me || !said || shownLarge) return null
   return (
-    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} large={!narrow} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

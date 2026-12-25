@@ -20,7 +20,7 @@ type Props = {
   mood: Mood
   small?: boolean // resting
   quiet?: boolean // nothing to say: the line shows only while its list is open
-  large?: boolean // in the app's own pages it is larger than over another app's window
+  size?: number // the circle's width in pixels, where it isn't the usual one: the app's own pages show it larger
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
@@ -29,7 +29,7 @@ type Props = {
   children?: ReactNode // the list
 }
 
-export function Circle({ kind, name, line, needs, mood, small, quiet, large, presence = "solid", open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, needs, mood, small, quiet, size, presence = "solid", open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -52,9 +52,9 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, large, pre
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} data-large={large || undefined}>
-      <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press}>
-        <Face kind={kind} mood={mood} size={large ? 90 : small ? 52 : 68} />
+    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
+      <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press} style={size ? { width: size, height: size } : undefined}>
+        <Face kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
       </button>
       <button type="button" className="circle-line gel" data-needs={needs || undefined} aria-expanded={open} onClick={press}>
         <span>{line}</span>
