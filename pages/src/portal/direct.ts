@@ -1,9 +1,7 @@
-// The browser's end of the direct line, which the Mac offers once a live picture is on. What passes to set it up goes
-// over the sealed line (kind 3), so the Mac's certificate can't be swapped on the way.
+// What sets the direct line up goes over the sealed line (kind 3), so the Mac's certificate can't be swapped on the way.
 import type { Sealed } from "../../../sealed/src/seal.ts"
 import type { Wire } from "../wire.ts"
 
-/** cameDirect: something came over the direct line. */
 export function openDirect(cameDirect: () => void = () => {}) {
   let peer: RTCPeerConnection | undefined, channel: RTCDataChannel | undefined, sound: RTCDataChannel | undefined, early: RTCIceCandidateInit[] = []
 
@@ -31,7 +29,7 @@ export function openDirect(cameDirect: () => void = () => {}) {
             }
             return
           }
-          if (open.label !== "pact") return // the pictures' one
+          if (open.label !== "pact") return
           channel = open
           open.binaryType = "arraybuffer"
           open.onmessage = (event) => {
@@ -49,11 +47,10 @@ export function openDirect(cameDirect: () => void = () => {}) {
         else early.push(one)
       }
     } catch {
-      close() // it doesn't open, and the pictures stay on the sealed line
+      close()
     }
   }
 
-  /** Sends a packet of sound over its own channel, while there is one. */
   const soundOver = () => (sound?.readyState === "open" ? (packet: Uint8Array) => sound!.send(packet as Uint8Array<ArrayBuffer>) : undefined)
 
   return { heard, close, soundOver, send: (message: Uint8Array) => void (channel?.readyState === "open" && channel.send(message as Uint8Array<ArrayBuffer>)) }

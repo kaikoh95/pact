@@ -1,4 +1,3 @@
-/* The layer over another app. Nothing here dims, moves or covers the page beyond its own pieces. */
 html.stage, .stage body { height: 100%; overflow: hidden }
 .layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none }
 .layer > canvas { position: absolute; z-index: 9; pointer-events: none }
@@ -11,17 +10,14 @@ html.stage, .stage body { height: 100%; overflow: hidden }
   -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
 }
 
-/* The circle and its line, over what Pact is about to use. */
 .held[data-away] .circle-line { opacity: .2 }
 .held[data-away] .home > * { pointer-events: none }
-/* Open, the list is what they are using, so in a short window it covers the bar. */
 .held .home:has(.circle-list) { z-index: 11 }
 
 .asked { position: absolute; z-index: 10; font-size: .9375rem; line-height: 1.35 }
 .asked .ask { max-height: var(--most); overflow: auto; overscroll-behavior: contain; padding: 14px 16px; border-radius: 22px }
 .asked .ask-title { font-size: 1.25rem }
 .asked .ask-buttons { padding-top: 10px }
-/* A low window has no room to spare: the card says the same in less of it. */
 @media (max-height: 520px) {
   .asked .ask { padding: 9px 14px 11px; gap: 0; line-height: 1.3 }
   .asked .ask-job { display: none }
@@ -54,13 +50,11 @@ html.stage, .stage body { height: 100%; overflow: hidden }
 .spare { position: absolute; object-fit: contain }
 .spare-ring { position: absolute; border-radius: 16px; outline: 2px solid var(--hue); outline-offset: 4px }
 
-/* On a call the avatar has rings: one while it listens, two while it speaks. They stand still with reduced motion. */
 .call-rings { position: absolute; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 3px rgb(255 201 92 / .75) }
 .call-rings[data-rings="2"] { box-shadow: 0 0 0 3px rgb(255 201 92 / .75), 0 0 0 11px rgb(255 201 92 / .38) }
 .call-word { position: absolute; translate: -50% 0; margin: 0; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none }
 @keyframes call-ring { 50% { scale: 1.06 } }
 @media (prefers-reduced-motion: no-preference) { :root:not([data-still]) .call-rings { animation: call-ring 1.6s ease-in-out infinite } }
-/* Who the owner let in, on the layer itself, each with End beside it. */
 .guests { position: absolute; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px }
 .guests .recording { position: static; padding-right: 4px }
 .guest-end { min-height: 22px; padding: 0 9px; border: 0; border-radius: 11px; font: inherit; color: #fff; background: #c2281d; cursor: pointer }

@@ -1,7 +1,4 @@
-// The one window that adds a Pact to your Circle. Every invitation does that. It may also add them to a room, or ask
-// them to say a second yes. (In code a room is still a "circle", and someone in your Circle a "friend".) It goes by
-// email, or as a link to pass on or scan, and the list under it shows what came of each. Opened from a room it has a
-// third way, the room's own code for someone who is there in person: that one needs no email and no sign-in.
+// In code a room is still a "circle", and someone in your Circle a "friend".
 import { limits, shown as figure } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
@@ -19,13 +16,11 @@ import { RoomCode, useWait } from "./join.tsx"
 import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 
 type Mine = NonNullable<Views["invites"]>
-/** Where the window was opened: it ticks what that place is about. The other boxes can still be ticked. */
 export type InviteFrom = "circle" | { circle: string } | { second: true }
 
 const HOW = "Write an amount, such as 30 or 12.50."
 const until = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
 
-/** Someone confirmed an invitation that was passed on as a link: the owner says whether it is who they meant. */
 export function LetIn({ one }: { one: Invite }) {
   const name = one.name || one.address || "Someone"
   return (
@@ -49,7 +44,6 @@ export function LetIn({ one }: { one: Invite }) {
   )
 }
 
-/** One invitation in the list: who, as what, and what came of it. */
 function Row({ one, currency, shown, onShow }: { one: Invite; currency: string; shown: boolean; onShow: (id: string | undefined) => void }) {
   const who = one.to ?? "Link"
   return (
@@ -103,11 +97,10 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
   const [doing, setDoing] = useState<"send" | "link">()
   const { busy, why, run, say } = useAction()
   const wait = useWait(invites.mailAfter)
-  const mine = useView("known")?.list ?? [] // who is in the Circle already: for a room or a second yes they are asked again
+  const mine = useView("known")?.list ?? []
   const picked = invites.circles.find((one) => one.id === circle) ?? invites.circles[0]
   const link = invites.list.find((one) => one.id === shown)
 
-  /** What is ticked, as the command takes it. Nothing: something is missing, and it was said. */
   function roles(): { circle?: string; second?: number } | undefined {
     const cents = second ? typedCents(amount, invites.currency) : undefined
     if (second && cents === undefined) return void say(`For a second yes, say above what amount. ${HOW}`)
@@ -124,7 +117,7 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
     void run(async () => {
       const { sent } = await send("invitePeople", { to, ...as })
       setWent(sent)
-      setTo(sent.filter((one) => !one.ok).map((one) => one.to).join(", ")) // what didn't go can be sent again
+      setTo(sent.filter((one) => !one.ok).map((one) => one.to).join(", "))
     })
   }
   function make() {
@@ -255,7 +248,6 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
   )
 }
 
-/** The third way, only from a room: its own code. A code is made when it is asked for, or at once where it is the only way. */
 function InPerson({ circle, only }: { circle: Circle; only: boolean }) {
   const [open, setOpen] = useState(only || !!circle.asks?.length)
   return (
@@ -275,12 +267,11 @@ function InPerson({ circle, only }: { circle: Circle; only: boolean }) {
   )
 }
 
-/** from: the place it was opened from, which says what is ticked at first. */
 export function InviteWindow({ from, onClose }: { from: InviteFrom; onClose: () => void }) {
   const invites = useView("invites")
   const circles = useView("circles")
   const room = typeof from === "object" && "circle" in from ? circles?.find((one) => one.id === from.circle) : undefined
-  const [shown, setShown] = useState<string>() // the link invitation whose code is shown
+  const [shown, setShown] = useState<string>()
   return (
     <Dialog title="Add a Pact" onClose={onClose}>
       {invites === undefined && (

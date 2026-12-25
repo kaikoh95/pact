@@ -1,11 +1,10 @@
-// Results come as Markdown written by an AI. This shows headings, lists, tables, links, bold, code and
-// quotes as React elements. It never sets HTML, so nothing in a result can run or load.
+// This never sets HTML, so nothing in a result can run or load.
 import { createContext, Fragment, useContext, type ReactNode } from "react"
 
 const SAFE = /^(https?:|mailto:)/i
 const INLINE = /\\([\\`*_[\]()#|>-])|`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w])|\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)[^)]*\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
 
-/** Somebody else's words: a link's own words stay words, and what can be pressed is the address it really goes to. */
+/** A link's own words stay words: what can be pressed is the address it really goes to. */
 const Theirs = createContext(false)
 
 function Anchor({ words, address }: { words: string; address: string }) {
@@ -69,7 +68,6 @@ const cells = (line: string) =>
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim())
 
-/** Lines into blocks. top is the heading level that the result's biggest heading becomes. */
 function blocks(lines: string[], shift: number, depth = 0): ReactNode[] {
   const out: ReactNode[] = []
   let i = 0
@@ -163,7 +161,6 @@ function blocks(lines: string[], shift: number, depth = 0): ReactNode[] {
   return out
 }
 
-/** level: what the result's biggest heading becomes, so it sits under the page's own headings. */
 export function Markdown({ text, level = 3, theirs = false }: { text: string; level?: number; theirs?: boolean }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
   const marks = lines.map((line) => HEADING.exec(line)?.[1]!.length).filter((n): n is number => Boolean(n))

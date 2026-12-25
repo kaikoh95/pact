@@ -1,6 +1,3 @@
-// A room's promises: what somebody in the room gave their word on there. One's own opens its page. Everyone else's is
-// only to read: what it is about, by when, the last look, the next one, and whether it was kept or broken, as that
-// person's own Mac last said it. Their Mac does the looking, so a card stands still while that Mac is off.
 import { clock, dated, when } from "../../../engine/src/promise.ts"
 import type { Circle, RoomPromise } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"

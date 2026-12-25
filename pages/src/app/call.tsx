@@ -1,6 +1,3 @@
-// A call with one's own Pact: the button that starts it, the strip that stays while the person is on other pages, the
-// call's own page, its settings, and its sound in Replay. Everything said is also on the screen, and everything that
-// can be said can be pressed or typed.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import type { Call, Job, Voices } from "../../../service/src/contract.ts"
@@ -32,7 +29,6 @@ function Clock({ since }: { since: number }) {
   return <time>{clock(since, now)}</time>
 }
 
-/** The round button beside the box, on Home, on a job and in a room. On a job the call joins it. */
 export function CallButton({ job, room, words }: { job?: string; room?: string; words?: string }) {
   const voices = useView("voices")
   const call = useView("call")
@@ -40,7 +36,6 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
   const [asking, setAsking] = useState(false)
   const language = pageLanguage()
   const hears = hearing(voices, language)
-  // On a call already: the button leads to it.
   if (call) {
     return (
       <Link className={words ? "btn plain" : "btn plain round"} to="/call" aria-label={words ? undefined : "Go to your call"}>
@@ -86,7 +81,6 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
   )
 }
 
-/** What has to happen for a call wherever the person is in the app: its sound ends with it, and the tone says "heard". */
 function useCallKeeper(call: Call | undefined) {
   const calling = useCalling()
   const state = call?.state
@@ -97,7 +91,6 @@ function useCallKeeper(call: Call | undefined) {
   useEffect(() => {
     if (state === "heard") heardTone()
   }, [state])
-  // The Mac's menu bar has Mute and End. It asks the page, because the call is this window's.
   const muted = call?.muted ?? false, on = !!call
   useEffect(() => {
     if (!on) return
@@ -109,7 +102,6 @@ function useCallKeeper(call: Call | undefined) {
   return calling
 }
 
-/** Outside the call's own page it is a strip at the top, with the avatar, the time and End. */
 export function CallStrip() {
   const call = useView("call")
   const me = useView("me")
@@ -142,7 +134,6 @@ function still(settings: { stillness: boolean } | null | undefined) {
   return !!settings?.stillness || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
 }
 
-/** Typing during a call: Pact answers out loud and on the screen. The microphone can stay off for the whole call. */
 function Typed({ call }: { call: NonNullable<Call> }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
@@ -153,7 +144,6 @@ function Typed({ call }: { call: NonNullable<Call> }) {
     void run(async () => {
       const started = call.job !== undefined ? await send("say", { job: call.job, words: said }) : await send("ask", { words: said })
       setWords("")
-      // what they typed became a job: the call is about it from now on
       if (started) await send("call", { job: started.job })
     })
   }
@@ -216,7 +206,7 @@ export function CallPage() {
       if (!does || (event.repeat && does !== "hold")) return
       if (does !== "close" && (event.target as Element).closest?.("button, a")) return
       event.preventDefault()
-      if (does === "close") go("/") // the page closes. The call goes on, in the strip
+      if (does === "close") go("/")
       else if (does === "mute") void muteCall(!muted).catch(() => {})
       else press(true)
     }
@@ -280,7 +270,6 @@ export function CallPage() {
             </button>
           </p>
         )}
-        {/* Pact's own sentences are not announced while it speaks them: two voices would talk at once. */}
         <p className="call-said" lang={call.language} aria-hidden="true">
           {said ? said.words : "\u00a0"}
         </p>
@@ -352,15 +341,12 @@ export function CallPage() {
   )
 }
 
-// ---------- Settings ----------
-
 const SPEEDS: Voices["speed"][] = [0.8, 1, 1.25, 1.5]
 const KINDS: [NonNullable<Voices["spoken"]>["also"][number], string][] = [["book", "Booking"], ["send", "Sending"], ["delete", "Deleting"], ["share", "Sharing"], ["sign_in", "Signing in"]]
 const named = (language: string) => {
   try { return new Intl.DisplayNames(undefined, { type: "language" }).of(language) ?? language } catch { return language }
 }
 
-/** Turning a yes out loud on asks up to how much, with an empty box, and offers a tick for each other kind, none ticked. */
 function SpokenYes({ voices }: { voices: Voices }) {
   const currency = useView("me")?.currency ?? ""
   const [asking, setAsking] = useState(false)
@@ -416,7 +402,6 @@ function SpokenYes({ voices }: { voices: Voices }) {
   )
 }
 
-/** Settings, "Voice": what the Mac can hear and speak, download, speed, Hold to talk, and Say yes out loud. */
 export function VoiceSettings() {
   const voices = useView("voices")
   const { why, run } = useAction()
@@ -480,15 +465,11 @@ export function VoiceSettings() {
   )
 }
 
-// ---------- Replay ----------
-
-/** One call's sound. In the portal it comes down the line first, as a picture does. */
 function CallAudio({ url, controls, player, onSecond }: { url: string; controls: boolean; player: (audio: HTMLAudioElement | null) => void; onSecond?: ((second: number) => void) | undefined }) {
   const src = useFile(url)
   return src ? <audio ref={player} src={src} controls={controls} preload="metadata" onTimeUpdate={onSecond && ((event) => onSecond(event.currentTarget.currentTime))} /> : null
 }
 
-/** The calls a job was part of, played with its films: `at` is the films' second. Without a film it plays by itself. onGo: goes to a second of the films. */
 export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; playing?: boolean; onGo?: (second: number) => void }) {
   const calls = useView(`calls/${job.id}`)
   const me = useView("me")
@@ -522,7 +503,6 @@ export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; p
     return () => (removeEventListener("pointerdown", unlock, { capture: true }), removeEventListener("keydown", unlock, { capture: true }))
   }, [alone, calls?.length])
   if (!calls?.length) return null
-  // What was said on a call lights up as it is played, with a film or without. Pressing a sentence goes there.
   const spoken = job.chat.flatMap((message) => {
     const call = message.spoken ? calls.find((one) => message.at >= one.started && message.at <= one.started + one.seconds * 1000) : undefined
     return call ? [{ message, call, second: (message.at - call.started) / 1000 }] : []
@@ -542,7 +522,6 @@ export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; p
         <b>{calls.length === 1 ? "A call was part of this job" : `${calls.length} calls were part of this job`}</b>
       </p>
       <p className="note">Recorded on this Mac only.</p>
-      {/* Without a film there is the avatar and the sound. */}
       {alone && me && <Face kind={me.avatar} size={64} />}
       {calls.map((call) => (
         <CallAudio
@@ -568,9 +547,6 @@ export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; p
   )
 }
 
-// ---------- In a room ----------
-
-/** Anyone in a room can start a call. The others see who started it, and Join. Nobody's microphone is on before they join. */
 export function RoomCallBar({ room }: { room: string }) {
   const call = useView(`roomCall/${room}`)
   const mine = useView("call")

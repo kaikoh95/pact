@@ -1,4 +1,3 @@
-// A button that opens a small menu, answering the keyboard the way the one on the landing page does.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Icon, type IconName } from "./icon.tsx"
 

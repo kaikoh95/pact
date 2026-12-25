@@ -1,5 +1,3 @@
-// Watch and Control in a room: who may see or use the window of this room's job on this Mac, each switch off until it
-// is turned on, and the windows that others show from theirs. "Recording" shows to everyone while one runs.
 import { useState, type FormEvent, type MouseEvent } from "react"
 import type { Room, Sharing as Shown } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -15,7 +13,6 @@ import { Picture } from "./picture.tsx"
 type Member = Room["people"][number]
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
-/** What each one's Pact shows of itself to the room, for the line under their avatar. */
 export function useSigns(room: string): Shown["signs"] {
   return useView(`sharing/${room}`)?.signs ?? {}
 }
@@ -43,7 +40,6 @@ export function Sharing({ room }: { room: Room }) {
   )
 }
 
-/** Two switches for each person. Control is read about before it goes on. */
 function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Member[] }) {
   const [asking, setAsking] = useState<Member>()
   const { busy, why, run } = useAction()
@@ -111,8 +107,6 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
   )
 }
 
-/** Their own Mac: the window this room's job works in, as the others would see it. While they have the window themselves
- *  at the Mac, they are at it, and a picture of it would only be in the way. */
 function Yours({ room }: { room: Room }) {
   const [open, setOpen] = useState(false)
   const job = room.mine.jobs.findLast((one) => !ended(one.state))
@@ -128,8 +122,6 @@ function Yours({ room }: { room: Room }) {
   )
 }
 
-/** Somebody else's window, as they show it. With control, a press in the picture is a press there. */
-/** A practice friend has no Mac: what there is to watch is a drawing of the pretend shop, and nothing in it can be pressed. */
 function PretendScreen() {
   return (
     <figure className="pretend-screen">

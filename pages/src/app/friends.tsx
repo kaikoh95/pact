@@ -1,5 +1,3 @@
-// Someone else in a job: the owner lets a friend in for a while, sees who is there, and ends it. Watching and control
-// are separate ticks, and both are off until the owner sets them.
 import { useEffect, useState } from "react"
 import type { Friend } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -9,7 +7,6 @@ import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Code, CopyLink } from "./pair.tsx"
 
-/** One line for each friend who is in: what they are doing, with End beside it. */
 export function FriendLines({ list }: { list: Friend[] }) {
   return (
     <>
@@ -39,7 +36,6 @@ export function FriendLines({ list }: { list: Friend[] }) {
             <input type="checkbox" checked={one.keep} onChange={(event) => void send("keepShowing", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Keep showing
             <span className="note"> while you are in control</span>
           </label>
-          {/* Off until they turn it on, and for this visit only. */}
           <label className="tick">
             <input type="checkbox" checked={one.whole} onChange={(event) => void send("showScreen", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Show them my whole screen
             <span className="note"> for this visit</span>
@@ -53,7 +49,6 @@ export function FriendLines({ list }: { list: Friend[] }) {
 
 function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   const browsers = useView("browsers")
-  // Friends who accepted an invitation are picked here, with no link to pass on. What they may do is still chosen below.
   const friends = (useView("known")?.list ?? []).filter((one) => one.job === undefined)
   const [picked, setPicked] = useState("")
   const friend = friends.find((one) => one.id === picked && one.reach)
@@ -160,7 +155,6 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   )
 }
 
-/** In a job that is going: who is in, and the way to let someone in. Only where there is a portal. */
 export function Friends({ job }: { job: string }) {
   const friends = useView("friends")
   const browsers = useView("browsers")
@@ -180,7 +174,6 @@ export function Friends({ job }: { job: string }) {
   )
 }
 
-/** On every page of the owner's: who is in a job other than the one this page is about, with End beside it. */
 export function FriendStrip({ path }: { path: string }) {
   const friends = useView("friends")
   const [, first, id] = path.split("/")

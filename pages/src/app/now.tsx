@@ -22,7 +22,6 @@ import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 import { YourMacRow } from "./your-mac.tsx"
 
-/** What would stop Pact from working, each with the way out of it. */
 function Notices() {
   const me = useView("me")
   const ais = useView("ais")
@@ -83,7 +82,6 @@ export function JobRow({ job }: { job: JobLine }) {
         <p>{job.line}</p>
       </div>
       {!job.promise?.asleep && job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
-      {/* a promise between looks has nothing in a window: its own page has its trail */}
       <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
       </Link>
@@ -91,7 +89,6 @@ export function JobRow({ job }: { job: JobLine }) {
   )
 }
 
-/** The line under the question on an empty first page. */
 const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
 
 export function Now() {
@@ -106,11 +103,10 @@ export function Now() {
   const task = useTaskBox()
   const askBox = <AskBox task={task} wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
-  const mood = useSaying()?.mood // as the small circle, which isn't shown while this one is
+  const mood = useSaying()?.mood
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
-  // Most often nothing is going on, so that is what stands here until it is known.
   if ((!now || (now.jobs.length === 0 && now.asks.length === 0)) && !joins.length && !rooms.length) {
     return (
       <div className="page hero">
@@ -124,7 +120,6 @@ export function Now() {
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
-        {/* what needs saying first: two across where there is room */}
         <div className="hero-notes">
           <NoticesOffer />
           <Notices />
@@ -137,7 +132,6 @@ export function Now() {
 
   const asked = new Set(now?.asks.map((ask) => ask.job))
   const going = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
-  // a promise between two looks is at nothing: it waits beside what is being worked on
   const working = going.filter((job) => !job.promise?.asleep), promised = going.filter((job) => job.promise?.asleep)
   return (
     <Page title="Now">
@@ -190,7 +184,6 @@ export function Now() {
           </ul>
         </section>
       )}
-      {/* What is being worked on comes last, so nothing above it moves. */}
       {!now && (
         <Skeleton>
           <section>

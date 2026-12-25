@@ -1,4 +1,3 @@
-// The person's choices about how Pact looks, put on the page's root, and the one round button for the theme.
 import { useEffect, useSyncExternalStore } from "react"
 import type { Settings } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -24,10 +23,8 @@ try {
   const kept = localStorage.getItem(KEPT)
   if (kept) apply(JSON.parse(kept) as Look)
 } catch {
-  // Without storage the choice arrives with the settings.
 }
 
-/** Both pages call this once. */
 export function useLook() {
   const settings = useView("settings")
   useEffect(() => {
@@ -37,7 +34,6 @@ export function useLook() {
     try {
       localStorage.setItem(KEPT, JSON.stringify(look))
     } catch {
-      // As above.
     }
   }, [settings])
   return settings

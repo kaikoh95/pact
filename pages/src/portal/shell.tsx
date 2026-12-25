@@ -1,4 +1,3 @@
-// What is around Pact's pages in the portal: getting paired, which Mac, and what to say when it can't be shown.
 import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { listed, pair, type Paired } from "../../../sealed/src/browser.ts"
@@ -22,24 +21,20 @@ import { Friend } from "./friend.tsx"
 import { enter } from "./way.ts"
 
 const CHOSEN = "pact.mac"
-const HOME = import.meta.env.BASE_URL // "/portal/": "/" is the landing page
-const OUT = "sign out", ADD = "add a mac" // in the menu of Macs, which no meeting point is called
+const HOME = import.meta.env.BASE_URL
+const OUT = "sign out", ADD = "add a mac"
 
-/** Lets this signed-in browser in to each of its account's Macs that is here now and that it doesn't reach yet. Nothing: it isn't signed in any more. */
 async function bring(): Promise<Paired[] | undefined> {
   const here = await findMacs()
   if (!here) return
   const have = new Set((await kept()).map((mac) => mac.meet))
   const let_ = await Promise.all(here.filter((mac) => !have.has(mac.meet)).map((mac) => enterMac(mac).catch(() => undefined)))
-  // Each Mac said what it is called, which is what a choice between several is made by.
   store(NAMES, JSON.stringify({ ...Object.fromEntries(here.map((mac) => [mac.meet, mac.name])), ...names() }))
   return let_.filter((mac) => mac !== undefined)
 }
 const NAMES = "pact.names"
 
-/** The Mac this browser shows from now on: by its meeting point, or as a friend's pairing is named. */
 export const choose = (meet: string) => store(CHOSEN, meet)
-/** Every pairing this browser keeps: the Macs it is paired with, then those it is only a friend at. */
 const all = async (): Promise<Paired[]> => [...(await kept()), ...(await keptAsFriend().catch(() => []))]
 
 const stored = (key: string) => {
@@ -53,7 +48,6 @@ const store = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value)
   } catch {
-    // Without storage the first Mac is shown each time.
   }
 }
 const names = (): Record<string, string> => JSON.parse(stored(NAMES) ?? "{}")
@@ -71,7 +65,6 @@ export function Alone({ title, children }: { title: string; children?: ReactNode
   )
 }
 
-/** What an invitation's link shows in a browser. It opens no line and keeps nothing: the code is only here, to be copied. */
 export function Invitation({ code }: { code: string }) {
   if (!readCode(code)) {
     return (
@@ -91,7 +84,6 @@ export function Invitation({ code }: { code: string }) {
   )
 }
 
-/** Both screens show the same three words, and the person says on the Mac whether they are. */
 function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) {
   const [words, setWords] = useState<string[]>()
   const [why, setWhy] = useState<string>()
@@ -136,14 +128,12 @@ function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) 
   )
 }
 
-/** Over every page: what is true of the Mac just now. */
 function Notes() {
   const me = useView("me")
   const slow = useSlow()
-  // The Mac's name is known only once it has been reached. It is what a choice between several is made by.
   useEffect(() => {
     const meet = stored(CHOSEN)
-    if (me?.mac && meet) store(NAMES, JSON.stringify({ ...names(), [meet]: me.mac.name })) // a friend is told no Mac's name
+    if (me?.mac && meet) store(NAMES, JSON.stringify({ ...names(), [meet]: me.mac.name }))
   }, [me?.mac?.name])
   return slow ? (
     <p className="away gel" role="status">
@@ -154,7 +144,6 @@ function Notes() {
 
 function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
   const me = useView("me")
-  // One Mac can be there twice: to say a second yes for its person, and as their friend, who is let into a job.
   const known = { ...names(), ...(me?.mac && { [idOf(chosen)]: me.mac.name }), ...Object.fromEntries(macs.flatMap((mac) => (mac.as ? [[idOf(mac), mac.known ? `${mac.of || "Someone"}’s job` : `${mac.of}’s Mac`]] : []))) }
   const items: MenuItem[] = [...macs.map((mac, i) => ({ id: idOf(mac), label: known[idOf(mac)] ?? `Mac ${i + 1}`, checked: idOf(mac) === idOf(chosen) })), ...(add ? [{ id: ADD, label: "Add a Mac" }] : []), ...(out ? [{ id: OUT, label: "Sign out of this browser" }] : [])]
   return (
@@ -173,8 +162,6 @@ function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; 
   )
 }
 
-/** Over their own pages: a friend has let them into a job. Each friend's Mac is asked once when the page opens, and
- *  again when it is looked at after a while. Only its meeting point hears of it. */
 function LetIn({ friends }: { friends: Paired[] }) {
   const [open, setOpen] = useState<Paired>()
   useEffect(() => {
@@ -204,14 +191,13 @@ function LetIn({ friends }: { friends: Paired[] }) {
 }
 
 let session: ReturnType<typeof enter> | undefined
-let answered = false // what came back from signing in has been used
-/** What came back from signing in, for whichever page takes it first. It counts once. */
+let answered = false
 export function takeBack<T>(back: T | undefined): T | undefined {
   const came = answered ? undefined : back
   answered = true
   return came
 }
-const added = adding("linked") // this tab has just handed a Mac its sign-in, so that Mac is about to be here
+const added = adding("linked")
 
 function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]; removed: () => void; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
   session ??= enter(mac)
@@ -219,11 +205,10 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   const seen = useRef(false)
   seen.current ||= there === "here"
   useEffect(() => {
-    // A friend who accepted an invitation keeps their keys: that Mac turns them away between visits, and that is no removal.
     if (there === "removed" && !mac.known) void forget(mac.meet).then(removed)
   }, [there])
   if (there === "removed" && mac.known) {
-    const mine = macs.find((one) => !one.as) ?? macs.find((one) => !one.known) // their own Mac, or the one they say a second yes for
+    const mine = macs.find((one) => !one.as) ?? macs.find((one) => !one.known)
     return (
       <Alone title={seen.current ? "Your visit is over" : mac.of ? `${mac.of} hasn’t let you in right now` : "Nobody has let you in right now"}>
         <p>You are in {mac.of ? `${mac.of}’s` : "their"} Circle. When they let you into a job, look again here. Nothing is shared until then.</p>
@@ -255,7 +240,6 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   }
   if (there === "removed") return null
   const theirs = mac.as ? `${mac.of}’s Mac` : "Your Mac"
-  // With no page from before there is nothing to keep, so it says where things are.
   if (!seen.current) {
     if (there === "away") {
       return (
@@ -270,7 +254,6 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
       </Alone>
     )
   }
-  // Signed in, the menu is always there: it is where this browser signs out.
   const which = (macs.length > 1 || out) && <WhichMac macs={macs} chosen={mac} out={out} add={add} />
   return (
     <>
@@ -281,10 +264,9 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   )
 }
 
-/** A Mac asked to sign in, and the person did, here. One press hands the answer to that Mac, which alone can use it. */
 function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }) {
   const [done, setDone] = useState<boolean>()
-  const [at, setAt] = useState("") // what the sign-in is called, if the portal says
+  const [at, setAt] = useState("")
   const { busy, why, run } = useAction()
   useEffect(() => void config().then((project) => setAt(project?.name ?? "")), [])
   if (done) {
@@ -310,7 +292,6 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
           onClick={() =>
             void run(async () => {
               const handed = await link(mac)
-              // Begun here with "Add a Mac": straight on to that Mac, which is found as soon as it has signed in.
               if (handed && adding(mac.meet)) {
                 addingDone()
                 store(CHOSEN, mac.meet)
@@ -327,7 +308,6 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
   )
 }
 
-/** The first thing a browser with no Mac sees: sign in, or pair with a code instead. */
 function SignIn({ why: first }: { why?: string }) {
   const [can, setCan] = useState<boolean>()
   const [at, setAt] = useState("")
@@ -376,9 +356,8 @@ function SignIn({ why: first }: { why?: string }) {
   )
 }
 
-/** Linking a Mac, begun here: a code to type in Pact on that Mac. The rest happens in this tab. */
 function AddMac({ back }: { back: () => void }) {
-  const [code, setCode] = useState<string | null>() // null: it has ended, or none came
+  const [code, setCode] = useState<string | null>()
   const [turn, setTurn] = useState(0)
   const phone = usePhone()
   useEffect(() => {
@@ -405,7 +384,6 @@ function AddMac({ back }: { back: () => void }) {
       ) : (
         <Loading />
       )}
-      {/* A phone can't put Pact on a Mac: there the download is said, not offered. */}
       {phone ? (
         <p>Get Pact on your Mac: open this page there.</p>
       ) : (
@@ -421,7 +399,6 @@ function AddMac({ back }: { back: () => void }) {
   )
 }
 
-/** Signed in, and none of the account's Macs is here now. The portal keeps no list, so it can't tell a Mac that is off from none at all. */
 function NoMac({ why, look, add, out }: { why?: string; look: () => void; add: () => void; out: () => void }) {
   return (
     <Alone title="Your Mac isn’t reachable right now">
@@ -447,11 +424,10 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
   const [macs, setMacs] = useState<Paired[]>()
   const [pairing, setPairing] = useState(code !== undefined)
   const [gone, setGone] = useState<false | "mine" | "visit">(false)
-  // Signing in: whether this browser is, and whether its account's Macs have been looked for.
   const [account, setAccount] = useState<{ name: string } | null>()
   const [looked, setLooked] = useState(false)
   const [why, setWhy] = useState<string>()
-  const [add, setAdd] = useState(false) // "Add a Mac" is open
+  const [add, setAdd] = useState(false)
   const linking = back && "mac" in back ? back.mac : undefined
   useEffect(() => {
     if (pairing || linking) return
@@ -459,7 +435,6 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     void (async () => {
       const mine = await all().catch(() => [] as Paired[])
       let who = await signedIn().catch(() => undefined)
-      // What came back from signing in counts once.
       const came = takeBack(back)
       if (came && "code" in came) who = await finish(came).catch((error: Error) => (setWhy(error.message), who))
       else if (came && !who) setWhy("Signing in didn’t finish. Try again.")
@@ -469,13 +444,10 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     })()
     return () => void (over = true)
   }, [pairing])
-  // Signed in: each of the account's Macs that is here now and that this browser doesn't reach yet lets it in.
-  // times: a Mac that was just handed its sign-in takes a moment to be here, so it is looked for more than once.
   const look = (times = 1) => {
     setLooked(false)
     setWhy(undefined)
     void (async () => {
-      // Whoever invited this account: this browser leaves its keys for their Macs, and keeps the way to those that let it in.
       await sync().catch(() => {})
       setMacs(await all())
       for (let n = 0; n < times; n++) {
@@ -499,7 +471,6 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
         code={code!}
         done={(mac) => {
           store(CHOSEN, mac.meet)
-          // A page that already has a line starts over, on the new one.
           if (session) location.assign(HOME)
           else setPairing(false)
         }}
@@ -528,7 +499,6 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
   if (!macs || account === undefined) return <Loading />
   const out = () => void signOut().finally(() => location.assign(HOME))
   if (account && add) return <AddMac back={() => setAdd(false)} />
-  // Also with another Mac already here: the one just added is waited for, so that the page opens on it.
   if (account && !looked && (added || !macs.length)) {
     return (
       <Alone title="Looking for your Mac">
@@ -540,7 +510,6 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     if (!account) return <SignIn why={why} />
     return <NoMac why={why} look={() => look()} add={() => setAdd(true)} out={out} />
   }
-  // Their own Mac first: a Mac they are only a friend at shows nothing between visits.
   const mac = macs.find((one) => idOf(one) === stored(CHOSEN)) ?? macs.find((one) => !one.known) ?? macs[0]!
   // A browser that came in by signing in and was removed at the Mac is signed out here too, so that it doesn't walk back in by itself.
   const removed = () => void (mac.account ? signOut().catch(() => {}) : Promise.resolve()).then(() => setGone(mac.as === "friend" ? "visit" : "mine"))

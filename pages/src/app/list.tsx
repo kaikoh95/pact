@@ -1,4 +1,3 @@
-// A job for several people, as whoever asked sees it: the list before it is sent, and how each part stands after.
 // Titles, words, notes and reasons may be somebody else's: they are only ever shown as text.
 import { limits } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
@@ -43,7 +42,6 @@ export function StateMark({ state }: { state: State }) {
 }
 
 export type Named = (id: string) => string
-/** Who an id is, as the list's room knows them. */
 export function useNames(list: WorkList): { name: Named; people: Room["people"] } {
   const room = useView(list.room ? `room/${list.room}` : undefined)
   const people = room?.people ?? []
@@ -56,13 +54,11 @@ export function useNames(list: WorkList): { name: Named; people: Room["people"] 
 
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
-/** "after 1 to 4" */
 export function after(numbers: number[]) {
   const inARow = numbers.length > 2 && numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1)
   return `after ${inARow ? `${numbers[0]} to ${numbers.at(-1)}` : and(numbers.map(String))}`
 }
 
-/** What has to be said beside a part that was spoiled or never checked. */
 export function marks(part: PartLine, list: WorkList, name: Named): string[] {
   const out: string[] = []
   const wrong = part.checks.filter((check) => !check.right).map((check) => name(check.by))
@@ -84,8 +80,6 @@ export function checked(check: PartLine["checks"][number], name: Named) {
 
 const MARKS: Record<string, string> = { address: "This part holds your address.", name: "This part holds a name you know.", phone: "This part holds a phone number.", card: "This part holds a card." }
 
-// ---------- Changing the list: the whole of it goes again, what is unchanged by its id ----------
-
 type Change = Extract<Commands["list"][0], { parts: unknown }>["parts"][number]
 type Draft = { id?: string; after: string[]; ask?: PartAsk; minutes: number; for?: string | undefined; from?: number | undefined; own?: string[] | undefined; changed?: true }
 
@@ -103,8 +97,6 @@ function sendParts(list: WorkList, next: Draft[]) {
   })
   return send("list", { list: list.id, parts })
 }
-
-// ---------- The list ----------
 
 type Asking = { edit: PartLine | "new" } | { sure: PartLine; then: "edit" | "drop" }
 
@@ -219,7 +211,6 @@ export function YourList({ list }: { list: WorkList }) {
   )
 }
 
-/** One part: its number and title, how it stands, and what is in it on asking. */
 export function PartRow({ part, list, name, draft, children }: { part: PartLine; list: WorkList; name: Named; draft?: boolean; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const ask = list.asks?.[part.id]
@@ -337,8 +328,6 @@ function Edit({ list, part, people, onClose }: { list: WorkList; part: PartLine 
     </Dialog>
   )
 }
-
-// ---------- Asking for help with a job ----------
 
 export function GetHelp({ job }: { job: string }) {
   const circles = useCircles()?.filter((circle) => circle.people.length > 1)

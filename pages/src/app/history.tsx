@@ -17,7 +17,6 @@ import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 
 const when = (job: JobLine, currency: string) => {
-  // a job that didn't finish, but paid or sent something all the same, says so here, money and all
   if (/^(Stopped|It didn't work)\. /.test(job.line)) return `${day(job.ended ?? job.started)}. ${job.line}`
   const parts = [day(job.ended ?? job.started)]
   if (job.cents !== undefined && job.currency) parts.push(written({ cents: job.cents, currency: job.currency }, currency))
@@ -25,7 +24,6 @@ const when = (job: JobLine, currency: string) => {
   return parts.join(", ")
 }
 
-/** What stands under "Why?" until the job is there. */
 function PickedSkeleton() {
   return (
     <>
@@ -71,7 +69,6 @@ function Picked({ id }: { id: string }) {
   )
 }
 
-/** What the Mac did to itself with its person's yes, which is no job: updating Pact. From their own signed record. */
 function MacLines() {
   const update = useView("update")
   if (!update?.lines.length) return null
@@ -97,7 +94,6 @@ const KINDS = [
 ] as const
 type Made = { id: string; title: string; recipe?: string; unfinished?: true; why?: string }
 
-/** Each selected job becomes a recipe of its own, the way one job does on its page. What can't be one says why, and the rest are still made. */
 function MakeRecipes({ jobs, onClose, onDone }: { jobs: Forgotten[]; onClose: () => void; onDone: () => void }) {
   const [kind, setKind] = useState<"steps" | "exact">("steps")
   const [busy, setBusy] = useState(false)
@@ -170,19 +166,15 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   const me = useView("me")
   const [search, setSearch] = useState("")
   const wanted = search.trim().toLocaleLowerCase()
-  // Only what is shown is sent for. The search is done where all of them are, on the Mac.
   const [many, more] = useShown(wanted)
   const sent = useView(`history/${many}${wanted && `/${encodeURIComponent(wanted)}`}`)
-  // Until more of them or another search has arrived, the list stays as it was.
   const last = useRef(sent)
   if (sent) last.current = sent
   const history = sent ?? last.current
   const shown = picked ?? history?.jobs[0]?.id
 
-  // Selecting: the rows are ticked, not opened. What is ticked is kept by job, so it stays when more are shown.
-  // Another search starts it over, so that nothing out of sight is ever forgotten.
   const [selecting, setSelecting] = useState(false)
-  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map()) // each job's title, for what is said afterwards
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
   const [asking, setAsking] = useState<Forgotten[]>()
   const [making, setMaking] = useState<Forgotten[]>()
   const [left, setLeft] = useState<string>()
@@ -219,7 +211,6 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
       title="Records"
       back={picked ? { to: HISTORY, words: "All history" } : undefined}
     >
-      {/* The search and Select are History's own, so they stand with its part, not with the page's name. */}
       <div className="tabs-row">
         {tabs}
         <div className="history-tools">

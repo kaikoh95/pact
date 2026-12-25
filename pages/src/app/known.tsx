@@ -1,6 +1,4 @@
-// Your Circle: the Pacts of everyone who confirmed an invitation made here, whatever else it asked of them. Being in
-// it opens nothing: it is the list a room's people are picked from, and the one a job's "Let someone in" picks from,
-// where the owner still says what they may do, each time. (In code these are still "known" and "friend".)
+// In code these are still "known" and "friend".
 import { useState } from "react"
 import type { Known } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -13,7 +11,6 @@ import { InviteWindow, LetIn } from "./invite-window.tsx"
 
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
 
-/** Removing is asked first. A second yes is ended in Limits before it, and a circle is left as it is: the words say so. */
 function Remove({ one, onClose }: { one: Known; onClose: () => void }) {
   const { busy, why, run } = useAction()
   return (
@@ -42,7 +39,6 @@ function FriendsList({ list }: { list: Known[] }) {
   const [removing, setRemoving] = useState<string>()
   const one = list.find((friend) => friend.id === removing)
   const [many, more] = useShown()
-  // Whoever confirmed a link waits for a yes: asked here too, so that it is seen without opening the window.
   const asks = (invites?.list ?? []).filter((invite) => invite.state === "asks")
   return (
     <section aria-labelledby="friends">
@@ -100,7 +96,6 @@ function FriendsList({ list }: { list: Known[] }) {
   )
 }
 
-/** On the Circles page, under Pacts: everyone who confirmed, and the way to add someone. Nothing where Pact was given no portal. */
 export function Pacts() {
   const known = useView("known")
   if (known === null) return null

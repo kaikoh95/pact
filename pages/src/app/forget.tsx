@@ -1,4 +1,3 @@
-// Forgetting jobs that have ended, one or many: one question, and the signed records go too only if ticked.
 import { useEffect, useRef, useState } from "react"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -9,12 +8,9 @@ import { Dialog } from "./dialog.tsx"
 export type Forgotten = { id: string; title: string }
 export type Left = Forgotten & { why: string }
 
-/** What the page says when some of them could not be forgotten. */
 export const leftWords = (asked: number, left: Left[]) =>
   `Forgot ${asked - left.length} of ${asked} jobs. Still here: ${left.map((job) => `“${job.title || "Untitled"}”: ${job.why}`).join(" ")}`
 
-/** onDone: all of them were asked for, one after another. left: the ones that are still there, and why. A single job
- *  that can't be forgotten says why here, and the question stays open. */
 export function ForgetDialog({ jobs, onClose, onDone }: { jobs: Forgotten[]; onClose: () => void; onDone: (left: Left[]) => void }) {
   const [record, setRecord] = useState(false)
   const { busy, why, run } = useAction()
@@ -59,7 +55,6 @@ export function ForgetDialog({ jobs, onClose, onDone }: { jobs: Forgotten[]; onC
   )
 }
 
-/** "Forget this job", and its question. onDone: the job is gone. */
 export function ForgetJob({ job, onDone }: { job: Forgotten; onDone: () => void }) {
   const [asking, setAsking] = useState(false)
   return (

@@ -1,6 +1,3 @@
-// Promises: what Pact has given its word on. Open ones with when it looked last and looks next, and those that have
-// ended: kept, broken or released. One opened shows its trail, every look with what it found, and Pause, Change and Release.
-// It is steered as a job is: what its person writes in the box changes its parts, the budget too, or goes to its next look.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
@@ -22,22 +19,17 @@ const ENDED = { kept: "Kept", broken: "Broken", released: "Released" } as const
 const over = (p: PromiseLine): p is PromiseLine & { state: keyof typeof ENDED } => p.state === "kept" || p.state === "broken" || p.state === "released"
 
 const upper = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
-/** "By 15 January", or "Every Monday" for a routine. */
 const due = (p: PromiseLine, now: number) => (p.by !== undefined ? `By ${dated(p.by, now)}` : upper(p.rhythm ?? "It repeats"))
-/** "Today 9:02", for something that has been. */
 const was = (at: number) => `${day(at)} ${clock(at)}`
-/** "yesterday", "on Tuesday", "on 3 December": a day inside a sentence. */
 const on = (at: number) => { const said = day(at); return /^(Today|Yesterday|Tomorrow|Last week)$/.test(said) ? said.toLowerCase() : `on ${said}` }
 const tokens = (p: PromiseLine) => `About ${about(p.used)} tokens of your AI`
 
-/** What a look found, or why it couldn't read. It never names a price it didn't see. */
 function Found({ look }: { look: PromiseLook }) {
   if (look.limit) return <>Couldn’t look: {look.trouble}. Trying again at the next look</>
   if (look.trouble !== undefined) return <>Couldn’t read it: {look.trouble}. Trying another way next time</>
   return <>{look.found}</>
 }
 
-/** What its chip says, if anything needs saying. */
 function State({ p }: { p: PromiseLine }) {
   if (p.state === "looking") return <Chip tone="good">Looking now</Chip>
   if (p.state === "paused") return <Chip>Paused</Chip>
@@ -46,7 +38,6 @@ function State({ p }: { p: PromiseLine }) {
   return null
 }
 
-/** One open promise in the list: what, by when, the last look, the next one and why, and what it has used. */
 function OpenRow({ p, current, currency }: { p: PromiseLine; current: boolean; currency: string }) {
   const now = Date.now()
   return (
@@ -94,7 +85,6 @@ const local = (at: number) => {
   return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, time: `${two(d.getHours())}:${two(d.getMinutes())}` }
 }
 
-/** Any part can be changed. Only what was changed is sent. */
 function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; onClose: () => void }) {
   const { busy, why, run, say } = useAction()
   const [what, setWhat] = useState(p.what)
@@ -110,7 +100,6 @@ function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; on
     event.preventDefault()
     const change: Commands["changePromise"][0] = { id: p.id }
     if (budget.trim() !== had) {
-      // signed by them as a fresh grant: the one it was given with stays in the record as it was
       const cents = budget.trim() ? typedCents(budget, currency) : null
       if (cents === undefined) return say("Write the budget as an amount, such as 200. Leave it empty for none.")
       change.budgetCents = cents
@@ -119,7 +108,6 @@ function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; on
     if (tell.trim() !== (p.tell ?? "")) change.tell = tell.trim() || null
     if (p.by !== undefined) {
       const date = new Date(`${by}T23:59:00`).getTime()
-      // one that repeats can go on without a date: an empty field takes it away
       if (!by && p.every) change.by = null
       else if (Number.isNaN(date)) return say("Choose a date.")
       else if (by !== local(p.by).date) change.by = date
@@ -221,7 +209,6 @@ function Release({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
   )
 }
 
-/** One look in the trail: when, what it found, where and for how much, and what went wrong if something did. */
 function TrailLook({ look, currency }: { look: PromiseLook; currency: string }) {
   return (
     <li data-trouble={look.trouble !== undefined || undefined}>
@@ -251,7 +238,6 @@ function TrailLook({ look, currency }: { look: PromiseLook; currency: string }) 
   )
 }
 
-/** One line of the trail that is no look: a part they changed, words for the next look, or what the room said. */
 function TrailNote({ note }: { note: PromiseNote }) {
   return (
     <li data-note={note.by}>
@@ -266,7 +252,6 @@ function TrailNote({ note }: { note: PromiseNote }) {
   )
 }
 
-/** What another job of theirs saw of it along the way: no look, so it has no number. It names the job that saw it. */
 function TrailSeen({ seen, currency }: { seen: PromiseSighting; currency: string }) {
   return (
     <li data-seen>
@@ -290,12 +275,9 @@ function TrailSeen({ seen, currency }: { seen: PromiseSighting; currency: string
   )
 }
 
-/** Looks, what happened between them and what was seen along the way, the newest first. */
 const trailOf = (p: PromiseWhole): ({ look: PromiseLook } | { note: PromiseNote } | { seen: PromiseSighting })[] =>
   [...p.trail.map((look) => ({ look, at: look.at })), ...(p.notes ?? []).map((note) => ({ note, at: note.at })), ...(p.seen ?? []).map((seen) => ({ seen, at: seen.at }))].sort((a, b) => b.at - a.at)
 
-/** The box a promise is steered with, as a job is: what should change, in their own words. What their words change of
- *  its parts shows in its sentence and trail above and below. What Pact couldn't read, it asks back here. */
 function Steer({ p }: { p: PromiseWhole }) {
   const [words, setWords] = useState("")
   const [done, setDone] = useState<string>()
@@ -361,12 +343,10 @@ function PickedSkeleton() {
   )
 }
 
-/** One promise: its word, how it stands, what to do with it, and its trail. */
 function Picked({ id, currency }: { id: string; currency: string }) {
   const p = useView(`promise/${id}`)
   const [open, setOpen] = useState<"change" | "release">()
   const now = Date.now()
-  // reading it is seeing its news
   const news = p?.news?.at
   useEffect(() => {
     if (news !== undefined) void send("changePromise", { id, seen: true }).catch(() => {})
@@ -494,7 +474,6 @@ function Picked({ id, currency }: { id: string; currency: string }) {
   )
 }
 
-/** picked: the promise that is open. Without it, the one the address names. */
 export function Promises({ picked: given }: { picked?: string | undefined }) {
   const [, , inPath] = usePath().split("/")
   const picked = given ?? (inPath || undefined)

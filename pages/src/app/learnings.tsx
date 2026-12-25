@@ -1,6 +1,3 @@
-// What Pact knows about how its person likes things done, in one place: what they told it themselves, and what it
-// has noticed about how they ask. Plain lines, each with where it came from. All of it is on their Mac, and what was
-// noticed goes only to their own AI with the task box's question.
 import { useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -9,10 +6,8 @@ import { day } from "../look/words.ts"
 import type { Learning, Like } from "../../../service/src/contract.ts"
 import { LinesSkeleton } from "./page.tsx"
 
-/** Where this tab is. The pages that used to be in Settings go on to here. */
 export const LEARNINGS = "/records/learnings"
 
-/** Each switch answers for itself, so that pressing the next one is never ignored. */
 function SwitchRow({ name, about, on, onChange }: { name: string; about: string; on: boolean; onChange: () => Promise<unknown> }) {
   const { why, run } = useAction()
   return (
@@ -80,7 +75,6 @@ function LikeRow({ like }: { like: Like }) {
   )
 }
 
-/** What they told Pact to remember, each line theirs to change or forget. */
 function Likes() {
   const likes = useView("likes")
   const [words, setWords] = useState("")

@@ -1,8 +1,6 @@
-// How numbers, times and states are said.
 import { typedCents } from "../../../engine/src/money.ts"
 import type { JobState } from "../../../service/src/contract.ts"
 
-/** What a box for an amount says it understood, such as "12.50" for "12,50", or nothing if it can't be read. */
 export function understood(words: string, currency: string) {
   const cents = typedCents(words, currency)
   return cents === undefined ? undefined : (cents / 100).toFixed(2)
@@ -37,7 +35,6 @@ export function length(seconds: number) {
 
 export const percent = (share: number) => `${Math.round(share * 100)}%`
 
-/** A large count, as people say it: 99,680 is about 100,000. */
 export const about = (count: number) => (count < 1000 ? count : Math.round(count / 1000) * 1000).toLocaleString()
 
 export const STATES: Record<JobState, string> = {

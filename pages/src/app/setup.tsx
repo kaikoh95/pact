@@ -1,5 +1,3 @@
-// The same few steps for everyone: an avatar, the AI that is already there, two switches, then ask.
-// The fourth is Now with nothing on it yet.
 import { useEffect, useState, type ReactNode } from "react"
 import type { Me } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -160,12 +158,10 @@ function Switches({ me }: { me: Me }) {
   // A guard of its own: the last switch may still be answering when the view says it is on.
   const carry = useAction()
   const both = me.switches.see && me.switches.click
-  // The fourth step is the ask screen, whatever address set-up was opened at.
   const done = async () => {
     await send("me", { setUp: "done" })
     go("/", true)
   }
-  // Once both are on, it carries on by itself.
   useEffect(() => {
     if (both) void carry.run(done)
   }, [both])

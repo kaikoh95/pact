@@ -1,4 +1,3 @@
-// The questions of open rooms that wait for their own answer, for Now, the line at the top and the layer.
 import type { GroupQuestion, Room } from "../../../service/src/contract.ts"
 import { useViews } from "../line.ts"
 import { wantsAnswer } from "../look/group.tsx"

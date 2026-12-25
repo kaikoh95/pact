@@ -1,5 +1,3 @@
-// The two-way line to the service, for both pages. It opens once, keeps a key of its own,
-// and after a gap comes back by itself and asks only for what it missed.
 import { useEffect, useRef, useSyncExternalStore } from "react"
 import type { Commands, Patch, Tell, Views } from "../../service/src/contract.ts"
 import { away, hello as given, openWire, type Over, type Wire } from "./wire.ts"
@@ -10,7 +8,7 @@ const WAITS = [0, 1000, 2000, 5000, 15000]
 const NOT_SENT = "Pact can’t be reached just now, so nothing was sent."
 const NOT_ANSWERED = "The line dropped before Pact answered. Check what happened before you try again."
 const KEY = "pact.key"
-const SLOW = 5000 // how long a command may go unanswered before the portal says so
+const SLOW = 5000
 
 let socket: Wire | undefined
 let welcomed = false
@@ -22,7 +20,7 @@ let asked = ""
 let last = 0
 
 const views = new Map<string, { data: unknown; v: number }>()
-const wanted = new Map<string, number>() // how many parts of the page show each view
+const wanted = new Map<string, number>()
 const pending = new Map<number, { message: string; sent: boolean; late?: boolean; resolve(got: unknown): void; reject(why: Error): void }>()
 const listeners = new Set<() => void>()
 const pictures = new Set<(piece: Uint8Array, over: Over) => void>()
@@ -47,7 +45,7 @@ const key = () => {
   }
 }
 
-/** The code comes in the address and leaves it at once, so it stays out of history and bookmarks. */
+/** The code leaves the address at once, so it stays out of history and bookmarks. */
 function takeCode() {
   const found = /^#code=(.+)$/.exec(location.hash)
   if (!found) return false
@@ -73,7 +71,6 @@ function connect() {
       try {
         if (message.welcome.key) localStorage.setItem(KEY, message.welcome.key)
       } catch {
-        // Without storage the next visit needs a new code.
       }
       code = undefined
       welcomed = true
@@ -98,7 +95,6 @@ function connect() {
     pending.clear()
     changed()
     if (event.code === 4401) {
-      // A used code, in a browser that already has a key.
       if ("code" in hello && key()) {
         code = undefined
         return connect()
@@ -118,7 +114,6 @@ function start() {
 const now = () => {
   if (waiting !== undefined) connect()
 }
-/** There is a reason to try at once: the way to the Mac has just come back. */
 export const again = now
 if (typeof window !== "undefined") {
   takeCode() // before the page is loaded: the Mac app clears the address then
@@ -165,14 +160,11 @@ function heard(message: Tell) {
   changed()
 }
 
-/** Tells the service which views are on screen now, once the page has settled. */
 function watch() {
   queueMicrotask(() => {
     for (const name of views.keys()) if (!wanted.has(name)) views.delete(name)
     if (!welcomed) return
-    // Away from the Mac nothing is watched while the page is hidden, so that nothing is worked out for nobody.
     const showing = away() && document.visibilityState === "hidden" ? [] : [...wanted.keys()]
-    // A window on the Mac goes on watching while hidden, and says so: a notice may be wanted elsewhere.
     const hidden = !away() && document.visibilityState === "hidden" ? true : undefined
     const names = showing.sort().join("\n")
     const key = hidden ? `hidden\n${names}` : names
@@ -182,7 +174,6 @@ function watch() {
   })
 }
 
-/** Keeps these views asked for until what it returns is called. */
 function want(names: string[]) {
   start()
   for (const name of names) wanted.set(name, (wanted.get(name) ?? 0) + 1)
@@ -197,13 +188,11 @@ function want(names: string[]) {
   }
 }
 
-/** A view, kept up to date. undefined until it arrives, null if there is no such thing. Without a name, nothing is asked. */
 export function useView<K extends keyof Views>(name: K | undefined): Views[K] | null | undefined {
   useEffect(() => (name === undefined ? undefined : want([name as string])), [name])
   return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : views.get(name as string)?.data)) as Views[K] | null | undefined
 }
 
-/** As useView, for as many views of one sort as there are. */
 export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | undefined)[] {
   const all = names.join("\n")
   useEffect(() => (all ? want(all.split("\n")) : undefined), [all])
@@ -215,7 +204,6 @@ export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | 
   }) as (Views[K] | null | undefined)[]
 }
 
-/** Asks for something. Rejects with the service's own words. */
 export function send<K extends keyof Commands>(command: K, details: Commands[K][0]): Promise<Commands[K][1]> {
   start()
   return new Promise((resolve, reject) => {
@@ -235,7 +223,6 @@ export function send<K extends keyof Commands>(command: K, details: Commands[K][
   })
 }
 
-/** Whether something asked for has had no answer for a while. */
 export const useSlow = () => useSyncExternalStore(subscribe, () => [...pending.values()].some((command) => command.late))
 
 export function useLine(): Line {
@@ -243,15 +230,12 @@ export function useLine(): Line {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-/** The live picture's pieces, as they arrive on the line that is open. */
 export function onPicture(look: (piece: Uint8Array, over: Over) => void) {
   pictures.add(look)
   return () => void pictures.delete(look)
 }
-/** About the live picture: a number that arrived, or nothing, which asks whether the Mac is there. */
 export const answerPicture = (message: Uint8Array, over: Over) => welcomed && socket?.picture(message, over)
 
-/** A call's sound: the packets that come from the Mac, and the ones to send it. */
 export function onSound(hear: (packet: Uint8Array) => void) {
   sounds.add(hear)
   return () => void sounds.delete(hear)

@@ -1,5 +1,3 @@
-// One person, several Macs. The main Mac keeps the limits and the month's total. Another Mac is added with a link
-// from the main one and three words on both, as a phone is: the same code, pasted and not scanned.
 import { useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"

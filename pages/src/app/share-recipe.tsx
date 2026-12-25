@@ -1,4 +1,3 @@
-// Sharing one of one's recipes with a circle: what would go is shown whole first. And the recipes that came from others.
 import { useState } from "react"
 import type { Draft } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"

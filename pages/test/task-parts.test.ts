@@ -1,4 +1,3 @@
-// When the task box asks its person's AI, and when it doesn't.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { TaskAsk } from "../../service/src/contract.ts"
@@ -14,7 +13,6 @@ const ALL = [
   ask("budget", "Budget", ["under $150", "under $200", "no limit, just tell me"]),
 ]
 
-/** A box with a clock and an AI that the test moves. */
 function open() {
   const sent: { words: string; tags: { part: string; say: string }[]; skipped: string[]; id: string; answer(parts: TaskAsk[] | null): void }[] = []
   let timer: { at: number; done(): void } | undefined, now = 0, stops = 0
@@ -114,7 +112,6 @@ test("taking an option asks nothing: the next part is already there, and the fir
   assert.equal(sentence(at.box.state().words, at.box.state().tags), "Find the cheapest Fitbit Air, by 15 January, every day, new, from NZ shops, under $150")
   assert.equal(at.box.state().tags[0]!.by, JAN_15)
 
-  // a tag tapped shows its three again, and taking another changes it; × opens the part again. Neither asks
   at.box.reopen("often")
   assert.deepEqual(current(at.box.state())!.options.map(option => option.say), ["every day", "twice a day", "every hour"])
   at.box.take(1)
@@ -138,7 +135,7 @@ test("skip asks once more after the pause, with what is in the box, and the chip
   assert.equal(at.sent.length, 1, "not before the pause")
   at.pass(PAUSE)
   assert.deepEqual({ words: at.sent[1]!.words, tags: at.sent[1]!.tags, skipped: at.sent[1]!.skipped }, { words: "Find the cheapest Fitbit Air", tags: [{ part: "when", say: "by 15 January" }], skipped: ["often"] })
-  await at.answer([ALL[1]!, ALL[3]!]) // the skipped part comes back all the same
+  await at.answer([ALL[1]!, ALL[3]!])
   assert.ok(!at.box.state().waiting)
   assert.equal(current(at.box.state())!.part, "budget", "what was skipped is not asked again")
   assert.equal(at.sent.length, 2)
@@ -172,11 +169,8 @@ test("with no answer the box goes on as it is, and Start needs none", async () =
   assert.equal(sentence(at.box.state().words, []), "Find the cheapest Fitbit Air")
 })
 
-// ---------- What the task box may send to `promise` ----------
-
 const tag = (part: Tag["part"], say: string, more: Partial<Tag> = {}): Tag => ({ part, say, label: part, options: [{ say }, { say }, { say }], ...more })
 const NINE = new Date(2027, 0, 5, 9, 0).getTime()
-/** A Mac that takes what it is sent. */
 function mac() {
   const sent: [string, any][] = []
   return { sent, ask: async (command: string, details: unknown) => (sent.push([command, details]), command === "promise" ? { promise: "p1", sentence: "", first: NINE } : command === "ask" ? { job: "j1" } : undefined) }
@@ -184,36 +178,28 @@ function mac() {
 
 test("a promise gets only the checked meanings of the tags: a date, a rhythm as the engine holds it, cents, and tell from the words", () => {
   const twice = { each: "hour", n: 12 } as const
-  // a day to keep at it until, looked into twice a day, with a budget
   assert.deepEqual(
     promised({ what: "Find the cheapest Fitbit Air. Tell me when it's under $150.", tags: [tag("when", "by 15 January", { by: JAN_15 }), tag("often", "twice a day", { every: twice }), tag("how", "new, from NZ shops"), tag("budget", "under $150", { cents: 15000 })] }),
     { give: { what: "Find the cheapest Fitbit Air, new, from NZ shops", by: JAN_15, every: twice, tell: "it's under $150", budgetCents: 15000 } },
   )
-  // a routine, which starts when When says
   assert.deepEqual(
     promised({ what: "Tidy my downloads", tags: [tag("when", "tomorrow morning", { first: NINE }), tag("often", "every Monday", { every: { each: "week", day: 1 } })] }),
     { give: { what: "Tidy my downloads", every: { each: "week", day: 1 }, first: NINE } },
   )
-  // as often as was asked: nothing is rounded to a day
   assert.deepEqual(promised({ what: "Watch the queue", tags: [tag("often", "every 10 minutes", { every: { each: "minute", n: 10 } })] }), { give: { what: "Watch the queue", every: { each: "minute", n: 10 } } })
-  // a later start that doesn't repeat is one look, at that time
   assert.deepEqual(promised({ what: "Send the invoice", tags: [tag("when", "tomorrow morning", { first: NINE }), tag("often", "just once")] }), { give: { what: "Send the invoice", by: NINE, first: NINE } })
-  // the amount typed under Options counts before the tag's
   assert.equal(promised({ what: "Watch the price", tags: [tag("when", "by 15 January", { by: JAN_15 }), tag("budget", "under $150", { cents: 15000 })], mostCents: 9000 })!.give.budgetCents, 9000)
 })
 
 test("words alone never reach the promise command: a rhythm that wasn't checked on the Mac is never sent", async () => {
-  // these say when and how often only in words: nothing of them was checked, so it is a job, asked in one sentence
   const words = [tag("when", "by 15 January"), tag("often", "every hour"), tag("budget", "under $150")]
   assert.equal(promised({ what: "Watch the price", tags: words }), undefined)
   const job = mac()
   assert.deepEqual(await startTask({ what: "Watch the price", tags: words }, job.ask), { job: "j1" })
   assert.deepEqual(job.sent, [["ask", { words: "Watch the price, by 15 January, every hour, under $150" }]])
-  // beside a checked date, an unchecked rhythm is left out, never passed on as words
   const dated = mac()
   await startTask({ what: "Watch the price", tags: [tag("when", "by 15 January", { by: JAN_15 }), tag("often", "every hour")] }, dated.ask)
   assert.deepEqual(dated.sent, [["promise", { what: "Watch the price", by: JAN_15 }]])
-  // a plain amount is an ordinary job's own limit
   const paid = mac()
   await startTask({ what: "Order my usual groceries", tags: [tag("budget", "under $150", { cents: 15000 })] }, paid.ask)
   assert.deepEqual(paid.sent, [["ask", { words: "Order my usual groceries, under $150", mostCents: 15000 }]])

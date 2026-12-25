@@ -1,4 +1,3 @@
-// The parts of one page, side by side under its heading. Each is an address of its own, so Back and a link find it.
 import type { ReactNode } from "react"
 import { Link } from "./router.tsx"
 

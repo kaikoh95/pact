@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 
-/** For anything that asks the service: pressing twice does it once, and a failure is kept in its own words. */
 export function useAction() {
   const running = useRef(false)
   const [busy, setBusy] = useState(false)

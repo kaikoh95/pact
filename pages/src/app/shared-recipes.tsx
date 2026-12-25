@@ -1,5 +1,3 @@
-// Recipes that people in a circle shared, and the look at one's own before it goes. Both take what they show and what
-// their buttons do from whoever places them, so they sit on Recipes or in a circle alike.
 import type { Draft } from "../../../service/src/contract.ts"
 import type { TheirsLine } from "../../../service/src/shared-recipes.ts"
 import { Act, Card, Chip } from "../look/button.tsx"
@@ -8,7 +6,6 @@ import { RecipeSteps, told } from "./recipes.tsx"
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
 const macs = (n: number) => `Needs ${n} ${n === 1 ? "Mac" : "Macs"}`
 
-/** What would go to the circle, whole, before it does. */
 export function SharePreview({ shown, circle, onSend }: { shown: Draft & { name?: string }; circle: string; onSend: () => unknown }) {
   return (
     <Card as="section" aria-label="What would be shared">

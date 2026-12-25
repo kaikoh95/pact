@@ -1,4 +1,3 @@
-// "Why?": who did what, and how sure anyone can be of it.
 import type { Job } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
 import { Chip } from "../look/button.tsx"
@@ -21,7 +20,6 @@ export function WhyList({ job }: { job: Job }) {
       {job.why.length === 0 && <p className="note">Nothing to explain yet.</p>}
       <ol className="why">
         {job.why.map((why, i) => {
-          // "other" is another person, who is named in the words themselves.
           const who: string = why.who
           return (
             <li key={i} data-who={who}>
@@ -55,7 +53,6 @@ export function WhyList({ job }: { job: Job }) {
   )
 }
 
-/** The shape of "Why?" while the job has not arrived. */
 export function WhySkeleton() {
   return (
     <>

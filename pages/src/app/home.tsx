@@ -1,4 +1,3 @@
-// The circle over the app's own window: what its line says, and when it is solid, see-through or behind the page.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import type { Room, RoomLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -13,7 +12,6 @@ import { go, usePath } from "./router.tsx"
 
 export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean; idle?: true } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
-  // a job waits for them with a question, or with "Carry on"
   const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
   const waiting = new Set([...(now?.asks.map((ask) => ask.job) ?? []), ...carried.map((job) => job.id)])
   if (waiting.size + group > 1) return { line: `${waiting.size + group} need you`, needs: true, mood: "asking", small: false }
@@ -35,8 +33,6 @@ function inRoom(room: Room): { line: string; needs: boolean } {
   return { line: `Waiting for ${Math.max(1, asked.of - Object.keys(asked.answers).length)}`, needs: false }
 }
 
-/** Solid at first and when pointed at or reached by keyboard, see-through while the page is used, behind after a click into it.
- *  A finger points at nothing before it presses, so after a touch on the page it is see-through, never behind: one tap opens the list. */
 function usePresence(): [Presence, () => void] {
   const [presence, setPresence] = useState<Presence>("solid")
   useEffect(() => {
@@ -47,7 +43,6 @@ function usePresence(): [Presence, () => void] {
       const { clientX: x, clientY: y } = event as PointerEvent
       return !!circle && x >= circle.left && x <= circle.right && y >= circle.top && y <= circle.bottom
     }
-    // Pointing at it lights it up, also from behind. Away from it, behind stays behind until its line is pressed.
     const move = (event: PointerEvent) => {
       if (event.pointerType !== "touch") setPresence((was) => (on(event) ? "solid" : was === "behind" ? was : "see"))
     }
@@ -60,7 +55,7 @@ function usePresence(): [Presence, () => void] {
     document.addEventListener("pointermove", move)
     document.addEventListener("pointerdown", down, true)
     document.addEventListener("focusin", focus)
-    addEventListener("blur", front) // a click outside the window
+    addEventListener("blur", front)
     return () => {
       document.removeEventListener("pointermove", move)
       document.removeEventListener("pointerdown", down, true)
@@ -71,7 +66,6 @@ function usePresence(): [Presence, () => void] {
   return [presence, useCallback(() => setPresence("solid"), [])]
 }
 
-// While a large avatar is on screen, the small one at the top isn't.
 let large = false
 const watchers = new Set<() => void>()
 const setLarge = (seen: boolean) => {
@@ -81,7 +75,6 @@ const setLarge = (seen: boolean) => {
 }
 const subscribe = (changed: () => void) => (watchers.add(changed), () => void watchers.delete(changed))
 
-/** For the element that shows the avatar large. */
 export function useLargeAvatar() {
   return useCallback((element: HTMLElement | null) => {
     if (!element) return
@@ -92,7 +85,6 @@ export function useLargeAvatar() {
   }, [])
 }
 
-/** What the avatar says and how it feels just now, wherever it is drawn: the small circle, or large on a page. */
 export function useSaying(): { line: string; needs: boolean; mood: Mood; small: boolean; idle: boolean; rooms: RoomLine[] } | undefined {
   const me = useView("me")
   const now = useView("now")
@@ -104,9 +96,7 @@ export function useSaying(): { line: string; needs: boolean; mood: Mood; small: 
   if (!me) return
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
   const said = saying(now, me.paused, group.length)
-  // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
   const out = stage?.avatar.at === "out"
-  // In a room the line says what the room waits for. Their avatar stays here, as everywhere in the app.
   const there = room?.state === "in" ? inRoom(room) : undefined
   return {
     line: there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line,
@@ -118,7 +108,6 @@ export function useSaying(): { line: string; needs: boolean; mood: Mood; small: 
   }
 }
 
-/** Whether the page has been moved up under the circle. Its first row keeps the circle's height free only at the top. */
 function useScrolled() {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -137,12 +126,10 @@ export function Home() {
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
   const said = useSaying()
-  const narrow = useNarrow() // on a phone the title is right under it, so it is only a little larger there, and only while it rests
+  const narrow = useNarrow()
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
-  // Scrolled, the page's words and buttons pass where the circle is, so it steps aside until the page is at its top
-  // again. Only its open list keeps it there.
   const aside = useScrolled() && !open
   if (!me || !said || shownLarge) return null
   return (

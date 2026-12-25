@@ -1,6 +1,3 @@
-// The drawing on the layer over another app: the circle, the avatar's trips, the soft line and the ring.
-// Where things stand is decided in stage/geometry.ts. This only draws it, on a canvas no bigger than what
-// there is to draw, and only while something moves.
 import { HUE, light, type Light } from "../../../site/src/journey/light.ts"
 import { curve, mix, pop, smooth, soft, type Curve } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
@@ -9,18 +6,17 @@ import { ART, address, dark, nextFrame, onLook, still } from "./draw.ts"
 import type { Mood } from "../look/face.tsx"
 
 export type Scene = {
-  window?: number // which of their windows this is over
+  window?: number
   win: Win
   circle: Circle
   behind: boolean
   mood: Mood
-  at: Stand | null // the avatar is out, and stands here
+  at: Stand | null
   tie: Tie | null
   target: Rect | null
 }
 
 const FLIGHT = 0.34
-/** A trip is over, gathered and still, this long after it began. */
 const TRIP = 0.46
 const RING = 0.28
 const DROP = 0.6
@@ -31,7 +27,6 @@ type Trip = { t0: number; path: Curve; out: boolean; tie: Tie | null }
 
 export type Layer = { set(scene: Scene): void; steer(from: Point): void; wake(): void; end(): void }
 
-/** When the light on its way home reaches the circle, which may then show the face again. */
 export const HOME_MS = FLIGHT * 0.8 * 1000
 
 export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => void): Promise<Layer> {
@@ -51,14 +46,12 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   const chest = (at: Stand): Point => [at.cx, at.cy]
   const nest = (circle: Circle): Point => [circle.cx, circle.cy]
 
-  // Where the travelling light is now, so a new step can set off from the middle of an old one.
   const whereabouts = (now: number): Point | null => {
     if (!trip || now - trip.t0 >= FLIGHT) return null
     const [x, y] = trip.path.at(smooth((now - trip.t0) / FLIGHT) * trip.path.length)
     return [x, y]
   }
 
-  // The way between two places. To and from home it follows the soft line.
   function way(from: Point, to: Point, along: Tie | null): Curve {
     if (along && along.to > 20) {
       const spot = (k: number) => along.path.at(along.to * k).slice(0, 2) as Point
@@ -91,11 +84,8 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
     wake()
   }
 
-  // Until when something is changing place or shape.
   const movingUntil = () => Math.max(trip ? trip.t0 + TRIP : 0, ring ? ring.t0 + RING : 0, gone ? gone.t0 + RING : 0, drop ? drop.t0 + DROP : 0)
-  // Out on the screen it breathes while Pact is at work. Waiting, or with the page in front, it holds still.
   const alive = () => !!scene?.at && !scene.behind && scene.mood === "working"
-  // At full rate while it changes place or shape, calmly while it only breathes, and not at all otherwise.
   const pace = (now: number) => (still() ? null : now < movingUntil() + 0.05 ? "full" : alive() ? "calm" : null)
 
   function tick() {
@@ -110,8 +100,6 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
     next = wanted ? nextFrame(tick, (calm = wanted === "calm")) : undefined
   }
 
-  // The part of the window that has anything on it. It is rounded outwards, so it rarely changes. Null when the
-  // circle, which is drawn by the page, is all there is.
   function region(now: number): Rect | null {
     const { win, circle, at, tie, target } = scene!
     let left = circle.cx - circle.r * 2, right = circle.cx + circle.r * 2, top = 0, bottom = circle.cy + circle.r * 2
@@ -137,7 +125,6 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
     const k = going ? smooth((now - going.t0) / TRIP) : 1
     const stroke = (path: Curve, to: number) => { if (to > 4) L.ribbon(path, 0, to, `${kind}-line`, 1.6, { even: 1, alpha: scene!.behind ? 0.5 : 1 }) }
     if (at && tie) {
-      // Between two places it swings across. From home it follows the avatar out.
       if (going?.tie && k < 1) {
         const dots = Array.from({ length: 15 }, (_, i) => {
           const a = going.tie!.path.at(going.tie!.to * i / 14), b = tie.path.at(tie.to * i / 14)
@@ -166,7 +153,6 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
       const p = (now - going.t0) / FLIGHT, len = going.path.length, head = smooth(p) * len, tail = smooth((p - 0.3) / 0.85) * len
       if (head - tail > 2) L.ribbon(going.path, tail, head, kind, 8, { alpha: 1 - soft(now - going.t0, FLIGHT, TRIP), drop: p < 0.5 })
       if (p < 0.4) {
-        // It pours into the stream it has just started.
         const k = smooth(p / 0.4), [x, y, dx, dy] = going.path.at(len * 0.1 * k), s = (at ? size(at) : scene!.circle.r * 1.7) * (1 - 0.8 * k)
         L.avatar(kind, x, y + s * RISE[kind], s, { along: Math.atan2(dy, dx), pull: 1 + 1.3 * k, heat: 0.8 * k, alpha: 1 - soft(k, 0.6, 1) })
       }
@@ -191,7 +177,6 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
     const held = still()
     const r = region(now)
     canvas.hidden = !r
-    // Pouring out or back it passes over the circle. At rest the soft line lies under the words.
     canvas.style.zIndex = trip && now - trip.t0 < TRIP ? "11" : ""
     if (!r) return
     canvas.style.left = `${r.x}px`; canvas.style.top = `${r.y}px`; canvas.style.width = `${r.w}px`; canvas.style.height = `${r.h}px`
@@ -209,7 +194,6 @@ export async function layer(canvas: HTMLCanvasElement, kind: Kind, lost: () => v
   const unwatch = onLook(() => { paint(seconds()); wake() })
   return {
     set,
-    // Their words rise as a gold drop towards whoever is doing the work.
     steer(from) {
       if (!scene || still()) return
       const to = scene.at ? chest(scene.at) : nest(scene.circle)

@@ -53,7 +53,6 @@ function Amount({ name, field, limits }: { name: string; field: "freeCents" | "o
   )
 }
 
-/** A short list of names or sites, with one box to add to it. */
 function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
@@ -72,7 +71,6 @@ function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (wor
   )
 }
 
-/** Above an amount, someone the person trusts says yes as well. */
 function SecondYes({ limits }: { limits: Mine }) {
   const browsers = useView("browsers")
   const [amount, setAmount] = useState("")
@@ -117,7 +115,6 @@ function SecondYes({ limits }: { limits: Mine }) {
           </p>
         </>
       ) : null}
-      {/* The one window invites. Whoever was paired by a code before still answers, until replaced or removed here. */}
       {(!second || secondLeft) && <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>}
       <p>
         <Button onClick={() => setWindow(true)}>{second && !secondLeft ? "Invite someone else" : "Invite someone"}</Button>
@@ -139,7 +136,6 @@ const MESSAGES: [Set_["messages"], string, note?: string][] = [
 
 function Messages({ limits }: { limits: Mine }) {
   const { why, run } = useAction()
-  // The dot moves as soon as it is pressed, and goes back if the service says no.
   const [picked, setPicked] = useState<Set_["messages"]>()
   const chosen = picked ?? limits.messages
   return (
@@ -179,11 +175,9 @@ function Messages({ limits }: { limits: Mine }) {
   )
 }
 
-/** What a few apps are called, for when the Mac isn't there to say. */
 const APPS: Record<string, string> = { "com.apple.Safari": "Safari", "com.google.Chrome": "Chrome", "com.apple.mail": "Mail", "com.apple.MobileSMS": "Messages" }
 const host = (words: string) => words.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0]!.toLowerCase()
 
-/** Everything is allowed until it is switched off here: only what they switched off is listed. */
 function Apps({ limits }: { limits: Mine }) {
   const { why, run } = useAction()
   return (

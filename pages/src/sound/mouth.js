@@ -1,13 +1,10 @@
-// What goes to the loudspeaker: each voice's stretches of 20 ms in the order of their numbers, mixed, with a little held
-// back so that a late one isn't missed. It holds 2 to begin with, one more after each gap, at most 12, and one less after
-// 2 quiet seconds. It also measures each voice, and makes the soft tone that says "I heard you".
 const SIZE = 960 // samples in a stretch of 20 ms at 48,000 a second
 const MOST = 12
 const TONE = 2880 // 60 ms
 
 registerProcessor("pact-mouth", class extends AudioWorkletProcessor {
   voices = new Map()
-  tone = 0 // samples of it still to play
+  tone = 0
 
   constructor() {
     super()
@@ -22,7 +19,6 @@ registerProcessor("pact-mouth", class extends AudioWorkletProcessor {
       }
       const { number, samples } = data
       if (number <= voice.floor || voice.next !== undefined && number < voice.next) return
-      // it ran dry and then went on where it was: that was a gap, not the end of what was said
       if (voice.ran !== undefined && number >= voice.ran && number < voice.ran + 25) voice.want = Math.min(MOST, voice.want + 1)
       voice.ran = undefined
       voice.have.set(number, samples)
@@ -39,10 +35,8 @@ registerProcessor("pact-mouth", class extends AudioWorkletProcessor {
     return [...this.voices.values()].some(voice => voice.now || voice.next !== undefined || voice.have.size)
   }
 
-  /** The next stretch of a voice, silence for one that is missing, or nothing if there is nothing to play. */
   following(voice) {
     if (voice.next === undefined) {
-      // a few are waited for, though not for ever: what is left of a sentence may be fewer
       if (!voice.have.size) return
       if (voice.have.size < voice.want && ++voice.waited * 128 < (voice.want + 2) * SIZE) return
       voice.next = Math.min(...voice.have.keys())
@@ -54,7 +48,7 @@ registerProcessor("pact-mouth", class extends AudioWorkletProcessor {
       return
     }
     const first = Math.min(...voice.have.keys()), depth = Math.max(...voice.have.keys()) - voice.next
-    if (first > voice.next + 50) voice.next = first // far ahead: there is no point in waiting through the gap
+    if (first > voice.next + 50) voice.next = first
     voice.low = Math.min(voice.low, depth)
     let samples = voice.have.get(voice.next)
     voice.have.delete(voice.next++)
@@ -64,7 +58,6 @@ registerProcessor("pact-mouth", class extends AudioWorkletProcessor {
       samples = new Float32Array(SIZE)
     }
     if (++voice.calm >= 100) {
-      // two seconds without a gap, and always some to spare: one is dropped, and everything after it comes sooner
       if (voice.low >= 2) {
         voice.have.delete(voice.next++)
         voice.want = Math.max(1, voice.want - 1)

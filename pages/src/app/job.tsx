@@ -103,16 +103,13 @@ function Said({ job }: { job: Job }) {
     const said = words.trim()
     if (said)
       void run(async () => {
-        // told to a job that has ended, it starts a new one
         const started = await send("say", { job: job.id, words: said })
         setWords("")
         if (started) go(`/job/${started.job}`)
-        else if (!job.promise) offers.wrote() // their Pact may offer to do what they wrote as something of its own
+        else if (!job.promise) offers.wrote()
       })
   }
-  // a promise is steered in its parts: what they write changes its budget, date or rhythm, or goes to its next look
   const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
-  // It opens at the newest, and stays there as more is said, unless they have scrolled up to read.
   const lines = useRef<HTMLDivElement>(null)
   const newest = useRef(true)
   useLayoutEffect(() => {
@@ -157,13 +154,9 @@ function Said({ job }: { job: Job }) {
   )
 }
 
-/** The window it works in, live. At the Mac a press brings the window itself forward, as the button above does. Elsewhere the picture is where fingers go. */
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
-  // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
-  // Their Mac's locked screen is there to see even for a job that has no window yet.
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
-  // Nor a picture of the whole screen on that screen itself, while they show it to a friend.
   if (job.shown && !away()) return <p className="note" role="status">Whoever you let in sees your whole screen, so there is no picture of it here.</p>
   return (
     <>
@@ -174,7 +167,6 @@ function Seen({ job }: { job: Job }) {
   )
 }
 
-/** Everything the recipe would hold, for the kind chosen, before any of it is kept. */
 function Holds({ draft }: { draft: Draft | null | undefined }) {
   if (draft === undefined) {
     return (
@@ -241,7 +233,6 @@ function SaveRecipe({ job, onClose }: { job: Job; onClose: () => void }) {
             </label>
           ))}
         </fieldset>
-        {/* One height for both kinds, so that nothing jumps. */}
         <div className="draft" role="region" aria-label="What it holds" tabIndex={0}>
           <Holds draft={draft} />
         </div>
@@ -334,7 +325,6 @@ function Body({ job }: { job: Job }) {
           {job.part && <YourPart job={job} />}
           {job.result && (
             <section aria-labelledby="result">
-              {/* an AI's own words are shown as its words: it may say it bought something that it didn't */}
               <h2 id="result">{job.state === "done" && job.ai && job.ai !== "the recipe" ? `What ${me?.pact ?? "Pact"} says` : "Result"}</h2>
               <Card className="result">
                 <Markdown text={job.result} theirs={!!job.list} />
@@ -401,7 +391,6 @@ export function Missing({ title, words }: { title: string; words: string }) {
   )
 }
 
-/** A job as it goes on: what was asked, the picture, what was said, and the plan and Why? beside them. */
 function JobSkeleton() {
   return (
     <PageSkeleton back sub>

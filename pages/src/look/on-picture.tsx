@@ -1,5 +1,3 @@
-// The avatar on a picture of the window it works in, live or played back: at home at the picture's top centre, or out
-// beside what it uses. Its trips, the soft line and the ring are the drawing of the layer over other apps.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
 import type { Box } from "../../../service/src/contract.ts"
@@ -10,7 +8,6 @@ import { Face, type Mood } from "./face.tsx"
 
 const at = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
 
-/** spot: what it is at, in shares of the picture. used: pressed already, so not outlined. quiet: the picture stands still, and so does it. */
 export function OnPicture({ kind, mood, spot, used, quiet }: { kind: Kind; mood: Mood; spot?: Box | undefined; used?: boolean | undefined; quiet?: boolean }) {
   const [ref, win] = useSize<HTMLDivElement>({ w: 0, h: 0 })
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -24,7 +21,6 @@ export function OnPicture({ kind, mood, spot, used, quiet }: { kind: Kind; mood:
     return () => { gone = true; made?.end(); setDrawing(null) }
   }, [kind])
 
-  // Its home is smaller than the app's own circle, and a little under the picture's top edge.
   const r = Math.round(Math.max(16, Math.min(28, win.w * 0.04)))
   const circle = { cx: win.w / 2, cy: r + 6, r }
   const disc = { x: circle.cx - r, y: 6, w: 2 * r, h: 2 * r }

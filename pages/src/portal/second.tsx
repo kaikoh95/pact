@@ -1,5 +1,3 @@
-// The page of someone who says a second yes. It shows what is waiting for them and nothing else of the other
-// person's: who asks, the amount and the site as the signed entry has them, and what their Pact calls it.
 import { useState, type ReactNode } from "react"
 import { hash } from "../../../engine/src/crypto.ts"
 import { written } from "../../../engine/src/money.ts"

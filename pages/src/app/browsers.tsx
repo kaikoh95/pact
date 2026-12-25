@@ -1,4 +1,3 @@
-// The phones and other browsers that can reach this Mac: who they are, when they were last here, and Remove.
 import { useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Browser } from "../../../service/src/contract.ts"
@@ -10,7 +9,6 @@ import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Pair } from "./pair.tsx"
 
-/** What follows when the one who says a second yes is removed, in words. */
 export function Remove({ browser, onClose }: { browser: Browser; onClose: () => void }) {
   const { busy, why, run } = useAction()
   const limits = useView("limits")

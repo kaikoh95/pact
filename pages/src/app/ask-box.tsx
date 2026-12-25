@@ -10,13 +10,11 @@ import { CallButton } from "./call.tsx"
 import { promised, startTask, type Promised } from "./start-task.ts"
 import { current, ghost, LABELS, openTaskBox, type TaskBox } from "./task-parts.ts"
 
-/** A new job's own options, half filled in. They are kept above the box, which is drawn anew when the page around it changes. */
 export type Wish = { options: boolean; most: string; record?: boolean }
 export const NO_WISH: Wish = { options: false, most: "" }
 
 const HOW_MUCH = "Write the most to spend as an amount, such as 30 or 12.50."
 
-/** The task being written, kept for as long as the page that asks for it. Its AI is asked by the Mac, from any window. */
 export function useTaskBox(): TaskBox {
   const [task] = useState(() => {
     const listeners = new Set<() => void>()
@@ -34,7 +32,6 @@ export function useTaskBox(): TaskBox {
   })
   useSyncExternalStore(task.listen, task.state)
   useEffect(() => task.close, [task])
-  // each part of the answer as it is whole, ahead of the answer itself
   const landed = useView("suggestion")
   useEffect(() => {
     if (landed) task.landed(landed.id, landed.parts)
@@ -42,8 +39,6 @@ export function useTaskBox(): TaskBox {
   return task
 }
 
-/** The promise in Pact's own words, as the Mac would give it, before the yes. Asking makes nothing. What was said last
- *  stays while the next is asked, so the line doesn't blink under the typing. */
 function usePromiseWords(promise: Promised | undefined): { sentence?: string; why?: string } | undefined {
   const give = promise ? JSON.stringify(promise.give) : ""
   const [seen, setSeen] = useState<{ sentence?: string; why?: string }>()
@@ -64,9 +59,8 @@ function usePromiseWords(promise: Promised | undefined): { sentence?: string; wh
   return promise && seen
 }
 
-type Props = { task: TaskBox; wish: Wish; change: (part: Partial<Wish>) => void; held: MutableRefObject<string | undefined> } // held: the box the caret is in
+type Props = { task: TaskBox; wish: Wish; change: (part: Partial<Wish>) => void; held: MutableRefObject<string | undefined> }
 
-/** One job can have its own limit and go unrecorded. Both are left alone unless opened. */
 function Options({ wish, change, say }: Pick<Props, "wish" | "change"> & { say: (why: string | undefined) => void }) {
   const settings = useView("settings")
   const currency = useView("me")?.currency ?? ""
@@ -89,7 +83,6 @@ function Options({ wish, change, say }: Pick<Props, "wish" | "change"> & { say: 
   )
 }
 
-/** A press that leaves the caret in the box, so the keyboard on a phone stays up. */
 const keepCaret = (event: { preventDefault(): void }) => event.preventDefault()
 
 export function AskBox({ task, wish, change, held }: Props) {
@@ -102,7 +95,6 @@ export function AskBox({ task, wish, change, held }: Props) {
   const most = wish.most.trim() ? typedCents(wish.most, currency) : undefined
   const promise = promised({ what: box.words, tags: box.tags, ...(most !== undefined && { mostCents: most }) })
   const words = usePromiseWords(box.words.trim() ? promise : undefined)
-  // The caret stays in its box when this one takes the place of the last.
   useLayoutEffect(() => {
     const here = form.current!
     if (held.current) here.querySelector<HTMLElement>(`[data-field="${held.current}"]`)?.focus({ preventScroll: true })
@@ -111,10 +103,8 @@ export function AskBox({ task, wish, change, held }: Props) {
       held.current = on instanceof HTMLElement && here.contains(on) ? on.dataset.field : undefined
     }
   }, [held])
-  // Its AI's small helper is got ready while this page is open, so the first suggestion comes sooner.
   useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
-  // A row that appears under the box is brought into sight, above a phone's keyboard.
-  const looking = box.editing === undefined ? box.asking : null // the row of placeholders stands where its chips will
+  const looking = box.editing === undefined ? box.asking : null
   const part = looking ?? ask?.part
   useEffect(() => {
     if (part && form.current!.contains(document.activeElement)) form.current!.querySelector(".task-ask")?.scrollIntoView({ block: "nearest" })
@@ -131,14 +121,12 @@ export function AskBox({ task, wish, change, held }: Props) {
       const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
       if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
       task.clear()
-      // one that looks at once is at work in its job. One that waits has its own page, with when it looks first
       if (job !== undefined) go(made && made.first > Date.now() + 5000 ? `/promises/${job}` : `/job/${job}`)
     })
   }
 
   function key(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
-    // Tab takes the suggestion only while one shows: otherwise it goes on to the next thing, as everywhere
     if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && after !== undefined) {
       event.preventDefault()
       task.take(0)
@@ -155,7 +143,6 @@ export function AskBox({ task, wish, change, held }: Props) {
     <form ref={form} className="ask-box task" onSubmit={start}>
       <div className="task-box gel">
         <div className="task-words">
-          {/* The same words under the box's own, so that the suggestion stands right after them */}
           <div className="task-mirror" aria-hidden="true">
             <span>{box.words}</span>
             {box.tags.length === 0 && after !== undefined && <span className="task-ghost"> {after}</span>}

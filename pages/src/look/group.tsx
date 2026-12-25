@@ -1,4 +1,3 @@
-// The group's question, the same in the room, on Now and on the layer: what was asked, who said what, and how it ended.
 import { useState } from "react"
 import type { GroupQuestion, Room } from "../../../service/src/contract.ts"
 import { signed } from "../app/phone-sign.ts"
@@ -11,7 +10,6 @@ import { cut } from "./people.tsx"
 import { checks, votes } from "./vote.ts"
 import { money, time } from "./words.ts"
 
-/** A late entry with both times, as the plan words it: "14:05, reached your Mac at 15:30". */
 export const reachedLate = (at: number, late: number) => `${time(at)}, reached your Mac at ${time(at + late)}`
 
 const ENDS: Record<Exclude<GroupQuestion["state"], "waiting">, string> = {
@@ -26,7 +24,6 @@ const ENDS: Record<Exclude<GroupQuestion["state"], "waiting">, string> = {
 }
 const HAPPENED: GroupQuestion["state"][] = ["done", "failed", "unknown"]
 
-/** Whether this question still waits for their own yes or no. */
 export const wantsAnswer = (step: GroupQuestion, room: Room) => {
   const me = room.people.find((person) => person.you)
   return step.state === "waiting" && !!step.you && !!me && step.answers[me.id] === undefined
@@ -55,7 +52,6 @@ export function Group({ step, room, open, level = 3 }: { step: GroupQuestion; ro
   const wrong = checked.filter(([, found]) => found === "wrong")
   const mine = step.answers[me.id]
   const toCheck = HAPPENED.includes(step.state) && step.by !== me.id && me.state !== "left" && step.checked[me.id] === undefined
-  // Their own share, while it is theirs to say yes to.
   const share = step.state === "waiting" ? room.shares.find((one) => one.step === step.step && one.from === me.id) : undefined
   const title = share ? `Pay ${money(share.cents, share.currency)} to ${name(share.to)}?` : step.title
   const Title = `h${level}` as const
@@ -107,7 +103,6 @@ export function Group({ step, room, open, level = 3 }: { step: GroupQuestion; ro
   )
 }
 
-/** The two ways to answer. After one, neither can be pressed again while the view catches up. */
 function Two({ no, yes, press }: { no: string; yes: string; press: (yes: boolean) => Promise<unknown> }) {
   const { busy, why, run } = useAction()
   const [done, setDone] = useState(false)

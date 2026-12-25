@@ -1,4 +1,3 @@
-// The shape every page has: one heading, then what is under it.
 import { useEffect, useRef, type ReactNode } from "react"
 import { Icon } from "../look/icon.tsx"
 import { Line, Skeleton } from "../look/skeleton.tsx"
@@ -11,9 +10,7 @@ export function Page({ title, sub, side, back, children }: { title: string; sub?
   useEffect(() => {
     document.title = `${title} · Pact`
   }, [title])
-  // After going somewhere, a screen reader starts from the new page's name.
   useEffect(() => {
-    // unless they are writing, such as when the page changes under them
     if (shown && !document.activeElement?.matches("input, textarea")) heading.current!.focus({ preventScroll: true })
     shown = true
   }, [])
@@ -39,7 +36,6 @@ export function Page({ title, sub, side, back, children }: { title: string; sub?
   )
 }
 
-/** The same shape for a page whose own name has not arrived: a job, a room, a circle. */
 export function PageSkeleton({ back, sub, children }: { back?: boolean; sub?: boolean; children: ReactNode }) {
   return (
     <div className="page">
@@ -67,7 +63,6 @@ export function PageSkeleton({ back, sub, children }: { back?: boolean; sub?: bo
   )
 }
 
-/** Rows of a list of settings: a name, and what it is set to. */
 export function LinesSkeleton({ rows }: { rows: number }) {
   return (
     <ul className="lines">

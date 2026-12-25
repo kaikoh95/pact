@@ -1,5 +1,3 @@
-// "Pact needs you": offered once, after a question that was missed, and in Settings. Only a browser that is away
-// from the Mac has it, and permission is asked for only when it is pressed.
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -13,7 +11,6 @@ const HOME_OFFERED = "pact.home.offered"
 const PRIVACY = "If you turn notices on, your Mac asks your phone’s push service to show one. For “Pact needs you” it sends nothing. For a room it sends the room’s name and who wrote, sealed so that only this browser can read them, and never what was written. The push service still sees the Mac’s address, which phone is meant, and when."
 const BLOCKED = "Off. Allow notices for Pact in this browser’s settings."
 
-// Since when the page has been looked at. A question older than that was missed.
 let since = Date.now()
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (since = Date.now()))
 
@@ -69,7 +66,6 @@ export function NoticesOffer() {
     if (asks?.some((ask) => ask.at < since)) setMissed(true)
   }, [asks])
   const [home, setHome] = useState(() => !!localStorage.getItem(HOME_OFFERED))
-  // On an iPhone it is offered once it is paired, not only after a question was missed.
   if (mine?.state === "home" && !home) {
     return (
       <Card className="notice">

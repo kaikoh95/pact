@@ -1,16 +1,12 @@
-// Fingers and the mouse on the live picture. One finger is the Mac: a tap presses, two taps are a double click, a stroke
-// scrolls, holding and then moving drags, holding still is a right click. Two fingers zoom and move the picture, and the
-// Mac never hears of them. A mouse is as on a Mac. Anything that breaks a gesture off leaves nothing pressed.
 import type { Finger, Spot } from "../../../service/src/contract.ts"
 
-const HOLD = 450 // ms down without moving, and it is a drag or a right click
-const MOVED = 8 // px before a finger has moved. A mouse moves less by accident
-const AGAIN = 300 // ms between the two taps of a double click
-const MOST = 6 // times the picture can be made larger
+const HOLD = 450 // ms
+const MOVED = 8 // px
+const AGAIN = 300 // ms
+const MOST = 6
 
 type Point = { x: number; y: number }
 
-/** `number` says which picture is showing as a gesture begins. Returns what takes it away again. */
 export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => number, say: (finger: Finger, picture: number) => void) {
   const down = new Map<number, Point>()
   let start = { x: 0, y: 0, at: 0, picture: 0 }, last: Point = start
@@ -38,7 +34,6 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
     const r = canvas.getBoundingClientRect()
     by.x += moved.x / r.width
     by.y += moved.y / r.height
-    // Once for each picture the screen draws, not for each event.
     frame ||= requestAnimationFrame(() => {
       frame = 0
       const all: Spot = [Math.max(-1, Math.min(1, by.x)), Math.max(-1, Math.min(1, by.y))]
@@ -46,7 +41,6 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
       say({ scroll: spot(start), by: all }, start.picture)
     })
   }
-  /** What is under way is forgotten: nothing comes of it. */
   function off() {
     clearTimeout(timer)
     mode = down.size ? "off" : ""
@@ -98,7 +92,6 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
     else if (!mode) {
       const again = e.timeStamp - tapped < AGAIN
       tapped = again ? 0 : e.timeStamp
-      // The first has pressed already: the second is only the second click.
       say(again ? { tap: at, again: true } : { tap: at }, start.picture)
     }
     mode = ""
@@ -115,7 +108,6 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
     scrolled({ x: e.deltaX, y: e.deltaY })
   }
   const menu = (e: Event) => e.preventDefault()
-  // The phone was turned, or the window changed: a finger that is down no longer points where it did.
   const turned = () => {
     off()
     scale = 1
@@ -144,8 +136,6 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
   }
 }
 
-/** The phone's keyboard: what changed in a hidden field is sent, so that corrections, dictation and other alphabets
- *  come out right. */
 export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: string }) => void) {
   const pad = "\u200b".repeat(4) // something to delete
   let had = pad, composing = false

@@ -1,5 +1,4 @@
-// Helping with a friend's job: being asked, and this Mac's own part of it. What the friend wrote is only ever shown
-// as text.
+// What the friend wrote is only ever shown as text.
 import { useState } from "react"
 import type { Job, Room, Views, WorkList } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -17,7 +16,6 @@ const MONTH = 30 * 86_400_000
 
 const long = (minutes: number | null) => (minutes === null ? "as long as it takes" : minutes < 60 ? `${minutes} minutes` : minutes === 60 ? "1 hour" : `${minutes / 60} hours`)
 
-/** The list this Mac helps with for a part's job, and the part of it being worked on. */
 export function usePart(part: Part | undefined) {
   const room = useView(part?.room ? `room/${part.room}` : undefined)
   const me = room?.people.find((person) => person.you)?.id
@@ -35,7 +33,6 @@ export function ForWhom({ part }: { part: Part }) {
   )
 }
 
-/** How far the part is, and, on asking, exactly what goes back. */
 export function YourPart({ job }: { job: Job }) {
   const part = job.part!
   const { line } = usePart(part)
@@ -63,7 +60,6 @@ export function YourPart({ job }: { job: Job }) {
   )
 }
 
-/** In the room: the offer while they are asked, and the way out while they help. */
 export function Helping({ list, room }: { list: WorkList; room: Room }) {
   const asker = cut(room.people.find((person) => person.id === list.asker)?.name ?? "Someone")
   const signer = useView("browsers")?.signer
@@ -89,7 +85,6 @@ function Offer({ list, room, asker }: { list: WorkList; room: Room; asker: strin
   const { minutes, keep } = { ...usual, ...own }
   const title = `Help ${asker}?`
   const signer = useView("browsers")?.signer
-  // a yes is written in the room's record as theirs; a "Not now" before any yes writes nothing there
   const answer = async (yes: boolean) => send("help", { room: room.id, list: list.id, yes, ...(yes && { minutes, keep, ...(next && { always: until }), ...(await signedIn(room, list, signer, { kind: "help.offered", list: list.id })) }) })
   return (
     <Card as="section" className="notice invited" role="group" aria-label={title}>

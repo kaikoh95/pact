@@ -1,5 +1,3 @@
-// The page of a friend the owner let into one job for a while. It shows the window that job is working in and who
-// has it, and nothing else of the owner's. With control, what the friend does is signed here, with this browser's key.
 import { useEffect, useState, type ReactNode } from "react"
 import type { Body } from "../../../engine/src/types.ts"
 import { touchPrint } from "../../../service/src/touched.ts"
@@ -20,7 +18,6 @@ export function Friend({ of = "Someone", extra }: { of: string | undefined; extr
   useEffect(() => {
     document.title = `${name}’s Pact`
   }, [name])
-  // The time left is read off the clock each half minute: nothing is asked of the Mac for it.
   const [, setNow] = useState(0)
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30_000)

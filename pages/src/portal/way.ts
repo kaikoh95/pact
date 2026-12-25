@@ -1,5 +1,3 @@
-// The way to the Mac from a browser that isn't on it: one sealed line that browser.ts keeps and brings back.
-// The page's own line runs over it, and pictures and recordings come down it in the pieces that are asked for.
 import { useEffect, useSyncExternalStore } from "react"
 import { write } from "../../../engine/src/record.ts"
 import { open, type Paired } from "../../../sealed/src/browser.ts"
@@ -16,12 +14,10 @@ import { noticesFor } from "./notices.ts"
 
 export type There = "looking" | "here" | "away" | "gone" | "removed"
 
-const AT_ONCE = 2 // files on their way
-const KEPT = 1024 * 1024 // a file longer than this is let go once nothing shows it
-// Parts of recordings on their way, over all of them. More would make a tap wait behind them.
+const AT_ONCE = 2
+const KEPT = 1024 * 1024
 const PARTS = 2
 
-/** A key for each circle, beside the one for this Mac. told: the Mac has heard of it. */
 type CircleKeys = Record<string, Signing & { told?: true }>
 type Kept = Paired & { circles?: CircleKeys }
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -39,10 +35,8 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   const watchers = new Set<() => void>()
   const stir = () => watchers.forEach((look) => look())
 
-  // ---------- The page's words ----------
-
   function attach(to: Wire, sealed: Sealed) {
-    sound.cameDirect() // a new line begins on the direct one, once that is open
+    sound.cameDirect()
     sealed.onmessage = (kind, data) => {
       if (kind === 0) to.onmessage?.(say(data))
       else if (kind === 1) arrived(data)
@@ -61,7 +55,6 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     to.onopen?.()
   }
 
-  /** The page's next line: it opens as soon as there is a sealed one, and ends with it. */
   function openWire(): Wire {
     let bound: Sealed | undefined
     const next: Wire = {
@@ -91,8 +84,6 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   const direct = openDirect(() => sound.cameDirect())
   const sound = openSoundBack({ direct: () => direct.soundOver(), sealed: (message) => line?.send(4, message) })
 
-  // ---------- Files ----------
-
   const asked = new Map<number, { resolve(data: Uint8Array): void; reject(why: Error): void }>()
   let ids = 0
 
@@ -111,11 +102,9 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     })
   }
 
-  // ---------- Recordings, by their pieces ----------
-
   let flying = 0
   const turns: { spare(): boolean; go(): void }[] = []
-  const onLine = new Set<() => void>() // what waits for the next line
+  const onLine = new Set<() => void>()
 
   function turn(spare: () => boolean) {
     return new Promise<void>((go) => {
@@ -131,13 +120,12 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     }
   }
 
-  /** One part of one piece, asked for again if the line drops before it comes. */
   async function part(url: string, i: number, film: FilmAsk, o: PieceOptions) {
     for (;;) {
       await turn(o.spare ?? (() => false))
       try {
         if (!line) await new Promise<void>((back) => onLine.add(back))
-        o.signal?.throwIfAborted() // while it waited, it may have stopped being needed
+        o.signal?.throwIfAborted()
         const found = await ask(url, i, film)
         if (found.total === undefined) throw new NoFilm("gone")
         if (!found.total) throw new NoFilm(found.type === "changed" || found.type === "gone" ? found.type : "broken")
@@ -165,7 +153,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       const parts = [first.bytes.slice()]
       for (let i = 1, had = first.bytes.length; had < first.total && file.users; i++) {
         const next = await ask(address, i)
-        if (next.total === undefined || !next.bytes.length) return void (file.gone = true) // or it got shorter
+        if (next.total === undefined || !next.bytes.length) return void (file.gone = true)
         parts.push(next.bytes.slice())
         had += next.bytes.length
       }
@@ -174,7 +162,6 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       file.url = URL.createObjectURL(new Blob(parts, { type: first.type }))
       stir()
     } catch {
-      // The line dropped: it is asked for again on the next one.
     } finally {
       file.loading = false
       loading--
@@ -194,7 +181,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     const file = files.get(address) ?? { users: 0, size: 0 }
     files.set(address, file)
     file.users++
-    file.gone = false // wanted anew
+    file.gone = false
     pull()
     return () => {
       if (--file.users || file.url && file.size <= KEPT) return
@@ -208,17 +195,13 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     return () => void watchers.delete(changed)
   }
 
-  // ---------- A key for each circle ----------
-
   const circles: CircleKeys = { ...(mac as Kept).circles }
-  /** Written beside this Mac's other keys, onto what is kept now. Without storage the key lasts as long as the page. */
   async function keepCircles() {
-    if (mac.known) return // a friend has no part in a circle here, and what is kept for the same Mac in another role is not theirs
+    if (mac.known) return
     try {
       const now = (await kept()).find((one) => one.meet === mac.meet) as Kept | undefined
       if (now) await keep({ ...now, circles: { ...now.circles, ...circles } } as Kept)
     } catch {
-      // The next visit makes a new key, and tells the Mac of it.
     }
   }
   async function phone(circle: string): Promise<Phone> {
@@ -257,7 +240,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
       }
       take(first.bytes, 0)
       const rest = Array.from({ length: Math.ceil(first.total / FILM_PART) - 1 }, (_, at) => part(url, i, film(at + 1), o))
-      for (const one of rest) one.catch(() => {}) // each is looked at in its turn
+      for (const one of rest) one.catch(() => {})
       for (const [at, one] of rest.entries()) take((await one).bytes, at + 1)
       return whole.buffer
     },
@@ -271,10 +254,9 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
     },
     ready(sealed) {
       line = sealed
-      // Until the page's line takes it over, its end is all there is to hear.
       sealed.onclose = () => { if (line === sealed) line = undefined }
-      for (const file of files.values()) file.gone = false // a new line: it may be there now
-      again() // the page's line may be resting between two tries
+      for (const file of files.values()) file.gone = false
+      again()
       waiting()
       for (const back of onLine) back()
       onLine.clear()

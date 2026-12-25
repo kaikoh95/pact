@@ -1,5 +1,3 @@
-// A room's own rule (in code, a circle's): the line on its page, the form that sets it, and the choice that every form
-// with a rule in it shares.
 import { useState, type FormEvent, type ReactNode } from "react"
 import type { Rule } from "../../../engine/src/types.ts"
 import type { Circle } from "../../../service/src/contract.ts"
@@ -13,7 +11,6 @@ import { roomRuleLine, ruleAtFirst, ruleIsTheirs } from "./room-words.ts"
 
 const CHOICES = [["all", "Everyone says yes"], ["most", "Most say yes"], ["leader", "One person decides"]] as const
 
-/** Who says yes: everyone, most, or one person. may: who can be that person. With only oneself there is nobody to pick. */
 export function WhoSaysYes({ by, onBy, leader, onLeader, may, legend = "Who says yes", children }: {
   by: Rule["by"]; onBy: (by: "all" | "most" | "leader") => void; leader?: string; onLeader?: (id: string) => void; may?: { id: string; name: string; you?: true }[]; legend?: string; children?: ReactNode
 }) {
@@ -36,7 +33,6 @@ export function WhoSaysYes({ by, onBy, leader, onLeader, may, legend = "Who says
   )
 }
 
-/** Near the top of a room's page: its rule in one line, and who can change it. */
 export function RoomRule({ circle }: { circle: Circle }) {
   const [changing, setChanging] = useState(false)
   const me = circle.people.find((person) => person.you)

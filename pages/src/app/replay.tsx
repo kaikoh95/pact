@@ -1,4 +1,3 @@
-// A finished job played back, with the avatar on the recording: it goes to each step's spot at that step's second.
 import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
@@ -23,12 +22,10 @@ const UNPLAYED = {
 }
 const WHY_EARLY = { disk: "It stopped early: the disk was nearly full.", sleep: "It stopped early: the Mac went to sleep.", "turned off": "It was turned off part way.", cut: "Pact was closed part way." }
 
-/** A job's films play as one. The next one waits, loaded and hidden, so that there is no gap. */
 function useFilms(films: Recording[]) {
   const videos = useRef(new Map<number, HTMLVideoElement>())
   const [film, setFilm] = useState(0)
   const current = useRef(0)
-  // Where to start the film that is about to be shown.
   const pending = useRef<{ second: number; play: boolean }>(null)
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -67,7 +64,6 @@ function useFilms(films: Recording[]) {
   }
   useLayoutEffect(begin, [film])
 
-  /** Only the film on show is listened to. */
   const mine = (run: () => void) => (event: { currentTarget: HTMLVideoElement }) => void (event.currentTarget === player() && !pending.current && run())
   const passed = () => setAt(now())
   const videoFor = (index: number) => ({
@@ -86,7 +82,6 @@ function useFilms(films: Recording[]) {
 
 type Filmed = { url: string; still?: string | undefined; steps: number[]; failed(why: NoFilm["why"]): void }
 
-/** One film. Where it can't be played from its address, a player brings it in pieces and draws over it. */
 function Film({ url, still, steps, failed, ref, ...rest }: Filmed & VideoHTMLAttributes<HTMLVideoElement> & { ref: (video: HTMLVideoElement | null) => void }) {
   const play = plays()
   const src = useFile(play ? undefined : url)
@@ -117,7 +112,6 @@ function Film({ url, still, steps, failed, ref, ...rest }: Filmed & VideoHTMLAtt
 function Player({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
-  // Without a recording the steps are still there to walk through.
   const [chosen, setChosen] = useState(0)
   const [asking, setAsking] = useState(false)
   const [deleted, setDeleted] = useState(false)
@@ -129,7 +123,7 @@ function Player({ job }: { job: Job }) {
   const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films)
 
   const shown = recorded ? steps : job.steps.map((step, i): Timed => ({ ...step, second: i }))
-  // The step it is at is the last one whose second has come. A film lands a hair before the second it was sent to.
+  // A film lands a hair before the second it was sent to.
   const reached = recorded ? shown.findLastIndex((step) => step.second <= at + 0.05) : chosen
   const index = Math.max(0, reached)
   const step = shown[index]
@@ -197,7 +191,6 @@ function Player({ job }: { job: Job }) {
               onClick={toggle}
             />
           ))}
-          {/* It goes to each step's spot. With nothing to stand beside it is at home, and it covers its eyes while you are in control. */}
           {me && <OnPicture kind={me.avatar} mood={step?.who === "you" ? "eyes shut" : "working"} spot={step?.who === "you" ? undefined : step?.spot} quiet={!playing} />}
           {step && (
             <span className="caption gel" data-who={step.who}>

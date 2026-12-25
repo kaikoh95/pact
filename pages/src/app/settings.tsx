@@ -26,7 +26,6 @@ export const AVATARS: [Kind, string][] = [
   ["grass", "Fern"],
 ]
 
-/** Picking another avatar brings its name along, unless you have given yours one of your own. */
 export function useAvatar() {
   const me = useView("me")
   const [picked, setPicked] = useState<Kind>()
@@ -57,7 +56,6 @@ function planned({ used, until }: NonNullable<Ai["plan"]>) {
   return `${percent(used)} of your plan used${again ? `, starts again ${again}` : ""}`
 }
 
-/** Using an AI for the first time uses the person's account, so it is asked about once. */
 function AiRow({ ai }: { ai: Ai }) {
   const [asking, setAsking] = useState(false)
   const { busy, why, run } = useAction()
@@ -153,7 +151,6 @@ function Look() {
 
 type Choice = "stillness" | "largerText" | "readAloud" | "record"
 
-/** Each switch answers for itself, so that pressing the next one is never ignored. */
 function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
   const { why, run } = useAction()
   return (
@@ -193,7 +190,6 @@ function Screen({ settings }: { settings: Chosen }) {
     <section className="panel gel" aria-labelledby="screen">
       <h2 id="screen">Screen</h2>
       <ul className="lines">
-        {/* The Mac keeps these switches itself, so pressing one opens the right page there. */}
         {SWITCHES.map(([which, name, about]) => (
           offered("switch") ? (
             <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
@@ -207,7 +203,6 @@ function Screen({ settings }: { settings: Chosen }) {
             </li>
           )
         ))}
-        {/* Pact asks before it looks. This is their "Always", and where they take it back. */}
         <SwitchRow name="Pact may look at the whole screen" about="Without asking you first" on={settings.wholeScreen === true} onChange={() => send("settings", { wholeScreen: !settings.wholeScreen })} />
       </ul>
     </section>
@@ -219,7 +214,6 @@ function Data() {
   const [address, setAddress] = useState<string>()
   const me = useView("me")
   const mac = me?.mac.name ?? "this Mac"
-  /** In the app's own window the person says where. Anywhere else nobody is asked, and it goes to the Mac's Documents. */
   async function save() {
     const into = inApp ? await chooseFolder() : undefined
     if (inApp && !into) return
@@ -257,7 +251,6 @@ function Data() {
   )
 }
 
-/** The parts of Settings that are a page of their own here. Passport, Limits and the Mac have pages of theirs. */
 const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "account", "data"] as const
 type Section = (typeof SECTIONS)[number]
 export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || SECTIONS.some((one) => one === name)
@@ -287,7 +280,6 @@ function Ais() {
   )
 }
 
-/** One part of Settings on a page of its own. Those that are switches wait for what is chosen. */
 function One({ section }: { section: Section }) {
   const settings = useView("settings")
   const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", account: "Account", data: "Your data" }
@@ -299,7 +291,6 @@ function One({ section }: { section: Section }) {
           <PanelSkeleton rows={3} />
         </Skeleton>
       )}
-      {/* the page is named above: a part's own heading would say it a second time */}
       <div className="setting-one" data-section={section}>
         {section === "ai" && <Ais />}
         {section === "look" && <Look />}
@@ -317,7 +308,6 @@ function One({ section }: { section: Section }) {
 
 type CardLine = { to: string; icon: IconName; name: string; about: string }
 
-/** Settings: one card for each part, and each part on a page of its own. Passport is first: pausing it stops everything. */
 export function Settings({ section, update }: { section?: Section | undefined; update?: boolean }) {
   const me = useView("me")
   const notices = useNotices()
@@ -331,7 +321,6 @@ export function Settings({ section, update }: { section?: Section | undefined; u
     { to: "/settings/look", icon: "sun", name: "Look", about: "Theme, avatar and your Pact’s name" },
     { to: "/settings/easier", icon: "eye", name: "Easier to use", about: "Less motion, larger text, steps read aloud" },
     { to: "/settings/jobs", icon: "list", name: "Jobs", about: "Recording what Pact does" },
-    // these three are only where there is something to set
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },

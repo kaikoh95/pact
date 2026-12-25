@@ -1,5 +1,3 @@
-// The layer over the window Pact is using. This puts the pieces where geometry.ts says, as presence.ts says they
-// should look, and hands the light to light/layer.ts. The circle and the question are the app's own.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
 import { hear, inApp, tell } from "../bridge.ts"
@@ -21,7 +19,6 @@ import { useReturning, useSize, useWindow } from "./use.ts"
 const stills = import.meta.glob<string>("../../../site/public/assets/{fire,water,grass}.webp", { eager: true, query: "?url", import: "default" })
 const at = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
 
-// Only a picture of this site's own, to look at the layer in a browser.
 function picture() {
   const asked = !inApp && new URLSearchParams(location.search).get("over")
   if (!asked) return undefined
@@ -36,13 +33,11 @@ export function Layer() {
   const win = useWindow()
   const [state, happen] = useReducer(presence, start)
   const question = stage?.question
-  // Pact's own question comes first. The group's waits until there is none.
   const group = useGroupAsks()
   const theirs_ = question ? undefined : group[0]
   const asking = question?.id ?? theirs_?.step.step
   const control = stage?.control
 
-  // ---------- What they do ----------
   useEffect(() => hear((message) => {
     if ("pointer" in message) happen({ pointer: message.pointer })
     else if ("clicked" in message) happen({ clicked: message.clicked })
@@ -61,7 +56,7 @@ export function Layer() {
       removeEventListener("pointermove", moved)
     }
   }, [])
-  const last = useRef(control) // kept while the window is away, and with it the stage
+  const last = useRef(control)
   useEffect(() => {
     if (control === "you") happen({ tookOver: true })
     else if (control && last.current === "you") happen({ handedBack: true })
@@ -71,11 +66,9 @@ export function Layer() {
 
   useEffect(() => watchTyping((typing) => tell({ typing })), [])
 
-  // ---------- Where everything stands ----------
   const [lineRef, lineSize] = useSize<HTMLDivElement>({ w: 180, h: 30 })
   const [cardRef, cardSize] = useSize<HTMLDivElement>({ w: 340, h: 200 })
   const measure = useCallback((home: HTMLDivElement | null) => lineRef(home?.querySelector<HTMLDivElement>(".circle-line") ?? null), [lineRef])
-  // The card itself, which knows how much it holds also where it is kept shorter than that.
   const measureCard = useCallback((place: HTMLDivElement | null) => cardRef(place?.querySelector<HTMLDivElement>(".ask") ?? null), [cardRef])
 
   const mood: Mood = control === "you" ? "eyes shut" : stage?.avatar.mood ?? "resting"
@@ -88,7 +81,7 @@ export function Layer() {
   const place = stage?.bar ? barAt(win, target ?? about) : null
   const floor = place ?? { x: 0, y: win.h, w: win.w, h: 0, compact: false }
   const shown = question && state.card === question.id ? question : undefined
-  const prices = shown?.spot ? (shown.keep ?? []).map(box => targetAt(win, box)) : [] // the amount the card asks about
+  const prices = shown?.spot ? (shown.keep ?? []).map(box => targetAt(win, box)) : []
   const shared = theirs_ && state.card === asking ? theirs_ : undefined
   const card = shown || shared ? askAt(win, shown?.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill, ...prices], floor) : null
   const held = useRef<Stand | null>(null)
@@ -100,11 +93,9 @@ export function Layer() {
 
   const covers = (piece: Rect) => !!target && yields(piece, target)
   const shows = look(state, [disc, pill, ...(card ? [card] : []), ...(place ? [place] : [])])
-  // Over what it is about to use, the circle and its line turn see-through and give up their clicks.
   const aside = state.front && !state.list && (covers(disc) || covers(pill))
   useAreas(state, aside ? ["circle", "line"] : [])
 
-  // ---------- The light ----------
   const canvas = useRef<HTMLCanvasElement>(null)
   const [drawing, setDrawing] = useState<Drawing | "cannot" | null>(null)
   const kind: Kind = me?.avatar ?? "fire"
@@ -129,7 +120,6 @@ export function Layer() {
   })
   useEffect(() => { drawn.current = "" }, [drawing])
 
-  // ---------- Commands ----------
   const take = async () => {
     await send("take", { job: stage!.job })
     happen({ tookOver: true })
@@ -141,14 +131,12 @@ export function Layer() {
     happen({ steered: true })
   }
 
-  // a job waits for them with a question, or with "Carry on"
   const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
   const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question && !question.waiting ? [question] : []), ...carried, ...group.map(({ step }) => ({ job: step.step, kind: "yes" as const }))]
   const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? (shared ? "yes" : null)) : { words: "", needs: false }
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()
 
-  // Someone else in this job: said on the layer, in every window of the owner's, with End beside it.
   const here = (friends?.list ?? []).filter((one) => one.job === stage?.job)
 
   return (
@@ -183,13 +171,11 @@ export function Layer() {
               ))}
             </div>
           )}
-          {/* On a call the avatar has rings, where it is: at home, or out beside what it uses. */}
           {stage.call && <span className="call-rings" data-rings={stage.call === "speaking" ? 2 : 1} aria-hidden="true" style={at(beside ? beside.box : disc)} />}
           {stage.call && !beside && <p className="call-word gel frost" style={{ left: circle.cx, top: disc.h + 40 }}>On a call</p>}
           {stage.recording && <p className="recording gel frost" data-away={covers({ x: win.w - 130, y: 8, w: 122, h: 28 }) || undefined}><i aria-hidden="true" /><span>Recording</span></p>}
         </>
       )}
-      {/* Under the circle, its line and the cards, so the light never runs across their words. */}
       <canvas ref={canvas} aria-hidden="true" hidden />
       {target && drawing === "cannot" && (
         <div aria-hidden="true">
