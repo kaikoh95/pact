@@ -445,7 +445,7 @@ export function openFriends(o: {
         guests.set(id, { id, job, name, may, until, grant, keep })
         tick()
       } catch (error) {
-        logged("let a friend in", error)
+        logged("let someone in", error)
         whys.set(id, "left")
         o.later(0, () => { whys.delete(id); door?.end(id) }) // once the pairing that called this is through
       }

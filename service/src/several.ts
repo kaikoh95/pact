@@ -242,7 +242,7 @@ export function openSeveral(o: {
         lines: [list.title, `${count === 1 ? "1 part" : `${count} parts`}`, "Your Pact opens web pages in a clean window. It can’t see your things.", "Your AI is used, and its maker’s terms may not foresee this.", `Sites in ${whom}’s parts see your internet address.`],
       }).reply.then(async reply => {
         helpAsked.delete(list.id)
-        if ("gone" in reply) return small.close(job, "stopped", "It was answered in the room")
+        if ("gone" in reply) return small.close(job, "stopped", "It was answered in the shared job")
         await lists.handlers.help({ room, list: list.id, yes: reply.yes }).catch(() => {})
         small.close(job, reply.yes ? "done" : "stopped", reply.yes ? `Helping ${whom}` : "Not now")
       }).catch(() => {})
@@ -355,7 +355,7 @@ export function openSeveral(o: {
         const job = typeof details.question === "string" ? store.get("question", details.question)?.job : undefined
         const question = typeof details.question === "string" ? store.get("question", details.question) : undefined
         const room = job === undefined ? undefined : store.get("job", job)?.room
-        if (room === undefined || !question) throw new Sorry("Only something asked in a room can be shared.")
+        if (room === undefined || !question) throw new Sorry("Only something asked in a shared job can be shared.")
         const state = rooms.record(room).state()
         const shares = { pays: String(details.shares.pays), cents: { ...details.shares.cents } }
         const mine = o.circles.of(rooms.circleOf(room)!).me

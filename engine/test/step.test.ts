@@ -64,8 +64,8 @@ test("the owner's yes is taken while the room is asked, and allows nothing befor
   put(log, person, answered(true))
   settle(log, "ask", "needs_group", { limits: { freeCents: 1000 } })
   log.checkpoint()
-  refused(log, gatekeeper, allow("ok"), /room's yes/)
-  refused(log, gatekeeper, allow("allowed_ahead"), /room's yes/)
+  refused(log, gatekeeper, allow("ok"), /group's yes/)
+  refused(log, gatekeeper, allow("allowed_ahead"), /group's yes/)
   put(log, gatekeeper, heard(true))
   settle(log, "allow", "ok")
   assert.deepEqual(check(log.entries), { ok: true, upTo: 0 })
@@ -94,7 +94,7 @@ test("a no from the room ends it, whatever the owner said", () => {
   put(log, gatekeeper, heard(false))
   log.checkpoint()
   assert.deepEqual(judged(log, { limits: { freeCents: 1000 } }), { outcome: "refuse", reason: "declined" })
-  refused(log, gatekeeper, allow("ok"), /room's yes/)
+  refused(log, gatekeeper, allow("ok"), /group's yes/)
   settle(log, "refuse", "declined")
 })
 test("check refuses an allow for an action with a step and no yes from the room", () => {
@@ -103,7 +103,7 @@ test("check refuses an allow for an action with a step and no yes from the room"
   put(log, person, answered(true))
   log.checkpoint()
   log.add(gatekeeper, allow("ok"))
-  assert.deepEqual(check(log.entries), { ok: false, n: log.entries.length, problem: "rule", why: "It was allowed without the room's yes." })
+  assert.deepEqual(check(log.entries), { ok: false, n: log.entries.length, problem: "rule", why: "It was allowed without the group's yes." })
 })
 
 // ---------- Taking it back ----------
@@ -292,9 +292,9 @@ test("why: what the room said, with the count if the owner's own store has it", 
   put(log, person, answered(true))
   put(log, gatekeeper, heard(true))
   const said = (more: object) => why(log.entries, { ...words, ...more }).map(l => l.words)
-  assert.ok(said({ room: (step: string) => (step === "s1" ? { yes: 3, of: 4 } : undefined) }).includes("The room said yes, 3 of 4"))
-  assert.ok(said({}).includes("The room said yes"))
-  assert.equal(why(log.entries, words).find(l => l.words === "Pact asked you first")?.note, "The room has to say yes as well")
+  assert.ok(said({ room: (step: string) => (step === "s1" ? { yes: 3, of: 4 } : undefined) }).includes("The group said yes, 3 of 4"))
+  assert.ok(said({}).includes("The group said yes"))
+  assert.equal(why(log.entries, words).find(l => l.words === "Pact asked you first")?.note, "The group has to say yes as well")
 })
 test("why: a no from the room isn't put in the owner's mouth", () => {
   const log = asked()
@@ -302,8 +302,8 @@ test("why: a no from the room isn't put in the owner's mouth", () => {
   put(log, gatekeeper, heard(false))
   settle(log, "refuse", "declined")
   const said = why(log.entries, words).map(l => l.words)
-  assert.ok(said.includes("The room said no"))
-  assert.ok(said.includes("Not allowed, because the room said no"), said.join(" | "))
+  assert.ok(said.includes("The group said no"))
+  assert.ok(said.includes("Not allowed, because the group said no"), said.join(" | "))
 })
 test("why: a friend's Pact is named as theirs", () => {
   const log = visited()
@@ -312,7 +312,7 @@ test("why: a friend's Pact is named as theirs", () => {
   put(log, gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "ok" })
   put(log, gatekeeper, { kind: "action.done", action: "a1", result: "done", evidence: fingerprint })
   assert.ok(why(log.entries, words).some(l => l.words === "Ben's Pact pressed “Next”"))
-  assert.ok(why(log.entries, { ...words, guest: undefined }).some(l => l.words === "A friend's Pact pressed “Next”"))
+  assert.ok(why(log.entries, { ...words, guest: undefined }).some(l => l.words === "Someone's Pact pressed “Next”"))
 })
 test("why: Pact couldn't reach your main Mac", () => {
   const log = asked(action("a1", "pay", { money: price }))

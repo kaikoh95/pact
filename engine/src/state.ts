@@ -156,7 +156,7 @@ const stoppedBy = { person_in_control: "They took over after this was asked.", p
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function accepts(state: State, event: Event, now: number, vouched = false): string | null {
   if (!shaped(event) || !whole(now)) return "This doesn't make sense."
-  if (event.seen !== undefined) return "Only a room's record names what was seen."
+  if (event.seen !== undefined) return "Only a shared job's record names what was seen."
   const { by, body } = event
   if (state.status === "new") {
     const keys = openingKeys(body)
@@ -219,7 +219,7 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       const refusal = absent(state, by.id, now, false)
       if (refusal) return refusal
       // a friend holds a grant; the one trusted to say yes as well holds none, so a friend can't stand in their way
-      if (Object.values(state.grants).some(g => g.to === by.id)) return "A friend in the job can't give the second yes."
+      if (Object.values(state.grants).some(g => g.to === by.id)) return "Someone you let into the job can't give the second yes."
       if (!deed) return "There is no such action."
       if (deed.stopped) return stoppedBy[deed.stopped]
       if (deed.outcome !== "ask" || !deed.second) return "Pact isn't waiting for a second yes."
@@ -256,7 +256,7 @@ export function accepts(state: State, event: Event, now: number, vouched = false
         if (Object.values(state.deeds).some(d => d.action.step === action.step)) return "That step belongs to another action."
       }
       if (action.touch === undefined) {
-        if (by.as !== "pact") return "It is not signed by someone who may write it: the gate writes an action only for a friend's touch."
+        if (by.as !== "pact") return "It is not signed by someone who may write it: the gate writes an action only for the touch of someone who was let in."
         if (grant?.to !== by.id) return "It doesn't hold that grant."
       } else {
         // the gate writes it, for the friend's own finger
@@ -390,7 +390,7 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   const line = grant?.part && partLine(grant.part, deed.action)
   if (line === "ok") return reason === "ok" ? undefined : misfit
   if (line) return "It was allowed outside what its part may do."
-  if (deed.action.step !== undefined && deed.heard !== true) return "It was allowed without the room's yes."
+  if (deed.action.step !== undefined && deed.heard !== true) return "It was allowed without the group's yes."
   // the yes there is was to another question
   if (deed.reason === "month_unknown" && !deed.knewUnknown) return "It was allowed without a yes to not knowing the month's total."
   // a share is paying, whatever it looks like
@@ -398,7 +398,7 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   if ((meaning === "look" || meaning === "harmless") && !owes) return reason === "ok" ? undefined : misfit
   const over = overJob(state, deed)
   if (reason === "allowed_ahead") {
-    if (grant && own(state.guests, grant.to)) return "A friend's action was allowed without a yes."
+    if (grant && own(state.guests, grant.to)) return "An action of someone who was let in was allowed without a yes."
     // with a price it counts as paying, which can be free; without one, "unsure" is never allowed ahead
     if ((meaning === "unsure" && !money) || over || owes) return "It was allowed without a yes."
   } else if (reason === "ok") {

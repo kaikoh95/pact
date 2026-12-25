@@ -15,7 +15,7 @@ test("each of the ten lines comes from what the job is doing, and none holds a n
     [working, [{ act: "press", place: "a.example" }, { act: "type", place: "b.example" }], "Filling something in"],
     [working, [{ act: "choose", place: "a.example" }], "Choosing"],
     [working, [{ act: "open", place: "a.example" }], "Opening something"],
-    [{ state: "asking", line: "Waiting for 2 of 5" }, [], "Asking the room"],
+    [{ state: "asking", line: "Waiting for 2 of 5" }, [], "Asking the group"],
     [{ state: "asking", line: "Pay $31.00?" }, [], "Waiting for a yes"],
     [{ state: "waiting", line: "Waiting for Sam" }, [], "Waiting"],
     [{ state: "yours", line: "Enter your card" }, [], "Yours now"],

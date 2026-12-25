@@ -1151,7 +1151,7 @@ function openFloor(o: Deps) {
       if (after !== undefined && !over(store.get("job", text(after, 100))?.state ?? "")) throw sorry()
       if (recipe !== undefined && !o.recipes) throw new Sorry("Not in this version yet")
       if (room !== undefined) {
-        const why = o.mayWork ? o.mayWork(text(room, 100)) : "Join that room first."
+        const why = o.mayWork ? o.mayWork(text(room, 100)) : "Join that shared job first."
         if (why !== undefined) throw new Sorry(why)
       }
       return { job: create(details, recipe === undefined ? undefined : o.recipes!.ready(text(recipe, 100), blanks)) }
@@ -1208,7 +1208,7 @@ function openFloor(o: Deps) {
     second: () => o.second?.who(),
     onSecond: (changed: () => void) => o.second?.watch(changed) ?? (() => {}),
     group(room: Id): Group {
-      if (!o.group) throw new Sorry("That room is over.")
+      if (!o.group) throw new Sorry("That shared job is over.")
       return o.group(room)
     },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,

@@ -555,7 +555,7 @@ export function openCalls(o: {
       },
       changed,
     }, false)
-    if (room !== undefined && !leg) throw new Sorry("Join that room first.")
+    if (room !== undefined && !leg) throw new Sorry("Join that shared job first.")
 
     const turns = (o.turns ?? openTurns)({ model: o.model, turn: turned })
     const voice = o.voice({ heard: heardFrom, samples: (from, _, samples) => { if (from === 0 && !over) turns.hear(samples) }, packet: sounds })

@@ -104,8 +104,8 @@ export function RoomPage({ id }: { id: string }) {
   if (room === undefined) return <RoomSkeleton />
   if (!room) {
     return (
-      <Page title="Room" back={{ to: "/circles", words: "All circles" }}>
-        <p>That room isn’t here any more.</p>
+      <Page title="Shared job" back={{ to: "/circles", words: "Circle" }}>
+        <p>That shared job isn’t here any more.</p>
       </Page>
     )
   }
@@ -130,13 +130,13 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   // The streams are drawn once somebody helps.
   const going = over ? undefined : room.lists.find((list) => list.state === "going" && list.helpers.length > 0)
   const mark = marks(shown)
-  const title = `${cut(opener.name)} opened a room`
+  const title = `${cut(opener.name)} started a shared job`
   const narrow = useNarrow()
   const mine = me.id === room.opener
   // One button: beside the title, or on a phone on the line that says how long is left.
   const way = inIt && (
     <Button look="danger" onClick={() => setDialog(mine ? "close" : "leave")}>
-      {mine ? "Close the room" : "Leave"}
+      {mine ? "Close the job" : "Leave"}
     </Button>
   )
   const about = aboutRoom(room.people.length, ruled(room.rule, room.people), over ? undefined : left(room.until))
@@ -146,7 +146,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   return (
     <Page
       title={room.title}
-      back={{ to: `/circles/${room.circle}`, words: circle?.name ?? "The circle" }}
+      back={{ to: `/circles/${room.circle}`, words: circle?.name ?? "The room" }}
       sub={
         narrow ? (
           <div className="room-sub">
@@ -170,7 +170,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       )}
       {over && !room.trouble && (
         <Card className="notice">
-          <p>{me.state === "left" ? "You’re no longer in this room." : "This room is over."}</p>
+          <p>{me.state === "left" ? "You’re no longer in this job." : "This job is over."}</p>
         </Card>
       )}
       {room.state === "asked" && (
@@ -189,7 +189,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
         </Card>
       )}
       {sharing(going, shown, row, (
-      <ul ref={row} className="someones in-room" aria-label="Who is in the room">
+      <ul ref={row} className="someones in-room" aria-label="Who is in this job">
         {shown.map((person, i) => {
           const at = doing(person, over ? undefined : waiting)
           return (
@@ -215,7 +215,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
           </p>
           <p>Asked: {and(room.people.filter((person) => !person.you && person.state === "asked").map((person) => cut(person.name)))}</p>
           <Link className="btn plain" to={`/circles/${room.circle}`}>
-            Invite someone
+            Add someone to the room
           </Link>
         </div>
       )}
@@ -236,18 +236,18 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       )}
       <Sharing room={room} />
       {dialog === "leave" && (
-        <Sure title="Leave the room?" go="Leave the room" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, leave: true })}>
-          You can’t come back into this room.
+        <Sure title="Leave the job?" go="Leave the job" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, leave: true })}>
+          You can’t come back into this job.
         </Sure>
       )}
       {dialog === "close" && (
-        <Sure title="Close the room?" go="Close it" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, close: true })}>
+        <Sure title="Close the job?" go="Close it" onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, close: true })}>
           It ends for everyone, and all sharing ends with it.
         </Sure>
       )}
       {typeof dialog === "object" && (
         <Sure title={`Take out ${cut(dialog.out.name)}?`} go={`Take out ${cut(dialog.out.name)}`} onClose={() => setDialog(undefined)} onGo={() => send("room", { id: room.id, remove: dialog.out.id })}>
-          Everyone sees it. They can’t come back into this room.
+          Everyone sees it. They can’t come back into this job.
         </Sure>
       )}
     </Page>
@@ -277,7 +277,7 @@ function Happens({ room, mine }: { room: Room; mine: boolean }) {
       ))}
       {room.steps.length > 0 && (
         <section aria-labelledby="asked">
-          <h2 id="asked">Asked of the room</h2>
+          <h2 id="asked">Asked of everyone</h2>
           <div className="asks">
             {[...room.steps].reverse().map((step) => (
               <Group key={step.step} step={step} room={room} />
@@ -430,7 +430,7 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
   }
   const toggle = (id: string) => setAsked((was) => new Set(was.has(id) ? [...was].filter((one) => one !== id) : [...was, id]))
   return (
-    <Dialog title="Open a room" onClose={onClose}>
+    <Dialog title="Start a job together" onClose={onClose}>
       <form onSubmit={open}>
         <label className="labelled">
           What is it for?
@@ -463,7 +463,7 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
         <div className="buttons end">
           <Button onClick={onClose}>Cancel</Button>
           <Button submit look="go" busy={busy}>
-            Open it
+            Start it
           </Button>
         </div>
       </form>

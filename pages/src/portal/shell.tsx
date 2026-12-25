@@ -79,9 +79,9 @@ export function Invitation({ code }: { code: string }) {
     )
   }
   return (
-    <Alone title="You’re invited to a circle">
+    <Alone title="You’re invited to a room">
       <p>Pact is an app that does things on your Mac for you, and asks before it pays or sends.</p>
-      <p>Open it in Pact on a Mac: Circles, then “I have an invitation”, and paste the link there.</p>
+      <p>Open it in Pact on a Mac: Circle, then “I have an invitation”, and paste the link there.</p>
       <CopyLink link={`${location.origin}${HOME}#join=${code}`} />
       <p>It works once.</p>
       <p>Get Pact</p>
@@ -153,7 +153,7 @@ function Notes() {
 function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
   const me = useView("me")
   // One Mac can be there twice: to say a second yes for its person, and as their friend, who is let into a job.
-  const known = { ...names(), ...(me?.mac && { [idOf(chosen)]: me.mac.name }), ...Object.fromEntries(macs.flatMap((mac) => (mac.as ? [[idOf(mac), mac.known ? `${mac.of || "A friend"}’s job` : `${mac.of}’s Mac`]] : []))) }
+  const known = { ...names(), ...(me?.mac && { [idOf(chosen)]: me.mac.name }), ...Object.fromEntries(macs.flatMap((mac) => (mac.as ? [[idOf(mac), mac.known ? `${mac.of || "Someone"}’s job` : `${mac.of}’s Mac`]] : []))) }
   const items: MenuItem[] = [...macs.map((mac, i) => ({ id: idOf(mac), label: known[idOf(mac)] ?? `Mac ${i + 1}`, checked: idOf(mac) === idOf(chosen) })), ...(add ? [{ id: ADD, label: "Add a Mac" }] : []), ...(out ? [{ id: OUT, label: "Sign out of this browser" }] : [])]
   return (
     <Menu
@@ -193,7 +193,7 @@ function LetIn({ friends }: { friends: Paired[] }) {
   if (!open) return null
   return (
     <p className="away gel let-in" role="status">
-      {open.of || "A friend"} let you into a job.{" "}
+      {open.of || "Someone"} let you into a job.{" "}
       <button type="button" className="link" onClick={() => (choose(idOf(open)), location.assign(HOME))}>
         Open it
       </button>
@@ -223,8 +223,8 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   if (there === "removed" && mac.known) {
     const mine = macs.find((one) => !one.as) ?? macs.find((one) => !one.known) // their own Mac, or the one they say a second yes for
     return (
-      <Alone title={seen.current ? "Your visit is over" : `${mac.of || "Your friend"} hasn’t let you in right now`}>
-        <p>You are {mac.of ? `${mac.of}’s` : "their"} friend in Pact. When they let you into a job, look again here. Nothing is shared until then.</p>
+      <Alone title={seen.current ? "Your visit is over" : mac.of ? `${mac.of} hasn’t let you in right now` : "Nobody has let you in right now"}>
+        <p>You are in {mac.of ? `${mac.of}’s` : "their"} Circle. When they let you into a job, look again here. Nothing is shared until then.</p>
         <Button look="go" onClick={() => location.assign(HOME)}>
           Look again
         </Button>

@@ -6,8 +6,9 @@
   "compatibility_date": "2026-12-01",
   // PORTAL is the portal's own address: a Mac signs for that host, and only that origin's pages may connect. The next
   // three are the sign-in server's public values, and SIGN_IN_NAME is what the pages call it. While they are empty,
-  // nobody signs in and pairing with a code is the way in. INVITE_URL is where an invitation to say a second yes is
-  // mailed from. While it is empty, that invitation is a link the person passes on themselves.
+  // nobody signs in and pairing with a code is the way in. INVITE_URL is the function that keeps and
+  // mails invitations. While it is empty, nobody is invited by mail or link. INVITE_KEY is the public half of the key
+  // that function signs with, if it has one: a Mac then takes nothing about who confirmed that isn't signed.
   "vars": { "PORTAL": "", "SUPABASE_URL": "", "SUPABASE_KEY": "", "PASSPORT_CLIENT": "", "SIGN_IN_NAME": "", "INVITE_URL": "", "INVITE_KEY": "" },
   // ACCOUNT: one account's signed-in Macs that are connected now. It stores nothing.
   "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }, { "name": "ACCOUNT", "class_name": "Account" }] },

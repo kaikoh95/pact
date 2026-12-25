@@ -125,7 +125,7 @@ export function openSharedRecipes(o: {
     try {
       if (typeof circle === "string") return o.circles.of(circle)
     } catch { /* said below */ }
-    throw new Sorry("That circle isn't here.")
+    throw new Sorry("That room isn't here.")
   }
   const idOf = (circle: Id, recipe: Id) => `${circle} ${recipe}`
 
@@ -169,7 +169,7 @@ export function openSharedRecipes(o: {
     if (!("recipe" in m)) return
     const { what, key, sig } = m.recipe as Signed<unknown>
     let c: CircleSide
-    try { c = o.circles.of(circle) } catch { return "That circle isn't here." }
+    try { c = o.circles.of(circle) } catch { return "That room isn't here." }
     const recipe = shaped(what)
     const card = recipe && c.cards[recipe.by]
     // signed by a device that is on its maker's card in this circle, and sent by that member

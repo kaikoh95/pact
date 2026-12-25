@@ -15,10 +15,10 @@ export const ROOM_HOLDS = 12
 export const askedAtFirst = (others: string[]) => others.slice(0, ROOM_HOLDS - 1)
 /** Whether one more can be asked in, beside oneself and those already asked. */
 export const roomFor = (asked: number) => asked + 1 < ROOM_HOLDS
-export const ROOM_FULL = `A room holds ${ROOM_HOLDS} people.`
+export const ROOM_FULL = `A shared job holds ${ROOM_HOLDS} people.`
 
 /** The line under a room's title: "Room · 5 people · everyone says yes · 1 h left". */
-export const aboutRoom = (people: number, rule: string, left?: string) => ["Room", people === 1 ? "1 person" : `${people} people`, rule, ...(left ? [left] : [])].join(" · ")
+export const aboutRoom = (people: number, rule: string, left?: string) => ["Shared job", people === 1 ? "1 person" : `${people} people`, rule, ...(left ? [left] : [])].join(" · ")
 
 /** After another main Mac was picked: which Mac its total doesn't count. */
 /** Two Macs that both think they are the main one, on each of them, until the person has picked on either. */
@@ -32,7 +32,7 @@ const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.s
 export const starterLost = (starter: string) => `If ${starter} lost their Mac, nobody can be let in or taken out here any more.`
 /** Said before introductions go: who gets one, and what they learn from it. */
 export const introduced = (names: string[]) =>
-  `${and(names)} ${names.length === 1 ? "gets an invitation" : "each get an invitation"} over the line you already share. ${names.length === 1 ? "They learn" : "They all learn"} that you are the same person in both circles.`
+  `${and(names)} ${names.length === 1 ? "gets an invitation" : "each get an invitation"} over the line you already share. ${names.length === 1 ? "They learn" : "They all learn"} that you are the same person in both rooms.`
 
 /** Said before one person is brought in from another circle: only the one who brings them knows that both are the same. */
 export const bringing = (name: string) => `You know that both are ${name}. The others don’t learn it from Pact.`

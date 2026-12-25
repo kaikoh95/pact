@@ -52,7 +52,7 @@ function Mine({ room, shown, others }: { room: Room; shown: Shown; others: Membe
   return (
     <Card as="section" className="who-can" aria-labelledby="who-can">
       <h2 id="who-can">Who can use your Mac</h2>
-      <p className="note">Only the window this room’s job works in. Both are off until you turn them on, and end when the room closes.</p>
+      <p className="note">Only the window your job here works in. Both are off until you turn them on, and end when the shared job closes.</p>
       <ul className="lines">
         {others.map((person) => {
           const gave = shown.gave[person.id]!
@@ -152,7 +152,7 @@ function PretendScreen() {
           </ul>
         </div>
       </div>
-      <figcaption className="note">A pretend screen. Practice friends have no Mac, and nothing real is opened.</figcaption>
+      <figcaption className="note">A pretend screen. Practice people have no Mac, and nothing real is opened.</figcaption>
     </figure>
   )
 }

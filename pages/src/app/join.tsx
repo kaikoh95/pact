@@ -86,11 +86,11 @@ export function NewCircle({ onClose }: { onClose: () => void }) {
     })
   }
   return (
-    <Dialog title="New circle" onClose={onClose}>
+    <Dialog title="New room" onClose={onClose}>
       <form onSubmit={start}>
         <label className="labelled">
           Its name
-          <input className="field" value={title} maxLength={60} placeholder="Family, Friends, Work…" onChange={(event) => setTitle(event.target.value)} />
+          <input className="field" value={title} maxLength={60} placeholder="Family, Flatmates, Work…" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <Mine mine={mine} />
         <Problem why={why} />
@@ -125,7 +125,7 @@ export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () 
     })
   }
   return (
-    <Dialog title="New circle with these people" onClose={onClose}>
+    <Dialog title="New room with these people" onClose={onClose}>
       <form onSubmit={start}>
         <label className="labelled">
           Its name
@@ -382,7 +382,7 @@ export function Invite({ circle, onClose }: { circle: Circle; onClose: () => voi
   const asks = circle.asks ?? []
   const old = made && Date.now() >= made.until
   return (
-    <Dialog title={`Invite someone to ${cut(circle.name)}`} onClose={onClose}>
+    <Dialog title={`Add someone to ${cut(circle.name)}`} onClose={onClose}>
       {asks.map((ask) => (
         <Ask key={ask.id} circle={circle} ask={ask} comparing />
       ))}

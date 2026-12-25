@@ -1,5 +1,5 @@
-// The one window that invites someone to Pact. Every invitation makes a friend. It may also ask them into a circle,
-// or to say a second yes. It goes by email, or as a link to pass on or scan, and the list under it shows what came of each.
+// The one window that adds a Pact to your Circle. Every invitation does that. It may also add them to a room, or ask
+// them to say a second yes. (In code a room is still a "circle", and someone in your Circle a "friend".) It goes by email, or as a link to pass on or scan, and the list under it shows what came of each.
 import { useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Invite, Views } from "../../../service/src/contract.ts"
@@ -16,7 +16,7 @@ import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 
 type Mine = NonNullable<Views["invites"]>
 /** Where the window was opened: it ticks what that place is about. The other boxes can still be ticked. */
-export type InviteFrom = "passport" | { circle: string } | { second: true }
+export type InviteFrom = "circle" | { circle: string } | { second: true }
 
 const HOW = "Write an amount, such as 30 or 12.50."
 const until = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
@@ -25,9 +25,9 @@ const until = (at: number) => new Date(at).toLocaleDateString(undefined, { weekd
 export function LetIn({ one }: { one: Invite }) {
   const name = one.name || one.address || "Someone"
   return (
-    <div className="let-them" role="group" aria-label={`Let ${name} in?`}>
+    <div className="let-them" role="group" aria-label={`Add ${name} to your Circle?`}>
       <p>
-        <b>{name} accepted. Let them in?</b>
+        <b>{name} confirmed. Add them to your Circle?</b>
         {one.address && one.address !== name && (
           <>
             <br />
@@ -38,7 +38,7 @@ export function LetIn({ one }: { one: Invite }) {
       <div className="buttons">
         <Act onPress={() => send("invitation", { id: one.id, let: false })}>Don’t</Act>
         <Act look="go" onPress={() => send("invitation", { id: one.id, let: true })}>
-          Let them in
+          Add them
         </Act>
       </div>
     </div>
@@ -52,8 +52,8 @@ function Row({ one, currency, shown, onShow }: { one: Invite; currency: string; 
     <li>
       <span className="address">{one.to ? one.to : <b>Link</b>}</span>
       <span className="labels">
-        <Chip>Friend</Chip>
-        {one.circle !== undefined && <Chip>Circle: {one.circle}</Chip>}
+        <Chip>Circle</Chip>
+        {one.circle !== undefined && <Chip>Room: {one.circle}</Chip>}
         {one.second !== undefined && <Chip tone="warm">Second yes: over {written({ cents: one.second, currency }, currency)}</Chip>}
       </span>
       {one.state === "asks" ? (
@@ -63,7 +63,7 @@ function Row({ one, currency, shown, onShow }: { one: Invite; currency: string; 
           {one.state === "sent" && <span className="note">Sent. Works until {until(one.until)}</span>}
           {one.state === "accepted" && (
             <span>
-              <Chip tone="good">Accepted</Chip>
+              <Chip tone="good">Confirmed</Chip>
               {one.name && <span className="note"> by {one.name}</span>}
             </span>
           )}
@@ -99,6 +99,7 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
   const [doing, setDoing] = useState<"send" | "link">()
   const { busy, why, run, say } = useAction()
   const wait = useWait(invites.mailAfter)
+  const mine = useView("known")?.list ?? [] // who is in the Circle already: for a room or a second yes they are asked again
   const picked = invites.circles.find((one) => one.id === circle) ?? invites.circles[0]
   const link = invites.list.find((one) => one.id === shown)
 
@@ -139,18 +140,18 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
   return (
     <form onSubmit={mail} noValidate>
       <fieldset className="invite-roles">
-        <legend>They are invited as</legend>
+        <legend>What this does</legend>
         <label className="tick">
-          <input type="checkbox" checked disabled readOnly /> Friend
+          <input type="checkbox" checked disabled readOnly /> Add to my Circle
         </label>
-        <p className="note">Every invitation makes a friend. A friend opens nothing until you let them into a job.</p>
+        <p className="note">Always. Being in your Circle opens nothing until you put them in a room or let them into a job.</p>
         <label className="tick">
-          <input type="checkbox" checked={inCircle && !!picked} disabled={!picked} onChange={(event) => setInCircle(event.target.checked)} /> Circle
+          <input type="checkbox" checked={inCircle && !!picked} disabled={!picked} onChange={(event) => setInCircle(event.target.checked)} /> Also add to a room
         </label>
-        {!picked && <p className="note">Start a circle first, under Circles.</p>}
+        {!picked && <p className="note">Start a room first, under Rooms.</p>}
         {inCircle && picked && (
           <label className="labelled">
-            Which circle
+            Which room
             <span className="select">
               <select className="field" value={picked.id} onChange={(event) => setCircle(event.target.value)}>
                 {invites.circles.map((one) => (
@@ -178,11 +179,34 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
           </>
         )}
       </fieldset>
+      {mine.length > 0 && (inCircle || second) && (
+        <label className="labelled">
+          From your Circle
+          <span className="select">
+            <select
+              className="field"
+              value=""
+              onChange={(event) => {
+                const picked = event.target.value
+                if (picked && !to.toLowerCase().includes(picked)) setTo(to.trim() ? `${to.trim().replace(/,$/, "")}, ${picked}` : picked)
+              }}
+            >
+              <option value="">Pick someone</option>
+              {mine.map((one) => (
+                <option key={one.id} value={one.to}>
+                  {one.name}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevron-down" size={16} />
+          </span>
+        </label>
+      )}
       <label className="labelled">
         Their email
         <input className="field" value={to} autoComplete="off" inputMode="email" placeholder="sam@example.com, alex@example.com" onChange={(event) => (say(undefined), setTo(event.target.value))} />
       </label>
-      <p className="note">Pact sends each an email. Only that address can accept. For several, put commas between them.</p>
+      <p className="note">Pact sends each an email. Only that address can confirm. Someone already in your Circle confirms again for a room or a second yes. For several, put commas between them.</p>
       <Problem why={why} />
       {went.length > 0 && (
         <ul className="mailed" aria-label="What was sent">
@@ -214,7 +238,7 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
             <>
               <Code text={link.link} label="Code for them to scan" />
               <CopyLink key={link.link} link={link.link} />
-              <p className="note">It works for 7 days. Whoever opens it signs in and confirms, and you are asked before they are let in.</p>
+              <p className="note">It works for 7 days. Whoever opens it signs in and confirms, and you are asked before they are added.</p>
             </>
           ) : (
             <Skeleton>
@@ -232,7 +256,7 @@ export function InviteWindow({ from, onClose }: { from: InviteFrom; onClose: () 
   const invites = useView("invites")
   const [shown, setShown] = useState<string>() // the link invitation whose code is shown
   return (
-    <Dialog title="Invite someone to Pact" onClose={onClose}>
+    <Dialog title="Add a Pact" onClose={onClose}>
       {invites === undefined && (
         <Skeleton>
           <Line w="9em" />

@@ -113,7 +113,7 @@ export function TaskList({ jobs, rooms = [], onJob, onRoom, onAsk }: { jobs: Job
             <li key={room.id}>
               <button type="button" className="list-job" onClick={() => onRoom!(room.id)}>
                 <b>{room.title}</b>
-                <span>{room.state === "asked" ? "You’re asked" : "Room open"}</span>
+                <span>{room.state === "asked" ? "You’re asked" : "Shared job open"}</span>
               </button>
             </li>
           ))}

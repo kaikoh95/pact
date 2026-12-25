@@ -61,7 +61,7 @@ export function openProof(o: {
   async function saveProof(details: Commands["saveProof"][0]) {
     if ("room" in details) {
       const proof = o.twoStories?.(text(details.room))
-      if (proof === undefined) throw new Sorry("There is no proof to save for this room.")
+      if (proof === undefined) throw new Sorry("There is no proof to save for this shared job.")
       const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(now())} two stories`, ".json")
       write(file, proof)
       await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same

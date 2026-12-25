@@ -227,7 +227,7 @@ export function Live({ job, line: words, still, onPress, control, sign, whole = 
       )}
       {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} whole={whole} toFriend={toFriend} mac={mac} />}
       {fingering && what && <PrivateField job={job} what={what} />}
-      {toFriend && !sign && <p className="note" role="status">This is your whole screen, as your friend sees it.</p>}
+      {toFriend && !sign && <p className="note" role="status">This is your whole screen, as whoever you let in sees it.</p>}
       {drawn && (
         <>
           {!mac && <Bar job={job} line={words} />}

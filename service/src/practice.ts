@@ -128,7 +128,7 @@ export function openPractice(o: {
     me.under = {
       list: () => [{ id: PRACTICE }],
       of(circle) {
-        if (circle !== PRACTICE) throw new Sorry("That circle isn't here.")
+        if (circle !== PRACTICE) throw new Sorry("That room isn't here.")
         return {
           me: me.id, keys: me.keys, mesh, cards: cards(),
           history: (member: Id) => had(member),
@@ -288,7 +288,7 @@ export function openPractice(o: {
   const under: Under = {
     list: () => you ? [{ id: PRACTICE }] : [],
     of(circle) {
-      if (!you) throw new Sorry("That circle isn't here.")
+      if (!you) throw new Sorry("That room isn't here.")
       return you.under.of(circle)
     },
     attach(given) {

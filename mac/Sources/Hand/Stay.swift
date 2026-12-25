@@ -13,7 +13,7 @@ final class Stay: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     if on, held == nil {
-      held = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A room this Mac opened is on")
+      held = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A shared job this Mac opened is on")
     } else if !on, let activity = held {
       ProcessInfo.processInfo.endActivity(activity)
       held = nil

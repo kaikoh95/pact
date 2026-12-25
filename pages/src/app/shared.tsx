@@ -172,7 +172,7 @@ export function WhoDidWhat({ list, room }: { list: WorkList; room: Room }) {
               <Receipt key={part.id} part={part} asker={mine ? "you" : name(list.asker)} name={name} mac={mac} />
             ))}
           </ol>
-          <p className="note">The proof is the room’s entries about this list. It holds no words.{mine ? " You can add the results, so that they can be compared with what was signed." : ""}</p>
+          <p className="note">The proof is the shared job’s entries about this list. It holds no words.{mine ? " You can add the results, so that they can be compared with what was signed." : ""}</p>
           {saved && (
             <p className="note" role="status">
               Saved to {saved}

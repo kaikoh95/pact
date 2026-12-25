@@ -6,7 +6,6 @@ import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
-import { Friends } from "./known.tsx"
 import { Page } from "./page.tsx"
 
 /** A name shown with a way to change it. */
@@ -81,7 +80,7 @@ function Reset({ onClose }: { onClose: () => void }) {
         <li>Your Pact gets a new key, so your passport gets a new number. The old one never comes back.</li>
         <li>Nothing may be going on: stop your jobs first, or let them finish.</li>
         <li>Your history stays, and what was signed with the old passport can still be checked.</li>
-        <li>Your circles, rooms, recipes and paired browsers stay as they are.</li>
+        <li>Your Circle, rooms, recipes and paired browsers stay as they are.</li>
       </ul>
       <Problem why={why} />
       <div className="buttons end">
@@ -225,7 +224,6 @@ export function Passport() {
                 ))}
               </ul>
             </section>
-            <Friends />
           </div>
         </div>
       )}

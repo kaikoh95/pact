@@ -30,7 +30,7 @@ const PLACES: [string, string, IconName][] = [
   ["/", "Now", "clock"],
   ["/history", "History", "list"],
   ["/recipes", "Recipes", "layers"],
-  ["/circles", "Circles", "users"],
+  ["/circles", "Circle", "users"],
   ["/passport", "Passport", "id-card"],
   ["/limits", "Limits", "sliders-horizontal"],
   ["/settings", "Settings", "settings"],

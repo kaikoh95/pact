@@ -45,7 +45,7 @@ const HOUR = 3_600_000 // how long a question of a job's waits
 const EARLY = 1000 // entries ahead of what is here
 const WAITING = 200 // things one person signed that the keeper hasn't put in
 const ON = 20 // rooms that are on, for each person who opens them
-const NOT_HERE = "That room isn’t here any more."
+const NOT_HERE = "That shared job isn’t here any more."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
 export type Rooms = ReturnType<typeof openRooms>
@@ -234,7 +234,7 @@ export function openRooms(o: {
     try {
       o.keeps({ log: id, gate: state.gate!, devices, n: state.n, head: state.heads[state.n]! })
     } catch (error) {
-      console.error(`Pact couldn't keep a copy of a room: ${error instanceof Error ? error.name : "unknown"}`)
+      console.error(`Pact couldn't keep a copy of a shared job: ${error instanceof Error ? error.name : "unknown"}`)
     }
   }
 
@@ -455,7 +455,7 @@ export function openRooms(o: {
     const c = me(r) === undefined ? undefined : circle(r)
     if (!c) throw new Sorry(NOT_HERE)
     if (r.kept.trouble) throw new Sorry(r.kept.trouble)
-    if (r.kept.went && body.kind !== "step.done" && body.kind !== "checkpoint.signed") throw new Sorry("You went on in another room.")
+    if (r.kept.went && body.kind !== "step.done" && body.kind !== "checkpoint.signed") throw new Sorry("You went on in another shared job.")
     // however the opening is dated, their own Pact waits its ten minutes from when it came here
     if (body.kind === "step.asked" && o.now() < r.got[1]! + JOINING && named(r).some(m => !r.state.members[m]!.joined && !r.state.members[m]!.left)) throw new Sorry("Someone may still come.")
     const by: Signer = as === "person" ? { as, id: c.me, device: c.keys.person.device } : { as, id: c.keys.pact.id }
@@ -540,7 +540,7 @@ export function openRooms(o: {
     if (r.kept.trouble) return { words: r.kept.trouble, ...r.kept.two && { proof: true as const } }
     // no honest Mac signs into two of them. Both signatures are in the two records
     const twice = named(r).find(m => r.state.members[m]!.joined && beside(r).some(other => other.state.members[m]?.joined))
-    if (twice !== undefined) return { words: `${nameOf(r, twice)} joined both rooms that go on from the same one.` }
+    if (twice !== undefined) return { words: `${nameOf(r, twice)} joined both shared jobs that go on from the same one.` }
     if (keeping(r) || over(r)) return
     const whose = nameOf(r, keeper(r))
     for (const { event, at } of r.heard.values()) {
@@ -568,8 +568,8 @@ export function openRooms(o: {
     const after = r.state.terms!.after
     if (after) {
       const old = live.get(after.log)
-      if (!old || !follows(old.entries, r.state.terms!)) throw new Sorry(`${nameOf(r, keeper(r))}’s room doesn’t go on from the one you have.`)
-      if (old.kept.went && old.kept.went !== r.kept.id) throw new Sorry("You went on in another room.")
+      if (!old || !follows(old.entries, r.state.terms!)) throw new Sorry(`${nameOf(r, keeper(r))}’s shared job doesn’t go on from the one you have.`)
+      if (old.kept.went && old.kept.went !== r.kept.id) throw new Sorry("You went on in another shared job.")
       if (!keeping(old) && circle(old)!.mesh?.here(keeper(old))) throw new Sorry(`${nameOf(old, keeper(old))} is here.`)
       old.kept.went = r.kept.id
       save(old)
@@ -622,16 +622,16 @@ export function openRooms(o: {
       let after: RoomTerms["after"], people = details.people
       const old = details.after === undefined ? undefined : live_(details.after)
       if (old) {
-        if (old.kept.went) throw new Sorry("You went on in another room.")
+        if (old.kept.went) throw new Sorry("You went on in another shared job.")
         if (!keeping(old) && c.mesh?.here(keeper(old))) throw new Sorry(`${nameOf(old, keeper(old))} is here.`)
         const still = Object.keys(old.state.members).filter(m => m !== keeper(old) && !old.state.members[m]!.left && (old.state.terms!.after ? old.state.terms!.after.still.includes(m) : old.state.members[m]!.joined))
         after = { log: old.kept.id, n: old.state.n, head: old.state.heads[old.state.n]!, still }
         people = named(old).filter(m => m !== c.me && !old.state.members[m]!.left) // who was away is asked in too
       }
-      if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${ON} rooms open. Close one first.`)
+      if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${ON} shared jobs open. Close one first.`)
       const members = [c.me, ...new Set(people.filter(m => m !== c.me))].map(id => {
         const card = c.cards[id]
-        if (!card) throw new Sorry("That person isn’t in the circle.")
+        if (!card) throw new Sorry("That person isn’t in the room.")
         return { id, card: card.v, devices: devicesOf(card), pact: { id: card.pact.id, key: card.pact.key } }
       })
       const id = newId(), salt = newId(), gate = newKeys(new Uint8Array(randomBytes(32))), at = o.now()
@@ -684,7 +684,7 @@ export function openRooms(o: {
 
   const lineOf = (r: Live): RoomLine => {
     const mine = r.kept.me
-    return { id: r.kept.id, circle: r.kept.circle, title: r.kept.title?.text ?? "A room", people: named(r).filter(m => inIt(r, m)).length, state: over(r) ? "over" : inIt(r, mine) ? "in" : "asked" }
+    return { id: r.kept.id, circle: r.kept.circle, title: r.kept.title?.text ?? "A shared job", people: named(r).filter(m => inIt(r, m)).length, state: over(r) ? "over" : inIt(r, mine) ? "in" : "asked" }
   }
 
   /** The question, from what was signed: nothing anyone wrote beside it. */
@@ -826,7 +826,7 @@ export function openRooms(o: {
         until: step => r.state.steps[step]!.step.until,
         now: () => o.now(),
         seen: () => ({ n: r.state.n, head: r.state.heads[r.state.n]! }),
-        stopped: () => over(r) ? OVER : r.kept.trouble ?? (me(r) === undefined || !inIt(r, r.kept.me) ? "That room is over." : undefined),
+        stopped: () => over(r) ? OVER : r.kept.trouble ?? (me(r) === undefined || !inIt(r, r.kept.me) ? "That shared job is over." : undefined),
         end: (step, why) => sign({ kind: "step.ended", step, why }),
         async begin(step) {
           r.kept.pressing = [...r.kept.pressing ?? [], step]
@@ -876,7 +876,7 @@ export function openRooms(o: {
     /** Why a job can't be asked for in this room, if it can't. */
     mayWork(room: Id): string | undefined {
       const r = live.get(room)
-      return !r || me(r) === undefined || !inIt(r, r.kept.me) ? "Join that room first." : over(r) ? "That room is over." : undefined
+      return !r || me(r) === undefined || !inIt(r, r.kept.me) ? "Join that shared job first." : over(r) ? "That shared job is over." : undefined
     },
     /** What another Mac of a circle said about its rooms. Open so that a test can say what no honest Mac would. */
     heard,

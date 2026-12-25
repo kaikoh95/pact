@@ -14,6 +14,7 @@ import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow } from "./invite-window.tsx"
+import { Pacts } from "./known.tsx"
 import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, takeJoin, Waiting, Wishes } from "./join.tsx"
 import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page, PageSkeleton } from "./page.tsx"
@@ -22,7 +23,10 @@ import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
 import { TryRoom } from "./practice.tsx"
 
-const REMOVED = "You are no longer in this circle."
+// What a room says to someone who was removed from it. A room kept by Pact 0.1.12 says it in that version's words.
+const REMOVED = "You are no longer in this room."
+const WAS_REMOVED = "You are no longer in this circle."
+const isOut = (note: string | undefined) => note === REMOVED || note === WAS_REMOVED
 const count = (n: number) => (n === 1 ? "1 person" : `${n} people`)
 const open = (circle: Circle) => circle.rooms.filter((room) => room.state !== "over")
 
@@ -35,7 +39,7 @@ function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
   return (
     <div className="buttons">
       <Button look="go" onClick={onNew}>
-        New circle
+        New room
       </Button>
       <Button onClick={onJoin}>I have an invitation</Button>
     </div>
@@ -99,7 +103,7 @@ export function Circles() {
   return (
     <Page
       wide
-      title="Circles"
+      title="Circle"
       side={
         circles ? (
           !none && ways
@@ -113,6 +117,8 @@ export function Circles() {
         )
       }
     >
+      <Pacts />
+      <h2 id="rooms-list">Rooms</h2>
       {!circles && (
         <Skeleton>
           <CirclesSkeleton wide={wide} />
@@ -124,7 +130,7 @@ export function Circles() {
       {none && (
         <div className="empty">
           <Icon name="users" size={32} />
-          <p>A circle is people you know. Open a room with them and each one’s Pact works on their own Mac.</p>
+          <p>A room is a group of people from your Circle. Start a job together there, and each one’s Pact works on their own Mac.</p>
           {ways}
           <TryRoom />
         </div>
@@ -132,7 +138,7 @@ export function Circles() {
       {circles && circles.length > 0 && (
         <div className={chosen ? "circles-beside" : undefined}>
         <div className="circles-list">
-        <Rows items={circles.slice(0, many)} total={circles.length} more={more} label="Your circles" className="circles" tall={150}>
+        <Rows items={circles.slice(0, many)} total={circles.length} more={more} label="Your rooms" className="circles" tall={150}>
           {(circle) => (
               <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
                 <span className="cluster" aria-hidden="true">
@@ -143,19 +149,19 @@ export function Circles() {
                 <b>{circle.name}</b>
                 <span className="note">
                   {count(circle.people.length)}
-                  {open(circle).length > 0 && " · Room open"}
+                  {open(circle).length > 0 && " · Job open"}
                   {circle.people.some((person) => person.practice) && " · Practice"}
-                  {circle.note === REMOVED && " · You’re out"}
+                  {isOut(circle.note) && " · You’re out"}
                 </span>
               </Link>
           )}
         </Rows>
         </div>
-        {chosen && (chosen.note === REMOVED ? (
+        {chosen && (isOut(chosen.note) ? (
           <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
             <h2>{cut(chosen.name)}</h2>
-            <p>{chosen.note}</p>
-            <Link to={`/circles/${chosen.id}`}>People and rooms</Link>
+            <p>{REMOVED}</p>
+            <Link to={`/circles/${chosen.id}`}>People and shared jobs</Link>
           </aside>
         ) : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
         </div>
@@ -187,7 +193,7 @@ export function CirclePage({ id }: { id: string }) {
   const [dialog, setDialog] = useState<Asked>()
   const [inviting, setInviting] = useState(false)
   const close = () => setDialog(undefined)
-  const back = { to: "/circles", words: "All circles" }
+  const back = { to: "/circles", words: "Your Circle" }
   if (circle === undefined) {
     return (
       <PageSkeleton wide back sub>
@@ -214,14 +220,14 @@ export function CirclePage({ id }: { id: string }) {
   }
   if (!circle) {
     return (
-      <Page title="Circle" back={back}>
-        <p>That circle isn’t here any more.</p>
+      <Page title="Room" back={back}>
+        <p>That room isn’t here any more.</p>
       </Page>
     )
   }
   const me = circle.people.find((person) => person.you)!
   const starts = circle.starter === me.id
-  const out = circle.note === REMOVED
+  const out = isOut(circle.note)
   const mark = marks(circle.people)
   const rooms = [...open(circle), ...circle.rooms.filter((room) => room.state === "over").slice(-3).reverse()]
   return (
@@ -233,14 +239,14 @@ export function CirclePage({ id }: { id: string }) {
       side={
         !out && circle.people.length > 1 && (
           <Button look="go" onClick={() => setDialog("room")}>
-            Open a room
+            Start a job together
           </Button>
         )
       }
     >
       {circle.note && (
         <Card className="notice">
-          <p>{circle.note}</p>
+          <p>{out ? REMOVED : circle.note}</p>
           {out && (
             <Act onPress={async () => (await send("circle", { id, leave: true }), go("/circles"))}>Take it off your list</Act>
           )}
@@ -260,12 +266,12 @@ export function CirclePage({ id }: { id: string }) {
         <Ask key={ask.id} circle={circle} ask={ask} />
       ))}
       <Wishes circle={circle} />
-      {!out && circle.people.length < 2 && <p className="note">Invite somebody to open a room together.</p>}
+      {!out && circle.people.length < 2 && <p className="note">Add somebody to start a job together.</p>}
       <div className={out ? "circle-columns alone-column" : "circle-columns"}>
         <div className="job-main">
           {rooms.length > 0 && (
             <section aria-labelledby="rooms">
-              <h2 id="rooms">Rooms</h2>
+              <h2 id="rooms">Shared jobs</h2>
               <ul className="history-list">
                 {rooms.map((room) => (
                   <RoomRow key={room.id} room={room} />
@@ -301,12 +307,12 @@ export function CirclePage({ id }: { id: string }) {
       {typeof dialog === "object" && "join" in dialog && <Join code={dialog.join} onClose={close} />}
       {typeof dialog === "object" && "remove" in dialog && (
         <Sure title={`Remove ${cut(dialog.remove.name)}?`} go={`Remove ${cut(dialog.remove.name)}`} danger onClose={close} onGo={() => send("circle", { id, remove: dialog.remove.id })}>
-          They can’t see or send anything in this circle afterwards. What they already have stays with them.
+          They can’t see or send anything in this room afterwards. They stay in your Circle. What they already have stays with them.
         </Sure>
       )}
       {typeof dialog === "object" && "starter" in dialog && (
         <Sure title={`Let ${cut(dialog.starter.name)} look after it?`} go="Hand it over" onClose={close} onGo={() => send("circle", { id, starter: dialog.starter.id })}>
-          Only they can then invite, rename and remove people.
+          Only they can then add, rename and remove people.
         </Sure>
       )}
     </Page>
@@ -327,14 +333,14 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
   const starter = circle.people.find((person) => person.id === circle.starter)
   return (
     <>
-      <aside className="panel gel circle-side" aria-label={beside ? cut(circle.name) : "This circle"}>
+      <aside className="panel gel circle-side" aria-label={beside ? cut(circle.name) : "This room"}>
         {beside && (
           <div>
             <h2>{cut(circle.name)}</h2>
-            <Link to={`/circles/${id}`}>People and rooms</Link>
+            <Link to={`/circles/${id}`}>People and shared jobs</Link>
             {circle.people.length > 1 && (
               <Button look="go" onClick={() => setDialog("room")}>
-                Open a room
+                Start a job together
               </Button>
             )}
           </div>
@@ -352,7 +358,7 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
         <div>
           {starts ? (
             <>
-              <Button onClick={() => setDialog("invite")}>Invite someone</Button>
+              <Button onClick={() => setDialog("invite")}>Add someone to this room</Button>
               {circle.invites.map((invite) => (
                 <p key={invite.id} className="row small">
                   <span>
@@ -375,18 +381,18 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
               ))}
             </>
           ) : (
-            <p className="note">Only {cut(starter?.name ?? "whoever started it")} can invite people.</p>
+            <p className="note">Only {cut(starter?.name ?? "whoever started it")} can add people.</p>
           )}
         </div>
         {elsewhere && (
           <div>
-            <Button onClick={() => setDialog("bring")}>Bring someone from another circle</Button>
+            <Button onClick={() => setDialog("bring")}>Bring someone from another room</Button>
             {circle.wished && <p className="note" role="status">{waitingToBring(cut(starter?.name ?? "whoever started it"))}</p>}
           </div>
         )}
         {!starts && circle.people.length > 1 && (
           <div>
-            <Button onClick={() => setDialog("again")}>New circle with these people</Button>
+            <Button onClick={() => setDialog("again")}>New room with these people</Button>
             <p className="note">{starterLost(cut(starter?.name ?? "whoever started it"))}</p>
           </div>
         )}
@@ -437,7 +443,7 @@ function Rename({ circle, onClose }: { circle: Circle; onClose: () => void }) {
     void run(async () => (await send("circle", { id: circle.id, name: name.trim() }), onClose()))
   }
   return (
-    <Dialog title="Rename the circle" onClose={onClose}>
+    <Dialog title="Rename the room" onClose={onClose}>
       <form onSubmit={save}>
         <label className="labelled">
           Its name

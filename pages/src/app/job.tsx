@@ -158,7 +158,7 @@ function Seen({ job }: { job: Job }) {
   // Their Mac's locked screen is there to see even for a job that has no window yet.
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
   // Nor a picture of the whole screen on that screen itself, while they show it to a friend.
-  if (job.shown && !away()) return <p className="note" role="status">Your friend sees your whole screen, so there is no picture of it here.</p>
+  if (job.shown && !away()) return <p className="note" role="status">Whoever you let in sees your whole screen, so there is no picture of it here.</p>
   return (
     <>
       <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} whole={job.whole} shown={job.shown} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />

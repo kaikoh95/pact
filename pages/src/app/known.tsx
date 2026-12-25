@@ -1,5 +1,6 @@
-// Friends: whoever confirmed an invitation made here, whatever else it asked of them. Being a friend opens nothing:
-// it is the list a job's "Let someone in" picks from, where the owner still says what they may do, each time.
+// Your Circle: the Pacts of everyone who confirmed an invitation made here, whatever else it asked of them. Being in
+// it opens nothing: it is the list a room's people are picked from, and the one a job's "Let someone in" picks from,
+// where the owner still says what they may do, each time. (In code these are still "known" and "friend".)
 import { useState } from "react"
 import type { Known } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -17,10 +18,10 @@ function Remove({ one, onClose }: { one: Known; onClose: () => void }) {
   return (
     <Dialog title={`Remove ${one.name}?`} onClose={onClose}>
       <p>
-        They come off your list of friends{one.job !== undefined ? ", and their visit ends now" : ""}. Their browsers can no longer be let in. To let them in again, invite them again.
+        They leave your Circle{one.job !== undefined ? ", and their visit ends now" : ""}. They can no longer be let into a job. To have them back, add them again.
       </p>
       {one.second && <p>They say your second yes. Remove that in Limits first.</p>}
-      {one.circles && <p>{one.circles.length === 1 ? `Your circle ${one.circles[0]} is` : "Your circles are"} left as they are: they stay in until you remove them there.</p>}
+      {one.circles && <p>{one.circles.length === 1 ? `Your room ${one.circles[0]} is` : "Your rooms are"} left as they are: they stay in until you remove them there.</p>}
       <Problem why={why} />
       <div className="buttons end">
         <Button autoFocus onClick={onClose}>
@@ -44,18 +45,23 @@ function FriendsList({ list }: { list: Known[] }) {
   return (
     <section aria-labelledby="friends">
       <div className="row">
-        <h2 id="friends">Friends</h2>
-        <Button onClick={() => setInviting(true)}>Invite someone to Pact</Button>
+        <h2 id="friends">Pacts</h2>
+        <Button look="go" onClick={() => setInviting(true)}>
+          Add a Pact
+        </Button>
       </div>
-      <p className="note">Being a friend opens nothing. You let a friend into a job when you choose, and say what they may do there.</p>
+      <p className="note">Everyone you have added, each with their Pact. Being in your Circle opens nothing: you pick who is in a room, and who is let into a job.</p>
       {!inviting && asks.map((ask) => <LetIn key={ask.id} one={ask} />)}
       {list.length === 0 ? (
-        <p>Nobody yet. Whoever accepts an invitation of yours is listed here.</p>
+        <p>Nobody yet. Whoever confirms an invitation of yours is listed here.</p>
       ) : (
         <ul className="mailed friends-list">
           {list.map((friend) => (
             <li key={friend.id} className="row small">
-              <span>
+              <span className="pact-initial" aria-hidden="true">
+                {[...friend.name][0]?.toLocaleUpperCase()}
+              </span>
+              <span className="pact-who">
                 <b className="address">{friend.name}</b>
                 {friend.name !== friend.to && (
                   <>
@@ -64,7 +70,7 @@ function FriendsList({ list }: { list: Known[] }) {
                   </>
                 )}
                 <br />
-                <span className="note">Accepted on {day(friend.at)}</span>
+                <span className="note">In your Circle since {day(friend.at)}</span>
                 {!friend.reach && (
                   <>
                     <br />
@@ -75,7 +81,7 @@ function FriendsList({ list }: { list: Known[] }) {
                   <span className="labels">
                     {friend.job !== undefined && <Chip tone="good">In a job now</Chip>}
                     {friend.second && <Chip tone="warm">Second yes</Chip>}
-                    {friend.circles?.map((circle) => <Chip key={circle}>{circle}</Chip>)}
+                    {friend.circles?.map((circle) => <Chip key={circle}>Room: {circle}</Chip>)}
                   </span>
                 )}
               </span>
@@ -86,14 +92,14 @@ function FriendsList({ list }: { list: Known[] }) {
           ))}
         </ul>
       )}
-      {inviting && <InviteWindow from="passport" onClose={() => setInviting(false)} />}
+      {inviting && <InviteWindow from="circle" onClose={() => setInviting(false)} />}
       {one && <Remove one={one} onClose={() => setRemoving(undefined)} />}
     </section>
   )
 }
 
-/** On Passport: everyone who accepted, and the way to invite someone. Nothing where Pact was given no portal. */
-export function Friends() {
+/** On the Circle page: everyone who confirmed, and the way to add someone. Nothing where Pact was given no portal. */
+export function Pacts() {
   const known = useView("known")
   if (known === null) return null
   if (!known) {

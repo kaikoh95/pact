@@ -401,7 +401,7 @@ function SpokenYes({ voices }: { voices: Voices }) {
                 </label>
               ))}
             </fieldset>
-            <p className="note">A price over your limit, an unclear price, a second yes and a room’s yes always need a press.</p>
+            <p className="note">A price over your limit, an unclear price, a second yes and a shared job’s yes always need a press.</p>
             <Problem why={why} />
             <div className="buttons end">
               <Button onClick={() => setAsking(false)}>Not now</Button>
@@ -579,7 +579,7 @@ export function RoomCallBar({ room }: { room: string }) {
   if (mine?.room === room) {
     return (
       <p className="room-call gel" role="status">
-        <span>You are on this room’s call{call.recording ? ". Recording" : ""}.</span>
+        <span>You are on this job’s call{call.recording ? ". Recording" : ""}.</span>
         <Link className="btn plain" to="/call">
           Go to the call
         </Link>

@@ -147,7 +147,7 @@ const inIt = (state: RoomState, member: Id): boolean => {
 function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at: number): string | null {
   const { members, rule, opened, join, until, after } = body.terms
   const ids = members.map(m => m.id)
-  if (members.length < 2) return "A room takes at least two people."
+  if (members.length < 2) return "A shared job takes at least two people."
   if (new Set(ids).size !== ids.length) return "Someone is named twice."
   if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
   if (members.some(m => m.devices.length > atOnce)) return "A person has at most ten devices."
@@ -189,10 +189,10 @@ function overMost(state: RoomState, { meaning, money }: Step): string | null {
   const { most } = state.terms!
   if (!most) return null
   // or leaving the price out would pass the most
-  if (!money) return meaning === "pay" ? "It names no price, so it can't be counted against the room's most." : null
-  if (money.currency !== most.currency) return "It is in other money than the room's most."
+  if (!money) return meaning === "pay" ? "It names no price, so it can't be counted against the shared job's most." : null
+  if (money.currency !== most.currency) return "It is in other money than the shared job's most."
   const spent = Object.values(state.steps).reduce((sum, one) => sum + (one.begun && one.done?.result !== "failed" ? one.step.money?.cents ?? 0 : 0), 0)
-  return spent + money.cents <= most.cents ? null : "That is more than the room may spend together."
+  return spent + money.cents <= most.cents ? null : "That is more than the shared job may spend together."
 }
 
 /** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
@@ -202,7 +202,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   /** Whether entry n has this hash. */
   const names = (n: number, head: Hex) => state.heads[n] === head
   if (state.status === "new") {
-    if (body.kind !== "room.opened") return "A room has to be opened first."
+    if (body.kind !== "room.opened") return "A shared job has to be opened first."
     if (!vouched && !authentic(openingKeys(body)!, event)) return "It is not signed by someone who may write it."
     return seen === undefined ? unfit(body, by.id, at) : "The first entry has seen nothing before it."
   }
@@ -214,8 +214,8 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   } else if (seen === undefined || seen.n < 1 || !names(seen.n, seen.head)) return unseen
   if (at < state.at) return earlier
   const { until, join, rule, after } = state.terms!
-  if (state.status === "closed" && !afterwards.has(body.kind)) return "The room is closed."
-  if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The room's time is over."
+  if (state.status === "closed" && !afterwards.has(body.kind)) return "The shared job is closed."
+  if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The shared job's time is over."
   // whatever belongs to a question that was asked is still taken, and so is leaving
   const more = body.kind === "step.asked" || body.kind === "list.made" || body.kind === "help.offered" || body.kind === "part.taken" || body.kind === "device.added" || body.kind === "checkpoint.signed" || (body.kind === "member.joined" && at >= join)
   if (state.n >= full && more) return "The record is full."

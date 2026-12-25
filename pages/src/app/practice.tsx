@@ -7,7 +7,7 @@ export function TryRoom() {
   return (
     <div className="try-room">
       <Act look="quiet" onPress={async () => go(`/room/${(await send("tryRoom", {})).room}`)}>Try an example</Act>
-      <p className="note">With made-up friends on this Mac. Nothing leaves it, and nothing real is bought.</p>
+      <p className="note">With made-up people on this Mac. Nothing leaves it, and nothing real is bought.</p>
     </div>
   )
 }

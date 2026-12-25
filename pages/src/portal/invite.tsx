@@ -1,6 +1,7 @@
 // The one page that an invitation opens, whether it came as a mail, a link or a code that was scanned. Its person
-// signs in, or makes an account, and is then shown a short card: who invites them, and as what. Every invitation
-// makes a friend. Some ask into a circle or for a second yes as well. Nothing is theirs, and nothing is written down
+// signs in, or makes an account, and is then shown a short card: who invites them, and to what. Every invitation
+// adds them to the inviter's Circle. Some add them to a room or ask for a second yes as well. (In code a room is
+// still a "circle", and someone in a Circle a "friend".) Nothing is theirs, and nothing is written down
 // about them, before they press Confirm. Decline ends the invitation, and their account stays theirs.
 //
 // After Confirm this browser leaves its own public keys under their account, and so does any other browser they sign
@@ -47,29 +48,29 @@ function Waits() {
   )
 }
 
-/** Who invites, and as what: one line for each thing the invitation asks. */
+/** Who invites, and to what: one line for each thing the invitation asks. */
 function Asks({ card }: { card: Asked }) {
   const { name } = card
   return (
     <>
       <div className="invite-who">
         {card.avatar ? <Face kind={card.avatar} mood="resting" size={48} /> : <span className="invite-initial" aria-hidden="true">{[...name][0]?.toLocaleUpperCase()}</span>}
-        <h2>{name} invites you to Pact</h2>
+        <h2>{name} adds you to their Circle</h2>
       </div>
       <ul className="invite-roles">
         <li>
-          <strong>Friend</strong>
-          <span>{name} can let you in to watch or help with a job. Nothing is shared until then.</span>
+          <strong>Their Circle</strong>
+          <span>The people {name} has added in Pact. {name} can let you in to watch or help with a job. Nothing is shared until then.</span>
         </li>
         {card.circle !== undefined && (
           <li className="asked">
-            <strong>Circle: {card.circle}</strong>
-            <span>A circle is a group whose Pacts work on things together. Pact on your own Mac joins it.</span>
+            <strong>and to the room {card.circle}</strong>
+            <span>A room is a group that starts jobs together, each with Pact on their own Mac.</span>
           </li>
         )}
         {card.second && (
           <li className="asked">
-            <strong>Second yes: over {written(card.second, card.second.currency)}</strong>
+            <strong>and asks you to be their second yes for purchases above {written(card.second, card.second.currency)}</strong>
             <span>Before {name}’s Mac pays more than that, you say yes as well.</span>
           </li>
         )}
@@ -253,7 +254,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
           <Asks card={card} />
           <p className="note">
             {account?.name ? `You’re signed in as ${account.name}. ` : ""}
-            {mailed ? "Only the address it was sent to can confirm." : `${card.name} is asked before you are let in.`} Nothing happens until you confirm.
+            {mailed ? "Only the address it was sent to can confirm." : `${card.name} is asked before you are added.`} Nothing happens until you confirm.
           </p>
           <Problem why={why} />
           <div className="buttons">
@@ -274,17 +275,17 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
   // Confirmed.
   const joining = circle === undefined ? undefined : circleStep({ macs, offer })
   return (
-    <Alone title={linked ? `You’re ${card.name}’s friend in Pact` : "You confirmed"}>
+    <Alone title={linked ? `You’re in ${card.name}’s Circle` : "You confirmed"}>
       {!linked && (
         <p role="status">
-          {mailed ? `${card.name}’s Mac lets this browser in when it is on and online. That can take a few minutes.` : `${card.name} is asked on their Mac whether to let you in. Nothing more is needed from you.`}
+          {mailed ? `${card.name}’s Mac lets this browser in when it is on and online. That can take a few minutes.` : `${card.name} is asked on their Mac whether to add you. Nothing more is needed from you.`}
         </p>
       )}
       {linked && <p>{card.name} can let you in to watch or help with a job. Nothing is shared until then. It shows in Pact in any browser where you are signed in.</p>}
-      {card.second && <p>When {card.name} needs your yes for a purchase over {written(card.second, card.second.currency)}, it shows in Pact in any browser where you are signed in.</p>}
+      {card.second && <p>When {card.name} needs your yes for a purchase above {written(card.second, card.second.currency)}, it shows in Pact in any browser where you are signed in.</p>}
       {joining === "get pact" && (
         <>
-          <p>To join the circle “{circle}” you need Pact on your Mac, and Pact found no Mac of yours that is on.</p>
+          <p>To join the room “{circle}” you need Pact on your Mac, and Pact found no Mac of yours that is on.</p>
           <p>
             <a className="btn go" href={RELEASE}>
               Download Pact for Mac
@@ -293,10 +294,10 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
           <p>Open it and sign in there with this account. Then open this invitation again. Your place is kept for 7 days.</p>
         </>
       )}
-      {(joining === "waiting" || joining === "loading") && <p role="status">The circle “{circle}”: {card.name}’s Mac hands its invitation to this browser when it is on. Keep this page open, or open the invitation again later.</p>}
+      {(joining === "waiting" || joining === "loading") && <p role="status">The room “{circle}”: {card.name}’s Mac hands its invitation to this browser when it is on. Keep this page open, or open the invitation again later.</p>}
       {joining === "ready" && <p role="status">Opening Pact on your Mac, to join “{circle}”.</p>}
       <Problem why={why} />
-      <Button look={linked ? "go" : "plain"} onClick={() => location.assign(HOME)}>
+      <Button look={linked && joining !== "get pact" ? "go" : "plain"} onClick={() => location.assign(HOME)}>
         Open Pact
       </Button>
       {circle === undefined && getPact}

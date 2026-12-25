@@ -66,7 +66,7 @@ Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings
 
 `pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds the Mac's pages, the landing site and the portal's pages, runs the
 meeting point on a free port of 127.0.0.1 and gives Pact that address. Open Pact's pages as above and pair a browser
-there to get a link to the portal. To let a friend into a job for a while, open the job and press “Let someone in”.
+there to get a link to the portal. To let someone into a job for a while, open the job and press “Let someone in”.
 Ctrl-C stops both.
 
 To sign in on that portal, set `PACT_PASSPORT_CLIENT` to a registration at the sign-in server in `relay/.env` whose

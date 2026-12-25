@@ -19,7 +19,7 @@ import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from ".
 import { words } from "../../sealed/src/words.ts"
 import { sealTo, wayAbout } from "../../sealed/src/invite.ts"
 import type { Circling } from "./browsers.ts"
-import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
+import { PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { afterTwo, isOut, passesOn, twoNote, wishesWith, type Wish, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
 import { newId, openKeys, writeSafe, type Keyring } from "./keys.ts"
@@ -79,7 +79,6 @@ declare module "./private.ts" {
 
 const LASTS = 24 * 3_600_000 // how long an invitation works
 const PLACE_LASTS = 7 * 24 * 3_600_000 // and a place that is kept for someone who confirmed, until their Mac joins
-const mailLook = (now: number, lastSent: number): number => (now - lastSent < 3_600_000 ? 30_000 : 120_000)
 const AGAIN = [1000, 2000, 5000, 15_000] // between tries to come in, longer each time until something arrives
 const PING = 45_000
 const OWED = 30 * 24 * 3_600_000 // how long the last words of a circle are kept for a Mac that doesn't come
@@ -90,12 +89,12 @@ const PART = 50 // the most cards in one message
 const PART_BYTES = 32_000 // and the most they weigh
 const TRIES = 3 // how often an invitation may be shut before words, before it is taken to be no good
 const WORDS = 20 // how often it may show new words. The other side holds to this too, and nobody has to take its word for it
-const NO_PORTAL = "Circles need Pact's meeting point, and this Mac was given none."
+const NO_PORTAL = "Rooms need Pact's meeting point, and this Mac was given none."
 const NO_GOOD = "That invitation didn’t work. It may be used or too old. Ask for a new one."
-const OUT = "You are no longer in this circle."
-const SHUT = "Nobody in this circle lets this Mac in. You may have been taken out."
-const BROKEN = "Pact can't open this circle on this Mac."
-const OFTEN = "You’ve changed this too often in this circle. Leave it and come back with a new invitation."
+const OUT = "You are no longer in this room."
+const SHUT = "Nobody in this room lets this Mac in. You may have been taken out."
+const BROKEN = "Pact can't open this room on this Mac."
+const OFTEN = "You’ve changed this too often in this room. Leave it and come back with a new invitation."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
 const text = new TextEncoder()
@@ -722,7 +721,7 @@ export function openCircles(o: {
       // one circle that can't be opened never stops the rest
       hangUp(c)
       c.broken = true
-      console.error("Pact: a circle couldn't be opened.")
+      console.error("Pact: a room couldn't be opened.")
     }
   }
 
@@ -761,7 +760,7 @@ export function openCircles(o: {
    *  has the old one. The lost Mac is owed the card that says so. */
   function lose(c: Live, mac: Id) {
     const now = cardOf(c.kept, meOf(c))!, lost = now.macs.find(one => one.id === mac)
-    if (!lost || mac === c.keys!.person.device) throw new Sorry("That isn’t another Mac of yours in this circle.")
+    if (!lost || mac === c.keys!.person.device) throw new Sorry("That isn’t another Mac of yours in this room.")
     if (now.v >= VERSIONS) throw new Sorry(OFTEN)
     const pact = { id: c.keys!.pact.id, ...newKeys(new Uint8Array(randomBytes(32))) }
     const next = withoutMac(now, mac, pact.key)
@@ -846,7 +845,7 @@ export function openCircles(o: {
     if (other) return { refused: `${draft.name}'s card names a Mac that is ${other}'s. Pact didn't take it.` }
     const same = membersOf(c.kept).some(m => looks(nameIn(c.kept, m.id)) === looks(draft.name))
     const note = [
-      ...same ? [`There is already a ${draft.name} in this circle.`] : [],
+      ...same ? [`There is already a ${draft.name} in this room.`] : [],
       ...visit.by !== undefined ? [`${draft.name} opened the invitation you sent to ${visit.by}.`] : [],
     ].join(" ")
     return {
@@ -854,7 +853,7 @@ export function openCircles(o: {
       card: printOf(canon(whole)),
       ...note && { note },
       letIn(line: Sealed, open: () => boolean, used: () => void) {
-        if (!back && membersOf(c.kept).length >= PEOPLE) throw new Sorry(`A circle holds ${PEOPLE} people.`)
+        if (!back && membersOf(c.kept).length >= PEOPLE) throw new Sorry(`A room holds ${PEOPLE} people.`)
         const send = (m: unknown) => line.send(0, JSON.stringify(m))
         const no = () => {
           used()
@@ -1284,7 +1283,7 @@ export function openCircles(o: {
   const shown = (c: Live) => !c.kept.over && !c.kept.gone && !c.broken
   function live_(id: unknown): Live {
     const c = typeof id === "string" ? live.get(id) : undefined
-    if (!c || !shown(c)) throw new Sorry("That circle isn’t here any more.")
+    if (!c || !shown(c)) throw new Sorry("That room isn’t here any more.")
     return c
   }
   const starterOnly = (c: Live) => {
@@ -1293,7 +1292,7 @@ export function openCircles(o: {
   }
   const another = (c: Live, member: unknown): Id => {
     const found = membersOf(c.kept).find(m => m.id === member && m.id !== meOf(c))
-    if (!found) throw new Sorry("That person isn’t in the circle.")
+    if (!found) throw new Sorry("That person isn’t in the room.")
     return found.id
   }
 
@@ -1306,7 +1305,7 @@ export function openCircles(o: {
       const c = live_(details.circle), given = Object(details.mac) as Record<string, unknown>
       const now = cardOf(c.kept, meOf(c))!
       const next = withMac(now, { id: String(given.id), key: String(given.key), line: String(given.line), meet: String(given.meet) })
-      if (!next) throw new Sorry("That Mac can’t be added to this circle.")
+      if (!next) throw new Sorry("That Mac can’t be added to this room.")
       if (next !== now) recard(c, { macs: next.macs })
       const start: OwnStart = {
         member: meOf(c), pact: c.keys!.pact, lists: c.kept.lists.slice(-100), lefts: c.kept.lefts,
@@ -1358,7 +1357,7 @@ export function openCircles(o: {
       // it was handed over, or ended, while the meeting point was asked
       if (live.get(c.kept.id) !== c || !shown(c) || listOf(c.kept).starter !== meOf(c)) {
         uninvite(c)
-        throw new Sorry("That circle isn’t here any more.")
+        throw new Sorry("That room isn’t here any more.")
       }
       if (through && shown(through)) {
         const bring = { circle: listOf(c.kept).name, code, until, invite: printOf(passOf(readCode(code)!.secret)) }
@@ -1444,7 +1443,7 @@ export function openCircles(o: {
           const { code, until } = await c.portal!.code({ what: "circle", by: nameIn(c.kept, wish.by) })
           if (live.get(c.kept.id) !== c || !shown(c) || listOf(c.kept).starter !== meOf(c)) {
             uninvite(c)
-            throw new Sorry("That circle isn’t here any more.")
+            throw new Sorry("That room isn’t here any more.")
           }
           const bring = { circle: listOf(c.kept).name, code, until, invite: printOf(passOf(readCode(code)!.secret)) }
           c.kept.owed = [...c.kept.owed ?? [], ...(cardOf(c.kept, wish.by)?.macs ?? []).map(mac => ({ member: wish.by, mac, until, bring }))]

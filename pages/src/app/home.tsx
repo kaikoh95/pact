@@ -29,7 +29,7 @@ export function saying(now: Views["now"] | null | undefined, paused: boolean, gr
 function inRoom(room: Room): { line: string; needs: boolean } {
   const asked = room.steps.find((step) => step.state === "waiting")
   const going = room.lists.find((list) => list.state === "going")
-  if (!asked) return { line: going ? back(going) : "In the room", needs: false }
+  if (!asked) return { line: going ? back(going) : "In a shared job", needs: false }
   const me = room.people.find((person) => person.you)!.id
   if (asked.you && asked.answers[me] === undefined) return { line: "Waiting for your yes", needs: true }
   return { line: `Waiting for ${Math.max(1, asked.of - Object.keys(asked.answers).length)}`, needs: false }

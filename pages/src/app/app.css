@@ -706,3 +706,8 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .dialog h3 { font-size: 1.0625rem }
 .let-them { display: grid; gap: 10px; padding: 14px 18px; border-radius: 20px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .7) } /* a question for the owner, ringed as a notice is */
 .invite-list .let-them { padding: 12px 14px }
+
+/* The Circle page: one row for each Pact in it. */
+.pact-initial { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gold); color: #2b2524; font-weight: 800 }
+.friends-list li.row { justify-content: flex-start; gap: 12px }
+.friends-list .pact-who { flex: 1; min-width: 0 }

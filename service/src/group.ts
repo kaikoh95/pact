@@ -5,7 +5,7 @@ import type { Questions } from "./questions.ts"
 import type { Group } from "./rooms.ts"
 
 /** What a job reads when its room is over. */
-export const OVER = "The room is over, so nobody can say yes. Start this again outside the room."
+export const OVER = "The shared job is over, so nobody can say yes. Start this again outside it."
 
 export type Asked = {
   is: "yes" | "no" | "late" | "back" | "gone" | "changed" | "left" | "cannot"

@@ -22,19 +22,19 @@ test("a room is offered for twelve people, oneself among them", () => {
   assert.deepEqual(askedAtFirst(["a", "b"]), ["a", "b"])
   assert.equal(roomFor(10), true)
   assert.equal(roomFor(11), false)
-  assert.equal(ROOM_FULL, "A room holds 12 people.")
+  assert.equal(ROOM_FULL, "A shared job holds 12 people.")
 })
 
 test("the line under a room's title, open and over, and which Mac a new main Mac's total lacks", () => {
-  assert.equal(aboutRoom(5, "everyone says yes", "1 h left"), "Room · 5 people · everyone says yes · 1 h left")
-  assert.equal(aboutRoom(1, "most say yes"), "Room · 1 person · most say yes")
+  assert.equal(aboutRoom(5, "everyone says yes", "1 h left"), "Shared job · 5 people · everyone says yes · 1 h left")
+  assert.equal(aboutRoom(1, "most say yes"), "Shared job · 1 person · most say yes")
   assert.equal(missingMac("Studio Mac"), "Studio Mac is missing from this month’s total.")
 })
 
 test("a new circle with the same people: why it is offered, and what those brought learn", () => {
   assert.equal(starterLost("Ana"), "If Ana lost their Mac, nobody can be let in or taken out here any more.")
-  assert.equal(introduced(["Ben"]), "Ben gets an invitation over the line you already share. They learn that you are the same person in both circles.")
-  assert.equal(introduced(["Ben", "Chi", "Dee"]), "Ben, Chi and Dee each get an invitation over the line you already share. They all learn that you are the same person in both circles.")
+  assert.equal(introduced(["Ben"]), "Ben gets an invitation over the line you already share. They learn that you are the same person in both rooms.")
+  assert.equal(introduced(["Ben", "Chi", "Dee"]), "Ben, Chi and Dee each get an invitation over the line you already share. They all learn that you are the same person in both rooms.")
 })
 
 test("bringing one person from another circle: from where, and what is said first", () => {

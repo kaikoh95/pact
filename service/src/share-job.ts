@@ -162,7 +162,7 @@ export function openOwe(o: {
       // the room didn't take it: nothing is owed, and nothing is held
       letGo(kept, "not done")
       store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
-      close(kept, "stopped", "The room didn’t take your yes")
+      close(kept, "stopped", "The shared job didn’t take your yes")
       if (roomSigned !== undefined) throw error
     }
   }
@@ -306,7 +306,7 @@ export function openOwe(o: {
       async paid({ room, step, member, signed }) {
         if (typeof room !== "string" || typeof step !== "string" || typeof member !== "string") throw new Sorry(NOT_UNDERSTOOD)
         const rec = record(room)
-        if (!rec) throw new Sorry("That room isn’t here any more.")
+        if (!rec) throw new Sorry("That shared job isn’t here any more.")
         await rec.sign("person", { kind: "share.paid", step, member }, signed)
       },
     } satisfies Pick<Handlers, "paid">,

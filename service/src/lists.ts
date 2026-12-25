@@ -171,7 +171,7 @@ export function openLists(o: {
   /** Signs into the room's record. Why it was refused, or the entry. What was refused isn't tried again until something changes. */
   async function sign(room: Id, as: "person" | "pact", body: ListBody, key?: string, signed?: unknown): Promise<Entry<RoomBody> | string> {
     const rec = record(room)
-    if (!rec) return "That room isn't here any more."
+    if (!rec) return "That shared job isn't here any more."
     const at = `${room} ${key ?? canon(body)}`
     if (key !== undefined && tried.get(at) === rec.state().n) return "Not now."
     try {
@@ -678,7 +678,7 @@ export function openLists(o: {
   }
   const meIn = (room: Id): Id => {
     const me = circle(room)?.me
-    if (me === undefined || !record(room)) throw new Sorry("That room isn’t here any more.")
+    if (me === undefined || !record(room)) throw new Sorry("That shared job isn’t here any more.")
     return me
   }
   /** Finds someone in the room by their id or their name. */

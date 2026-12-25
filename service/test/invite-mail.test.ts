@@ -38,7 +38,7 @@ function world(o: { id?: string; email?: string; name?: string; rpc?: Record<str
 }
 const invite = (letter: string, to?: string) => ({ ...to !== undefined && { to }, token: token(letter), card: card(letter) })
 
-test("one mail to each address, in one layout: a friend always, and a tile for the circle and for the second yes when asked", async () => {
+test("one mail to each address, in one layout: the Circle always, and a tile for the room and for the second yes when asked", async () => {
   const w = world()
   const circle = `<img src=x onerror=alert(1)> "Hikers" ${"n".repeat(80)}`
   const got = await w.ask({ action: "invite", seal: mac.public, circle, second: { cents: 10000, currency: "USD" }, avatar: "water", link: "https://evil.example.com", words: "free text", invites: [invite("a", "sam@example.com"), invite("b", "alex@example.com")] })
@@ -46,10 +46,10 @@ test("one mail to each address, in one layout: a friend always, and a tile for t
   assert.deepEqual(await got.json(), { sent: [true, true] })
   assert.deepEqual(w.mails.map(mail => mail.to), ["sam@example.com", "alex@example.com"])
   const [mail] = w.mails
-  assert.equal(mail!.subject, "Sam <b>Example</b> invites you to Pact")
+  assert.equal(mail!.subject, "Sam <b>Example</b> adds you to their Circle in Pact")
   assert.ok(mail!.html.includes(`href="https://pact.example.com/portal/#invite=${token("a")}"`) && mail!.text.includes(`Open the invitation: https://pact.example.com/portal/#invite=${token("a")}`))
-  assert.ok(mail!.html.includes("also invites you to their circle") && mail!.html.includes("&#60;img src=x onerror=alert(1)&#62; &#34;Hikers&#34;") && !mail!.html.includes("<img src=x"))
-  assert.ok(mail!.html.includes("also asks for your yes on purchases over") && mail!.html.includes("$100.00") && mail!.text.includes("purchases over: $100.00"))
+  assert.ok(mail!.html.includes("and to the room") && mail!.html.includes("&#60;img src=x onerror=alert(1)&#62; &#34;Hikers&#34;") && !mail!.html.includes("<img src=x"))
+  assert.ok(mail!.html.includes("and asks you to be their second yes for purchases above") && mail!.html.includes("$100.00") && mail!.text.includes("purchases above: $100.00"))
   assert.ok(mail!.text.includes("Nothing happens until you do."))
   assert.ok(!mail!.html.includes("<b>Example") && !mail!.html.includes("evil.example.com") && !mail!.html.includes("free text") && !mail!.text.includes("evil.example.com"))
   assert.ok(!mail!.html.includes("n".repeat(40)) && !mail!.text.includes("n".repeat(40))) // 60 signs of a name at most
@@ -63,7 +63,7 @@ test("one mail to each address, in one layout: a friend always, and a tile for t
   // a plain one makes a friend and says nothing else
   const plain = world()
   await plain.ask({ action: "invite", seal: mac.public, invites: [invite("a", "sam@example.com")] })
-  for (const not of ["circle", "purchases over", "undefined"]) assert.ok(!plain.mails[0]!.html.includes(not) && !plain.mails[0]!.text.includes(not), not)
+  for (const not of ["the room", "purchases above", "undefined"]) assert.ok(!plain.mails[0]!.html.includes(not) && !plain.mails[0]!.text.includes(not), not)
   assert.deepEqual([plain.rpcs[0]!.params.p_circle, plain.rpcs[0]!.params.p_second], [false, false])
 })
 

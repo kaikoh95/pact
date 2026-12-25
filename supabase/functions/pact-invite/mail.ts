@@ -1,6 +1,7 @@
 // The email of a Pact invitation. One layout and one set of fixed words: nothing a caller writes reaches it but
-// their own account name, their circle's name, an amount, and the token in the link. Every invitation makes a
-// friend. One that also asks into a circle, or for a second yes, says so in a tile of its own.
+// their own account name, their room's name, an amount, and the token in the link. Every invitation adds its
+// person to the sender's Circle. One that also adds them to a room, or asks for a second yes, says so in a tile of
+// its own. (In code a room is still a "circle".)
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** "$100.00", or "NZ$100.00": cents are hundredths of any currency, as in Pact. */
@@ -29,12 +30,12 @@ const about = "Pact is an app that does things on a Mac and asks before it pays.
 
 /** The words of the mail. {name} is the sender's account name. Each tile is a line over what the mail shows large. */
 export const words = {
-  subject: "{name} invites you to Pact",
-  heading: "{name} invites you to Pact",
-  body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Confirm, and you are {name}\u2019s friend in Pact: they can let you in to watch or help with a job. Nothing is shared until then.",
-  circle: "{name} also invites you to their circle",
-  second: "{name} also asks for your yes on purchases over",
-  preview: "{name} invites you to Pact. Open it to see what they ask, then confirm or decline.",
+  subject: "{name} adds you to their Circle in Pact",
+  heading: "{name} adds you to their Circle",
+  body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Confirm, and you are in {name}\u2019s Circle: they can let you in to watch or help with a job. Nothing is shared until then.",
+  circle: "and to the room",
+  second: "and asks you to be their second yes for purchases above",
+  preview: "{name} adds you to their Circle in Pact. Open it to see what they ask, then confirm or decline.",
   button: "Open the invitation",
   small:
     "You\u2019ll sign in, or create an account, with this email address. Only this address can confirm. Nothing happens until you do. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",

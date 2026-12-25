@@ -151,7 +151,7 @@ export function Now() {
       {joins}
       {rooms.length > 0 && (
         <section aria-labelledby="rooms">
-          <h2 id="rooms">Rooms</h2>
+          <h2 id="rooms">Shared jobs</h2>
           <ul className="rows">
             {rooms.map(({ room, circle }) => (
               <RoomRow key={room.id} room={room} circle={circle} />

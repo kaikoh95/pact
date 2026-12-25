@@ -25,7 +25,7 @@ const reasons: Record<Reason, string> = {
   messages_off: "you don't let Pact send messages", switched_off: "you have switched it off there", person_in_control: "you took over",
   paused: "you paused Pact", no_grant: "it had no permission for this", expired: "the job had run out of time", closed: "the job had ended",
   already_decided: "it had already been decided", unproven: "the record wasn't signed up to that point",
-  needs_second: "someone you trust has to say yes as well", needs_group: "the room has to say yes as well",
+  needs_second: "someone you trust has to say yes as well", needs_group: "the group has to say yes as well",
   month_unknown: "Pact couldn't reach your main Mac",
   for_asker: "that stays with the person who asked", outside: "this part may not be done there",
   needs_press: "saying yes out loud wasn't enough for this",
@@ -52,7 +52,7 @@ export function why(entries: Entry[], words: Words): Why[] {
   const roomNo = new Set<string>() // the actions the room has said no to, so far
   // a friend has a grant; the one asked for a second yes has none, and didn't visit
   const friends = new Set(bodies.flatMap(b => (b.kind === "grant.given" ? [b.grant.to] : [])))
-  const name = (id: string) => words.guest?.(id) ?? "A friend"
+  const name = (id: string) => words.guest?.(id) ?? "Someone"
   const whose = (finger: { id: string; pact?: boolean }) => (finger.pact ? `${name(finger.id)}'s Pact` : name(finger.id))
   const here = new Map<string, number>() // since when
 
@@ -103,7 +103,7 @@ export function why(entries: Entry[], words: Words): Why[] {
         } else {
           // their own no is told as theirs, whatever the room said
           const room = body.reason === "declined" && answered.get(body.action) !== false && roomNo.has(body.action)
-          const reason = room ? "the room said no" : (reasons[body.reason] ?? "it may not")
+          const reason = room ? "the group said no" : (reasons[body.reason] ?? "it may not")
           line("gate", `Not allowed, because ${reason}`)
         }
         break
@@ -117,7 +117,7 @@ export function why(entries: Entry[], words: Words): Why[] {
       case "step.heard": {
         if (!body.yes) roomNo.add(body.action)
         const count = body.yes ? words.room?.(body.step) : undefined
-        line("other", `The room said ${body.yes ? "yes" : "no"}${count ? `, ${count.yes} of ${count.of}` : ""}`)
+        line("other", `The group said ${body.yes ? "yes" : "no"}${count ? `, ${count.yes} of ${count.of}` : ""}`)
         break
       }
       case "action.done": {
@@ -161,7 +161,7 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       case "control.returned":
         if (by.as === "guest") line("other", `${name(by.id)} gave control back`)
-        else line("you", body.to === undefined ? "You handed back" : `You gave ${words.guest?.(body.to) ?? "a friend"} control`)
+        else line("you", body.to === undefined ? "You handed back" : `You gave ${words.guest?.(body.to) ?? "someone you let in"} control`)
         break
       case "guest.added":
         here.set(body.guest.id, entry.at)

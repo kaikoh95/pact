@@ -14,10 +14,10 @@ export function ShareRecipe({ recipe }: { recipe: string }) {
   const [sent, setSent] = useState<string>()
   const { why, run } = useAction()
   if (!circles?.length) return null
-  const name = (id: string) => cut(circles.find((circle) => circle.id === id)?.name ?? "the circle")
+  const name = (id: string) => cut(circles.find((circle) => circle.id === id)?.name ?? "the room")
   return (
     <div className="share-recipe">
-      <p className="note">Share the steps with a circle. Never a password, a sign-in or a way into your Mac.</p>
+      <p className="note">Share the steps with a room. Never a password, a sign-in or a way into your Mac.</p>
       <div className="buttons">
         {circles.map((circle) => (
           <Button key={circle.id} onClick={() => void run(async () => (setSent(undefined), setShown({ circle: circle.id, what: (await send("sendRecipe", { recipe, circle: circle.id, see: true })).shown })))}>

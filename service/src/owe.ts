@@ -19,7 +19,7 @@ export function unfit(shares: { pays: Id; cents: Record<Id, number> }, money: Mo
   if (parts.some(([, part]) => !Number.isSafeInteger(part) || part <= 0)) return "Every share is at least a cent."
   if (parts.reduce((sum, [, part]) => sum + part, 0) !== money.cents) return "The shares don't add up to the price."
   if (!Object.hasOwn(shares.cents, shares.pays)) return "Whoever pays has a share too."
-  return parts.every(([member]) => inIt(member)) ? null : "Somebody with a share isn't in the room."
+  return parts.every(([member]) => inIt(member)) ? null : "Somebody with a share isn't in the shared job."
 }
 
 /** Who owes whom, from the room's record alone: a share counts once its step is done, or may be. */

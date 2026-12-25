@@ -19,7 +19,7 @@ const wrong = {
   rule: (n: number, why = "it can't be written there") => `Entry ${n} breaks Pact's own rules: ${why[0]!.toLowerCase()}${why.slice(1)}`,
 }
 
-const spoilt = "The room's part of this proof is not as it was signed."
+const spoilt = "The shared job's part of this proof is not as it was signed."
 
 /** What the room's part adds to a job's record, or what is wrong with it. The job's record is checked before this. Every step that the gate heard a yes to or
  *  allowed has to be there, asked for exactly this action, and begun if it was allowed. */
@@ -33,7 +33,7 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
     else if (body.kind === "action.decided" && body.outcome === "allow") allowed.add(body.action)
   }
   const needed = [...asked].filter(([step, one]) => allowed.has(one.id) || heard.some(said => said.step === step && said.yes)).map(([step]) => step)
-  if (part === undefined) return needed.length ? "The room's part of this proof is missing, so nothing shows that the group said yes." : { lines: [] }
+  if (part === undefined) return needed.length ? "The shared job's part of this proof is missing, so nothing shows that the group said yes." : { lines: [] }
   if (!Array.isArray(part)) return spoilt
   const shown = part.flatMap(entry => {
     const body = (entry as Partial<Entry<RoomBody>>)?.event?.body
@@ -46,7 +46,7 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
   for (const id of shown) {
     const { step } = state.steps[id]!, { hash, action } = asked.get(id)!
     const same = step.own === hash && step.meaning === action.meaning && canon(step.where) === canon(action.where) && canon(step.money ?? null) === canon(action.money ?? null)
-    if (!same) return "The room was asked something else than what was done."
+    if (!same) return "The group was asked something else than what was done."
     if (allowed.has(action.id) && !state.steps[id]!.begun) return spoilt
   }
   // what the gate wrote down as it heard it has to be a place in this record
@@ -57,14 +57,14 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
       const body = (entry as Partial<Entry<RoomBody>>).event?.body
       return body?.kind === "room.opened" ? body.terms.members.flatMap(m => m.devices) : body?.kind === "device.added" ? [body.device] : []
     })
-    if (named.some(d => !known.has(`${d.id} ${d.key}`))) return "The room names a device that isn't in your kept copy."
-    if (kept.checkpoints.some(c => c?.log === state.log && c.n <= state.n && state.heads[c.n] !== c.head)) return "The room's part is not what was signed. It was rewritten."
+    if (named.some(d => !known.has(`${d.id} ${d.key}`))) return "The shared job names a device that isn't in your kept copy."
+    if (kept.checkpoints.some(c => c?.log === state.log && c.n <= state.n && state.heads[c.n] !== c.head)) return "The shared job's part is not what was signed. It was rewritten."
   }
   return {
     lines: [
-      "The room's record shows what was asked, who said what and by which rule it counted.",
+      "The shared job's record shows what was asked, who said what and by which rule it counted.",
       ...missing ? [`${missing} more ${missing === 1 ? "entry is" : "entries are"} about other things this group was asked.`] : [],
-      ...confirmed.length ? [] : ["Only the Mac that keeps the room's order and whoever asked have signed for it so far."],
+      ...confirmed.length ? [] : ["Only the Mac that keeps the shared job's order and whoever asked have signed for it so far."],
     ],
   }
 }
@@ -78,7 +78,7 @@ export function listSays(proof: ListProof): { ok: boolean; lines: string[] } {
   const no = (line: string) => ({ ok: false, lines: [line] })
   if (!Array.isArray(proof.lists) || !proof.lists.length || !Array.isArray(proof.room)) return no("This isn't a Pact proof.")
   const found = checkList(proof.room, proof.lists)
-  if (typeof found === "string") return no(found === "missing" ? "The list isn't in this part of the room's record." : spoilt)
+  if (typeof found === "string") return no(found === "missing" ? "The list isn't in this part of the shared job's record." : spoilt)
   const lines: string[] = []
   const done = new Map<Hex, string>() // by the entry that handed it in: the fingerprint of its result
   for (const id of proof.lists) {
@@ -95,7 +95,7 @@ export function listSays(proof: ListProof): { ok: boolean; lines: string[] } {
       ...(where.includes("disputed") ? ["A part is disputed."] : []),
     )
   }
-  if (found.missing) lines.push(`${found.missing} ${found.missing === 1 ? "entry of the room isn't" : "entries of the room aren't"} shown. They belong to other things.`)
+  if (found.missing) lines.push(`${found.missing} ${found.missing === 1 ? "entry of the shared job isn't" : "entries of the shared job aren't"} shown. They belong to other things.`)
   if (proof.results !== undefined) {
     if (typeof proof.results !== "object" || proof.results === null) return no("This isn't a Pact proof.")
     for (const [hash, result] of Object.entries(proof.results)) {

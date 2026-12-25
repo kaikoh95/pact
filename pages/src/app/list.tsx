@@ -369,7 +369,7 @@ function Ask({ job, circles, onClose }: { job: string; circles: NonNullable<Retu
     <Dialog title="Get help" onClose={onClose}>
       <form onSubmit={ask}>
         <label className="labelled">
-          Which circle
+          Which room
           <span className="select">
             <select className="field" value={id} onChange={(event) => setId(event.target.value)}>
               {circles.map((one) => (

@@ -255,7 +255,7 @@ test("a friend's Pay now asks the owner, whatever was allowed ahead", () => {
   seal(log)
   const lenient = { freeCents: 10_000, free: [{ what: "book" as const, until: 999 }] }
   is(log, id, "ask", "needs_yes", lenient)
-  refused(log, gatekeeper, decided(id, "allow", "allowed_ahead"), /friend/)
+  refused(log, gatekeeper, decided(id, "allow", "allowed_ahead"), /let in/)
   const booking = pressed(log, "t2", "book")
   seal(log)
   is(log, booking, "ask", "needs_yes", lenient)
@@ -363,8 +363,8 @@ test("from another key it doesn't count, and a friend's can't stand in its way",
   assert.match(why_(log, mia, seconded(log), 10, eveKeys.secret)!, /signed/)
   put(log, person, added(guest("ben", benKeys.key)))
   put(log, person, grantTo("ben"))
-  refused(log, ben, seconded(log), /friend/)
-  refused(log, ben, seconded(log, false), /friend/)
+  refused(log, ben, seconded(log), /let in/)
+  refused(log, ben, seconded(log, false), /let in/)
   // someone the owner added who isn't the one in the limits
   put(log, person, added(guest("eve", eveKeys.key, "watch")))
   put(log, eve, seconded(log))
@@ -485,13 +485,13 @@ test("why says who watched, what they pressed and who said yes as well", () => {
 })
 test("in someone else's proof it says a friend", () => {
   const lines = why(all().entries, { deed: () => undefined, said: () => undefined }).map(l => l.words)
-  for (const line of ["A friend took control", "A friend pressed something", "A friend said yes as well"]) assert.ok(lines.includes(line), `${line} in ${lines.join(" | ")}`)
+  for (const line of ["Someone took control", "Someone pressed something", "Someone said yes as well"]) assert.ok(lines.includes(line), `${line} in ${lines.join(" | ")}`)
   assert.ok(!lines.some(l => /ben|mia/i.test(l)))
 })
 test("what a friend or the second person did is theirs, never Pact's", () => {
   for (const words of [store, { deed: () => undefined, said: () => undefined }]) {
     const lines = why(all().entries, words)
-    const theirs = lines.filter(l => /^(Ben|Mia|A friend) /.test(l.words))
+    const theirs = lines.filter(l => /^(Ben|Mia|Someone) /.test(l.words))
     assert.equal(theirs.length, 5, theirs.map(l => l.words).join(" | "))
     for (const line of theirs) assert.equal(line.who, "other", line.words)
     assert.equal(lines.filter(l => l.who === "other").length, 5)

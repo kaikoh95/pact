@@ -619,7 +619,7 @@ export function openPortal(o: {
       // A friend's keys are a friend's alone: never the ones a browser is paired with as its person's own, or to say a second yes.
       const [them, ...also] = good.filter(them => !sharesKeys(saved.browsers, them))
       if (!them) throw new Sorry("Pact doesn't know a browser of theirs. Ask them to open Pact's portal, signed in.")
-      const browser: Kept = { id: newId(), print: them.print, key: them.key, sign: them.sign, name: plain(name) || "A friend", what: "friend", seen: o.now(), job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000, ...also.length && { also } }
+      const browser: Kept = { id: newId(), print: them.print, key: them.key, sign: them.sign, name: plain(name) || "Someone you let in", what: "friend", seen: o.now(), job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000, ...also.length && { also } }
       writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
       saved.browsers.push(browser)
       watchClock(browser)

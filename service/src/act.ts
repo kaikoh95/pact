@@ -957,7 +957,7 @@ export function openAct(floor: Floor) {
       job: job.id, group: floor.group(job.kept.room!), questions: floor.questions, signal,
       wish: {
         id: action.action.step!, meaning: reading.meaning as "pay", where: reading.where, ...(reading.money && { money: reading.money }), own: action.hash,
-        title: card.title, yes: `Ask the room, then ${verbs[reading.meaning] ?? "go ahead"}`, place: reading.where.site ?? reading.where.app,
+        title: card.title, yes: `Ask the group, then ${verbs[reading.meaning] ?? "go ahead"}`, place: reading.where.site ?? reading.where.app,
         lines: [...(button ? [button] : []), itsOwn(wanted.say, wanted.why) ?? "Nothing more was said."],
       },
       answered: yes => {
@@ -1354,7 +1354,7 @@ export function openAct(floor: Floor) {
       // the room's no
       job.declined.add(reading.same)
       settle(job, deed.id, reading)
-      step(job, deed.id, { state: "refused", reason: "The room said no" })
+      step(job, deed.id, { state: "refused", reason: "The group said no" })
       return { why: "no", words: answers.roomNo }
     }
     if (got.is === "no" || got.is === "back") {
@@ -1366,11 +1366,11 @@ export function openAct(floor: Floor) {
     drop(job, deed, "needs_yes")
     if (got.why === OVER) {
       // nothing in this room can say yes any more, so the job says so and offers to go on outside it
-      step(job, deed.id, { reason: "The room is over" })
-      floor.end(job, "stopped", "gate", OVER, { again: "Start this again outside the room" })
+      step(job, deed.id, { reason: "The shared job is over" })
+      floor.end(job, "stopped", "gate", OVER, { again: "Start this again outside the shared job" })
       return "interrupted"
     }
-    const why = got.is === "late" ? "The room didn't answer in time" : got.why!
+    const why = got.is === "late" ? "The group didn't answer in time" : got.why!
     step(job, deed.id, { reason: why })
     return { why: "refused", words: `${why.replace(/\.$/, "")}, so nothing was done.` }
   }
@@ -1642,7 +1642,7 @@ const plainly: Record<Reason, string> = {
   over_month: "It would go over your limit for the month", amount_unclear: "The amount wasn't clear", declined: "You said no", drafts_only: "You send your messages yourself",
   messages_off: "You don't let Pact send messages", switched_off: "You have switched it off there", person_in_control: "You took over", paused: "You paused Pact",
   no_grant: "It had no permission for this", expired: "The job had run out of time", closed: "The job had ended", already_decided: "It was already decided",
-  unproven: "Pact couldn't write it down", needs_second: "It needed a second yes", needs_group: "The room hasn't said yes", needs_press: "It needed a press",
+  unproven: "Pact couldn't write it down", needs_second: "It needed a second yes", needs_group: "The group hasn't said yes", needs_press: "It needed a press",
   month_unknown: "Pact couldn't reach your main Mac", for_asker: "That stays with the person who asked", outside: "It is outside what this part may use",
 }
 

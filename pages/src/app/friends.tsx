@@ -93,9 +93,9 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
       ) : code && left ? (
         <>
           <p>
-            {called || "Your friend"} points their phone’s camera at this code, or opens the link. They then read you three words.
+            {called || "Whoever you let in"} points their phone’s camera at this code, or opens the link. They then read you three words.
           </p>
-          <Code text={code.code} label="Code for your friend to scan" />
+          <Code text={code.code} label="Code for them to scan" />
           <p className="note centre">Works once, for {Math.ceil(left / 1000)} more seconds.</p>
           <CopyLink key={code.code} link={code.code} />
         </>
@@ -106,7 +106,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
           <p>They see only the window this job is working in, nothing that lies over it, and nothing while you are in control. Everything they do is in the record under their name.</p>
           {friends.length > 0 && (
             <label className="labelled">
-              <span>From your friends</span>
+              <span>From your Circle</span>
               <select className="field" value={friend ? picked : ""} onChange={(event) => setPicked(event.target.value)}>
                 <option value="">Someone else, with a code</option>
                 {friends.map((one) => (
@@ -119,7 +119,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
             </label>
           )}
           {friend ? (
-            <p className="note">No code is needed: {friend.name} accepted your invitation. They are in only for this visit, with what you tick here.</p>
+            <p className="note">No code is needed: {friend.name} is in your Circle. They are in only for this visit, with what you tick here.</p>
           ) : (
             <label className="labelled">
               <span>Their name</span>

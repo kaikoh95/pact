@@ -374,8 +374,8 @@ export function openShares(o: {
         const { room: id, person, watch, control, minutes } = details
         const r = room(id), c = r && circle(r.circle)
         if (!r || !c || (watch !== undefined && typeof watch !== "boolean") || (control !== undefined && typeof control !== "boolean") || (minutes !== undefined && !(minutes > 0))) throw new Sorry(NOT_UNDERSTOOD)
-        if (!inIt(r, c.me)) throw new Sorry("Join that room first.")
-        if (person === c.me || !inIt(r, person) || !c.cards[person]) throw new Sorry("That person isn’t in the room.")
+        if (!inIt(r, c.me)) throw new Sorry("Join that shared job first.")
+        if (person === c.me || !inIt(r, person) || !c.cards[person]) throw new Sorry("That person isn’t in the shared job.")
         const before = gave.get(id)?.get(person)
         const until = minutes !== undefined ? Math.min(o.now() + minutes * 60_000, r.until) : before?.until ?? r.until
         const next: Grant = { watch: watch ?? before?.watch ?? false, control: control ?? before?.control ?? false, until, ai: before?.ai ?? "" }

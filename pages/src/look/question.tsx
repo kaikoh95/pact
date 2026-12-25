@@ -88,7 +88,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
       {question.kind === "second" && <p className="ask-line">Since {time(question.at)}</p>}
       {theirs !== undefined && (
         <label className="labelled">
-          The room will read this
+          Everyone in the job will read this
           <input className="field" value={line} maxLength={500} onChange={(event) => setLine(event.target.value)} />
         </label>
       )}

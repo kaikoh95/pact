@@ -131,7 +131,7 @@ export function openBrowsers(o: {
   }
   /** The same beside something else that was just done: that stands, whether or not this could be written down. */
   const befriend = (came: Omit<Came, "at">) => {
-    try { remember(came) } catch (error) { console.error(`Pact couldn't write down a friend: ${error instanceof Error ? error.name : "unknown"}`) }
+    try { remember(came) } catch (error) { console.error(`Pact couldn't write down a Pact in your Circle: ${error instanceof Error ? error.name : "unknown"}`) }
   }
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
@@ -476,7 +476,7 @@ export function openBrowsers(o: {
       list: invites().sort((a, b) => b.at - a.at).map(one => ({
         id: one.id, at: one.at, until: one.until, state: one.state,
         ...one.to !== undefined ? { to: one.to } : one.state === "sent" && { link: linkOf(pages, one.token) },
-        ...one.circle !== undefined && { circle: named.find(circle => circle.id === one.circle)?.name ?? "A circle" },
+        ...one.circle !== undefined && { circle: named.find(circle => circle.id === one.circle)?.name ?? "A room" },
         ...one.second !== undefined && { second: one.second },
         ...one.name !== undefined && { name: one.name }, ...one.address !== undefined && { address: one.address },
       })),
@@ -500,7 +500,7 @@ export function openBrowsers(o: {
       try {
         if (!o.known || !account.mails()) throw new Sorry("Invitations aren’t available right now. Check that this Mac is signed in.")
         const circle = said.circle === undefined ? undefined : circles?.list().find(one => one.id === said.circle)
-        if (said.circle !== undefined && !circle) throw new Sorry("Only whoever started that circle can invite to it.")
+        if (said.circle !== undefined && !circle) throw new Sorry("Only whoever started that room can add someone to it.")
         const { second } = said
         if (second !== undefined && (typeof second !== "number" || !Number.isSafeInteger(second) || second < 0)) throw new Sorry(NOT_UNDERSTOOD)
         let to: (string | undefined)[] = [undefined] // without an address: one link
@@ -566,18 +566,18 @@ export function openBrowsers(o: {
     /** A friend from the list, into one job for a while. The owner chooses what they may do there, each time. Any
      *  browser that is signed in to their account can come: the keys are the ones those browsers left. */
     async letFriendIn(details) {
-      if (!o.friends || !o.known) throw new Sorry("Friends come in a later version.")
+      if (!o.friends || !o.known) throw new Sorry("Letting someone in comes in a later version.")
       const said = Object(details) as Record<string, unknown>
       if (o.now() - lookedAt > 10_000) await look() // a browser they signed in on a moment ago counts
       const one = o.known.list().find(friend => friend.id === said.friend)
-      if (!one) throw new Sorry("They aren’t on your list of friends any more.")
-      const name = [...(one.name || "Your friend")].slice(0, 40).join(""), keys = keysOf(one)
+      if (!one) throw new Sorry("They aren’t in your Circle any more.")
+      const name = [...(one.name || "Someone in your Circle")].slice(0, 40).join(""), keys = keysOf(one)
       if (!keys.length) throw new Sorry(`Pact doesn’t know a browser of ${one.name ? `${one.name}’s` : "theirs"} yet. Ask them to open Pact’s portal, signed in. Or show them a code instead.`)
       const visit = o.friends.invite({ what: "friend", job: said.job, may: said.may, minutes: said.minutes, name, ...(said.keep === true && { keep: true }) })
       portal.visit(keys, name, visit)
     },
     async code(details) {
-      if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
+      if (details.what === "friend" && !o.friends) throw new Sorry("Letting someone in comes in a later version.")
       let visit: Visit = details.what === "friend" ? o.friends!.invite(details) : { what: "mine" }
       if (details.what === "second") {
         const { cents, name } = details

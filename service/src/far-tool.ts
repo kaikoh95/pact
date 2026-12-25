@@ -50,7 +50,7 @@ export function openFarTool(o: {
   }
   return async (job: Id, details: unknown, signal: AbortSignal): Promise<Got> => {
     const d = Object(details) as Call, room = o.room(job)
-    if (room === undefined) return { words: "This job isn't in a room, so there is nobody's window to use." }
+    if (room === undefined) return { words: "This job isn't part of a shared job, so there is nobody's window to use." }
     const givers = o.givers(room), owner = whose(givers, typeof d.of === "string" ? d.of : undefined)
     if (!givers.some(one => one.id === owner)) return { words: owner }
     const wanted = farWanted(d), line = o.line(room, owner), name = givers.find(one => one.id === owner)!.name

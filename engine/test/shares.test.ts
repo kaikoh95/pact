@@ -105,12 +105,12 @@ const begin = (r: Room, id: string) => r.why("pact", "ana", { kind: "step.begun"
 test("after 60.00 of 100.00, another 40.00 may begin and 40.01 may not", () => {
   const r = sixty("done")
   assert.equal(begin(r, pay(r, 4000)), null)
-  assert.match(begin(r, pay(r, 4001)) ?? "(accepted)", /more than the room/)
+  assert.match(begin(r, pay(r, 4001)) ?? "(accepted)", /more than the shared job/)
 })
 test("what is begun or unknown counts against it, and what failed doesn't", () => {
   for (const result of ["begun", "unknown"] as const) {
     const r = sixty(result)
-    assert.match(begin(r, pay(r, 4001)) ?? "(accepted)", /more than the room/, result)
+    assert.match(begin(r, pay(r, 4001)) ?? "(accepted)", /more than the shared job/, result)
   }
   const r = sixty("failed")
   assert.equal(begin(r, pay(r, 10_000)), null)

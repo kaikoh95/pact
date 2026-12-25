@@ -80,7 +80,7 @@ export function far(o: {
         : notDone("The other Mac couldn't do that."))
     },
     close() {
-      for (const done of waiting.values()) done(notDone("The room is over."))
+      for (const done of waiting.values()) done(notDone("The shared job is over."))
       waiting.clear()
     },
   }
