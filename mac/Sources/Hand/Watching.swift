@@ -25,6 +25,13 @@ final class Watching: Sendable {
     })
   }
 
+  /// Asked by the service when it finds the hands: the switches, and before them whether the Mac is locked.
+  func state() async -> SwitchState {
+    await ready.value
+    await watch.tellIfLocked()
+    return await switches.state()
+  }
+
   func watch(_ windows: [Int]) async {
     await ready.value
     await watch.watch(windows)

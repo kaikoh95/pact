@@ -188,7 +188,7 @@ public actor Hands {
     // MARK: - Task 5: recordEnd
     case .recordEnd(let ask): return try await watching.recordings.end(ask.file)
     // MARK: - Task 5: switches
-    case .switches: return await watching.switches.state()
+    case .switches: return await watching.state()
     // MARK: - Task 5: openSwitch
     case .openSwitch(let ask): await watching.switches.open(ask.which); return Nothing()
     // MARK: - Task 5: icon

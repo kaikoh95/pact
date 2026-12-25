@@ -339,6 +339,11 @@ actor Watch {
     on(distributed, .init("com.apple.screenIsUnlocked")) { await $0.mac(.unlocked) }
   }
 
+  /// The service takes a Mac for unlocked until it hears otherwise, and nothing changes on one that was locked all along.
+  func tellIfLocked() {
+    if awake.locked { say(.awake(awake: awake.awake, locked: true)) }
+  }
+
   private func mac(_ event: Awake.Event) async {
     let was = awake.awake
     if let news = awake.heard(event) { say(news) }
