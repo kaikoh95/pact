@@ -70,6 +70,7 @@ const past = async (page: Page, kind = "grass") => {
 const PLACES = {
   film: { id: "film", on: "#film .frame", words: "#film h2 + p" },
   faqs: { id: "answers", on: "#answers", words: "#facts h2" },
+  install: { id: "setup", on: "#setup", words: "#install h2" },
   signup: { id: "email", on: "#email", words: "#soon h2 + p" },
 } as const
 type Place = keyof typeof PLACES
@@ -474,7 +475,10 @@ test("both menus work by keyboard, and with reduced motion nothing flies", LIMIT
   await choose("j")
   await until(page, filmLit)
   assert.ok(await focused(page, "#film video"), "the focus is on the film")
-  await choose("s")
+  await choose("i")
+  await until(page, () => !!document.querySelector("#setup.lit"))
+  assert.ok(await focused(page, "#setup a"), "the focus is on the download")
+  await choose("o")
   await until(page, () => !!document.querySelector("#email.lit"))
   assert.ok(await focused(page, "#email"), "the focus is in the email field")
   await choose("h")

@@ -14,6 +14,7 @@ type Stand = {
   tall?: number
   film?: At
   faqs?: At
+  install?: At
   signup?: At
 }
 
@@ -26,13 +27,14 @@ const view = ({
   tall = h,
   film = null,
   faqs = null,
+  install = null,
   signup = null,
 }: Stand): View => ({
   h,
   bottom,
   rest,
   tall,
-  rects: { film: box(film), faqs: box(faqs), signup: box(signup) },
+  rects: { film: box(film), faqs: box(faqs), install: box(install), signup: box(signup) },
 })
 
 type Row = Stand & { name: string; current: Spot; place: Spot }
@@ -85,6 +87,7 @@ type Page = {
   stage: number
   film: [number, number]
   faqs: [number, number]
+  install?: [number, number]
   signup: [number, number]
   length: number
   free: number
@@ -99,6 +102,7 @@ const PAGES: Page[] = [
   { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
   { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
   { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
+  { name: "G 1440x900 with the steps to install", h: 900, stage: 900, film: [1207, 630], install: [2102, 523], faqs: [2946, 210], signup: [3489, 48], length: 3862, free: 111, circle: [670.5, 769.5], size: 72, across: [192, 1248] },
   { name: "F like A, its film under the circle", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, circle: [670.5, 769.5], size: 72, across: [700, 1280] },
 ]
 
@@ -112,6 +116,7 @@ function scrolledTo(page: Page, y: number, tall = page.h): View {
     rest: Math.max(0, page.length - page.h - y),
     film: at(page.film),
     faqs: at(page.faqs),
+    install: page.install ? at(page.install) : null,
     signup: at(page.signup),
   })
 }
@@ -167,7 +172,9 @@ test("each place comes once on the way down and once on the way up", () => {
       }
       const { down, up } = walk(page, offset)
       const got = { down: changes(down), up: changes(up) }
-      const right = got.down.join() === "film,faqs,signup" && got.up.join() === "faqs,film,home"
+      const boxes = page.install ? "film,install,faqs,signup" : "film,faqs,signup"
+      const back = page.install ? "faqs,install,film,home" : "faqs,film,home"
+      const right = got.down.join() === boxes && got.up.join() === back
       if (!right && !wrong.has(page.name)) wrong.set(page.name, got)
     }
   assert.deepEqual(Object.fromEntries(wrong), {}, "pages with other places than one each")
@@ -252,7 +259,7 @@ test("a page that got shorter isn't the visitor moving it", () => {
 
 // A box of a page as it stands in the window at y, with its words above it, and the seat on it.
 function sitting(page: Page, place: Boxed, kind: Avatar, y: number) {
-  const [at, height] = page[place]
+  const [at, height] = page[place]!
   const [left, right] = page.across
   const box = { left, right, top: at - y, bottom: at - y + height }
   const text = { left: left + 90, right: right - 90, top: box.top - 70, bottom: box.top - 40 }

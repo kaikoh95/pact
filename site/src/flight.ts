@@ -5,8 +5,8 @@ import type { Boxed, BoxRead, Spot } from "./places.ts"
 const TIME = 0.6,
   OFF = 5
 const FEET: Record<Avatar, number> = { fire: 0.95, water: 0.81, grass: 0.95 }
-const MOST: Record<Boxed, number> = { film: 72, faqs: 72, signup: 64 }
-const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, signup: 13 }
+const MOST: Record<Boxed, number> = { film: 72, faqs: 72, install: 64, signup: 64 }
+const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, install: 16, signup: 13 }
 // Where the avatar's middle is, how big it is and how solid.
 export type Seat = [x: number, y: number, size: number, solid: number]
 type Edges = { left: number; right: number; top: number; bottom: number }
