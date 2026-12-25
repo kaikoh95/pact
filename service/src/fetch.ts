@@ -1,5 +1,5 @@
 import { limits } from "../../engine/src/limits.ts"
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs"
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs"
 import { dirname } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import type { Id, Print } from "../../engine/src/types.ts"
@@ -127,5 +127,3 @@ export function lineOfFile(path: string, name: string, type: string, salt: strin
     return { name: name.replace(/[\\/\0]/g, "_").slice(-120), type, bytes: all.length, print: print(new Uint8Array(all), salt), salt }
   } catch { return }
 }
-
-export const removeFile = (file: string) => { try { rmSync(file, { force: true }) } catch {} }

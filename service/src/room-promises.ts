@@ -12,8 +12,6 @@ declare module "./private.ts" {
 type Circle = { me: Id; mesh: Mesh | undefined; members: Id[] }
 const AHEAD = 5 * 60_000 // a word from further in the future than this is another Mac's wrong clock, or a lie
 
-export type RoomPromisesOpen = ReturnType<typeof openRoomPromises>
-
 export function openRoomPromises(o: {
   circles: { list(): { id: Id }[]; of(circle: Id): Circle; gone(circle: Id): boolean; onChange(listen: (circle: Id) => void): () => void }
   mine(circle: Id): RoomPromise[]

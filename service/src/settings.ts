@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import pack from "../../package.json" with { type: "json" }
 import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Commands, Like, Me, Settings, Stopped, Switches, Views as Views_ } from "./contract.ts"
+import type { Commands, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"

@@ -226,7 +226,7 @@ export function openChat(o: {
     if (news) tell(circle)
   }
 
-  const shown = (c: Circle, line: ChatKeptLine): ChatLine => line.signed
+  const shown = (line: ChatKeptLine): ChatLine => line.signed
     ? { id: line.id, at: line.at, who: line.signed.what.member, words: line.signed.what.words, ...line.signed.what.pact && { pact: true as const } }
     : { id: line.id, at: line.at, job: { room: line.job!.room, title: line.job!.title, is: line.job!.is }, ...line.job!.by && { who: line.job!.by } }
 
@@ -235,7 +235,7 @@ export function openChat(o: {
     if (!c) return null
     const chat = kept(circle)
     return {
-      circle, lines: chat.lines.slice(-PAGE).map(line => shown(c, line)), more: chat.lines.length > PAGE, unseen: chat.unseen.length,
+      circle, lines: chat.lines.slice(-PAGE).map(line => shown(line)), more: chat.lines.length > PAGE, unseen: chat.unseen.length,
       mute: !!chat.mute, pact: !!chat.pact, pactName: c.cards[c.me]?.pact.name ?? "Pact", ...answering.get(circle)?.busy && { answering: true as const },
     }
   }
@@ -278,7 +278,7 @@ export function openChat(o: {
       if (details.before !== undefined) {
         const all = kept(circle).lines, at = all.findIndex(line => line.id === details.before)
         if (at < 0) return { lines: [], more: false }
-        return { lines: all.slice(Math.max(0, at - PAGE), at).map(line => shown(c, line)), more: at > PAGE }
+        return { lines: all.slice(Math.max(0, at - PAGE), at).map(line => shown(line)), more: at > PAGE }
       }
     },
   }

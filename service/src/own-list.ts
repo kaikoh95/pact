@@ -109,8 +109,6 @@ export function openMateWorker(o: {
   return { close() { closed = true; beat?.(); doing?.stop() } }
 }
 
-export type OwnLists = ReturnType<typeof openOwnLists>
-
 export function openOwnLists(o: {
   record: Ledger
   private: Private

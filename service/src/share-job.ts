@@ -30,8 +30,6 @@ const WHY_NOT: Partial<Record<Reason, string>> = {
   over_limit: "It is over your limit", over_month: "It would go over your limit for the month",
 }
 
-export type Owe = ReturnType<typeof openOwe>
-
 export function openOwe(o: {
   rooms: Pick<Rooms, "record" | "list" | "onChange" | "circleOf">
   circles: Under
