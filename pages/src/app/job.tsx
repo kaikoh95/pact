@@ -22,6 +22,7 @@ import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
+import { OfferLine, useOffers } from "./offer.tsx"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends } from "./friends.tsx"
@@ -96,6 +97,7 @@ function Said({ job }: { job: Job }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   const open = !ended(job.state)
+  const offers = useOffers({ job: job.id })
   function say(event: FormEvent) {
     event.preventDefault()
     const said = words.trim()
@@ -105,6 +107,7 @@ function Said({ job }: { job: Job }) {
         const started = await send("say", { job: job.id, words: said })
         setWords("")
         if (started) go(`/job/${started.job}`)
+        else if (!job.promise) offers.wrote() // their Pact may offer to do what they wrote as something of its own
       })
   }
   // a promise is steered in its parts: what they write changes its budget, date or rhythm, or goes to its next look
@@ -118,7 +121,7 @@ function Said({ job }: { job: Job }) {
   const shown = open || job.chat.length > 0
   const form = (
     <form className="say gel" onSubmit={say}>
-      <input aria-label={box} placeholder={box} value={words} onChange={(event) => setWords(event.target.value)} />
+      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
       <Button submit look="go" className="round" busy={busy} aria-label="Send">
         <Icon name="arrow-up" />
       </Button>
@@ -147,6 +150,7 @@ function Said({ job }: { job: Job }) {
       ) : (
         form
       )}
+      <OfferLine id={job.id} />
       <Problem why={why} />
       <CallSound job={job} />
     </section>

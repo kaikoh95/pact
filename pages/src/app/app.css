@@ -233,6 +233,15 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .chat li[data-from="you"] p { border-radius: 18px 18px 6px; background: var(--warm); color: var(--on-warm) }
 .chat time { padding: 0 6px; font-size: .75rem; color: var(--soft) }
 .say { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px }
+/* What their own Pact offers them, under a chat: one small line that only their windows show */
+.offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--bubble); font-size: .9375rem }
+.offer-words { display: flex; flex-direction: column; flex: 1 1 14em; min-width: 0; font-weight: 600 }
+.offer-words > .note { font-size: .8125rem; font-weight: 400 }
+.offer-buttons { display: flex; flex-wrap: wrap; gap: 8px }
+.offer .btn { min-height: 40px; padding: .35em 1.1em }
+.offer[data-state="started"] { padding-block: 6px }
+.offer[data-state="started"] .offer-words { flex: 0 1 auto }
+.offer[data-state="started"] .link { margin-right: auto }
 .say input { flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; border: 0; background: none; border-radius: 999px }
 .say input:focus-visible { outline-offset: -2px }
 

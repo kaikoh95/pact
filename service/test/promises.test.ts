@@ -107,7 +107,7 @@ function world(t: TestContext, real = false) {
   const kinds = () => written.map(one => `${one.as} ${one.body.kind}`)
   const used = (id: string, tokens: number) => store.put("job", id, { ...store.get("job", id)!, used: { in: tokens, out: 0, cached: 0 } }, id)
   const going = (id: string) => ({ id, kept: store.get("job", id)! }) as unknown as Going
-  return { grants, theirs, reads, asked, opened, on, keys, askRoom: (id: string) => hooks.room!(going(id)), roomSaid: (id: string, how: RoomSaid) => hooks.heard!(id, how), ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id), limit: (id: string, words: string, until?: number) => hooks.limit!(id, words, until) }
+  return { grants, theirs, reads, asked, opened, on, keys, askRoom: (id: string) => hooks.room!(going(id)), roomSaid: (id: string, how: RoomSaid) => hooks.heard!(id, how), ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id), watching: (job: object) => hooks.watching!(job as Going), saw: (job: object, details: Record<string, unknown>) => hooks.tool(job as Going, "saw_for_promise", details), limit: (id: string, words: string, until?: number) => hooks.limit!(id, words, until) }
 }
 
 const fitbit = { what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, tell: "under $150" }
@@ -444,4 +444,63 @@ test("when a look is next reads as a person says it", () => {
   assert.equal(when(T + DAY, T), "tomorrow 9am")
   assert.equal(when(T + 3 * DAY, T), "Friday 9am")
   assert.equal(when(T + 14 * DAY, T), "15 December 9am")
+})
+
+// ---------- Glancing along the way ----------
+
+test("a sighting is taken only for the person's own open promise, is signed by the Pact, and tells at once when it meets what they asked", async t => {
+  const w = world(t, true)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  await w.lookDone(id!, { found: "$162.00 at shop.example", where: "shop.example", cents: 16200 })
+  const { promise: gone } = await w.promises.handlers.promise({ what: "the price of a kettle", by: T + 5 * DAY })
+  await w.promises.handlers.changePromise({ id: gone!, release: true })
+  const { promise: resting } = await w.promises.handlers.promise({ what: "the price of a lamp", by: T + 5 * DAY })
+  await w.lookDone(resting!, { found: "$40.00" })
+  await w.promises.handlers.changePromise({ id: resting!, pause: true })
+  const job = { id: "shopping", kept: { title: "Order the weekly groceries" } }
+  // what the job's AI is told: the open one, by its id, and never one that ended or is paused
+  assert.match(w.watching(job)!, new RegExp(`never go looking[\\s\\S]*- ${id}: the lowest price for a Fitbit Air \\(to be told at once when: under \\$150\\)$`))
+  const before = w.kinds().length, news = w.noticed.length
+  for (const promise of ["nobody's", gone, resting, undefined]) assert.match((await w.saw(job, { promise, found: "$1.00", cents: 100 })).words, /nothing was noted/)
+  // a part of somebody else's job, and a look of the promise itself, have nothing to note it for
+  assert.equal(w.watching({ id: "part", kept: { title: "A part", part: { list: "l", part: "p", for: "Sam" } } }), undefined)
+  assert.match((await w.saw({ id: "part", kept: { title: "A part", part: { list: "l", part: "p", for: "Sam" } } }, { promise: id, found: "$1.00", cents: 100 })).words, /nothing was noted/)
+  assert.match((await w.saw({ id, kept: w.store.get("job", id!)! }, { promise: id, found: "$1.00", cents: 100 })).words, /nothing was noted/)
+  assert.equal(w.kinds().length, before, "nothing was written for any of them")
+  assert.equal(w.noticed.length, news)
+
+  // seen, and not under $150: noted and signed, and nobody is told
+  assert.match((await w.saw(job, { promise: id, found: "$155.00 at market.example", where: "market.example", cents: 15500, tell: true })).words, /^Noted/)
+  assert.equal(w.kinds().at(-1), "pact promise.seen")
+  assert.equal(w.noticed.length, news, "the amount they named is held to the price that was read, whatever the AI says")
+  // the same page again in the same job is one line
+  assert.match((await w.saw(job, { promise: id, found: "$155.00, still", where: "market.example", cents: 15500 })).words, /noted already/)
+  // under $150: they are told at once
+  w.pass(MINUTE)
+  await w.saw(job, { promise: id, found: "$149.00 at market.example", where: "market.example", cents: 14900 })
+  assert.equal(w.noticed.length, news + 1)
+  const p = w.store.get("promise", id!)!
+  assert.deepEqual(p.seen, [
+    { at: T, found: "$155.00 at market.example", where: "market.example", price: { cents: 15500, currency: "USD" }, job: "shopping", title: "Order the weekly groceries" },
+    { at: T + MINUTE, found: "$149.00 at market.example", where: "market.example", price: { cents: 14900, currency: "USD" }, job: "shopping", title: "Order the weekly groceries", told: true },
+  ])
+  assert.match(p.news!.words, /^Seen while doing “Order the weekly groceries”: \$149\.00/)
+  assert.equal(p.looks.length, 1, "it is no look")
+  // the real record took both, signed by this Mac's Pact, and the next look is told of them
+  const entries = w.ledger!.entries(id!).filter(entry => entry.event.body.kind === "promise.seen")
+  assert.equal(entries.length, 2)
+  assert.ok(entries.every(entry => entry.event.by.as === "pact" && (entry.event.body as { job: string }).job === "shopping"))
+  assert.equal(w.ledger!.checked(id!).ok, true)
+  assert.match(w.brief(id!)!, /Seen along the way since then[\s\S]*\$149\.00 at market\.example, at market\.example/)
+  assert.equal(w.room.length, 0, "nothing of it goes to a room")
+})
+
+test("a shared job notes a sighting only for a promise of its own room", async t => {
+  const w = world(t)
+  const { promise: own } = await w.promises.handlers.promise(fitbit)
+  const { promise: rooms } = await w.promises.handlers.promise({ what: "the price of a tent", by: T + 5 * DAY, room: "family" })
+  const shared = { id: "shared", kept: { title: "Camping trip", room: "room-1", circle: "family" } }
+  assert.ok(w.watching(shared)!.includes(rooms!) && !w.watching(shared)!.includes(own!))
+  assert.match((await w.saw(shared, { promise: own, found: "$140.00", cents: 14000 })).words, /nothing was noted/)
+  assert.match((await w.saw(shared, { promise: rooms, found: "$90.00", cents: 9000 })).words, /^Noted/)
 })

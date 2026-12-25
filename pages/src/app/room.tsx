@@ -407,9 +407,10 @@ function Sure({ title, go: label, onGo, onClose, children }: { title: string; go
 
 const LASTS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [1440, "1 day"], [10080, "7 days"]]
 
-export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => void }) {
+/** words: what it starts with, from a line of theirs their Pact offered to do. onOpened: it was started, and this is it. */
+export function OpenRoom({ circle, onClose, words: first = "", onOpened }: { circle: Circle; onClose: () => void; words?: string; onOpened?: (room: string) => unknown }) {
   const others = circle.people.filter((person) => !person.you)
-  const [words, setWords] = useState("")
+  const [words, setWords] = useState(first)
   const [asked, setAsked] = useState(() => new Set(askedAtFirst(others.map((person) => person.id))))
   const [by, setBy] = useState<Rule["by"]>("all")
   const [leader, setLeader] = useState(circle.people[0]!.id)
@@ -424,6 +425,7 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
     if (!people.length) return say("Ask at least one person.")
     void run(async () => {
       const { room } = await send("openRoom", { circle: circle.id, words: words.trim(), people: people.map((person) => person.id), rule: by === "leader" ? { by, leader: chosen } : { by }, minutes })
+      await onOpened?.(room)
       onClose()
       go(`/room/${room}`)
     })

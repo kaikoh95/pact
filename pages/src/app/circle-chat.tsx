@@ -9,6 +9,7 @@ import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { Block, Pill, Skeleton } from "../look/skeleton.tsx"
 import { day, time } from "../look/words.ts"
+import { OfferLine, useOffers } from "./offer.tsx"
 import { Link } from "./router.tsx"
 
 const when = (at: number) => (day(at) === "Today" ? time(at) : `${day(at)}, ${time(at)}`)
@@ -94,6 +95,7 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
   const earlier = useAction()
   const switches = useAction()
   const id = circle.id
+  const offers = useOffers({ circle: id })
   const who = (member?: string) => circle.people.find((person) => person.id === member)
   // what was fetched before the view's own, without a line twice
   const seen = new Set(chat.lines.map((line) => line.id))
@@ -123,7 +125,7 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
     const said = words.trim()
     if (!said) return
     newest.current = true
-    void run(async () => (await send("chat", { circle: id, say: said }), setWords("")))
+    void run(async () => (await send("chat", { circle: id, say: said }), setWords(""), offers.wrote()))
   }
   const showEarlier = () =>
     earlier.run(async () => {
@@ -182,12 +184,13 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
           </ol>
         </div>
         <form className="say gel" onSubmit={say}>
-          <input aria-label={`Write to everyone in ${cut(circle.name)}`} placeholder="Write to everyone" value={words} maxLength={4000} onChange={(event) => setWords(event.target.value)} />
+          <input aria-label={`Write to everyone in ${cut(circle.name)}`} placeholder="Write to everyone" value={words} maxLength={4000} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
           <Button submit look="go" busy={busy} className="round" aria-label="Send">
             <Icon name="arrow-up" size={18} />
           </Button>
         </form>
       </Card>
+      <OfferLine id={id} circle={circle} />
       <Problem why={why ?? earlier.why ?? switches.why} />
       <ul className="lines chat-switches">
         <li>
