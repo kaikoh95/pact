@@ -3,7 +3,8 @@ import type { Ai, Like, Settings as Chosen } from "../../../service/src/contract
 import type { Kind } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
+import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
@@ -11,7 +12,7 @@ import { day, percent, time } from "../look/words.ts"
 import { Account } from "./account.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
-import { Page } from "./page.tsx"
+import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
 import { NoticesSetting } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
@@ -257,7 +258,12 @@ function Likes() {
   return (
     <section className="panel gel" aria-labelledby="likes">
       <h2 id="likes">What Pact remembers</h2>
-      {!likes && <Loading />}
+      {/* The AI panel beside it says "Loading" for both. */}
+      {!likes && (
+        <div className="skeleton-shapes" aria-hidden="true">
+          <LinesSkeleton rows={2} />
+        </div>
+      )}
       {likes?.length === 0 && <p className="note">Nothing yet. What you like stays on your Mac, where you can change or forget it.</p>}
       <ul className="lines">
         {likes?.map((like) => (
@@ -306,13 +312,44 @@ function Data() {
   )
 }
 
+function SettingsSkeleton() {
+  const card = (
+    <div className="card this-mac">
+      <Round size={26} />
+      <span>
+        <Line w="8em" />
+        <Line w="60%" />
+      </span>
+    </div>
+  )
+  return (
+    <>
+      <div className="settings">
+        {[4, 4, 4, 2, 2, 2].map((rows, i) => (
+          <PanelSkeleton key={i} rows={rows} />
+        ))}
+      </div>
+      {card}
+      {card}
+      <Card className="data">
+        <div>
+          <Line w="6em" />
+          <Line w="10em" />
+        </div>
+        <div className="buttons">
+          <Pill w="8em" />
+        </div>
+      </Card>
+    </>
+  )
+}
+
 export function Settings() {
   const settings = useView("settings")
   const ais = useView("ais")
   const me = useView("me")
   return (
     <Page wide title="Settings">
-      {!settings && <Loading />}
       <Link className="card this-mac limits-line" to="/limits">
         <Icon name="sliders-horizontal" size={26} />
         <span>
@@ -321,6 +358,11 @@ export function Settings() {
         </span>
         <Icon name="chevron-right" />
       </Link>
+      {!settings && (
+        <Skeleton>
+          <SettingsSkeleton />
+        </Skeleton>
+      )}
       {settings && (
         <>
           <div className="settings">
@@ -331,7 +373,11 @@ export function Settings() {
                   Look again
                 </Act>
               </div>
-              {!ais && <Loading />}
+              {!ais && (
+                <Skeleton>
+                  <LinesSkeleton rows={3} />
+                </Skeleton>
+              )}
               <ul className="lines">
                 {ais?.map((ai) => (
                   <AiRow key={ai.id} ai={ai} />

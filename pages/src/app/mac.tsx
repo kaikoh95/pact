@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react"
 import type { Machine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Loading, Problem } from "../look/button.tsx"
+import { Button, Card, Problem } from "../look/button.tsx"
+import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { day, percent, size } from "../look/words.ts"
 import { Browsers } from "./browsers.tsx"
@@ -88,6 +89,58 @@ function CleanUp({ kept, onClose, onDone }: { kept: Kept; onClose: () => void; o
   )
 }
 
+function MacSkeleton() {
+  return (
+    <>
+      <div className="tiles">
+        {[0, 1, 2, 3].map((i) => (
+          <section key={i} className="panel gel tile">
+            <h2>
+              <Line w="6em" />
+            </h2>
+            <p className="big">
+              <Line w="3em" />
+            </p>
+            <Block tall={10} round={5} />
+            <dl>
+              {[0, 1].map((row) => (
+                <div key={row}>
+                  <Line w="45%" />
+                  <Line w="20%" />
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      <section>
+        <div className="row">
+          <h2>
+            <Line w="10em" />
+          </h2>
+          <Line w="5em" />
+        </div>
+        <ul className="rows">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Card as="li" key={i} className="kept">
+              <Round size={22} />
+              <span>
+                <Line w="35%" />
+                <Line w="70%" />
+              </span>
+              <Line w="3em" />
+              <Pill className="btn" w="6.5em" />
+            </Card>
+          ))}
+        </ul>
+        <p className="note centre">
+          <Line w="min(100%, 34em)" />
+        </p>
+      </section>
+    </>
+  )
+}
+
 export function Mac() {
   const me = useView("me")
   const machine = useView("machine")
@@ -98,7 +151,11 @@ export function Mac() {
   const name = machine?.name || me?.mac.name || "This Mac"
   return (
     <Page wide title={name} sub={me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")} back={{ to: "/settings", words: "Settings" }}>
-      {!machine && <Loading />}
+      {!machine && (
+        <Skeleton>
+          <MacSkeleton />
+        </Skeleton>
+      )}
       {machine && memory && storage && (
         <>
           <div className="tiles">

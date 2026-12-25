@@ -5,7 +5,8 @@ import type { Rule } from "../../../engine/src/types.ts"
 import type { Circle, GroupQuestion, Room } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
+import { Act, Button, Card, Problem } from "../look/button.tsx"
+import { Block, Line, Pill, Round } from "../look/skeleton.tsx"
 import type { Mood } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
@@ -19,7 +20,7 @@ import { Helping } from "./help.tsx"
 import { Owed } from "./owed.tsx"
 import { farAlong, Streams, WhoDidWhat } from "./shared.tsx"
 import { JobRow } from "./now.tsx"
-import { Page } from "./page.tsx"
+import { Page, PageSkeleton } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { aboutRoom, askedAtFirst, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "./room-words.ts"
 import { go, Link } from "./router.tsx"
@@ -50,13 +51,61 @@ function doing(person: Member, asked: GroupQuestion | undefined): { words?: stri
   return { mood: answer === undefined ? "asking" : answer ? "pleased" : "resting" }
 }
 
+/** Who is in the room, then what happens in it beside what people write. */
+function RoomSkeleton() {
+  const face = useNarrow() ? 68 : 80
+  return (
+    <PageSkeleton wide back sub>
+      <ul className="someones in-room">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="someone">
+            <Round size={face} />
+            <Line w="3.5em" />
+          </li>
+        ))}
+      </ul>
+      <div className="job-columns">
+        <div className="job-main">
+          <section>
+            <h2>
+              <Line w="9em" />
+            </h2>
+            <div className="say">
+              <Pill w="100%" />
+            </div>
+          </section>
+        </div>
+        <div className="job-side">
+          <section>
+            <h2>
+              <Line w="9em" />
+            </h2>
+            <ul className="chat">
+              <li>
+                <Block tall={40} w="10em" round={18} />
+              </li>
+              <li data-from="you">
+                <Block tall={40} w="8em" round={18} />
+              </li>
+            </ul>
+            <div className="say">
+              <Pill w="100%" />
+            </div>
+          </section>
+        </div>
+      </div>
+    </PageSkeleton>
+  )
+}
+
 export function RoomPage({ id }: { id: string }) {
   const room = useView(`room/${id}`)
   const circle = useView(room ? `circle/${room.circle}` : undefined)
+  if (room === undefined) return <RoomSkeleton />
   if (!room) {
     return (
       <Page title="Room" back={{ to: "/circles", words: "All circles" }}>
-        {room === null ? <p>That room isn’t here any more.</p> : <Loading />}
+        <p>That room isn’t here any more.</p>
       </Page>
     )
   }

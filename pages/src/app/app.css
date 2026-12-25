@@ -259,6 +259,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 /* ---------- Replay ---------- */
 /* The choice of what to play comes first on screen, and last in the markup so that it follows the player by keyboard. */
 .replay { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.replay > .sk { align-self: center; width: min(100%, 62dvh * 1.6); aspect-ratio: 1.6 } /* the recording, before its own shape is known */
 .segment { order: -1; align-self: flex-end; display: inline-flex; gap: 4px; padding: 5px; border-radius: 999px }
 .segment label { position: relative; display: grid; cursor: pointer }
 .segment input { position: absolute; opacity: 0; inset: 0; cursor: pointer }
@@ -477,7 +478,7 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .circle-card { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; padding: 20px 16px; text-align: center; text-decoration: none }
 .circle-card b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.125rem }
 .cluster { display: flex; justify-content: center; min-height: 52px }
-.cluster .face + .face { margin-left: -10px }
+.cluster .face + .face, .cluster .sk + .sk { margin-left: -10px }
 
 /* On a wide window the chosen circle's panel lies beside the list. */
 .circles-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }

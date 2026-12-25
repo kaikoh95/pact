@@ -5,14 +5,15 @@ import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { plays, useFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
+import { Act, Button, Card, Problem } from "../look/button.tsx"
+import { Block, Line, Round } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
 import { day, length, size } from "../look/words.ts"
 import { offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
-import { Page } from "./page.tsx"
+import { Page, PageSkeleton } from "./page.tsx"
 
 type Timed = Step & { second: number }
 const UNPLAYED = {
@@ -293,7 +294,30 @@ function Player({ job }: { job: Job }) {
 
 export function Replay({ id }: { id: string }) {
   const job = useView(`job/${id}`)
-  if (job === undefined) return <Loading />
+  if (job === undefined) {
+    return (
+      <PageSkeleton wide back sub>
+        <div className="replay">
+          <Block />
+          <div className="transport panel gel">
+            <div className="transport-top">
+              <Round size={52} />
+              <Block tall={6} w="100%" round={3} />
+            </div>
+            <ol className="track">
+              {[0, 1, 2, 3].map((i) => (
+                <li key={i}>
+                  <span className="bar" />
+                  <Line w="80%" />
+                  <Line w="30%" />
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </PageSkeleton>
+    )
+  }
   if (job === null) return <Missing title="That job isn’t here" words="It may have been forgotten, or the address may be wrong." />
   const sub = `${day(job.ended ?? job.started)}${job.recordings.length ? `, ${length(job.recordings.reduce((sum, film) => sum + film.seconds, 0))}, with sound` : ""}`
   return (

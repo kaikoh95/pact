@@ -4,13 +4,14 @@ import type { Circle, Joining } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
+import { Act, Button, Card, Problem } from "../look/button.tsx"
+import { Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { cut, Words } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { Code, CopyLink } from "./pair.tsx"
+import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 import { askedFirst, bringFrom, bringing, introduced, starterAsked, wouldBring } from "./room-words.ts"
 import { go } from "./router.tsx"
 import { AVATARS } from "./settings.tsx"
@@ -362,7 +363,13 @@ export function Invite({ circle, onClose }: { circle: Circle; onClose: () => voi
         </>
       )}
       {old && <p role="status">That invitation is too old.</p>}
-      {!made && !why && <Loading />}
+      {!made && !why && (
+        <Skeleton>
+          <CodeSkeleton />
+          <Pill w="100%" />
+          <Line />
+        </Skeleton>
+      )}
       <Problem why={why} />
       <div className="buttons end">
         {(old || why) && (

@@ -5,12 +5,13 @@ import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
+import { Button, Card, Chip, Problem } from "../look/button.tsx"
+import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, time, understood } from "../look/words.ts"
 import { Remove } from "./browsers.tsx"
 import { Pair } from "./pair.tsx"
-import { Page } from "./page.tsx"
+import { Page, PanelSkeleton } from "./page.tsx"
 import { Link } from "./router.tsx"
 
 type Mine = Views["limits"]
@@ -256,12 +257,48 @@ function Ahead({ limits }: { limits: Mine }) {
   )
 }
 
+function LimitsSkeleton() {
+  return (
+    <>
+      <div className="limits">
+        {[0, 1, 2, 3].map((i) => (
+          <PanelSkeleton key={i} rows={4} />
+        ))}
+      </div>
+      <section className="panel gel">
+        <h2>
+          <Line w="8em" />
+        </h2>
+        <ul className="always">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <li key={i}>
+              <Pill />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <Card className="yours">
+        <Round size={38} />
+        <div>
+          <Line w="12em" />
+          <Line w="70%" />
+        </div>
+        <Pill w="12em" />
+      </Card>
+    </>
+  )
+}
+
 export function Limits() {
   const limits = useView("limits")
   const [stopped, setStopped] = useState(false)
   return (
     <Page wide title="Limits" sub="These hold whichever AI is working">
-      {!limits && <Loading />}
+      {!limits && (
+        <Skeleton>
+          <LimitsSkeleton />
+        </Skeleton>
+      )}
       {limits && (
         <>
           <div className="limits">

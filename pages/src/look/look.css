@@ -95,11 +95,23 @@ textarea.field { resize: vertical }
 .count { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; font-size: .9375rem; background: var(--warm); color: var(--on-warm); vertical-align: 2px }
 
 .loading { display: grid; gap: 12px; animation: appear .3s .15s backwards }
-.loading i { height: 72px; border-radius: 20px; background: var(--bubble); animation: breathe 1.6s ease-in-out infinite }
+.loading i { height: 72px; border-radius: 20px }
+.loading i, .sk { background: var(--bubble); animation: breathe 1.6s ease-in-out infinite }
 .loading i:nth-of-type(2) { opacity: .7 }
 .loading i:nth-of-type(3) { opacity: .4 }
 @keyframes appear { from { opacity: 0 } }
 @keyframes breathe { 50% { filter: brightness(1.06) } }
+/* A view's shapes while it has not arrived. The page's own containers hold them. */
+.skeleton, .skeleton-shapes { display: contents }
+.skeleton-shapes > * { animation: appear .3s .15s backwards }
+.skeleton-shapes > .sk { animation: appear .3s .15s backwards, breathe 1.6s ease-in-out infinite }
+.sk { display: block; max-width: 100% }
+.sk-line { height: .7em; margin-block: calc((1lh - .7em) / 2); border-radius: 999px }
+.sk-round { flex: none; border-radius: 50% }
+.sk-block { border-radius: 20px }
+.sk-row { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0 }
+.sk-row > span { flex: 1; min-width: 0 }
+.centre > .sk { margin-inline: auto }
 
 /* ---------- Pact's question ---------- */
 .ask { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 20px; border-radius: 26px; background: linear-gradient(light-dark(#fffefd, #2e242c), light-dark(#fff8f3, #261e27)); box-shadow: 0 0 0 2px rgba(247, 190, 80, .8), 0 22px 44px -24px light-dark(rgba(150, 92, 40, .55), rgba(0, 0, 0, .8)); text-align: left }
