@@ -140,3 +140,41 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
 
 /** A budget as it is said: "under $200". */
 export const under = (written: string) => `under ${written.replace(/[.,]00$/, "")}`
+
+// ---------- The person's own AI, asked ----------
+
+import type { Brain, Quick } from "./brains/brain.ts"
+
+const REST_AFTER = 5 * 60_000 // the helper rests this long after it was last asked
+const PATIENCE = 45_000 // an answer that hasn't come by then is no answer, and the words go on as they are
+
+/** One short question at a time of the AI their jobs already go to, with no tools and nothing kept between questions.
+ *  Nothing: they have no AI that takes a short question just now. */
+export function openReader(o: { pick(): { brain: Brain; model?: string } | undefined; later(ms: number, done: () => void): () => void }) {
+  let helper: { id: string; model: string | undefined; quick: Quick } | undefined
+  let rest = () => {}
+  const cuts = new Set<AbortController>()
+  return {
+    async ask(question: string): Promise<string | undefined> {
+      const picked = o.pick()
+      if (!picked?.brain.quick) return
+      if (helper && (helper.id !== picked.brain.id || helper.model !== picked.model)) { void helper.quick.rest(); helper = undefined }
+      helper ??= { id: picked.brain.id, model: picked.model, quick: picked.brain.quick({ system: SYSTEM, ...(picked.model !== undefined && { model: picked.model }) }) }
+      rest()
+      rest = o.later(REST_AFTER, () => { void helper?.quick.rest() })
+      const cut = new AbortController(), late = o.later(PATIENCE, () => cut.abort())
+      cuts.add(cut)
+      try {
+        return await helper.quick.ask(question, cut.signal)
+      } finally {
+        late()
+        cuts.delete(cut)
+      }
+    },
+    close() {
+      rest()
+      for (const cut of cuts) cut.abort()
+      void helper?.quick.rest()
+    },
+  }
+}

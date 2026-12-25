@@ -23,7 +23,7 @@ export const VIEWS: Record<string, boolean> = {
   account: true, known: true, invites: true,
   "chat/": true,
   learnings: true,
-  promises: true, "promises/": true, "promise/": true,
+  promises: true, "promises/": true, "promise/": true, "roomPromises/": true,
 }
 
 /** Why each command that stays at the Mac does. Everything else a person's own browser may ask, as the Mac's window may. */
@@ -50,7 +50,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   account: true,
   chat: true,
   suggest: true, learn: true, // the person's own windows only: what is learned of them goes to nobody else's
-  promise: true, changePromise: true, // the owner's own, from the Mac or a paired browser of theirs. Nobody else has them
+  promise: true, changePromise: true, steerPromise: true, // the owner's own, from the Mac or a paired browser of theirs. Nobody else has them
 }
 
 /** Their Mac's whole screen with no job running, asked for as the job of this name: its picture with "live", and their

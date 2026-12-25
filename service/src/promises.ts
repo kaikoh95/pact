@@ -9,8 +9,9 @@ import { written } from "../../engine/src/money.ts"
 import { dated, due, firstLook, GRACE, lowest, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
 import type { Got } from "./brains/brain.ts"
-import type { Commands, PromiseLine, PromiseLook, PromiseWhole } from "./contract.ts"
-import type { Going, Jobs, Outcome } from "./jobs.ts"
+import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseWhole, RoomPromise } from "./contract.ts"
+import type { Going, Jobs, Outcome, RoomSaid } from "./jobs.ts"
+import { question as steerQuestion, read as readSteer, under, type Reading } from "./promise-steer.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { hideText, visible } from "./private-fields.ts"
 import type { Private } from "./private.ts"
@@ -19,8 +20,10 @@ import { title as shortTitle } from "./title.ts"
 import type { Views } from "./views.ts"
 
 /** A promise as it is kept, under its job's id and gone with it. room: the circle it was started in. news: what it
- *  told and nobody has read yet. */
-export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string } }
+ *  told and nobody has read yet. notes: what happened to it between its looks, each one line of its trail: a part its
+ *  person changed, words they gave the next look, what its room said to a purchase. asked: what Pact asked back when
+ *  it couldn't read their words into a part, until they write again. */
+export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string }; notes?: PromiseNote[]; asked?: { at: number; words: string } }
 declare module "./private.ts" {
   interface Kinds { promise: PromiseKept }
 }
@@ -42,7 +45,7 @@ export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =
 export type Promises = ReturnType<typeof openPromises>
 
 export function openPromises(o: {
-  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep">
+  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "promiseSaid" | "inRoom">
   record: Ledger; private: Private; views: Views
   now(): number
   later(ms: number, done: () => void): () => void
@@ -52,6 +55,14 @@ export function openPromises(o: {
   room?: { says(circle: Id, words: string): boolean; here(circle: Id): boolean }
   /** Whether the Mac is awake: the heartbeat catches up when it wakes. */
   onAwake?(listen: () => void): () => void
+  /** The person's own AI, asked one short question: which parts of a promise their words change. Nothing: no AI of
+   *  theirs can be asked just now. It can do nothing but answer, and every value it gives is checked here. */
+  read?(question: string): Promise<string | undefined>
+  /** The shared jobs of a room, for what a promise of that room would buy. on: that one can still be asked. open: a new
+   *  one for this purchase, under the room's rule, and its id. */
+  shared?: { on(room: Id): boolean; open(circle: Id, words: string): Promise<Id> }
+  /** Something of a room's promises changed: the room's other members are told how they stand. */
+  roomChanged?(circle: Id): void
 }) {
   const { jobs, record, private: store, views, now } = o
   let looking: { id: Id; due: number; missed: number; worked: number } | undefined
@@ -71,7 +82,10 @@ export function openPromises(o: {
     views.changed("promises")
     views.changed("promises/")
     views.changed(`promise/${p.id}`)
+    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
   }
+  /** One line of its trail that is no look. */
+  const note = (p: PromiseKept, words: string, by: PromiseNote["by"]) => { p.notes = [...p.notes ?? [], { at: now(), words, by }] }
   /** What its AI has counted over all its looks. It is kept with the job, and is no part of what is signed. */
   const usedBy = (id: Id) => { const used = store.get("job", id)?.used; return used ? used.in + used.out : 0 }
 
@@ -173,6 +187,7 @@ export function openPromises(o: {
     looking = { id: p.id, due: p.next!.at, missed: missed(p, at), worked: 0 }
     views.changed("promises")
     views.changed(`promise/${p.id}`)
+    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
   }
 
   type Done = { found: string; where?: string; cents?: number; trouble?: string; tell?: boolean; next_minutes?: number; why?: string; done?: boolean }
@@ -236,6 +251,7 @@ export function openPromises(o: {
       trail.length ? `Your earlier looks:\n${trail.join("\n")}` : "This is the first look.",
       "Do one look now: open what you need, read it, and end with `look_done`, never with `finish`. Give the price as you read it, where it was, and when to look next with one short reason. If a page can't be read, say so in trouble, give no price, and try another way next time. Never guess.",
       "A promise never buys by itself. If the look comes to something that pays, books or sends, press it as always: they are asked, every time.",
+      p.room !== undefined && "This promise was started in a room, and what it buys is the room’s to decide: when you press something that pays, they are asked first and then the room, under its rule. If the room says no or doesn’t answer in time, nothing is bought. Don’t look for another way to buy it: end the look with look_done, say what you found and that the room didn’t say yes, and the promise goes on looking.",
     ].filter(Boolean).join("\n")
   }
 
@@ -280,6 +296,9 @@ export function openPromises(o: {
       limited = true
       try { looked(id, { found: "", trouble: words, ...(wait !== undefined && { next_minutes: wait, why: "When my AI can be used again" }) }) } catch { looking = undefined } finally { limited = false }
     },
+    steer: (id, words) => steer(id, words),
+    room: askRoom,
+    heard: roomSaid,
     async tool(job, tool, d) {
       if (tool === "promise") return offer(job, d as Parameters<typeof offer>[1])
       if (!job.kept.promise) return { words: "That is only for a look of a promise. End this job with finish." }
@@ -363,11 +382,159 @@ export function openPromises(o: {
     const p = store.get("promise", name.slice("promise/".length))
     if (!p) return null
     const best = lowest(p.looks)
-    return { ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }) }
+    const room = store.get("job", p.id)?.room
+    return {
+      ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
+      ...(room !== undefined && o.shared?.on(room) && { asking: room }),
+    }
   })
   stops.push(store.onChange((kind, id) => { if (kind === "job" && store.get("promise", id)) { views.changed("promises"); views.changed(`promise/${id}`) } }))
 
-  const handlers: Pick<Handlers, "promise" | "changePromise"> = {
+  // ---------- Changing and steering ----------
+
+  const sameMoney = (a: Money | undefined, b: Money | undefined) => a?.cents === b?.cents && a?.currency === b?.currency
+
+  /**
+   * Changes its parts, signed by the person. A budget is never rewritten: the grant that carried it is ended and a fresh
+   * one given for the new amount, and the change names it, so the record shows who raised or lowered it and when.
+   * What changed comes back as lines, each of which is in its trail.
+   */
+  function change(p: PromiseKept, details: Omit<Commands["changePromise"][0], "id" | "release" | "seen">): string[] {
+    const at = now()
+    const whole = (n: unknown, least: number, most: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= least && n <= most
+    if (details.next !== undefined && (!whole(details.next, at, Number.MAX_SAFE_INTEGER) || (p.by !== undefined && details.next > p.by))) throw new Sorry("The next look has to be still to come, and before the date.")
+    const budget: Money | undefined = details.budgetCents === undefined ? p.budget : details.budgetCents === null ? undefined : { cents: details.budgetCents, currency: currency() }
+    const changed: Parts = {
+      what: details.what !== undefined ? flat(details.what, 500) : p.what,
+      // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
+      ...((details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
+      ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell, 300) ? { tell: flat(details.tell, 300) } : {} : p.tell ? { tell: p.tell } : {}),
+      ...(budget && { budget }),
+    }
+    const why = wrong(changed, at)
+    if (why) throw new Sorry(why)
+    const lines = [
+      !sameMoney(budget, p.budget) && (budget ? `You changed the budget to ${under(money(budget))}` : "You took the budget away"),
+      changed.by !== p.by && changed.by !== undefined && `You changed the date to ${dated(changed.by, at)}`,
+      changed.every && JSON.stringify(changed.every) !== JSON.stringify(p.every) && `You changed how often it looks to ${rhythm(changed.every)}`,
+      changed.tell !== p.tell && (changed.tell ? `You changed when to tell you at once to: ${changed.tell}` : "You no longer want to be told at once"),
+      changed.what !== p.what && `You changed what it is about to: ${changed.what}`,
+    ].filter((line): line is string => !!line)
+    const terms_ = lines.length > 0
+    // a look that waits for an answer was asked under the grant it has: that is answered first
+    if (!sameMoney(budget, p.budget) && jobs.desk.questions.of(p.id)) throw new Sorry("It is asking you something. Answer that first, then change the budget.")
+    const { by: _by, every: _every, tell: _tell, budget: _budget, ...rest } = p
+    const next: PromiseKept = { ...rest, ...changed }
+    if (terms_) next.sentence = sentence(changed, at)
+    if (details.pause === true) next.paused = true
+    else if (details.pause === false) delete next.paused
+    if (details.next !== undefined) next.next = { at: details.next, why: "You chose this time" }
+    // a date or a rhythm that changed, or a pause that ended past its look: the next look is worked out again
+    else if (details.by !== undefined || details.every !== undefined || !next.next || (next.by !== undefined && next.next.at > next.by)) {
+      const again = nextLook(next, at, next.next && next.next.at > at && (next.by === undefined || next.next.at <= next.by) ? next.next : undefined)
+      if (again) next.next = again
+    }
+    if (terms_ || details.pause !== undefined) {
+      // the person's own fresh grant first, and then the change that names it
+      const grant = sameMoney(budget, p.budget) ? undefined : jobs.regrant(p.id, budget)
+      record.write(p.id, "person", {
+        kind: "promise.changed", terms: terms(next), ...(next.by !== undefined && { by: next.by }), ...(details.pause !== undefined && { paused: details.pause }),
+        ...(grant !== undefined && { grant, ...(budget && { budget }) }),
+      })
+    }
+    for (const line of lines) note(next, line, "you")
+    delete next.asked
+    save(next)
+    // a look that is under way is let finish. Paused, it sleeps from then on
+    if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(next, at), next.next?.at)
+    if (terms_) jobs.tell(p.id, `${lines.join(". ")}. ${next.sentence}`)
+    beat()
+    return lines
+  }
+
+  /**
+   * Steers it in the person's own words, as a job is steered. Their own AI reads the words into the promise's parts,
+   * and every value is checked before it counts: what is a part is changed and signed as from the form, and what is no
+   * part goes to the next look as it is. Words that can't be read into a part with confidence change nothing: Pact asks
+   * back in one line.
+   */
+  async function steer(id: unknown, given: unknown): Promise<Commands["steerPromise"][1]> {
+    const before = get(id), said = visible(hideText(String(given ?? ""))).trim()
+    if (before.ended) throw new Sorry("That promise has ended.")
+    if (!said) throw new Sorry("Write what should change.")
+    if (said.length > 1000) throw new Sorry("That is too long. Up to 1,000 letters fit.")
+    let reading: Reading | undefined
+    try {
+      const answer = await o.read?.(steerQuestion(before, said, now()))
+      if (answer !== undefined) reading = readSteer(answer, said, before, { now: now(), currency: currency() })
+    } catch { /* its AI couldn't answer: the words go to the next look as they are */ }
+    const p = get(id) // it may have changed while its AI read
+    if (p.ended) throw new Sorry("That promise has ended.")
+    if (reading && "ask" in reading) {
+      jobs.promiseSaid(p.id, said, false)
+      p.asked = { at: now(), words: reading.ask }
+      save(p)
+      jobs.tell(p.id, reading.ask)
+      return { changed: [], ask: reading.ask }
+    }
+    const { rest, ...parts } = reading?.parts ?? { rest: said }
+    // their words are in the job first, and to the next look's AI where something of them is for it
+    jobs.promiseSaid(p.id, said, rest !== undefined)
+    const lines = Object.keys(parts).length ? change(p, {
+      ...(parts.what !== undefined && { what: parts.what }), ...(parts.by !== undefined && { by: parts.by }), ...(parts.every && { every: parts.every }),
+      ...(parts.tell !== undefined && { tell: parts.tell }), ...(parts.budget !== undefined && { budgetCents: parts.budget === null ? null : parts.budget.cents }),
+    }) : []
+    if (rest === undefined) return { changed: lines }
+    const now_ = get(id)
+    const passed = `You said for the next look: “${rest}”`
+    note(now_, passed, "you")
+    delete now_.asked
+    save(now_)
+    if (!reading) jobs.tell(p.id, "I couldn’t ask my AI which part that changes, so it goes to the next look as you wrote it. The budget, the date and how often are under Change.")
+    return { changed: [...lines, passed], ...(!reading && { unread: true as const }) }
+  }
+
+  // ---------- A room's promise that would buy ----------
+
+  /** The shared job a purchase is asked in: the one this promise has while it is on, or a new one in its room now. */
+  async function askRoom(job: Going) {
+    const p = get(job.id)
+    if (p.room === undefined || !o.shared || !o.room?.here(p.room)) throw new Sorry("Its room isn’t here any more, so nobody there can be asked.")
+    if (job.kept.room !== undefined && o.shared.on(job.kept.room)) return
+    const room = await o.shared.open(p.room, `For the promise “${p.title}”: ${p.what}`.slice(0, 2000))
+    jobs.inRoom(p.id, room)
+    const words = "This look came to something that pays. I opened a shared job in the room to ask it: nothing is bought unless the room says yes by its rule."
+    note(p, words, "pact")
+    save(p)
+    jobs.tell(p.id, words)
+    inRoom(p, words)
+  }
+
+  /** What the room said, or what the press did, is one line of the trail and one in the room. A no ends nothing. */
+  function roomSaid(id: Id, how: RoomSaid) {
+    const p = store.get("promise", id)
+    if (!p || p.ended) return
+    const about = how.title.replace(/\?$/, "")
+    const words: Record<RoomSaid["is"], string | undefined> = {
+      yes: undefined, // what the press does is said when it is known
+      no: `The room said no to “${about}”, so nothing was bought. I go on looking.`,
+      late: `The room didn’t answer “${about}” in time, so nothing was bought. I go on looking.`,
+      back: `“${about}” was taken back before the room had said yes, so nothing was bought. I go on looking.`,
+      cannot: `The room couldn’t be asked about “${about}”${how.why ? `: ${how.why.replace(/\.$/, "")}` : ""}. Nothing was bought, and I go on looking.`,
+      done: `Bought with the room’s yes: ${about}.`,
+      failed: `The room said yes, but it wasn’t bought: ${about}. I go on looking.`,
+      unknown: `The room said yes, and I can’t tell whether it was bought: ${about}. Check before anything is tried again.`,
+    }
+    const said = words[how.is]
+    if (!said) return
+    note(p, said, "room")
+    if (how.is === "done" || how.is === "unknown") tell(p, said)
+    save(p)
+    jobs.tell(id, said)
+    inRoom(p, said)
+  }
+
+  const handlers: Pick<Handlers, "promise" | "changePromise" | "steerPromise"> = {
     async promise(details) {
       const made = parts(details), at = now()
       const first = Math.max(at, firstLook(made, at))
@@ -381,49 +548,34 @@ export function openPromises(o: {
       return { promise: p.id, sentence: p.sentence, first }
     },
     async changePromise(details) {
-      const p = get(details?.id), at = now()
+      const p = get(details?.id)
       if (details.seen) {
         if (p.news) { delete p.news; save(p) }
         return
       }
       if (p.ended) throw new Sorry("That promise has ended.")
       if (details.release) return finish(p, "released", "You released it.")
-      const whole = (n: unknown, least: number, most: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= least && n <= most
-      if (details.next !== undefined && (!whole(details.next, at, Number.MAX_SAFE_INTEGER) || (p.by !== undefined && details.next > p.by))) throw new Sorry("The next look has to be still to come, and before the date.")
-      const changed: Parts = {
-        what: details.what !== undefined ? flat(details.what, 500) : p.what,
-        // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
-        ...((details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
-        ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell, 300) ? { tell: flat(details.tell, 300) } : {} : p.tell ? { tell: p.tell } : {}),
-        ...(p.budget && { budget: p.budget }),
-      }
-      const why = wrong(changed, at)
-      if (why) throw new Sorry(why)
-      const terms_ = details.what !== undefined || details.by !== undefined || details.every !== undefined || details.tell !== undefined
-      const { by: _by, every: _every, tell: _tell, ...rest } = p
-      const next: PromiseKept = { ...rest, ...changed }
-      if (terms_) next.sentence = sentence(changed, at)
-      if (details.pause === true) next.paused = true
-      else if (details.pause === false) delete next.paused
-      if (details.next !== undefined) next.next = { at: details.next, why: "You chose this time" }
-      // a date or a rhythm that changed, or a pause that ended past its look: the next look is worked out again
-      else if (details.by !== undefined || details.every !== undefined || !next.next || (next.by !== undefined && next.next.at > next.by)) {
-        const again = nextLook(next, at, next.next && next.next.at > at && (next.by === undefined || next.next.at <= next.by) ? next.next : undefined)
-        if (again) next.next = again
-      }
-      if (terms_ || details.pause !== undefined) {
-        record.write(p.id, "person", { kind: "promise.changed", terms: terms(next), ...(next.by !== undefined && { by: next.by }), ...(details.pause !== undefined && { paused: details.pause }) })
-      }
-      save(next)
-      // a look that is under way is let finish. Paused, it sleeps from then on
-      if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(next, at), next.next?.at)
-      if (terms_) jobs.tell(p.id, `You changed this promise. ${next.sentence}`)
-      beat()
+      change(p, details)
     },
+    async steerPromise(details) { return steer(details?.id, details?.words) },
   }
 
   return {
     handlers,
+    /** What a room's other members are told of this person's promises there: how each stands, and nothing of its job.
+     *  Open ones, and those that ended in the last week. */
+    ofRoom(circle: Id): RoomPromise[] {
+      const at = now()
+      return all().filter(p => p.room === circle && (!p.ended || at - p.ended.at < 7 * DAY)).sort((a, b) => b.made - a.made).map(p => {
+        const last = p.looks.at(-1)
+        return {
+          id: p.id, what: p.what.slice(0, 500), ...(p.by !== undefined && { by: p.by }), ...(p.every && { rhythm: rhythm(p.every) }),
+          state: p.ended ? p.ended.outcome : looking?.id === p.id ? "looking" as const : p.paused ? "paused" as const : "open" as const,
+          ...(last && { last: { at: last.at, found: (last.trouble !== undefined ? `Couldn’t ${last.limit ? "look" : "read it"}: ${last.trouble}` : last.found).slice(0, 400) } }),
+          ...(p.next && !p.ended && !p.paused && { next: p.next.at }), ...(p.ended && { ended: p.ended.at }),
+        }
+      })
+    },
     /** Whether that job is a promise that hasn't ended. */
     is: (job: Id) => { const p = store.get("promise", job); return !!p && !p.ended },
     /** Pact is closing under a look: the look is put down, not the promise. It is due still, and is done after the start. */

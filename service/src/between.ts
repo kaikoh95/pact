@@ -2,6 +2,7 @@
 // The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
 import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
 import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Seen } from "../../engine/src/types.ts"
+import type { RoomPromise } from "./contract.ts"
 import { plain } from "./portal.ts"
 
 export type Mac = { id: Id; key: Hex; line: string; meet: string } // id and key: the device's. line: the key of its sealed lines. meet: its meeting point
@@ -35,6 +36,9 @@ export type Between =
   // only between Macs of one person
   | { hold: { id: Id; at: number; cents: number; currency: string } } | { held: Id; spentCents: number } | { spent: { id: Id; at: number; cents: number; currency: string; result: Result } } | { free: Id } | { limits: Limits; v: number }
   | { pact: { key: Hex; secret: Hex } } // their Pact's new key in this circle, after a lost Mac was taken off the card
+  // How this person's promises in a circle stand, to everyone in it: only to read. at: by the sender's clock, so that a
+  // later word wins. A Mac with an older Pact doesn't know the word, and passes it over
+  | { promises: { circle: Id; at: number; list: RoomPromise[] } }
   | BetweenLists
 
 export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 passes
@@ -65,6 +69,12 @@ const list = fields({ circle: short, v: whole, name: named, starter: short, memb
 const left = fields({ circle: short, member: short })
 const event: Check = fields({ log: short, nonce: short, by: signer(short), seen: maybe(fields({ n: whole, head: hex(64) })), body: object, sig: hex(128) })
 
+/** Only what this version knows of each is looked at, so that a later one can say more. */
+const known = (shape: Record<string, Check>): Check => v => object(v) && fields(shape)(Object.fromEntries(Object.entries(v as object).filter(([key]) => Object.hasOwn(shape, key))))
+const ROOM_PROMISE = {
+  id: short, what: upTo(500), by: maybe(whole), rhythm: maybe(upTo(60)), state: one("open", "looking", "paused", "kept", "broken", "released"),
+  last: maybe(known({ at: whole, found: upTo(500) })), next: maybe(whole), ended: maybe(whole),
+}
 const NOW = { room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool } // more will come
 
 /** The fields of each, by the word it is called by. The first one is that word. */
@@ -90,6 +100,7 @@ const said: Record<string, Record<string, Check>> = {
   callAsk: { callAsk: fields({ room: short }) },
   callSaid: { callSaid: fields({ room: short, id: short, words: upTo(WORDS), at: whole, pact: maybe(v => v === true) }) },
   wouldBring: { wouldBring: short },
+  promises: { promises: known({ circle: short, at: whole, list: v => Array.isArray(v) && v.every(known(ROOM_PROMISE)) }) },
   recipe: { recipe: signed(object) },
   bring: { bring: fields({ circle: named, code: b64(86), until: maybe(whole) }) },
   shared: { shared: fields({ room: short, may: v => v === null || v === "watch" || v === "control", until: whole }) },
