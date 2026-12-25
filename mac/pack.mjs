@@ -25,6 +25,8 @@ writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
 const code = ["service/src", "engine/src", "sealed/src"]
 const models = existsSync(join(repository, "service/models")) ? ["service/models"] : []
 for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))
+// The platform's limits, which the engine reads from two folders above its own.
+cpSync(join(repository, "limits.json"), join(out, "limits.json"))
 // The portal this app is built for: PORTAL in relay/.env, which is this deployment's own and never committed. Without it the app has none.
 const settings = join(repository, "relay/.env")
 const portal = existsSync(settings) ? /^[ \t]*PORTAL[ \t]*=[ \t]*["']?(https?:\/\/[^\s"']+)/m.exec(readFileSync(settings, "utf8"))?.[1] : undefined

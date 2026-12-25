@@ -106,6 +106,30 @@ Its mail provider's key, the sender and the portal's origin are secrets of your 
 The app uses the portal it was built for. `PACT_PORTAL` names another one for a single start. Built without a
 `relay/.env`, it has no portal.
 
+## Platform limits
+
+Three numbers belong to the platform, not to a person using it. They are in [`limits.json`](limits.json) at the top of
+the repository, with a fourth that follows from the first. Nothing in the app changes them: whoever builds Pact sets
+them there and rebuilds everything, which is the pages, the app and the portal.
+
+| In `limits.json` | Today | What it is |
+| --- | --- | --- |
+| `people` | 30 | How many people a room holds, and so how many one shared job or one list of parts can name. |
+| `devices` | 10 | How many devices one person has in a shared job at once. |
+| `entries` | 5000 | How many entries one shared job's record takes. From there on nothing new is asked or added, and what was asked is still finished. |
+| `lines` | 32 | How many connections the meeting point gives one Mac at once. Each other person in a room holds one, and three are for the Mac's own phones and browsers, so it has to be at least `people` + 2. |
+
+The engine, the service, the pages and the meeting point all read that one file ([`engine/src/limits.ts`](engine/src/limits.ts)).
+The numbers have to be whole and above zero, and `lines` large enough for `people`. If not, `pnpm build`,
+`pnpm deploy:portal` and `pnpm start` stop with a line that says which one is wrong.
+
+Builds with different numbers don't fit together, and nothing here mends that. A Mac checks every shared job by its
+own numbers. One built with a smaller `people` can't read a room with more people in it, and takes no shared job that
+names more. One built with a smaller `devices` or `entries` refuses the entry that goes past its own number and
+everything after it, while the others carry on. A portal with fewer `lines` than its Macs were built for turns the
+later connections away. So everyone in a room needs a Pact built with the same `limits.json`, and a portal built
+with it too.
+
 ## How it is put together
 
 ```

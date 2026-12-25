@@ -4,6 +4,7 @@ import { canon } from "./canon.ts"
 import { hash, signed } from "./crypto.ts"
 import { acceptsList, applyList, leftList, listShapes, takenOut, type ListState } from "./list.ts"
 import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
+import { limits } from "./limits.ts"
 import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
@@ -115,12 +116,12 @@ const ahead = 120_000 // how far another Mac's clock may run before this one
 const joining = 600_000 // how long the first step waits, at least, for those who haven't said
 
 // no record grows without end, whatever one member's Mac sends
-const atOnce = 10 // devices of one person
+const atOnce = limits.devices // devices of one person, from limits.json
 const inAll = 20 // devices one person adds
 const open = 10 // questions of one person at once
 const asks = 100 // questions of one person with one Pact key
 const ever = 200 // questions of one person in all, whatever keys they bring
-export const full = 5000 // entries, after which nothing new is asked or added
+export const full = limits.entries // entries, after which nothing new is asked or added, from limits.json
 
 // take() tells these two apart from the other rules
 const unseen = "What they had seen isn't in this record."
@@ -150,7 +151,7 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   if (members.length < 2) return "A shared job takes at least two people."
   if (new Set(ids).size !== ids.length) return "Someone is named twice."
   if (new Set(members.map(m => m.pact.id)).size !== members.length) return "Two have the same Pact."
-  if (members.some(m => m.devices.length > atOnce)) return "A person has at most ten devices."
+  if (members.some(m => m.devices.length > atOnce)) return `A person has at most ${atOnce} devices.`
   if (members.some(m => !m.devices.some(d => d.name === "Mac"))) return "Everyone needs a Mac."
   // each person names their own: somebody who took another's new name first could else keep that device out
   if (members.some(m => new Set(m.devices.map(d => d.id)).size !== m.devices.length)) return "A device is named twice."
@@ -244,7 +245,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     case "device.added": {
       const member = state.members[signer]!
       if (member.left) return "That person isn't in it."
-      if (member.devices.length >= atOnce) return "A person has at most ten devices."
+      if (member.devices.length >= atOnce) return `A person has at most ${atOnce} devices.`
       if (member.added >= inAll) return "No more devices can be added here."
       // pairing happens at the Mac. A lost phone can then neither add keys of its own nor use up what may be added
       if (!fromMac()) return "Only a Mac adds a device."

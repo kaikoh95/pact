@@ -2,6 +2,7 @@
 // Text is for the meeting point, binary for the other side. At the Mac's end a packet has the browser's line number in front.
 // It keeps fingerprints of passes, the end of a code, which codes work again and that there has been a list, and nothing else. Nothing here logs.
 import { DurableObject } from "cloudflare:workers"
+import { limits } from "../engine/src/limits.ts"
 import { account, type AccountEnv } from "./account.ts"
 export { Account } from "./account.ts"
 
@@ -14,7 +15,7 @@ type Env = AccountEnv & {
 // seq: which line came first. waits: came with a code while the Mac was away, and until when that code is good
 type Line = { n: number; print: string; once: boolean; seq: number; shut?: true; waits?: number }
 
-const LINES = 32 // of one Mac
+const LINES = limits.lines // of one Mac, from limits.json
 const PACKET = 65_535 // the longest a Noise message can be
 const PASSES = 100
 const TURNED = 64 // turned away and still there, at once

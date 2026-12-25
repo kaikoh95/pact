@@ -55,7 +55,7 @@ export type Between =
   | { eyesTip: { circle: Id; watch: Id; where: string; at: number; cents?: number; currency?: string } }
   | BetweenLists
 
-export const PEOPLE = people // in one circle: a meeting point has 32 lines and 100 passes
+export const PEOPLE = people // in one circle, from limits.json: a meeting point has the lines for them, and 100 passes
 export const NAME = 60
 const MACS = 10
 const WORDS = 4000

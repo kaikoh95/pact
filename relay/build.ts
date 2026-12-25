@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import { appendFileSync, cpSync, readFileSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import "../engine/src/limits.ts" // a limits.json that can't be is said here, before anything is built or deployed
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 export const served = join(root, "site/dist")

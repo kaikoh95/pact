@@ -1,6 +1,7 @@
 import { renameSync } from "node:fs"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
+import "../engine/src/limits.ts" // a limits.json that can't be is said here, before anything is built
 
 const here = new URL(".", import.meta.url).pathname
 

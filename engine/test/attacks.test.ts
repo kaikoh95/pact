@@ -377,7 +377,7 @@ const another = (i: number): RoomBody => ({ kind: "device.added", device: { id: 
 test("SIZE: a person has at most ten devices at once, also in the terms", () => {
   const r = room()
   for (let i = 0; i < 9; i++) r.put("person", "ben", another(i))
-  r.refused("person", "ben", another(9), /ten/)
+  r.refused("person", "ben", another(9), /at most 10 devices/)
   r.put("person", "chi", another(10))
   const many = (count: number) => {
     const t = terms(["ana", "ben"])
@@ -386,7 +386,7 @@ test("SIZE: a person has at most ten devices at once, also in the terms", () => 
     return acceptsRoom(fresh.state, fresh.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START)
   }
   assert.equal(many(10), null)
-  assert.match(many(11) ?? "(accepted)", /ten/)
+  assert.match(many(11) ?? "(accepted)", /at most 10 devices/)
 })
 test("H: a checkpoint is from someone in it, and only after something new", () => {
   const r = room(["ana", "ben", "chi", "dee"], undefined, { wait: true })

@@ -8,6 +8,7 @@ import { chmodSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { WebSocket } from "ws"
+import { limits } from "../../engine/src/limits.ts"
 import { b64, meetOf, newKeys, passOf, printOf, say, seal, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
 import { words } from "../../sealed/src/words.ts"
 import type { Browser } from "./contract.ts"
@@ -54,7 +55,7 @@ const CODES = 5 // at once, of each kind
 export const sharesKeys = (paired: { print: string; key: string; sign: string }[], them: Omit<Theirs, "name">): boolean => paired.some(b => b.print === them.print || b.key === them.key || b.sign === them.sign)
 const VISITS = 8 // browsers of one account that are let in for it at once
 const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
-const LINES = 32
+const LINES = limits.lines // as many as the meeting point gives one Mac, from limits.json
 const BROWSERS = 100 // as many as the meeting point keeps
 const MOST_SAID = 1024 * 1024 // as much as a window on the Mac may say at once
 const PING = 45_000
