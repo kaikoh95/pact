@@ -1,7 +1,7 @@
 import type { Job } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
 import { Chip } from "../look/button.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Line, Pill, Row } from "../look/skeleton.tsx"
 import { time } from "../look/words.ts"
@@ -23,7 +23,7 @@ export function WhyList({ job }: { job: Job }) {
           const who: string = why.who
           return (
             <li key={i} data-who={who}>
-              <span className="why-mark">{who === "pact" && me ? <Face kind={me.avatar} size={36} /> : <Icon name={who === "you" || who === "other" ? "user" : who === "gate" ? "shield-check" : "sparkles"} size={18} />}</span>
+              <span className="why-mark">{who === "pact" && me ? <OwnFace kind={me.avatar} size={36} /> : <Icon name={who === "you" || who === "other" ? "user" : who === "gate" ? "shield-check" : "sparkles"} size={18} />}</span>
               <div>
                 <p className="why-words">{why.words}</p>
                 <p className="note">

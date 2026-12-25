@@ -9,7 +9,7 @@ import { OPENS_ON_MAC } from "./settings.tsx"
 import { Picture } from "./picture.tsx"
 import { Act, Card, Chip } from "../look/button.tsx"
 import { Line, Round, Row, Skeleton } from "../look/skeleton.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
@@ -115,7 +115,7 @@ export function Now() {
           </span>
         )}
         <span ref={largeAvatar} aria-hidden={me ? undefined : true}>
-          {me ? <Face kind={me.avatar} mood={mood} size={168} /> : <Round size={168} />}
+          {me ? <OwnFace kind={me.avatar} mood={mood} size={168} /> : <Round size={168} />}
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>

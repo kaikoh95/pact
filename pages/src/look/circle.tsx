@@ -4,7 +4,7 @@ import type { Kind } from "../../../engine/src/types.ts"
 import { useView } from "../line.ts"
 import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
-import { Face, type Mood } from "./face.tsx"
+import { OwnFace, type Mood } from "./face.tsx"
 import { Icon } from "./icon.tsx"
 import { ended, STATES } from "./words.ts"
 
@@ -52,7 +52,7 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, size, pres
   return (
     <div className="home" ref={root} data-presence={presence} data-aside={aside || undefined} inert={aside || undefined} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press} style={size ? { width: size, height: size } : undefined}>
-        <Face kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
+        <OwnFace kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
       </button>
       <button type="button" className="circle-line gel" data-needs={needs || undefined} aria-expanded={open} onClick={press}>
         <span>{line}</span>

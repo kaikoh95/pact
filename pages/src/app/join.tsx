@@ -6,7 +6,7 @@ import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Line, Pill, Skeleton } from "../look/skeleton.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { cut, Words } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
@@ -25,7 +25,7 @@ export function AvatarPick({ picked, onPick }: { picked: Kind; onPick: (kind: Ki
         <label key={kind} data-kind={kind}>
           <input type="radio" name="avatar" value={kind} checked={picked === kind} onChange={() => onPick(kind)} />
           <span className="avatar-face">
-            <Face kind={kind} size={56} />
+            <OwnFace kind={kind} size={56} />
           </span>
           <span>{name}</span>
         </label>
