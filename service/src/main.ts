@@ -1,7 +1,7 @@
 // The service on the person's Mac: it listens on 127.0.0.1 only, and puts the rest together.
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs"
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { homedir, userInfo } from "node:os"
@@ -9,7 +9,7 @@ import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
-import type { Machine } from "./contract.ts"
+import type { Machine, Views as Seen } from "./contract.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { aiName } from "./ai-name.ts"
@@ -23,6 +23,7 @@ import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
+import { openClosing, updateWaits, UPDATE_WAITS } from "./closing.ts"
 import { cleanup } from "./direct.ts"
 import { openRooms } from "./rooms.ts"
 import { openPractice, PRACTICE, SHOP_WINDOW, withPractice } from "./practice.ts"
@@ -259,6 +260,16 @@ export async function start(o: {
       own: address => ownAddress(address, port, o.portal),
     })
     runs = jobs.pids
+    // Before Pact closes under a job that runs, the person is asked, wherever they are.
+    let stopJob: Handlers["stop"] | undefined // the same Stop as a window's, once everything that has one is open
+    rmSync(join(home, UPDATE_WAITS), { force: true }) // a note from before this start: that update is over
+    const running = () => ((views.value("now") as Seen["now"] | undefined)?.jobs ?? []).filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed").map(job => job.id)
+    const closingAsk = openClosing({
+      running, stop: job => (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home, now()), now, changed: () => views.changed("closing"),
+      every: (ms, look) => { const timer = setInterval(look, ms); timer.unref(); return () => clearInterval(timer) },
+    })
+    views.provide("closing", closingAsk.view)
+    closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
@@ -604,8 +615,10 @@ export async function start(o: {
         door: async () => ({ address: `${address}/#code=${door.code()}` }),
         ...friends.handlers, // after the jobs' own: taking over, handing back and giving control while a friend is there
         ...several.handlers, // 0.4: after the others, because it takes shares, a part's Stop and a recipe for several first
+        closing: closingAsk.handler,
       },
     })
+    stopJob = several.handlers.stop
     browsers.join(line)
     jobs.onEnded(recipes.ended)
     // After the line's and the hands' own: anything else that asks to stay open is let go.

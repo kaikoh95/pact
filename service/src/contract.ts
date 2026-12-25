@@ -300,6 +300,10 @@ export type Sharing = {
   keeps: boolean // the window still goes out while its owner uses it themselves
 }
 
+/** Asked of the person alone before Pact closes under a job that runs. why: an update waits, or Pact was told to quit.
+ *  sheet: the Mac shows it in a window of its own too. go: they said yes, the jobs are stopped and the app closes. null: nothing is asked. */
+export type Closing = { why: "update" | "quit"; at: number; sheet?: true; go?: true } | null
+
 export type Views = {
   joining: Joining[]
   me: Me
@@ -319,6 +323,7 @@ export type Views = {
   /** Only for a browser that says a second yes. thing: what the owner's Pact calls it. */
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
+  closing: Closing
   visit: Visit | null // only for a friend's browser: all it is told
   /** Friends: who confirmed an invitation made here. null: Pact was given no portal. */
   known: { list: Known[] } | null
@@ -356,6 +361,7 @@ export type Commands = {
   copy: [{ job: string }, { text: string }] // the Mac's clipboard as text, to their own device, while they are in control
   paste: [{ job: string; text: string }, void] // their device's clipboard to the Mac's, and ⌘V where they are
   stop: [{ job: string }, void]
+  closing: [{ ask: "quit" } | { yes: boolean }, { why: "update" | "quit" } | void] // ask: only the app, when it was told to quit under a job that runs. yes: the person's own answer. true stops every job and lets Pact close, false is "Later"
   call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void] // pressed: the hold button is down now. talking: in a room, to their Pact
   hangUp: [Record<string, never>, void]

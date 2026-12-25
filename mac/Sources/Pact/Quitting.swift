@@ -18,6 +18,13 @@ import AppKit
     (self.jobRuns, self.ask, self.stop, self.reply, self.again) = (jobRuns, ask, stop, reply, again)
   }
 
+  /// The person said yes to closing somewhere else, with no quit under way: Pact quits and doesn't ask again.
+  func agreed() {
+    guard state == .no else { return }
+    state = .sure
+    again()
+  }
+
   func should() -> NSApplication.TerminateReply {
     switch state {
     case .looking, .stopping: return .terminateLater

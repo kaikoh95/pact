@@ -17,7 +17,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
-  second: true, friends: true, visit: true,
+  second: true, friends: true, visit: true, closing: true,
   "sharing/": true, theirs: true, macs: true, // 0.3
   voices: true, "calls/": true, "roomCall/": true, // 0.5
   account: true, known: true, invites: true,
@@ -34,6 +34,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: details => details.into === undefined, browser: true, // where on the Mac a copy goes is chosen at the Mac
   switch: false, door: false, // see AT_THE_MAC_ONLY
+  closing: details => details.ask === undefined, // their own answer from anywhere. Only the app asks, when it is told to quit
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
   live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,

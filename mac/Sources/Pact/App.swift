@@ -46,6 +46,12 @@ import Hand
   private var steps: Task<Void, Never>?
   private var calls: Task<Void, Never>?
   private var visits: Task<Void, Never>?
+  private var closings: Task<Void, Never>?
+  // The question before Pact closes under a job: the answer macOS waits for, the sheet that asks at the Mac, and
+  // whether the service has it, so that the person's own browsers ask too.
+  private var pending: Quitting.Answer?
+  private var sheet: NSAlert?
+  private var askedAway = false
   private var muted: Bool?
   private var guests: [OwnLine.Guest] = []
   private var own: OwnLine?
@@ -107,6 +113,7 @@ import Hand
     steps?.cancel()
     calls?.cancel()
     visits?.cancel()
+    closings?.cancel()
     own = nil
     guests = []
     onCall(nil)
@@ -142,6 +149,9 @@ import Hand
       own = OwnLine(address: address, secret: secret, life: life)
       visits = Task { [weak self] in
         for await guests in OwnLine(address: address, secret: secret, life: life).guests() { self?.onGuests(guests) }
+      }
+      closings = Task { [weak self] in
+        for await go in OwnLine(address: address, secret: secret, life: life).closings() { self?.onClosing(go) }
       }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
@@ -209,13 +219,52 @@ import Hand
     quitting.should()
   }
 
+  /// Asked at the Mac and, through the service, in the person's own paired browsers: whichever answers first counts,
+  /// so a quit that comes from outside never waits on a sheet that nobody can see.
   private func reallyQuit(_ answer: @escaping Quitting.Answer) {
-    let ask = NSAlert()
-    ask.messageText = "Pact is still working on a job."
-    ask.informativeText = "Quitting stops it."
-    ask.addButton(withTitle: "Keep working")
-    ask.addButton(withTitle: "Quit Pact")
-    main.bringForward()
-    ask.beginSheetModal(for: main.window) { answer($0 == .alertSecondButtonReturn) }
+    pending = answer
+    askedAway = false
+    Task {
+      let update = await own?.askToClose() ?? false
+      guard pending != nil else { return } // answered while that was asked
+      let ask = NSAlert()
+      ask.messageText = update ? "A job is running. Stop it and update?" : "A job is running. Stop it and quit Pact?"
+      ask.addButton(withTitle: "Later")
+      ask.addButton(withTitle: update ? "Stop and update" : "Stop and quit")
+      sheet = ask
+      main.bringForward()
+      ask.beginSheetModal(for: main.window) { [weak self] pressed in
+        guard let self, sheet === ask else { return } // answered away from the Mac
+        sheet = nil
+        let yes = pressed == .alertSecondButtonReturn
+        Task {
+          // Before Pact closes: the service stops the job as the person's own Stop, and the record says so.
+          _ = await self.own?.ask("closing", ["yes": yes])
+          self.settle(yes)
+        }
+      }
+    }
+  }
+
+  private func settle(_ yes: Bool) {
+    guard let answer = pending else { return }
+    pending = nil
+    if let sheet {
+      self.sheet = nil
+      main.window.endSheet(sheet.window)
+    }
+    answer(yes)
+  }
+
+  /// What the service says of the question: nil for none, false while it waits, true once the person said yes.
+  private func onClosing(_ go: Bool?) {
+    switch go {
+    case true?:
+      if pending != nil { settle(true) } else { quitting.agreed() }
+    case false?: askedAway = true
+    case nil:
+      if askedAway, sheet != nil { settle(false) } // "Later" in a browser of theirs
+      askedAway = false
+    }
   }
 }

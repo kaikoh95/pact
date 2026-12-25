@@ -9,6 +9,7 @@ import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
+import { ClosingAsk } from "./closing.tsx"
 import { FriendStrip } from "./friends.tsx"
 import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
@@ -213,6 +214,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
             {me.lost} no longer answers for you. <Link to="/limits">Change it in Limits</Link>.
           </p>
         )}
+        <ClosingAsk />
         <CallStrip />
         <FriendStrip path={path} />
         {/* A page stands in its own shape from the start, while who they are is on its way. */}

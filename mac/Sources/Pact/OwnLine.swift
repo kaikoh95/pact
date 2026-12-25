@@ -99,6 +99,39 @@ struct OwnLine: Sendable {
     return guests
   }
 
+  /// What is asked before Pact closes under a job that runs, now and after every change. Nil: nothing is asked.
+  /// False: it waits for the person's answer, here or in a browser of their own. True: they said yes, so Pact closes.
+  func closings() -> AsyncStream<Bool?> {
+    let (closings, tell) = AsyncStream<Bool?>.makeStream()
+    let task = Task {
+      let last = Mutex<Seen>(Seen(nil))
+      _ = await talk(#"{"watch":{"closing":0}}"#, within: nil) { said -> Bool? in
+        guard said["view"] as? String == "closing" else { return nil }
+        let now = last.withLock { seen -> Bool? in
+          seen = Seen(Self.applied(said, to: seen.value))
+          return Self.closing(in: seen.value)
+        }
+        tell.yield(now)
+        return nil
+      }
+      tell.finish()
+    }
+    tell.onTermination = { _ in task.cancel() }
+    return closings
+  }
+
+  /// The view `closing`: nil for no question, else whether the person has said yes.
+  static func closing(in view: Any?) -> Bool? {
+    (view as? [String: Any]).map { $0["go"] as? Bool == true }
+  }
+
+  /// Says that Pact was told to quit under a job that runs, so the person's own browsers ask too. True: an update waits.
+  func askToClose() async -> Bool {
+    await talk(#"{"id":1,"do":"closing","with":{"ask":"quit"}}"#) { said in
+      said["id"] as? Int == 1 ? (said["got"] as? [String: Any])?["why"] as? String == "update" : nil
+    } == true
+  }
+
   struct Guest: Sendable, Equatable { let id: String; let line: String }
   /// A view as it was last told, which only its own lock ever touches.
   private struct Seen: @unchecked Sendable { let value: Any?; init(_ value: Any?) { self.value = value } }

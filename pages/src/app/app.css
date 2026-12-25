@@ -496,6 +496,7 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .second-amount { font-size: 2rem; font-weight: 700 }
 .second-site { font-weight: 600; overflow-wrap: anywhere }
 .lost { margin: 0 0 14px; padding: 12px 20px; border-radius: 18px; font-weight: 600 }
+.closing { margin: 0 0 14px }
 .stack { display: flex; flex-direction: column; gap: 8px }
 /* ---------- Circles ---------- */
 .rail-circles li a { min-height: 36px; margin-left: 32px; padding: 0 12px; font-size: .9375rem }

@@ -56,7 +56,13 @@ if there "$installed"; then
   replaces=yes
   [[ ! -L "$installed" && -d "$installed" && "$(identifier "$installed")" == io.kaikoh.pact ]] ||
     stop "Something else called Pact.app is in $apps. Move it away first."
-  [[ -z "$(open_in "$installed")" ]] || stop "Pact is open. Quit it, then run this again."
+  if [[ -n "$(open_in "$installed")" ]]; then
+    # A note in Pact's own folder that an update waits. While a job runs, Pact then asks its person, at the Mac and in
+    # their own paired browsers, whether to stop it and update. A yes stops the job and closes Pact. Not when tried.
+    home="$HOME/Library/Application Support/Pact"
+    if [[ -z "${PACT_APPS:-}" && -d "$home" ]]; then /usr/bin/touch "$home/update-waiting" 2>/dev/null || true; fi
+    stop "Pact is open. Quit it, then run this again. If a job is running, Pact asks you first, also in your own paired browser."
+  fi
   "$here/meets.sh" "$installed" "$app" 2>/dev/null ||
     stop "This build is signed differently from the Pact in $apps, so macOS would ask for its two switches again. If you want it all the same, move $apps/Pact.app to the Trash first."
 fi
@@ -87,5 +93,6 @@ fi
 # Two apps with one name and one identifier, and macOS opens either.
 /bin/rm -rf "$app" 2>/dev/null || stop "Pact is in $apps, but the build is still at $app: move it to the Trash."
 
+[[ -n "${PACT_APPS:-}" ]] || /bin/rm -f "$HOME/Library/Application Support/Pact/update-waiting" 2>/dev/null || true
 echo "Pact is in $apps."
 [[ -n "$replaces" ]] || echo "Open it from there. It asks for two switches in System Settings: to see the screen, and to click and type."

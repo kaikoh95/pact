@@ -222,11 +222,17 @@ export function openBrowsers(o: {
   let forThem: NonNullable<Seen["second"]>["asks"] = []
   o.views.provide("second", (): Seen["second"] => ({ guest: o.second.now()?.from ?? "", asks: forThem }))
   let waited = false
+  // Waiting for someone else is nothing the person is needed for. Whether to stop a job so that Pact can close is.
+  const CLOSING = "closing"
+  function tellAsks() {
+    const now = o.views.value("now") as Seen["now"] | undefined, closing = o.views.value(CLOSING) as Seen["closing"] | undefined
+    notices.asks([...(now?.asks ?? []).filter(ask => !ask.entry).map(ask => ask.id), ...(closing && !closing.go ? [CLOSING] : [])])
+  }
+  const unwatchClosing = o.views.watch(CLOSING, 0, tellAsks)
   const unwatch = o.views.watch("now", 0, (_, value) => {
     const now = value as Seen["now"] | undefined
     if (!now) return
-    // Waiting for someone else is nothing the person is needed for.
-    notices.asks(now.asks.filter(ask => !ask.entry).map(ask => ask.id))
+    tellAsks()
     const waiting = now.asks.filter(ask => ask.kind === "second" && ask.entry)
     forThem = waiting.map(ask => ({ id: ask.id, at: ask.at, entry: ask.entry!, thing: [...ask.jobTitle].slice(0, 60).join("") }))
     theirs.asks(waiting.map(ask => ask.id))
@@ -639,6 +645,7 @@ export function openBrowsers(o: {
       account.close()
       off()
       unwatch()
+      unwatchClosing()
       offSecond()
       notices.close()
       theirs.close()
