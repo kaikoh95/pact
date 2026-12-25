@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client"
-import { useState, useRef } from "react"
+import { useState } from "react"
 const p = new URLSearchParams(location.search), n = Number(p.get("n") ?? 300), me = p.get("me") ?? "?"
 export const log = (what) => fetch("/log?me=" + me, { method: "POST", keepalive: true, body: JSON.stringify({ t: Date.now(), focus: document.hasFocus(), seen: document.visibilityState, ...what }) })
 for (const type of ["pointerdown", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "keydown", "input", "change", "focusin", "submit", "paste", "beforeinput"])
