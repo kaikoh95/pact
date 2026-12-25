@@ -4,6 +4,8 @@ import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { PASSPORT } from "./passport.tsx"
+import { go } from "./router.tsx"
 
 async function signIn() {
   const { link } = await send("account", { in: true })
@@ -53,7 +55,10 @@ export function Account() {
       </div>
       <div className="buttons">
         {account.name ? (
-          <Act onPress={() => send("account", { out: true })}>Sign out</Act>
+          <>
+            <Act onPress={() => go(PASSPORT)}>Open Passport</Act>
+            <Act onPress={() => send("account", { out: true })}>Sign out</Act>
+          </>
         ) : (
           <Act look={account.asked ? "plain" : "go"} onPress={signIn}>
             {account.asked ? "Open sign-in again" : "Sign in"}
