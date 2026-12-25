@@ -309,8 +309,8 @@ export function openSeveral(o: {
     }
     const { worked: _, failed: __, avatar: ___, ...signed } = recipe
     o.record.write(o.record.own, "person", { kind: "recipe.signed", recipe: recipe.id, version: 1, print: print(canon(JSON.parse(JSON.stringify(signed))), recipe.id) })
-    store.put("recipe", recipe.id, recipe)
     const now = store.get("job", job)
+    store.put("recipe", recipe.id, { ...recipe, ...(now && now.state !== "done" && { unfinished: true as const }) })
     if (now) store.put("job", job, { ...now, recipe: recipe.id }, job)
     return recipe.id
   }

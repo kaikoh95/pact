@@ -20,10 +20,10 @@ export function unseenIn(circles: Circle[] | null | undefined) {
 }
 
 /** A dot with a number, beside a room or the Circle place. Nothing while all is seen. */
-export function Unseen({ count, quiet }: { count: number; quiet?: boolean }) {
+export function Unseen({ count, quiet, label }: { count: number; quiet?: boolean; label?: string }) {
   if (count <= 0) return null
   return (
-    <span className="unseen" data-quiet={quiet || undefined} aria-label={count === 1 ? "1 new line" : `${count} new lines`}>
+    <span className="unseen" data-quiet={quiet || undefined} aria-label={label ? `${count} ${label}` : count === 1 ? "1 new line" : `${count} new lines`}>
       {count > 99 ? "99+" : count}
     </span>
   )
@@ -46,7 +46,7 @@ export function ChatStrip({ path }: { path: string }) {
   const one = here.length === 1 ? here[0]! : undefined
   return (
     <aside className="call-strip chat-strip gel" aria-label="New in your rooms">
-      <Link to={one ? `/circles/${one.id}` : "/circles"} className="call-strip-to">
+      <Link to={one ? `/circles/${one.id}` : "/rooms"} className="call-strip-to">
         <Icon name="users" size={20} />
         <span>{one ? `${names(one.chat!.by)} ${one.chat!.job ? "started a shared job" : "wrote"} in ${cut(one.name)}` : `New in ${here.length} rooms`}</span>
       </Link>

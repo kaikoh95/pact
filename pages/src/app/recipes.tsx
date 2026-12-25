@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useState, type FormEvent, type ReactNode } from "react"
 import type { Recipe } from "../../../engine/src/types.ts"
 import type { RecipeLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -7,15 +7,17 @@ import { Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
+import { day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
+import { failingWords, HOW, RAN, ranWords, UNFINISHED } from "./recipe-words.ts"
 import { go, Link } from "./router.tsx"
 import { FromOthers, ShareRecipe } from "./share-recipe.tsx"
 
 const needs = ({ needs }: RecipeLine) => `Needs ${needs.macs} ${needs.macs === 1 ? "Mac" : "Macs"}`
 const kind = (kind: RecipeLine["kind"]) => (kind === "exact" ? "Exact" : "Steps only")
-const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
-const record = ({ worked, failed }: RecipeLine) => (worked + failed === 0 ? "Not used yet" : `Worked ${times(worked)}${failed ? `, didn’t ${times(failed)}` : ""}`)
+const RECIPES = "/records/recipes"
 /** What is filled in each time, or a gap where it isn't known. */
 export const told = (words: string, filled: Record<string, string> = {}) => words.replace(/\{([^{}]*)\}/g, (_, blank: string) => (Object.hasOwn(filled, blank) && filled[blank]!.trim()) || "…")
 
@@ -115,13 +117,59 @@ function Remove({ recipe }: { recipe: RecipeLine }) {
           <Problem why={why} />
           <div className="buttons end">
             <Button onClick={() => setAsking(false)}>Cancel</Button>
-            <Button look="danger" busy={busy} onClick={() => void run(async () => (await send("changeRecipe", { id: recipe.id, remove: true }), go("/recipes")))}>
+            <Button look="danger" busy={busy} onClick={() => void run(async () => (await send("changeRecipe", { id: recipe.id, remove: true }), go(RECIPES)))}>
               Remove
             </Button>
           </div>
         </Dialog>
       )}
     </>
+  )
+}
+
+/** How its runs went, and on a press each of them. Read from the jobs that are kept, so a forgotten job isn't among them. */
+function Runs({ recipe }: { recipe: Shown }) {
+  const [open, setOpen] = useState(false)
+  const [many, more] = useShown(recipe.id)
+  const { runs, ran } = recipe
+  const failing = failingWords(runs)
+  return (
+    <div className="recipe-runs">
+      {runs.ran === 0 ? (
+        <p className="note">{ranWords(runs)}</p>
+      ) : (
+        <button type="button" className="runs-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span>
+            <span>{ranWords(runs)}</span>
+            {runs.last !== undefined && <span className="note">Last run: {day(runs.last)}</span>}
+          </span>
+          <Icon name={open ? "chevron-down" : "chevron-right"} size={16} />
+        </button>
+      )}
+      {failing && (
+        <p className="problem" role="status">
+          <Icon name="triangle-alert" size={18} />
+          <span>{failing}</span>
+        </p>
+      )}
+      {open && (
+        <Rows scroll items={ran.slice(0, many)} total={ran.length} more={more} label="Its runs" className="history-rows" tall={74}>
+          {(job) => (
+            <Link className="card history-row" to={`/job/${job.id}`}>
+              <span className="outcome" data-state={job.state}>
+                <Icon name={job.state === "done" ? "check" : job.state === "failed" ? "triangle-alert" : "square"} />
+              </span>
+              <span className="row-words">
+                <b>
+                  {day(job.ended ?? job.started)}: {RAN[job.state]}
+                </b>
+                {job.from && <span>{HOW[job.from.how]}</span>}
+              </span>
+            </Link>
+          )}
+        </Rows>
+      )}
+    </div>
   )
 }
 
@@ -182,7 +230,8 @@ function One({ id }: { id: string }) {
           <Chip tone="warm">{kind(recipe.kind)}</Chip>
         </div>
         {recipe.about && <p className="note">{told(recipe.about, filled)}</p>}
-        <p className="note">{record(recipe)}</p>
+        {recipe.unfinished && <p className="note">{UNFINISHED}</p>}
+        <Runs recipe={recipe} />
         <Use recipe={recipe} filled={filled} onFill={(blank, words) => setChanged({ ...changed, [blank]: words })} />
       </div>
       <RecipeSteps steps={recipe.steps} filled={filled} />
@@ -217,30 +266,37 @@ function One({ id }: { id: string }) {
   )
 }
 
-export function Recipes({ picked }: { picked: string | undefined }) {
+export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: ReactNode }) {
   const recipes = useView("recipes")
   const shown = picked ?? recipes?.[0]?.id
+  const [many, more] = useShown()
   return (
-    <Page wide title="Recipes" back={picked ? { to: "/recipes", words: "All recipes" } : undefined}>
+    <Page wide title="Records" back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
+      {tabs}
       {!recipes && (
         <Skeleton>
           <div className="recipes" data-picked={picked ? true : undefined}>
-            <ul>
-              {[0, 1, 2].map((i) => (
-                <Card as="li" key={i} className="recipe-card">
-                  <a>
-                    <span className="recipe-face">
-                      <Round size={96} />
-                    </span>
-                    <b>
-                      <Line w="7em" />
-                    </b>
-                    <Line w="5em" />
-                    <Pill className="chip" tall={30} w="5em" />
-                  </a>
-                </Card>
-              ))}
-            </ul>
+            <div className="recipes-list">
+              <ul>
+                {[0, 1, 2].map((i) => (
+                  <li key={i}>
+                    <Card className="recipe-card">
+                      <a>
+                        <span className="recipe-face">
+                          <Round size={96} />
+                        </span>
+                        <b>
+                          <Line w="7em" />
+                        </b>
+                        <Line w="5em" />
+                        <Line w="8em" />
+                        <Pill className="chip" tall={30} w="5em" />
+                      </a>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <OneSkeleton />
           </div>
         </Skeleton>
@@ -253,20 +309,24 @@ export function Recipes({ picked }: { picked: string | undefined }) {
       )}
       {recipes && recipes.length > 0 && (
         <div className="recipes" data-picked={picked ? true : undefined} data-few={recipes.length < 3 ? true : undefined}>
-          <ul>
-            {recipes.map((recipe) => (
-              <Card as="li" key={recipe.id} className={recipe.id === shown ? "recipe-card picked" : "recipe-card"}>
-                <Link to={`/recipes/${recipe.id}`} aria-current={recipe.id === shown ? "true" : undefined}>
-                  <span className="recipe-face">
-                    <Face kind={recipe.avatar} size={96} />
-                  </span>
-                  <b>{recipe.name}</b>
-                  <span className="note">{needs(recipe)}</span>
-                  <Chip tone={recipe.kind === "exact" ? "warm" : "soft"}>{kind(recipe.kind)}</Chip>
-                </Link>
-              </Card>
-            ))}
-          </ul>
+          <div className="recipes-list">
+            <Rows scroll items={recipes.slice(0, many)} total={recipes.length} more={more} label="Your recipes" className="recipe-cards" tall={260}>
+              {(recipe) => (
+                <Card className={recipe.id === shown ? "recipe-card picked" : "recipe-card"}>
+                  <Link to={`${RECIPES}/${recipe.id}`} aria-current={recipe.id === shown ? "true" : undefined}>
+                    <span className="recipe-face">
+                      <Face kind={recipe.avatar} size={96} />
+                    </span>
+                    <b>{recipe.name}</b>
+                    <span className="note">{needs(recipe)}</span>
+                    <span className="note">{ranWords(recipe.runs)}</span>
+                    {failingWords(recipe.runs) && <span className="recipe-failing">{failingWords(recipe.runs)}</span>}
+                    <Chip tone={recipe.kind === "exact" ? "warm" : "soft"}>{kind(recipe.kind)}</Chip>
+                  </Link>
+                </Card>
+              )}
+            </Rows>
+          </div>
           {shown && <One key={shown} id={shown} />}
         </div>
       )}

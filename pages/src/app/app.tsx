@@ -4,7 +4,6 @@ import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
-import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
@@ -12,7 +11,6 @@ import { ChatStrip, Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { ClosingAsk } from "./closing.tsx"
 import { FriendStrip } from "./friends.tsx"
-import { History } from "./history.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
 import { Limits } from "./limits.tsx"
@@ -20,32 +18,24 @@ import { Mac } from "./mac.tsx"
 import { Now } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { Passport } from "./passport.tsx"
-import { Recipes } from "./recipes.tsx"
+import { Promises } from "./promises.tsx"
+import { Records } from "./records.tsx"
 import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
-import { Settings } from "./settings.tsx"
+import { isSection, Settings } from "./settings.tsx"
 import { YourMac } from "./your-mac.tsx"
 import { SetUp } from "./setup.tsx"
 
+/** The five places, the same at the side of a wide window and at a phone's bottom edge. */
 const PLACES: [string, string, IconName][] = [
   ["/", "Now", "clock"],
-  ["/history", "History", "list"],
-  ["/recipes", "Recipes", "layers"],
-  ["/circles", "Circle", "users"],
-  ["/passport", "Passport", "id-card"],
-  ["/limits", "Limits", "sliders-horizontal"],
+  ["/promises", "Promises", "shield-check"],
+  ["/circles", "Circles", "users"],
+  ["/records", "Records", "book-open"],
   ["/settings", "Settings", "settings"],
 ]
-
-/** The places. At a phone's bottom edge there are six, with Circles second and Limits as the first line of Settings. */
-function usePlaces() {
-  const phone = useNarrow()
-  if (!phone) return PLACES
-  const circles = PLACES.find(([to]) => to === "/circles")!
-  const rest = PLACES.filter(([to]) => to !== "/circles" && to !== "/limits")
-  return [rest[0]!, circles, ...rest.slice(1)]
-}
+const PASSPORT = "/settings/passport"
 
 /** Each circle, under Circles, where there is room for them. */
 function Under({ path }: { path: string }) {
@@ -69,19 +59,24 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const now = useView("now")
   const unseen = unseenIn(useView("circles")).lines // what came in the rooms' chats and isn't looked at
   const [, first, id] = path.split("/")
-  // A job is found under Now while it goes on, and under History once it has ended.
+  // A job is found under Now while it goes on, and under Records once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
-  const places = usePlaces()
-  const section = over ? "/history" : first === "job" || first === "screen" ? "/" : first === "mac" ? "/settings" : first === "room" ? "/circles" : `/${first}`
+  const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" ? "/circles" : `/${first}`
   return (
     <header className="rail">
-      <Link to="/" className="brand">
-        <Logo />
-      </Link>
+      <div className="rail-top">
+        <Link to="/" className="brand">
+          <Logo />
+        </Link>
+        {/* Pausing the passport stops everything at once, so its page is one press away at the top of every page. */}
+        <Link to={PASSPORT} className="menu-button passport-door" aria-label="Passport" title="Passport" aria-current={path === PASSPORT ? "page" : undefined}>
+          <Icon name="id-card" size={19} />
+        </Link>
+      </div>
       <nav aria-label="Pages">
         <ul>
-          {places.map(([to, name, icon]) => (
-            <li key={to} data-group={to === "/passport" || undefined}>
+          {PLACES.map(([to, name, icon]) => (
+            <li key={to}>
               <Link to={to} aria-current={section === to && !(to === "/circles" && id) ? "page" : undefined}>
                 <Icon name={icon} />
                 <span>{name}</span>
@@ -121,20 +116,38 @@ function parts(path: string) {
   }
 }
 
+/** An address from before the pages were put together: it goes on to where the page is now, and Back skips it. */
+function Moved({ to }: { to: string }) {
+  useEffect(() => go(to + location.search, true), [to])
+  return null
+}
+
+const RECORDS = ["history", "recipes", "learnings"] as const
+/** Where a page that used to have a place of its own is now. */
+const MOVED: Record<string, string> = { history: "/records/history", recipes: "/records/recipes", passport: PASSPORT, limits: "/settings/limits", mac: "/settings/mac" }
+const PICKS = ["history", "recipes"] // with the job or recipe that was picked
+
 function route(path: string) {
   const read = parts(path)
   if (!read) return <Nowhere />
   const [, first = "", second, third] = read
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
-  if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles />
+  if (first === "promises") return <Promises />
+  if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles tab="pacts" />
+  if (first === "rooms") return <Circles tab="rooms" />
   if (first === "room" && second) return <RoomPage key={second} id={second} />
-  if (first === "history") return <History picked={second} />
-  if (first === "recipes") return <Recipes picked={second} />
-  if (first === "passport") return <Passport />
-  if (first === "limits") return <Limits />
-  if (first === "settings") return <Settings />
-  if (first === "mac") return <Mac />
+  if (first === "records") {
+    const tab = RECORDS.find((one) => one === (second ?? "history"))
+    return tab ? <Records tab={tab} picked={third} /> : <Nowhere />
+  }
+  if (Object.hasOwn(MOVED, first)) return <Moved to={MOVED[first]! + (second && PICKS.includes(first) ? `/${encodeURIComponent(second)}` : "")} />
+  if (first === "settings") {
+    if (second === "passport") return <Passport />
+    if (second === "limits") return <Limits />
+    if (second === "mac") return <Mac />
+    return isSection(second) ? <Settings section={second} /> : <Nowhere />
+  }
   if (first === "screen") return <YourMac />
   if (first === "call") return <CallPage />
   return <Nowhere />
@@ -213,9 +226,9 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
       <Rail path={path} extra={extra} />
       <main>
         {/* On Limits the panel itself says it. */}
-        {me?.lost && path !== "/limits" && (
+        {me?.lost && path !== "/settings/limits" && (
           <p className="lost gel" role="status">
-            {me.lost} no longer answers for you. <Link to="/limits">Change it in Limits</Link>.
+            {me.lost} no longer answers for you. <Link to="/settings/limits">Change it in Limits</Link>.
           </p>
         )}
         <ClosingAsk />

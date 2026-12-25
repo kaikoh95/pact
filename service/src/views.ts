@@ -6,6 +6,7 @@ import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./c
 import type { openFiles } from "./files.ts"
 import { asRead } from "./recordings.ts"
 import { PRACTICE } from "./practice.ts"
+import { howOf, NO_RUNS, runsOf, type RecipeRuns } from "./recipe-runs.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -159,11 +160,12 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
   store.onChange((kind, id, job) => {
     if (Object.hasOwn(touched, kind)) return views.changed(touched[kind])
     if (kind === "known") return
-    if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); return views.changed("job/") }
+    if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); views.changed("history/"); views.changed("now"); return views.changed("job/") } // a job says which recipe it used
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history/") }
     if (kind === "job") {
+      views.changed("recipes") // how each one's runs went
       views.changed("recipe/")
       views.changed("likes")
       const room = store.get("job", id)?.room
@@ -186,9 +188,10 @@ export function storeViews(views: Views, o: {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
-    const { id, title, line, state, carry, app, picture, cents, currency, started, ended, room } = job
+    const { id, title, line, state, carry, app, picture, cents, currency, started, ended, room, follows } = job
     return {
       id, title, line, state, carry, cents, currency, started, ended, room,
+      ...(follows && { from: { name: follows.name, how: howOf(follows), ...(store.get("recipe", follows.recipe) && { recipe: follows.recipe }) } }),
       app: app && { name: app.name, icon: app.icon && files.address(app.icon) },
       picture: picture && files.address(picture),
     }
@@ -220,7 +223,8 @@ export function storeViews(views: Views, o: {
     }
   }
 
-  const recipeLine = ({ id, name, about, kind, worked, failed, needs, avatar }: RecipeKept): RecipeLine => ({ id, name, about, kind, worked, failed, needs, avatar })
+  const recipeLine = ({ id, name, about, kind, worked, failed, needs, avatar, unfinished }: RecipeKept, runs: RecipeRuns = NO_RUNS): RecipeLine =>
+    ({ id, name, about, kind, worked, failed, needs, avatar, runs, ...(unfinished && { unfinished }) })
   const rest = (name: string) => name.slice(name.indexOf("/") + 1)
 
   const nowView = () => {
@@ -241,12 +245,17 @@ export function storeViews(views: Views, o: {
   })
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)
   views.provide("job/", name => one(rest(name)))
-  views.provide("recipes", () => store.list("recipe").map(recipeLine))
+  views.provide("recipes", () => {
+    const runs = runsOf(store.list("job"))
+    return store.list("recipe").map(recipe => recipeLine(recipe, runs.get(recipe.id)))
+  })
   views.provide("recipe/", name => {
     const recipe = store.get("recipe", rest(name))
     if (!recipe) return null
-    const last = store.list("job").filter(job => job.stood?.[recipe.id]).sort(newest)[0]?.stood![recipe.id]
-    return { ...recipe, ...(last && { last }) }
+    const jobs = store.list("job")
+    const last = jobs.filter(job => job.stood?.[recipe.id]).sort(newest)[0]?.stood![recipe.id]
+    const ran = jobs.filter(job => job.follows?.recipe === recipe.id && over(job))
+    return { ...recipe, runs: runsOf(ran).get(recipe.id) ?? NO_RUNS, ran: ran.sort((a, b) => (b.ended ?? b.started) - (a.ended ?? a.started)).map(line), ...(last && { last }) }
   })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)

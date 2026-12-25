@@ -34,5 +34,5 @@ export function ShareRecipe({ recipe }: { recipe: string }) {
 
 export function FromOthers() {
   const theirs = useView("theirs")
-  return <SharedRecipes lines={theirs ?? []} onKeep={async (id, newer) => go(`/recipes/${(await send("keepRecipe", { id, ...(newer && { newer }) })).recipe}`)} />
+  return <SharedRecipes lines={theirs ?? []} onKeep={async (id, newer) => go(`/records/recipes/${(await send("keepRecipe", { id, ...(newer && { newer }) })).recipe}`)} />
 }

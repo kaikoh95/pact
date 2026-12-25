@@ -16,8 +16,9 @@ export function useShown(from = "") {
 
 type Drawn = { from: number; to: number; columns: number; gap: number; measured: number } // from and to: lines of the list
 
-/** items: what is shown. total: how many there are. tall: about how high a row is, until it has been measured. */
-export function Rows<T extends { id: string }>({ items, total, more, label, className, tall, children }: { items: T[]; total: number; more: () => void; label: string; className: string; tall: number; children: (item: T) => ReactNode }) {
+/** items: what is shown. total: how many there are. tall: about how high a row is, until it has been measured.
+ *  scroll: more are brought when the end of the list comes near the window. "Show more" stays, for the keyboard. */
+export function Rows<T extends { id: string }>({ items, total, more, label, className, tall, scroll, children }: { items: T[]; total: number; more: () => void; label: string; className: string; tall: number; scroll?: boolean; children: (item: T) => ReactNode }) {
   const list = useRef<HTMLUListElement>(null)
   const heights = useRef<number[]>([]) // of each line, once it has been drawn
   const [drawn, setDrawn] = useState<Drawn>({ from: 0, to: LONG, columns: 1, gap: 0, measured: 0 })
@@ -78,6 +79,18 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
     }
   }, [long])
 
+  // Looked at again each time more have arrived: while the end is still near the window, the next ones are brought.
+  const end = useRef<HTMLSpanElement>(null)
+  const bring = useRef(more)
+  bring.current = more
+  const rest = total - items.length
+  useEffect(() => {
+    if (!scroll || rest <= 0 || !end.current) return
+    const watch = new IntersectionObserver((entries) => entries.at(-1)!.isIntersecting && bring.current(), { rootMargin: "0px 0px 400px 0px" })
+    watch.observe(end.current)
+    return () => watch.disconnect()
+  }, [scroll, rest])
+
   const focused = (event: FocusEvent) => {
     const row = (event.target as Element).closest<HTMLElement>("li[data-row]")
     setHeld(row ? Math.floor(Number(row.dataset.row) / drawn.columns) : undefined)
@@ -115,6 +128,7 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
       <ul ref={list} className={className} aria-label={label} onFocus={focused} onBlur={left}>
         {rows}
       </ul>
+      {scroll && items.length < total && <span ref={end} aria-hidden="true" />}
       {items.length < total && (
         <Button className="show-more" onClick={more}>
           Show more

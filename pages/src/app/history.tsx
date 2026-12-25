@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
-import { useView } from "../line.ts"
+import { send, useView } from "../line.ts"
 import { Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
+import { Dialog } from "./dialog.tsx"
 import { ForgetDialog, ForgetJob, leftWords, type Forgotten, type Left } from "./forget.tsx"
+import { FromRecipe } from "./from-recipe.tsx"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
+import { fromWords, HOW, UNFINISHED } from "./recipe-words.ts"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 
@@ -52,6 +55,7 @@ function Picked({ id }: { id: string }) {
           <Link className="link" to={`/job/${job.id}`}>
             {job.title || "Untitled"}
           </Link>
+          {job.from && <FromRecipe from={job.from} />}
           <WhyList job={job} />
           <div className="buttons">
             <Link className="btn plain" to={`/job/${job.id}/replay`}>
@@ -60,14 +64,90 @@ function Picked({ id }: { id: string }) {
             </Link>
             <SaveProof job={job.id} look="go" />
           </div>
-          <ForgetJob job={job} onDone={() => go("/history")} />
+          <ForgetJob job={job} onDone={() => go(HISTORY)} />
         </>
       )}
     </section>
   )
 }
 
-export function History({ picked }: { picked: string | undefined }) {
+const HISTORY = "/records/history"
+const KINDS = [
+  ["steps", "Steps only", "The AI follows these steps as its plan."],
+  ["exact", "Exact", "Pact does the same clicks again, without an AI."],
+] as const
+type Made = { id: string; title: string; recipe?: string; unfinished?: true; why?: string }
+
+/** Each selected job becomes a recipe of its own, the way one job does on its page. What can't be one says why, and the rest are still made. */
+function MakeRecipes({ jobs, onClose, onDone }: { jobs: Forgotten[]; onClose: () => void; onDone: () => void }) {
+  const [kind, setKind] = useState<"steps" | "exact">("steps")
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<Made[]>()
+  async function make() {
+    setBusy(true)
+    const all: Made[] = []
+    // one after the other: each is signed in the person's own record
+    for (const { id, title } of jobs) {
+      const name = (title.trim() || "Untitled").slice(0, 100)
+      all.push(await send("saveRecipe", { job: id, kind, name }).then((got) => ({ id, title: name, ...got }), (why: Error) => ({ id, title: name, why: why.message })))
+    }
+    setMade(all)
+    setBusy(false)
+  }
+  const many = jobs.length > 1
+  if (made) {
+    const count = made.filter((one) => one.recipe).length
+    return (
+      <Dialog title={count === 0 ? "No recipe was made" : count === 1 ? "1 recipe made" : `${count} recipes made`} onClose={onDone}>
+        <ul className="lines made-recipes">
+          {made.map((one) => (
+            <li key={one.id}>
+              <span>
+                <b>{one.title}</b>
+                <span className="note">{one.recipe ? `Made.${one.unfinished ? ` ${UNFINISHED}` : ""}` : `Not made. ${one.why}`}</span>
+              </span>
+              {one.recipe && (
+                <Link className="link small" to={`/records/recipes/${one.recipe}`} aria-label={`See the recipe ${one.title}`}>
+                  See it
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="buttons end">
+          <Button look="go" autoFocus onClick={onDone}>
+            Close
+          </Button>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title={many ? `Make ${jobs.length} recipes?` : "Make a recipe?"} onClose={onClose}>
+      <p>{many ? "Each job becomes its own recipe, named after the job." : `“${jobs[0]!.title || "Untitled"}” becomes a recipe, named after the job.`} You can rename it later.</p>
+      <fieldset>
+        <legend>Kind</legend>
+        {KINDS.map(([value, title, about]) => (
+          <label key={value} className="tick">
+            <input type="radio" name="kind" checked={kind === value} onChange={() => setKind(value)} />
+            <span>
+              <b>{title}</b>: {about}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="note">Passwords, cards and sign-ins are never kept in a recipe.</p>
+      <div className="buttons end">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button look="go" busy={busy} onClick={() => void make()}>
+          {many ? "Make recipes" : "Make recipe"}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function History({ picked, tabs }: { picked: string | undefined; tabs: ReactNode }) {
   const me = useView("me")
   const [search, setSearch] = useState("")
   const wanted = search.trim().toLocaleLowerCase()
@@ -85,6 +165,7 @@ export function History({ picked }: { picked: string | undefined }) {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map()) // each job's title, for what is said afterwards
   const [asking, setAsking] = useState<Forgotten[]>()
+  const [making, setMaking] = useState<Forgotten[]>()
   const [left, setLeft] = useState<string>()
   const select = useRef<HTMLButtonElement>(null)
   const jobs = history?.jobs ?? []
@@ -105,10 +186,10 @@ export function History({ picked }: { picked: string | undefined }) {
     setAsking(undefined)
     setLeft(still.length ? leftWords(were.length, still) : undefined)
     leave()
-    if (picked && were.some((job) => job.id === picked)) go("/history")
+    if (picked && were.some((job) => job.id === picked)) go(HISTORY)
   }
   useEffect(() => {
-    if (!selecting || asking) return
+    if (!selecting || asking || making) return
     const key = (event: KeyboardEvent) => event.key === "Escape" && leave()
     addEventListener("keydown", key)
     return () => removeEventListener("keydown", key)
@@ -117,9 +198,12 @@ export function History({ picked }: { picked: string | undefined }) {
   return (
     <Page
       wide
-      title="History"
-      back={picked ? { to: "/history", words: "All history" } : undefined}
-      side={
+      title="Records"
+      back={picked ? { to: HISTORY, words: "All history" } : undefined}
+    >
+      {/* The search and Select are History's own, so they stand with its part, not with the page's name. */}
+      <div className="tabs-row">
+        {tabs}
         <div className="history-tools">
           <label className="search gel">
             <Icon name="search" size={18} />
@@ -129,8 +213,7 @@ export function History({ picked }: { picked: string | undefined }) {
             Select
           </button>
         </div>
-      }
-    >
+      </div>
       {!history && (
         <Skeleton>
           <div className="history" data-picked={picked ? true : undefined}>
@@ -178,6 +261,9 @@ export function History({ picked }: { picked: string | undefined }) {
                     {selected.size} selected
                   </span>
                   <div className="buttons">
+                    <Button icon="layers" aria-disabled={!selected.size || undefined} onClick={() => selected.size && setMaking([...selected].map(([id, title]) => ({ id, title })))}>
+                      Make a recipe
+                    </Button>
                     <Button look="danger" aria-disabled={!selected.size || undefined} onClick={() => selected.size && setAsking([...selected].map(([id, title]) => ({ id, title })))}>
                       Forget
                     </Button>
@@ -185,7 +271,7 @@ export function History({ picked }: { picked: string | undefined }) {
                   </div>
                 </div>
               )}
-              <Rows items={history.jobs} total={history.total} more={more} label="Finished" className="history-rows" tall={74}>
+              <Rows scroll items={history.jobs} total={history.total} more={more} label="Finished" className="history-rows" tall={74}>
                 {(job) => {
                   const words = (
                     <>
@@ -195,6 +281,7 @@ export function History({ picked }: { picked: string | undefined }) {
                       <span className="row-words">
                         <b>{job.title || "Untitled"}</b>
                         <span>{when(job, me?.currency ?? "")}</span>
+                        {job.from && <span className="note">{`${fromWords(job.from)}. ${HOW[job.from.how]}.`}</span>}
                       </span>
                     </>
                   )
@@ -204,7 +291,7 @@ export function History({ picked }: { picked: string | undefined }) {
                       {words}
                     </label>
                   ) : (
-                    <Link className="card history-row" to={`/history/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
+                    <Link className="card history-row" to={`${HISTORY}/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
                       {words}
                     </Link>
                   )
@@ -214,6 +301,7 @@ export function History({ picked }: { picked: string | undefined }) {
           )}
           {shown && <Picked key={shown} id={shown} />}
           {asking && <ForgetDialog jobs={asking} onClose={() => setAsking(undefined)} onDone={(still) => forgotten(asking, still)} />}
+          {making && <MakeRecipes jobs={making} onClose={() => setMaking(undefined)} onDone={() => (setMaking(undefined), leave())} />}
         </div>
       )}
     </Page>

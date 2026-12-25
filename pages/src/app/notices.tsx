@@ -19,7 +19,7 @@ if (typeof document !== "undefined") document.addEventListener("visibilitychange
 
 const nothing = () => () => {}
 
-function useNotices() {
+export function useNotices() {
   const here = notices()
   const key = useView("browsers")?.push
   const state = useSyncExternalStore(here?.watch ?? nothing, () => here?.state())

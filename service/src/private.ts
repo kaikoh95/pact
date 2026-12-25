@@ -54,7 +54,8 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
 }
 export interface StepKept extends Step { what?: string } // what: the same for the same thing done again
 export interface QuestionKept extends Question { answered?: { at: number; yes?: boolean; words?: string } }
-export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind }
+/** unfinished: the job it was made from didn't finish. Like how it has gone, no part of what is signed. */
+export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind; unfinished?: true }
 export interface PrintKept { salt: string; text?: string; bytes?: string } // bytes: base64
 
 export interface Kinds {
