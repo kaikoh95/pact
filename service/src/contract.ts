@@ -252,9 +252,7 @@ export type Circle = {
   wishes?: { id: string; by: string }[] // on the starter's Mac: who would like to bring someone in. by: the member's id
   wished?: { person: string; from: string } // on the Mac of someone who asked the starter to bring a person from another circle in, while that waits
   myMacs?: { id: string; you?: true }[] // this person's own Macs on their card here, when there is more than one. you: this Mac
-  byEmail?: true // on the starter's Mac: an invitation can be mailed from here, as for a second yes
-  mailAfter?: number // no invitation is mailed before this moment: a short wait after each send
-  mailed?: { id: string; to: string; until: number; accepted?: true }[] // the mailed invitations that are open. accepted: its person has accepted, and is on the way in
+  mailed?: { id: string; to: string; until: number; accepted?: true }[] // who confirmed an invitation into this circle and hasn't joined yet: their place is kept. accepted: the circle's own invitation is with them
 }
 
 /** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
@@ -308,9 +306,6 @@ export type Views = {
   now: { jobs: JobLine[]; asks: Question[] }
   recipes: RecipeLine[]
   limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true; offNames?: Record<string, string> // offNames: what the switched-off apps are called on this Mac
-    byEmail?: true // a second yes is invited by email here: this Mac is signed in, and its portal has a place that sends the mail
-    invited?: { to: string; until: number } // the invitation that is open: the address it went to, and until when it works
-    mailAfter?: number // no invitation is mailed before this moment: a short wait after each one
   }
   machine: Machine // measured only while somebody is looking at it
   ais: Ai[]
@@ -325,9 +320,13 @@ export type Views = {
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   visit: Visit | null // only for a friend's browser: all it is told
-  /** Friends: who accepted an invitation that was mailed from here, and the plain invitations that are open. byEmail:
-   *  one can be mailed, as for a second yes. mailAfter: no mail goes before this moment. null: Pact was given no portal. */
-  known: { list: Known[]; invited: { id: string; to: string; until: number }[]; byEmail?: true; mailAfter?: number } | null
+  /** Friends: who confirmed an invitation made here. null: Pact was given no portal. */
+  known: { list: Known[] } | null
+  /** The invitations made here, the newest first, and what the one window that makes them needs. can: someone can be
+   *  invited, because this Mac is signed in and its portal has a place that keeps invitations. mailAfter: none is made
+   *  before this moment. circles: the ones this person started, which they invite to. second: who says a second yes
+   *  now, whom a new one would replace. null: Pact was given no portal. */
+  invites: { list: Invite[]; can?: true; mailAfter?: number; circles: { id: string; name: string }[]; currency: string; second?: string } | null
   circles: Circle[]
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
@@ -389,13 +388,15 @@ export type Commands = {
   keepShowing: [{ job: string; to: string; on: boolean }, void] // the owner's tick: this friend goes on seeing the window while the owner is in control
   showScreen: [{ job: string; to: string; on: boolean }, void] // the owner's switch: this friend sees the whole screen, for this visit only
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
-  inviteSecond: [{ email: string; cents: number } | { again: true } | { cancel: true }, void] // a second yes, invited by email. Only that address can accept. again: the same mail once more. cancel: the invitation is taken back
+  /** One invitation, or one to each address. Whoever confirms becomes a friend. circle: they are asked into that circle
+   *  as well. second: and to say a second yes above that amount. to: one address or several, separated by commas, and
+   *  only that address can confirm. Without it: a link to pass on or show as a code, whose id comes back. */
+  invitePeople: [{ to?: string; circle?: string; second?: number }, { sent: { to: string; ok: boolean }[]; id?: string }]
+  /** back: an invitation is taken back, or cleared from the list. let: the answer to "let them in?" about whoever confirmed a link. */
+  invitation: [{ id: string; back: true } | { id: string; let: boolean }, void]
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }] // asked: the starter is asked first, and there is no code yet // person, from: an introduction. code: the whole link
-  inviteFriend: [{ to: string } | { cancel: string }, { sent: { to: string; ok: boolean }[] }] // a plain invitation by email, to one address or several, separated by commas. Whoever accepts becomes a friend, and nothing else. cancel: one that is open is taken back
-  friend: [{ id: string; remove: true }, void] // off the list of friends, and out of the job they are in. A second yes and a circle are ended where they are
-  letFriendIn: [{ friend: string; job: string; may: "watch" | "control"; minutes: number; keep?: true }, void] // a friend from the list is let into one job for a while, as with a code: no link, and no words to compare
-  knowMe: [{ print: string; key: string; sign: string }, void] // only from the browser of someone who says a second yes and was invited by email: the keys, made there for this alone, that it is let into a job with as a friend. They open nothing
-  inviteByMail: [{ circle: string; to: string }, { sent: { to: string; ok: boolean }[] }] // to: one address or several, separated by commas. Each gets a mail that only it can accept
+  friend: [{ id: string; remove: true }, void] // off the list of friends, and out of the job they are in. Their browsers' keys go. Not while they say the second yes: that is ended in Limits first. A circle is left where it is
+  letFriendIn: [{ friend: string; job: string; may: "watch" | "control"; minutes: number; keep?: true }, void] // a friend from the list is let into one job for a while, from any browser signed in to their account: no link, and no words to compare
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
   tryRoom: [Record<string, never>, { circle: string; room: string }] // practice friends on this Mac, and a room with them
@@ -458,7 +459,12 @@ export type Tell =
 /** A friend as the owner sees them. control: they have the window now. wait: the owner took it from them, and only the owner gives it back. */
 export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean; whole: boolean } // keep: "Keep showing" is ticked. whole: "Show them my whole screen" is, for this visit
 
-/** A friend on the list: someone who accepted an invitation mailed from here. name: theirs, or the address while they
+/** An invitation made here, as the one window lists it. to: the address it was mailed to. link: the whole link, for
+ *  one that is passed on or scanned. circle, second: what it asks besides being a friend. sent: nobody answered yet.
+ *  asks: someone confirmed a link, and the owner is asked whether to let them in. name, address: who confirmed. */
+export type Invite = { id: string; to?: string; link?: string; at: number; until: number; circle?: string; second?: number; state: "sent" | "asks" | "accepted" | "declined"; name?: string; address?: string }
+
+/** A friend on the list: someone who confirmed an invitation made here. name: theirs, or the address while they
  *  have given none. at: when they first accepted. second: they say a second yes now. circles: the circles they came
  *  into by invitation and are still in, by name. reach: this Mac knows their browser, so they can be let into a job
  *  from the list. job: the one they are in now. */

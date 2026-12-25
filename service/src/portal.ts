@@ -17,13 +17,8 @@ import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 // home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
-// to: the address a second yes was invited at by email. Its code is kept, and what the mail's sender says lets them in
-// known: a plain invitation by email, to that address. Whoever accepts it becomes a friend that this Mac remembers. Its
-// code pairs nobody: the browser that accepted shows its keys, and that is all. It is on no list of who may come.
-// key: the code was made for whoever accepted a circle's mailed invitation with that key, and went to them sealed to
-// it. Only that key's browser is remembered, on what the mail's sender said when it named the key.
-export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } | { what: "known"; to: string; key?: string } // by: who was asked to bring them. mail: the address whose person accepted a mailed invitation, for whom this code was made
-/** What a friend's browser showed when its person accepted: the fingerprint of its pass, the key of its lines and the key it signs with. */
+export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } // by: who was asked to bring them. mail: the address whose person confirmed an invitation, for whom this code was made
+/** The public keys of one browser, as it left them under its person's account: the fingerprint of its pass, the key of its lines and the key it signs with. */
 export type Theirs = { print: string; key: string; sign: string; name: string }
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
@@ -34,7 +29,9 @@ export type Member = { id: string; print: string; key: string } // another Mac o
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string } // not someone who can come in, and what to say about it at the invitation
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
+// account: it says a second yes as one browser of that account, which is its person. also: the other browsers of a
+// friend who was let into a job. Whichever of them comes takes the visit.
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
 // A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
 // comes in with it. shown: how often there were words for it. yes: the fingerprint of the card that was said yes to,
 // which isn't asked about again. Another card gets nowhere.
@@ -44,24 +41,18 @@ type Saved = { me: { secret: string; public: string }; meet: string; browsers: K
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
-export const MAIL_LASTS = 7 * 86_400_000
-/** Whether the code went out in an email, to the one address that may use it. */
-export const mailed = (visit: Visit): visit is Extract<Visit, { what: "second" }> & { to: string } => visit.what === "second" && visit.to !== undefined
-/** Whether whoever sent the mail says who may use the code: a mailed second yes, and a plain invitation. */
-export const byMail = (visit: Visit): visit is (Extract<Visit, { what: "second" }> & { to: string }) | Extract<Visit, { what: "known" }> => mailed(visit) || visit.what === "known"
-/** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. A mailed one: a week. */
-export const codeLasts = (visit: Visit, lasts?: number): number => (byMail(visit) ? MAIL_LASTS : visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
-/** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own, nor
- *  for a mailed one: whoever sent the mail says which browser the invited address accepted with. */
-export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true) && !byMail(visit)
-/** Whether a code is still good after somebody came with it. A circle's and a mailed one: until they are let in or its time is over. */
-export const worksAgain = (visit: Visit): boolean => visit.what === "circle" || byMail(visit)
+/** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. */
+export const codeLasts = (visit: Visit, lasts?: number): number => (visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
+/** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own. */
+export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true)
+/** Whether a code is still good after somebody came with it. A circle's: until they are let in or its time is over. */
+export const worksAgain = (visit: Visit): boolean => visit.what === "circle"
 const ASK_LASTS = 120_000
 const CODES = 5 // at once, of each kind
 /** Whether a paired browser has that pass or one of those keys. A friend's keys are a friend's alone: a browser that is
  *  its person's own, or says a second yes, is never let into a job with the keys it has for that, nor the reverse. */
 export const sharesKeys = (paired: { print: string; key: string; sign: string }[], them: Omit<Theirs, "name">): boolean => paired.some(b => b.print === them.print || b.key === them.key || b.sign === them.sign)
-export const INVITED = 20 // plain invitations by email that are open at once: as many as go out in a day
+const VISITS = 8 // browsers of one account that are let in for it at once
 const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
 const LINES = 32
 const BROWSERS = 100 // as many as the meeting point keeps
@@ -85,6 +76,8 @@ function load(path: string): Saved {
     const key = (s: unknown) => typeof s === "string" && unb64(s).length === 32
     if (![saved.me.secret, saved.me.public, saved.meet].every(key) || !saved.browsers.every(b => b.id && b.print && key(b.key))) throw new Error()
     if (!(saved.codes ?? []).every(c => typeof c.secret === "string" && unb64(c.secret).length === 16 && Number.isFinite(c.until) && c.visit?.what)) throw new Error()
+    // A code that was mailed under an older Pact is over: such invitations are no more.
+    if (saved.codes) saved.codes = saved.codes.filter(c => (c.visit.what as string) !== "known" && !(c.visit.what === "second" && "to" in c.visit))
     return saved
   } catch {
     // New keys in its place would be another Mac to every browser, so it is left as it is.
@@ -114,10 +107,6 @@ export function openPortal(o: {
   lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
   guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array): Guest // needed for a circle's codes
   link?(said: { state?: unknown; code?: unknown }): void // the answer to this Mac's own sign-in, handed on by the portal's page
-  /** Whether the invited address accepted a mailed code with this key, and what they are called. Without it nobody comes in by mail. */
-  approve?(code: string, them: string): Promise<{ name: string } | undefined>
-  /** The invited address accepted a plain invitation with this browser. It is remembered as a friend's, and let in nowhere. code: the invitation's, which has done its work. */
-  known?(browser: Theirs, visit: Extract<Visit, { what: "known" }>, code: string): void
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -166,11 +155,11 @@ export function openPortal(o: {
 
   // ---------- Who may come ----------
 
-  const letIn = () => tell({ let: [...saved.browsers, ...members].map(one => one.print) })
+  const letIn = () => tell({ let: [...saved.browsers.flatMap(b => [b, ...b.also ?? []]), ...members].map(one => one.print) })
 
   /** Codes that outlast a restart are written down as they are now. */
   function noteCodes() {
-    const keep = [...codes.values()].filter(c => o.now() <= c.until && (o.lasts !== undefined || byMail(c.visit)))
+    const keep = [...codes.values()].filter(c => o.now() <= c.until && o.lasts !== undefined)
     if (o.lasts === undefined && !keep.length && !saved.codes?.length) return
     saved.codes = keep.map(c => ({ ...c, secret: b64(c.secret) }))
     note()
@@ -229,11 +218,13 @@ export function openPortal(o: {
     expire()
     if (lines.size >= LINES) return tell({ close: n })
     const browser = saved.browsers.find(b => b.print === print)
-    const member = browser ? undefined : members.find(m => m.print === print)
-    const code = browser || member ? undefined : codes.get(print)
+    // Another browser of a friend who is let into a job: it takes the visit once it has shown that it holds its key.
+    const other = browser ? undefined : saved.browsers.find(b => b.also?.some(one => one.print === print))
+    const member = browser || other ? undefined : members.find(m => m.print === print)
+    const code = browser || other || member ? undefined : codes.get(print)
     const circle = code?.visit.what === "circle"
     if (code && (!worksAgain(code.visit) || o.now() > code.until) && codes.delete(print)) noteCodes() // a browser's code works once
-    if (!browser && !member && !(code && o.now() <= code.until)) return tell({ close: n })
+    if (!browser && !other && !member && !(code && o.now() <= code.until)) return tell({ close: n })
 
     const line: Line = { print, browser: browser?.id, member: member?.id, ...circle && { code: print }, feed: () => {} }
     lines.set(n, line)
@@ -244,6 +235,13 @@ export function openPortal(o: {
     }
     line.feed = browser
       ? seal({ ...shared, pattern: "KK", them: unb64(browser.key), who: print, ready: sealed => hand(line, browser, sealed) })
+      : other
+      ? seal({ ...shared, pattern: "KK", them: unb64(other.also!.find(one => one.print === print)!.key), who: print, ready: sealed => {
+        const moved = move(other, print)
+        if (!moved) return shut(n)
+        line.browser = moved.id
+        hand(line, moved, sealed)
+      } })
       : member
       ? seal({ ...shared, pattern: "KK", them: unb64(member.key), who: print, ready: sealed => { line.sealed = sealed; for (const listen of [...comers]) listen(member.id, sealed) } })
       : seal({
@@ -251,6 +249,26 @@ export function openPortal(o: {
         ...circle && { admit: (them: Uint8Array) => codes.get(print) === code && o.now() <= code!.until && (code!.theirs ?? b64(them)) === b64(them) && (code!.shown ?? 0) < WORDS },
         ready: (sealed, about) => ask(n, line, sealed, about, code!, print),
       })
+  }
+
+  /** A friend's visit goes over to another browser of theirs, which has just shown its key. The one that had it is shown
+   *  out as at any end, and this one comes in anew, with its own key in the job's record, for the time that is left.
+   *  Nothing: the visit is over, or the browser that has it is there now, and one browser at a time is in a job. */
+  function move(from: Kept, print: string): Kept | undefined {
+    const next = from.also?.find(one => one.print === print)
+    if (!next || !saved.browsers.includes(from) || from.what !== "friend" || from.until === undefined || from.until <= o.now()) return
+    if ([...lines.values()].some(l => l.here && l.browser === from.id)) return
+    const visit = { what: "friend" as const, job: from.job!, may: from.may!, minutes: (from.until - o.now()) / 60_000, name: from.name }
+    const rest = [{ print: from.print, key: from.key, sign: from.sign }, ...from.also!.filter(one => one !== next)]
+    remove(b => b === from)
+    const browser: Kept = { id: newId(), ...next, name: from.name, what: "friend", seen: o.now(), job: from.job!, may: from.may!, until: from.until, also: rest }
+    saved.browsers.push(browser)
+    note()
+    watchClock(browser)
+    o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, visit)
+    letIn()
+    changed()
+    return browser
   }
 
   /** A line to a paired browser, given to whoever serves it. */
@@ -349,7 +367,7 @@ export function openPortal(o: {
       const said = aboutOf(about.hello)
       if (saved.browsers.some(b => b.print === said.print)) throw new Error("a pass that another browser has")
       name = said.name
-      const pairAs = (visit: Exclude<Visit, { what: "circle" | "known" }>) => {
+      const pairAs = (visit: Exclude<Visit, { what: "circle" }>) => {
         const browser: Kept = {
           id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
@@ -368,32 +386,7 @@ export function openPortal(o: {
         done()
         sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() }, ...visit.what === "friend" && { as: "friend", of: o.owner?.() } }))
       }
-      yes = () => { if (visit.what !== "known") pairAs(visit) }
-      if (byMail(visit)) {
-        // No words: only the browser that the invited address accepted with is let in. Anyone else leaves the code as it was.
-        line.sealed = sealed
-        const whole = writeCode({ meet, mac: me.public, secret: code.secret })
-        const asked = visit.what === "known" && visit.key !== undefined
-          ? Promise.resolve(visit.key.length === 43 && visit.key === b64(about.them) ? { name: "" } : undefined)
-          : o.approve?.(whole, b64(about.them)) ?? Promise.resolve(undefined)
-        return void asked.catch(() => undefined).then(who => {
-          if (lines.get(n) !== line || codes.get(print) !== code) return
-          if (!who) {
-            sealed.send(0, JSON.stringify({ paired: false }))
-            return shut(n)
-          }
-          if (visit.what === "known") {
-            // A friend is remembered, and paired with nothing: their browser is on no list until they are let into a job.
-            try { o.known!({ ...said, key: b64(about.them), name: plain(who.name) }, visit, whole) } catch (error) {
-              no() // what can't be written down isn't remembered
-              throw error
-            }
-            sealed.send(0, JSON.stringify({ paired: true, as: "friend", of: o.owner?.(), known: true }))
-          } else pairAs({ ...visit, name: plain(who.name) || visit.to })
-          used()
-          changed()
-        }).catch(() => {}) // what couldn't be written down wasn't let in, and was told so
-      }
+      yes = () => pairAs(visit)
     }
     line.sealed = sealed
     if (!needsWords(visit)) {
@@ -527,8 +520,7 @@ export function openPortal(o: {
     /** Shown only once the meeting point knows it, so that a quick scan never finds it closed. */
     async code(visit: Visit): Promise<{ code: string; until: number }> {
       expire()
-      if (visit.what !== "circle" && visit.what !== "known" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
-      if (visit.what === "known" && [...codes.values()].filter(c => c.visit.what === "known" && o.now() <= c.until).length >= INVITED) throw new Sorry("Twenty invitations are open. Take one back first.")
+      if (visit.what !== "circle" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
       const place = visit.what === "circle" ? 1 : 0, open = asking + [...codes.values()].filter(c => c.visit.what === "circle" && o.now() <= c.until).length
       if (visit.what === "circle" && open >= CODES) throw new Sorry("Five invitations are open. Take one back first.")
       // Just started, or between two tries: the person asked, so it is tried now and waited for.
@@ -613,19 +605,21 @@ export function openPortal(o: {
       if (remove(b => b === browser)) note()
     },
     /**
-     * A friend this Mac remembers is let into one job for a while, with the keys their browser showed when its person
-     * accepted. Only from here on is that browser on the list of who may come, and it is off it when the visit ends.
+     * A friend this Mac remembers is let into one job for a while, with the keys that the browsers of their account
+     * left. Only from here on are those browsers on the list of who may come, and they are off it when the visit ends.
+     * One of them is in the job at a time: the first named, until another of them comes while that one is away.
      * What it may see and do is the visit's, as for a friend who came with a code. Its id in the job's record comes back.
      */
-    visit(them: Theirs, visit: Extract<Visit, { what: "friend" }>): string {
+    visit(theirs: Omit<Theirs, "name">[], name: string, visit: Extract<Visit, { what: "friend" }>): string {
       expire()
       if (!reached()) throw new Sorry(UNREACHED)
       if (saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
-      if (saved.browsers.some(b => b.print === them.print)) throw new Sorry("They are in a job already. End that visit first.")
+      const good = theirs.filter(them => [them.print, them.key].every(one => /^[\w-]{43}$/.test(one)) && /^[0-9a-f]{64}$/.test(them.sign)).slice(0, VISITS)
+      if (good.some(them => saved.browsers.some(b => b.print === them.print || b.also?.some(one => one.print === them.print)))) throw new Sorry("They are in a job already. End that visit first.")
       // A friend's keys are a friend's alone: never the ones a browser is paired with as its person's own, or to say a second yes.
-      if (sharesKeys(saved.browsers, them)) throw new Sorry("Pact doesn't know their browser any more. Invite them again.")
-      if (![them.print, them.key].every(one => /^[\w-]{43}$/.test(one)) || !/^[0-9a-f]{64}$/.test(them.sign)) throw new Sorry("Pact doesn't know their browser any more. Invite them again.")
-      const browser: Kept = { id: newId(), print: them.print, key: them.key, sign: them.sign, name: plain(them.name) || "A friend", what: "friend", seen: o.now(), job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 }
+      const [them, ...also] = good.filter(them => !sharesKeys(saved.browsers, them))
+      if (!them) throw new Sorry("Pact doesn't know a browser of theirs. Ask them to open Pact's portal, signed in.")
+      const browser: Kept = { id: newId(), print: them.print, key: them.key, sign: them.sign, name: plain(name) || "A friend", what: "friend", seen: o.now(), job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000, ...also.length && { also } }
       writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
       saved.browsers.push(browser)
       watchClock(browser)
@@ -634,15 +628,42 @@ export function openPortal(o: {
       changed()
       return browser.id
     },
+    /**
+     * The browsers of the account that says a second yes, whole each time: each is paired to say it, with the keys it
+     * left under that account, and one that is no longer among them is shown out. Whoever calls this has asked the place
+     * that checks the account. Nothing here says which of them is asked: that is whoever sets the second yes.
+     */
+    seconds(account: string, called: string, theirs: Omit<Theirs, "name">[]): void {
+      expire()
+      const good = theirs.filter(them => [them.print, them.key].every(one => /^[\w-]{43}$/.test(one)) && /^[0-9a-f]{64}$/.test(them.sign)).slice(0, VISITS)
+      const gone = remove(b => b.what === "second" && b.account === account && !good.some(them => them.print === b.print))
+      let came = false
+      for (const them of good) {
+        if (saved.browsers.length >= BROWSERS || saved.browsers.some(b => b.print === them.print) || sharesKeys(saved.browsers, them)) continue
+        saved.browsers.push({ id: newId(), ...them, name: plain(called) || "A browser", what: "second", account, called: plain(called), seen: o.now() })
+        came = true
+      }
+      if (!gone && !came) return
+      writeSafe(path, JSON.stringify(saved))
+      letIn()
+      changed()
+    },
+    /** The browsers that say a second yes as that account, or as nobody's: one that was paired before there were accounts. */
+    secondsOf: (account: string | undefined): { id: string; sign: string; here: boolean }[] =>
+      saved.browsers.filter(b => b.what === "second" && b.account === account).map(b => ({ id: b.id, sign: b.sign, here: [...lines.values()].some(l => l.here && l.browser === b.id) })),
+    /** Which account a browser that says a second yes belongs to, if it came by one. */
+    accountOf: (id: string): string | undefined => saved.browsers.find(b => b.id === id)?.account,
+    /** A browser that was paired before there were accounts is its account's from here on. */
+    tag(sign: string, account: string): void {
+      const browser = saved.browsers.find(b => b.what === "second" && b.sign === sign && b.account === undefined)
+      if (!browser) return
+      browser.account = account
+      note()
+    },
     /** Whether a paired browser has this pass or one of these keys already. A friend's are theirs alone, and no other role's. */
     uses: (them: Omit<Theirs, "name">): boolean => sharesKeys(saved.browsers, them),
-    /** The paired browser that has this pass, if one does: a friend who is in a job now. */
-    byPrint: (print: string): string | undefined => saved.browsers.find(b => b.print === print)?.id,
-    /** The plain invitations by email that are still open, each with its code as it was sent. sealed: it was no mail's,
-     *  but made for the key that accepted a circle's invitation. */
-    invitations(): { id: string; to: string; until: number; code: string; sealed: boolean }[] {
-      return [...codes].flatMap(([id, c]) => c.visit.what === "known" && o.now() <= c.until ? [{ id, to: c.visit.to, until: c.until, code: writeCode({ meet, mac: me.public, secret: c.secret }), sealed: c.visit.key !== undefined }] : [])
-    },
+    /** The paired browser that has this pass, or holds a visit that this pass may take: a friend who is in a job now. */
+    byPrint: (print: string): string | undefined => saved.browsers.find(b => b.print === print || b.also?.some(one => one.print === print))?.id,
     /** What this Mac shows the portal to say which Mac it is, as at its meeting point. */
     proof(): { meet: string; line: string; authorization: string } {
       const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)
@@ -651,10 +672,6 @@ export function openPortal(o: {
     asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, mail, note }) => ({ id, name, words, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note } })),
     /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */
     codes: (): { id: string; until: number; note?: string }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until, ...c.note !== undefined && { note: c.note } })),
-    /** The mailed invitation to say a second yes that is still open, with its code as it was sent. */
-    mailed(): { id: string; to: string; cents: number; until: number; code: string } | undefined {
-      for (const [id, c] of codes) if (mailed(c.visit) && o.now() <= c.until) return { id, to: c.visit.to, cents: c.visit.cents, until: c.until, code: writeCode({ meet, mac: me.public, secret: c.secret }) }
-    },
     drop(id?: string): void {
       for (const ask of [...asks.values()]) if (ask.code !== undefined && (id === undefined || ask.code === id)) ask.no()
       for (const [n, line] of lines) if (line.code !== undefined && (id === undefined || line.code === id)) shut(n)

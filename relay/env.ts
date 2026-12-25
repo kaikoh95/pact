@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-export const SETTINGS = ["PORTAL", "SUPABASE_URL", "SUPABASE_KEY", "PASSPORT_CLIENT", "SIGN_IN_NAME", "INVITE_URL"] as const
+export const SETTINGS = ["PORTAL", "SUPABASE_URL", "SUPABASE_KEY", "PASSPORT_CLIENT", "SIGN_IN_NAME", "INVITE_URL", "INVITE_KEY"] as const
 export const envFile = fileURLToPath(new URL(".env", import.meta.url))
 
 /** Every line of the file that has a value, or nothing if there is no file. Lines are NAME=value. A line that starts with # is a comment. */

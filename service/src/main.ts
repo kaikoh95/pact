@@ -184,7 +184,6 @@ export async function start(o: {
       record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
       second: () => browsers?.second.who(),
-      invite: () => browsers?.invite(),
       resetKey: () => resetPact(home, keys),
     })
 
@@ -280,7 +279,7 @@ export async function start(o: {
     const opened = browsers = openBrowsers({
       friends,
       // The list of friends: in the private store of this Mac, and nowhere else.
-      known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member) },
+      known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member), invites: { list: () => store.list("invited"), put: one => store.put("invited", one.id, one), remove: id => store.remove("invited", id) } },
       home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
       mine: {
         person: keys.person.id,
@@ -319,10 +318,11 @@ export async function start(o: {
     closing.push(() => opened.close())
     let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
-    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail, befriended: opened.befriend, befriending: opened.befriending })
+    const circles = openCircles({ home, at: o.portal, private: store, now, befriended: opened.befriend })
     closing.push(() => circles.close())
     circleOf = circles.memberIn
-    circles.onChange(() => views.changed("known"))
+    circles.onChange(() => { views.changed("known"); views.changed("invites") })
+    opened.circling(circles.invited)
     ownCircleHandler = circles.handlers.ownMac!
     ownMacs = openOwnMacs({
       kept: { put: (id, value) => store.put("cameBy", id, value), remove: id => store.remove("cameBy", id), list: () => store.list("cameBy") },
@@ -566,10 +566,6 @@ export async function start(o: {
         async invite(details) {
           if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
           return circles.handlers.invite!(details)
-        },
-        async inviteByMail(details) {
-          if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
-          return circles.handlers.inviteByMail!(details)
         },
         async circle(details) {
           if (details.id !== PRACTICE) {

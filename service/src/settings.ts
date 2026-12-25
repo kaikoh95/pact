@@ -64,7 +64,6 @@ export function openSettings(o: {
   firstName: () => string; macName: () => string; currency: () => string
   later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
   second?: () => { name: string; here: boolean } | undefined // who says a second yes
-  invite?: () => Pick<Views_["limits"], "byEmail" | "invited" | "mailAfter"> | undefined // a second yes by email, if that can be here
   resetKey?: () => void // a new key for their Pact, in place of the one in `keys`
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
@@ -209,7 +208,7 @@ export function openSettings(o: {
       step.state === "refused" ? [{ at: step.at, job: job.id, jobTitle: job.title, words: step.reason ?? step.words }] : []))
     const second = o.second?.()
     const offNames = Object.fromEntries(limits.off.flatMap(one => { const app = apps.find(app => sameApp(app.bundle, one)); return app ? [[one, app.name]] : [] }))
-    return { ...limits, ...o.invite?.(), ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), ...(limits.off.length && { offNames }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+    return { ...limits, ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), ...(limits.off.length && { offNames }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
   }, changed => {
     // one timer, for when the month turns under an open page. No timer waits longer than 24 days
     let cancel = () => {}

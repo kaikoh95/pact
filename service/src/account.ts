@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { WebSocket } from "ws"
-import { accountOf, begin, end, exchange, mailsAt, random, renew, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
+import { accountOf, begin, end, exchange, mailsAt, random, renew, signsAs, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
 import { writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -29,25 +29,6 @@ const WRONG_CODE = "That code isn't right, or its time is over. Check the code o
 const TOO_MANY = "Too many wrong codes. Get a new code at the portal in ten minutes."
 const OTHER_ACCOUNT = "That was a different account from the one that showed the code, so this Mac wasn't linked. Sign in with the same account there, then get a new code."
 
-/** Whether the invited address accepted a mailed invitation with exactly this key, as whoever sent the mail says, and its time isn't over. */
-export function approved(row: unknown, them: string, now: number): boolean {
-  const { key, until } = Object(row) as { key?: unknown; until?: unknown }
-  return typeof key === "string" && key.length === 43 && key === them && typeof until === "number" && now <= until
-}
-
-/** Why a mail didn't go, in words for whoever asked. why: which limit stood in the way, as the place that sends says.
- *  friend: it was a plain invitation, which is for other people as a circle is. */
-export function notSent(status: number, why: unknown, several = false, friend = false): string {
-  if (status === 401) return "This Mac’s sign-in has ended. Sign in again in Settings, then invite them."
-  const known: Record<string, string> = {
-    soon: "An invitation just went out. You can send again in 30 seconds.",
-    day: "That is as many invitations as go out in a day. Try again tomorrow.",
-    busy: "Too many invitations are going out right now. Try again in an hour.",
-    self: friend ? "Your own address is among them. Invite someone else." : several ? "One of those is your own address. A circle is for other people." : "That is your own address. A second yes comes from someone else.",
-  }
-  return known[String(why)] ?? (status === 400 ? `Pact couldn’t send to ${several ? "those addresses" : "that address"}. Check ${several ? "them" : "it"} and try again.` : "Pact couldn’t send the invitation. Check that this Mac is online, then try again.")
-}
-
 export function openAccount(o: {
   home: string
   at: string // the portal's address
@@ -63,10 +44,14 @@ export function openAccount(o: {
   /** here: asked at the Mac itself, where the default browser opens. Elsewhere the asking browser gets the address. */
   ask(details: Commands["account"][0], here: boolean): Promise<Commands["account"][1]>
   linked(said: { state?: unknown; code?: unknown }): void
-  /** Whether an invitation can be mailed from here: this Mac is signed in, and the portal has a place that sends it. */
+  /** Whether someone can be invited from here: this Mac is signed in, and the portal has a place that keeps invitations. */
   mails(): boolean
+  /** This Mac's own account, as that place names it, while it is signed in. */
+  id(): string | undefined
+  /** The public key that place signs with, if the portal names one. */
+  signs(): string | undefined
   /** Asks that place, as this Mac's account. status 0: it couldn't be asked. Nothing of the answer is kept here. */
-  invite(action: "send" | "state" | "cancel" | "waiting" | "offer", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
+  invite(action: "invite" | "look" | "cancel" | "untie" | "way" | "adopt", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
   close(): void
 } {
   const path = join(o.home, "account.json"), back = `${o.at}/`
@@ -290,11 +275,13 @@ export function openAccount(o: {
       void finish(said.code, mine.verifier, mine.account)
     },
     mails: () => !!kept && !!mailsAt(project),
+    id: () => kept?.id,
+    signs: () => signsAs(project),
     async invite(action, details) {
       const to = mailsAt(await config()), mine = kept
       if (!to || !mine) return { status: 0, said: {} }
       const response = await fetch(to, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(action === "send" ? 45_000 : 15_000), // several mails go one after the other
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(action === "invite" ? 45_000 : 15_000), // several mails go one after the other
         headers: { apikey: project!.key, authorization: `Bearer ${mine.tokens.access}`, "content-type": "application/json" },
         body: JSON.stringify({ action, ...details }),
       }).catch(() => undefined)

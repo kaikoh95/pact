@@ -17,9 +17,8 @@ import type { Hex, Id, Kind, Seen } from "../../engine/src/types.ts"
 import { open } from "../../sealed/src/browser.ts"
 import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from "../../sealed/src/seal.ts"
 import { words } from "../../sealed/src/words.ts"
-import { addresses, addressTrouble, newToken, sealInvitation } from "../../sealed/src/invited.ts"
-import { notSent } from "./account.ts"
-import type { Mail } from "./browsers.ts"
+import { sealTo, wayAbout } from "../../sealed/src/invite.ts"
+import type { Circling } from "./browsers.ts"
 import { NAME, PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { afterTwo, isOut, passesOn, twoNote, wishesWith, type Wish, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
@@ -66,10 +65,11 @@ export type Coming = {
 export type OwnStart = { member: Id; pact: { id: Id; key: Hex; secret: Hex }; lists: Signed<List>[]; cards: Record<Id, Signed<Card>[]>; lefts: Signed<Left>[] }
 /** How a Mac asks the main Mac of its person, over the line that it was added with. */
 export type AskMain = <T>(what: string, details: unknown) => Promise<T>
-/** An invitation to a circle that was mailed and is still open. The mail carries only the token, which opens nothing.
- *  id: the token's hash, by which the place that sent the mail names it. to: the address, for the starter to see whom
- *  they are letting in. offered: its person accepted with that key, and a real invitation was made and sealed to it. */
-export type Mailed = { id: string; token: string; circle: Id; to: string; at: number; until: number; offered?: { key: string; print: string; until: number; friend?: string } } // friend: the code beside it that makes their browser a friend's
+/** A place in a circle that is kept for someone who confirmed an invitation into it, until their own Mac joins.
+ *  them, tie: their account, as the place that keeps invitations names it. to: the address the sign-in server confirmed
+ *  for it, for the starter to see whom they are letting in. offered: a browser of theirs asked for the circle's real
+ *  invitation with that key, and one was made and sealed to it. */
+export type Mailed = { id: string; circle: Id; to: string; them: string; tie: string; at: number; until: number; offered?: { key: string; print: string; until: number } }
 declare module "./private.ts" {
   interface Kinds {
     ownMac: { id: Id; folder: string } // a circle of the main Mac that this Mac is coming into, with the folder its keys are in
@@ -78,9 +78,8 @@ declare module "./private.ts" {
 }
 
 const LASTS = 24 * 3_600_000 // how long an invitation works
-const MAIL_LASTS = 7 * 24 * 3_600_000 // and a mailed one, until its person accepts
-/** How long until the place that sends the mails is asked again who accepted: often in the hour after a mail went. */
-export const mailLook = (now: number, lastSent: number): number => (now - lastSent < 3_600_000 ? 30_000 : 120_000)
+const PLACE_LASTS = 7 * 24 * 3_600_000 // and a place that is kept for someone who confirmed, until their Mac joins
+const mailLook = (now: number, lastSent: number): number => (now - lastSent < 3_600_000 ? 30_000 : 120_000)
 const AGAIN = [1000, 2000, 5000, 15_000] // between tries to come in, longer each time until something arrives
 const PING = 45_000
 const OWED = 30 * 24 * 3_600_000 // how long the last words of a circle are kept for a Mac that doesn't come
@@ -254,12 +253,8 @@ export function openCircles(o: {
   now(): number
   later?(ms: number, done: () => void): () => void
   heard?(text: string): void // every word that another Mac sends, for tests
-  mail?: Mail // invitations by email, as this Mac's account. Without it there are none
-  /** Someone who accepted a mailed invitation was let into a circle: they are the person's friend as well. */
+  /** Someone whose place was kept was let into a circle: the list of friends says so. */
   befriended?(came: { to: string; name: string; circle: { circle: Id; member: Id } }): void
-  /** A code that makes the browser which accepted with that key a friend's. It goes to them in the same sealed words
-   *  as the circle's invitation, and lets nobody into the circle or anywhere else. */
-  befriending?: { code(to: string, key: string): Promise<{ code: string; id: string } | undefined>; drop(id: string): void }
 }) {
   // me: the keys of this Mac's lines. turned, met: the Macs that didn't and did let this one in, since Pact started
   type Live = { kept: CircleKept; written: Map<Id, number>; keys?: Keyring; me?: { secret: string; public: string }; portal?: ReturnType<typeof openPortal>; mesh?: ReturnType<typeof openMesh>; broken?: true; turned: Set<string>; met: Set<string> }
@@ -432,68 +427,71 @@ export function openCircles(o: {
     })
   }
 
-  // ---------- Invitations by email ----------
+  // ---------- Places kept for who confirmed an invitation ----------
 
-  const hashOf = (token: string) => Buffer.from(sha256(text.encode(token))).toString("hex")
   const invitesHere = (c: Live | undefined): c is Live => !!c && shown(c) && !!c.portal && listOf(c.kept).starter === meOf(c)
-  let mailTimer: (() => void) | undefined, looking = false
+  let leaveWay: ((them: string, key: string, sealed: string | null) => Promise<boolean>) | undefined
 
-  /** A mailed invitation is over here, and at the place that sent it. code: the real invitation made for it goes too. */
+  /** A kept place is over. code: the real invitation made for it goes too, and what was sealed is taken away. */
   function unmail(one: Mailed, code = true) {
     o.private.remove("mailed", one.id)
-    void o.mail?.ask("cancel", { code: one.token }).catch(() => {}) // without it, it ends by itself in a week
     const c = live.get(one.circle)
     if (code && c && one.offered) uninvite(c, one.offered.print)
-    if (one.offered?.friend !== undefined) o.befriending?.drop(one.offered.friend)
+    if (code && one.offered) void leaveWay?.(one.them, one.offered.key, null).catch(() => {})
     changed(one.circle)
   }
 
-  /** Looks again after a while, for as long as a mailed invitation is open. */
-  function armMail() {
-    if (closed || !o.mail || mailTimer) return
-    const open = o.private.list("mailed")
-    if (!open.length) return
-    mailTimer = later(mailLook(o.now(), Math.max(...open.map(one => one.at))), () => {
-      mailTimer = undefined
-      void lookMail().catch(() => {}).finally(armMail)
-    })
-  }
-
-  /** Who accepted a mailed invitation gets a real one: made here as any other, for one use and a day, and sealed to the
-   *  key that their browser gave when they accepted. The place in between can't open it. The three words and the
-   *  starter's yes come after it, as with every invitation. */
-  async function lookMail() {
-    const mail = o.mail
-    if (looking || closed || !mail?.can()) return
-    looking = true
-    try {
-      for (const one of o.private.list("mailed")) {
+  /** What the place that keeps invitations says now. A browser of someone whose place is kept asked for the circle's
+   *  real invitation, with a key made for that: one is made here as any other, for one use and a day, and sealed to
+   *  that key. The place in between can't open it. Their own Mac then joins with it: the three words on both Macs and
+   *  the starter's yes come after it, as with every invitation. */
+  const invited: Circling = {
+    list: () => [...live.values()].filter(c => invitesHere(c) && !c.kept.over).map(c => ({ id: c.kept.id, name: listOf(c.kept).name })),
+    reserve({ circle, them, tie, to }) {
+      const c = live.get(circle), id = `${them}.${circle}`
+      if (!invitesHere(c) || o.private.get("mailed", id)) return
+      o.private.put("mailed", id, { id, circle, to, them, tie, at: o.now(), until: o.now() + PLACE_LASTS })
+      changed(circle)
+    },
+    release(them) {
+      for (const one of o.private.list("mailed")) if (one.them === them) unmail(one)
+    },
+    since() {
+      const open = o.private.list("mailed").filter(one => one.until > o.now())
+      return open.length ? Math.max(...open.map(one => one.at)) : undefined
+    },
+    async looked(look, way) {
+      leaveWay = way
+      for (const kept of o.private.list("mailed")) {
+        let one = kept
         const c = live.get(one.circle)
-        if (one.until <= o.now()) {
-          o.private.remove("mailed", one.id)
-          changed(one.circle)
-        } else if (!invitesHere(c)) unmail(one)
-        else if (one.offered && !c.portal!.codes().some(code => code.id === one.offered!.print)) {
-          // used or taken back within its day: done. Unused and over: the mail's button works again
-          if (o.now() < one.offered.until) unmail(one, false)
-          else {
-            await mail.ask("offer", { code: one.token, key: one.offered.key, offer: null })
-            if (one.offered.friend !== undefined) o.befriending?.drop(one.offered.friend)
-            delete one.offered
-            o.private.put("mailed", one.id, one)
-            changed(one.circle)
-          }
+        if (one.them === undefined || one.until <= o.now()) {
+          // its time is over, or it is a mailed invitation of an older Pact, which is no more
+          unmail(one, one.them !== undefined)
+          continue
         }
-      }
-      if (!o.private.list("mailed").length) return
-      const { status, said } = await mail.ask("waiting", {})
-      if (status !== 200 || !Array.isArray(said.waiting)) return
-      for (const row of said.waiting) {
-        const { code, key } = Object(row) as { code?: unknown; key?: unknown }
-        const one = o.private.list("mailed").find(open => open.id === code), c = one && live.get(one.circle)
-        if (!one || !invitesHere(c) || typeof key !== "string" || !/^[\w-]{43}$/.test(key)) continue
-        if (one.offered) uninvite(c, one.offered.print) // accepted again with another key: what was sealed before is over
-        if (one.offered?.friend !== undefined) o.befriending?.drop(one.offered.friend)
+        if (!invitesHere(c)) {
+          unmail(one)
+          continue
+        }
+        const asking = (look.ties.find(tie => tie.them === one.them)?.devices ?? []).filter(left => left.use === "circle").sort((a, b) => b.seen - a.seen)
+        if (one.offered) {
+          const open = c.portal!.codes().some(code => code.id === one.offered!.print), other = asking.find(left => !left.way && left.key !== one.offered!.key)
+          if (!open && o.now() < one.offered.until) {
+            unmail(one, false) // used or taken back within its day: done
+            continue
+          }
+          if (open && !other) continue // it waits for their Mac
+          // Unused and over, or asked for again from another browser: what was sealed before is over.
+          if (open) uninvite(c, one.offered.print)
+          await way(one.them, one.offered.key, null)
+          const { offered: _, ...rest } = one
+          one = rest
+          o.private.put("mailed", one.id, one)
+          changed(one.circle)
+        }
+        const key = asking.find(left => !left.way)?.key
+        if (key === undefined) continue
         let made: { code: string; until: number }
         try { made = await c.portal!.code({ what: "circle", mail: one.to }) } catch { continue } // five are open, or the meeting point is away: the next look tries again
         const print = printOf(passOf(readCode(made.code)!.secret))
@@ -501,20 +499,14 @@ export function openCircles(o: {
           uninvite(c, print)
           continue
         }
-        // Whoever accepted is a friend as well: a code of this Mac's own, for that key alone, goes in the same sealed words.
-        const friend = await o.befriending?.code(one.to, key).catch(() => undefined)
-        o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until, ...friend && { friend: friend.id } } }) // before it is left: a Pact that stops here still knows whose code it is
-        const left = await mail.ask("offer", { code: one.token, key, offer: sealInvitation(key, one.token, { code: made.code, circle: listOf(c.kept).name, ...friend && { friend: friend.code } }) })
-        if (left.status !== 200) {
+        o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until } }) // before it is left: a Pact that stops here still knows whose code it is
+        if (!await way(one.them, key, sealTo(key, wayAbout(one.tie, "circle"), { code: made.code, circle: listOf(c.kept).name }))) {
           uninvite(c, print)
-          if (friend) o.befriending?.drop(friend.id)
-          if (o.private.get("mailed", one.id)) o.private.put("mailed", one.id, { ...one, offered: undefined })
+          if (o.private.get("mailed", one.id)) o.private.put("mailed", one.id, one)
         }
         changed(one.circle)
       }
-    } finally {
-      looking = false
-    }
+    },
   }
 
   // ---------- What another Mac says ----------
@@ -1305,7 +1297,7 @@ export function openCircles(o: {
     return found.id
   }
 
-  const handlers: Pick<Handlers, "newCircle" | "invite" | "inviteByMail" | "joinCircle" | "stopJoining" | "letIn" | "circle" | "ownMac"> = {
+  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "stopJoining" | "letIn" | "circle" | "ownMac"> = {
     /** Asked by another Mac of this person, over the line it was added with: which circles there are, and to be one
      *  more Mac on their card in one of them. Asked again with the same Mac, it gets the same again. */
     async ownMac(details) {
@@ -1380,24 +1372,6 @@ export function openCircles(o: {
     },
 
     /** One mail to each address. Only that address can accept, and whoever does still compares the three words. */
-    async inviteByMail(details) {
-      needPortal()
-      const c = live_(details.circle), mail = o.mail
-      starterOnly(c)
-      if (!mail?.can()) throw new Sorry("Invitations by email aren’t available right now. Check that this Mac is signed in.")
-      const read = addresses(typeof details.to === "string" ? details.to : ""), trouble = addressTrouble(read)
-      if (trouble !== undefined || !("to" in read)) throw new Sorry(trouble ?? NOT_UNDERSTOOD)
-      if (mail.after()) throw new Sorry(notSent(429, "soon"))
-      const invites = read.to.map(to => ({ to, code: newToken() }))
-      const { status, said } = await mail.send({ kind: "circle", circle: listOf(c.kept).name, invites })
-      changed(c.kept.id) // the wait after a send shows, whatever came of it
-      if (status !== 200 || !Array.isArray(said.sent)) throw new Sorry(notSent(status, said.why, true))
-      const at = o.now(), sent = invites.map((one, i) => ({ ...one, ok: (said.sent as unknown[])[i] === true }))
-      for (const one of sent) if (one.ok) o.private.put("mailed", hashOf(one.code), { id: hashOf(one.code), token: one.code, circle: c.kept.id, to: one.to, at, until: at + MAIL_LASTS })
-      changed(c.kept.id)
-      armMail()
-      return { sent: sent.map(({ to, ok }) => ({ to, ok })) }
-    },
 
     async joinCircle(details) {
       needPortal()
@@ -1530,12 +1504,11 @@ export function openCircles(o: {
     const mine = c.kept.over ? [] : cardOf(c.kept, me)?.macs ?? []
     const wishes = list.starter === me && !c.kept.over ? wishesWith(c.kept.wishes ?? [], members, o.now()).map(({ id, by }) => ({ id, by })) : []
     const wished = c.kept.wish && c.kept.wish.until > o.now() && list.starter !== me ? { person: c.kept.wish.person, from: c.kept.wish.from } : undefined
-    const byMail = list.starter === me && !c.kept.over && !!o.mail?.can(), mailAfter = o.mail?.after()
     const mailed = list.starter === me && !c.kept.over ? o.private.list("mailed").filter(one => one.circle === c.kept.id && one.until > o.now()).map(({ id, to, until, offered }) => ({ id, to, until, ...offered && { accepted: true as const } })) : []
     const myMacs = mine.length > 1 ? mine.map(mac => ({ id: mac.id, ...mac.id === c.keys?.person.device && { you: true as const } })) : undefined
     return {
       id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites, rooms: rooms?.lines(c.kept.id) ?? [],
-      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...wishes.length && { wishes }, ...wished && { wished }, ...myMacs && { myMacs }, ...byMail && { byEmail: true as const, ...mailAfter !== undefined && { mailAfter } }, ...mailed.length && { mailed }, shows: c.kept.shows,
+      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...wishes.length && { wishes }, ...wished && { wished }, ...myMacs && { myMacs }, ...mailed.length && { mailed }, shows: c.kept.shows,
     }
   }
 
@@ -1560,11 +1533,12 @@ export function openCircles(o: {
   }
   expire()
   arm()
-  armMail()
   for (const c of live.values()) c.mesh?.wake() // the Mac has just started
 
   return {
     handlers,
+    /** What the circles do about invitations, for whoever makes them. */
+    invited,
     list: (): Circle[] => [...live.values()].filter(c => !c.kept.gone).map(view),
     joining: (): Joining[] => [...joining.values()].map(({ give, shut, link, ...shown }) => shown),
     of(circle: Id) {
@@ -1622,13 +1596,11 @@ export function openCircles(o: {
         c.portal?.check()
         c.mesh?.wake()
       }
-      void lookMail().catch(() => {}).finally(armMail)
     },
     close(): void {
       if (closed) return
       closed = true
       hourly?.()
-      mailTimer?.()
       for (const one of [...joining.values()]) one.shut()
       for (const shut of [...farewells]) shut()
       for (const c of live.values()) hangUp(c)

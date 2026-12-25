@@ -3,19 +3,21 @@
 // account they were checked for, are all there is: a signed-in browser asks which of its Macs are here now and is
 // put through to one. That Mac checks the account itself before it lets the browser in. Nothing here logs.
 import { DurableObject } from "cloudflare:workers"
-import { accountOf, end, exchange, mailsAt, renew, usable, type Project } from "../sealed/src/passport.ts"
+import { accountOf, end, exchange, mailsAt, renew, signsAs, usable, type Project } from "../sealed/src/passport.ts"
 
 export type AccountEnv = {
   PORTAL: string
   SUPABASE_URL?: string; SUPABASE_KEY?: string; PASSPORT_CLIENT?: string // public values: the sign-in server, and this app's own registration there
   SIGN_IN_NAME?: string // what the pages call the sign-in, if anything
-  INVITE_URL?: string // where an invitation to say a second yes, or to a circle, is mailed from, if anywhere: supabase/functions/pact-invite
+  INVITE_URL?: string // where invitations are made and mailed, if anywhere: supabase/functions/pact-invite
+  INVITE_KEY?: string // the public key that place signs with, if it signs: a Mac then takes nothing unsigned from it
   ACCOUNT: DurableObjectNamespace
   MEETING: DurableObjectNamespace
 }
 type Mac = { meet: string; line: string; name: string } // what a browser needs to reach it through its meeting point
 
-const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/, PAIR = /^[\w-]{86}$/ // PAIR: a code to pair with
+const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/
+const INVITED = ["see", "confirm", "decline", "ties", "register", "forget", "claim"] // what the invited person's side asks of the place that keeps invitations
 // "Add a Mac": a signed-in page shows a code, and the Mac that is given it sends its own sign-in address to that page.
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE = /^[A-HJKMNP-Z2-9]{6}$/ // none that reads as another
 const CODE_LASTS = 600_000
@@ -120,7 +122,7 @@ export class Account extends DurableObject<AccountEnv> {
 /** Everything under /account. isMac: whoever holds the key that a meeting point is named after. */
 export async function account(request: Request, env: AccountEnv, isMac: (request: Request, meet: string, host: string) => Promise<boolean>): Promise<Response> {
   const url = new URL(request.url), [, , what, meet, ...more] = url.pathname.split("/"), portal = new URL(env.PORTAL)
-  const project: Partial<Project> = { url: env.SUPABASE_URL, key: env.SUPABASE_KEY, client: env.PASSPORT_CLIENT, ...short(env.SIGN_IN_NAME, 40) && { name: env.SIGN_IN_NAME }, ...mailsAt({ invite: env.INVITE_URL }) && { invite: env.INVITE_URL } }
+  const project: Partial<Project> = { url: env.SUPABASE_URL, key: env.SUPABASE_KEY, client: env.PASSPORT_CLIENT, ...short(env.SIGN_IN_NAME, 40) && { name: env.SIGN_IN_NAME }, ...mailsAt({ invite: env.INVITE_URL }) && { invite: env.INVITE_URL, ...signsAs({ inviteKey: env.INVITE_KEY }) && { inviteKey: env.INVITE_KEY } } }
   if (more.length) return refuse(404)
   // Without a sign-in server and this app's registration there nobody signs in, and the pages offer pairing with a code only.
   if (what === "config" && request.method === "GET") return answer(usable(project) ? project : null)
@@ -196,32 +198,20 @@ export async function account(request: Request, env: AccountEnv, isMac: (request
     await end(project, token)
     return refuse(204)
   }
-  // Someone accepts a mailed invitation to say a second yes. It is only passed on, with their own token: whether their
-  // address is the invited one is for whoever sent the mail to say. Nothing of it is kept or read here.
-  if (what === "second") {
+  // The invited person's side of an invitation: seeing it, confirming or declining, and a signed-in browser leaving
+  // its own public keys under its account. It is only passed on, with their own token: who they are is for the
+  // place that keeps invitations to ask the sign-in server. Nothing of it is kept or read here, and what comes back
+  // is hashes, public keys and sealed words.
+  if (what === "invite") {
     const to = mailsAt(project)
-    if (!to || !PAIR.test(String(body.code)) || !KEY.test(String(body.key))) return refuse(to ? 400 : 404)
+    if (!to || !INVITED.includes(String(body.action))) return refuse(to ? 400 : 404)
     const said = await fetch(to, {
       method: "POST", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(ANSWERED),
       headers: { apikey: project.key, authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ action: "accept", code: body.code, key: body.key }),
+      body: JSON.stringify(body),
     }).catch(() => undefined)
-    return refuse(said?.ok ? 204 : [401, 403, 404].includes(said?.status ?? 0) ? said!.status : 503)
-  }
-  // Someone accepts a mailed invitation to a circle, with a key made in their browser, or asks for what the inviting
-  // Mac sealed to that key. Passed on in the same way. What comes back is sealed, and nothing here can open it.
-  if (what === "circle") {
-    const to = mailsAt(project), take = body.take === true
-    if (!to || !PAIR.test(String(body.code)) || (!take && !KEY.test(String(body.key)))) return refuse(to ? 400 : 404)
-    const said = await fetch(to, {
-      method: "POST", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(ANSWERED),
-      headers: { apikey: project.key, authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(take ? { action: "take", code: body.code } : { action: "accept", code: body.code, key: body.key }),
-    }).catch(() => undefined)
-    if (!said?.ok) return refuse([401, 403, 404].includes(said?.status ?? 0) ? said!.status : 503)
-    if (!take) return refuse(204)
-    const { key, offer } = Object(await said.json().catch(() => undefined)) as { key?: unknown; offer?: unknown }
-    return answer(short(key, 43) && short(offer, 1024) ? { key, offer } : {})
+    if (!said?.ok) return refuse([400, 401, 403, 404].includes(said?.status ?? 0) ? said!.status : 503)
+    return answer(Object(await said.json().catch(() => undefined)))
   }
   const who = await whose(token)
   if (!who) return refuse(who === null ? 401 : 503)
