@@ -10,7 +10,6 @@ import { go, Link } from "./router.tsx"
 
 export const VERSION = __PACT_VERSION__
 export const RELEASE = __PACT_RELEASE__
-export { older }
 
 function useNews() {
   const me = useView("me")

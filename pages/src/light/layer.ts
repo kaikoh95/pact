@@ -1,4 +1,4 @@
-import { HUE, light, type Light } from "../../../site/src/journey/light.ts"
+import { HUE, light } from "../../../site/src/journey/light.ts"
 import { curve, mix, pop, smooth, soft, type Curve } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { before as cameFrom, type Circle, type Rect, type Stand, type Tie, type Win } from "../stage/geometry.ts"
