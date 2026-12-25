@@ -35,14 +35,15 @@ export function approved(row: unknown, them: string, now: number): boolean {
   return typeof key === "string" && key.length === 43 && key === them && typeof until === "number" && now <= until
 }
 
-/** Why a mail didn't go, in words for whoever asked. why: which limit stood in the way, as the place that sends says. */
-export function notSent(status: number, why: unknown, several = false): string {
+/** Why a mail didn't go, in words for whoever asked. why: which limit stood in the way, as the place that sends says.
+ *  friend: it was a plain invitation, which is for other people as a circle is. */
+export function notSent(status: number, why: unknown, several = false, friend = false): string {
   if (status === 401) return "This Mac’s sign-in has ended. Sign in again in Settings, then invite them."
   const known: Record<string, string> = {
     soon: "An invitation just went out. You can send again in 30 seconds.",
     day: "That is as many invitations as go out in a day. Try again tomorrow.",
     busy: "Too many invitations are going out right now. Try again in an hour.",
-    self: several ? "One of those is your own address. A circle is for other people." : "That is your own address. A second yes comes from someone else.",
+    self: friend ? "Your own address is among them. Invite someone else." : several ? "One of those is your own address. A circle is for other people." : "That is your own address. A second yes comes from someone else.",
   }
   return known[String(why)] ?? (status === 400 ? `Pact couldn’t send to ${several ? "those addresses" : "that address"}. Check ${several ? "them" : "it"} and try again.` : "Pact couldn’t send the invitation. Check that this Mac is online, then try again.")
 }

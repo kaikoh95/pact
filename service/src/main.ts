@@ -276,8 +276,11 @@ export async function start(o: {
 
     const friends = letIn = openFriends({ record, jobs, hands, views, private: store, now, later })
     closing.push(() => friends.close())
+    let circleOf: (circle: string, member: string) => string | undefined = () => undefined // once the circles are open
     const opened = browsers = openBrowsers({
       friends,
+      // The list of friends: in the private store of this Mac, and nowhere else.
+      known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member) },
       home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
       mine: {
         person: keys.person.id,
@@ -316,8 +319,10 @@ export async function start(o: {
     closing.push(() => opened.close())
     let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
-    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail })
+    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail, befriended: opened.befriend })
     closing.push(() => circles.close())
+    circleOf = circles.memberIn
+    circles.onChange(() => views.changed("known"))
     ownCircleHandler = circles.handlers.ownMac!
     ownMacs = openOwnMacs({
       kept: { put: (id, value) => store.put("cameBy", id, value), remove: id => store.remove("cameBy", id), list: () => store.list("cameBy") },

@@ -6,15 +6,17 @@ The page adds an address by calling `pact.register_interest` with the project's 
 
 ## Invitations by email
 
-“A second yes” and a circle can invite someone by email instead of by a link that you pass on. That needs sign-in (the portal's `SUPABASE_URL`, `SUPABASE_KEY` and `PASSPORT_CLIENT`) and three things from here:
+“A second yes” and a circle can invite someone by email instead of by a link that you pass on, and Passport can invite someone to Pact, which makes them a friend. That needs sign-in (the portal's `SUPABASE_URL`, `SUPABASE_KEY` and `PASSPORT_CLIENT`) and three things from here:
 
-- the migrations `pact_invite`, `pact_invite_in_pact` and `pact_invite_circle`, which keep, in the schema `pact`, an open invitation for at most seven days: a hash of its code, a hash of the code with the invited address, the inviting account's id, and after it is accepted the accepting browser's public key and account name. No address is stored. Only the function's role reaches it.
-- the Edge Function [pact-invite](functions/pact-invite), which sends the mail through [Resend](https://resend.com) and lets only the invited address accept. It sends for a signed-in, confirmed account only, its own fixed words only, with a link to the portal named in its own settings. One call sends one second yes, or a circle's invitation to at most ten addresses. After a send an account waits 30 seconds, it sends twenty mails a day, and everyone together fifty an hour.
+- the migrations `pact_invite`, `pact_invite_in_pact`, `pact_invite_circle` and `pact_invite_friend`, which keep, in the schema `pact`, an open invitation for at most seven days: a hash of its code, a hash of the code with the invited address, the inviting account's id, and after it is accepted the accepting browser's public key and account name. No address is stored. Only the function's role reaches it.
+- the Edge Function [pact-invite](functions/pact-invite), which sends the mail through [Resend](https://resend.com) and lets only the invited address accept. It sends for a signed-in, confirmed account only, its own fixed words only, with a link to the portal named in its own settings. One call sends one second yes, or a circle's invitation or a plain one to at most ten addresses. After a send an account waits 30 seconds, it sends twenty mails a day, and everyone together fifty an hour.
 - the function's settings, as secrets of your project. Their values are yours and belong in no file here.
 
 A circle's mail carries a token that opens nothing. Whoever accepts, signed in with the invited address, gives a public key made in their browser. The inviting Mac then makes a real invitation, seals it to that key and leaves the sealed words in the invitation's row for that browser to fetch. Neither the function nor the database can open them, and the invited person is still let in on the inviting Mac, after the three words.
 
-Apply the migration before you deploy the function, and deploy the function and the portal before the Macs that mail a circle's invitation. Each step works with what was there before it.
+A plain invitation's mail carries a code as a second yes's does. Whoever accepts, signed in with the invited address, gives the key of their browser, and the inviting Mac takes that browser's keys from it alone. The Mac keeps them in its list of friends, and nothing of that list is here. A friend is let in nowhere by this: the Mac puts their browser on its list of who may come only for a visit to one job, which its person starts.
+
+Apply the migrations before you deploy the function, and deploy the function and the portal before the Macs that mail a circle's invitation or a plain one. Each step works with what was there before it: an older function answers a plain invitation with “couldn’t send”, and a second yes and a circle's go on as they were.
 
 | Secret | What it is |
 | --- | --- |

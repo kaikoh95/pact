@@ -53,6 +53,10 @@ export function FriendLines({ list }: { list: Friend[] }) {
 
 function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   const browsers = useView("browsers")
+  // Friends who accepted an invitation are picked here, with no link to pass on. What they may do is still chosen below.
+  const friends = (useView("known")?.list ?? []).filter((one) => one.job === undefined)
+  const [picked, setPicked] = useState("")
+  const friend = friends.find((one) => one.id === picked && one.reach)
   const [name, setName] = useState("")
   const [watch, setWatch] = useState(false)
   const [control, setControl] = useState(false)
@@ -69,6 +73,11 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
   const called = name.trim()
   const ask = browsers?.asks?.[0]
   const left = code ? Math.max(0, code.until - now) : 0
+  const letIn = () =>
+    void run(async () => {
+      await send("letFriendIn", { friend: friend!.id, job, may: control ? "control" : "watch", minutes, ...(keep && { keep: true as const }) })
+      setOutcome(`${friend!.name} can come in now. They open Pact in their browser, signed in.`)
+    })
   const make = () =>
     void run(async () => {
       setOutcome(undefined)
@@ -95,10 +104,28 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
       ) : (
         <>
           <p>They see only the window this job is working in, nothing that lies over it, and nothing while you are in control. Everything they do is in the record under their name.</p>
-          <label className="labelled">
-            <span>Their name</span>
-            <input className="field" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
-          </label>
+          {friends.length > 0 && (
+            <label className="labelled">
+              <span>From your friends</span>
+              <select className="field" value={friend ? picked : ""} onChange={(event) => setPicked(event.target.value)}>
+                <option value="">Someone else, with a code</option>
+                {friends.map((one) => (
+                  <option key={one.id} value={one.id} disabled={!one.reach}>
+                    {one.name}
+                    {one.reach ? "" : " (needs a code)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {friend ? (
+            <p className="note">No code is needed: {friend.name} accepted your invitation. They are in only for this visit, with what you tick here.</p>
+          ) : (
+            <label className="labelled">
+              <span>Their name</span>
+              <input className="field" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
+            </label>
+          )}
           <label className="tick">
             <input type="checkbox" checked={watch} onChange={(event) => (setWatch(event.target.checked), event.target.checked || setControl(false))} /> They may watch
           </label>
@@ -123,8 +150,8 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
       <Problem why={why} />
       <div className="buttons end">
         {!outcome && (!code || !left) && !ask && (
-          <Button look="go" busy={busy} aria-disabled={!watch || undefined} onClick={() => watch && make()}>
-            Show a code
+          <Button look="go" busy={busy} aria-disabled={!watch || undefined} onClick={() => watch && (friend ? letIn() : make())}>
+            {friend ? "Let in" : "Show a code"}
           </Button>
         )}
         <Button onClick={onClose}>{outcome === undefined ? "Cancel" : "Done"}</Button>

@@ -364,7 +364,7 @@ export function takeJoin(): string | undefined {
 }
 
 /** Seconds until a mail can go again, counted down while it shows. */
-function useWait(after: number | undefined) {
+export function useWait(after: number | undefined) {
   const [, tick] = useState(0)
   const left = after === undefined ? 0 : Math.max(0, Math.ceil((after - Date.now()) / 1000))
   useEffect(() => {

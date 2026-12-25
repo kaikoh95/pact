@@ -4,7 +4,7 @@ import { newSigning, type Signing } from "./sign.ts"
 import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
 /** What a browser keeps for one Mac. It has keys of its own for each. as and of: it is there to say a second yes, for this person. */
-export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string; account?: true } // account: it came in by signing in, with no code
+export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string; account?: true; known?: true } // account: it came in by signing in, with no code. known: a friend's, who accepted an invitation: these are the keys it is let into a job with, and outside a visit that Mac turns it away
 
 export type Socket = {
   readonly readyState: number
@@ -58,12 +58,13 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
         broken: () => stop(DROPPED),
         ready(line, { words }) {
           line.onmessage = (_, data) => {
-            let told: { paired?: unknown; as?: unknown; of?: unknown } = {}
+            let told: { paired?: unknown; as?: unknown; of?: unknown; known?: unknown } = {}
             try { told = Object(JSON.parse(say(data))) } catch { /* not a yes */ }
             if (told.paired !== true) return stop("The Mac said no.")
             over = true
             done({ at, meet, mac: b64(c.mac), pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign,
-              ...((told.as === "second" || told.as === "friend") && { as: told.as, of: typeof told.of === "string" ? told.of : "" }) })
+              ...((told.as === "second" || told.as === "friend") && { as: told.as, of: typeof told.of === "string" ? told.of : "" }),
+              ...(told.as === "friend" && told.known === true && { known: true as const }) })
             ws.close()
           }
           o.words(words!)

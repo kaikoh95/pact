@@ -1,6 +1,6 @@
 // The email of a Pact invitation. One layout, and each kind's own fixed words: nothing a
 // caller writes reaches it but their own account name, an amount or their circle's name, and
-// the code in the link.
+// the code in the link. A plain invitation, which makes someone a friend, has neither amount nor name.
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** "$100.00", or "NZ$100.00": cents are hundredths of any currency, as in Pact. */
@@ -55,6 +55,18 @@ export const kinds = {
     small:
       "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. To join you need Pact on a Mac, and {name} lets you in from theirs. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
   },
+  friend: {
+    fragment: "friend",
+    subject: "{name} invites you to Pact",
+    heading: "{name} invites you to Pact",
+    body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Accept, and you are {name}\u2019s friend in Pact: they can let you in to watch or help with a job. Nothing is shared until then.",
+    figure: "",
+    plain: "",
+    preview: "{name} invites you to Pact. Accept to be their friend there.",
+    button: "Accept",
+    small:
+      "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
+  },
 } as const
 export type Kind = keyof typeof kinds
 export const isKind = (kind: unknown): kind is Kind => typeof kind === "string" && Object.hasOwn(kinds, kind)
@@ -77,7 +89,7 @@ const FONT = "Figtree,'Helvetica Neue',Helvetica,Arial,sans-serif"
 export function invitation(
   o:
     & { name: string; portal: string; code: string; avatar?: Avatar }
-    & ({ kind: "second"; cents: number; currency: string } | { kind: "circle"; circle: string }),
+    & ({ kind: "second"; cents: number; currency: string } | { kind: "circle"; circle: string } | { kind: "friend" }),
 ) {
   const words = kinds[o.kind]
   // What the mail shows large: the amount, or the circle's name as a person may read it.
@@ -98,9 +110,7 @@ export function invitation(
   const text = `${said(words.heading)}
 
 ${said(words.body)}
-
-${said(words.plain)}
-
+${words.plain && `\n${said(words.plain)}\n`}
 ${words.button}: ${link}
 
 ${said(words.small)}
@@ -169,12 +179,15 @@ ${home}
   }
           <h1 class="ink title" style="color:#2b2524;margin:0 0 12px;font-family:${FONT};font-size:27px;line-height:33px;letter-spacing:-.5px;font-weight:800;">${fill(words.heading)}</h1>
           <p class="soft" style="color:#675b5a;margin:0;font-size:16px;line-height:25px;">${fill(words.body)}</p>
-          <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:22px 0 0;">
+          ${
+    large &&
+    `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:22px 0 0;">
             <tr><td align="center" class="warm" bgcolor="#ffeccb" style="padding:16px 18px 18px;border-radius:20px;background-color:#ffeccb;">
               <p class="on-warm" style="margin:0;color:#5a3a00;font-size:14px;line-height:20px;font-weight:600;">${fill(words.figure)}</p>
               <p class="on-warm" style="margin:4px 0 0;color:#5a3a00;font-size:${sum ? 30 : 24}px;line-height:${sum ? 36 : 30}px;font-weight:800;letter-spacing:-.6px;word-break:break-word;">${escape(large)}</p>
             </td></tr>
-          </table>
+          </table>`
+  }
           <table role="presentation" class="action" align="center" border="0" cellspacing="0" cellpadding="0" style="margin:24px auto 0;">
             <tr><td bgcolor="${theirs?.button ?? "#ffc95c"}" align="center" style="border-radius:999px;mso-padding-alt:16px 52px;">
               <a href="${

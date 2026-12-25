@@ -1,5 +1,6 @@
 // The pages that a mailed invitation opens. Only the address it was sent to can accept: the person signs in, or makes
-// an account, with that address. For a second yes one press does the rest, and no words are compared. For a circle the
+// an account, with that address. For a second yes one press does the rest, and no words are compared. A plain one is
+// accepted in the same way, and makes its person a friend of whoever sent it: nothing is opened by that. For a circle the
 // press gets the circle's real invitation from the inviting Mac, sealed to this browser, and it is then opened in Pact
 // on the person's own Mac as any invitation is: with the three words, and the other side's yes.
 import { useEffect, useState } from "react"
@@ -107,6 +108,138 @@ export function SecondInvite({ code, back }: { code: string; back?: Returned }) 
     <Alone title={TITLE}>
       <p>{ABOUT}</p>
       <p>{account ? `You’re signed in${account.name && ` as ${account.name}`}. Only the address the invitation was sent to can accept.` : `Sign in or create an account${at && ` on ${at}`} with the email address the invitation was sent to. Only that address can accept.`}</p>
+      <Problem why={why} />
+      {account ? (
+        <Button look="go" busy={busy} onClick={accept}>
+          Accept
+        </Button>
+      ) : (
+        <Button look="go" busy={busy} onClick={() => void run(start)}>
+          {at ? `Continue with ${at}` : "Sign in"}
+        </Button>
+      )}
+      {account && (
+        <Button look="quiet" onClick={() => void run(async () => (await signOut(), setAccount(null)))}>
+          Sign out
+        </Button>
+      )}
+    </Alone>
+  )
+}
+
+const FRIEND = "You’re invited to Pact"
+const FRIEND_ABOUT = "Someone who uses Pact invites you to be their friend there. A friend can be let in to watch or help with a job. Pact is an app that does things on a Mac and asks before it pays."
+
+/** A plain invitation. Accepting makes this browser known to the Mac that invited, as its person's friend's. It opens
+ *  nothing there: that Mac turns this browser away until its person lets the friend into a job. */
+export function FriendInvite({ code, back }: { code: string; back?: Returned }) {
+  // undefined: not known yet. null: signed out.
+  const [account, setAccount] = useState<{ name: string } | null>()
+  const [can, setCan] = useState<boolean>()
+  const [at, setAt] = useState("")
+  const [end, setEnd] = useState<"other" | "over" | "away">()
+  const [of, setOf] = useState<string>() // whose friend they are now
+  const [meet, setMeet] = useState("") // that person's Mac, as this browser finds it
+  const { busy, why, run, say } = useAction()
+
+  const accept = () =>
+    void run(async () => {
+      // Accepted, and then the Mac wasn't there to show this browser to: that part is tried again later, with the same link.
+      const got = await acceptSecond(code).catch((error: Error) =>
+        /away|offline|dropped/i.test(error.message) ? ("away" as const) : Promise.reject(/said no|used or is too old/.test(error.message) ? new Error("Their Mac didn’t take this. Ask them to invite you again.") : error),
+      )
+      if (got === "signed out") return setAccount(null)
+      if (got === "other" || got === "over" || got === "away") return setEnd(got)
+      invited(null, "friend")
+      setEnd(undefined)
+      setMeet(got.meet)
+      setOf(got.of || "Their")
+    })
+
+  useEffect(() => {
+    let over = false
+    void (async () => {
+      const [mailed, project] = [await mails(), await config()]
+      let who = await signedIn().catch(() => undefined)
+      const came = takeBack(back)
+      let fresh = false
+      if (came && "code" in came) {
+        const now = await finish(came).catch((error: Error) => void say(error.message))
+        fresh = !!now
+        who = now ?? who
+      }
+      if (over) return
+      setAt(project?.name ?? "")
+      setCan(mailed)
+      setAccount(who ?? null)
+      if (fresh && mailed) accept() // they pressed "Continue" to accept: back from signing in, it goes on by itself
+    })()
+    return () => void (over = true)
+  }, [])
+
+  if (!readCode(code)) {
+    return (
+      <Alone title="That isn’t an invitation from Pact">
+        <p>Open the link in the email again, or ask whoever sent it to invite you again.</p>
+      </Alone>
+    )
+  }
+  if (can === undefined || account === undefined) return <Loading />
+  if (!can) {
+    return (
+      <Alone title="Invitations by email aren’t available here">
+        <p>Ask whoever sent it to invite you again.</p>
+      </Alone>
+    )
+  }
+  if (of !== undefined) {
+    const whose = of === "Their" ? "their" : `${of}’s`
+    return (
+      <Alone title={of === "Their" ? "You’re now their friend in Pact" : `You’re now ${of}’s friend in Pact`}>
+        <p>They can let you in to watch or help with a job on their Mac. Nothing is shared until then.</p>
+        <p>When they do, open Pact in this browser, signed in. It is where {whose} job shows.</p>
+        <Button look="plain" onClick={() => (choose(meet), location.assign(HOME))}>
+          Open Pact
+        </Button>
+        <p>
+          Want Pact for yourself? <a href={RELEASE}>Download Pact for Mac</a>
+        </p>
+      </Alone>
+    )
+  }
+  if (end === "over") {
+    return (
+      <Alone title="This invitation has ended">
+        <p>It was used, taken back, or is more than 7 days old. Ask whoever sent it to invite you again.</p>
+      </Alone>
+    )
+  }
+  if (end === "other") {
+    return (
+      <Alone title="This invitation was sent to another address">
+        <p>Sign in with that one.</p>
+        <Problem why={why} />
+        <Button look="go" busy={busy} onClick={() => void run(async () => (await signOut(), setEnd(undefined), setAccount(null)))}>
+          Sign out
+        </Button>
+      </Alone>
+    )
+  }
+  if (end === "away") {
+    return (
+      <Alone title="You accepted. Their Mac is away">
+        <p>Nothing else is needed from you now. When their Mac is on and online, press Try again, or open the link in the email again. It works for 7 days.</p>
+        <Problem why={why} />
+        <Button look="go" busy={busy} onClick={accept}>
+          Try again
+        </Button>
+      </Alone>
+    )
+  }
+  return (
+    <Alone title={FRIEND}>
+      <p>{FRIEND_ABOUT}</p>
+      <p>{account ? `You’re signed in${account.name && ` as ${account.name}`}. Only the address the invitation was sent to can accept. Accepting shares nothing.` : `Sign in or create an account${at && ` on ${at}`} with the email address the invitation was sent to. Only that address can accept.`}</p>
       <Problem why={why} />
       {account ? (
         <Button look="go" busy={busy} onClick={accept}>

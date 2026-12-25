@@ -6,6 +6,7 @@ import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
+import { Friends } from "./known.tsx"
 import { Page } from "./page.tsx"
 
 /** A name shown with a way to change it. */
@@ -224,6 +225,7 @@ export function Passport() {
                 ))}
               </ul>
             </section>
+            <Friends />
           </div>
         </div>
       )}

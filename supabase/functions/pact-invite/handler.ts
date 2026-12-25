@@ -1,4 +1,4 @@
-// Pact's invitations by email: "A second yes", and a circle's. The owner's Mac asks for one to be mailed (send), the
+// Pact's invitations by email: "A second yes", a circle's, and the plain one that makes someone a friend. The owner's Mac asks for one to be mailed (send), the
 // invited person accepts it signed in with that very address (accept), and the Mac then sees which browser accepted
 // (state, or waiting for a circle's) and clears up (cancel). It sends for nobody but a signed-in caller, only its own
 // words with a link to the portal named in its own settings, within the limits. An address is used once, to send the
@@ -164,27 +164,28 @@ export async function handleSecond(
     const good = (to: unknown): to is string =>
       typeof to === "string" && to.length <= 254 && ADDRESS.test(to) && to === to.trim().toLowerCase()
 
-    // A circle's: one mail to each address, each with a token of its own. The circle's name is the only word of the
-    // caller's in it, cut and escaped as their own name is.
-    if (action === "send" && said.kind === "circle") {
+    // A circle's, or a plain one: one mail to each address, each with a code of its own. A circle's name is the only
+    // word of the caller's in it, cut and escaped as their own name is. A plain one has no word of theirs at all.
+    if (action === "send" && (said.kind === "circle" || said.kind === "friend")) {
+      const kind = said.kind
       const key = env("RESEND_API_KEY"), from = env("PACT_INVITE_FROM")
       const portal = env("PACT_PORTAL")?.replace(/\/$/, "")
       if (!key || !from || !portal || !ORIGIN.test(portal)) return reply(503)
-      const circle = shown(said.circle), invites = said.invites
-      if (!circle || !Array.isArray(invites) || invites.length < 1 || invites.length > MOST) return reply(400)
+      const circle = kind === "circle" ? shown(said.circle) : "", invites = said.invites
+      if ((kind === "circle" && !circle) || !Array.isArray(invites) || invites.length < 1 || invites.length > MOST) return reply(400)
       const all = invites.map((one) => Object(one) as { to?: unknown; code?: unknown })
       if (
         !all.every((one) => good(one.to) && typeof one.code === "string" && CODE.test(one.code)) ||
         new Set(all.map((one) => one.to)).size !== all.length || new Set(all.map((one) => one.code)).size !== all.length
       ) return reply(400)
       const each = all as { to: string; code: string }[]
-      // A circle is for other people.
+      // Both are for other people.
       if (each.some((one) => one.to === mine)) return reply(400, { why: "self" })
       const avatar = isAvatar(said.avatar) ? said.avatar : undefined
       const hashes = await Promise.all(each.map((one) => sha(one.code)))
       const stood = await rpc("invite_send_many", {
         p_owner: user.id,
-        p_kind: "circle",
+        p_kind: kind,
         p_codes: hashes,
         p_bounds: await Promise.all(each.map((one) => bind(one.code, one.to))),
       })
@@ -192,7 +193,7 @@ export async function handleSecond(
       const sent: boolean[] = []
       for (const [i, one] of each.entries()) {
         if (i) await pause(PAUSE)
-        const went = await post(one.to, invitation({ kind: "circle", name, circle, portal, code: one.code, avatar }), key, from)
+        const went = await post(one.to, invitation(kind === "circle" ? { kind, name, circle, portal, code: one.code, avatar } : { kind, name, portal, code: one.code, avatar }), key, from)
         sent.push(went)
         // Nothing went out, so nothing waits to be accepted.
         if (!went) await rpc("invite_cancel", { p_owner: user.id, p_code: hashes[i] }).catch(() => {})

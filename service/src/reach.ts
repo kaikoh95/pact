@@ -20,7 +20,7 @@ export const VIEWS: Record<string, boolean> = {
   second: true, friends: true, visit: true,
   "sharing/": true, theirs: true, macs: true, // 0.3
   voices: true, "calls/": true, "roomCall/": true, // 0.5
-  account: true,
+  account: true, known: true,
 }
 
 /** Why each command that stays at the Mac does. Everything else a person's own browser may ask, as the Mac's window may. */
@@ -38,7 +38,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
   live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
-  code: true, pair: true, inviteSecond: true,
+  code: true, pair: true, inviteSecond: true, inviteFriend: true, friend: true, letFriendIn: true,
   newCircle: true, invite: true, inviteByMail: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true, showScreen: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3

@@ -9,6 +9,7 @@ import type { Briefing } from "./brief.ts"
 import type { CircleKept, Coming } from "./circles.ts"
 import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
+import type { FriendKept } from "./known.ts"
 import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } from "./contract.ts"
 
 // Interfaces, so that running jobs and recipes can add their fields.
@@ -62,6 +63,7 @@ export interface Kinds {
   ai: Ai
   like: LikeKept
   known: KnownKept
+  friend: FriendKept // someone who accepted a mailed invitation: on this Mac only
   job: JobKept
   step: StepKept
   message: Message

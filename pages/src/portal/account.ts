@@ -14,7 +14,7 @@ export type Returned = { mac: { meet: string; state: string; code: string } } | 
 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
 const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
-const INVITED = { second: "pact.second", circle: "pact.circle" } // only for this tab: the code of a mailed invitation, while its person signs in
+const INVITED = { second: "pact.second", circle: "pact.circle", friend: "pact.friend" } // only for this tab: the code of a mailed invitation, while its person signs in
 const SEALED_TO = "pact.circle.key" // only for this tab: the key a circle's invitation is sealed to, with the token it is for
 const LASTS = 600_000
 const home = () => `${location.origin}/`
@@ -119,7 +119,7 @@ export async function enterMac(mac: Mac): Promise<Paired | undefined> {
 export async function signOut(): Promise<void> {
   await ask("out", {}).catch(() => {}) // at the sign-in server too, tried once
   await forgetSignedIn()
-  for (const mac of await kept()) if (mac.account) await forget(mac.meet)
+  for (const mac of await kept()) if (mac.account || mac.known) await forget(mac.meet) // a friend's way in was made signed in, and goes with it
 }
 
 /** The answer to a Mac's own sign-in, handed to that Mac. Only it can use it. Whether the Mac was there to take it. */
@@ -246,7 +246,8 @@ export async function takeCircle(token: string): Promise<{ key: string; offer: s
 export const mails = async () => !!mailsAt(await config())
 
 /** Accepts a mailed invitation as whoever is signed in here, with keys made for it, and then pairs with those keys: the
- *  Mac lets in only the browser that the invited address accepted with, so nobody compares words.
+ *  Mac lets in only the browser that the invited address accepted with, so nobody compares words. A plain invitation,
+ *  which makes a friend, is accepted in the same way: its Mac then knows these keys, and lets them in nowhere yet.
  *  "signed out", "other" (it was sent to another address), "over" (cancelled, used or too old), or the Mac it now reaches. */
 export async function acceptSecond(code: string): Promise<Paired | "signed out" | "other" | "over"> {
   const me = newKeys()

@@ -269,3 +269,79 @@ begin
 end
 $$;
 rollback;
+
+-- A plain invitation, which makes someone a friend: the same rows, hashes and limits. Several are open beside a second
+-- yes and a circle's, the key that accepted is what the inviting Mac is told, and nothing is ever sealed or taken for it.
+begin;
+do $$
+declare
+  a uuid := '00000000-0000-4000-8000-00000000000a';
+  b uuid := '00000000-0000-4000-8000-00000000000b';
+  code text := repeat('1', 64);
+  bound text := repeat('b', 64);
+  browser text := repeat('k', 43);
+begin
+  assert (select bool_and(relrowsecurity) from pg_class where oid in ('pact.invite'::regclass, 'pact.invite_sent'::regclass));
+  assert not has_table_privilege('service_role', 'pact.invite', 'select,insert,update,delete');
+  assert not has_table_privilege('authenticated', 'pact.invite', 'select,insert,update,delete');
+  assert not has_table_privilege('anon', 'pact.invite', 'select,insert,update,delete');
+
+  -- One to ten in a call, each counted, and thirty seconds before the next send of any kind.
+  set local role service_role;
+  assert pact.invite_send_many(a, 'friend', array[code, repeat('2', 64)], array[bound, bound]) = 'ok';
+  assert pact.invite_send_many(a, 'friend', array[repeat('3', 64)], array[bound]) = 'soon';
+  assert pact.invite_send_many(a, 'circle', array[repeat('3', 64)], array[bound]) = 'soon';
+  begin
+    perform pact.invite_send_many(b, 'friend', (select array_agg(md5(n::text) || md5(n::text)) from generate_series(1, 11) n),
+      (select array_agg(repeat('b', 64)) from generate_series(1, 11)));
+    assert false;
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform pact.invite_send_many(b, 'stranger', array[repeat('7', 64)], array[bound]);
+    assert false;
+  exception when check_violation then null;
+  end;
+  reset role;
+  assert (select count(*) from pact.invite where owner = a and kind = 'friend') = 2;
+  assert (select count(*) from pact.invite_sent where owner = a) = 2;
+  assert not exists (select 1 from pact.invite_sent where owner = b);
+
+  -- They stay open beside a second yes, which replaces only a second yes.
+  update pact.invite_sent set at = at - interval '31 seconds';
+  set local role service_role;
+  assert pact.invite_send(a, 'second', repeat('5', 64), bound) = 'ok';
+  reset role;
+  assert (select count(*) from pact.invite where owner = a and kind = 'friend') = 2;
+
+  -- Twenty mails a day for an owner across kinds, and fifty an hour for everyone together.
+  insert into pact.invite_sent (owner, at) select b, now() - interval '2 hours' from generate_series(1, 19);
+  set local role service_role;
+  assert pact.invite_send_many(b, 'friend', array[repeat('7', 64), repeat('8', 64)], array[bound, bound]) = 'day';
+  assert pact.invite_send_many(b, 'friend', array[repeat('7', 64)], array[bound]) = 'ok';
+  reset role;
+  delete from pact.invite_sent;
+  insert into pact.invite_sent (owner, at) select gen_random_uuid(), now() - interval '10 minutes' from generate_series(1, 49);
+  set local role service_role;
+  assert pact.invite_send_many(b, 'friend', array[repeat('8', 64), repeat('9', 64)], array[bound, bound]) = 'busy';
+
+  -- Only the invited address accepts, and its browser's key is what the inviting Mac asks for. Nobody else's Mac is told.
+  assert pact.invite_accept(code, repeat('c', 64), browser, 'Sam') = 'other';
+  assert pact.invite_state(a, code) ->> 'key' is null;
+  assert pact.invite_accept(code, bound, browser, 'Sam') = 'ok';
+  assert pact.invite_state(a, code) ->> 'key' = browser;
+  assert pact.invite_state(a, code) ->> 'kind' = 'friend';
+  assert pact.invite_state(b, code) is null;
+  -- Nothing is sealed for a friend, and nothing waits for the Mac to seal.
+  assert pact.invite_waiting(a) = '[]'::jsonb;
+  assert not pact.invite_offer(a, code, browser, repeat('s', 200));
+  assert pact.invite_take(code, bound) = jsonb_build_object('state', 'gone');
+  -- Used or taken back, nothing is left of it.
+  perform pact.invite_cancel(a, code);
+  assert pact.invite_state(a, code) is null;
+  assert pact.invite_accept(code, bound, browser, 'Sam') = 'gone';
+  reset role;
+  assert (select count(*) from pact.invite where owner = a and kind = 'friend') = 1;
+end
+$$;
+rollback;

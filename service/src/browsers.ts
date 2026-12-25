@@ -13,6 +13,8 @@ import { portalPages } from "./portal-address.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Friends } from "./friends.ts"
+import { addresses, addressTrouble } from "../../sealed/src/invited.ts"
+import { befriend as withFriend, shownAs, type Came, type FriendKept } from "./known.ts"
 import type { Views } from "./views.ts"
 
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
@@ -83,12 +85,16 @@ export function openBrowsers(o: {
     called: { get(id: string): string | undefined; put(id: string, name: string): void }
   }
   friends?: Friends // someone else in one job for a while. Without it, no friend is let in
+  /** The list of friends, kept on this Mac alone. circle: the name of a circle that this member is still in. Without it nobody is remembered. */
+  known?: { list(): FriendKept[]; put(one: FriendKept): void; remove(id: string): void; newId(): string; circle(circle: string, member: string): string | undefined }
 }): {
   handlers: Partial<Handlers>
   second: Seconding
   /** A second yes by email, as the page of limits shows it: whether it can be, the open invitation, and until when no mail goes. */
   invite(): { byEmail?: true; invited?: { to: string; until: number }; mailAfter?: number }
   mail: Mail
+  /** Someone accepted an invitation to a circle that was mailed from here, and was let in: they are a friend as well. */
+  befriend(came: Omit<Came, "at">): void
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
@@ -97,9 +103,20 @@ export function openBrowsers(o: {
   if (!o.at) {
     o.views.provide("browsers", () => null)
     o.views.provide("account", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), mail: { can: () => false, after: () => undefined, send: async () => ({ status: 0, said: {} }), ask: async () => ({ status: 0, said: {} }) }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    o.views.provide("known", () => null)
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), mail: { can: () => false, after: () => undefined, send: async () => ({ status: 0, said: {} }), ask: async () => ({ status: 0, said: {} }) }, befriend: () => {}, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
+  /** Someone accepted: they are on the list of friends once, with what they accepted now added. It lets nobody in anywhere. */
+  function remember(came: Omit<Came, "at">) {
+    if (!o.known) return
+    o.known.put(withFriend(o.known.list(), { ...came, at: o.now() }, o.known.newId))
+    o.views.changed("known")
+  }
+  /** The same beside something else that was just done: that stands, whether or not this could be written down. */
+  const befriend = (came: Omit<Came, "at">) => {
+    try { remember(came) } catch (error) { console.error(`Pact couldn't write down a friend: ${error instanceof Error ? error.name : "unknown"}`) }
+  }
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
     leaving: id => o.friends?.ending(id),
@@ -108,6 +125,11 @@ export function openBrowsers(o: {
     async approve(code, them) {
       const { status, said } = await account.invite("state", { kind: "second", code })
       return status === 200 && approved(said, them, o.now()) ? { name: typeof said.name === "string" ? said.name : "" } : undefined
+    },
+    // A plain invitation was accepted with this browser. It is remembered, and the invitation has done its work.
+    known({ name, ...browser }, visit, code) {
+      remember({ to: visit.to, name, browser })
+      void account.invite("cancel", { code }).catch(() => {}) // without it, it ends by itself in a week
     },
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
@@ -120,6 +142,8 @@ export function openBrowsers(o: {
       const open = portal.mailed()
       if (open) portal.drop(open.id)
       if (open || visit.to !== undefined) void account.invite("cancel", { kind: "second" })
+      // Invited by email, they are a friend as well. Their browser is the one that says the second yes.
+      if (visit.to !== undefined) befriend({ to: visit.to, name: visit.name, second: id })
     },
   })
   const offFriends = o.friends?.bind({ list: portal.list, end: portal.end, onChange: portal.onChange })
@@ -127,8 +151,9 @@ export function openBrowsers(o: {
   o.views.provide("browsers", seen)
   const changes = new Set<() => void>()
   const tellChanged = () => { for (const look of [...changes]) look() }
-  const offSecond = o.second.watch(tellChanged)
+  const offSecond = o.second.watch(() => { tellChanged(); o.views.changed("known") })
   portal.onChange(() => {
+    o.views.changed("known")
     o.views.changed("browsers")
     o.views.changed("me")
     o.views.changed("limits")
@@ -144,7 +169,7 @@ export function openBrowsers(o: {
   }
 
   // Whether a mail can go, and until when none does, shows where a second yes and where a circle invites.
-  const mailChanged = () => { o.views.changed("limits"); o.views.changed("circles"); o.views.changed("circle/") }
+  const mailChanged = () => { o.views.changed("limits"); o.views.changed("circles"); o.views.changed("circle/"); o.views.changed("known") }
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   // Signing in to the person's account: a browser signed in to the same one is let in as a paired one of their own.
   const account = openAccount({
@@ -215,6 +240,10 @@ export function openBrowsers(o: {
         await handlers.inviteSecond!(details)
         if (!Object.hasOwn(Object(details), "cancel")) o.mine.wider?.("device", who.id)
       }
+      own.letFriendIn = async details => {
+        await handlers.letFriendIn!(details)
+        o.mine.wider?.("device", who.id)
+      }
       own.code = async details => {
         // for this browser's own copy on the Home Screen: it came over the sealed line, so nobody compares words
         const got = details.what === "mine" && details.home === true ? await code({ what: "mine", home: true }) : await handlers.code!(details)
@@ -273,8 +302,77 @@ export function openBrowsers(o: {
     const { status, said } = await post({ kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code })
     if (status !== 200) throw new Sorry(notSent(status, said.why))
   }
+  o.views.provide("known", (): Seen["known"] => ({
+    list: (o.known?.list() ?? []).map(one => shownAs(one, {
+      second: o.second.now()?.from,
+      circle: o.known!.circle,
+      visiting: print => portal.list().find(browser => browser.id === portal.byPrint(print))?.job,
+    })),
+    invited: portal.invitations().map(({ id, to, until }) => ({ id, to, until })),
+    ...account.mails() && !!o.known && { byEmail: true as const },
+    ...mailAfter() && { mailAfter: mailAfter()! },
+  }))
+  /** An open plain invitation is over here, and at the place that sent it. */
+  const takeBack = (open: { id: string; code: string }) => {
+    portal.drop(open.id)
+    void account.invite("cancel", { code: open.code }).catch(() => {}) // without it, it ends by itself in a week
+  }
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
+    /** A plain invitation: one mail to each address. Whoever accepts, signed in with that address, becomes a friend. */
+    async inviteFriend(details) {
+      const said = Object(details) as { to?: unknown; cancel?: unknown }
+      try {
+        if (said.cancel !== undefined) {
+          const open = portal.invitations().find(one => one.id === said.cancel)
+          if (open) takeBack(open)
+          return { sent: [] }
+        }
+        if (!o.known || !account.mails()) throw new Sorry("Invitations by email aren’t available right now. Check that this Mac is signed in.")
+        const read = addresses(typeof said.to === "string" ? said.to : ""), trouble = addressTrouble(read)
+        if (trouble !== undefined || !("to" in read)) throw new Sorry(trouble ?? NOT_UNDERSTOOD)
+        if (mailAfter()) throw new Sorry(notSent(429, "soon"))
+        const before = portal.invitations(), made: { to: string; code: string }[] = []
+        const unmake = (codes: string[]) => { for (const open of portal.invitations()) if (codes.includes(open.code)) portal.drop(open.id) }
+        try {
+          for (const to of read.to) made.push({ to, code: (await portal.code({ what: "known", to })).code })
+        } catch (error) {
+          unmake(made.map(one => one.code))
+          throw error
+        }
+        const got = await post({ kind: "friend", invites: made })
+        const went = (i: number) => got.status === 200 && Array.isArray(got.said.sent) && got.said.sent[i] === true
+        unmake(made.filter((_, i) => !went(i)).map(one => one.code)) // nothing went out, so nothing waits
+        if (got.status !== 200 || !Array.isArray(got.said.sent)) throw new Sorry(notSent(got.status, got.said.why, true, true))
+        // Invited again: the newest mail is the one that works.
+        for (const old of before) if (made.some((one, i) => went(i) && one.to === old.to)) takeBack(old)
+        return { sent: made.map(({ to }, i) => ({ to, ok: went(i) })) }
+      } finally {
+        o.views.changed("known")
+      }
+    },
+    /** Off the list, and out of the job they are in. What else they are is ended where it is. */
+    async friend(details) {
+      const said = Object(details) as { id?: unknown; remove?: unknown }
+      if (!id(said.id) || said.remove !== true) throw new Sorry(NOT_UNDERSTOOD)
+      const one = o.known?.list().find(friend => friend.id === said.id)
+      if (!one) return
+      o.known!.remove(one.id)
+      const visiting = one.browser && portal.byPrint(one.browser.print)
+      if (visiting !== undefined) portal.end(visiting)
+      o.views.changed("known")
+    },
+    /** A friend from the list, into one job for a while. The owner chooses what they may do there, each time. */
+    async letFriendIn(details) {
+      if (!o.friends || !o.known) throw new Sorry("Friends come in a later version.")
+      const said = Object(details) as Record<string, unknown>
+      const one = o.known.list().find(friend => friend.id === said.friend)
+      if (!one) throw new Sorry("They aren’t on your list of friends any more.")
+      const name = [...(one.name || "Your friend")].slice(0, 40).join("")
+      if (!one.browser) throw new Sorry(`Pact doesn’t know ${one.name || "their"}${one.name ? "’s" : ""} browser. Show them a code instead.`)
+      const visit = o.friends.invite({ what: "friend", job: said.job, may: said.may, minutes: said.minutes, name, ...(said.keep === true && { keep: true }) })
+      portal.visit({ ...one.browser, name }, visit)
+    },
     async inviteSecond(details) {
       const said = Object(details) as { email?: unknown; cents?: unknown; again?: unknown; cancel?: unknown }
       const open = portal.mailed()
@@ -347,6 +445,7 @@ export function openBrowsers(o: {
       }
     },
     mail: { can: account.mails, after: mailAfter, send: post, ask: account.invite },
+    befriend,
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)
       else macs.delete(window)

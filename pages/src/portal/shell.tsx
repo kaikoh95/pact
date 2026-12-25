@@ -184,8 +184,40 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   const seen = useRef(false)
   seen.current ||= there === "here"
   useEffect(() => {
-    if (there === "removed") void forget(mac.meet).then(removed)
+    // A friend who accepted an invitation keeps their keys: that Mac turns them away between visits, and that is no removal.
+    if (there === "removed" && !mac.known) void forget(mac.meet).then(removed)
   }, [there])
+  if (there === "removed" && mac.known) {
+    const mine = macs.find((one) => !one.as)
+    return (
+      <Alone title={seen.current ? "Your visit is over" : `${mac.of || "Your friend"} hasn’t let you in right now`}>
+        <p>You are {mac.of ? `${mac.of}’s` : "their"} friend in Pact. When they let you into a job, look again here. Nothing is shared until then.</p>
+        <Button look="go" onClick={() => location.assign(HOME)}>
+          Look again
+        </Button>
+        {mine && (
+          <Button look="plain" onClick={() => (store(CHOSEN, mine.meet), location.assign(HOME))}>
+            Go to your Mac
+          </Button>
+        )}
+        {!mine && add && (
+          <Button look="plain" onClick={add}>
+            Add a Mac
+          </Button>
+        )}
+        {!mine && (
+          <p>
+            Want Pact for yourself? <a href={RELEASE}>Download Pact for Mac</a>
+          </p>
+        )}
+        {out && (
+          <Button look="quiet" onClick={out}>
+            Sign out
+          </Button>
+        )}
+      </Alone>
+    )
+  }
   if (there === "removed") return null
   const theirs = mac.as ? `${mac.of}’s Mac` : "Your Mac"
   // With no page from before there is nothing to keep, so it says where things are.
@@ -460,7 +492,8 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     if (!account) return <SignIn why={why} />
     return <NoMac why={why} look={() => look()} add={() => setAdd(true)} out={out} />
   }
-  const mac = macs.find((one) => one.meet === stored(CHOSEN)) ?? macs[0]!
+  // Their own Mac first: a Mac they are only a friend at shows nothing between visits.
+  const mac = macs.find((one) => one.meet === stored(CHOSEN)) ?? macs.find((one) => !one.known) ?? macs[0]!
   // A browser that came in by signing in and was removed at the Mac is signed out here too, so that it doesn't walk back in by itself.
   const removed = () => void (mac.account ? signOut().catch(() => {}) : Promise.resolve()).then(() => setGone(mac.as === "friend" ? "visit" : "mine"))
   return <Through mac={mac} macs={macs} removed={removed} out={account ? out : undefined} add={account ? () => setAdd(true) : undefined} />

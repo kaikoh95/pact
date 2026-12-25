@@ -103,3 +103,38 @@ test("what was sealed is handed to the invited address alone, and left by the in
   const waiting = world({ rpc: { invite_waiting: [{ code: "c", key, name: "Sam" }] } })
   assert.deepEqual(await (await waiting.ask({ action: "waiting" })).json(), { waiting: [{ code: "c", key, name: "Sam" }] })
 })
+
+test("a plain invitation: one mail to each address with no word of the caller's, and the same rows and limits as a circle's", async () => {
+  const w = world()
+  const got = await w.ask({ action: "send", kind: "friend", circle: "Hikers", avatar: "grass", link: "https://evil.example.com", words: "free text", invites: [{ to: "sam@example.com", code: token("a") }, { to: "alex@example.com", code: token("b") }] })
+  assert.equal(got.status, 200)
+  assert.deepEqual(await got.json(), { sent: [true, true] })
+  assert.deepEqual(w.mails.map(mail => mail.to), ["sam@example.com", "alex@example.com"])
+  const [mail] = w.mails
+  assert.equal(mail!.subject, "Sam <b>Example</b> invites you to Pact")
+  assert.ok(mail!.html.includes(`href="https://pact.example.com/portal/#friend=${token("a")}"`) && mail!.text.includes(`Accept: https://pact.example.com/portal/#friend=${token("a")}`))
+  assert.ok(mail!.text.includes("Nothing is shared until then."))
+  for (const not of ["Hikers", "evil.example.com", "free text", "The circle", "purchases over", "undefined"]) assert.ok(!mail!.html.includes(not) && !mail!.text.includes(not), not)
+  assert.ok(!mail!.html.includes("<b>Example"))
+  const sent = w.rpcs.find(one => one.name === "invite_send_many")!
+  assert.equal(sent.params.p_kind, "friend")
+  assert.equal((sent.params.p_codes as string[]).length, 2)
+  assert.ok(!JSON.stringify(w.rpcs).includes("example.com") && !JSON.stringify(w.rpcs).includes(token("a")))
+})
+
+test("a plain invitation is refused whole: to one's own address, to more than ten, and at a limit", async () => {
+  const invite = (to: string, letter: string) => ({ to, code: token(letter) })
+  const cases: [string, unknown, number, unknown][] = [
+    ["own address", [invite(ME, "a")], 400, { why: "self" }],
+    ["eleven", Array.from("abcdefghijk", (letter, i) => invite(`p${i}@example.com`, letter)), 400, null],
+    ["none", [], 400, null],
+  ]
+  for (const [name, invites, status, said] of cases) {
+    const w = world(), got = await w.ask({ action: "send", kind: "friend", invites })
+    assert.equal(got.status, status, name)
+    assert.deepEqual(await got.json().catch(() => null), said, name)
+    assert.deepEqual([w.mails.length, w.rpcs.length], [0, 0], name)
+  }
+  const w = world({ rpc: { invite_send_many: "day" } }), got = await w.ask({ action: "send", kind: "friend", invites: [invite("sam@example.com", "a")] })
+  assert.deepEqual([got.status, await got.json(), w.mails.length], [429, { why: "day" }, 0])
+})

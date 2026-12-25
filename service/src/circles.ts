@@ -255,6 +255,8 @@ export function openCircles(o: {
   later?(ms: number, done: () => void): () => void
   heard?(text: string): void // every word that another Mac sends, for tests
   mail?: Mail // invitations by email, as this Mac's account. Without it there are none
+  /** Someone who accepted a mailed invitation was let into a circle: they are the person's friend as well. */
+  befriended?(came: { to: string; name: string; circle: { circle: Id; member: Id } }): void
 }) {
   // me: the keys of this Mac's lines. turned, met: the Macs that didn't and did let this one in, since Pact started
   type Live = { kept: CircleKept; written: Map<Id, number>; keys?: Keyring; me?: { secret: string; public: string }; portal?: ReturnType<typeof openPortal>; mesh?: ReturnType<typeof openMesh>; broken?: true; turned: Set<string>; met: Set<string> }
@@ -874,6 +876,7 @@ export function openCircles(o: {
             c.kept = copy
             settle(c) // the meeting point has them on its list before they hear of it
             announce(c)
+            if (visit.mail !== undefined) o.befriended?.({ to: visit.mail, name: draft.name, circle: { circle: c.kept.id, member: draft.member } })
           }
           used()
           // the code is used up, so its last line goes too, once all of it is on its way
@@ -1569,6 +1572,11 @@ export function openCircles(o: {
       }
     },
     attach(hooks: NonNullable<typeof rooms>): void { rooms = hooks },
+    /** The name of a circle that this member is in now. Nothing: the circle is gone here, or they aren't in it. */
+    memberIn(circle: Id, member: Id): string | undefined {
+      const c = live.get(circle)
+      return c && !c.kept.gone && inList(c.kept, member) ? listOf(c.kept).name : undefined
+    },
     /** On a Mac that has a main Mac: there is a line to it, or its circles changed. */
     fromMain: (ask: AskMain): void => void fromMain(ask),
     /** Paired browsers that were removed from this Mac: their keys go off this person's card in every circle. */

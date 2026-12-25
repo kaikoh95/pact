@@ -325,6 +325,9 @@ export type Views = {
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   visit: Visit | null // only for a friend's browser: all it is told
+  /** Friends: who accepted an invitation that was mailed from here, and the plain invitations that are open. byEmail:
+   *  one can be mailed, as for a second yes. mailAfter: no mail goes before this moment. null: Pact was given no portal. */
+  known: { list: Known[]; invited: { id: string; to: string; until: number }[]; byEmail?: true; mailAfter?: number } | null
   circles: Circle[]
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
@@ -388,6 +391,9 @@ export type Commands = {
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   inviteSecond: [{ email: string; cents: number } | { again: true } | { cancel: true }, void] // a second yes, invited by email. Only that address can accept. again: the same mail once more. cancel: the invitation is taken back
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }] // asked: the starter is asked first, and there is no code yet // person, from: an introduction. code: the whole link
+  inviteFriend: [{ to: string } | { cancel: string }, { sent: { to: string; ok: boolean }[] }] // a plain invitation by email, to one address or several, separated by commas. Whoever accepts becomes a friend, and nothing else. cancel: one that is open is taken back
+  friend: [{ id: string; remove: true }, void] // off the list of friends, and out of the job they are in. A second yes and a circle are ended where they are
+  letFriendIn: [{ friend: string; job: string; may: "watch" | "control"; minutes: number; keep?: true }, void] // a friend from the list is let into one job for a while, as with a code: no link, and no words to compare
   inviteByMail: [{ circle: string; to: string }, { sent: { to: string; ok: boolean }[] }] // to: one address or several, separated by commas. Each gets a mail that only it can accept
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
@@ -450,6 +456,12 @@ export type Tell =
 
 /** A friend as the owner sees them. control: they have the window now. wait: the owner took it from them, and only the owner gives it back. */
 export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean; whole: boolean } // keep: "Keep showing" is ticked. whole: "Show them my whole screen" is, for this visit
+
+/** A friend on the list: someone who accepted an invitation mailed from here. name: theirs, or the address while they
+ *  have given none. at: when they first accepted. second: they say a second yes now. circles: the circles they came
+ *  into by invitation and are still in, by name. reach: this Mac knows their browser, so they can be let into a job
+ *  from the list. job: the one they are in now. */
+export type Known = { id: string; name: string; to: string; at: number; second?: true; circles?: string[]; reach: boolean; job?: string }
 
 /**
  * All a friend's browser is told. No chat, wish, amounts, limits, questions' words, recording, proof or files.
