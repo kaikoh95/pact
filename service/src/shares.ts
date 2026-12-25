@@ -410,7 +410,7 @@ export function openShares(o: {
         keeps: keeping.has(id),
       }
     },
-    heard, pictures, look,
+    look,
     close() {
       closed = true
       beat?.()

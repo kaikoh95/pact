@@ -3,7 +3,7 @@ import type { Calls } from "./call.ts"
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
 import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
-import type { Commands, Tell } from "./contract.ts"
+import type { Commands, Tell, Welcome } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
 import { COMMANDS, everything, type Reach } from "./reach.ts"
@@ -85,7 +85,7 @@ export function openLine(o: {
     let on: string | undefined
     const late = setTimeout(() => wire.close(4401), 10_000)
 
-    const tell = (message: Tell | { welcome: { key: string } }) => { if (!gone) wire.send(JSON.stringify(message)) }
+    const tell = (message: Tell | Welcome) => { if (!gone) wire.send(JSON.stringify(message)) }
 
     function show(message: Tell, value: unknown) {
       if (!("view" in message)) return tell(message)

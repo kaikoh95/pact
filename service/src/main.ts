@@ -55,7 +55,7 @@ import { openRoomPromises } from "./room-promises.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
-import { openRecordings, roomIn, type Room } from "./recordings.ts"
+import { openRecordings } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import pack from "../../package.json" with { type: "json" }
 import { repositoryOf } from "./newer.ts"
@@ -133,22 +133,17 @@ function page(pages: string, request: IncomingMessage, response: ServerResponse)
 }
 
 export async function start(o: {
-  home: string; port?: number; secret?: string; now?: () => number; pages?: string; app?: number
-  brains?: Brain[]; later?: (ms: number, done: () => void) => () => void
-  room?: Room
-  dishonest?: Pick<Parameters<typeof openRooms>[0], "lie" | "drops" | "holds">
+  home: string; secret?: string; app?: number
+  brains: Brain[]
   portal?: string
-  pretendPush?: string
-  voice?: string
   update?: ReturnType<typeof macUpdate>
   newer?: Get
-  direct?: { stun: string[]; bind?: string }
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
-  const now = o.now ?? Date.now
-  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  const now = Date.now
+  const later = (ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) }
   const home = o.home
   const folder = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
-  const pages = o.pages ?? fileURLToPath(new URL("../../pages/dist/", import.meta.url))
+  const pages = fileURLToPath(new URL("../../pages/dist/", import.meta.url))
   for (const one of [home, folder, join(home, "files")]) {
     mkdirSync(one, { recursive: true, mode: 0o700 })
     chmodSync(one, 0o700)
@@ -221,7 +216,7 @@ export async function start(o: {
     })
 
     let aiChanged = () => {}
-    const ais = openAis({ brains: o.brains ?? [], private: store, now, later, changed: () => { views.changed("ais"); aiChanged() } })
+    const ais = openAis({ brains: o.brains, private: store, now, later, changed: () => { views.changed("ais"); aiChanged() } })
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
     const suggest = openSuggest({ ais, private: store, views, now, later })
@@ -314,9 +309,9 @@ export async function start(o: {
     }
     closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
-    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
+    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now })
     const proof = openProof({
-      home, folder, private: store, record, hands, now, room: o.room,
+      home, folder, private: store, record, hands, now,
       copies: home === usual ? join(homedir(), "Documents", "Pact copies") : join(home, "copies"),
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
       twoStories: room => rooms?.twoStories(room),
@@ -334,7 +329,7 @@ export async function start(o: {
     const opened = browsers = openBrowsers({
       friends,
       known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member), invites: { list: () => store.list("invited"), put: one => store.put("invited", one.id, one), remove: id => store.remove("invited", id) } },
-      home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
+      home, at: o.portal, now, later, views, hands,
       openDoor: () => void execFile("/usr/bin/open", [`${address}/#code=${door.code()}`], () => {}),
       mine: {
         person: keys.person.id,
@@ -399,7 +394,7 @@ export async function start(o: {
     const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => practice.close())
     practice.resume()
-    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency, ...o.dishonest })
+    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
     let stays = false
@@ -534,7 +529,7 @@ export async function start(o: {
     closing.push(store.onChange(kind => { if (kind === "limits") several.owe.limitsChanged() }))
     closing.push(() => several.close())
     const voices = openVoices({
-      private: store, views, voice: listener => openVoice({ program: o.voice ?? voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
+      private: store, views, voice: listener => openVoice({ program: voiceProgram(), samples: () => {}, packet: () => {}, ...listener }),
       spoken: {
         now: () => store.get("limits", "limits")!.spoken,
         set: spoken => macs.toMain() ? till.limits({ spoken } as Partial<Limits>) : settings.limits({ spoken }),
@@ -571,7 +566,7 @@ export async function start(o: {
       },
     })
     practiceCall = openPracticeCall({
-      voice: listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }), room: inRoom, now, later,
+      voice: listener => openVoice({ program: voiceProgram(), ...listener }), room: inRoom, now, later,
       heard: (from, said) => roomCalls.heard(from, said), sounded: (from, message) => roomCalls.sounded(from, message),
     })
     closing.push(() => practiceCall?.close())
@@ -590,9 +585,9 @@ export async function start(o: {
       covers(store.get("limits", "limits")!.spoken, record.state(question.sign.log).deeds[question.sign.action], store.get("limits", "limits")!.currency)
     const calls = openCalls({
       jobs, views: { ...views, changed: name => { views.changed(name); if (name === "call") views.changed("stage") } }, now, later,
-      voice: listener => openVoice({ program: o.voice ?? voiceProgram(), ...listener }),
+      voice: listener => openVoice({ program: voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
-      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, room: o.room ?? roomIn, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
+      record: { on: () => store.get("settings", "settings")?.record ?? false, folder, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
       speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,
       spoken: {
         covers: spokenCovers,
@@ -666,7 +661,7 @@ export async function start(o: {
     const line = openLine({
       calls,
       server, door, views, files,
-      viewing: openViewing({ hands, jobs, direct: o.direct ?? { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
+      viewing: openViewing({ hands, jobs, direct: { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
       seen: browsers.seen,
       came: browsers.came,
       commands: {
@@ -735,7 +730,7 @@ export async function start(o: {
       server.listen(at, "127.0.0.1", () => { server.off("error", fail); done() })
     })
     try {
-      await listen(o.port ?? PORT)
+      await listen(PORT)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error
       await listen(0)

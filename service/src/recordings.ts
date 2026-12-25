@@ -16,7 +16,7 @@ import type { Ledger } from "./record.ts"
 export type Film = NonNullable<JobKept["recordings"]>[number]
 type Ended = Recording["ended"]
 type Came = Do["recordEnd"][1]
-export type Room = (folder: string) => Promise<{ free: number; total: number }>
+type Room = (folder: string) => Promise<{ free: number; total: number }>
 
 const FULL = "Your disk is nearly full, so the recording stopped. The job goes on."
 const GB = 1e9
@@ -63,7 +63,7 @@ export async function filePrint(file: string, salt: string): Promise<Print> {
 }
 
 export function openRecordings(o: {
-  folder: string; private: Private; record: Ledger; hands: Hands; jobs: Jobs; now: () => number; room?: Room
+  folder: string; private: Private; record: Ledger; hands: Hands; jobs: Jobs; now: () => number
 }): {
   on(job: Id): boolean
   settled(job: Id): Promise<void>
@@ -71,7 +71,6 @@ export function openRecordings(o: {
   close(): Promise<void>
 } {
   const { private: store, record, hands, jobs } = o
-  const room = o.room ?? roomIn
   const running = new Map<Id, string>()
   const queues = new Map<Id, Promise<void>>()
   const told = new Set<Id>()
@@ -117,7 +116,7 @@ export function openRecordings(o: {
   async function begin(job: Id) {
     if (!ready(job)) return
     mkdirSync(o.folder, { recursive: true, mode: 0o700 })
-    const { free, total } = await room(o.folder)
+    const { free, total } = await roomIn(o.folder)
     if (!ready(job)) return
     if (free < roomNeeded(total)) return cantStart(job, films(job).length ? FULL : "This job isn't being recorded: your disk is nearly full.")
     const window = jobs.window(job)!

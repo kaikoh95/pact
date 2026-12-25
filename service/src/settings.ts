@@ -41,7 +41,7 @@ const only = (value: unknown, shape: Record<string, Check>): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, part]) => Object.hasOwn(shape, key) && shape[key]!(part))
 
 const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "done") }
-const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, wholeScreen: bool, askedOnce: bool }
+const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, wholeScreen: bool }
 const freeShape = { what: oneOf("book", "send", "delete", "share", "sign_in"), where: text(200), until: whole }
 const limitsShape = {
   currency: (value: unknown) => typeof value === "string" && /^[A-Z]{3}$/.test(value),
@@ -55,6 +55,10 @@ function checked<T>(value: T, shape: Record<string, Check>): T {
 }
 
 const firstSettings: Settings = { theme: "system", stillness: false, largerText: false, readAloud: false, record: true, offerRecipes: true }
+
+/** Settings stored by an earlier version may hold a key that is gone. The rest is kept. */
+export const settingsNow = (stored: Settings): Settings =>
+  Object.fromEntries(Object.entries(stored).filter(([key]) => Object.hasOwn(settingsShape, key))) as Settings
 
 export function openSettings(o: {
   record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
@@ -77,7 +81,9 @@ export function openSettings(o: {
   let awake = true
 
   if (!store.get("me", "me")) store.put("me", "me", { name: o.firstName().slice(0, 100), avatar: "fire", pact: "Pact", setUp: "avatar", paused: false })
-  if (!store.get("settings", "settings")) store.put("settings", "settings", firstSettings)
+  const stored = store.get("settings", "settings")
+  if (!stored) store.put("settings", "settings", firstSettings)
+  else if (Object.keys(stored).some(key => !Object.hasOwn(settingsShape, key))) store.put("settings", "settings", settingsNow(stored))
   if (!store.get("limits", "limits")) {
     const currency = o.currency(), one = firstLimit(currency)
     setLimits({ currency, freeCents: 0, oneCents: one, monthCents: one * 5, messages: "ask", people: [], off: [], free: [] })

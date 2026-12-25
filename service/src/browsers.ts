@@ -66,7 +66,6 @@ const MAIL_WAIT = 30_000 // the place that keeps invitations waits this long bet
 export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
-  pretendPush?: string
   openDoor?(): void
   mine: {
     person: string
@@ -232,7 +231,7 @@ export function openBrowsers(o: {
     const signer = { person: o.mine.person, device: who.id }
     const own: Partial<Handlers> = {
       async notices({ endpoint, keys }) {
-        if (endpoint !== null && (typeof endpoint !== "string" || !pushAllowed(endpoint, o.pretendPush))) throw new Sorry("Pact can't send notices through this browser.")
+        if (endpoint !== null && (typeof endpoint !== "string" || !pushAllowed(endpoint))) throw new Sorry("Pact can't send notices through this browser.")
         portal.notices(who.id, endpoint, sealable(keys) ? { p256dh: keys.p256dh, auth: keys.auth } : undefined)
       },
     }

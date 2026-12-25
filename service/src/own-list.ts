@@ -36,7 +36,7 @@ export type WorkAnswer = Commands["work"][1]
 export const mateFree = (mate: { last: number; free: boolean; busy: boolean } | undefined, now: number): boolean =>
   !!mate && now - mate.last < HERE && mate.free && !mate.busy
 
-export function openMate(o: { now(): number; later(ms: number, done: () => void): () => void; changed?(): void }) {
+export function openMate(o: { now(): number; later(ms: number, done: () => void): () => void }) {
   type Given = { id: Id; p: Starting; told: boolean; finish(result: PartResult | null): void }
   let last = 0, free = false, mac: Id | undefined
   const given = new Map<Id, Given>()
@@ -67,7 +67,6 @@ export function openMate(o: { now(): number; later(ms: number, done: () => void)
         const one = given.get(done.id)
         if (one) { given.delete(done.id); one.finish(done.result ?? null) }
       }
-      o.changed?.()
       const next = free ? [...given.values()].find(one => !one.told) : undefined
       if (next) next.told = true
       const stop = unwork.splice(0)
@@ -322,8 +321,6 @@ export function openOwnLists(o: {
       const next = { ...kept, parts, asks: { ...kept.asks, [again.part.id]: again.asked } }
       return kept.state === "draft" ? save(next) : send(next)
     },
-    joined: (list: Id): string | undefined => store.get("ownList", list)?.joined,
-    tick,
     close() { closed = true; beat?.(); for (const work of working.values()) work.stop() },
   }
 }

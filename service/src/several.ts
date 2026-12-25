@@ -62,7 +62,6 @@ export function openSeveral(o: {
   month(): number
   toMain?(): (<T>(what: string, details: unknown) => Promise<T>) | undefined
   pretend?(circle: Id | undefined): CleanWindow | undefined
-  window?(part: Id): CleanWindow
 }) {
   const store = o.private, { rooms } = o
   let doorway: Promise<Doorway> | undefined
@@ -111,7 +110,6 @@ export function openSeveral(o: {
       if (!keep) try { rmSync(folder(part), { recursive: true, force: true }) } catch {}
     })
   }
-  const window = o.window ?? cleanWindow
 
   /** What must never be in anything that leaves: this person's names and this Mac's. */
   const own = (): string[] => {
@@ -159,7 +157,7 @@ export function openSeveral(o: {
   const fetch = openFetch({ mesh: circle => { try { return o.circles.of(circle).mesh as import("./mesh.ts").Mesh | undefined } catch { return undefined } }, later: o.later })
   const lists = openLists({
     rooms, circles: o.circles, private: store, parts, now: o.now,
-    window: room => o.pretend?.(rooms.circleOf(room)) ?? window(`check-${newId()}`),
+    window: room => o.pretend?.(rooms.circleOf(room)) ?? cleanWindow(`check-${newId()}`),
     ai: () => o.ais.pick()?.brain.id ?? "", paused: () => me()?.paused === true,
     jobTitle: job => store.get("job", job)?.title,
     changed({ room, job, helping }) {
@@ -169,7 +167,7 @@ export function openSeveral(o: {
     },
     read(ask, result) {
       const picked = o.ais.pick()
-      return picked ? readAgain({ ...picked, window: window(`read-${newId()}`), later: o.later }, ask, result) : Promise.resolve(null)
+      return picked ? readAgain({ ...picked, window: cleanWindow(`read-${newId()}`), later: o.later }, ask, result) : Promise.resolve(null)
     },
     fetch, mate,
     askOwn: ({ room, whom, title, places }) => askPerson(room, `${whom} asks for: ${title}`, {
@@ -366,7 +364,7 @@ export function openSeveral(o: {
   }
 
   return {
-    handlers, lists, parts, owe, ownLists,
+    handlers, owe,
     close() {
       told()
       owe.close()

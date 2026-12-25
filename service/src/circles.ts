@@ -233,12 +233,10 @@ export function openCircles(o: {
   at?: string
   private: Private
   now(): number
-  later?(ms: number, done: () => void): () => void
-  heard?(text: string): void
   befriended?(came: { to: string; name: string; circle: { circle: Id; member: Id } }): void
 }) {
   type Live = { kept: CircleKept; written: Map<Id, number>; keys?: Keyring; me?: { secret: string; public: string }; portal?: ReturnType<typeof openPortal>; mesh?: ReturnType<typeof openMesh>; broken?: true; turned: Set<string>; met: Set<string> }
-  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  const later = (ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) }
   const at = o.at && new URL(o.at).origin
   const live = new Map<Id, Live>()
   const listeners = new Set<(circle: Id) => void>()
@@ -613,7 +611,7 @@ export function openCircles(o: {
   }
 
   function meetingPoint(folder: string, guest: NonNullable<Parameters<typeof openPortal>[0]["guest"]>) {
-    return openPortal({ home: folder, at: at!, now: o.now, later: o.later, lasts: LASTS, guest })
+    return openPortal({ home: folder, at: at!, now: o.now, lasts: LASTS, guest })
   }
 
   function lines(c: Live) {
@@ -624,7 +622,7 @@ export function openCircles(o: {
       changed(c.kept.id)
     }
     c.mesh = openMesh({
-      at: at!, me: c.me!, later, heard: o.heard, changed: () => changed(c.kept.id),
+      at: at!, me: c.me!, later, changed: () => changed(c.kept.id),
       greet: to => greet(c, to),
       got: (from, what) => got(c, from, what),
       met: from => looked(from, true),
@@ -1008,7 +1006,6 @@ export function openCircles(o: {
             })
             sealed.onmessage = (kind, data) => {
               if (kind !== 0 || over) return
-              o.heard?.(say(data))
               gather(readBetween(say(data), false))
             }
             sealed.send(0, JSON.stringify({ know: { list: 0, cards: have, rooms: {} } }))
@@ -1033,7 +1030,6 @@ export function openCircles(o: {
 
         function told(line: Sealed, data: Uint8Array) {
           const raw = say(data)
-          o.heard?.(raw)
           const said = Object(JSON.parse(raw)) as { paired?: unknown; circle?: unknown }
           if (said.paired === false) return stop(NO_GOOD)
           if (sent) return gather(readBetween(raw, false))

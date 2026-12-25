@@ -873,15 +873,6 @@ export function openLists(o: {
       }
     },
     helping,
-    joined: (list: Id): string | undefined => store.get("list", list)?.joined,
-    working: () => [...working.values()],
-    stop(job: Id): boolean {
-      const work = [...working.values()].find(one => one.job === job)
-      work?.stop()
-      return !!work
-    },
-    tick,
-    async idle() { await Promise.all([...queue.values()]) },
     close() {
       closed = true
       beat?.()

@@ -111,7 +111,6 @@ export function openMemberHands(o: {
       return (signed.touch.body as Extract<Body, { kind: "touch.made" }>).touch
     },
     back,
-    holder: (job: Id): Id | undefined => turns.get(job)?.guest,
     out(job: Id, key: Hex, why: "time" | "owner" | "left") {
       try {
         const state = o.record.state(job), found = Object.entries(state.guests).find(([, guest]) => guest.key === key && !guest.ended)

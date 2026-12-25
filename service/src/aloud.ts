@@ -82,9 +82,9 @@ function short(text: string, words: Language): string {
 
 const over = new Set<Job["state"]>(["done", "stopped", "failed"])
 
-export function openAloud(o: { now(): number; language?: string; mine?: string; on?: "mac" | "phone"; read?(q: Question): string }) {
+export function openAloud(o: { now(): number; language?: string; on?: "mac" | "phone"; read?(q: Question): string }) {
   const language = o.language ?? "en", words = inWords(language)
-  const read = o.read ?? ((q: Question) => reading(q, "press", o.on ?? "mac", language, o.mine))
+  const read = o.read ?? ((q: Question) => reading(q, "press", o.on ?? "mac", language))
   const questions: Question[] = []
   const answers: Line[] = []
   let update: Line | undefined, outcome: Line | undefined

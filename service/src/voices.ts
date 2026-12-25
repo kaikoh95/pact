@@ -83,8 +83,6 @@ export function openVoices(o: {
   return {
     handlers,
     speed: () => kept().speed,
-    hold: () => kept().hold,
-    spoken: () => o.spoken.now(),
     changed,
     firstRecorded(): boolean {
       const now = kept()

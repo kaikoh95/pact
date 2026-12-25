@@ -84,7 +84,6 @@ export function openFetch(o: {
   }
 
   return {
-    follow,
     offer(circle: Id, of: Print, to: Id, bytes: number, all: () => Promise<Uint8Array>): () => void {
       follow(circle)
       offers.set(`${of} ${to}`, { to, bytes, all })
