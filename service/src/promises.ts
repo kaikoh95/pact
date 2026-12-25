@@ -176,6 +176,7 @@ export function openPromises(o: {
   }
 
   type Done = { found: string; where?: string; cents?: number; trouble?: string; tell?: boolean; next_minutes?: number; why?: string; done?: boolean }
+  let limited = false // set only by Pact itself, for the look it is writing down: never by what an AI sends
 
   /** The look is over: what it found is signed and added to the trail, Pact's own choice of the next look is held to
    *  what the promise says, and the promise sleeps again or ends. */
@@ -190,7 +191,7 @@ export function openPromises(o: {
       n: p.looks.length + 1, at, due: mine.due, found: flat(d.found, 400) || (trouble ?? "Nothing to say"), ...(where && { where }),
       // a price only where the look could read: one it couldn't is never guessed
       ...(d.cents !== undefined && trouble === undefined && { price: { cents: d.cents, currency: currency() } }),
-      ...(trouble !== undefined && { trouble }), ...(mine.missed > 0 && { missed: mine.missed }),
+      ...(trouble !== undefined && { trouble, ...(limited && { limit: true as const }) }), ...(mine.missed > 0 && { missed: mine.missed }),
       ...(p.by !== undefined && (mine.due >= p.by || at >= p.by) && { last: true as const }),
       ...(d.tell === true && trouble === undefined && { told: true as const }), used: Math.max(0, used - p.used),
     }
@@ -206,7 +207,7 @@ export function openPromises(o: {
     if (next) p.next = next
     else delete p.next
     const fell = look.missed ? `Missed ${look.missed} ${look.missed === 1 ? "look" : "looks"} while this Mac was asleep or off. ` : ""
-    const said = look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
+    const said = look.limit ? `I couldn’t look this time: ${look.trouble}. I’ll try again.` : look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
     const then = next ? ` Next look ${when(next.at, at)}: ${next.why}.` : ""
     jobs.tell(id, `${fell}Look ${look.n}: ${said}${then}`)
     inRoom(p, `${fell}Look ${look.n}: ${said}${then}`)
@@ -227,7 +228,7 @@ export function openPromises(o: {
   function brief(id: Id): string | undefined {
     const p = store.get("promise", id)
     if (!p || p.ended) return
-    const trail = p.looks.slice(-8).map(look => `- ${dated(look.at, now())}: ${look.trouble !== undefined ? `couldn't read (${look.trouble})` : look.found}${look.where ? `, at ${look.where}` : ""}`)
+    const trail = p.looks.slice(-8).map(look => `- ${dated(look.at, now())}: ${look.limit ? `couldn't look (${look.trouble})` : look.trouble !== undefined ? `couldn't read (${look.trouble})` : look.found}${look.where ? `, at ${look.where}` : ""}`)
     return [
       `This job is a promise, and this run is one short look of it. You gave your word: “${p.sentence}”`,
       p.by !== undefined ? `It is for ${dated(p.by, now())}${p.every ? `, and you look ${rhythm(p.every)} until then` : ""}.` : `It repeats ${rhythm(p.every!)}, with no end.`,
@@ -276,7 +277,8 @@ export function openPromises(o: {
     limit(id, words, until) {
       if (looking?.id !== id && jobs.resting(id) !== false) return
       const wait = until !== undefined && until > now() ? Math.ceil((until - now()) / MINUTE) + 1 : undefined
-      try { looked(id, { found: "", trouble: words, ...(wait !== undefined && { next_minutes: wait, why: "When my AI can be used again" }) }) } catch { looking = undefined }
+      limited = true
+      try { looked(id, { found: "", trouble: words, ...(wait !== undefined && { next_minutes: wait, why: "When my AI can be used again" }) }) } catch { looking = undefined } finally { limited = false }
     },
     async tool(job, tool, d) {
       if (tool === "promise") return offer(job, d as Parameters<typeof offer>[1])
@@ -333,7 +335,7 @@ export function openPromises(o: {
 
   const shown = (look: Look): PromiseLook => ({
     n: look.n, at: look.at, found: look.found, ...(look.where && { where: look.where }), ...(look.price && { price: look.price }),
-    ...(look.trouble !== undefined && { trouble: look.trouble }), ...(look.told && { told: true as const }), ...(look.missed && { missed: look.missed }),
+    ...(look.trouble !== undefined && { trouble: look.trouble }), ...(look.limit && { limit: true as const }), ...(look.told && { told: true as const }), ...(look.missed && { missed: look.missed }),
   })
   function line(p: PromiseKept): PromiseLine {
     const last = p.looks.at(-1)

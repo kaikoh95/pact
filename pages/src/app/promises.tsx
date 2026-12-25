@@ -30,6 +30,7 @@ const tokens = (p: PromiseLine) => `About ${about(p.used)} tokens of your AI`
 
 /** What a look found, or why it couldn't read. It never names a price it didn't see. */
 function Found({ look }: { look: PromiseLook }) {
+  if (look.limit) return <>Couldn’t look: {look.trouble}. Trying again at the next look</>
   if (look.trouble !== undefined) return <>Couldn’t read it: {look.trouble}. Trying another way next time</>
   return <>{look.found}</>
 }
@@ -39,7 +40,7 @@ function State({ p }: { p: PromiseLine }) {
   if (p.state === "looking") return <Chip tone="good">Looking now</Chip>
   if (p.state === "paused") return <Chip>Paused</Chip>
   if (p.news) return <Chip tone="good">News</Chip>
-  if (p.last?.trouble !== undefined) return <Chip tone="warm">Couldn’t read</Chip>
+  if (p.last?.trouble !== undefined) return <Chip tone="warm">{p.last.limit ? "Couldn’t look" : "Couldn’t read"}</Chip>
   return null
 }
 

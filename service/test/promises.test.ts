@@ -200,6 +200,8 @@ test("when the AI's own provider is at its limit, that look is written down as o
   const p = w.store.get("promise", id!)!
   assert.equal(p.looks.length, 1)
   assert.equal(p.looks[0]!.trouble, "Claude Code is at its limit until 3pm")
+  assert.equal(p.looks[0]!.limit, true)
+  assert.match(w.said.at(-1)!.words, /^Look 1: I couldn’t look this time: Claude Code is at its limit until 3pm\. I’ll try again\. Next look /)
   assert.equal(p.looks[0]!.price, undefined)
   assert.equal(p.ended, undefined)
   assert.equal(w.state.get(id!), "asleep")

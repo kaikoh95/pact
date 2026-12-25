@@ -15,10 +15,10 @@ export type Every = { each: "minute" | "hour" | "day" | "week" | "month"; n?: nu
  *  task's own money. first: when to look first, if not at once. */
 export type Parts = { what: string; by?: number; every?: Every; tell?: string; budget?: Money; first?: number }
 
-/** One look. due: when it was to be. trouble: why nothing could be read, and then there is no price. told: the person
- *  was told at once. missed: the looks that fell away before it. last: the one at the date. */
+/** One look. due: when it was to be. trouble: why nothing could be read, and then there is no price. limit: the trouble
+ *  was that its AI's own provider was at its limit, so nothing was tried. told: the person was told at once. missed: the looks that fell away before it. last: the one at the date. */
 export type Look = {
-  n: number; at: number; due: number; found: string; where?: string; price?: Money; trouble?: string
+  n: number; at: number; due: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true
   told?: true; missed?: number; last?: true; used?: number
 }
 export type Next = { at: number; why: string }
