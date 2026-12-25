@@ -1,6 +1,6 @@
 # Pact
 
-Copyright 2026 Kai Koh. Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE).
+Copyright (c) 2026 Kai Koh. MIT License: see [LICENSE](LICENSE).
 
 # What comes from others
 

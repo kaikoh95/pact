@@ -166,4 +166,4 @@ and compare what comes back: no service is started, no browser is opened, and no
 
 ## Licence
 
-Apache-2.0: see [LICENSE](LICENSE). What comes from others is named in [NOTICE.md](NOTICE.md).
+MIT: see [LICENSE](LICENSE). What comes from others is named in [NOTICE.md](NOTICE.md).
