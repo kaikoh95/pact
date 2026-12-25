@@ -195,6 +195,7 @@ function openFloor(o: Deps) {
   let woken = false // whether Pact has asked for the display to be turned on since it last slept
   const windowed = new Set<(job: Id, window: number) => void>()
   const unlockings = new Set<(job: Id) => void>()
+  const lockings = new Set<() => void>() // told when the Mac is locked or unlocked, whatever the jobs are at
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
   let paused = store.get("me", "me")?.paused ?? false
   let closing = false
@@ -479,6 +480,7 @@ function openFloor(o: Deps) {
     if (was && !locked) unlocked()
     // locked: nobody has the whole screen any more. Unlocked: a friend who is shown it sees it again
     if (was !== locked) for (const job of jobs.values()) if (job.whole || o.shown?.(job.id)) save(job)
+    if (was !== locked) for (const listen of lockings) listen()
   }
 
   // ---------- The person ----------
@@ -1235,7 +1237,9 @@ function openFloor(o: Deps) {
     owner: (window: number) => owners.get(window),
     changes: () => changes,
     locked() {
+      const was = world.locked
       world.locked = true
+      if (!was) for (const listen of lockings) listen()
       all()
     },
     /** It is about to do something: what the person reads, and where in the plan it is. */
@@ -1330,6 +1334,9 @@ function openFloor(o: Deps) {
     showsAnew(job: Id) { const going = jobs.get(job); if (going) tellUnlocking(going) },
     /** That, or the whole screen, may have changed for a job. */
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
+    /** Whether the Mac is locked, and when that changes: for its person's own look at the whole screen with no job. */
+    locked: () => world.locked,
+    onLocked(listen: () => void) { lockings.add(listen); return () => { lockings.delete(listen) } },
     /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)

@@ -355,7 +355,7 @@ export type Commands = {
   hangUp: [Record<string, never>, void]
   voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void] // spoken: what a yes out loud may answer, signed with the limits. null turns it off
   hearIn: [{ language: string }, void] // has the Mac download it
-  live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line
+  live: [{ job: string; on: boolean }, void] // the live picture of the job's window, on this line. The job YOUR_MAC (reach.ts) is their Mac's whole screen with no job, for their own windows alone: touch, keys, enter, copy and paste take it too
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   look: [Record<string, never>, void] // asks every AI again how it is
   pause: [{ on: boolean }, void] // the passport: everything, at once

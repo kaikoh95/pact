@@ -46,6 +46,14 @@ export const COMMANDS: Record<keyof Commands, May> = {
   account: true,
 }
 
+/** Their Mac's whole screen with no job running, asked for as the job of this name: its picture with "live", and their
+ *  finger, keys and clipboard on it with the commands a job's whole screen has. No job has this id. */
+export const YOUR_MAC = "mac"
+
+/** Whether that is this window's to see: its person's own alone, by what gives them the whole screen inside a job. Never
+ *  a friend's, who is shown a whole screen only by its owner and in their one job, nor a second yes's, who may ask neither. */
+export const ownScreen = (reach: Reach): boolean => !reach.whole && reach.may("screen", { job: YOUR_MAC, on: true }) && reach.may("enter", { job: YOUR_MAC })
+
 export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
 
 const nothing: Reach = { view: () => false, show: (_, value) => value, may: () => false }
