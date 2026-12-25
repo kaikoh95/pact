@@ -1,5 +1,3 @@
-// The only way anything touches the screen. An AI's choice goes in; plain code reads the window for itself,
-// asks the gate, and only then do the hands do it, once.
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { decide, placeOff } from "../../engine/src/gate.ts"
@@ -20,11 +18,7 @@ import { roomPromisePays, waitsForRoom } from "./promise-room.ts"
 import type { Asking } from "./questions.ts"
 import { difference, shown } from "./tools.ts"
 
-/** A thing's number, or how a recipe finds it. */
 export type On = number | Find
-/** say, why and step are what the person reads. knew: how often they had taken over, as far as the AI had heard when it called. */
-/** touch: a member of a room does it in this window, which its owner gave them control of. Their Mac signed that touch,
- *  it is in this job's record, and the gate writes the action for it under their own grant (0.3). */
 export type Wanted = { say?: string; why?: string; step?: number; knew?: number; touch?: { id: Id; grant: Id } } & (
   | { act: "open"; address?: string; app?: string }
   | { act: "press"; on: On }
@@ -34,12 +28,9 @@ export type Wanted = { say?: string; why?: string; step?: number; knew?: number;
   | { act: "keys"; keys: string; on?: On }
   | { act: "scroll"; to: "down" | "up" | "left" | "right"; much?: number; on?: On })
 
-/** listed: the mark of a list whose every option the window that goes back should show. */
 export type Acted = { how: "done" | "unknown" | "not done"; words?: string; why?: Why; sight?: Sight; listed?: string }
-/** Why it wasn't done: it isn't there, they said no, they took over or paused, they said something, the job ended, or it isn't allowed. */
 export type Why = "gone" | "no" | "taken" | "said" | "ended" | "refused"
 
-/** The web address that was meant, with https where no scheme was written. Nothing for any other kind, or for words. */
 function webAddress(written: string): string | undefined {
   let url = written.trim()
   if (!/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(url)) {
@@ -52,17 +43,13 @@ function webAddress(written: string): string | undefined {
 
 const AWAY = "Waiting for its window, which is minimised or on another Space"
 const isAway = (error: unknown) => error instanceof Sorry && error.message === "away"
-const PATIENCE = 20_000 // how long it waits for their keyboard before it asks
-type Waits = "busy" | "away" // nothing was done, and it can be once the window is usable
+const PATIENCE = 20_000
+type Waits = "busy" | "away"
 type Performed = { did: false; why: Waits } | { result: Result; why?: Exclude<Extract<Did, { did: false }>["why"], Waits>; options?: string[] }
 const notDone = (why: Why, words: string, sight?: Sight): Acted => ({ how: "not done", why, words, ...(sight && { sight }) })
 
-/** What the gate refuses because of the person's own hands, not because of a rule. */
 const whyNot = (reason: Reason): Why => reason === "declined" ? "no" : reason === "person_in_control" || reason === "paused" ? "taken" : reason === "closed" ? "ended" : "refused"
 
-// ---------- What is kept about a thing ----------
-
-/** Where each part stands in the kept text of an action's `what`. nth: which one, only where several read the same. */
 const PARTS = ["act", "app", "site", "role", "name", "near", "drawn", "option", "words", "key", "cents", "currency", "to", "message", "address", "nth", "page"] as const
 export type What = Partial<Record<(typeof PARTS)[number], string | number>>
 
@@ -73,8 +60,6 @@ export function readWhat(text: string): What {
   return Object.fromEntries(PARTS.flatMap((part, i) => list[i] === "" || list[i] === undefined ? [] : [[part, list[i]]]))
 }
 
-/** The controls a recipe means by this, in reading order: nth counts among those that read the same, near and all.
- *  If none does, capital letters may differ, as long as that leaves only one. */
 export function matching(controls: Control[], find: Find): Control[] {
   const among = (read: (text: string) => string) => {
     const same = (a = "", b = "") => read(kept(a)) === read(kept(b))
@@ -89,8 +74,6 @@ export function matching(controls: Control[], find: Find): Control[] {
 const HIDDEN = "\ue000"
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-/** The controls a recipe's step means. Where the recipe left something out of a name, anything may stand there,
- *  as long as the rest says something and only one control fits. */
 export function fitting(controls: Control[], find: Find): Control[] {
   const parts = [find.name, find.near ?? ""].map(text => kept(text.replaceAll(LEFT_OUT, HIDDEN)))
   if (!parts.join("").includes(HIDDEN)) return matching(controls, find)
@@ -100,38 +83,33 @@ export function fitting(controls: Control[], find: Find): Control[] {
   return found.length === 1 ? found : []
 }
 
-/**
- * What Pact read about the thing for itself, right now. identity: all that a yes covers, to the letter. same: what makes
- * it the same thing, however it is reached, for a no and for what was done before.
- */
 type Reading = {
   meaning: Meaning
   money?: Money
-  keep?: Box[] // where the amount stands besides the button
-  least?: Money // the page shows this price and no total
+  keep?: Box[]
+  least?: Money
   to?: string
   message?: string
-  field?: string // what the page calls where the message was typed, when nothing else says who it goes to
-  recipients?: string[] // all of them as written, one line each
-  more?: number // how many letters of the message are beyond what is shown
-  filled?: string // what this job typed and chose on the page
-  asks?: Money // what the page asks for, where the action itself has no price
-  priced?: boolean // a booking on a page that shows a price, which nothing allowed ahead covers
-  returns?: boolean // it is Return that pays
+  field?: string
+  recipients?: string[]
+  more?: number
+  filled?: string
+  asks?: Money
+  priced?: boolean
+  returns?: boolean
   where: Where
-  place: string // the site or app, as a person reads it
+  place: string
   control?: Control
   at?: Frame
-  window?: number // the one it was read in, and the only one it may be done in
-  hidden?: boolean // a private field lies over it, so what is drawn there couldn't be read
+  window?: number
+  hidden?: boolean
   act: Wanted["act"]
-  receipted?: boolean // the window already said something had been bought or booked
+  receipted?: boolean
   identity: string
   same: string
-  closed?: string // why nothing is done there, as the AI is told
+  closed?: string
 }
 
-/** Every field that says who a message goes to, as the question shows it. */
 function everybody(sight: Sight): string[] {
   return sight.controls.filter(control => control.role === "field" && control.value?.trim()).flatMap(control => {
     const name = label(control)
@@ -140,19 +118,13 @@ function everybody(sight: Sight): string[] {
   })
 }
 
-/**
- * What a person or this job fills in or chooses, on the whole page. A yes is to all of it. Sliders, tabs and a browser's
- * own bar move by themselves, so they don't count.
- */
 const state = (sight: Sight) => sight.controls.filter(control => !privateField(control) &&
   (control.role === "box" || control.role === "choice" ? control.on : (control.role === "menu" || control.role === "field" && !control.search) && !!control.value))
   .map(control => [control.role, control.name, control.value ?? "", !!control.on])
 
 const TICKED = new Set<Control["role"]>(["box", "choice", "item"])
-/** A control this job typed into or chose. A mark is never given twice in a window, whatever its address becomes. */
 const setKey = (window: number, mark: string) => `${window}\n${mark}`
 
-/** What this job typed and chose on the page, in reading order, in one line. A bare number is said with its name. */
 function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): string | undefined {
   const values = sight.controls.flatMap(control => {
     if (!set?.has(setKey(sight.window.id, control.mark)) || privateField(control) || not.includes(control) || TO.has(label(control)) || OTHERS.test(label(control))) return []
@@ -164,7 +136,6 @@ function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): s
   return line.length > MOST_FILLED ? `${line.slice(0, MOST_FILLED - 1).join("")}…` : line.join("") || undefined
 }
 
-// Words that go without saying beside a title.
 const PLAIN = "now here this that the a an your my it today confirm please continue"
 const SAYS: Partial<Record<Meaning, string>> = {
   pay: "pay paying buy buying place placing order ordering purchase purchasing check checking checkout out complete completing",
@@ -173,19 +144,16 @@ const SAYS: Partial<Record<Meaning, string>> = {
 }
 const spoken = (text: string) => text.normalize("NFKC").toLowerCase().match(/\p{L}+|\p{N}+(?:[.,]\p{N}+)*/gu) ?? []
 
-/** Whether the title already says all of it. A number it doesn't have is always worth knowing. */
 function nothingNew(words: string, meaning: Meaning, title: string) {
   const known = new Set(spoken(`${title} ${PLAIN} ${SAYS[meaning] ?? ""}`))
   return spoken(words).every(word => known.has(word))
 }
 
-/** The button's own words, where they say more than the title does. */
 function itsWords(meaning: Meaning, title: string, control: Control | undefined): string | undefined {
   if (!weighty.has(meaning) || !control || control.role === "field" || nothingNew(control.name, meaning, title)) return
   return `The ${control.role === "link" ? "link" : "button"} says “${hideText(control.name).replace(/\s+/g, " ").slice(0, 60)}”`
 }
 
-/** An AI's words, marked as its own. */
 const itsOwn = (...said: (string | undefined)[]): string | undefined => {
   const [first, ...others] = said.flatMap(words => words ? [words] : [])
   if (first === undefined) return
@@ -195,7 +163,6 @@ const itsOwn = (...said: (string | undefined)[]): string | undefined => {
 
 type Card = [line: string | 0 | false | undefined, is?: "own" | "place" | "to" | "found"][]
 
-/** The lines of a question, and which of them is what. */
 function laidOut(card: Card, sum?: { sum: string; orMore?: boolean }): { lines: string[]; parts: Parts } {
   const there = card.filter((one): one is [string, Card[number][1]] => !!one[0])
   const where = (is: Card[number][1]) => there.flatMap((one, i) => one[1] === is ? [i] : [])
@@ -208,17 +175,12 @@ function laidOut(card: Card, sum?: { sum: string; orMore?: boolean }): { lines: 
 
 const bare = (text: string | undefined) => text?.normalize("NFKC").replace(/\p{N}+/gu, "#")
 
-/** Pressing, one left click, Space and Return on one control are one act. In a field, keys type. */
 const oneAct = (wanted: Wanted, control: Control | undefined) => {
   if (wanted.act === "point" && control && wanted.times !== 2 && !wanted.right) return "press"
   if (wanted.act === "keys" && control && control.role !== "field" && /^\s*(space|return|enter)\s*$|^ $/i.test(wanted.keys)) return "press"
   return wanted.act
 }
 
-/**
- * The key for "the same thing". A number that counts down doesn't make it another one. Numbers count only where they are
- * all that tells two controls apart that stand side by side.
- */
 function sameThing(what: What, wanted: Wanted, controls: Control[], control: Control | undefined): string {
   const act = oneAct(wanted, control)
   const twins = control ? controls.filter(one => one.role === control.role && bare(one.name) === bare(control.name) && bare(one.near) === bare(control.near)).length : 0
@@ -229,23 +191,19 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
   })
 }
 
-// ---------- Reading a window ----------
-
 const SETTLE = 1500
 const PICTURE = 1568
 const OWN_APP = "io.kaikoh.pact"
-const CLEAN_APP = "pact.clean" // 0.4: the clean window of a part, as the hands name it
+const CLEAN_APP = "pact.clean"
 const MOST_MESSAGE = 4000
 const MOST_FILLED = 120
 
 const weighty = new Set<Meaning>(["pay", "book", "send", "delete", "share", "sign_in"])
-/** Names of the field that says who a message goes to, and of those that add others. */
 const TO = new Set(["to", "para", "à", "an", "a", "aan", "kepada", "untuk", "收件人", "收件者", "宛先", "받는 사람", "받는사람"])
 const OTHERS = /^(cc|bcc|cco|cci|kopie|blindkopie|copie|copia|cópia|抄送|密送|副本|密件副本|참조|숨은 ?참조)\b|^(抄送|密送|副本|密件副本|참조|숨은 ?참조)/iu
 
 const label = (control: Control) => (control.name || control.near || "").normalize("NFKC").replace(/[:：]\s*$/, "").trim().toLowerCase()
 
-/** Known only from a field named To that holds exactly one name. */
 function recipient(sight: Sight): string | undefined {
   if (sight.controls.some(control => control.role === "field" && OTHERS.test(label(control)) && control.value?.trim())) return
   const fields = sight.controls.filter(control => control.role === "field" && TO.has(label(control)))
@@ -253,7 +211,6 @@ function recipient(sight: Sight): string | undefined {
   if (name && !/[,;、，\n]|\s(and|und|et|y|e|en|dan|&)\s|@.*@/iu.test(name)) return name
 }
 
-/** The fields whose words are the message: the long ones, where there are any. */
 function messageFields(sight: Sight): Control[] {
   const fields = sight.controls.filter(control => control.role === "field" && !control.search && control.value?.trim() && !TO.has(label(control)) && !privateField(control))
   const long = fields.filter(control => control.many)
@@ -262,7 +219,6 @@ function messageFields(sight: Sight): Control[] {
 
 const message = (fields: Control[]) => fields.map(control => control.value!.trim()).join("\n") || undefined
 
-/** The page's own name for the one field a message was typed in, such as "Reply to Mo". A single word says nothing. */
 function typedIn(fields: Control[]) {
   const words = fields.length === 1 ? (fields[0]!.name || fields[0]!.near || "").trim().replace(/\s+/g, " ") : ""
   return words.includes(" ") ? hideText(words).slice(0, 60) : undefined
@@ -279,8 +235,6 @@ const overlaps = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => x < a + c && a < 
 const contains = ([x, y, w, h]: Frame, [px, py]: [number, number]) => px >= x && px <= x + w && py >= y && py <= y + h
 const at = (controls: Control[], point: [number, number]) =>
   controls.filter(control => contains(control.at, point)).sort((a, b) => a.at[2] * a.at[3] - b.at[2] * b.at[3])[0]
-/** What a place in the picture means. Where another window lies over this one, that is in the picture there, and no
- *  control of the window under it is meant. */
 const pointed = (sight: Sight, point: [number, number]) => sight.over?.some(one => contains(one.at, point)) ? undefined : at(sight.controls, point)
 
 export function box(sight: Sight, frame: Frame): Box {
@@ -288,21 +242,17 @@ export function box(sight: Sight, frame: Frame): Box {
   return [frame[0] / width, frame[1] / height, frame[2] / width, frame[3] / height]
 }
 
-/** What the person is asked to do when a step is only theirs. */
 export const handWords: Record<Theirs, string> = {
   password: "Type your password", card: "Enter your card details", code: "Enter the code", check: "Show that you are a person",
 }
 
-/** How far apart two places are, edge to edge. */
 const apart = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => Math.hypot(Math.max(0, a - x - w, x - a - c), Math.max(0, b - y - h, y - b - d))
 
-/** Where that very amount shows besides the button itself, in a line or on another control: the three nearest to it. */
 function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark: string | undefined, mine: string): Box[] {
   const says = (words: string) => amounts([words], mine).some(one => one.cents === cents && one.currency === currency)
   const lines = (sight.figures ?? []).filter(({ line }) => {
     const words = sight.words[line]
     if (words === undefined) return false
-    // the sign may be a line of its own, before the figure
     return says(words) || !amounts([words], mine).length && says(sight.words.slice(line - 1, line + 1).join("\t"))
   })
   const controls = sight.controls.filter(one => one.mark !== mark && (says(one.name) || says(one.value ?? "")))
@@ -312,21 +262,16 @@ function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark:
 }
 
 export function openAct(floor: Floor) {
-  const changedAt = new WeakMap<Going, number>() // the changes a job's window had told of when its AI last got it
+  const changedAt = new WeakMap<Going, number>()
   const setHere = new WeakMap<Going, Set<string>>()
 
-  /** Whether it has ended, is theirs or is paused: what a call waits out before it does anything. */
   const theirs = (job: Going) => job.you || floor.paused()
 
-  /** Steps 1 and 2: what ends a call before it starts, if anything does. */
   async function ready(job: Going, signal: AbortSignal, knew?: number, lent = false): Promise<Acted | undefined> {
-    // whoever was lent the window isn't held up by what its owner's own AI has or hasn't heard of
     if (lent) return job.end || signal.aborted ? notDone("ended", answers.ended) : undefined
-    // while a member of a room has the hand in it, its own AI waits
     const held = () => theirs(job) || job.lent === true
     if (held() && !job.end) await floor.until(job, () => !!job.end || !held(), signal)
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
-    // they took over or paused since it last saw the window, or it asked for this before it had heard: it starts from a fresh look
     if (job.taken.n !== job.seenTaken || (knew !== undefined && knew !== job.seenTaken)) {
       job.seenTaken = job.taken.n
       return job.taken.why === "paused" ? notDone("taken", refused.paused) : notDone("taken", answers.tookOver, await look(job, signal))
@@ -334,18 +279,11 @@ export function openAct(floor: Floor) {
     if (job.said.length) return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
-  // ---------- Waiting for a window ----------
-
-  /**
-   * Made before something is asked of a window, for the case that it has to be waited for. True once usable has been
-   * told since, the window has gone or another came in front, they took over, something was said, or the hands left.
-   */
   function ends(job: Going): () => boolean {
     const seen = job.usable, taken = job.taken.n, said = job.said.length, window = job.windows.at(-1)
     return () => job.usable !== seen || !!job.end || job.taken.n !== taken || job.said.length > said || job.windows.at(-1) !== window || !floor.hands.here
   }
 
-  /** The job waits with this line until `over`. */
   async function holding(job: Going, line: string, signal: AbortSignal, over: () => boolean) {
     job.held = line
     floor.save(job)
@@ -354,16 +292,12 @@ export function openAct(floor: Floor) {
     if (!job.end) floor.save(job)
   }
 
-  // ---------- Where no AI goes ----------
-
-  /** Why nothing of a place goes to an AI and nothing is done there: it is Pact's own, or they have it switched off. */
   function closed(where: Where, address?: string): string | undefined {
     if (where.app === OWN_APP || address !== undefined && floor.own(address)) return answers.ownPages
     const off = placeOff(where, floor.limits())
     return off && refused[off]
   }
 
-  /** The sight as an AI may have it: of a closed place, only why it gets nothing. */
   function shut(sight: Sight): Sight {
     const why = closed(whereOf(sight).where, sight.window.url)
     if (!why) return sight
@@ -371,9 +305,6 @@ export function openAct(floor: Floor) {
     return { ...rest, window: { ...sight.window, title: "" }, controls: [], words: [why], more: { up: false, down: false } }
   }
 
-  // ---------- Looking ----------
-
-  /** The window now, never read while it is the person's, and thrown away if they took it while it was being read. */
   async function look(job: Going, signal: AbortSignal, o: { all?: boolean; picture?: boolean } = {}): Promise<Sight | undefined> {
     for (;;) {
       if (!await floor.until(job, () => !!job.end || floor.free(job), signal) || job.end) return
@@ -388,10 +319,9 @@ export function openAct(floor: Floor) {
         if (signal.aborted) return
         if (isAway(error)) {
           await holding(job, AWAY, signal, back)
-          if (job.said.length > said) return // what they said goes first
+          if (job.said.length > said) return
           continue
         }
-        // lost hands are waited for, and a window that closed is left behind. A slow one is still there
         if (!floor.hands.here || job.windows.at(-1) !== window || (error as Error).name === "Away") continue
         if (!(error instanceof Sorry) || error.name !== "Sorry") throw error
         floor.gone(window)
@@ -399,7 +329,6 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /** One look for a receipt, which never waits: nothing if it can't be read right now, such as when it is theirs. */
   async function glimpse(job: Going): Promise<Sight | undefined> {
     const window = job.windows.at(-1)
     if (window === undefined || job.end || !floor.free(job)) return
@@ -410,18 +339,12 @@ export function openAct(floor: Floor) {
     } catch { /* the receipt is written without it */ }
   }
 
-  /**
-   * A page can do something other than its button says, which nobody can tell beforehand. Afterwards it shows. Said only
-   * when it is nearly sure: no such line twice, after a button that isn't about what was bought before, at a place where
-   * they haven't said yes to buying anything.
-   */
   function notice(job: Going, { reading }: Deed, sight: Sight) {
     const { act, meaning, control, receipted, place, where } = reading
     if (receipted || meaning === "pay" || meaning === "book" || control?.role === "link" || !["press", "choose", "point", "keys"].includes(act)) return
     if (aboutPast(control?.name ?? "") || boughtAt(job, where)) return
     const inPage = receiptsOn(sight.words)
     const lines = inPage.length ? inPage : receiptsOn([sight.window.title])
-    // the same line again and again is a list of orders
     if (!lines.length || new Set(lines.map(line => line.trim().toLowerCase())).size < lines.length) return
     const what = hideText(control?.name ?? "").replace(/\s+/g, " ").slice(0, 60)
     floor.tell(job, `${what ? `“${what}”` : "What Pact pressed"} led to a page that says “${hideText(lines[0]!.trim()).slice(0, 60)}”. You weren't asked to pay, so check ${place}.`)
@@ -430,7 +353,6 @@ export function openAct(floor: Floor) {
   const boughtAt = (job: Going, at: Where) => Object.values(floor.record.state(job.id).deeds).some(({ action, result }) =>
     (action.meaning === "pay" || action.meaning === "book") && (result === "done" || result === "unknown") && (action.where.site ?? action.where.app) === (at.site ?? at.app))
 
-  /** The avatar stays beside what it used while that is there, wherever it is by now, and goes home when it isn't. */
   function stay(job: Going, mark: string | undefined, sight: Sight) {
     if (!job.spot || job.you) return
     const there = mark !== undefined && sight.controls.find(one => one.mark === mark)
@@ -438,22 +360,17 @@ export function openAct(floor: Floor) {
     floor.save(job)
   }
 
-  /** What shows afterwards, with the receipt written first, whatever happens to the look that goes back. */
   async function after(job: Going, deed: Deed, result: Result, signal: AbortSignal, see: boolean): Promise<Sight | undefined> {
     const first = see ? await glimpse(job) : undefined
     receipt(job, deed, result, first ? shown(first) : "")
     if (result === "done" && first) notice(job, deed, first)
     if (first) stay(job, deed.reading.control?.mark, first)
     const sight = job.end || !see ? undefined
-      : first && job.taken.n === job.seenTaken ? first : await look(job, signal).catch(() => undefined) // what was done stays done
+      : first && job.taken.n === job.seenTaken ? first : await look(job, signal).catch(() => undefined)
     still(job) // after the look, so that the look doesn't wait behind it
     return sight
   }
 
-  /**
-   * The window as the AI gets it. changes: after an action, only what is new since it was last given, where that is the
-   * same window on the same page and most of it is as it was. Empty: nothing is.
-   */
   function give(job: Going, sight: Sight, how: { all?: boolean; changes?: boolean; whole?: string } = {}): string {
     changedAt.set(job, job.changed)
     job.sight = sight
@@ -462,27 +379,17 @@ export function openAct(floor: Floor) {
     job.text = shown(sight)
     const { all = false, changes, whole } = how
     const before = job.knows
-    // the address comes without what follows ? or #, so it says which page
     const now = job.knows = { window: sight.window.id, page: sight.window.url, text: shown(sight, all, whole), all }
-    // what it got of a whole page holds more than what shows, which is not to be told as gone
     if (!changes || !before || before.all || before.window !== now.window || before.page !== now.page) return now.text
     return difference(before.text, now.text) ?? now.text
   }
 
-  // ---------- Handing over ----------
-
-  /**
-   * Asks them to take the window, and waits until they have handed it back. said: what the AI calls the step.
-   * there: what was looked at, and the field that is theirs, so that the card names the place and stands beside it.
-   */
   async function handOver(job: Going, what: Theirs | "other", said: string, signal: AbortSignal, there?: { sight: Sight; control: Control }): Promise<Acted> {
-    // what is theirs alone is named in Pact's own words, whatever an AI calls it. Its words go under, if they say more
     const words = what === "other" ? said : handWords[what]
     const known = new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu))
     const more = said.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.some(word => !known.has(word))
     const taken = job.taken.n
     const step = newId()
-    // their own step: shown while it is asked and once done, and gone if they didn't do it, since no limit stopped anything
     const record = (state: "doing" | "done") => floor.store.put("step", step, { id: step, words, who: "you", at: floor.now(), state }, job.id)
     const forget = () => floor.store.remove("step", step)
     record("doing")
@@ -515,7 +422,6 @@ export function openAct(floor: Floor) {
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
     if (job.taken.n !== taken) record("done")
     else forget()
-    // for a recipe of steps, which is made of the plan
     const at = job.kept.plan.findIndex(one => one.state === "doing")
     if (what !== "other" && job.taken.n !== taken) (job.kept.privates ??= []).push({ at, what })
     floor.save(job)
@@ -524,21 +430,13 @@ export function openAct(floor: Floor) {
     return { how: "done", words: answers.handedBack, ...(after && { sight: after }) }
   }
 
-  // ---------- What may stop it ----------
-
-  /** A reason not to go on with what was begun when `taken` take-overs had happened. No await: it is asked right before the hands. */
+  /** No await: it is asked right before the hands. */
   const blocked = (job: Going, taken: number) => !!job.end || job.taken.n !== taken || job.said.length > 0 || theirs(job) || lentAway(job)
-  /** Jobs in whose window a member of a room is acting right now. */
   const members = new WeakSet<Going>()
-  /** A member took the hand while the job's own Pact was in the middle of something: it waits until the hand is back,
-   *  and never asks the gate meanwhile, which would refuse it. */
   const lentAway = (job: Going) => job.lent === true && !members.has(job)
-  /** Another window is the current one now than the one it was read in. */
   const moved = (job: Going, reading: Reading) => reading.window !== undefined && job.windows.at(-1) !== reading.window
 
-  /** What to answer when it is blocked, once whatever blocks it is over. */
   async function interrupted(job: Going, taken: number, signal: AbortSignal): Promise<Acted> {
-    // what the owner says while a member acts is for the owner's own Pact: it stays until that Pact takes it
     if (members.has(job) && job.said.length && !job.end && !theirs(job)) return notDone("said", "")
     await floor.until(job, () => !!job.end || !(theirs(job) || lentAway(job)), signal)
     if (job.end || signal.aborted) return notDone("ended", answers.ended)
@@ -548,12 +446,7 @@ export function openAct(floor: Floor) {
     return notDone("said", answers.steered(job.said.splice(0).join("\n")))
   }
 
-  // ---------- Reading what is drawn ----------
-
-  /**
-   * Where a control is once all of it shows in the window, scrolling to it if need be. Nothing if it can't be brought there.
-   * Scrolling a marked thing by nothing brings it into view, as every act on it does.
-   */
+  /** Scrolling a marked thing by nothing brings it into view. */
   async function inView(job: Going, window: number, mark: string, signal: AbortSignal): Promise<Frame | undefined> {
     const taken = job.taken.n
     for (let tries = 0; ; tries++) {
@@ -564,13 +457,11 @@ export function openAct(floor: Floor) {
       const [x, y, w, h] = found?.at ?? [0, 0, 0, 0]
       if (found && x >= -1 && y >= -1 && x + w <= width + 1 && y + h <= height + 1) return found.at
       if (tries === 2 || blocked(job, taken) || signal.aborted || job.taken.n !== taken) return
-      // one that shows in part is moved to the middle
       const by: [number, number] = !found ? [0, 0] : [x < 0 || x + w > width ? (x + w / 2 - width / 2) / height : 0, y < 0 || y + h > height ? (y + h / 2 - height / 2) / height : 0]
       await floor.hands.ask("scroll", { window, mark, by })
     }
   }
 
-  /** The words really drawn on a control, read where all of it shows. Nothing if it can't be shown, so they can't be read. */
   async function drawnOn(job: Going, sight: Sight, control: Control | undefined, frame: Frame, signal: AbortSignal): Promise<{ words: string; at: Frame } | undefined> {
     const window = sight.window.id
     // only what shows can be read: an empty answer for what is off the screen says nothing about it
@@ -586,9 +477,6 @@ export function openAct(floor: Floor) {
     return there && read(there)
   }
 
-  // ---------- Judging ----------
-
-  /** What it is, from what is there. control, page and frame come from the given sight. */
   async function judge(job: Going, wanted: Wanted, sight: Sight, control: Control | undefined, signal: AbortSignal): Promise<Reading> {
     const { where, place } = whereOf(sight)
     const key = wanted.act === "keys" ? wanted.keys : undefined
@@ -603,11 +491,9 @@ export function openAct(floor: Floor) {
     let hidden = presses && !!frame && control?.role !== "field" && sight.controls.some(one => privateField(one) && overlaps(one.at, frame!))
     // only what is on a button and the like: what is typed in a field is not to be read, least of all a private one
     if (presses && frame && control?.role !== "field" && !hidden) {
-      // if what is really shown can't be read, nothing is done
       const seen = await drawnOn(job, sight, control, frame, signal)
       if (seen) {
         drawn = seen.words
-        // the avatar, the question and the step are beside it where it is now
         if (seen.at !== frame) job.spot = box(sight, frame = seen.at)
       } else hidden = true
     }
@@ -615,14 +501,11 @@ export function openAct(floor: Floor) {
     const fields = sight.controls.filter(one => one.role === "field").map(one => `${one.name} ${one.near ?? ""}`)
     const same = (a: string, b: string) => a.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase() === b.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase()
     const named: Thing["control"] = control && {
-      // drawn words that only repeat the name say nothing more, so that "don't ask again about this button" holds
       role: control.role, name: control.name, shows: same(drawn, control.name) ? "" : drawn, search: control.search, many: control.many, opens: control.opens, secret: control.secret || !!privateField(control),
     }
     const known = (name: string) => !!floor.store.get("known", knownId(place, name))
     const thing: Thing = {
-      // Space or Return on a button is judged as pressing it
       act: act === "press" ? "press" : wanted.act, app: where.app, page: [...words, ...fields], ...(where.site && { site: where.site }), ...(key !== undefined && { keys: key }),
-      // choosing is pressing the option itself
       ...(named && { control: wanted.act === "choose" ? { role: "item", name: wanted.option } : named }),
     }
     let meaning = meaningOf(thing, known).meaning
@@ -650,7 +533,6 @@ export function openAct(floor: Floor) {
       priced = true
       asks = atLeast(words, currency)
     }
-    // only an amount that is certain
     const sum = money ?? (meaning === "unsure" ? toPay(button, words, currency) : undefined)
     const prices = sum && frame ? standsAt(sight, sum, frame, control?.mark, currency) : undefined
     if (meaning === "send" || meaning === "share") recipients = everybody(sight)
@@ -664,7 +546,6 @@ export function openAct(floor: Floor) {
     const sure = weighty.has(meaning) || meaning === "unsure"
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
-    // which one it is, where several read the same: a recipe's nth
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
     const what: What = {
       act: wanted.act, app: where.app, site: where.site, role: control?.role, name: control?.name, near: control?.near, drawn,
@@ -677,13 +558,11 @@ export function openAct(floor: Floor) {
     return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
-  /** The thing as it is on the whole page, so that a total further up counts too. Nothing if it is no longer there. */
   async function closer(job: Going, wanted: Wanted, mark: string | undefined, signal: AbortSignal): Promise<Reading | undefined> {
     const whole = await look(job, signal, { all: true })
     if (!whole) return
     let control = mark === undefined ? undefined : whole.controls.find(one => one.mark === mark)
     if (mark !== undefined && !control) return
-    // a place in the picture means the thing that was there, wherever it is now
     if (wanted.act === "point" && mark === undefined) {
       const scale = job.pictured!.scale
       control = pointed(whole, [wanted.at[0] / scale, wanted.at[1] / scale])
@@ -691,7 +570,6 @@ export function openAct(floor: Floor) {
     return judge(job, wanted, whole, control, signal)
   }
 
-  /** Reads it, once more if the hands were lost meanwhile and are back, and again after its window was out of sight. */
   async function readAgain<T>(job: Going, taken: number, signal: AbortSignal, read: () => Promise<T>): Promise<T> {
     for (let lost = false; ;) {
       const back = ends(job)
@@ -710,39 +588,29 @@ export function openAct(floor: Floor) {
     }
   }
 
-  // ---------- The record ----------
-
   const knownId = (place: string, name: string) => print(`${place}\n${name}`, "known")
 
-  /** Somebody, as they are known in one app or on one site. */
   const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
 
-  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true; unpaid?: true } // sent: the hands may have done it. unpaid: the window refused the payment
+  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true; unpaid?: true }
 
-  /** Writes what is asked and what the gate says to it, all at once. */
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
     const id = newId()
     const action: Action = {
       id, grant: wanted.touch?.grant ?? job.grant, act: wanted.act as Act, meaning: reading.meaning, where: reading.where, ...(reading.money && { money: reading.money }),
       ...(wanted.touch && { touch: wanted.touch.id }),
       ...(reading.to && { to: reading.to }), what: floor.store.keep(reading.identity, job.id),
-      // in a room, what is weighty or unsure waits for the group, except signing in
-      // a promise that was started in a room never pays without it, see promise-room.ts
       ...(waitsForRoom(job.kept, reading.meaning) && { step: newId() }),
     }
-    floor.record.write(job.id, wanted.touch ? "gate" : "pact", { kind: "action.asked", action }) // a touch's action is the gate's to write
+    floor.record.write(job.id, wanted.touch ? "gate" : "pact", { kind: "action.asked", action })
     return { id, reading, ...settle(job, id, reading) }
   }
 
   function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason } {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
-    // People they picked are known by name only: it takes a yes in each place before one is sent to without asking there.
     const limits = floor.limits()
     const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
     let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent() }, floor.now())
-    // What may already have happened is never done again by itself, whatever was allowed ahead.
-    // Nor is an amount paid a second time.
-    // Nor does anything allowed ahead hold for someone else's recipe before it has worked here once.
     if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
       reason = "needs_yes"
@@ -751,7 +619,6 @@ export function openAct(floor: Floor) {
     return { outcome, reason }
   }
 
-  /** When this job paid, or may have paid, the same amount at the same place. */
   function paidBefore(job: Going, { money, where }: Reading): number | undefined {
     if (!money) return
     const paid = Object.values(floor.record.state(job.id).deeds).findLast(({ action, result }) => (result === "done" || result === "unknown") &&
@@ -759,9 +626,8 @@ export function openAct(floor: Floor) {
     return paid && floor.store.get("step", paid.action.id)?.at
   }
 
-  /** It won't happen. Written so, unless the job's record takes nothing more. */
   function drop(job: Going, deed: Pick<Deed, "id">, reason: Reason) {
-    if (job.end) return // ending refused it already
+    if (job.end) return
     try {
       const now = floor.record.state(job.id).deeds[deed.id]
       if (now?.outcome !== "allow" && now?.outcome !== "refuse") floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "refuse", reason })
@@ -771,11 +637,9 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /** It was allowed and then not sent at all: written as not done, once. */
   function abandoned(job: Going, deed: Deed, answer: Acted): Acted {
     const key = print(deed.reading.same, ""), earlier = job.did.get(key)
     receipt(job, deed, "failed", "")
-    // nothing was tried, so it is not something Pact did before
     if (earlier) job.did.set(key, earlier)
     else job.did.delete(key)
     step(job, deed.id, { state: "refused", ...(answer.why === "no" && { reason: plainly.declined }) })
@@ -786,8 +650,6 @@ export function openAct(floor: Floor) {
     const old = floor.store.get("step", id)
     if (old) floor.store.put("step", id, { ...old, ...change }, job.id)
   }
-
-  // ---------- Asking them ----------
 
   function question(job: Going, wanted: Wanted, deed: Deed): Asking {
     const { reading } = deed
@@ -822,7 +684,6 @@ export function openAct(floor: Floor) {
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
-  /** What they ticked: not to be asked about this again. */
   function allowAhead(reading: Reading) {
     const { meaning, control, place, where } = reading
     if (meaning === "unsure" && control?.name && !disguised(control.name)) return floor.store.put("known", knownId(place, control.name), { name: control.name })
@@ -832,7 +693,6 @@ export function openAct(floor: Floor) {
     floor.allow({ what: meaning as "book" | "send" | "delete" | "share" | "sign_in", where: where.site ?? where.app, until: tonight.getTime() })
   }
 
-  /** Waits for their answer. Their yes is signed the moment they give it. */
   async function answered(job: Going, wanted: Wanted, deed: Deed, signal: AbortSignal): Promise<"yes" | "no" | "gone"> {
     const over = deed.reason === "over_limit" || deed.reason === "over_month"
     const sign = { log: job.id, action: deed.id, asked: floor.record.state(job.id).deeds[deed.id]!.hash, ...(over && { over: true as const }) }
@@ -843,7 +703,6 @@ export function openAct(floor: Floor) {
         if (from) theirOwn(job.id, from, signed, body)
         else floor.record.write(job.id, "person", body)
         floor.record.seal(job.id)
-        // The gate says what a yes out loud may cover. Where it isn't enough, that is written and the question stays, for a press.
         if (aloud && decide(floor.record.state(job.id), deed.id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).reason === "needs_press") {
           floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "ask", reason: "needs_press" })
           throw new Sorry("Please press it instead.")
@@ -863,17 +722,12 @@ export function openAct(floor: Floor) {
     return "gone" in reply ? "gone" : reply.yes ? "yes" : "no"
   }
 
-  /** The yes of a paired browser, signed there with its own key. The job learns that it is one of theirs. */
   function theirOwn(log: string, from: Device, signed: Event | undefined, body: Body) {
     if (!signed || canon(signed.body) !== canon(body) || signed.by.as !== "person" || signed.by.device !== from.id) throw new Sorry("That answer wasn't signed by this browser.")
     if (!floor.record.state(log).devices.some(device => device.id === from.id)) floor.record.write(log, "person", { kind: "device.added", device: from })
     floor.record.add(log, signed)
   }
 
-  /**
-   * Over the amount they chose, someone they trust says yes as well. Until then the action is held. "left": their browser
-   * is gone, and it goes on waiting. "changed": who is asked is no longer the same, so it is all asked again.
-   */
   async function secondYes(job: Going, deed: Pick<Deed, "id"> & { reading: Pick<Reading, "money" | "place"> }, signal: AbortSignal): Promise<"yes" | "no" | "back" | "gone" | "left" | "changed"> {
     const second = floor.second()
     if (!second) return "changed"
@@ -904,7 +758,6 @@ export function openAct(floor: Floor) {
         floor.record.add(job.id, signed)
         floor.record.seal(job.id)
       },
-      // "moot" is this code's own doing: the action is still held, and what becomes of it is said below
       gone: why => { if (why !== "moot") drop(job, deed, why === "taken" ? "person_in_control" : why === "paused" ? "paused" : why === "ended" ? "closed" : "needs_yes") },
     })
     floor.save(job)
@@ -921,7 +774,6 @@ export function openAct(floor: Floor) {
     const reply = await asked.reply
     off()
     signal.removeEventListener("abort", cut)
-    // What it was saying before it waited, unless whatever ended the wait has said something since.
     if (job.say === waiting) job.say = said
     floor.save(job)
     if ("gone" in reply) {
@@ -932,22 +784,17 @@ export function openAct(floor: Floor) {
     return reply.yes ? "yes" : "no"
   }
 
-  // ---------- Asking the room ----------
-
-  /** What the gate would say now, without writing its answer. It only says yes on a record that is sealed. */
   function wouldAllow(job: Going, id: string) {
     floor.record.seal(job.id)
     return decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now()).outcome === "allow"
   }
 
-  /** The room and the owner have said yes, and all that the gate still waits for is the second yes. */
   function secondPending(job: Going, id: string) {
     floor.record.seal(job.id)
     const said = decide(floor.record.state(job.id), id, { limits: floor.limits(), spentCents: floor.spent() }, floor.now())
     return said.outcome === "ask" && said.reason === "needs_second"
   }
 
-  /** Their press, then the room's answer. Their yes is in their own record, the room's is written by their gate. */
   async function theRoom(job: Going, wanted: Wanted, deed: Deed, signal: AbortSignal, same: () => Promise<boolean>) {
     const { reading } = deed
     const action = floor.record.state(job.id).deeds[deed.id]!
@@ -978,13 +825,6 @@ export function openAct(floor: Floor) {
     return got
   }
 
-  // ---------- Their keyboard ----------
-
-  /**
-   * Sends it, and while its window can't take it, waits and sends it again: it is out of sight, or they are typing in
-   * another window of the app, when after a while they are asked for the keyboard. `still` looks again after each
-   * wait, and says what to answer if it can't go on.
-   */
   async function borrowing<T extends object>(job: Going, taken: number, signal: AbortSignal, app: string,
     send: (borrow: boolean) => Promise<T>, still: () => Promise<Acted | undefined>): Promise<{ got: T } | { stop: Acted }> {
     let borrow = !!job.borrow, due = false, asked = false
@@ -1006,7 +846,6 @@ export function openAct(floor: Floor) {
             const yes = await mayBorrow(job, app, over, signal)
             if (yes === false) return { stop: notDone("no", answers.notNow) }
             if (yes) borrow = true
-            // nothing they said, and nothing changed: the question was taken away, so it is only waited
             else await holding(job, line, signal, over)
           }
         }
@@ -1018,7 +857,6 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /** Their answer, or nothing if the question stopped mattering first. */
   async function mayBorrow(job: Going, app: string, over: () => boolean, signal: AbortSignal): Promise<boolean | undefined> {
     const question = floor.questions.ask(job.id, {
       kind: "yes", title: "Can Pact type for a moment?", lines: [`It needs ${app}'s keyboard for a second`], yes: "Go ahead", no: "Not now", ahead: "Also later in this job",
@@ -1032,14 +870,11 @@ export function openAct(floor: Floor) {
     return reply && "yes" in reply ? !!reply.yes : undefined
   }
 
-  // ---------- Doing it ----------
-
   /** The request is sent before this function first waits, so nothing can come between the last check and the hands. */
   async function perform(job: Going, wanted: Wanted, deed: Deed, borrow: boolean): Promise<Performed> {
     const window = deed.reading.window!
     const mark = deed.reading.control?.mark
     const hands = floor.hands
-    // what was judged is what is pressed, also where only its place was named
     const press = wanted.act === "press" || (wanted.act === "point" && mark !== undefined && wanted.times !== 2 && !wanted.right)
     const lent = borrow ? { borrow } : {}
     const sent: Promise<Did> =
@@ -1058,10 +893,9 @@ export function openAct(floor: Floor) {
     step(job, deed.id, { state: "doing" })
     floor.save(job)
     let did: Did
-    // A lost line or no answer in time: it may have happened.
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
     if (!did.did && (did.why === "busy" || did.why === "away")) {
-      delete deed.sent // nothing was done
+      delete deed.sent
       return { did: false, why: did.why }
     }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
@@ -1069,7 +903,6 @@ export function openAct(floor: Floor) {
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
   }
 
-  /** Where to point: the same spot of the thing as in the picture, wherever the thing is by now. */
   function place(job: Going, at: [number, number], reading: Reading): [number, number] {
     const { control } = reading
     const [x, y] = [at[0] / job.pictured!.scale, at[1] / job.pictured!.scale]
@@ -1083,9 +916,7 @@ export function openAct(floor: Floor) {
   const by = ({ to, much = 0.8 }: Extract<Wanted, { act: "scroll" }>): [number, number] =>
     to === "down" ? [0, much] : to === "up" ? [0, -much] : to === "left" ? [-much, 0] : [much, 0]
 
-  /** The receipt, with the fingerprint of what showed afterwards. */
   function receipt(job: Going, deed: Deed, result: Result, evidence: string) {
-    // a pay press counts as paid unless the window afterwards shows a refusal or an error
     const unpaid = counted(result, deed.reading.meaning, evidence) !== result
     if (unpaid) {
       result = "failed"
@@ -1114,10 +945,6 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /**
-   * A picture for the lists, taken beside whatever else is going on: one at a time for a job, so that they stay in
-   * their order, and one more if the window was used meanwhile.
-   */
   function still(job: Going) {
     job.stale = true
     job.picturing ??= (async () => {
@@ -1129,7 +956,6 @@ export function openAct(floor: Floor) {
     })()
   }
 
-  /** None while the window is theirs. One on its way when the job ends is still its last, unless they took it first. */
   async function picture(job: Going) {
     const window = job.windows.at(-1)
     if (window === undefined || !floor.free(job) || job.end || floor.closing()) return
@@ -1140,8 +966,6 @@ export function openAct(floor: Floor) {
     } catch { /* a list does without it */ }
   }
 
-  // ---------- One action ----------
-
   function newStep(job: Going, wanted: Wanted, deed: Deed, words: string) {
     const frame = deed.reading.at
     floor.store.put("step", deed.id, {
@@ -1151,8 +975,6 @@ export function openAct(floor: Floor) {
     }, job.id)
   }
 
-  /** One limit over the person's own Macs: where there is more than this one, the amount is held on the main Mac before
-   *  the gate decides, and afterwards it is told as paid or let go. With this Mac alone nothing is waited for here. */
   async function go(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
     then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
     const till = first.money ? floor.till() : undefined
@@ -1167,11 +989,9 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /** From the gate to the receipt. */
   async function decided(job: Going, wanted: Wanted, first: Reading, taken: number, signal: AbortSignal,
     then: (deed: Deed, still: () => Promise<Acted | undefined>) => Promise<Acted>): Promise<Acted> {
     let reading = first
-    /** Nothing: it is gone. "unread": Pact couldn't look, which is not the same, and nothing is done either way. */
     const anew = async (): Promise<Reading | "unread" | undefined> => {
       try {
         return await readAgain(job, taken, signal, () => closer(job, wanted, reading.control?.mark, signal))
@@ -1180,7 +1000,6 @@ export function openAct(floor: Floor) {
         return "unread"
       }
     }
-    /** Waits while it sleeps, is locked or has lost a switch, and then reads it again. */
     const reread = async (): Promise<Reading | "unread" | undefined> => {
       for (;;) {
         await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
@@ -1189,7 +1008,6 @@ export function openAct(floor: Floor) {
         if (!fresh || fresh === "unread" || floor.free(job) || blocked(job, taken)) return fresh
       }
     }
-    /** After a wait for their keyboard: it is read once more, and has to be the very same. */
     const still = async (): Promise<Acted | undefined> => {
       if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
       const fresh = blocked(job, taken) || signal.aborted ? reading : await anew()
@@ -1198,7 +1016,6 @@ export function openAct(floor: Floor) {
       if (!fresh || fresh.identity !== reading.identity || fresh.window !== reading.window || moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
     }
     for (let round = 0; ; round++) {
-      // a room's promise that has come to something that pays: the shared job that is asked is there first
       if (roomPromisePays(job.kept, reading.meaning)) {
         try {
           if (!floor.promise?.room) throw new Sorry("This room can't be asked just now.")
@@ -1236,7 +1053,6 @@ export function openAct(floor: Floor) {
         })
         const stop = fromRoom(job, wanted, deed, reading, room)
         if (stop === "again") {
-          // the room is asked again, and their own press comes first
           const fresh = await anew()
           if (!fresh || fresh === "unread") return notDone("gone", answers.changed, await look(job, signal))
           reading = fresh
@@ -1245,7 +1061,6 @@ export function openAct(floor: Floor) {
         }
         if (stop === "interrupted") return interrupted(job, taken, signal)
         if (stop) return notDone(stop.why, stop.words, await look(job, signal))
-        // the room said yes, and the gate has their own limits to look at yet
         answer = "yes"
         if (!wouldAllow(job, deed.id) && !secondPending(job, deed.id)) {
           room!.close?.()
@@ -1260,7 +1075,6 @@ export function openAct(floor: Floor) {
         step(job, deed.id, { state: "refused", reason: plainly.declined })
         return notDone("no", refused.declined)
       }
-      /** A yes is to what they saw. It is read once more, and has to be the very same. "again": it is asked anew. */
       const confirm = async (): Promise<Acted | "again" | undefined> => {
         const fresh = blocked(job, taken) ? reading : await anew()
         if (blocked(job, taken) || signal.aborted) {
@@ -1277,7 +1091,7 @@ export function openAct(floor: Floor) {
           reading = fresh
           return "again"
         }
-        reading = fresh // the very same, and wherever it is now
+        reading = fresh
         while (!floor.free(job) && !blocked(job, taken) && !signal.aborted) {
           const again = await reread()
           if (!again || again === "unread" || again.identity !== reading.identity) {
@@ -1299,7 +1113,6 @@ export function openAct(floor: Floor) {
       if (waits !== undefined && back()) return takenBack(job, deed, waits, false)
       let begun: (() => void) | undefined
       try {
-        // with a second yes still to come, "begun" is written first and the second yes is waited for after it
         if (waits !== undefined && (wouldAllow(job, deed.id) || secondPending(job, deed.id))) {
           // "begun" is in the room's record before anything is pressed, and the gate allows only after that
           const group = floor.group(job.kept.room!)
@@ -1310,14 +1123,12 @@ export function openAct(floor: Floor) {
             drop(job, deed, "needs_yes")
             return notDone("refused", `${error instanceof Sorry ? error.message : answers.notAllowed} Nothing was done.`, await look(job, signal))
           }
-          // Whatever happens from here, the room is told how it came out. The first word counts: the receipt's, if
-          // it gets that far. If not, it wasn't done, unless the hands had it, and then nobody knows.
           const step = deed
           begun = () => { group.done(waits, step.sent ? "unknown" : "failed", print("", newId())).catch(() => {}) }
           if (back()) return takenBack(job, deed, waits, true)
           room?.close?.()
           if (blocked(job, taken) || signal.aborted || moved(job, reading)) {
-            begun() // at once: what follows may wait a long time
+            begun()
             drop(job, deed, "needs_yes")
             return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : notDone("gone", answers.changed, await look(job, signal))
           }
@@ -1337,7 +1148,7 @@ export function openAct(floor: Floor) {
           if (said === "no" || said === "back") {
             job.declined.add(reading.same)
             const why = said === "no" ? `${floor.second()?.name ?? "The other person"} said no` : "You took it back"
-            if (said === "no") settle(job, deed.id, reading) // the gate writes their no
+            if (said === "no") settle(job, deed.id, reading)
             else drop(job, deed, "declined")
             step(job, deed.id, { state: "refused", reason: why })
             return notDone("no", refused.declined)
@@ -1357,9 +1168,7 @@ export function openAct(floor: Floor) {
     }
   }
 
-  /** What the room's answer means for this action: go on (nothing), ask it anew, or stop and say why. */
   function fromRoom(job: Going, wanted: Wanted, deed: Deed, reading: Reading, got: Asked): undefined | "again" | "interrupted" | { why: Why; words: string } {
-    // a promise writes down what its room said: it goes on looking whatever the answer
     if (job.kept.promise && (got.is === "yes" || got.is === "no" || got.is === "late" || got.is === "back" || got.is === "cannot")) {
       const mine = got.is === "no" && floor.record.state(job.id).deeds[deed.id]?.answer === "no"
       try { floor.promise?.heard?.(job.id, { is: mine ? "back" : got.is, title: question(job, wanted, deed).title, ...(got.why !== undefined && { why: got.why }) }) } catch { /* the look goes on */ }
@@ -1371,7 +1180,6 @@ export function openAct(floor: Floor) {
       return "again"
     }
     if (got.is === "no" && floor.record.state(job.id).deeds[deed.id]?.answer !== "no") {
-      // the room's no
       job.declined.add(reading.same)
       settle(job, deed.id, reading)
       step(job, deed.id, { state: "refused", reason: "The group said no" })
@@ -1385,7 +1193,6 @@ export function openAct(floor: Floor) {
     }
     drop(job, deed, "needs_yes")
     if (got.why === OVER && !job.kept.promise) {
-      // nothing in this room can say yes any more, so the job says so and offers to go on outside it
       step(job, deed.id, { reason: "The shared job is over" })
       floor.end(job, "stopped", "gate", OVER, { again: "Start this again outside the shared job" })
       return "interrupted"
@@ -1395,7 +1202,6 @@ export function openAct(floor: Floor) {
     return { why: "refused", words: `${why.replace(/\.$/, "")}, so nothing was done.` }
   }
 
-  /** Taken back after the last yes: before "begun" the question ends, after it the step is written as not done. */
   function takenBack(job: Going, deed: Deed, id: string, begun: boolean): Acted {
     const group = floor.group(job.kept.room!)
     if (begun) group.done(id, "failed", print("", newId())).catch(() => {})
@@ -1411,10 +1217,8 @@ export function openAct(floor: Floor) {
     const window = job.windows.at(-1)
     const on = "on" in wanted ? wanted.on : undefined
     if (window === undefined) return notDone("gone", answers.nothingOpen)
-    // a number is a thing's own for as long as it is there. A recipe says what to find instead, and Pact looks for itself
     let from: Sight | undefined = typeof on === "object" ? await look(job, signal) : job.sight ?? await look(job, signal)
     if (!from) return blocked(job, taken) ? interrupted(job, taken, signal) : notDone("gone", answers.nothingOpen)
-    // it may be another page by now, and what has no number goes to whatever is there
     if (typeof on !== "object" && job.changed !== changedAt.get(job)) {
       const now = await look(job, signal)
       if (now && closed(whereOf(now).where, now.window.url)) from = now
@@ -1422,20 +1226,17 @@ export function openAct(floor: Floor) {
     const why = closed(whereOf(from).where, from.window.url)
     if (why) return notDone("refused", why, from)
 
-    // 3: the number, in the window it last got
     let control: Control | undefined
     if (on !== undefined) {
       if (typeof on === "number") {
         const numbered = (sight?: Sight) => sight?.window.id === window ? sight.controls.find(one => one.mark === String(on)) : undefined
         control = numbered(from)
-        // it may only be out of view by now, such as further down a form
         if (!control && from.window.id === window) {
           const whole = await look(job, signal, { all: true })
           if ((control = numbered(whole))) from = whole!
         }
         if (!control) return notDone("gone", answers.oldNumber(on), await look(job, signal))
       } else {
-        // nth counts on the whole page. Otherwise in what shows first: the whole page only if it isn't there
         const among = (sight?: Sight) => sight ? fitting(sight.controls, on) : []
         let sight: Sight | undefined = from, found = on.nth === undefined ? among(sight) : []
         if (!found.length) found = among(sight = await look(job, signal, { all: true }))
@@ -1453,7 +1254,6 @@ export function openAct(floor: Floor) {
     }
     if (wanted.act === "keys" || wanted.act === "type") control ??= from.controls.find(one => one.focused)
 
-    // 4: what is only theirs is never typed into
     const secret = control && privateField(control)
     if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone("refused", answers.private)
     const fills = wanted.act === "type" || wanted.act === "choose" || (wanted.act === "keys" && !/^\s*(tab|escape|esc|shift\+tab)\s*$/i.test(wanted.keys))
@@ -1465,7 +1265,6 @@ export function openAct(floor: Floor) {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    // 5: the avatar goes there. Which one of several it is counts on the whole page, so what scrolls is read meanwhile
     job.spot = control && box(from, control.at)
     job.used = false
     floor.moved(job, wanted)
@@ -1475,7 +1274,6 @@ export function openAct(floor: Floor) {
     await floor.stage.go(signal)
     const whole = await reads
 
-    // 6: what it really is
     if (blocked(job, taken)) return interrupted(job, taken, signal)
     if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
     if (blocked(job, taken)) return interrupted(job, taken, signal)
@@ -1483,33 +1281,29 @@ export function openAct(floor: Floor) {
     try {
       reading = await readAgain(job, taken, signal, async () => {
         const there = whole?.controls.find(one => one.mark === mark)
-        if (there) return judge(job, wanted, whole!, there, signal) // the whole page has been read already
+        if (there) return judge(job, wanted, whole!, there, signal)
         const near = await judge(job, wanted, from, control, signal)
         return near.meaning === "harmless" || near.meaning === "look" || blocked(job, taken) ? near : closer(job, wanted, mark, signal)
       })
     } catch (error) {
       if (!(error instanceof Sorry) && !signal.aborted) throw error
-      // the check couldn't run, so it doesn't happen
       if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
       return notDone("refused", answers.notAllowed, await look(job, signal))
     }
     if (blocked(job, taken)) return interrupted(job, taken, signal)
     if (!reading) return notDone("gone", answers.gone, await look(job, signal))
 
-    // 7 to 10
     const before = job.text
     return go(job, wanted, reading, taken, signal, async (deed, still) => {
       const sent = await borrowing(job, taken, signal, from.window.app, borrow => perform(job, wanted, deed, borrow), still)
       if ("stop" in sent) return abandoned(job, deed, sent.stop)
       const { result, why, options } = sent.got as Exclude<Performed, { did: false }>
       if (why === "locked") floor.locked()
-      // the outline is for before a press. By now the page may be another one
       if (result !== "failed" && (wanted.act === "press" || wanted.act === "point" || wanted.act === "keys")) {
         job.used = true
         floor.save(job)
       }
       const sight = await after(job, deed, result, signal, true)
-      // 11. A pay press that the window refused is told as it was written: not done
       const came = deed.unpaid ? "failed" : result
       if (job.end) return { how: came === "failed" ? "not done" : came, words: answers.ended }
       const how = came === "failed" ? "not done" : came
@@ -1518,24 +1312,19 @@ export function openAct(floor: Floor) {
       const words = deed.unpaid ? answers.notPaid : listed ? answers.noOption : result === "unknown" ? answers.unknown
         : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
-      // what the hands went by is shown as if the list had said it itself
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
-      const because: Why | undefined = how !== "not done" ? undefined : why === "secret" || why === "not allowed" ? "refused" : "gone" // covered, off or locked may pass
+      const because: Why | undefined = how !== "not done" ? undefined : why === "secret" || why === "not allowed" ? "refused" : "gone"
       return { how, ...(because && { why: because }), ...(words && { words }), ...(told && { sight: told }), ...(listed && { listed }) }
     })
   }
 
-  // ---------- Opening ----------
-
   async function open(job: Going, wanted: Extract<Wanted, { act: "open" }>, signal: AbortSignal): Promise<Acted> {
-    // nothing else is ever opened, so there is nothing to ask them
     const address = wanted.address === undefined ? undefined : webAddress(wanted.address)
     if (wanted.address !== undefined && address === undefined) return notDone("refused", answers.webOnly)
     if (address !== undefined) wanted = { ...wanted, address }
     const taken = job.taken.n
     if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
     if (blocked(job, taken)) return interrupted(job, taken, signal)
-    // 0.4: a part of somebody else's job opens addresses only, and only in its own clean window
     const clean = job.kept.part && !job.kept.part.only ? floor.part?.clean(job) : undefined
     if (job.kept.part && !job.kept.part.only && (address === undefined || !clean)) return notDone("refused", answers.webOnly)
     const { apps, browser } = clean ? { apps: [], browser: "" } : await floor.hands.ask("apps", {}, { signal })
@@ -1550,7 +1339,6 @@ export function openAct(floor: Floor) {
     let window: number | undefined
     if (address !== undefined) window = job.browser !== undefined && floor.owner(job.browser) === job.id ? job.browser : undefined
     else {
-      // a window belongs to one job at a time
       for (;;) {
         if (blocked(job, taken) || signal.aborted) return interrupted(job, taken, signal)
         const changed = floor.changes()
@@ -1577,14 +1365,13 @@ export function openAct(floor: Floor) {
       const details = address !== undefined ? { url: address, ...(window !== undefined && { window }), ...(clean && { clean: await clean }) } : window !== undefined ? { window } : { bundle: app.bundle }
       let result: Result = "done"
       try {
-        // an address holds no page to read again: only whether it may still be done at all
         // the hands say busy or away by failing, since there is no window to answer with
         const open = (borrow: boolean) => {
           deed.sent = true
           return floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
             .catch((error: unknown) => {
               if (error instanceof Sorry && (error.message === "busy" || error.message === "away")) {
-                delete deed.sent // nothing was done
+                delete deed.sent
                 return { why: error.message }
               }
               throw error
@@ -1592,13 +1379,13 @@ export function openAct(floor: Floor) {
         }
         const mine = window !== undefined && floor.owner(window) === job.id
         const sent = await borrowing(job, taken, signal, app.name, open, async () => {
-          if (mine && floor.owner(window!) !== job.id) return notDone("gone", answers.changed) // it closed meanwhile
+          if (mine && floor.owner(window!) !== job.id) return notDone("gone", answers.changed)
           if (!floor.free(job)) await floor.until(job, () => blocked(job, taken) || floor.free(job), signal)
           return blocked(job, taken) || signal.aborted ? interrupted(job, taken, signal) : undefined
         })
         if ("stop" in sent) return abandoned(job, deed, sent.stop)
         const got = sent.got as { window: Window }
-        if (!floor.claim(job, got.window)) result = "failed" // another job got there first
+        if (!floor.claim(job, got.window)) result = "failed"
         else if (address !== undefined) job.browser = got.window.id
       } catch (error) {
         result = error instanceof Sorry && error.name === "Sorry" ? "failed" : "unknown"
@@ -1623,18 +1410,12 @@ export function openAct(floor: Floor) {
     } catch (error) {
       if (job.end || either.aborted) return notDone("ended", answers.ended)
       console.error(`Pact: an action failed: ${error instanceof Error ? error.name : "unknown"}`)
-      // nothing was sent to the hands: what is sent is always answered above
       return notDone("refused", error instanceof Sorry ? answers.notAllowed : refused.unproven)
     } finally {
       if (wanted.touch) members.delete(job)
     }
   }
 
-  /**
-   * The whole screen, once, to see what is in the way outside the job's window. Never while it is the person's.
-   * Windows of a place that is closed to an AI are black in it, as are Pact's own and the private fields of the job's
-   * own window. It is looked at, never used: nothing here presses anything outside the window.
-   */
   async function screen(job: Going, signal: AbortSignal): Promise<{ picture: string; front: { app: string; title: string }[] } | "taken" | "failed"> {
     if (!await floor.until(job, () => !!job.end || floor.free(job), signal) || job.end) return "taken"
     const taken = job.taken.n
@@ -1656,7 +1437,6 @@ export function openAct(floor: Floor) {
 }
 export type Actor = ReturnType<typeof openAct>
 
-/** Why something wasn't done, for the person. */
 const plainly: Record<Reason, string> = {
   ok: "It wasn't allowed", allowed_ahead: "It wasn't allowed", needs_yes: "It needed your yes", unsure: "It needed your yes", over_limit: "It is over your limit",
   over_month: "It would go over your limit for the month", amount_unclear: "The amount wasn't clear", declined: "You said no", drafts_only: "You send your messages yourself",

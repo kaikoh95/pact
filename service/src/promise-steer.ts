@@ -1,11 +1,6 @@
-// Steering a promise in words: what the person wrote is read into the promise's own parts by their own AI, in one short
-// question, and every value it gives is checked here before anything changes. An amount has to be one they wrote
-// themselves, a date has to be a real day still to come, and a rhythm has to be one the promise engine keeps. Whatever
-// can't be read with confidence is asked back in one line. Nothing here changes a promise: promises.ts does, signed.
 import { rhythm as spoken, wrong, type Every, type Parts } from "../../engine/src/promise.ts"
 import type { Money } from "../../engine/src/types.ts"
 
-/** What their words change. budget, tell and by: null takes it away. rest: what is no part, for the next look. */
 export type Steered = { budget?: Money | null; by?: number | null; every?: Every; tell?: string | null; what?: string; rest?: string }
 export type Reading = { parts: Steered } | { ask: string }
 
@@ -30,10 +25,8 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 const clean = (value: unknown, most = Infinity) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
 const two = (n: number) => String(n).padStart(2, "0")
 
-/** This Mac's own date and time, as the AI is given it. */
 export const localTime = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}` }
 
-/** What the AI is sent: the promise as it stands, their words, and the time. */
 export function question(p: Pick<Parts, "what" | "by" | "every" | "tell" | "budget">, words: string, now: number): string {
   return JSON.stringify({
     promise: {
@@ -44,7 +37,7 @@ export function question(p: Pick<Parts, "what" | "by" | "every" | "tell" | "budg
   })
 }
 
-/** A day as 2027-01-31, at its last minute by this Mac's clock. Nothing for one that isn't a real day. */
+/** A day as 2027-01-31, at its last minute by this Mac's clock. */
 export function day(words: string): number | undefined {
   const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(words) ?? []
   if (y === undefined) return
@@ -85,10 +78,6 @@ const ASK = {
   often: "How often should it look? For example every day, twice a day or every Monday.",
 }
 
-/**
- * What the AI said, held to what can be a promise. Anything it gave that isn't exactly a value Pact can check is asked
- * back, and then nothing changes at all: half of what somebody wrote is never applied.
- */
 export function read(said: string, words: string, p: Parts, o: { now: number; currency: string }): Reading {
   let got: unknown
   try { got = JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1)) } catch { return { ask: ASK.unread } }
@@ -99,7 +88,6 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
   if (given.budget !== undefined) {
     const amount = clean(typeof given.budget === "number" ? String(given.budget) : given.budget, 20).toLowerCase()
     if (amount === "none") {
-      // only when they spoke of it themselves
       if (!/\b(budget|limit|cap|spend|spending)\b/i.test(words)) return { ask: ASK.budget }
       parts.budget = null
     } else {
@@ -137,7 +125,6 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
   }
   if (clean(given.rest)) parts.rest = clean(given.rest)
   if (!Object.keys(parts).length) return { ask: ASK.unread }
-  // the promise as it would stand has to be one that can be kept
   const { rest: _, budget, tell, by, ...changed } = parts
   const { by: had, ...before } = p
   const after: Parts = { ...before, ...changed, ...(by === undefined ? had !== undefined && { by: had } : by !== null && { by }), ...(tell !== undefined && tell !== null && { tell }), ...(budget && { budget }) }
@@ -145,19 +132,13 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
   return why ? { ask: `${why} What should it be?` } : { parts }
 }
 
-/** A budget as it is said: "under $200". */
 export const under = (written: string) => `under ${written.replace(/[.,]00$/, "")}`
-
-// ---------- The person's own AI, asked ----------
 
 import type { Brain, Quick } from "./brains/brain.ts"
 
-const REST_AFTER = 5 * 60_000 // the helper rests this long after it was last asked
-const PATIENCE = 45_000 // an answer that hasn't come by then is no answer, and the words go on as they are
+const REST_AFTER = 5 * 60_000
+const PATIENCE = 45_000
 
-/** One short question at a time of the AI their jobs already go to, with no tools and nothing kept between questions.
- *  Nothing: they have no AI that takes a short question just now. system: what it is told before every question, where
- *  that isn't how a promise is steered. cut: ends the question early, and then there is no answer. */
 export function openReader(o: { pick(): { brain: Brain; model?: string } | undefined; later(ms: number, done: () => void): () => void; system?: string }) {
   let helper: { id: string; model: string | undefined; quick: Quick } | undefined
   let rest = () => {}

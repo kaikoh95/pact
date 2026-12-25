@@ -1,6 +1,3 @@
-// PactVoice, the Mac's ears and mouth, as a process: starting it, starting it again, and the frames it talks in over
-// its standard input and output. It decides nothing, and neither does this.
-//
 // A frame is a u32 length of what follows, a u8 kind, and bytes. All numbers are big endian but the samples, which are
 // in the Mac's own order. Kind 0 is JSON, a ToVoice or a FromVoice. Kinds 1 and 2 begin with whose voice (u8) and a
 // number (u32): 1 is then one Opus packet of 20 ms, 2 is samples, 16 bits at 16,000 a second. Samples to be heard as
@@ -12,17 +9,17 @@ import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
 export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number }
-export type Voices = { hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] } // better: a larger one is on this Mac
+export type Voices = { hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] }
 
 export type ToVoice =
-  | { languages: true } | { load: string } // what it can hear and speak, and download one
-  | { hear: string } | { end: number } | { again: number[] } // get ready in this language. End this stretch and say its words. Hear these stretches again as one
-  | { speak: number; words: string; language: string; speed: number; voice?: number } | { hush: true } // voice: another of the Mac's voices for the language, counted from its best. For a practice friend
-  | { record: string } | { recordEnd: true } // a sound file of every voice in both directions
+  | { languages: true } | { load: string }
+  | { hear: string } | { end: number } | { again: number[] }
+  | { speak: number; words: string; language: string; speed: number; voice?: number } | { hush: true }
+  | { record: string } | { recordEnd: true }
 export type FromVoice =
   | { voices: Voices } | { loading: string; done: number } | { ready: true }
   | { draft: string } | { heard: number; words: string }
-  | { speaking: number } | { spoken: number } // the first packet has left, the last one has
+  | { speaking: number } | { spoken: number }
   | { recorded: { started: number; seconds: number; bytes: number } } | { failed: string }
 
 const SAID = 0, PACKET = 1, SAMPLES = 2
@@ -40,15 +37,13 @@ type Listener = {
   program: string
   heard(message: FromVoice): void
   samples(voice: number, number: number, samples: Int16Array): void
-  /** A packet of what Pact says: the voice, its number and the Opus packet, as in the frame. */
   packet(body: Uint8Array): void
 }
 
 export function openVoice(o: Listener): Voice {
   let child: ChildProcess | undefined
   let closed = false, off = false
-  const ends: number[] = [] // when it ended, to give up after three in a minute
-  // What a new one has to be told, and what is still owed.
+  const ends: number[] = []
   let language: string | undefined, asked = false, recording: { path: string; times: number } | undefined
   let speaking: Extract<ToVoice, { speak: number }> | undefined
   const stretches = new Set<number>()
@@ -140,13 +135,13 @@ export function openVoice(o: Listener): Voice {
       return new Promise(done => {
         const stuck = setTimeout(() => one.kill("SIGKILL"), 3000)
         one.once("close", () => { clearTimeout(stuck); child = undefined; done() })
-        one.stdin!.end() // it keeps what it recorded, and goes
+        one.stdin!.end()
       })
     },
   }
 }
 
-/** The samples of a WAV file of 16 bit, 16,000 a second, one channel, as `say` writes them. */
+// 16 bit, 16,000 a second, one channel, as `say` writes them.
 export function readWav(file: Buffer): Int16Array {
   for (let at = 12; at + 8 <= file.length; ) {
     const name = file.toString("latin1", at, at + 4), size = file.readUInt32LE(at + 4)
@@ -156,7 +151,6 @@ export function readWav(file: Buffer): Int16Array {
   throw new Error("There is no sound in this file.")
 }
 
-/** node service/src/voice.ts --try clip.wav out.wav: prints what it heard, and writes Pact's answer to a file. */
 async function tryIt(clip: string, out: string, language: string) {
   const program = process.env.PACT_VOICE ?? fileURLToPath(new URL("../../mac/.build/debug/PactVoice", import.meta.url))
   const sound = readWav(readFileSync(clip))
@@ -173,7 +167,7 @@ async function tryIt(clip: string, out: string, language: string) {
     voice.say({ hear: language })
     await waiting
     voice.hear(sound)
-    voice.hear(new Int16Array(4800)) // the quiet that ends a sentence
+    voice.hear(new Int16Array(4800))
     const heard = answer("heard")
     voice.say({ end: 1 })
     const { words } = await heard

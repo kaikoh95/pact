@@ -1,8 +1,6 @@
-// When someone begins, pauses and has finished, from the sound alone: Silero's voice detector, and time counted in
-// samples, never by a clock. Sound is heard in stretches of speech, and a turn is one or more of them.
 import { createRequire } from "node:module"
 
-export type Turn = { began: number } | { paused: number[] } | { done: number[] } | { nothing: number } // the numbers of the stretches of speech it is made of
+export type Turn = { began: number } | { paused: number[] } | { done: number[] } | { nothing: number }
 
 const RATE = 16_000
 const FRAME = 512 // 32 ms, which is what the detector looks at
@@ -26,14 +24,14 @@ export function openTurns(o: { model: string; turn(t: Turn): void }) {
   }, 60)
   const frame = new Float32Array(FRAME)
   let filled = 0
-  let stretch = 0 // the number of the newest
+  let stretch = 0
   let speaking = false
-  let turn: number[] = [] // the stretches of the turn that is going on
-  let quiet = 0 // samples since its last voice
-  let held: boolean | undefined // the button, once it has been used: only what is said while it is down is heard
+  let turn: number[] = []
+  let quiet = 0
+  let held: boolean | undefined
   let closed = false
-  const heard = new Map<number, string>() // the words of stretches that may still turn out to have none
-  let ended: number[] = [] // the last turn that was done, while its words are still to come
+  const heard = new Map<number, string>()
+  let ended: number[] = []
 
   const empty = (ids: number[]) => ids.every(id => heard.get(id) === "")
 
@@ -48,7 +46,7 @@ export function openTurns(o: { model: string; turn(t: Turn): void }) {
 
   function look() {
     vad.acceptWaveform(frame)
-    while (!vad.isEmpty()) vad.pop() // the sound is kept by the one who writes it down
+    while (!vad.isEmpty()) vad.pop()
     const voice = vad.isDetected()
     if (voice && !speaking) {
       speaking = true
@@ -57,7 +55,7 @@ export function openTurns(o: { model: string; turn(t: Turn): void }) {
       o.turn({ began: stretch })
     } else if (!voice && speaking) {
       speaking = false
-      quiet = PAUSE * RATE // the detector waited that long before it said so
+      quiet = PAUSE * RATE
       o.turn({ paused: [...turn] })
     } else if (!voice && turn.length) {
       quiet += FRAME
@@ -85,7 +83,6 @@ export function openTurns(o: { model: string; turn(t: Turn): void }) {
       }
     },
 
-    /** Holding to talk. The first use of it changes to that for as long as this listens. */
     press(down: boolean): void {
       if (closed || down === held) return
       held = down

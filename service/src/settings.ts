@@ -1,5 +1,3 @@
-// The person's own things: their name, Pact, passport, limits, likes and settings. Kept, signed where the
-// record has a place for it, and shown in every window at once.
 import { createHash } from "node:crypto"
 import pack from "../../package.json" with { type: "json" }
 import { canon } from "../../engine/src/canon.ts"
@@ -19,12 +17,10 @@ const byRegion: Record<string, string> = Object.fromEntries([
   ...euro.map(region => [region, "EUR"]),
 ])
 
-/** Roughly how many of it make one dollar, in round figures, where that isn't about one. */
 const perDollar: Record<string, number> = {
   JPY: 100, KRW: 1000, IDR: 10000, VND: 20000, INR: 50, PHP: 50, THB: 30, TWD: 30, HUF: 300, CLP: 1000, COP: 4000, ISK: 100, ARS: 1000,
   CNY: 5, HKD: 5, MYR: 5, BRL: 5, MXN: 20, ZAR: 20, TRY: 40, RUB: 100, SEK: 10, NOK: 10, DKK: 5, CZK: 20, PLN: 5, ILS: 5, AED: 5, SAR: 5, EGP: 50, NGN: 1000, PKR: 200, BDT: 100, LKR: 300, UAH: 40,
 }
-/** The most for one thing at first, in cents: about what 100 dollars buys. */
 export const firstLimit = (currency: string) => 100_00 * (perDollar[currency] ?? 1)
 
 /** From what macOS calls the person's locale, such as "en_NZ" or "en_US@currency=CHF". */
@@ -63,14 +59,13 @@ const firstSettings: Settings = { theme: "system", stillness: false, largerText:
 export function openSettings(o: {
   record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   firstName: () => string; macName: () => string; currency: () => string
-  later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
-  second?: () => { name: string; here: boolean } | undefined // who says a second yes
-  resetKey?: () => void // a new key for their Pact, in place of the one in `keys`
-  newer?: () => string | undefined // a newer Pact that is out
-  updates?: () => boolean // this Mac can put it in by itself
+  later?: (ms: number, done: () => void) => () => void
+  second?: () => { name: string; here: boolean } | undefined
+  resetKey?: () => void
+  newer?: () => string | undefined
+  updates?: () => boolean
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
-  /** from: the paired browser that asked. What it loosens is written down with it. */
   limits(details: Commands["limits"][0], from?: string): Promise<void>
   second(): Limits["second"]
   setSecond(second: Limits["second"]): void
@@ -81,7 +76,6 @@ export function openSettings(o: {
   let switches: Switches = { see: false, click: false, mic: false }
   let awake = true
 
-  // What is here on the first start stays as it is from then on.
   if (!store.get("me", "me")) store.put("me", "me", { name: o.firstName().slice(0, 100), avatar: "fire", pact: "Pact", setUp: "avatar", paused: false })
   if (!store.get("settings", "settings")) store.put("settings", "settings", firstSettings)
   if (!store.get("limits", "limits")) {
@@ -123,7 +117,6 @@ export function openSettings(o: {
     for (const listen of changedSecond) listen()
   }
 
-  /** Whether a change leaves the second yes as it is or lower. Anything else from a browser elsewhere is written down. */
   function stricter(details: Record<string, unknown>) {
     const now = store.get("limits", "limits")!.second
     if (!now) return !Object.hasOwn(details, "second")
@@ -133,8 +126,6 @@ export function openSettings(o: {
     return Object.keys(next).length === 3 && next.from === now.from && next.key === now.key && whole(next.cents) && (next.cents as number) <= now.cents
   }
 
-  // An app is switched off by what macOS knows it as, such as "com.apple.Notes". People know its name, so a name
-  // that an app on this Mac has is kept as that app, and the list shows the name again.
   let apps: { name: string; bundle: string }[] = []
   const sameApp = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
   async function lookForApps() {
@@ -164,11 +155,9 @@ export function openSettings(o: {
     const { second, spoken, ...rest } = Object(details) as Record<string, unknown>
     if (spoken !== undefined && spoken !== null && !spokenShape(spoken)) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
     const { spoken: said, ...kept } = store.get("limits", "limits")!
-    // What a yes out loud may answer is signed with the rest. null turns it off.
     const aloud = spoken === undefined ? said : spoken === null ? undefined : { cents: spoken.cents, also: [...spoken.also] }
     const limits = { ...kept, ...checked(rest, limitsShape), ...(aloud && { spoken: aloud }) } as Limits
     if (second === undefined) setLimits(limits)
-    // Who it is comes from their pairing. Here only the amount changes, or it is taken away.
     else {
       const now = limits.second, next = Object(second) as Record<string, unknown>
       if (second !== null && !(now && next.from === now.from && next.key === now.key && whole(next.cents))) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
@@ -178,11 +167,9 @@ export function openSettings(o: {
       for (const listen of changedSecond) listen()
     }
     if ((details as { currency?: unknown }).currency !== undefined) views.changed("me")
-    // loosened from a paired browser: who asked is the person, and from which browser is written with it
     if (wider) record.write(record.own, "person", { kind: "wider.asked", what: "limits", from })
   }
 
-  /** The passport goes into the person's own log when they have chosen what is on it, and again when the avatar changes. */
   function passport() {
     if (record.state(record.own).passports[keys.pact.id]?.avatar === me().avatar) return
     const ai = store.list("ai").find(one => one.state === "in use")?.name ?? ""
@@ -199,12 +186,11 @@ export function openSettings(o: {
     const from = job && store.get("job", job)?.title
     return { ...like, ...(from && { from }) }
   }))
-  /** When this month began, or the next one will. */
   const month = (next = 0) => {
     const at = new Date(o.now())
     return new Date(at.getFullYear(), at.getMonth() + next, 1).getTime()
   }
-  let turned: (() => void) | undefined // while somebody looks at the limits
+  let turned: (() => void) | undefined
   views.provide("limits", () => {
     const limits = store.get("limits", "limits")!
     const stopped: Stopped[] = store.list("job").flatMap(job => store.list("step", job.id).flatMap(step =>
@@ -213,7 +199,7 @@ export function openSettings(o: {
     const offNames = Object.fromEntries(limits.off.flatMap(one => { const app = apps.find(app => sameApp(app.bundle, one)); return app ? [[one, app.name]] : [] }))
     return { ...limits, ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), ...(limits.off.length && { offNames }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
   }, changed => {
-    // one timer, for when the month turns under an open page. No timer waits longer than 24 days
+    // no timer waits longer than 24 days
     let cancel = () => {}
     const wait = () => {
       cancel()
@@ -234,7 +220,7 @@ export function openSettings(o: {
   hands.onTold(told => {
     if (told.told === "switches") switches = { see: told.see, click: told.click, mic: told.mic }
     else if (told.told === "awake") {
-      awake = told.awake && !told.locked // the pages say "asleep or locked"
+      awake = told.awake && !told.locked
       turned?.() // a timer stands still while the Mac sleeps
     }
     else return
@@ -282,24 +268,21 @@ export function openSettings(o: {
         const passport = record.state(log).passports[keys.pact.id]
         return !!passport && passport.paused !== on
       }
-      // Only what doesn't say it yet, so asking again finishes what a failure left. No wait between these.
+      // Only what doesn't say it yet, so asking again finishes what a failure left.
       if (differs(record.own)) record.write(record.own, "person", body)
       for (const job of store.list("job")) {
         if (job.state === "done" || job.state === "stopped" || job.state === "failed" || !differs(job.id)) continue
-        try { record.write(job.id, "person", body) } catch (error) { if (!(error instanceof Refused)) throw error } // closed
+        try { record.write(job.id, "person", body) } catch (error) { if (!(error instanceof Refused)) throw error }
       }
       store.put("me", "me", { ...me(), paused: on })
       if (news && !on) tell()
     },
-    /** A new passport: another key, so another number. Each job's record names the passport it was opened with, so
-     *  one that is still going keeps the old one and this waits for it. What is over stays signed as it was. */
     async resetPassport(details) {
       checked(details, {})
       if (!o.resetKey) throw new Sorry("Pact can’t reset the passport here.")
       if (store.list("job").some(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed")) throw new Sorry("Something is still going. Stop it or let it finish, then reset the passport.")
       const had = Object.hasOwn(record.state(record.own).passports, keys.pact.id)
       o.resetKey()
-      // their own log names the new one as it named the old one, paused if they are
       if (had) passport()
       if (had && me().paused) record.write(record.own, "person", { kind: "passport.paused" })
       views.changed("me")
@@ -315,7 +298,6 @@ export function openSettings(o: {
       return () => void changedSecond.delete(listen)
     },
     handlers,
-    /** Proves them again, and says once whether they had to be put back. */
     limitsPutBack() {
       prove()
       const was = putBack

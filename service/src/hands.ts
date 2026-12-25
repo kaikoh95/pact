@@ -1,4 +1,3 @@
-// The line to the Mac's hands. One pair at a time, and each request is answered once or not at all.
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
 import type { Do, Told } from "./hand.ts"
@@ -14,17 +13,16 @@ export class TooLong extends Sorry {
   constructor() { super("Your Mac took too long to answer. Try again.") }
 }
 
-// Every kind there is. The compiler says so when one is missing.
 const toldKinds: Record<Told["told"], true> = { touched: true, switches: true, changed: true, front: true, gone: true, opened: true, usable: true, covered: true, awake: true, recordingEnded: true, downloaded: true }
-const BIGGEST = 32 * 1024 * 1024 // a picture of a large screen is a few MB
+const BIGGEST = 32 * 1024 * 1024
 
 export type Hands = {
   readonly here: boolean
-  readonly mac: { name: string; system: string } | undefined // as it said hello
+  readonly mac: { name: string; system: string } | undefined
   onTold(listen: (told: Told) => void): () => void
   onHere(listen: (here: boolean) => void): () => void
-  onPicture(listen: (picture: Buffer) => void): () => void // of the live window, as hand.ts lays it out
-  /** Rejects with Away, TooLong, the hands' own words, or the signal's reason. One that ran out of time may still have happened. */
+  onPicture(listen: (picture: Buffer) => void): () => void
+  /** One that ran out of time may still have happened. */
   ask<K extends keyof Do>(what: K, details: Do[K][0], o?: { signal?: AbortSignal; ms?: number }): Promise<Do[K][1]>
   close(): void
 }
@@ -54,7 +52,7 @@ export function openHands(server: Server, secret: string): Hands {
       return
     }
     const one = waiting.get(message?.id)
-    if (!one) return // late, repeated or made up
+    if (!one) return
     if (message.ok === true) one.done(message.got)
     else one.fail(new Sorry(typeof message.why === "string" ? message.why : "Your Mac couldn't do that."))
   }

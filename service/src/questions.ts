@@ -1,4 +1,3 @@
-// What needs the person. Each question is kept, shown beside what it is about, and answered or taken away once.
 import type { Device, Event, Id } from "../../engine/src/types.ts"
 import type { Question } from "./contract.ts"
 import { newId } from "./keys.ts"
@@ -7,20 +6,17 @@ import { visible } from "./private-fields.ts"
 import type { Private } from "./private.ts"
 
 export type Asking = Omit<Question, "id" | "job" | "jobTitle" | "at">
-/** signed and from: a paired browser's own yes, and the device it is. guest: who says a second yes. */
-export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id; spoken?: true } // spoken: the service itself heard it on a call
-/** Why a question was taken away before it was answered. */
+export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id; spoken?: true }
 export type Withdrawn = "steered" | "taken" | "paused" | "ended" | "moot"
 export type Reply = Answer | { gone: Withdrawn }
 
 export type Questions = {
-  /** heard and gone run at once, before anything else can happen. If heard throws, the question stays. */
+  // heard and gone run at once, before anything else can happen. If heard throws, the question stays.
   ask(job: Id, question: Asking, on?: { heard?(answer: Answer): void; gone?(why: Withdrawn): void }): { id: Id; reply: Promise<Reply> }
-  answer(id: Id, answer: Answer): Id // the job it was in
+  answer(id: Id, answer: Answer): Id
   withdraw(job: Id, why: Withdrawn, which?: (question: Question) => boolean): void
-  /** The same question under a newer title, such as how many are still to say. */
   retitle(id: Id, title: string): void
-  of(job: Id): Question | undefined // the oldest still open
+  of(job: Id): Question | undefined
 }
 
 type Open = { question: Question; heard?: (answer: Answer) => void; gone?: (why: Withdrawn) => void; done(reply: Reply): void }
@@ -64,7 +60,6 @@ export function openQuestions(o: { private: Private; now: () => number; title: (
       for (const one of [...open.values()]) {
         if (one.question.job !== job || (which && !which(one.question))) continue
         open.delete(one.question.id)
-        // what it has to write may not be writable. The question goes all the same
         try { one.gone?.(why) } catch (error) {
           console.error(`Pact couldn't write down that a question was taken away: ${error instanceof Error ? error.name : "unknown"}`)
         }

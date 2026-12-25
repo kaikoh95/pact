@@ -1,5 +1,3 @@
-// Codex, as the AI for a job, through its app server: it takes Pact's tools directly, in a thread that has none of its
-// own and nothing of the person's setup.
 import { existsSync } from "node:fs"
 import type { Ai } from "../contract.ts"
 import { tools } from "../brief.ts"
@@ -10,15 +8,12 @@ const EFFORT = "low"
 // The last one: without it, Codex cuts a window off at about 10,000 tokens.
 const ARGS = ["app-server", "-c", 'web_search="disabled"', "-c", "agents.enabled=false", "-c", "tool_output_token_limit=200000"]
 const own = new Set<string>(tools.map(tool => tool.name))
-// what it may be seen doing: hearing, thinking, speaking, making room for more, and using Pact's tools
 const ALLOWED = new Set(["userMessage", "reasoning", "agentMessage", "contextCompaction", "dynamicToolCall"])
 const LIMITS = new Set(["usageLimitExceeded", "apiKeySpendLimitExceeded", "projectSpendLimitExceeded", "organizationSpendLimitExceeded", "gatewaySpendLimitExceeded"])
 
-// Its list of models doesn't say how large each is, so the small ones are known by what their names end in. The list
-// has the newest first. Without one of these, its own first choice answers.
+// Its list of models doesn't say how large each is, so the small ones are known by what their names end in.
 const SMALL = /(luna|mini|nano|spark|lite|small)$/i
 type Listed = { model: string; hidden: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }
-/** The smallest model it lists, and the lowest effort that model takes. */
 export function smallest(listed: Listed[]): { model?: string; effort: string } {
   const small = listed.find(one => !one.hidden && SMALL.test(one.model))
   return { ...(small && { model: small.model }), effort: small?.supportedReasoningEfforts?.[0]?.reasoningEffort ?? EFFORT }
@@ -31,11 +26,10 @@ const UNKNOWN = broken(`This version of ${NAME} can't be used by Pact. Update it
 
 type Options = {
   home: string; file?: string; env?: Record<string, string>; grace?: number
-  printed?(one: any): void // each line it prints, for a test that counts what a run used
-  lastWords?: number // how long a stop waits, after the call to finish, for what the run used
+  printed?(one: any): void
+  lastWords?: number
 }
 
-/** One app server, and how to ask it things. */
 function talk(o: Options, file: string, on: { request(id: unknown, method: string, params: any): void; news(method: string, params: any): void; ended(): void }) {
   const place = room(o.home)
   const waiting = new Map<number, { done(result: any): void; fail(): void }>()
@@ -97,7 +91,6 @@ export function codex(o: Options): Brain {
       const late = setTimeout(() => void server.end(), 10_000)
       try {
         await server.hello()
-        // the account says more than this, and none of the rest is kept
         const { account, requiresOpenaiAuth } = await server.ask("account/read", { refreshToken: false })
         const { data } = await server.ask("model/list", {})
         const models = (data as { model: string; hidden: boolean }[]).filter(one => !one.hidden).map(one => one.model)
@@ -111,8 +104,6 @@ export function codex(o: Options): Brain {
       }
     },
 
-    // One app server stays while it is wanted, with a thread made ready for the next question. Each question has a
-    // thread of its own, which keeps nothing, so nothing said before reaches the next answer.
     quick({ system }): Quick {
       type Helper = { server: ReturnType<typeof talk>; thread: Promise<string>; told?(method: string, params: any): void; gone?(): void }
       let ready: Helper | undefined
@@ -137,7 +128,7 @@ export function codex(o: Options): Brain {
               signal.removeEventListener("abort", cut)
               delete helper.told
               delete helper.gone
-              void server.end() // the thread goes with it
+              void server.end()
               if (answer === undefined) fail(new Error("no answer"))
               else done(answer)
               if (!resting) try { ready ??= start() } catch { /* the next question starts its own */ }
@@ -148,8 +139,7 @@ export function codex(o: Options): Brain {
             helper.told = (method, params) => {
               const item = params?.item
               if (method === "item/completed" && item?.type === "agentMessage") said = item.text
-              else if (method === "item/agentMessage/delta" && typeof params?.delta === "string") heard?.(params.delta) // its words as they come
-              // it has no tools: one that does anything but think and speak is not answered for
+              else if (method === "item/agentMessage/delta" && typeof params?.delta === "string") heard?.(params.delta)
               else if ((method === "item/started" || method === "item/completed") && !["userMessage", "reasoning", "agentMessage"].includes(item?.type)) over()
               else if (method === "turn/completed") over(params?.turn?.status === "completed" ? said : undefined)
             }
@@ -171,7 +161,6 @@ export function codex(o: Options): Brain {
         if (!file || !existsSync(file)) return
         const helper: Helper = {
           server: talk(o, file, {
-            // whatever it asks for, it has nothing here: no tool, no approval
             request: (id) => { helper.server.send({ id, error: { code: -32601, message: "Pact allows nothing here." } }); helper.gone?.() },
             news: (method, params) => helper.told?.(method, params),
             ended: () => helper.gone?.(),
@@ -201,11 +190,10 @@ export function codex(o: Options): Brain {
       const cut = new AbortController()
       let server: ReturnType<typeof talk> | undefined
       let thread: string | undefined
-      let over = false // stopped, or it failed: nothing more is said
+      let over = false
       let ending: Promise<void> | undefined
-      let said: string | undefined // its last words in this turn
+      let said: string | undefined
       const waiting = [wish]
-      // What the last request used is told after the call to finish has its answer. The job ends without waiting for it.
       let finishing: Promise<void> | undefined, spoke = () => {}
       let counted = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 }
 
@@ -220,7 +208,6 @@ export function codex(o: Options): Brain {
         void end()
         news(one)
       }
-      /** It didn't answer in the way Pact knows. One that has closed is told of when it has. */
       const strange = () => { if (!server?.closed) fail(UNKNOWN) }
       const say = (words: string) => {
         said = undefined
@@ -228,7 +215,7 @@ export function codex(o: Options): Brain {
       }
 
       async function limited() {
-        over = true // nothing more of this turn counts
+        over = true
         let until: number | undefined
         try {
           const { rateLimits } = await server!.ask("account/rateLimits/read", undefined)
@@ -247,7 +234,6 @@ export function codex(o: Options): Brain {
         fail(broken(`${NAME} stopped working and said “${quoted(error?.message ?? "nothing")}”.`))
       }
 
-      /** What is counted and changes nothing, also after a stop. */
       function counts(method: string, params: any) {
         const total = params?.tokenUsage?.total
         if (method === "thread/tokenUsage/updated" && total) {
@@ -267,7 +253,6 @@ export function codex(o: Options): Brain {
         if (method === "item/started" || method === "item/completed") {
           const item = params?.item
           if (!ALLOWED.has(item?.type) || (item.type === "dynamicToolCall" && !own.has(item.tool))) return fail(FOREIGN)
-          // what it said before it used a tool was not its last word
           if (item.type === "dynamicToolCall") said = undefined
           else if (item.type === "agentMessage" && method === "item/completed") said = item.text
         } else if (method === "turn/completed") {

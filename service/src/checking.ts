@@ -1,15 +1,11 @@
-// Checking a part that somebody else did, without an AI where the pages can decide: each row's page is opened again and
-// looked through for the words the row was read from.
 import type { Brain, Got } from "./brains/brain.ts"
 import { checkBrief, type CleanWindow, type PartAsk, type PartResult, type Row } from "./parts.ts"
 export { form } from "./join.ts"
 
 const flat = (text: string) => text.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase()
 
-/** Whether these words are on that page, however its lines break. */
 export const onPage = (page: string, words: string): boolean => flat(words) !== "" && flat(page).includes(flat(words))
 
-/** Which rows' words aren't on their pages any more, by their place. A page that doesn't open has none of them. */
 export async function lookAgain(rows: Row[], o: { open(address: string): Promise<string | null> }): Promise<{ missing: number[] }> {
   const pages = new Map<string, Promise<string | null>>()
   const missing: number[] = []
@@ -23,16 +19,12 @@ export async function lookAgain(rows: Row[], o: { open(address: string): Promise
 
 const host = (address: string): string | undefined => URL.parse(address)?.hostname.toLowerCase()
 
-/** The sites a result's rows come from that the part never named: looking alone doesn't settle those. */
 export function unnamed(ask: PartAsk, result: PartResult): string[] {
   const words = [ask.title, ask.words, ...(ask.rows ?? [])].join("\n").toLowerCase()
   const hosts = new Set((result.rows ?? []).map(row => host(row.from) ?? row.from))
   return [...hosts].filter(name => !words.includes(name.replace(/^www\./, "")))
 }
 
-// ---------- Read by an AI, where looking can't decide ----------
-
-/** This Mac's AI reads the part, what was handed in and its pages, and says right or wrong and why. null: it didn't say. */
 export function readAgain(o: { brain: Brain; model?: string; window: CleanWindow; later(ms: number, done: () => void): () => void }, ask: PartAsk, result: PartResult): Promise<{ right: boolean; why: string } | null> {
   const quoted = (text: string) => text.split("\n").map(line => `| ${line}`).join("\n")
   const handed = result.text ?? (result.rows ?? []).map(row => `${row.cells.join(" | ")}  (from ${row.from})`).join("\n")

@@ -1,5 +1,3 @@
-// The asker's side before anything leaves: the list an AI suggests, checked by plain code, and what in a part's words
-// looks like something of the person's own. The person sees every part whole and sends it with one press.
 import { limits, shown } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
@@ -11,16 +9,14 @@ import type { PartAsk } from "./parts.ts"
 export const MOST_PARTS = limits.list.parts
 export const MOST_WORDS = limits.list.partLetters
 
-/** One part as an AI suggests it, or as the page sends it back. after: places in the list, from 1. for: a person. */
+// after: places in the list, from 1.
 export type Suggested = PartAsk & { after?: number[]; from?: number; minutes?: number; for?: string; own?: string[] }
-/** What only the asker's Mac has of a part: its words, and the salts of both fingerprints. */
 export type Asked = { ask: PartAsk; salt: string; titleSalt: string }
 export type Drafted = { parts: Part[]; asks: Record<Id, Asked> }
 
 const strings = (value: unknown, most: number): string[] | undefined =>
   Array.isArray(value) && value.length <= most && value.every(one => typeof one === "string") ? value.map(one => (one as string).trim()) : undefined
 
-/** One part with its fingerprints, under a new id. */
 export function asPart(one: Suggested, after: Id[], people?: (name: string) => Id | undefined): { part: Part; asked: Asked } | { no: string } {
   const title = typeof one.title === "string" ? one.title.replace(/\s+/g, " ").trim().slice(0, 200) : ""
   const words = typeof one.words === "string" ? one.words.trim() : ""
@@ -49,7 +45,6 @@ export function asPart(one: Suggested, after: Id[], people?: (name: string) => I
   }
 }
 
-/** A list from what an AI suggests, or why it can't be one. people: finds someone in the room by name or id. */
 export function draft(suggested: unknown, people: (name: string) => Id | undefined): Drafted | { no: string } {
   if (!Array.isArray(suggested) || suggested.length < 1 || suggested.length > MOST_PARTS) return { no: `A list has 1 to ${shown(MOST_PARTS)} parts.` }
   const parts: Part[] = [], asks: Record<Id, Asked> = {}
@@ -67,9 +62,7 @@ export function draft(suggested: unknown, people: (name: string) => Id | undefin
   return { parts, asks }
 }
 
-// ---------- What looks like the person's own ----------
-
-/** The Luhn check, which nearly every card number passes and few other numbers of that length do. */
+// The Luhn check.
 function card(digits: string): boolean {
   if (digits.length < 13 || digits.length > 19) return false
   let sum = 0
@@ -84,7 +77,6 @@ function card(digits: string): boolean {
 const STREET = /\b\d{1,5}[a-z]?\s+(?:[\p{Lu}][\p{L}'.-]*\s+){1,4}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|way|place|pl|court|ct|square|sq|boulevard|blvd|terrace|crescent|close)\b\.?/iu
 const PHONE = /(?<![\d.,$€£])\+?\d[\d\s().-]{7,17}\d(?!\d)/g
 
-/** What a part's words hold that the person may not mean to send: "address", "phone", "card", and names they know. */
 export function mentions(ask: Pick<PartAsk, "title" | "words">, names: string[]): string[] {
   const text = `${ask.title}\n${ask.words}`
   const found: string[] = []
@@ -98,7 +90,6 @@ export function mentions(ask: Pick<PartAsk, "title" | "words">, names: string[])
   return found
 }
 
-/** Which pages of a document a part is about, from 1: "pages 1 to 40" in its words, or else all of them. */
 export function pagesFor(words: string, count: number): [from: number, to: number] {
   const said = /\bpages?\s+(\d{1,5})(?:\s*(?:to|-|–|—|through)\s*(\d{1,5}))?/i.exec(words)
   if (!said) return [1, count]
@@ -106,10 +97,6 @@ export function pagesFor(words: string, count: number): [from: number, to: numbe
   return [from, to]
 }
 
-// ---------- A recipe for several ----------
-
-/** A list as a recipe keeps it: the parts, their words, columns, times and what waits for what. Never who did them, their
- *  Macs or what came back. A part that was for a certain person is for "person 1", "person 2". people: how many it needs, with the asker. */
 export function asRecipeParts(parts: Part[], asks: Record<Id, Asked>): { parts: RecipePart[]; people: number } {
   const certain: Id[] = []
   const out = parts.map((part): RecipePart => {
@@ -124,7 +111,6 @@ export function asRecipeParts(parts: Part[], asks: Record<Id, Asked>): { parts: 
   return { parts: out, people: certain.length ? certain.length + 1 : 1 }
 }
 
-/** The list again, with other blanks and other people, and no AI to split it. people: who is person 1, person 2, in that order. */
 export function fromRecipeParts(parts: RecipePart[], blanks: Record<string, string>, people: Id[]): Suggested[] | { no: string } {
   const needs = Math.max(0, ...parts.map(part => part.person ?? 0))
   if (people.length < needs) {

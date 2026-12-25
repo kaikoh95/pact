@@ -1,7 +1,3 @@
-// The live picture of one window, from the hands to each browser that watches it. It starts over the meeting point,
-// moves to the direct line when that opens, and back when the direct line stops answering. Each browser has its own
-// count, pace and numbers. The hands make one stream, so all who watch share it: it goes at the slowest one's pace,
-// and whoever falls under 5 a second is left out until it is ready, then gets a picture that can be shown by itself.
 import type { Hands } from "./hands.ts"
 import { MEETING, MOST, Pace, carries, mayAsk, most } from "./pace.ts"
 import { privateNames } from "./private-fields.ts"
@@ -9,35 +5,35 @@ import { privateNames } from "./private-fields.ts"
 export const HEAD = 13 // in front of each piece: u8 1 fresh, 2 last piece; u32 number; f64 ms
 const PIECE = 32_768 - HEAD // so that a piece is one packet on a sealed line
 const LONGEST = 1280
-const KEPT = 120 // pictures whose time a finger can still name: 8 s
-const BEHIND = 200 // ms without room before the others stop waiting for it: under 5 a second
-const SILENT = 1500 // ms without an answer on the direct line before it is given up
-const SMALL = 4096 - HEAD // while a call is on, so that a sound never waits for more than this
-const SPREAD = 0.6 // and at this much of what the line can carry
-const DRY = 1000 // ms without a picture that was asked for, with nothing on its way, before it is asked for again
+const KEPT = 120
+const BEHIND = 200
+const SILENT = 1500
+const SMALL = 4096 - HEAD
+const SPREAD = 0.6
+const DRY = 1000
 
 export type Way = "meeting" | "direct"
 export type Live = {
   arrived(n: number): void
   direct(send: (piece: Uint8Array) => void): void
   back(): void
-  fresh(): void // the browser can't show what comes next without a whole picture
-  drained(): void // the line that was behind has room again
-  calling(on: boolean): void // a call is on: pictures give way to sound
-  rate(): number // bits a second that the line is taken to carry
-  drawn(n: number): number | undefined // when the Mac captured the picture of that number, for one sent lately
-  to(window: number): void // the same watcher, another window: the numbers go on
+  fresh(): void
+  drained(): void
+  calling(on: boolean): void
+  rate(): number // bits a second
+  drawn(n: number): number | undefined
+  to(window: number): void
   stop(): void
 }
 export type Watch = {
   hands: Hands; window: number
-  may(): boolean // asked right before anything is sent
-  own?: boolean // the person's own window or browser. Only while all who watch are, the picture has what lies over the window
-  whole?: () => boolean // window 0 is the whole screen, not the locked one
-  far?: boolean // a paired browser: without a direct line its pictures go over the meeting point, at most 1 Mbit and 10 a second
+  may(): boolean
+  own?: boolean
+  whole?: () => boolean
+  far?: boolean
   meeting(piece: Uint8Array): void
-  behind?(): boolean // the meeting point's line can't take more now: pieces wait here, not in it
-  spread?(bits: number): void // for the meeting point's line, which keeps a pace itself: during a call, else 0
+  behind?(): boolean
+  spread?(bits: number): void
   after?: (ms: number, done: () => void) => () => void
   moved(way: Way): void
   now?: () => number
@@ -47,12 +43,12 @@ export type Watch = {
 type Viewer = Omit<Watch, "spread"> & {
   spreads?: Watch["spread"] | undefined
   pace: Pace; n: number; way: Way; send(piece: Uint8Array): void; waits: Uint8Array[]
-  wants: boolean // nothing until a picture that can be shown by itself
-  full?: number; left?: boolean // since when it has had no room, and whether the others have stopped waiting
+  wants: boolean
+  full?: number; left?: boolean
   heard: number
-  spread: number // bits a second while a call is on, else 0
-  resting?: (() => void) | undefined // the direct line: the next piece waits
-  times: Map<number, number> // when each picture sent lately was captured, by its number
+  spread: number // bits a second
+  resting?: (() => void) | undefined
+  times: Map<number, number>
 }
 type Camera = { add(o: Watch): Live }
 const cameras = new WeakMap<Hands, Camera>()
@@ -61,10 +57,10 @@ function openCamera(hands: Hands, o: Watch): Camera {
   const now = o.now ?? Date.now
   const every = o.every ?? ((ms: number, tick: () => void) => { const timer = setInterval(tick, ms); return () => clearInterval(timer) })
   const after = o.after ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
-  const viewers: Viewer[] = [] // the last one in says which window it is
+  const viewers: Viewer[] = []
   let window: number | null = null, asked = 0, got = 0, rate = 0, stop: (() => void) | undefined
-  let askedAt = -MEETING.every // when the last picture was asked for
-  let withOver = false // whether the hands were last asked for what lies over the window too
+  let askedAt = -MEETING.every
+  let withOver = false
   const allOwn = () => watching().length > 0 && watching().every(v => v.own === true)
   const overMeeting = (v: Viewer) => v.far === true && v.way === "meeting"
 
@@ -173,7 +169,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
     v.left = false
     freshFor(v)
     v.moved(way)
-    pace() // the meeting point carries less than a direct line may
+    pace()
     ask()
   }
 
@@ -230,7 +226,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
         },
         to(window) {
           if (!viewers.includes(v)) return
-          viewers.push(...viewers.splice(viewers.indexOf(v), 1)) // whoever looked last says which window it is
+          viewers.push(...viewers.splice(viewers.indexOf(v), 1))
           v.window = window
           v.waits = []
           v.wants = true

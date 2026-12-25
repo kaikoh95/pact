@@ -1,7 +1,3 @@
-// A list of parts between Macs. The room's signed record settles who has which part, so nothing here hands anything
-// out: each Mac reads the record and does what is its own to do. The asker's Mac sends a part's words to whoever took
-// it, and to nobody else. A helper's Mac does the part in a clean window and hands it in. Whoever's turn it is opens
-// the pages again. The asker's Mac puts it all together in the list's order.
 import { limits, shown } from "../../engine/src/limits.ts"
 import { existsSync, readFileSync } from "node:fs"
 import { basename, extname, join as join_ } from "node:path"
@@ -26,37 +22,34 @@ import type { CleanWindow, FileLine, PartAsk, PartResult, Starting } from "./par
 import type { Private } from "./private.ts"
 import type { Rooms, Under } from "./rooms.ts"
 
-/** What the asker's Mac keeps of a list: every part's words, and what came back. */
 export type ListKept = {
   id: Id; room: Id; job?: Id; title: string
   state: "draft" | "going" | "done" | "stopped"
-  v: number // the version in the record. 0: nothing has left this Mac
+  v: number
   parts: Part[]
   asks: Record<Id, Asked>
-  results: Record<Hex, { part: Id; result: PartResult; salt: string }> // by the hash of its part.done
-  sent: Record<Hex, true> // takings whose words have gone out
-  formed: Record<Hex, true> // results whose form was looked at
-  asked: Record<string, true> // "done member": who was asked to check what
-  reasons: Record<Id, string> // why a part's last result was wrong, for whoever does it next
-  told: Record<Id, number> // the version each helper has the titles of
-  since: number // when it was sent
+  results: Record<Hex, { part: Id; result: PartResult; salt: string }>
+  sent: Record<Hex, true>
+  formed: Record<Hex, true>
+  asked: Record<string, true>
+  reasons: Record<Id, string>
+  told: Record<Id, number>
+  since: number
   joined?: string
-  /** What was settled in a room this list went on from: it stays here and in the old record, and is joined with the rest. */
   carried?: Record<Id, { result: PartResult; by?: Id; checked: { by: Id; how: PartLine["checks"][number]["how"] }[] }>
-  from?: Id[] // the rooms it went on from, the first first
+  from?: Id[]
 }
-/** What a Mac that helps, or may, keeps of somebody's list. */
 export type HelpKept = {
   id: Id; room: Id; title?: string
   titles: Record<Id, { title: string; salt: string }>
   declined?: true
-  asks: Record<Hex, { part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string }> // by taking
-  spare: Record<Id, { result: PartResult; salt: string }> // done too late to hand in, kept in case the part opens again
-  went: Record<Hex, { part: Id; result: PartResult; salt: string; again?: number }> // what left this Mac, by its part.done
+  asks: Record<Hex, { part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string }>
+  spare: Record<Id, { result: PartResult; salt: string }>
+  went: Record<Hex, { part: Id; result: PartResult; salt: string; again?: number }>
   notes: Record<Id, string>
-  helped?: true // its person pressed Help for this list: that holds in a room it goes on in
-  ownOnly?: true // they only said yes to an own part: their Pact takes nothing else by itself
-  ownAsked?: Record<Id, true> // own parts they were asked about
+  helped?: true
+  ownOnly?: true
+  ownAsked?: Record<Id, true>
 }
 export type HelpingKept = Views["helping"]
 
@@ -65,9 +58,9 @@ declare module "./private.ts" {
 }
 
 const MIN = 60_000
-const QUIET = 5 * MIN // how long a helper's Mac may be away with a part
-const OVER = 5 * MIN // how long after its minutes a part is still waited for
-const TURN = 10 * MIN // how long each has to check before the next may
+const QUIET = 5 * MIN
+const OVER = 5 * MIN
+const TURN = 10 * MIN
 const BEAT = 5000
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 const USUAL: HelpingKept["mine"] = { minutes: 60, keep: 20 }
@@ -80,43 +73,33 @@ export function openLists(o: {
   circles: Under
   private: Private
   parts: Pick<Parts, "start" | "found" | "busy" | "spentUp">
-  /** A clean window of this Mac's own, for opening a row's page again. room: the room it is for. */
   window(room: Id): CleanWindow
   now(): number
   later?(ms: number, done: () => void): () => void
-  ai?(): string // the AI this Mac uses, by its id
+  ai?(): string
   paused?(): boolean
   jobTitle?(job: Id): string | undefined
-  /** A room's or a job's view has something new to show. */
   changed?(what: { room?: Id; job?: Id; helping?: true }): void
-  /** This Mac's AI reads what looking can't decide. Without it, such a part waits for a person. */
   read?(ask: PartAsk, result: PartResult): Promise<{ right: boolean; why: string } | null>
-  /** Large things in pieces: a message over 32 KB, and files. */
   fetch?: Fetch
-  /** Asks this Mac's own person about an own part: "Ana asks for: … It uses Mail, signed in as you." Their press, or nothing if it was taken away. */
   askOwn?(asked: { room: Id; list: Id; part: Id; whom: string; title: string; places: string[] }): Promise<boolean | undefined>
-  /** A second Mac of the same person that has nothing to do, if there is one. */
   mate?: { free(): boolean; id(): Id | undefined; start(p: Starting): { job: Id; done: Promise<PartResult | null>; stop(): void } }
-  /** Files on this Mac: the window for choosing, a PDF's text by page, where a part's files lie, and where what came back is saved. */
   files?: { pick(): Promise<string[]>; textOf(file: string): Promise<string[]>; came(part: Id): string; saved(list: Id, name: string): string; mark(file: string): void; at(print: string): string | undefined; keep(print: string, path: string): void; text(list: Id, name: string, text: string): string }
 }) {
   const store = o.private
-  // its own clock for looking again, which keeps nothing open and which no test's held clock runs
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); timer.unref(); return () => clearTimeout(timer) })
   const rooms = new Set<Id>(o.rooms.list().map(room => room.id))
   const queue = new Map<Id, Promise<void>>()
-  const tried = new Map<string, number>() // what was refused, and the record's length then: not tried again until it has grown
-  const quiet = new Map<Hex, number>() // by taking: since when its Mac hasn't been there
-  const working = new Map<Hex, { list: Id; part: Id; job: Id; stop(): void }>() // by taking: what this Mac's AI is doing
+  const tried = new Map<string, number>()
+  const quiet = new Map<Hex, number>()
+  const working = new Map<Hex, { list: Id; part: Id; job: Id; stop(): void }>()
   const checking = new Set<Hex>()
-  const starting = new Set<Id>() // parts this Mac's own person has just taken for their own Pact
-  const asking_ = new Set<string>() // own parts whose question is open
-  const getting = new Set<string>() // large things on their way here, by fingerprint
+  const starting = new Set<Id>()
+  const asking_ = new Set<string>()
+  const getting = new Set<string>()
   const waiters = new Set<() => void>()
   const followed = new Map<Id, { mesh: unknown; off(): void }>()
   let closed = false, beat: (() => void) | undefined
-
-  // ---------- Who and where ----------
 
   const record = (room: Id) => { try { return o.rooms.record(room) } catch { return undefined } }
   const circle = (room: Id) => {
@@ -126,24 +109,20 @@ export function openLists(o: {
   const send = (room: Id, to: Id | "all", m: Between) => {
     const c = circle(room), state = record(room)?.state()
     if (!c || !state) return
-    // only those in the room hear anything of it
     const text = JSON.stringify(m), circleId = o.rooms.circleOf(room)
     for (const member of to === "all" ? Object.keys(state.members) : [to]) {
       if (member === c.me || !state.members[member] || state.members[member]!.left || !c.cards[member]) continue
       if (text.length <= LARGE || !o.fetch || circleId === undefined) { c.mesh?.send(member, m); continue }
-      // over 32 KB it goes as a file of its own, in pieces, so that the record's entries go in between
       const salt = newId(), bytes = new TextEncoder().encode(text), of = print(bytes, salt)
       o.fetch.offer(circleId, of, member, bytes.length, async () => bytes)
       c.mesh?.send(member, { large: { print: of, salt, bytes: bytes.length } })
     }
   }
-  /** A file on its way to one member: there for them to get, by its fingerprint. */
   const offerFile = (room: Id, to: Id, line: FileLine) => {
     const circleId = o.rooms.circleOf(room), path = o.files?.at(line.print)
     if (!o.fetch || circleId === undefined || path === undefined) return
     o.fetch.offer(circleId, line.print, to, line.bytes, async () => new Uint8Array(readFileSync(path)))
   }
-  /** Gets the files of an ask or a result, each once. true: all of them are here. */
   const getFiles = (room: Id, from: Id, lines: FileLine[] | undefined, where: (line: FileLine) => string, then: () => void): boolean => {
     const circleId = o.rooms.circleOf(room)
     if (!lines?.length) return true
@@ -169,7 +148,6 @@ export function openLists(o: {
   const helping = (): HelpingKept => store.get("helping", "helping") ?? { mine: USUAL, always: [] }
   const ai = () => { const id = o.ai?.() ?? ""; return AIS.includes(id) ? id : "other" }
 
-  /** Signs into the room's record. Why it was refused, or the entry. What was refused isn't tried again until something changes. */
   async function sign(room: Id, as: "person" | "pact", body: ListBody, key?: string, signed?: unknown): Promise<Entry<RoomBody> | string> {
     const rec = record(room)
     if (!rec) return "That shared job isn't here any more."
@@ -182,14 +160,11 @@ export function openLists(o: {
       return error instanceof Sorry ? error.message : "It couldn't be written."
     }
   }
-  /** As sign, for what a person pressed: they are told why not. */
   async function press(room: Id, as: "person" | "pact", body: ListBody, signed?: unknown): Promise<Entry<RoomBody>> {
     const got = await sign(room, as, body, undefined, signed)
     if (typeof got === "string") throw new Sorry(got)
     return got
   }
-
-  // ---------- The asker's Mac ----------
 
   const titles = (kept: ListKept): Between => ({ titles: { list: kept.id, title: kept.title, all: kept.parts.filter(part => !kept.carried?.[part.id]).map(part => ({ part: part.id, title: kept.asks[part.id]!.ask.title, salt: kept.asks[part.id]!.titleSalt })) } })
   const resultOf = (kept: ListKept, one: OnePart) => one.done && kept.results[one.done.hash]?.result
@@ -219,11 +194,9 @@ export function openLists(o: {
         const why = now - taken.at >= one.part.minutes * MIN + OVER ? "late" : now - (quiet.get(taken.hash) ?? now) >= QUIET ? "quiet" : undefined
         if (why) await sign(room, "pact", { kind: "part.back", list: list.id, part: id, taken: taken.hash, why }, `back ${taken.hash}`)
       }
-      // a part of one's own that nothing is working on any more, as after a restart, is open again
       if (taken && taken.by === me && !working.has(taken.hash) && !starting.has(id)) await sign(room, "pact", { kind: "part.back", list: list.id, part: id, taken: taken.hash, why: "back" }, `back ${taken.hash}`)
       const done = one.done, held = done && kept.results[done.hash]
       if (!done || !held || whereIs(list, id, now) !== "done") continue
-      // its files come in pieces, and are compared with their fingerprints, which the result's own fingerprint holds
       if (done.by !== me && !getFiles(room, done.by, held.result.files, line => o.files?.saved(kept.id, `${line.print.slice(0, 8)} ${line.name}`) ?? "", () => void tick(room))) continue
       if (!kept.formed[done.hash]) {
         kept.formed[done.hash] = true
@@ -238,7 +211,6 @@ export function openLists(o: {
       }
       const who = checkers(list, id).filter(member => !Object.hasOwn(one.checks, member))
       if (!checkers(list, id).length) {
-        // nobody but the doer is there: it is used, and says that nobody else has checked it
         if (!Object.keys(one.checks).length) await sign(room, "pact", { kind: "part.used", list: list.id, part: id, done: done.hash }, `used ${done.hash}`)
         continue
       }
@@ -251,10 +223,8 @@ export function openLists(o: {
         store.put("list", kept.id, kept, kept.job)
       }
     }
-    // every part settled: put together in the list's order, on this Mac
     const all = list.order.map(id => list.parts[id]!)
     if (all.every(one => whereIs(list, one.part.id, now) === "settled" && resultOf(kept, one) && kept.asks[one.part.id])) {
-      // in the order of the whole list, with what was settled in a room it went on from
       const whole = kept.parts.flatMap(part => {
         const one = list.parts[part.id], result = one ? resultOf(kept, one) : kept.carried?.[part.id]?.result
         return result && kept.asks[part.id] ? [{ ask: kept.asks[part.id]!.ask, result }] : []
@@ -265,11 +235,8 @@ export function openLists(o: {
     }
   }
 
-  // ---------- A helper's Mac ----------
-
-  /** Hands in what this Mac's AI found, or keeps it if the taking is over. */
   async function handIn(room: Id, list: Id, part: Id, taken: Hex, result: PartResult | null) {
-    // it counts as being worked on until the record has it, or it would be begun again meanwhile
+    // it counts as worked on until the record has it, or it would be begun again meanwhile
     try { await handedIn(room, list, part, taken, result) } finally { working.delete(taken) }
   }
   async function handedIn(room: Id, list: Id, part: Id, taken: Hex, result: PartResult | null) {
@@ -278,7 +245,6 @@ export function openLists(o: {
     const entry = await sign(room, "pact", { kind: "part.done", list, part, taken, result: print(canon(result), salt), ai: ai() })
     const state = record(room)?.state().lists[list]
     if (typeof entry === "string") {
-      // somebody else has it by now. If it opens again, this is handed in at once
       if (state && state.asker !== circle(room)?.me) { const kept = help(room, list); kept.spare[part] = { result, salt }; saveHelp(kept) }
       return
     }
@@ -298,7 +264,6 @@ export function openLists(o: {
   function begin(room: Id, list: ListState, part: Id, taken: Hex, whom: string, given: HelpKept["asks"][Hex]) {
     const one = list.parts[part]!
     const p: Starting = { list: list.id, part, room, for: whom, ask: given.ask, before: given.before, ...(given.wrong !== undefined && { wrong: given.wrong }), minutes: one.part.minutes, ...(one.part.own && { only: one.part.own }) }
-    // one at a time on a Mac. With a second Mac of their own that is free, that one does it, and this one signs for it
     const there = !one.part.own && o.parts.busy() && o.mate?.free() ? o.mate : o.parts
     const run = there.start(p)
     working.set(taken, { list: list.id, part, job: run.job, stop: run.stop })
@@ -308,7 +273,6 @@ export function openLists(o: {
   async function helpingWith(room: Id, list: ListState, me: Id) {
     const c = circle(room)!, kept = help(room, list.id), now = o.now()
     const whom = c.cards[list.asker]?.name ?? "Someone"
-    // what went out and hasn't been looked at may not have arrived: it is said again, now and then
     for (const [done, went] of Object.entries(kept.went)) {
       const one = list.parts[went.part]
       if (one?.done?.hash !== done || Object.keys(one.checks).length || one.used || now - (went.again ?? 0) < 30_000 || !c.mesh?.here(list.asker)) continue
@@ -316,7 +280,7 @@ export function openLists(o: {
       store.put("help", kept.id, kept)
       send(room, list.asker, { result: { list: list.id, part: went.part, done, result: went.result, salt: went.salt } })
     }
-    let waits = 0 // parts this person has taken that nothing is working on yet
+    let waits = 0
     for (const id of list.order) {
       const one = list.parts[id]!, taken = one.taken
       if (taken?.by !== me) continue
@@ -324,47 +288,40 @@ export function openLists(o: {
       if (!one.part.own) waits++
       const spare = kept.spare[id]
       if (spare) {
-        // done before, when it was somebody else's: handed in at once
         working.set(taken.hash, { list: list.id, part: id, job: "", stop: () => {} })
         await handIn(room, list.id, id, taken.hash, spare.result)
       } else if (kept.asks[taken.hash] && (!o.parts.busy() || (!one.part.own && o.mate?.free()))) {
         const given = kept.asks[taken.hash]!
-        // the files that came with it are fetched first, in pieces
         if (getFiles(room, list.asker, given.ask.files, line => join_(o.files?.came(id) ?? "", line.name), () => void tick(room))) begin(room, list, id, taken.hash, whom, given)
       }
     }
     await ownParts(room, list, me, kept, whom)
-    // one at a time on each of their Macs, and none while the asker's Mac is away or their own person has paused Pact.
-    // Nor when what they give to this list is used up: their hour, or their AI's plan down to what they keep. Nobody is told which
     const free = (o.parts.busy() ? 0 : 1) + (o.mate?.free() ? 1 : 0)
     if (kept.ownOnly || free - waits <= 0 || o.paused?.() || !c.mesh?.here(list.asker) || o.parts.spentUp(list.id)) return
     const open = list.order.filter(id => whereIs(list, id, now) === "open" && mayDo(list, id, me) && !list.parts[id]!.part.own)
-    // what this Mac did before comes first. Otherwise each helper starts at another place in the list, so that two rarely reach for the same part
+    // each helper starts at another place in the list, so that two rarely reach for the same part
     const next = open.find(id => kept.spare[id]) ?? open[list.helpers.indexOf(me) % Math.max(1, open.length)]
-    // which of their Macs will do it is in the record only where the room knows that Mac as theirs
     const mac = o.parts.busy() ? o.mate?.id() : undefined
     const known = mac !== undefined && record(room)?.state().members[me]?.devices.some(device => device.id === mac && device.name === "Mac")
     if (next !== undefined) await sign(room, "pact", { kind: "part.taken", list: list.id, part: next, ...(known && { mac }) }, `take ${next}`)
   }
 
-  /** An own part needs this person's own apps or sign-ins. It never runs by itself, also not with the tick: they are asked
-   *  first, with what it is and which places it uses, and their Pact takes it only after their press. */
+  // An own part uses this person's own apps or sign-ins: it runs only after their press.
   async function ownParts(room: Id, list: ListState, me: Id, kept: HelpKept, whom: string) {
     if (!o.askOwn) return
     for (const id of list.order) {
       const one = list.parts[id]!, key = `${list.id} ${id}`
       if (!one.part.own || one.part.for?.[0] !== me || whereIs(list, id, o.now()) !== "open" || one.wrong.includes(me) || kept.ownAsked?.[id] || asking_.has(key)) continue
       const said = kept.titles[id], title = said && print(said.title, said.salt) === one.part.title ? said.title : undefined
-      if (title === undefined) continue // its title hasn't come yet
+      if (title === undefined) continue
       asking_.add(key)
       void o.askOwn({ room, list: list.id, part: id, whom, title, places: one.part.own }).then(async yes => {
-        if (yes === undefined) return // taken away, as by a restart: asked again
+        if (yes === undefined) return
         const now = help(room, list.id)
         saveHelp({ ...now, ownAsked: { ...now.ownAsked, [id]: true } })
         if (!yes) return
         const state = record(room)?.state().lists[list.id]
         if (!state || whereIs(state, id, o.now()) !== "open") return
-        // their press lets their Pact do this part, and nothing else of the list
         if (!state.helpers.includes(me)) {
           const offered = await sign(room, "person", { kind: "help.offered", list: list.id })
           if (typeof offered === "string") return
@@ -377,7 +334,6 @@ export function openLists(o: {
     }
   }
 
-  /** Looks at what somebody else handed in, when it is this Mac's turn, and signs what it found. */
   async function check(room: Id, list: Id, part: Id, done: Hex, ask: PartAsk, result: PartResult) {
     if (checking.has(done)) return
     checking.add(done)
@@ -399,7 +355,6 @@ export function openLists(o: {
         if (read) found = { how: "read", ...read }
       }
       if (!found) {
-        // looking can't decide this, and no AI read it: it waits for a person
         const kept = help(room, list)
         kept.notes[part] = sites.length ? `It comes from ${sites.join(", ")}, which the part didn't name. Somebody has to look.` : "Somebody has to read this."
         return saveHelp(kept)
@@ -414,7 +369,6 @@ export function openLists(o: {
     }
   }
 
-  /** Why it was found wrong, to the asker and the doer and nobody else. */
   function reason(room: Id, list: ListState, part: Id, done: Hex, words: string, salt: string) {
     const me = circle(room)?.me
     if (list.asker === me) {
@@ -424,8 +378,6 @@ export function openLists(o: {
     const doer = list.parts[part]?.spoiled?.at(-1)?.done.by ?? list.parts[part]?.done?.by
     for (const member of new Set([list.asker, doer])) if (member !== undefined && member !== me) send(room, member, { reason: { list: list.id, part, done, words, salt } })
   }
-
-  // ---------- Each time something changed ----------
 
   async function step(room: Id) {
     const rec = record(room), c = circle(room)
@@ -444,10 +396,8 @@ export function openLists(o: {
         if (kept?.state === "going" && kept.room === room) await asking(room, list, kept, me)
       } else if (list.helpers.includes(me)) await helpingWith(room, list, me)
       else {
-        // a tick from before covers later lists of the same person, until its date
         const kept = store.get("help", list.id), circleId = o.rooms.circleOf(room)
         const always = helping().always.some(one => one.circle === circleId && one.person === list.asker && one.until > o.now())
-        // and their one press for this list holds in a room it goes on in
         const before = kept?.helped && kept.room !== room
         if ((always || before) && !kept?.declined) await sign(room, "person", { kind: "help.offered", list: list.id }, `offer ${list.id}`)
         else if (kept && !kept.declined) await ownParts(room, list, me, kept, circle(room)?.cards[list.asker]?.name ?? "Someone")
@@ -456,9 +406,6 @@ export function openLists(o: {
     await goOn(room, state, me)
   }
 
-  /** The Mac that kept the order is away, and they went on in a new room. The asker's Mac lists there only what isn't
-   *  settled yet, with the same part ids, so a finished result fits at once. What was settled stays here and in the old
-   *  record. If nothing is left, the job ends with what there is. */
   async function goOn(room: Id, state: ReturnType<NonNullable<ReturnType<typeof record>>["state"]>, me: Id) {
     const from = state.terms?.after?.log
     if (from === undefined || !state.members[me]?.joined) return
@@ -471,7 +418,6 @@ export function openLists(o: {
         const one = old.parts[id]!, result = resultOf(kept, one)
         if (whereIs(old, id, now) === "settled" && result) carried[id] = { result, ...(one.done && { by: one.done.by }), checked: Object.entries(one.checks).filter(([, found]) => found.found === "right").map(([by, found]) => ({ by, how: found.how })) }
       }
-      // what waits for a settled part needn't wait any more: the new list holds only what is left
       const left = kept.parts.filter(part => !carried[part.id]).map(part => ({ ...part, after: part.after.filter(a => !carried[a]) }))
       const next: ListKept = { ...kept, room, v: 0, parts: kept.parts, carried, from: [...(kept.from ?? []), from], sent: {}, formed: {}, asked: {}, told: {} }
       if (!left.length) {
@@ -496,11 +442,8 @@ export function openLists(o: {
     return next
   }
 
-  // ---------- What other Macs say ----------
-
   function heard(from: From, m: Between, circleId?: Id) {
     if ("large" in m) {
-      // a message that was too long for the line: fetched in pieces, compared with its fingerprint, and then heard as it is
       if (!o.fetch || circleId === undefined || getting.has(m.large.print) || m.large.bytes > 8_000_000) return
       getting.add(m.large.print)
       void o.fetch.get(circleId, from.member, m.large).all.then(bytes => {
@@ -513,7 +456,6 @@ export function openLists(o: {
     if (!about) return
     const room = [...rooms].find(id => { const state = record(id)?.state(); return state && Object.hasOwn(state.lists, about.list) && state.members[from.member] && !state.members[from.member]!.left })
     if (room === undefined) {
-      // the titles can come before the list itself has: they are kept, and shown once their fingerprints are there
       if ("titles" in m) for (const id of rooms) if (record(id)?.state().members[from.member]) { const kept = help(id, m.titles.list); if (!Object.keys(kept.titles).length) saveHelp({ ...kept, title: m.titles.title, titles: Object.fromEntries(m.titles.all.map(one => [one.part, { title: one.title, salt: one.salt }])) }) }
       return
     }
@@ -528,7 +470,6 @@ export function openLists(o: {
     const one = list.parts[partId]
     if (!one) return
     if ("ask" in m) {
-      // only from who asked, only for a part this Mac has, and only the very words the record names
       if (from.member !== list.asker || one.taken?.by !== me || print(canon(m.ask.ask), m.ask.salt) !== one.part.ask) return
       const kept = help(room, list.id)
       kept.asks[one.taken.hash] = { part: partId, ask: m.ask.ask, salt: m.ask.salt, before: m.ask.before, ...(m.ask.wrong !== undefined && { wrong: m.ask.wrong }) }
@@ -545,7 +486,6 @@ export function openLists(o: {
         saveList({ ...kept, results: { ...kept.results, [done]: { part: partId, result, salt } } })
         return void tick(room)
       }
-      // asked to check it: never one's own, and only with the words it was asked for with
       if (from.member !== list.asker || one.done.by === me || Object.hasOwn(one.checks, me) || !ask || askSalt === undefined || print(canon(ask), askSalt) !== one.part.ask) return
       return void check(room, list.id, partId, done, ask, result)
     }
@@ -573,8 +513,6 @@ export function openLists(o: {
     }
   }
 
-  // ---------- What is shown ----------
-
   const lineState = (list: ListState, id: Id, now: number): PartLine["state"] => {
     const one = list.parts[id]!, where = whereIs(list, id, now)
     if (where === "settled") return one.used ? "used" : "right"
@@ -583,7 +521,6 @@ export function openLists(o: {
     if (where === "open" && stuckAt(list, id, now)) return "stuck"
     return where
   }
-  /** Nobody can do it: two got it wrong, or nobody who helps may take it, or nobody has offered at all. */
   const stuckAt = (list: ListState, id: Id, now: number): boolean => {
     const one = list.parts[id]!
     if (one.part.own) return false
@@ -602,7 +539,6 @@ export function openLists(o: {
       const said = theirs?.titles[part.id]
       return said && print(said.title, said.salt) === part.title ? said.title : "A part"
     }
-    // when each check and each use was written, for the receipt
     const at = new Map<string, number>(), members = record(room)?.state().members ?? {}
     for (const entry of record(room)?.entries() ?? []) {
       const body = entry.event.body
@@ -610,7 +546,6 @@ export function openLists(o: {
       if (body.kind === "part.checked" && body.list === list.id) at.set(`${body.done} ${by}`, entry.at)
       else if (body.kind === "part.used" && body.list === list.id) at.set(`used ${body.done}`, entry.at)
     }
-    // numbered by their place in the whole list, also after it went on in another room with only what was left
     const nOf = (id: Id) => (kept?.carried ? kept.parts.findIndex(part => part.id === id) : list.order.indexOf(id)) + 1
     const parts = list.order.map((id): PartLine => {
       const one = list.parts[id]!, state = lineState(list, id, now)
@@ -630,10 +565,8 @@ export function openLists(o: {
         ...(one.done && { done: one.done.hash }),
       }
     })
-    // a part that used a disputed one is shown with it. Nothing is redone without the asker
     const disputed = new Set(parts.filter(part => part.state === "disputed").map(part => part.n))
     for (const part of parts) if (!part.note && part.after.some(n => disputed.has(n))) part.note = "It used a part that is disputed"
-    // what was settled in a room this list went on from stays, in its place
     const before = (kept?.parts ?? []).flatMap((part): PartLine[] => {
       const was = kept!.carried?.[part.id]
       return was ? [{ id: part.id, n: nOf(part.id), title: kept!.asks[part.id]?.ask.title ?? "A part", state: was.checked.length ? "right" : "used", minutes: part.minutes, ...(was.by !== undefined && { who: was.by }), after: [], checks: was.checked.map(check => ({ by: check.by, how: check.how, right: true })), ...(!was.checked.length && { note: "Nobody else has checked this" }), times: {} }] : []
@@ -648,7 +581,6 @@ export function openLists(o: {
     }
   }
 
-  /** A list that hasn't left this Mac, as its person sees it before they send it. */
   function draftView(kept: ListKept, me: Id): WorkList {
     const names = Object.values(circle(kept.room)?.cards ?? {}).filter(card => card.member !== me).map(card => card.name)
     return {
@@ -670,8 +602,6 @@ export function openLists(o: {
     return [...inRecord, ...drafts]
   }
 
-  // ---------- What the person, or their AI, asks for ----------
-
   const mineOf = (id: unknown): ListKept => {
     const kept = typeof id === "string" ? store.get("list", id) : undefined
     if (!kept) throw new Sorry("That list isn’t here any more.")
@@ -682,7 +612,6 @@ export function openLists(o: {
     if (me === undefined || !record(room)) throw new Sorry("That shared job isn’t here any more.")
     return me
   }
-  /** Finds someone in the room by their id or their name. */
   const person = (room: Id) => (name: string): Id | undefined => {
     const c = circle(room), state = record(room)?.state()
     if (!c || !state) return
@@ -690,7 +619,6 @@ export function openLists(o: {
     return inIt.find(member => member === name) ?? inIt.find(member => c.cards[member]?.name.toLowerCase() === name.trim().toLowerCase())
   }
 
-  /** Sends the list as it is now: the first time as version 1, later as one more. */
   async function sendList(kept: ListKept, signed?: unknown) {
     const next = { ...kept, v: kept.v + 1, state: "going" as const, since: kept.v ? kept.since : o.now() }
     await press(kept.room, "person", made(kept), signed)
@@ -699,10 +627,8 @@ export function openLists(o: {
     void tick(kept.room)
   }
 
-  /** The next version of a list, as its person signs it: on this Mac, or on a phone of theirs, which is shown exactly this. */
   const made = (kept: ListKept): ListBody => ({ kind: "list.made", list: kept.id, v: kept.v + 1, parts: kept.parts.filter(part => !kept.carried?.[part.id]) })
 
-  /** One part again, with a file more. A changed part is a new part with a new id. */
   async function withFile(kept: ListKept, partId: Id, paths: string[]): Promise<ListKept> {
     const at = kept.parts.findIndex(part => part.id === partId), old = kept.parts[at], asked = kept.asks[partId]
     if (!old || !asked || !o.files) throw new Sorry(NOT_UNDERSTOOD)
@@ -711,18 +637,15 @@ export function openLists(o: {
     if ("no" in again) throw new Sorry(again.no)
     const part: Part = { ...again.part, ...(old.for && { for: old.for }) }
     const parts = kept.parts.map(one => one.id === partId ? part : { ...one, after: one.after.map(a => a === partId ? part.id : a) })
-    // what waited for the old part waits for the new one, which makes those new parts too
     return { ...kept, parts, asks: { ...kept.asks, [part.id]: again.asked } }
   }
 
-  /** A part's files with these more, each kept where this Mac finds it again. Also for a list over one's own Macs. */
   async function fileLines(list: Id, ask: PartAsk, paths: string[]): Promise<FileLine[]> {
     if (!o.files) throw new Sorry(NOT_UNDERSTOOD)
     const files: FileLine[] = [...(ask.files ?? [])]
     for (const path of paths) {
       let name = basename(path), file = path, type = "application/octet-stream"
       if (extname(path).toLowerCase() === ".pdf") {
-        // a PDF's text is taken on this Mac, and a part for pages 1 to 40 has only those
         const pages = await o.files.textOf(path)
         const [from, to] = pagesFor(`${ask.title}\n${ask.words}`, pages.length)
         name = `${name}.txt`
@@ -744,7 +667,6 @@ export function openLists(o: {
       const had = store.get("listRoom", job)
       if (had && record(had.room) && o.rooms.list().some(room => room.id === had.room && room.state !== "over")) return { room: had.room }
       const words = (o.jobTitle?.(job) ?? "Help with a job").slice(0, 200)
-      // each for themselves: a room for help asks nobody about the asker's own things
       const { room } = await o.rooms.handlers.openRoom({ circle: circleId, words, people, rule: { by: "own" }, minutes: 24 * 60 })
       store.put("listRoom", job, { job, room }, job)
       rooms.add(room)
@@ -760,7 +682,7 @@ export function openLists(o: {
         return void await sendList(kept, details.signed)
       }
       if ("stop" in details) {
-        if (kept.state === "draft") return saveList({ ...kept, state: "stopped" }) // Not now: nothing has left this Mac
+        if (kept.state === "draft") return saveList({ ...kept, state: "stopped" })
         const ended: ListBody = { kind: "list.ended", list: kept.id, outcome: "stopped", from: [], result: print("", (details as { signed?: unknown }).signed === undefined ? newId() : kept.id) }
         await press(kept.room, "person", ended, (details as { signed?: unknown }).signed)
         return saveList({ ...kept, state: "stopped" })
@@ -779,7 +701,6 @@ export function openLists(o: {
           parts.push(made.part)
           asks[made.part.id] = made.asked
         }
-        // a part that stays has to wait for parts that stay
         if (parts.some(part => part.after.some(a => !parts.some(one => one.id === a)))) throw new Sorry("Another part waits for one that was dropped. Change that one first.")
         const next = { ...kept, parts, asks: { ...kept.asks, ...asks } }
         if (kept.state === "draft") return saveList(next)
@@ -842,14 +763,13 @@ export function openLists(o: {
       const list = record(room)!.state().lists[id], one = list?.parts[part]
       if (!list || !one || typeof right !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
       if (!one.done) throw new Sorry("That isn’t done yet.")
-      // signed on a phone, the reason's fingerprint is made there too: both use the entry that is checked as its salt
+      // signed on a phone, the reason's fingerprint is made there too: both use the checked entry as its salt
       const words = typeof why === "string" ? why.trim().slice(0, 2000) : "", done = one.done.hash, salt = signed === undefined ? newId() : done
       await press(room, "person", { kind: "part.checked", list: id, part, done, how: "person", found: right ? "right" : "wrong", why: print(words, salt) }, signed)
       if (!right && words) reason(room, list, part, done, words, salt)
       void tick(room)
     },
 
-    /** Opens the Mac's own window for choosing, and puts what was chosen with a part of this person's list. */
     async addFile({ job, list: id, part }) {
       const kept = typeof id === "string" ? store.get("list", id) : store.list("list", job).filter(one => one.job === job).at(-1)
       if (!kept || !o.files || typeof part !== "string") throw new Sorry(NOT_UNDERSTOOD)
@@ -864,7 +784,6 @@ export function openLists(o: {
     },
   }
 
-  /** Puts a list before the job's person, as a draft that only they can send. Why it can't be one, or null. */
   function propose(job: Id, title: string, suggested: unknown): string | null {
     const at = store.get("listRoom", job)
     if (!at || !record(at.room)) return "Nobody has been asked to help yet."
@@ -872,13 +791,11 @@ export function openLists(o: {
     if (before?.state === "going") return "A list is already out."
     const made = draft(suggested, person(at.room))
     if ("no" in made) return made.no
-    // a list that hasn't been sent is only replaced: nothing of it has left
     if (before?.state === "draft") store.remove("list", before.id)
     saveList({ id: newId(), room: at.room, job, title: (title.trim() || o.jobTitle?.(job) || "A list").slice(0, 200), state: "draft", v: 0, parts: made.parts, asks: made.asks, results: {}, sent: {}, formed: {}, asked: {}, reasons: {}, told: {}, since: o.now() })
     return null
   }
 
-  /** The tools `split` and `parts` of a job's own AI. Nothing leaves before its person has pressed Send. */
   async function several(job: Id, tool: string, details: unknown, signal: AbortSignal): Promise<Got> {
     const at = store.get("listRoom", job)
     const own = () => store.list("list", job).filter(kept => kept.job === job).at(-1)
@@ -917,8 +834,6 @@ export function openLists(o: {
     }
   }
 
-  // ---------- Following the rooms ----------
-
   for (const c of o.circles.list()) follow(c.id)
   const unfollow = o.circles.onChange(follow)
   const unwatch = o.rooms.onChange(room => {
@@ -934,14 +849,11 @@ export function openLists(o: {
 
   return {
     handlers, several, of, propose, fileLines,
-    /** The list of a job of this person's own, for its page. */
     forJob(job: Id): WorkList | undefined {
       const kept = store.list("list", job).filter(one => one.job === job).at(-1)
       return kept && of(kept.room).find(list => list.id === kept.id)
     },
-    /** The room a job got help in. */
     roomOf: (job: Id): Id | undefined => store.get("listRoom", job)?.room,
-    /** A list of this person's in a room, without a job of theirs behind it. Nothing has left: Send does that. */
     draftIn(room: Id, title: string, suggested: unknown): Id | { no: string } {
       const made = draft(suggested, person(room))
       if ("no" in made) return made
@@ -949,8 +861,6 @@ export function openLists(o: {
       saveList({ id, room, title: title.slice(0, 200), state: "draft", v: 0, parts: made.parts, asks: made.asks, results: {}, sent: {}, formed: {}, asked: {}, reasons: {}, told: {}, since: o.now() })
       return id
     },
-    /** The proof of a list: the room's entries about it, which hold no words. Whoever asked, and only they, can add the
-     *  results, each by the entry that handed it in, so that they can be compared with the fingerprints. */
     proof(room: Id, list: Id, results: boolean): ListProof {
       const rec = record(room), state = rec?.state()
       if (!rec || !state || !Object.hasOwn(state.lists, list)) throw new Sorry("That list isn’t here any more.")
@@ -963,18 +873,14 @@ export function openLists(o: {
       }
     },
     helping,
-    /** The joined result of a list that is done, on the asker's Mac. */
     joined: (list: Id): string | undefined => store.get("list", list)?.joined,
-    /** What this Mac's AI is doing for somebody: the job it shows as, and whose list it is. */
     working: () => [...working.values()],
-    /** Stops the part that shows as this job, and gives it back. */
     stop(job: Id): boolean {
       const work = [...working.values()].find(one => one.job === job)
       work?.stop()
       return !!work
     },
     tick,
-    /** Everything under way has been written. For tests. */
     async idle() { await Promise.all([...queue.values()]) },
     close() {
       closed = true

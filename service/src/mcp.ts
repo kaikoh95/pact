@@ -1,5 +1,3 @@
-// Pact's tools over MCP, for an AI program that only takes them that way. It listens on 127.0.0.1 only, and each run
-// has a token of its own.
 import { randomBytes } from "node:crypto"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -11,7 +9,7 @@ const MOST = 1024 * 1024
 // A window of 60,000 signs has to arrive whole. Without this, Claude Code writes anything over 50,000 to a file of its own.
 const listed = tools.map(one => ({ name: one.name, description: one.about, inputSchema: one.takes, _meta: { "anthropic/maxResultSizeChars": 200_000 } }))
 
-type Run = { use: Use; open: Set<() => void> } // open: ends the calls that are being answered
+type Run = { use: Use; open: Set<() => void> }
 type Message = { id?: unknown; method?: unknown; params?: any }
 
 const content = ({ words, window, picture }: Got) => [
@@ -94,7 +92,6 @@ export function openMcp(o: { every?: number } = {}) {
   })
 
   return {
-    /** It opens with the first run and closes with the last. */
     async add(use: Use): Promise<{ url: string; token: string; end(): void }> {
       const token = randomBytes(32).toString("base64url")
       const run: Run = { use, open: new Set() }

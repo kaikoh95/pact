@@ -1,7 +1,3 @@
-// A share of something bought together, on the Mac of the one who owes it. Nobody pays for somebody else without a yes of
-// their own: each sharer is asked by their own Mac, against their own limits, and their yes holds the amount in their own
-// month until the purchase is done or let go. A share is a small job of its own, with one action that `owes`. It goes
-// through this person's gate, and its `action.done` follows the room's `step.done`. The room's vote is never enough.
 import { decide } from "../../engine/src/gate.ts"
 import { written } from "../../engine/src/money.ts"
 import { tally } from "../../engine/src/room.ts"
@@ -17,13 +13,12 @@ import type { Rooms, Under } from "./rooms.ts"
 import type { Small } from "./small-job.ts"
 import type { Till } from "./till.ts"
 
-/** What is kept of one share: by the hash of the asking, so that being asked again is a new one. */
 export type ShareKept = {
-  id: Id // the hash of step.asked
+  id: Id
   room: Id; step: Id; job: Id; action: Id
   cents: number; currency: string; pays: Id
   state: "asking" | "agreed" | "said no"
-  over?: true // their yes said that it is over their limit
+  over?: true
 }
 declare module "./private.ts" {
   interface Kinds { share: ShareKept; shareHeld: ShareHeld }
@@ -45,14 +40,13 @@ export function openOwe(o: {
   small: Small
   questions: Questions
   limits(): Limits
-  /** What is paid this month, over this person's Macs, without what this file holds. null: not known. */
   spent(): number | null
   till(): Pick<Till, "hold" | "end" | "main"> | undefined
   month(): number
   now(): number
 }) {
   const store = o.private
-  const asking = new Map<Id, Id>() // by share: its question
+  const asking = new Map<Id, Id>()
   const busy = new Set<Id>()
   let closed = false
 
@@ -66,7 +60,6 @@ export function openOwe(o: {
     try { return o.circles.of(circle!).cards[member]?.name ?? "Someone" } catch { return "Someone" }
   }
   const held = (but?: Id) => heldCents(store.list("shareHeld"), o.limits().currency, o.month(), but)
-  /** Everything else this month: what is paid, and what other shares hold. On a Mac that isn't the main one, the main one counts both. */
   const spent = (but: Id): number | null => {
     const till = o.till(), base = o.spent()
     return base === null ? null : till && !till.main() ? base : base + held(but)
@@ -74,19 +67,16 @@ export function openOwe(o: {
 
   const close = (kept: ShareKept, outcome: "done" | "stopped" | "failed", line: string) => o.small.close(kept.job, outcome, line)
 
-  /** Lets the amount go: it was never paid. */
   function letGo(kept: ShareKept, result: "failed" | "not done") {
     store.remove("shareHeld", kept.action)
     o.till()?.end({ id: kept.action, cents: kept.cents, currency: kept.currency }, result)
   }
 
-  /** Says it in the room, as this person. signed: what a phone of theirs signed there. */
   async function sayInRoom(kept: ShareKept, yes: boolean, signed?: unknown) {
     const body: RoomBody = { kind: "step.answered", step: kept.step, asked: kept.id, yes }
     await record(kept.room)!.sign("person", body, signed)
   }
 
-  /** Their own gate, with their own limits and their own month. */
   function gate(kept: ShareKept) {
     o.record.seal(kept.job)
     const said = decide(o.record.state(kept.job), kept.action, { limits: o.limits(), spentCents: spent(kept.action) }, o.now())
@@ -94,7 +84,6 @@ export function openOwe(o: {
     return said
   }
 
-  /** A new share: its own small job, the one action that owes, what the gate says to it, and the question. */
   async function begin(room: Id, step: Id, asked: { hash: string; step: { where: { app: string; site?: string }; money?: { cents: number; currency: string }; shares?: { pays: Id; cents: Record<Id, number> }; until: number } }, me: Id) {
     const { shares, money, where } = asked.step
     const cents = shares!.cents[me]!, pays = shares!.pays, limits = o.limits()
@@ -103,7 +92,7 @@ export function openOwe(o: {
     const amount = written({ cents, currency: money!.currency }, limits.currency), whom = nameOf(room, pays)
     const title = `Pay ${amount} to ${whom}${what ? ` for ${what}` : ""}?`
     const { job, grant } = o.small.open(title, "Waiting for your yes", room), action = newId(), opened = o.now()
-    // a payment of this amount, owed to whoever pays for all. Nothing allowed ahead ever covers it
+    // nothing allowed ahead ever covers it
     o.record.write(job, "pact", { kind: "action.asked", action: { id: action, grant, act: "press", meaning: "pay", where, money: { cents, currency: money!.currency }, what: store.keep(`${step}\n${asked.hash}`, job), owes: pays } })
     const kept: ShareKept = { id: asked.hash, room, step, job, action, cents, currency: money!.currency, pays, state: "asking" }
     store.put("share", kept.id, kept, job)
@@ -134,7 +123,6 @@ export function openOwe(o: {
     }).catch(error => console.error(`Pact couldn't go on with a share: ${error instanceof Error ? error.name : "unknown"}`))
   }
 
-  /** Their answer, signed into the share's own record the moment they give it. */
   function answered(kept: ShareKept, yes: boolean, over: boolean, signed?: Event, from?: Device) {
     const body = { kind: "action.answered" as const, action: kept.action, yes, ...(yes && over && { over: true }) }
     if (from) {
@@ -146,7 +134,6 @@ export function openOwe(o: {
     if (yes && over) kept.over = true
   }
 
-  /** After their answer: the gate once more, and only then the yes in the room. roomSigned: a phone's own yes there. */
   async function settle(kept: ShareKept, yes: boolean, roomSigned?: unknown) {
     if (!yes) {
       o.record.write(kept.job, "gate", { kind: "action.decided", action: kept.action, outcome: "refuse", reason: "declined" })
@@ -159,7 +146,6 @@ export function openOwe(o: {
     try {
       await sayInRoom(kept, true, roomSigned)
     } catch (error) {
-      // the room didn't take it: nothing is owed, and nothing is held
       letGo(kept, "not done")
       store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
       close(kept, "stopped", "The shared job didn’t take your yes")
@@ -167,10 +153,6 @@ export function openOwe(o: {
     }
   }
 
-  /**
-   * Their limits changed. A yes that no longer fits them, and never said that it was over, is taken back before the
-   * purchase begins: the room hears a no, which ends the question for everyone.
-   */
   async function limitsChanged() {
     for (const kept of store.list("share")) {
       if (kept.state !== "agreed" || kept.over) continue
@@ -178,7 +160,7 @@ export function openOwe(o: {
       if (!asked || asked.hash !== kept.id || asked.begun || asked.ended !== undefined) continue
       const { over } = shareFinding(kept.cents, o.limits(), spent(kept.action))
       if (over !== "one" && over !== "month") continue
-      try { await sayInRoom(kept, false) } catch { continue } // it has begun, or the room is over: what became of it is followed as ever
+      try { await sayInRoom(kept, false) } catch { continue }
       letGo(kept, "not done")
       try { o.record.write(kept.job, "gate", { kind: "action.done", action: kept.action, result: "failed", evidence: store.keep("", kept.job) }) } catch { /* the hold is gone either way */ }
       store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
@@ -186,7 +168,6 @@ export function openOwe(o: {
     }
   }
 
-  /** No share: the amount is let go, and the room hears a no, which ends the question for everyone. */
   async function refuse(kept: ShareKept, line: string) {
     letGo(kept, "not done")
     store.put("share", kept.id, { ...kept, state: "said no" }, kept.job)
@@ -194,7 +175,6 @@ export function openOwe(o: {
     await sayInRoom(kept, false).catch(() => {})
   }
 
-  /** What became of the purchase: done or unknown, the share counts. Failed or ended, it is let go. */
   function follow(room: Id) {
     const rec = record(room)
     if (!rec) return
@@ -205,7 +185,6 @@ export function openOwe(o: {
       const over = !asked || asked.hash !== kept.id || asked.ended !== undefined || ["no", "expired"].includes(tally(state, kept.step, o.now()).is)
       if (kept.state === "asking") {
         if (!over) continue
-        // asked anew, or over, before they answered: the question is taken away, and nothing was held for long
         o.questions.withdraw(kept.job, "moot")
         asking.delete(kept.id)
         letGo(kept, "not done")
@@ -219,7 +198,6 @@ export function openOwe(o: {
         try { o.record.write(kept.job, "gate", { kind: "action.done", action: kept.action, result, evidence: store.keep(done.hash, kept.job) }) } catch { /* said below all the same */ }
         if (result === "failed") letGo(kept, "failed")
         else {
-          // it is in this month's payments now, by the share's own record
           store.remove("shareHeld", kept.action)
           o.till()?.end({ id: kept.action, cents: kept.cents, currency: kept.currency }, result)
         }
@@ -235,7 +213,6 @@ export function openOwe(o: {
     }
   }
 
-  /** Looks through a room for a share of this person's that nobody has asked them about yet. */
   function ask(room: Id) {
     if (closed) return
     follow(room)
@@ -263,7 +240,6 @@ export function openOwe(o: {
   const unwatch = o.rooms.onChange(ask)
   for (const room of o.rooms.list()) ask(room.id)
 
-  /** The share of this person's that a step in a room asks for now, if their own Mac is asking them. */
   const mine = (room: Id, step: Id): ShareKept | undefined => {
     const asked = record(room)?.state().steps[step]
     const kept = asked && store.get("share", asked.hash)
@@ -274,12 +250,10 @@ export function openOwe(o: {
     ask,
     limitsChanged: () => void limitsChanged().catch(() => {}),
     shares: (room: Id): Share[] => { const rec = record(room); return rec ? sharesOf(rec.state()) : [] },
-    /** Whether this step asks this person for a share: then the room's vote alone is never their yes. */
     owes(room: Id, step: Id): boolean {
       const shares = record(room)?.state().steps[step]?.step.shares, me = meIn(room)
       return !!shares && me !== undefined && shares.pays !== me && Object.hasOwn(shares.cents, me)
     },
-    /** A yes or no pressed on the room's own card: the same as answering the share's question, gate and hold included. */
     async vote(room: Id, step: Id, yes: boolean, signed?: unknown): Promise<void> {
       const kept = mine(room, step)
       if (!kept) throw new Sorry("Your Pact is still working out your share. Try again in a moment.")
@@ -287,13 +261,11 @@ export function openOwe(o: {
       if (question === undefined) throw new Sorry(NOT_UNDERSTOOD)
       const over = !!store.get("question", question)?.sign?.over
       if (signed === undefined) return void o.questions.answer(question, { yes })
-      // signed on a phone for the room: the share's own record gets this Mac's word for it, and the room the phone's
       answered(kept, yes, over)
       asking.delete(kept.id)
       o.questions.withdraw(kept.job, "moot", one => one.id === question)
       await settle(kept, yes, signed)
     },
-    /** Stop on a share's own job is a no. */
     stop(job: Id): boolean {
       const kept = store.list("share").find(one => one.job === job && one.state === "asking")
       const question = kept && asking.get(kept.id)

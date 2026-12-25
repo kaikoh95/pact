@@ -2,7 +2,6 @@
 import type { Language, Sum } from "./words.ts"
 
 const digits = "零一二三四五六七八九"
-/** Below ten thousand. */
 function group(n: number): string {
   let words = "", gap = false
   for (const [size, unit] of [[1000, "千"], [100, "百"], [10, "十"], [1, ""]] as const) {

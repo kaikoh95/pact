@@ -1,4 +1,3 @@
-// What an AI can do, whichever way it calls, and how a window is put into words for it.
 import type { Id, Private } from "../../engine/src/types.ts"
 import type { Acted, Actor, Wanted } from "./act.ts"
 import type { Got, Use } from "./brains/brain.ts"
@@ -12,8 +11,6 @@ import { title } from "./title.ts"
 
 export type { Got, Use } from "./brains/brain.ts"
 
-// ---------- A window as text ----------
-
 /** Nothing a page says can start a line of its own, close a quotation or turn the text round. */
 function flat(text: string, most: number): string {
   const line = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim()
@@ -22,7 +19,7 @@ function flat(text: string, most: number): string {
 }
 const quoted = (text: string, most = 200) => `"${flat(text, most).replace(/["“”„‟＂«»]/g, "'")}"`
 
-const FEW = 8 // a longer list shows its first two, and how many more there are
+const FEW = 8
 const MOST_OPTIONS = 200
 
 function describe(control: Control, all: boolean): string {
@@ -42,17 +39,15 @@ function describe(control: Control, all: boolean): string {
   return line
 }
 
-/** Pact's own line. What the window says in it is its title, in quotation marks, and its address, which can't hold a space. */
 function header({ title, app, url }: Sight["window"]): string {
   const at = url?.replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "")
   const address = at && flat(at, 200).replace(/[ "“”]/g, encodeURIComponent)
   return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
 }
 
-/** Said to the AI under the window's name. A browser stops drawing a window that another hides, while presses still reach it. */
+/** A browser stops drawing a window that another hides, while presses still reach it. */
 export const COVERED = "Another window covers all of this one, so its app may have stopped drawing it: the picture and this list may be old."
 
-/** A window that lies over the one it works in, in Pact's own words. What that window says is quoted. */
 function above(over: NonNullable<Sight["over"]>[number]): string {
   const title = over.title.trim() ? ` ${quoted(over.title)}` : ""
   const says = over.words.length ? ` It says: ${over.words.slice(0, 12).map(words => quoted(words, 120)).join(", ")}.` : ""
@@ -61,20 +56,18 @@ function above(over: NonNullable<Sight["over"]>[number]): string {
   return `A smaller window of ${flat(over.app, 100)}${title} lies over this window.${says} Nothing in it has a number: get a picture with look, and point to what you need in it.`
 }
 
-const SCREEN_ONCE = "This once", SCREEN_JOB = "For this job", SCREEN_ALWAYS = "Always" // what they may answer when Pact asks to look at the whole screen
+const SCREEN_ONCE = "This once", SCREEN_JOB = "For this job", SCREEN_ALWAYS = "Always"
 
 type One = { control: Control } | { words: string }
 
 const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 const NAMED = new Set<Control["role"]>(["field", "box", "choice", "menu", "slider"])
 
-/** A line of words that says nothing its neighbour doesn't: its name, or for what is named at length, a part of that. */
 function repeats(words: string, control: Control): boolean {
   const said = worded(words).join(" "), name = worded(control.name).join(" ")
   return !!said && (said === name || (NAMED.has(control.role) && ` ${name} `.includes(` ${said} `)))
 }
 
-/** Controls and words as they are read, one after the other. */
 function inTurn(controls: Control[], words: string[]): One[] {
   const all: One[] = []
   let read = 0
@@ -87,7 +80,6 @@ function inTurn(controls: Control[], words: string[]): One[] {
   return all.filter((one, i) => "control" in one || ![all[i - 1], all[i + 1]].some(next => next && "control" in next && repeats(one.words, next.control)))
 }
 
-/** whole: the mark of a list whose every option is to be shown. */
 export function shown(sight: Sight, all = false, whole?: string): string {
   const { window, controls, words, more, over } = clean(sight)
   const most = all ? 60_000 : 12_000
@@ -98,24 +90,17 @@ export function shown(sight: Sight, all = false, whole?: string): string {
   }
   let length = 0, kept = 0
   for (const line of lines) {
-    if (length + line.length + 1 > most - 30) break // room for what follows
+    if (length + line.length + 1 > most - 30) break
     length += line.length + 1
     kept++
   }
   const text = lines.slice(0, kept)
-  // the whole page has all of it, unless it was too long to give
   if ((more.down && !all) || kept < lines.length) text.push("More below.")
   return text.join("\n")
 }
 
 const MORE = new Set(["More above.", "More below."])
 
-/**
- * What to tell of a window that is mostly as it was: its first line, the lines that are new or read differently, each
- * line of words with the one before it to say where, and the numbers and words that went: a warning that isn't there any
- * more would otherwise be believed to be. Nothing to tell is an empty text. Undefined: too much of it changed, or more
- * than ten lines of words went, so all of it is to be told.
- */
 export function difference(before: string, now: string): string | undefined {
   if (before === now) return ""
   const [was, is] = [before, now].map(text => text.split("\n")) as [string[], string[]]
@@ -146,7 +131,7 @@ export function difference(before: string, now: string): string | undefined {
     const had = number(line)
     if (had) {
       if (!still.has(had)) gone.push(had)
-    } else if (line.startsWith("| ") && left.get(line)) { // none of these was matched by a line of now
+    } else if (line.startsWith("| ") && left.get(line)) {
       left.set(line, left.get(line)! - 1)
       words++
       const text = line.slice(2)
@@ -159,8 +144,6 @@ export function difference(before: string, now: string): string | undefined {
     ...is.filter((_, i) => told.has(i)), ...(gone.length ? [`No longer ${is.some(line => MORE.has(line)) ? "in view" : "there"}: ${gone.join(", ")}`] : []), ...(is.includes("More below.") ? ["More below."] : []),
   ].join("\n")
 }
-
-// ---------- What a call has to have ----------
 
 type Schema = { type?: string; enum?: readonly string[]; minimum?: number; maximum?: number; minItems?: number; maxItems?: number; items?: Schema }
 
@@ -186,18 +169,13 @@ export function fits(tool: string, details: unknown): boolean {
     Object.entries(details).every(([name, value]) => value === undefined || (Object.hasOwn(properties, name) && is(value, properties[name] as Schema)))
 }
 
-// ---------- The tools ----------
-
 type Call = Record<string, any>
 
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu
-/** Where a sentence or a part of one ends. A stop or a comma inside a number or an address ends nothing. */
+/** A stop or a comma inside a number or an address ends nothing. */
 const PART = /[;!?\n\r。，；！？、]+|[.,:](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[.,:]/u
 
-/**
- * The part of what the person said that is closest to what an AI passed on, in their words, never its own: a page can
- * lead an AI to say anything. It shares a word of four letters or more, or two signs in a row, or there is none.
- */
+/** In the person's words, never the AI's own: a page can lead an AI to say anything. */
 function ownWords(passed: string, said: string[]): string | undefined {
   const spaced = (text: string) => worded(text.normalize("NFKC").replace(unspaced, " ")).filter(word => word.length >= 4).map(word => word.slice(0, 4))
   const starts = new Set(spaced(passed))
@@ -206,28 +184,25 @@ function ownWords(passed: string, said: string[]): string | undefined {
   for (const part of said.flatMap(words => words.split(PART)).map(part => part.trim())) {
     const signs = part.normalize("NFKC")
     const shares = new Set(spaced(part).filter(start => starts.has(start))).size + [...pairs].filter(pair => signs.includes(pair)).length
-    if (shares && shares >= most) [best, most] = [part, shares] // the latest counts most
+    if (shares && shares >= most) [best, most] = [part, shares]
   }
   return best
 }
 
 export function openTools(floor: Floor, actor: Actor) {
-  /** What Pact says, and the window as it is now if there is something to show. */
   function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, how: { all?: boolean; changes?: boolean } = {}): Got {
     if (job.end) return { words: answers.ended, ended: true }
     const told = [...job.notices.splice(0), acted.words]
     if (!acted.sight) return { words: told.filter(Boolean).join("\n") }
-    if (job.kept.part) floor.part?.saw(job, acted.sight) // what a row of a part may be read from
+    if (job.kept.part) floor.part?.saw(job, acted.sight)
     const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
     if (window === "" && acted.words !== answers.same) told.push(answers.same)
     return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
   }
 
-  /** After something done to the window that went as meant, what changed is enough. */
   const after = (job: Going, acted: Acted) =>
     answer(job, acted, { changes: acted.how === "done" && (acted.words === undefined || acted.words === answers.same) })
 
-  /** An AI's words, as Pact keeps and shows them. */
   const said = (words: string, most: number) => visible(hideText(words)).trim().slice(0, most)
 
   const telling = (d: Call) => ({
@@ -248,7 +223,6 @@ export function openTools(floor: Floor, actor: Actor) {
     }
   }
 
-  /** Typing and Return are two actions, and each goes through the gate. */
   async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
     const first = await actor.act(job.id, wanted(tool, d, knew), signal)
@@ -316,10 +290,6 @@ export function openTools(floor: Floor, actor: Actor) {
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
 
-  /**
-   * Whether it may look at the whole screen. Their own to grant: always, which is a setting of theirs that they can take
-   * back; for this job, until it ends; or this once, when they are asked. The record says what they granted.
-   */
   async function mayScreen(job: Going, signal: AbortSignal): Promise<boolean | "gone"> {
     if (job.looks || floor.store.get("settings", "settings")?.wholeScreen === true) return true
     const asked = floor.questions.ask(job.id, {
@@ -353,7 +323,6 @@ export function openTools(floor: Floor, actor: Actor) {
     switch (tool) {
       case "plan": {
         job.kept.title = title(visible(hideText(d.title)).trim(), 60) || job.kept.title
-        // what they did alone under an earlier plan is before all of this one
         for (const one of job.kept.privates ?? []) one.at = -1
         job.kept.plan = hide(d.steps).map((words, i) => ({ words: visible(words).trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
         floor.save(job)
@@ -387,20 +356,14 @@ export function openTools(floor: Floor, actor: Actor) {
         floor.store.put("like", id, { id, words, at: floor.now(), job: job.id, ...job.kept.circle !== undefined && { circle: job.kept.circle } })
         return { words: answers.remembered }
       }
-      // 0.4: a list of parts for the friends they asked. It is its own file's to answer
       case "split": case "parts": return floor.several ? floor.several(job.id, tool, d, signal) : { words: "Nobody can help here yet. Go on by yourself." }
-      // 0.3: the window that somebody in the room gave this person control of. It is its own file's to answer
       case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
-      // a room keeping an eye out: its own file checks everything, against the page as Pact itself last read it
       case "tip": return floor.eyes ? floor.eyes.tool(job.id, d, { sight: job.sight, text: job.text }) : { words: "Noted. Go on with your job." }
-      // a promise's own file answers both: one offers a promise, the other ends a look of one
-      // and a third notes what a promise of theirs watches, when this job happens to see it
       case "promise": case "look_done": case "saw_for_promise": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }
       default:
-        // a promise is never finished by one look: the look ends, and the promise goes on
         if (job.kept.promise && floor.promise) return floor.promise.tool(job, "finish", d)
-        await job.picturing // its last picture
+        await job.picturing
         floor.end(job, d.done ? "done" : "failed", "gate", d.result === undefined ? d.result : visible(d.result))
         return { words: answers.ended, ended: true }
     }
@@ -411,8 +374,7 @@ export function openTools(floor: Floor, actor: Actor) {
     if (!job || job.end) return Promise.resolve({ words: answers.ended, ended: true })
     if (!fits(tool, details)) return Promise.resolve({ words: answers.unreadable })
     const either = AbortSignal.any([signal, job.cut.signal])
-    const knew = job.seenTaken // what it had heard of when it called
-    // calls for one job go one after the other
+    const knew = job.seenTaken
     const usual = () => run(job, tool, details as Call, knew, either)
     const work = job.queue.then(() => job.kept.part && floor.part ? floor.part.tool(job, tool, details as Call, either, usual) : usual()).catch((error: unknown): Got => {
       if (job.end || either.aborted) return { words: answers.ended, ended: true }

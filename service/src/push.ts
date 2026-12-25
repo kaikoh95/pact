@@ -1,25 +1,20 @@
-// "Pact needs you" on a locked phone. The Mac asks the phone's own push service to wake the page, and sends no contents
-// at all: what the phone then shows is written in the page's worker. The push service still sees this Mac's address,
-// which phone is meant, and when.
-//
-// A notice of a room's chat names the room and who wrote. Those few words are sealed to the browser's own keys before
-// they go (RFC 8291), so the push service sees how long they are and nothing of them. What was written never goes.
+// A push carries no contents, and a chat notice's few words are sealed to the browser's own keys (RFC 8291).
+// The push service still sees this Mac's address, which phone is meant, and when.
 import { createCipheriv, createECDH, createHmac, createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 
-/** One pair for each browser, so that two of them can't be linked. */
+// One pair for each browser, so that two of them can't be linked.
 export type PushKeys = { private: JsonWebKey; public: string }
-/** What a browser's push service gave it, for sealing a notice to that browser: its public key and a secret. */
 export type SealTo = { p256dh: string; auth: string }
 export type Subscriber = { id: string; endpoint: string; keys: PushKeys; to?: SealTo }
 export type Said = "sent" | "gone" | "later"
 
 const AGAIN = 60_000
-const LEFT_OPEN = 2 * 60_000 // a window on the Mac that shows Pact may have nobody in front of it
+const LEFT_OPEN = 2 * 60_000
 
 // Apple's, Google's, Mozilla's and Microsoft's. The Mac calls no other address, whatever a browser says is its own.
 const SERVICES = [/^web\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/]
 
-/** pretend: the origin of a push service on this Mac, for tests. Only code can give it: no setting or variable does. */
+// pretend: for tests. Only code can give it: no setting or variable does.
 export function pushAllowed(endpoint: string, pretend?: string): boolean {
   if (endpoint.length > 1000 || !URL.canParse(endpoint)) return false
   const url = new URL(endpoint)
@@ -39,7 +34,7 @@ export const sealable = (to: unknown): to is SealTo => {
   return bytes(given.p256dh, 65) && bytes(given.auth, 16)
 }
 
-/** The words as only that browser can read them: one record of aes128gcm, as RFC 8291 has it. */
+// One record of aes128gcm, as RFC 8291 has it.
 export function sealFor(to: SealTo, words: string): Buffer {
   const theirs = Buffer.from(to.p256dh, "base64url"), text = Buffer.from(words)
   if (text.length > MOST) throw new Error("too long")
@@ -54,8 +49,7 @@ export function sealFor(to: SealTo, words: string): Buffer {
   return Buffer.concat([salt, size, Buffer.of(ours.length), ours, sealed])
 }
 
-/** contact: where the push service may complain. It is the portal's address, never the person's.
- *  sealed: a notice's few words, sealed to the browser. Without them the request is empty. */
+// contact: where the push service may complain. It is the portal's address, never the person's.
 export async function wake(endpoint: string, keys: PushKeys, o: { contact: string; now: number; sealed?: { to: SealTo; words: string; topic: string } }): Promise<Said> {
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url")
   const said = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(o.now / 1000) + 3600, sub: o.contact })}`
@@ -72,10 +66,6 @@ export async function wake(endpoint: string, keys: PushKeys, o: { contact: strin
   return answer && (answer.status === 404 || answer.status === 410) ? "gone" : "later"
 }
 
-/**
- * Says when a browser is told of a question, at most once until they come. A paired browser's page that can be seen
- * means they are there. With nothing to see it in, it is told at once, and with only the Mac's own windows, after a while.
- */
 export function openNotices(o: {
   subscribers(): Subscriber[]
   forget(id: string): void
@@ -85,11 +75,11 @@ export function openNotices(o: {
   send?(endpoint: string, keys: PushKeys): Promise<Said>
 }) {
   const send = o.send ?? ((endpoint: string, keys: PushKeys) => wake(endpoint, keys, { contact: o.contact, now: o.now() }))
-  const showing = new Map<object, boolean>() // each window that shows Pact → whether it is the Mac's own
-  const told = new Map<string, { off?: () => void }>() // by browser
-  const unknown = new Set<string>() // questions they haven't come for or been told of
+  const showing = new Map<object, boolean>()
+  const told = new Map<string, { off?: () => void }>()
+  const unknown = new Set<string>()
   let waiting = new Set<string>()
-  let soon: (() => void) | undefined // the clock on a window left open
+  let soon: (() => void) | undefined
 
   function stop() {
     soon?.()
@@ -108,7 +98,7 @@ export function openNotices(o: {
     told.set(id, mine)
     const said = await send(endpoint, keys)
     if (said === "gone") o.forget(id)
-    if (told.get(id) !== mine) return // they came while it was on its way
+    if (told.get(id) !== mine) return
     if (said === "gone") told.delete(id)
     else if (said === "later" && again) {
       mine.off = o.later(AGAIN, () => {
@@ -125,7 +115,6 @@ export function openNotices(o: {
     for (const one of o.subscribers()) if (!told.has(one.id)) void tell(one, true)
   }
 
-  /** After anything changed: who is to be told of what nobody knows yet, and when. */
   function look() {
     if (!unknown.size) return stop()
     if (!showing.size) return tellAll()
@@ -135,36 +124,31 @@ export function openNotices(o: {
   const phone = () => [...showing.values()].includes(false)
 
   return {
-    /** The questions that wait now. */
     asks(ids: string[]) {
       for (const id of ids) if (!waiting.has(id) && !phone()) unknown.add(id)
       waiting = new Set(ids)
       for (const id of unknown) if (!waiting.has(id)) unknown.delete(id)
-      if (!ids.length) return come() // answered elsewhere
+      if (!ids.length) return come()
       look()
     },
-    /** Whether a window shows Pact now. mac: it is one of the Mac's own, which only shows it. */
     showing(window: object, yes: boolean, mac = false) {
       if (yes) showing.set(window, mac)
       else showing.delete(window)
       if (yes && !mac) return come()
       look()
     },
-    came: come, // something was done in a window of the Mac's own
+    came: come,
     close: come,
   }
 }
 
-/** What a notice of a room's chat says on the phone: the room, who wrote, whether a shared job began, and the room's id
- *  for the tap. It is made from these alone, so no word that anybody wrote can be in it. */
 export type ChatPush = { chat: { circle: string; room: string; by: string[]; job: boolean } }
 const short = (name: string) => [...name.replace(/\s+/g, " ").trim()].slice(0, 60).join("")
 export const chatPush = (o: { circle: string; room: string; by: string[]; job: boolean }): ChatPush =>
   ({ chat: { circle: o.circle.slice(0, 64), room: short(o.room), by: o.by.slice(0, 3).map(short), job: o.job } })
 
-/** A promise has news. Its title goes, sealed to the browser as a room's name does, and never what was found. */
 export type PromisePush = { promise: { title: string } }
 export const promisePush = (o: { title: string }): PromisePush => ({ promise: { title: short(o.title) } })
 
-/** A push service's topic for one room, so that a newer notice takes the place of one that still waits: 32 signs at most. */
+// A push service's topic is 32 signs at most.
 export const topicOf = (circle: string) => `pact-${Buffer.from(circle).toString("base64url").replace(/[^\w-]/g, "").slice(0, 27)}`

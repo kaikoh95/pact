@@ -1,5 +1,3 @@
-// Recipes: what worked in a job, kept to be done again, and doing an exact one step by step without an AI.
-// What a recipe holds is read from the signed record, and each step still goes through the gate like any other.
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { alike, fill, recipeWith } from "../../engine/src/recipe.ts"
@@ -18,17 +16,14 @@ import type { Views } from "./views.ts"
 type Outcome = "done" | "stopped" | "failed"
 type Did = Parameters<typeof recipeWith>[0]["did"][number]
 
-const WAITS = 10_000 // how long a step waits for what it needs
-const OFFERED_FROM = 30 // the newest done jobs a new one is compared with
+const WAITS = 10_000
+const OFFERED_FROM = 30
 const ALIKE = 0.6
-const PRESSES = 3 // fewer than this says too little about two jobs
+const PRESSES = 3
 
 const weighty = new Set(["pay", "book", "send", "delete", "share", "sign_in"])
 const unseen = new Set<Act>(["look", "scroll", "wait"])
 
-// ---------- What was done ----------
-
-/** What a job did on the screen, from its record, in order. Nothing if its words were cleaned up. */
 export function didOf(o: { record: Ledger; private: Private }, job: Id): Did[] | undefined {
   const asked = new Map<Id, Extract<ReturnType<Ledger["entries"]>[number]["event"]["body"], { kind: "action.asked" }>["action"]>()
   const did: Did[] = []
@@ -58,7 +53,6 @@ export function didOf(o: { record: Ledger; private: Private }, job: Id): Did[] |
   return did
 }
 
-/** The person had the window for something that wasn't a private step of theirs. */
 function didSomeThemselves(record: Ledger, job: Id): boolean {
   let theirs = false
   for (const { event: { body } } of record.entries(job)) {
@@ -71,9 +65,6 @@ function didSomeThemselves(record: Ledger, job: Id): boolean {
 
 const pressed = (did: Did[]) => did.filter(d => d.control && (d.act === "press" || d.act === "choose" || d.act === "point")).length
 
-// ---------- Keeping ----------
-
-/** The plan, with what they did alone where they did it. It takes the place of a step the AI had planned as theirs. */
 const planned = ({ plan, privates = [] }: JobKept) => {
   const alone = (at: number) => [...new Set(privates.filter(one => one.at === at).map(one => one.what))].map(yours => ({ yours }))
   return [...alone(-1), ...plan.flatMap((step, at) => {
@@ -82,10 +73,8 @@ const planned = ({ plan, privates = [] }: JobKept) => {
   })]
 }
 
-/** filled: what stands in its blanks this time. */
 export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[]; filled: Record<string, string> }
 
-/** What the person's own log signs: everything but how it has gone since. */
 const signable = ({ worked: _, failed: __, avatar: ___, unfinished: ____, ...recipe }: RecipeKept): Recipe => JSON.parse(JSON.stringify(recipe))
 const changed = "This recipe was changed outside Pact, so it isn't used."
 
@@ -95,7 +84,6 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
   const { record, private: store, views } = o
   let offering: Promise<unknown> = Promise.resolve()
 
-  /** What would be kept from this job, or why nothing can be. stood: what was in its blanks, which is no part of it. */
   function make(job: Id, kind: Recipe["kind"]): { draft: Draft; stood: Record<string, string> } | null {
     const cannot = (words: string) => ({ draft: { about: "", needs: { macs: 1, apps: [], signedIn: [] }, blanks: [], steps: [], cannot: words }, stood: {} })
     const kept = store.get("job", job)
@@ -118,7 +106,6 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     record.write(record.own, "person", { kind: "recipe.signed", recipe: recipe.id, version: recipe.version, print: print(canon(signable(recipe)), recipe.id) })
   }
 
-  /** The recipe as the person's own log signed it, or not at all. */
   function genuine(recipe: RecipeKept): boolean {
     if (!record.checked(record.own).ok) return false
     const last = record.entries(record.own).map(entry => entry.event.body)
@@ -148,7 +135,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       if (!made) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       if (made.draft.cannot) throw new Sorry(made.draft.cannot)
       const { note: _, cannot: __, ...holds } = made.draft
-      const unfinished = job.state !== "done" && { unfinished: true as const } // it can still be a recipe, and says so
+      const unfinished = job.state !== "done" && { unfinished: true as const }
       const recipe: RecipeKept = {
         id: newId(), version: 1, name: title, kind, ...holds, made: { by: o.keys.person.id, at: o.now(), from: id },
         worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar, ...unfinished,
@@ -176,7 +163,6 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     },
   }
 
-  /** The recipe with everything filled in, ready to be followed. */
   function ready(id: Id, blanks: unknown): Following {
     const recipe = known(id)
     if (!genuine(recipe)) throw new Sorry(changed)
@@ -204,22 +190,19 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     }
   }
 
-  // ---------- After a job ----------
-
   function count(id: Id, how: "worked" | "failed") {
     const recipe = store.get("recipe", id)
     if (recipe) store.put("recipe", id, { ...recipe, [how]: recipe[how] + 1 })
   }
 
   let closed = false
-  /** Has a job like this one been done before? If so, Pact offers to keep it. */
   async function offer(job: Id) {
     if (closed || store.get("settings", "settings")?.offerRecipes === false) return
     const mine = didOf({ record, private: store }, job)
     if (!mine || pressed(mine) < PRESSES) return
     const others = store.list("job").filter(one => one.id !== job && one.state === "done" && !one.recipe).sort((a, b) => b.started - a.started).slice(0, OFFERED_FROM)
     for (const [i, other] of others.entries()) {
-      if (i % 5 === 4) await new Promise(setImmediate) // a few at a time: nothing is held up
+      if (i % 5 === 4) await new Promise(setImmediate)
       if (closed) return
       const theirs = didOf({ record, private: store }, other.id)
       if (!theirs || pressed(theirs) < PRESSES || alike(mine, theirs) < ALIKE) continue
@@ -234,7 +217,6 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     if (!kept) return
     const follows = kept.follows
     if (follows) {
-      // if the person said something, stopped it or said no, it says nothing about the recipe
       if (follows.blameless || outcome === "stopped") return
       return count(follows.recipe, outcome === "done" && (!follows.exact || follows.alone) ? "worked" : "failed")
     }
@@ -249,14 +231,12 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     return make(job ?? "", kind as Recipe["kind"])?.draft ?? null
   }, again => store.onChange(() => again()))
 
-  /** Keeps a recipe that came from someone else among the person's own, signed in their own log. */
   function adopt(recipe: Recipe): Id {
     const kept: RecipeKept = { ...recipe, worked: store.get("recipe", recipe.id)?.worked ?? 0, failed: store.get("recipe", recipe.id)?.failed ?? 0, avatar: store.get("me", "me")!.avatar }
     sign(kept)
     store.put("recipe", kept.id, kept)
     return kept.id
   }
-  /** One of the person's recipes, if it is as their own log signed it. */
   const own = (id: Id): RecipeKept | undefined => {
     const recipe = store.get("recipe", id)
     return recipe && genuine(recipe) ? recipe : undefined
@@ -264,8 +244,6 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
 
   return { handlers, ready, ended, adopt, own, async idle() { await offering }, close() { closed = true } }
 }
-
-// ---------- Following one ----------
 
 export type Followed = { is: "done"; shows: string[] } | { is: "stopped"; at: number } | { is: "ended" } | { is: "stuck"; at: number; why: Stuck }
 
@@ -283,25 +261,22 @@ function wantedOf(step: RecipeStep, at: number): Wanted | undefined {
 
 const looks = (sight: Sight) => JSON.stringify([sight.window.title, sight.window.url, sight.words, sight.controls.map(one => [one.role, one.name, one.value, one.on])])
 
-/** One exact recipe, step by step, without an AI. */
 export async function follow(o: {
   steps: RecipeStep[]; signal: AbortSignal
   act(wanted: Wanted): Promise<Acted>
   hand(what: Theirs, words: string, there: { sight: Sight; control: Control }): Promise<Acted>
   look(): Promise<Sight | undefined>
-  changed(ms: number): Promise<boolean> // the window shows something else or the person said something. false: the time is over
+  changed(ms: number): Promise<boolean>
 }): Promise<Followed> {
   let before: Sight | undefined, last: Acted | undefined
   for (const [at, step] of o.steps.entries()) {
     const stuck = (why: Stuck): Followed => ({ is: "stuck", at, why })
     let until: number | undefined
-    /** Waits for the window to show something else, for ten seconds in all. */
     const waited = async () => {
       until ??= performance.now() + WAITS
       const left = Math.ceil(until - performance.now())
       return left > 0 && o.changed(left)
     }
-    /** What a step that wasn't done comes to. Nothing: try it again. */
     const after = async (acted: Acted): Promise<Followed | undefined> => {
       if (acted.how === "unknown") return stuck("unknown")
       switch (acted.why) {
@@ -323,7 +298,7 @@ export async function follow(o: {
         if (sight && control) acted = await o.hand(step.yours, handWords[step.yours], { sight, control })
         else {
           const next = o.steps[at + 1]
-          if (sight && next?.find && fitting(sight.controls, next.find).length) break // it isn't needed this time
+          if (sight && next?.find && fitting(sight.controls, next.find).length) break
           if (!await waited()) return stuck("gone")
           continue
         }

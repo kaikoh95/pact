@@ -1,6 +1,3 @@
-// 0.4, a job for several people, put together: the lists between Macs, this Mac's AI doing a part in the clean window,
-// a person's own second Mac, shares of something bought together, files in pieces, and what the pages are shown of them
-// all. Everything the service's other parts need of it comes from here, so that main.ts only opens it.
 import { limits as platform } from "../../engine/src/limits.ts"
 import { execFile } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -58,17 +55,13 @@ export function openSeveral(o: {
   macName(): string
   now(): number
   later(ms: number, done: () => void): () => void
-  saveRecipe: Handlers["saveRecipe"] // of a job that had no list
-  saveProof: Handlers["saveProof"] // of a job
-  proofs: string // the folder proofs are saved in
-  /** One limit over this person's own Macs, where there is more than this one. */
+  saveRecipe: Handlers["saveRecipe"]
+  saveProof: Handlers["saveProof"]
+  proofs: string
   till?: Pick<Till, "active" | "hold" | "end" | "main">
   month(): number
-  /** On a Mac that isn't the main one: a question to the main Mac. */
   toMain?(): (<T>(what: string, details: unknown) => Promise<T>) | undefined
-  /** The pages of a circle that is only practice, if it is one. */
   pretend?(circle: Id | undefined): CleanWindow | undefined
-  /** For tests: a clean window that isn't the Mac's. */
   window?(part: Id): CleanWindow
 }) {
   const store = o.private, { rooms } = o
@@ -77,15 +70,12 @@ export function openSeveral(o: {
   const me = () => store.get("me", "me")
   const limits = (): Limits => store.get("limits", "limits")!
 
-  // ---------- Where a part's files lie ----------
-
   const partsHome = join(o.home, "parts")
   const folder = (part: Id) => join(partsHome, part.replace(/[^\w-]/g, ""))
-  // what a part that didn't end properly left, unfinished downloads too, goes at the start
   try {
     for (const name of leftOver(existsSync(partsHome) ? readdirSync(partsHome) : [], new Set())) rmSync(join(partsHome, name), { recursive: true, force: true })
-  } catch { /* nothing was left */ }
-  const downloads = new Map<Id, string[]>() // by part: what its clean window downloaded, as the hands told
+  } catch {}
+  const downloads = new Map<Id, string[]>()
   const told = o.hands.onTold(news => {
     if (news.told !== "downloaded" || !news.file.startsWith(`${folder(news.part)}/`)) return
     downloads.set(news.part, [...(downloads.get(news.part) ?? []), news.file].slice(0, platform.list.files))
@@ -96,15 +86,12 @@ export function openSeveral(o: {
     if (line) fileAt.keep(line.print, path)
     return line
   }
-  /** Marked as downloaded from the internet, as the Mac marks what a browser saved. It is never opened by itself. */
+  /** Marked as downloaded from the internet, as the Mac marks what a browser saved. */
   const mark = (file: string) => {
     execFile("/usr/bin/xattr", ["-w", "com.apple.quarantine", `0083;${Math.floor(o.now() / 1000).toString(16)};Pact;`, file], { timeout: 5000 }, () => {})
   }
   const pick = async () => (await o.hands.ask("pick", {}, { ms: 600_000 })).files.filter(file => typeof file === "string" && file.startsWith("/")).slice(0, platform.list.files)
 
-  // ---------- The clean window, through the hands ----------
-
-  /** A window of PactClean's for looking again: signed in to nothing, out only through the doorway, gone when it ends. */
   const cleanWindow = (part: Id): CleanWindow => {
     let window: number | undefined
     return {
@@ -113,7 +100,6 @@ export function openSeveral(o: {
         const opened = await o.hands.ask("open", { url: address, ...(window !== undefined && { window }), clean: { part, door: await door(), folder: folder(part) } })
         window = opened.window.id
         const sight = await o.hands.ask("see", { window, blank: [], settle: 3000, all: true })
-        // the page's words alone, without the numbers an AI presses by
         return shown(sight, true).split("\n").slice(1).map(line => line.replace(/^\| /, "").replace(/^\d+ /, "")).join("\n")
       },
       end() { endWindow(part, false) },
@@ -121,15 +107,11 @@ export function openSeveral(o: {
   }
   function endWindow(part: Id, keep: boolean) {
     downloads.delete(part)
-    // what the window left is taken away once its program has gone, unless a result's files are still to be fetched:
-    // those go at the next start
     void o.hands.ask("cleanEnd", { part }).catch(() => {}).finally(() => {
-      if (!keep) try { rmSync(folder(part), { recursive: true, force: true }) } catch { /* it wasn't made */ }
+      if (!keep) try { rmSync(folder(part), { recursive: true, force: true }) } catch {}
     })
   }
   const window = o.window ?? cleanWindow
-
-  // ---------- A part, as a job of this Mac's own ----------
 
   /** What must never be in anything that leaves: this person's names and this Mac's. */
   const own = (): string[] => {
@@ -146,10 +128,7 @@ export function openSeveral(o: {
     lineOf, pick, downloads: part => downloads.get(part) ?? [],
   })
 
-  // ---------- Small jobs: a share, and a friend's question that waits for a press ----------
-
   const small = openSmall({ record: o.record, private: store, keys: o.keys, limits, now: o.now, circleOf: rooms.circleOf, changed: job => { o.views.changed("now"); o.views.changed(`job/${job}`) } })
-  // a question doesn't outlive a restart: what asked is closed, and asks again
   for (const left of small.left()) if (!store.list("share").some(share => share.job === left.id)) small.close(left.id, "stopped", "Pact was restarted")
   // 0.1.6 kept only the room of a small job. One from a practice room that is still here is marked as practice too.
   for (const job of store.list("job")) if (job.apart && job.room !== undefined && job.circle === undefined && rooms.circleOf(job.room) === PRACTICE) store.put("job", job.id, { ...job, circle: PRACTICE }, job.id)
@@ -158,7 +137,6 @@ export function openSeveral(o: {
     spent: () => o.jobs.desk.paid(), till: () => o.till?.active() ? o.till : undefined,
   })
 
-  /** Asks this Mac's own person something of a friend's, as a small job with one question. Their press, or nothing if it went. */
   async function askPerson(room: Id, title: string, question: Parameters<Jobs["desk"]["questions"]["ask"]>[1]): Promise<boolean | undefined> {
     const { job } = small.open(title, "Waiting for you", room)
     const reply = await o.jobs.desk.questions.ask(job, question).reply
@@ -166,8 +144,6 @@ export function openSeveral(o: {
     small.close(job, reply.yes ? "done" : "stopped", reply.yes ? "You said yes" : "You said no")
     return reply.yes
   }
-
-  // ---------- A second Mac of the same person ----------
 
   const mate = openMate({ now: o.now, later: o.later })
   const worker = openMateWorker({
@@ -180,12 +156,9 @@ export function openSeveral(o: {
     files: { pick, add: (list, ask, paths) => lists.fileLines(list, ask, paths), came: part => join(folder(part), "came"), at: fileAt.at },
   })
 
-  // ---------- Lists between Macs ----------
-
   const fetch = openFetch({ mesh: circle => { try { return o.circles.of(circle).mesh as import("./mesh.ts").Mesh | undefined } catch { return undefined } }, later: o.later })
   const lists = openLists({
     rooms, circles: o.circles, private: store, parts, now: o.now,
-    // the pretend shop of a practice room is no real site: its page is read where it is, and nothing is opened
     window: room => o.pretend?.(rooms.circleOf(room)) ?? window(`check-${newId()}`),
     ai: () => o.ais.pick()?.brain.id ?? "", paused: () => me()?.paused === true,
     jobTitle: job => store.get("job", job)?.title,
@@ -216,25 +189,21 @@ export function openSeveral(o: {
       },
     },
   })
-  // the tools split and parts: in a room among friends, or over this person's own two Macs
   o.jobs.several((job, tool, details, signal) => lists.roomOf(job) === undefined && ownLists.may() ? ownLists.several(job, tool, details, signal) : lists.several(job, tool, details, signal))
 
-  // ---------- "Ana would like help", on Now as well as in the room ----------
-
-  const helpAsked = new Map<Id, Id>() // by list: the small job that asks
+  const helpAsked = new Map<Id, Id>()
   function asksHelp(room: Id) {
     let all: ReturnType<typeof lists.of>
     try { all = lists.of(room) } catch { return }
     for (const list of all) {
       const asking = helpAsked.get(list.id)
       if (list.you !== "asked" || list.state !== "going") {
-        // answered in the room, or over: the question goes
         if (asking !== undefined) { helpAsked.delete(list.id); o.jobs.desk.questions.withdraw(asking, "moot") }
         continue
       }
       if (asking !== undefined) continue
       let whom = "Someone"
-      try { whom = o.circles.of(rooms.circleOf(room)!).cards[list.asker]?.name ?? whom } catch { /* the name it has */ }
+      try { whom = o.circles.of(rooms.circleOf(room)!).cards[list.asker]?.name ?? whom } catch {}
       const { job } = small.open(`${whom} would like help`, "Waiting for you", room)
       helpAsked.set(list.id, job)
       const count = list.parts.length
@@ -251,14 +220,11 @@ export function openSeveral(o: {
   }
   for (const room of rooms.list()) asksHelp(room.id)
 
-  // ---------- What is shown ----------
-
   o.views.provide("helping", () => lists.helping())
   o.views.provide("room/", name => {
     const room = rooms.list().find(one => `room/${one.id}` === name)
     if (!room) return null
     const state = rooms.record(room.id).state(), all = lists.of(room.id)
-    // the Mac that keeps the order is also the one that asked: everything waits for it, and nobody goes on without it
     const waits = room.trouble?.goOn && all.some(list => list.state === "going" && list.asker === room.opener)
     return {
       ...room, lists: all, shares: sharesOf(state), usedCents: usedCents(state), ...(state.terms?.most && { most: state.terms.most }),
@@ -273,11 +239,8 @@ export function openSeveral(o: {
     return { ...job, ...(list && { list }), ...(part && { part: { for: part.for, ...(part.room !== undefined && { room: part.room }), ...(part.sent !== undefined && { sent: part.sent }) } }) }
   })
 
-  // ---------- Shares ----------
-
-  const pending = new Map<Id, NonNullable<Step["shares"]>>() // by room: the shares its person chose for what their Pact asks next
+  const pending = new Map<Id, NonNullable<Step["shares"]>>()
   const plain = rooms.group
-  /** The room's own asking, with the shares their person chose. Everybody with a share says yes themselves. */
   rooms.group = (room: Id): Group => {
     const group = plain(room)
     return {
@@ -289,15 +252,11 @@ export function openSeveral(o: {
         const record = rooms.record(room), state = record.state(), mine = o.circles.of(rooms.circleOf(room)!).me
         const body: RoomBody & { kind: "step.asked" } = { kind: "step.asked", step: { ...step, what: "", until: Math.min(o.now() + HOUR, state.terms!.until), shares }, without: without(state) }
         const entry = await record.ask(body, said)
-        // their press was their yes, to their own share too: whoever pays has had the whole price through their own gate
         if (record.state().steps[step.id]!.voters.includes(mine) || Object.hasOwn(shares.cents, mine)) await record.sign("person", { kind: "step.answered", step: step.id, asked: entry.hash, yes: true })
       },
     }
   }
 
-  // ---------- A recipe for several ----------
-
-  /** The list of an ended job as a "steps" recipe, signed as every recipe is. */
   function saveListRecipe(job: Id, kept: ListKept, name: string): Id {
     const made = asRecipeParts(kept.parts, kept.asks)
     const title = name.replace(/\s+/g, " ").trim().slice(0, 100)
@@ -320,7 +279,6 @@ export function openSeveral(o: {
   const handlers: Partial<Handlers> = {
     ...lists.handlers,
 
-    /** With a recipe for several, the people chosen are its person 1, person 2, and its list is there at once. */
     async getHelp(details) {
       const waits = typeof details.job === "string" ? store.get("listRecipe", details.job) : undefined
       const recipe = waits && store.get("recipe", waits.recipe)
@@ -337,7 +295,6 @@ export function openSeveral(o: {
     async ask(details) {
       const recipe = typeof details.recipe === "string" ? store.get("recipe", details.recipe) : undefined
       if (!recipe?.parts) return base.ask(details)
-      // its own words are the wish, and its list comes when the friends are asked: nothing is split again
       const blanks = Object.fromEntries(Object.entries((details.blanks ?? {}) as Record<string, unknown>).filter((one): one is [string, string] => typeof one[1] === "string"))
       const started = await base.ask({ words: recipe.about, ...(details.mostCents !== undefined && { mostCents: details.mostCents }), ...(details.record !== undefined && { record: details.record }) })
       store.put("listRecipe", started.job, { job: started.job, recipe: recipe.id, blanks }, started.job)
@@ -371,43 +328,37 @@ export function openSeveral(o: {
 
     ...owe.handlers,
 
-    /** A yes in the room to something with a share of one's own is the yes to that share: it goes through this person's
-     *  own gate and holds the amount in their own month first. The room's vote alone is never enough. */
+    /** The room's vote alone is never enough: a share goes through this person's own gate first. */
     async vote(details) {
       if (typeof details.room !== "string" || typeof details.step !== "string" || !owe.owes(details.room, details.step)) return rooms.handlers.vote(details)
       if (typeof details.yes !== "boolean") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       await owe.vote(details.room, details.step, details.yes, details.signed)
     },
 
-    /** A list in a room, or one over this person's own Macs. */
     async list(details) {
       return ownLists.has(details.list) ? ownLists.list(details) : lists.handlers.list(details)
     },
 
-    /** A file for a part of one's own list, or one more for an own part that is about to be sent. */
     async addFile(details) {
       if (typeof details.job === "string" && await parts.addFile(details.job)) return
       if (ownLists.has(details.list)) return ownLists.addFile(details.list, details.part)
       return lists.handlers.addFile(details)
     },
 
-    /** Anyone in the room can save the proof of a list, during and after. A job's own proof is as it was. */
     async saveProof(details) {
-      if (!("list" in details)) return o.saveProof(details) // a job's, or a room's two stories
+      if (!("list" in details)) return o.saveProof(details)
       if (typeof details.room !== "string" || typeof details.list !== "string") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       const proof = lists.proof(details.room, details.list, details.results === true)
       const folder = join(o.proofs, "Proofs")
       mkdirSync(folder, { recursive: true, mode: 0o700 })
       const file = freeFile(folder, `Pact proof ${day(o.now())}`, ".json")
       writeFileSync(file, `${JSON.stringify(proof, null, 2)}\n`, { mode: 0o600, flag: "wx" })
-      await o.hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same
+      await o.hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {})
       return { file: asRead(file) }
     },
 
-    /** A second Mac of this person's asks for a part to do. */
     async work(details) { return mate.heard(details) },
 
-    /** Stop on a share's own small job is a no. Everything else is the jobs' own: a part that is stopped is given back. */
     async stop(details) {
       if (typeof details.job === "string" && owe.stop(details.job)) return
       return base.stop(details)

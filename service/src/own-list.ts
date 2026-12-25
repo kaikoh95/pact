@@ -1,7 +1,3 @@
-// One person with two Macs, and no room: a job's parts are done on both, side by side. Adding the Mac was the yes, so
-// nothing is asked. The list is in the job's own record, and each taking names the Mac that does it. The other Mac
-// reaches the main one as one of its windows does, so it asks for work, and says what came of it, on that line. If it
-// is off, this Mac does all of it. Nobody else could check, so each part is used with "Nobody else has checked this".
 import { limits, shown } from "../../engine/src/limits.ts"
 import { copyFileSync, mkdirSync } from "node:fs"
 import { basename, join as joinPath } from "node:path"
@@ -23,27 +19,23 @@ type Worker = { start(p: Starting): { job: Id; done: Promise<PartResult | null>;
 export type OwnKept = {
   id: Id; job: Id; title: string; state: "draft" | "going" | "done" | "stopped"; v: number
   parts: Part[]; asks: Record<Id, Asked>
-  results: Record<Hex, { part: Id; result: PartResult }> // by the hash of its part.done
+  results: Record<Hex, { part: Id; result: PartResult }>
   joined?: string
 }
 declare module "./private.ts" {
   interface Kinds { ownList: OwnKept }
 }
 
-const QUIET = 5 * 60_000 // how long the other Mac may be away with a part
-const HERE = 15_000 // how long since it last asked, and it still counts as there
+const QUIET = 5 * 60_000
+const HERE = 15_000
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
-
-// ---------- The other Mac, as the main one knows it ----------
 
 export type WorkSaid = Commands["work"][0]
 export type WorkAnswer = Commands["work"][1]
 
-/** Whether the other Mac counts as there, and as free: it asked a moment ago, said it has nothing to do, and has been given nothing. */
 export const mateFree = (mate: { last: number; free: boolean; busy: boolean } | undefined, now: number): boolean =>
   !!mate && now - mate.last < HERE && mate.free && !mate.busy
 
-/** On the main Mac: what a second Mac of the same person is given to do. It asks, so nothing is ever pushed at it. */
 export function openMate(o: { now(): number; later(ms: number, done: () => void): () => void; changed?(): void }) {
   type Given = { id: Id; p: Starting; told: boolean; finish(result: PartResult | null): void }
   let last = 0, free = false, mac: Id | undefined
@@ -51,7 +43,6 @@ export function openMate(o: { now(): number; later(ms: number, done: () => void)
   const unwork: Id[] = []
   let closed = false, beat: (() => void) | undefined
   const look = () => {
-    // gone quiet with a part: it is given back, and this Mac can do it
     if (o.now() - last >= QUIET) for (const one of [...given.values()]) { given.delete(one.id); one.finish(null) }
     if (!closed) beat = o.later(5000, look)
   }
@@ -67,7 +58,6 @@ export function openMate(o: { now(): number; later(ms: number, done: () => void)
       given.set(id, { id, p, told: false, finish })
       return { job: "", done, stop: () => { if (given.delete(id)) { unwork.push(id); finish(null) } } }
     },
-    /** What the other Mac said, and what it is told. */
     heard(said: WorkSaid): WorkAnswer {
       last = o.now()
       free = said.free === true
@@ -88,7 +78,6 @@ export function openMate(o: { now(): number; later(ms: number, done: () => void)
 }
 export type Mate = ReturnType<typeof openMate>
 
-/** On a Mac that isn't the main one: it asks the main Mac for work every few seconds, does it in its own clean window, and says what came of it. */
 export function openMateWorker(o: {
   toMain(): ((said: WorkSaid) => Promise<WorkAnswer>) | undefined
   parts: Worker & { busy(): boolean }
@@ -112,15 +101,13 @@ export function openMateWorker(o: {
           doing = { id, stop: run.stop }
           void run.done.then(result => { done = { id, result }; doing = undefined })
         }
-      } catch { /* the main Mac is away: asked again */ }
+      } catch {}
     }
     if (!closed) beat = o.later(3000, () => void look())
   }
   void look()
   return { close() { closed = true; beat?.(); doing?.stop() } }
 }
-
-// ---------- A list in the job's own record ----------
 
 export type OwnLists = ReturnType<typeof openOwnLists>
 
@@ -129,17 +116,16 @@ export function openOwnLists(o: {
   private: Private
   parts: Worker & { busy(): boolean; found(job: Id): { found: number; of?: number } }
   mate: Pick<Mate, "free" | "known" | "id" | "start">
-  mac(): Id // this Mac, as the record names it
+  mac(): Id
   ai(): string
   now(): number
   later(ms: number, done: () => void): () => void
   jobTitle(job: Id): string | undefined
   changed(job: Id): void
-  /** The Mac's own window for choosing, a part's files with what was chosen, where a part reads its files, and where this Mac has one. */
   files?: { pick(): Promise<string[]>; add(list: Id, ask: PartAsk, paths: string[]): Promise<FileLine[]>; came(part: Id): string; at(print: string): string | undefined }
 }) {
   const store = o.private
-  const working = new Map<Hex, { job: Id; stop(): void }>() // by taking
+  const working = new Map<Hex, { job: Id; stop(): void }>()
   const waiters = new Set<() => void>()
   let queue = Promise.resolve(), closed = false, beat: (() => void) | undefined
 
@@ -153,7 +139,6 @@ export function openOwnLists(o: {
   function begin(kept: OwnKept, list: ListState, id: Id) {
     const asked = kept.asks[id]!, one = list.parts[id]!
     const local = !o.parts.busy() && ![...working.values()].some(work => work.job !== "")
-    // a part with files is done here, on the Mac that has them
     const files = asked.ask.files ?? []
     const there = local ? o.parts : !files.length && o.mate.free() ? o.mate : undefined
     if (!there) return
@@ -162,7 +147,7 @@ export function openOwnLists(o: {
         const came = o.files!.came(id)
         mkdirSync(came, { recursive: true, mode: 0o700 })
         for (const line of files) copyFileSync(o.files!.at(line.print)!, joinPath(came, basename(line.name)))
-      } catch { return } // a file has gone from this Mac: the part stays open, and its person can change it
+      } catch { return }
     }
     const mac = local ? o.mac() : o.mate.id()
     const taken = write(kept, "pact", { kind: "part.taken", list: kept.id, part: id, ...(mac !== undefined && { mac }) })
@@ -174,12 +159,10 @@ export function openOwnLists(o: {
       working.delete(taken.hash)
       const now = store.get("ownList", kept.id)
       if (!now || now.state !== "going") return
-      // a result whose form is wrong is not used: the part is open again, for the other Mac or for this one
       if (result === null || form(asked.ask, result) !== null) return void write(now, "pact", { kind: "part.back", list: kept.id, part: id, taken: taken.hash, why: "back" })
       const done = write(now, "pact", { kind: "part.done", list: kept.id, part: id, taken: taken.hash, result: print(canon(result), newId()), ai: ["claude", "codex", "local"].includes(o.ai()) ? o.ai() : "other" })
       if (!done) return
       save({ ...now, results: { ...now.results, [done.hash]: { part: id, result } } })
-      // nobody else is there to check it: it is used, and says so
       write(now, "pact", { kind: "part.used", list: kept.id, part: id, done: done.hash })
     }).finally(() => tick())
   }
@@ -194,7 +177,6 @@ export function openOwnLists(o: {
       const now = o.now()
       for (const id of list.order) {
         const one = list.parts[id]!, where = whereIs(list, id, now)
-        // taken before a restart, and nothing is working on it now
         if (where === "taken" && !working.has(one.taken!.hash)) write(kept, "pact", { kind: "part.back", list: kept.id, part: id, taken: one.taken!.hash, why: "back" })
         else if (where === "open" && (one.had[list.asker] ?? 0) < 3) begin(kept, listIn(kept) ?? list, id)
       }
@@ -250,7 +232,6 @@ export function openOwnLists(o: {
   return {
     has: (list: unknown): boolean => typeof list === "string" && store.get("ownList", list) !== undefined,
     forJob(job: Id): WorkList | undefined { const kept = of(job); return kept && view(kept) },
-    /** Whether a job's AI may split here: there is a second Mac of this person's that has asked for work. */
     may: () => o.mate.known(),
 
     async list(details: Commands["list"][0]): Promise<void> {
@@ -292,11 +273,9 @@ export function openOwnLists(o: {
         if (parts.some(part => part.after.includes(details.drop))) throw new Sorry("Another part waits for this one. Change that one first.")
         return send({ ...kept, parts })
       }
-      // "Do it on my Mac" and "Use it anyway" are what happens here by itself
       void tick()
     },
 
-    /** The tools `split` and `parts` of a job's own AI, where its person has a second Mac and no room. */
     async several(job: Id, tool: string, details: unknown, signal: AbortSignal): Promise<Got> {
       if (tool === "split") {
         const before = of(job)
@@ -330,7 +309,6 @@ export function openOwnLists(o: {
         })
       }
     },
-    /** Opens the Mac's own window for choosing, and puts what was chosen with a part. A changed part is a new part. */
     async addFile(listId: unknown, partId: unknown): Promise<void> {
       const kept = typeof listId === "string" ? store.get("ownList", listId) : undefined
       if (!kept || !o.files || typeof partId !== "string") throw new Sorry(NOT_UNDERSTOOD)

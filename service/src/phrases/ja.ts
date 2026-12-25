@@ -1,8 +1,7 @@
-// Japanese. No native speaker has checked this list yet.
 import type { Language, Sum } from "./words.ts"
 
 const digits = "零一二三四五六七八九"
-/** Below ten thousand. One is left unsaid before ten, a hundred and a thousand. */
+/** Below ten thousand. */
 function group(n: number): string {
   let words = ""
   for (const [size, unit] of [[1000, "千"], [100, "百"], [10, "十"], [1, ""]] as const) {

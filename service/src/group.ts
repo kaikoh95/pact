@@ -1,10 +1,7 @@
-// The group's yes, on the Mac of the one whose Pact does it. Their own press comes first, then the room is asked, and
-// while it counts they can take it back. Nothing here allows anything: the gate does, on what is written down.
 import type { Money, Where, Weighty } from "../../engine/src/types.ts"
 import type { Questions } from "./questions.ts"
 import type { Group } from "./rooms.ts"
 
-/** What a job reads when its room is over. */
 export const OVER = "The shared job is over, so nobody can say yes. Start this again outside it."
 
 export type Asked = {
@@ -13,15 +10,15 @@ export type Asked = {
 }
 
 export type Wish = {
-  id: string // the step's
+  id: string
   meaning: Exclude<Weighty, "sign_in"> | "unsure"
   where: Where
   money?: Money
   own: string
   title: string
-  yes: string // the button: "Ask the room, then pay"
-  place: string // the site or app, which the room reads from the signed step
-  lines: string[] // what else it reads. The last one is theirs to change
+  yes: string
+  place: string
+  lines: string[]
 }
 
 export async function askTheRoom(o: {
@@ -30,17 +27,14 @@ export async function askTheRoom(o: {
   questions: Questions
   wish: Wish
   signal: AbortSignal
-  /** Their yes or no, written in their own record. */
   answered(yes: boolean): void
-  /** The question was taken away before they said. */
   gone(why: string): void
-  /** Waits until there is something to look at again. */
   until(ready: () => boolean): Promise<unknown>
   later(ms: number, done: () => void): () => void
   wake(): void
   save(): void
-  changed(): number // counts what the window has shown to change
-  same(): Promise<boolean> // whether it still reads the very same
+  changed(): number
+  same(): Promise<boolean>
 }): Promise<Asked & { taken?: () => boolean; close?: () => void }> {
   const { wish, questions, group, job } = o
   const cannot = group.stopped()
@@ -53,7 +47,6 @@ export async function askTheRoom(o: {
   o.save()
   const cut = () => questions.withdraw(job, "moot", one => one.id === first.id)
   o.signal.addEventListener("abort", cut)
-  // the room may be over before they have said
   let got: Awaited<typeof first.reply> | undefined
   void first.reply.then(said => { got = said; o.wake() })
   await o.until(() => got !== undefined || group.stopped() !== undefined)
@@ -83,7 +76,6 @@ export async function askTheRoom(o: {
     },
   })
   void waiting.reply.then(got => { back = "gone" in got ? "gone" : "back"; o.wake() })
-  /** Takes the card away, once it has begun or nothing will. */
   const close = () => questions.withdraw(job, "moot", one => one.id === waiting.id)
   o.signal.addEventListener("abort", close)
   o.save()
@@ -114,7 +106,7 @@ export async function askTheRoom(o: {
       if (now.is === "yes") return { is: "yes", taken: () => back !== undefined, close: () => { o.signal.removeEventListener("abort", close); close() } }
       if (waitingFor() !== title) {
         questions.retitle(waiting.id, title = waitingFor())
-        o.save() // the job's line says it too
+        o.save()
       }
       await o.until(() => {
         const next = group.tally(wish.id)

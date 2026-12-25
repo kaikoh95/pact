@@ -1,10 +1,3 @@
-// Promises: Pact's word on something that can't be finished now. A promise is a job that sleeps and comes back: one
-// job and one signed record from the word given to how it ended, with each look written into the same story.
-//
-// Between looks nothing of it is open or busy. One heartbeat asks, about once a minute and with no AI, whether a
-// sleeping promise is due. A due one runs a short ordinary look in its own window, under the usual limits, and Pact
-// itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
-// no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
 import { days, limits, seconds } from "../../engine/src/limits.ts"
 import { NO_END } from "../../engine/src/state.ts"
 import { written } from "../../engine/src/money.ts"
@@ -21,24 +14,18 @@ import type { Ledger } from "./record.ts"
 import { title as shortTitle } from "./title.ts"
 import type { Views } from "./views.ts"
 
-/** A promise as it is kept, under its job's id and gone with it. room: the circle it was started in. news: what it
- *  told and nobody has read yet. notes: what happened to it between its looks, each one line of its trail: a part its
- *  person changed, words they gave the next look, what its room said to a purchase. asked: what Pact asked back when
- *  it couldn't read their words into a part, until they write again. seen: what another job of the same person saw of
- *  it along the way, with no look of its own: each is signed into the promise's record as it is noted. */
 export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; seen?: PromiseSighting[] }
 declare module "./private.ts" {
   interface Kinds { promise: PromiseKept }
 }
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
-export const BEAT = seconds(limits.promise.beatSeconds) // the heartbeat
-const AFTER = days(limits.promise.daysAfter) // how long after its date the record of a promise with one takes entries
+export const BEAT = seconds(limits.promise.beatSeconds)
+const AFTER = days(limits.promise.daysAfter)
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
 const flat = (words: unknown, most = Infinity) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
 
-/** A promise's line while it sleeps. */
 export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =>
   p.paused ? "Paused" : p.next ? `Waiting, next look ${when(p.next.at, now)}` : "Waiting"
 
@@ -50,23 +37,12 @@ export function openPromises(o: {
   record: Ledger; private: Private; views: Views
   now(): number
   later(ms: number, done: () => void): () => void
-  /** Tells the person's own browsers that a promise has news: its title and nothing of what was found. */
   notify?(notice: { title: string }): void
-  /** A line in the room it was started in, written as the starter's own Pact. False: the room isn't here. */
   room?: { says(circle: Id, words: string): boolean; here(circle: Id): boolean }
-  /** Whether the Mac is awake: the heartbeat catches up when it wakes. */
   onAwake?(listen: () => void): () => void
-  /** The person's own AI, asked one short question: which parts of a promise their words change. Nothing: no AI of
-   *  theirs can be asked just now. It can do nothing but answer, and every value it gives is checked here. */
   read?(question: string): Promise<string | undefined>
-  /** The shared jobs of a room, for what a promise of that room would buy. on: that one can still be asked. open: a new
-   *  one for this purchase, under the room's rule, and its id. */
   shared?: { on(room: Id): boolean; open(circle: Id, words: string): Promise<Id> }
-  /** Something of a room's promises changed: the room's other members are told how they stand. */
   roomChanged?(circle: Id): void
-  /** What somebody else's Pact saw for a promise, kept by its own file. brief: what the next look is told of the ones
-   *  that wait. looked: a look that could read has checked them. notes: their lines of the trail. A sighting is never
-   *  a look: nothing here finds, tells or buys by one. */
   sightings?: { brief(id: Id): string | undefined; looked(id: Id, n: number): void; notes(id: Id, lookAt: (n: number) => number | undefined): PromiseNote[] }
 }) {
   const { jobs, record, private: store, views, now } = o
@@ -87,9 +63,8 @@ export function openPromises(o: {
     views.changed("promises")
     views.changed("promises/")
     views.changed(`promise/${p.id}`)
-    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
+    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch {}
   }
-  /** The lowest price it read, at a look or along the way in another job of theirs. */
   function best(p: PromiseKept): { at: number; price: Money; where?: string } | undefined {
     const looked = lowest(p.looks)
     let found = looked && { at: looked.at, price: looked.price!, ...(looked.where && { where: looked.where }) }
@@ -98,33 +73,22 @@ export function openPromises(o: {
     }
     return found
   }
-  /** One line of its trail that is no look. */
   const note = (p: PromiseKept, words: string, by: PromiseNote["by"]) => { p.notes = [...p.notes ?? [], { at: now(), words, by }] }
-  /** What its AI has counted over all its looks. It is kept with the job, and is no part of what is signed. */
   const usedBy = (id: Id) => { const used = store.get("job", id)?.used; return used ? used.in + used.out : 0 }
 
-  // ---------- Telling ----------
-
-  /** Only when it matters: what they asked to be told at once, the end, and a weekly line. */
   function tell(p: PromiseKept, words: string) {
     p.news = { at: now(), words }
-    try { o.notify?.({ title: p.title }) } catch { /* the page still shows it */ }
+    try { o.notify?.({ title: p.title }) } catch {}
   }
-  /** In the room it was started in, every look leaves a line, and so does how it ended. */
   function inRoom(p: PromiseKept, words: string) {
     if (p.room === undefined) return
-    try { o.room?.says(p.room, `${p.title}: ${words}`.slice(0, 1000)) } catch { /* the room is away, and the promise goes on */ }
+    try { o.room?.says(p.room, `${p.title}: ${words}`.slice(0, 1000)) } catch {}
   }
 
-  // ---------- Signing ----------
-
-  /** What was promised, in words that stay here. The record has their print. */
   const terms = (p: Held & { sentence: string }) => store.keep(JSON.stringify({
     sentence: p.sentence, what: p.what, ...(p.by !== undefined && { by: p.by }), ...(p.every && { every: p.every }), ...(p.tell && { tell: p.tell }),
     ...(p.budget && { budget: p.budget }),
   }), (p as PromiseKept).id)
-
-  // ---------- Making ----------
 
   function parts(details: Commands["promise"][0]): Parts {
     const given = Object(details) as Commands["promise"][0]
@@ -139,9 +103,6 @@ export function openPromises(o: {
     return made
   }
 
-  /** The job that carries it, its first entries, and its word in the record. It sleeps until its first look.
-   *  Its record ends by its person's own date and never by one of Pact's: without a date it names no end, as their own
-   *  jobs do, and runs until they release it. One signed before that keeps the end it was signed with. */
   function make(made: Parts, more: { recipe?: string; blanks?: Record<string, string>; room?: Id; after?: Id } = {}): PromiseKept {
     const at = now(), first = Math.max(at, firstLook(made, at))
     const said = sentence(made, at), title = shortTitle(made.what.charAt(0).toUpperCase() + made.what.slice(1), 40)
@@ -165,22 +126,19 @@ export function openPromises(o: {
     return p
   }
 
-  // ---------- Ending ----------
-
   const CLOSES: Record<"kept" | "broken" | "released", Outcome> = { kept: "done", broken: "failed", released: "stopped" }
 
-  /** Its ending goes into the record first, then the job that carried it closes. told: the job has ended already. */
   function finish(p: PromiseKept, outcome: "kept" | "broken" | "released", why: string, how: { closed?: true } = {}) {
     if (p.ended) return
     const at = now()
     try {
       record.write(p.id, outcome === "released" ? "person" : "gate", { kind: "promise.ended", outcome, why: store.keep(why, p.id) })
     } catch (error) {
-      // one that can't be written is tried again at the next beat: nothing is called kept or broken that isn't signed
+      // nothing is called kept or broken that isn't signed: it is tried again at the next beat
       console.error(`Pact couldn't write down how a promise ended: ${error instanceof Error ? error.name : "unknown"}`)
       return
     }
-    if (how.closed) try { record.seal(p.id) } catch { /* it is written, and sealed with the next thing that is */ }
+    if (how.closed) try { record.seal(p.id) } catch {}
     p.ended = { outcome, why, at }
     delete p.next
     if (looking?.id === p.id) looking = undefined
@@ -194,24 +152,19 @@ export function openPromises(o: {
     if (!how.closed) jobs.endPromise(p.id, CLOSES[outcome], outcome === "released" ? "person" : "gate", words)
   }
 
-  // ---------- A look ----------
-
-  /** A due promise starts its look, if no other is at one. What fell away while the Mac was off is counted first. */
   function start(p: PromiseKept) {
     const at = now()
     if (!jobs.look(p.id)) return
     looking = { id: p.id, due: p.next!.at, missed: missed(p, at) }
     views.changed("promises")
     views.changed(`promise/${p.id}`)
-    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
+    if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch {}
   }
 
   type Done = { found: string; where?: string; cents?: number; trouble?: string; tell?: boolean; next_minutes?: number; why?: string; done?: boolean }
-  let limited = false // set only by Pact itself, for the look it is writing down: never by what an AI sends
-  let hung = false // the same, for a look whose AI stopped answering
+  let limited = false // set only by Pact itself, never by what an AI sends
+  let hung = false
 
-  /** The look is over: what it found is signed and added to the trail, Pact's own choice of the next look is held to
-   *  what the promise says, and the promise sleeps again or ends. */
   function looked(id: Id, d: Done): string {
     const p = get(id), at = now()
     const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0 }
@@ -221,7 +174,6 @@ export function openPromises(o: {
     const used = usedBy(id)
     const look: Look = {
       n: p.looks.length + 1, at, due: mine.due, found: flat(d.found, 400) || (trouble ?? "Nothing to say"), ...(where && { where }),
-      // a price only where the look could read: one it couldn't is never guessed
       ...(d.cents !== undefined && trouble === undefined && { price: { cents: d.cents, currency: currency() } }),
       ...(trouble !== undefined && { trouble, ...((limited || hung) && { limit: true as const }) }), ...(mine.missed > 0 && { missed: mine.missed }),
       ...(p.by !== undefined && (mine.due >= p.by || at >= p.by) && { last: true as const }),
@@ -238,8 +190,7 @@ export function openPromises(o: {
     p.used = used
     if (next) p.next = next
     else delete p.next
-    // its own look that could read is what checks a tip. One that couldn't leaves it waiting for the next
-    if (trouble === undefined) try { o.sightings?.looked(id, look.n) } catch { /* it is checked by the next look */ }
+    if (trouble === undefined) try { o.sightings?.looked(id, look.n) } catch {}
     const fell = look.missed ? `Missed ${look.missed} ${look.missed === 1 ? "look" : "looks"} while this Mac was asleep or off. ` : ""
     const said = hung ? `I couldn’t finish this look: the AI stopped answering.${next ? ` I’ll look again ${when(next.at, at)}.` : ""}`
       : look.limit ? `I couldn’t look this time: ${look.trouble}. I’ll try again.` : look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
@@ -248,8 +199,8 @@ export function openPromises(o: {
     inRoom(p, `${fell}Look ${look.n}: ${said}${then}`)
     const ending = d.done ? { outcome: "kept" as const, why: `I finished what I promised after ${p.looks.length} ${p.looks.length === 1 ? "look" : "looks"}.` } : settle(p, at)
     if (look.told) tell(p, look.found)
-    else if (look.missed && p.every) tell(p, fell.trim()) // a missed Monday is said, not silent
-    else if (!ending && summaryDue(p, at)) { // the end says it all itself
+    else if (look.missed && p.every) tell(p, fell.trim())
+    else if (!ending && summaryDue(p, at)) {
       tell(p, summary(p, at, money))
       p.summed = at
     }
@@ -259,7 +210,6 @@ export function openPromises(o: {
     return ending ? "The promise has ended." : `Written down. This look is over, and the promise sleeps until its next look${next ? ` ${when(next.at, at)}` : ""}.`
   }
 
-  /** What one look's AI is told: the promise, what it found so far, and how a look ends. */
   function brief(id: Id): string | undefined {
     const p = store.get("promise", id)
     if (!p || p.ended) return
@@ -279,7 +229,6 @@ export function openPromises(o: {
     ].filter(Boolean).join("\n")
   }
 
-  /** In any job: its AI offers a promise, the person sees its parts and says yes or no. */
   async function offer(job: Going, d: { what: string; days?: number; every?: Every["each"]; n?: number; tell?: string }): Promise<Got> {
     if (job.kept.promise) return { words: "This job is a promise already. End this look with look_done." }
     if (job.kept.part || job.kept.room !== undefined) return { words: "A promise can only be offered in their own job. Finish, and say what could be watched." }
@@ -296,7 +245,7 @@ export function openPromises(o: {
       lines: [said, "What it uses of your AI shows on its page.", "You can change, pause or release it under Promises."],
       yes: "Yes, promise", no: "Not now",
     })
-    jobs.keep(job.id, () => {}) // the job shows that it asks
+    jobs.keep(job.id, () => {})
     const reply = await asked.reply
     jobs.keep(job.id, () => {})
     if ("gone" in reply) return { words: "They didn't answer that. Go on, or finish." }
@@ -310,18 +259,12 @@ export function openPromises(o: {
     return { words: "They said yes. The promise is given and its looks go on by themselves. End this job with finish, and say what you found so far." }
   }
 
-  // ---------- Glancing along the way ----------
-
-  /** The promises a job may note a sighting for: its own person's, open and not paused, and never the one it is a look
-   *  of. A part of somebody else's job has none, and a shared job only the ones its own room already sees. Every promise
-   *  in this store is this person's own: nobody else's is ever here to be named. */
   function watched(job: Going): PromiseKept[] {
     if (job.kept.part || job.kept.apart) return []
     const room = job.kept.room !== undefined ? job.kept.circle ?? "" : undefined
     return all().filter(p => !p.ended && !p.paused && p.id !== job.id && (room === undefined || p.room === room))
   }
 
-  /** What a job's AI is told of them: a short list, and that it never goes looking. */
   function watching(job: Going): string | undefined {
     const list = watched(job)
     if (!list.length) return
@@ -331,17 +274,13 @@ export function openPromises(o: {
     ].join("\n")
   }
 
-  /** A job saw what a promise watches. It is signed into that promise's record by the Pact, as a look is, and is no look:
-   *  the promise's rhythm and its count of looks stay as they are. What they asked to be told at once is held to it here. */
   function saw(job: Going, d: { promise?: unknown; found?: unknown; where?: unknown; cents?: unknown; tell?: unknown }): Got {
     const p = watched(job).find(one => one.id === d.promise)
     if (!p) return { words: "That is not something they have you watching, so nothing was noted. Go on with this job." }
     const at = now(), found = flat(d.found, 400), where = flat(d.where, 100) || undefined
     if (!found) return { words: "Say in one line what you saw. Nothing was noted." }
     const price: Money | undefined = typeof d.cents === "number" && Number.isSafeInteger(d.cents) && d.cents >= 0 ? { cents: d.cents, currency: currency() } : undefined
-    // the same thing on the same page of the same job is one line
     if (p.seen?.some(one => one.job === job.id && one.where === where && (price ? one.price?.cents === price.cents : one.found === found))) return { words: "That is noted already. Go on with this job." }
-    // an amount they named is held to the price that was read. Without one, it is for whoever saw the page to say
     const told = p.tell !== undefined && (meets(p.tell, price) ?? d.tell === true)
     const title = flat(job.kept.title, 80) || "a job"
     const seen: PromiseSighting = { at, found, ...(where && { where }), ...(price && { price }), job: job.id, title, ...(told && { told: true as const }) }
@@ -354,15 +293,13 @@ export function openPromises(o: {
     const words = `Seen while doing “${title}”: ${found}${where ? `, at ${where}` : ""}`
     if (told) tell(p, words)
     save(p)
-    jobs.tell(p.id, words) // in the promise's own story, on this Mac. Nothing of it goes to a room
+    jobs.tell(p.id, words)
     return { words: "Noted for that promise. Go on with this job." }
   }
 
   jobs.promises({
     brief,
     watching,
-    // Pact has no cap of its own on what a promise uses. When the AI's own provider says it is at its limit, that look
-    // couldn't: it is written down so, in plain words, and the next one is when the provider said, or as usual
     limit(id, words, until) {
       if (looking?.id !== id && jobs.resting(id) !== false) return
       const wait = until !== undefined && until > now() ? Math.ceil((until - now()) / MINUTE) + 1 : undefined
@@ -377,56 +314,39 @@ export function openPromises(o: {
       if (tool === "promise") return offer(job, d as Parameters<typeof offer>[1])
       if (tool === "saw_for_promise") return saw(job, d)
       if (!job.kept.promise) return { words: "That is only for a look of a promise. End this job with finish." }
-      // an AI that ends a look with finish has still ended the look, and the promise goes on
       const done: Done = tool === "finish" ? { found: String(d.result ?? ""), ...(d.done === false && { trouble: "The look didn't get through" }) } : d as Done
       return { words: looked(job.id, done), ended: true }
     },
   })
 
-  // ---------- A look that has hung ----------
-
-  // A look is never ended for the time it takes. Its job counts the silence of its AI's run, as every job's is counted
-  // (SILENT, in jobs.ts), and says so here when it has hung.
-
-  /** The look is put down as one that couldn't, its AI's run is ended with it, and the next look comes at its usual time. */
   function stalled(id: Id) {
     if (looking?.id !== id && jobs.resting(id) !== false) return
     hung = true
     try {
       looked(id, { found: "", trouble: "The AI stopped answering" })
     } catch {
-      // it couldn't be written down: the look is put down all the same, is due still, and is done again
       looking = undefined
       const p = store.get("promise", id)
       if (p && !p.ended) jobs.sleep(id, waiting(p, now()), p.next?.at)
     } finally { hung = false }
   }
 
-  // ---------- The heartbeat ----------
-
-  /** Is any sleeping promise due? Nothing here uses an AI. After sleep or a restart it is the same question, and what
-   *  fell away meanwhile is counted when the look starts. */
   function beat() {
     if (closed) return
     const at = now()
-    // a look takes as long as it takes. It is over when its job says so, and it is given up here only by what its job
-    // is: one that ended, or was put to sleep by something else, is at no look any more
     if (looking && jobs.resting(looking.id) !== false) looking = undefined
     for (const p of all().filter(one => !one.ended).sort((a, b) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity))) {
       try {
         if (jobs.resting(p.id) === undefined) { gone(p, "The job that carried it had ended."); continue }
-        // also under a look that never got going: the date doesn't wait for it
         const ending = settle(p, at)
         if (ending) { finish(p, ending.outcome, ending.why); continue }
         if (!looking && due(p, at)) start(p)
-        else if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(p, at), p.next?.at) // "tomorrow" becomes "today"
+        else if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(p, at), p.next?.at)
       } catch (error) {
         console.error(`Pact couldn't look after a promise: ${error instanceof Error ? error.name : "unknown"}`)
       }
     }
   }
-  /** Its job ended without the promise's own ending. If the date had passed by then, that is what it is held to:
-   *  kept or broken by what Pact did. Otherwise the person stopped it, which lets Pact off its word. */
   function gone(p: PromiseKept, why: string) {
     const ending = settle(p, now())
     if (ending) finish(p, ending.outcome, ending.why, { closed: true })
@@ -439,8 +359,6 @@ export function openPromises(o: {
     if (p && !p.ended) gone(p, "You stopped it.")
   }))
   if (o.onAwake) stops.push(o.onAwake(beat))
-
-  // ---------- What windows see and ask ----------
 
   const shown = (look: Look): PromiseLook => ({
     n: look.n, at: look.at, found: look.found, ...(look.where && { where: look.where }), ...(look.price && { price: look.price }),
@@ -482,18 +400,8 @@ export function openPromises(o: {
   })
   stops.push(store.onChange((kind, id) => { if (kind === "job" && store.get("promise", id)) { views.changed("promises"); views.changed(`promise/${id}`) } }))
 
-  // ---------- Changing and steering ----------
-
   const sameMoney = (a: Money | undefined, b: Money | undefined) => a?.cents === b?.cents && a?.currency === b?.currency
 
-  /**
-   * Changes its parts, signed by the person. A budget is never rewritten: the grant that carried it is ended and a fresh
-   * one given for the new amount, and the change names it, so the record shows who raised or lowered it and when.
-   * A date that moves, or is taken away, moves the end of its record and of its grant the same way: a later end is
-   * signed into the record first, because no grant outlasts its record, then the grant is given anew to that end, and
-   * the change names both. So a promise really lasts until the date it has now, and one without a date has no end.
-   * What changed comes back as lines, each of which is in its trail.
-   */
   function change(p: PromiseKept, details: Omit<Commands["changePromise"][0], "id" | "release" | "seen">): string[] {
     const at = now()
     const whole = (n: unknown, least: number, most: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= least && n <= most
@@ -501,8 +409,6 @@ export function openPromises(o: {
     const budget: Money | undefined = details.budgetCents === undefined ? p.budget : details.budgetCents === null ? undefined : { cents: details.budgetCents, currency: currency() }
     const changed: Parts = {
       what: details.what !== undefined ? flat(details.what) : p.what,
-      // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
-      // a date can be taken away from one that repeats: then it goes on until they release it
       ...(details.by !== null && (details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
       ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell) ? { tell: flat(details.tell) } : {} : p.tell ? { tell: p.tell } : {}),
       ...(budget && { budget }),
@@ -517,8 +423,6 @@ export function openPromises(o: {
       changed.what !== p.what && `You changed what it is about to: ${changed.what}`,
     ].filter((line): line is string => !!line)
     const terms_ = lines.length > 0
-    // a look that waits for an answer was asked under the grant it has: that is answered first
-    // where its record ends, by the date it has now. Only a date that changed moves it: one signed before keeps its end
     const ends = jobs.ends(p.id), until = changed.by !== undefined ? changed.by + AFTER : NO_END
     const moved = changed.by !== p.by && ends !== undefined && until !== ends
     if ((moved || !sameMoney(budget, p.budget)) && jobs.desk.questions.of(p.id)) throw new Sorry(`It is asking you something. Answer that first, then change the ${sameMoney(budget, p.budget) ? "date" : "budget"}.`)
@@ -528,15 +432,13 @@ export function openPromises(o: {
     if (details.pause === true) next.paused = true
     else if (details.pause === false) delete next.paused
     if (details.next !== undefined) next.next = { at: details.next, why: "You chose this time" }
-    // a date or a rhythm that changed, or a pause that ended past its look: the next look is worked out again
     else if (details.by !== undefined || details.every !== undefined || !next.next || (next.by !== undefined && next.next.at > next.by)) {
       const again = nextLook(next, at, next.next && next.next.at > at && (next.by === undefined || next.next.at <= next.by) ? next.next : undefined)
       if (again) next.next = again
     }
     if (terms_ || details.pause !== undefined) {
-      // a later end is the record's first: the promise as it stood, and how long its record now lasts
+      // a later end is signed into the record first, because no grant outlasts its record
       if (moved && until > ends) record.write(p.id, "person", { kind: "promise.changed", terms: terms(p), ...(p.by !== undefined && { by: p.by }), until })
-      // the person's own fresh grant next, for the new amount or to the new end, and then the change that names it
       const grant = moved || !sameMoney(budget, p.budget) ? jobs.regrant(p.id, budget, moved ? until : undefined) : undefined
       record.write(p.id, "person", {
         kind: "promise.changed", terms: terms(next), ...(next.by !== undefined && { by: next.by }), ...(details.pause !== undefined && { paused: details.pause }),
@@ -546,19 +448,12 @@ export function openPromises(o: {
     for (const line of lines) note(next, line, "you")
     delete next.asked
     save(next)
-    // a look that is under way is let finish. Paused, it sleeps from then on
     if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(next, at), next.next?.at)
     if (terms_) jobs.tell(p.id, `${lines.join(". ")}. ${next.sentence}`)
     beat()
     return lines
   }
 
-  /**
-   * Steers it in the person's own words, as a job is steered. Their own AI reads the words into the promise's parts,
-   * and every value is checked before it counts: what is a part is changed and signed as from the form, and what is no
-   * part goes to the next look as it is. Words that can't be read into a part with confidence change nothing: Pact asks
-   * back in one line.
-   */
   async function steer(id: unknown, given: unknown): Promise<Commands["steerPromise"][1]> {
     const before = get(id), said = visible(hideText(String(given ?? ""))).trim()
     if (before.ended) throw new Sorry("That promise has ended.")
@@ -567,8 +462,8 @@ export function openPromises(o: {
     try {
       const answer = await o.read?.(steerQuestion(before, said, now()))
       if (answer !== undefined) reading = readSteer(answer, said, before, { now: now(), currency: currency() })
-    } catch { /* its AI couldn't answer: the words go to the next look as they are */ }
-    const p = get(id) // it may have changed while its AI read
+    } catch {}
+    const p = get(id)
     if (p.ended) throw new Sorry("That promise has ended.")
     if (reading && "ask" in reading) {
       jobs.promiseSaid(p.id, said, false)
@@ -578,7 +473,6 @@ export function openPromises(o: {
       return { changed: [], ask: reading.ask }
     }
     const { rest, ...parts } = reading?.parts ?? { rest: said }
-    // their words are in the job first, and to the next look's AI where something of them is for it
     jobs.promiseSaid(p.id, said, rest !== undefined)
     const lines = Object.keys(parts).length ? change(p, {
       ...(parts.what !== undefined && { what: parts.what }), ...(parts.by !== undefined && { by: parts.by }), ...(parts.every && { every: parts.every }),
@@ -594,9 +488,6 @@ export function openPromises(o: {
     return { changed: [...lines, passed], ...(!reading && { unread: true as const }) }
   }
 
-  // ---------- A room's promise that would buy ----------
-
-  /** The shared job a purchase is asked in: the one this promise has while it is on, or a new one in its room now. */
   async function askRoom(job: Going) {
     const p = get(job.id)
     if (p.room === undefined || !o.shared || !o.room?.here(p.room)) throw new Sorry("Its room isn’t here any more, so nobody there can be asked.")
@@ -610,13 +501,12 @@ export function openPromises(o: {
     inRoom(p, words)
   }
 
-  /** What the room said, or what the press did, is one line of the trail and one in the room. A no ends nothing. */
   function roomSaid(id: Id, how: RoomSaid) {
     const p = store.get("promise", id)
     if (!p || p.ended) return
     const about = how.title.replace(/\?$/, "")
     const words: Record<RoomSaid["is"], string | undefined> = {
-      yes: undefined, // what the press does is said when it is known
+      yes: undefined,
       no: `The room said no to “${about}”, so nothing was bought. I go on looking.`,
       late: `The room didn’t answer “${about}” in time, so nothing was bought. I go on looking.`,
       back: `“${about}” was taken back before the room had said yes, so nothing was bought. I go on looking.`,
@@ -644,7 +534,7 @@ export function openPromises(o: {
         ...(details.recipe !== undefined && { recipe: String(details.recipe), ...(details.blanks && { blanks: details.blanks }) }),
         ...(details.room !== undefined && { room: String(details.room) }), ...(details.after !== undefined && { after: String(details.after) }),
       })
-      beat() // one that looks at once doesn't wait a minute for it
+      beat()
       return { promise: p.id, sentence: p.sentence, first }
     },
     async changePromise(details) {
@@ -662,8 +552,6 @@ export function openPromises(o: {
 
   return {
     handlers,
-    /** What a room's other members are told of this person's promises there: how each stands, and nothing of its job.
-     *  Open ones, and those that ended in the last week. */
     ofRoom(circle: Id): RoomPromise[] {
       const at = now()
       return all().filter(p => p.room === circle && (!p.ended || at - p.ended.at < 7 * DAY)).sort((a, b) => b.made - a.made).map(p => {
@@ -676,10 +564,7 @@ export function openPromises(o: {
         }
       })
     },
-    /** The promises that are looking now: neither ended nor paused. What each is about, and nothing of how it stands. */
     watching: () => all().filter(p => !p.ended && !p.paused).map(p => ({ id: p.id, title: p.title, what: p.what })),
-    /** Its next look is brought forward, with why: somebody else's Pact saw something, and only a look of its own
-     *  can say whether that is so. Held to what the promise says, as every next look is. Nothing else of it changes. */
     sooner(id: Id, why: string) {
       const p = store.get("promise", id), at = now()
       if (!p || p.ended || p.paused || looking?.id === id) return
@@ -689,9 +574,7 @@ export function openPromises(o: {
       save(p)
       if (jobs.resting(id)) jobs.sleepLine(id, waiting(p, at), next.at)
     },
-    /** Whether that job is a promise that hasn't ended. */
     is: (job: Id) => { const p = store.get("promise", job); return !!p && !p.ended },
-    /** Pact is closing under a look: the look is put down, not the promise. It is due still, and is done after the start. */
     rest(job: Id) {
       const p = store.get("promise", job)
       if (!p || p.ended) return

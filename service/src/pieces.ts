@@ -1,25 +1,20 @@
-// Cuts a recording, an ordinary .mp4, into pieces that a browser can start from anywhere, without making the
-// pictures again. A piece runs from one fresh picture to the next and plays by itself.
 import {
   ALL_FORMATS, BufferTarget, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, Input, Mp4OutputFormat, Output,
   type EncodedPacket,
 } from "mediabunny"
 
 export type Pieces = {
-  type: string // with the codecs, as a browser is asked whether it can play them
+  type: string
   seconds: number
-  keys: number[] // where each piece starts
+  keys: number[]
   piece(i: number): Promise<Uint8Array>
-  first(i: number): Promise<Uint8Array> // the fresh picture a piece starts with, by itself, as the live picture sends them
+  first(i: number): Promise<Uint8Array>
   close(): void
 }
 
 const GAP = 0.1 // seconds without sound that a player steps over by itself
 
-/**
- * The sound of one stretch, with no hole in it. A browser refuses a piece that has no place for sound, and waits
- * where there is none, so the nearest bit of sound is held over wherever the film has no sound of its own.
- */
+/** A browser refuses a piece that has no place for sound, and waits where there is none, so the nearest sound is held over. */
 async function soundOf(sounds: EncodedPacketSink, from: number, to: number): Promise<EncodedPacket[]> {
   const all: EncodedPacket[] = []
   let one = await sounds.getPacket(from) ?? await sounds.getFirstPacket()
@@ -38,7 +33,6 @@ async function soundOf(sounds: EncodedPacketSink, from: number, to: number): Pro
 // A browser can show what has arrived of a piece once one of these is whole, so a slow line starts sooner.
 const FRAGMENT = 0.25
 
-/** H.264 as it stands in an mp4, made to stand alone: with the two parts that say how to read it, and 4-byte marks. */
 function alone(description: Uint8Array, data: Uint8Array): Uint8Array {
   const mark = Uint8Array.of(0, 0, 0, 1), out: Uint8Array[] = []
   let at = 5

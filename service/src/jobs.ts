@@ -1,5 +1,3 @@
-// The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
-// and the AI that works on each.
 import { NO_END } from "../../engine/src/state.ts"
 import { existsSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -28,118 +26,92 @@ import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
 
 export type Outcome = "done" | "stopped" | "failed"
-/** 0.4: a part of somebody else's job, as a job here. grant: what its grant carries. for: whose it is, by name. */
 export type PartOf = { grant: NonNullable<import("../../engine/src/types.ts").Grant["part"]>; for: string; title: string; minutes: number }
-/** What the file that does parts gives the jobs: the brief and first message, the tools a part has, and its clean window. */
 export type PartHooks = {
   brief(job: Going): { brief: string; wish: string; folder?: string }
-  /** Every call of a part's AI comes through here. usual: the tool as any job has it. */
   tool(job: Going, tool: string, details: Record<string, any>, signal: AbortSignal, usual: () => Promise<Got>): Promise<Got>
-  /** Where an address opens: the clean window of this part. Nothing for an own part, which uses the person's own apps. */
   clean(job: Going): Promise<{ part: string; door: number; folder: string }> | undefined
   saw(job: Going, sight: import("./hand.ts").Sight): void
 }
-/** A promise: what its file gives the jobs. brief: what this look's AI is told of the promise. tool: its answer to
- *  look_done and promise. limit: its AI's provider said it is at its own limit, during a look: until, if it said when. */
-/** A room keeping an eye out: what its file gives the jobs. brief: the list a job's AI is given to notice, in a job
- *  that runs anyway. tool: its answer to tip, held against the page as Pact itself last read it for that job. */
 export type EyesHooks = {
   brief(job: Id): string | undefined
   tool(job: Id, details: Record<string, any>, saw: { sight?: Sight | undefined; text?: string | undefined }): Got
 }
 export type PromiseHooks = {
   brief(job: Id): string | undefined
-  /** What any job's AI is told of the promises its person has open: what they watch, to note if it happens to see one. */
   watching?(job: Going): string | undefined
   limit?(job: Id, words: string, until?: number): void
-  /** The AI of its look has hung: the look is put down as one that couldn't, and the next comes at its usual time. */
   hung?(job: Id): void
   tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
-  /** What its person wrote on its job's page: read into the promise's parts, and what is no part goes to the next look. */
   steer?(job: Id, words: string): Promise<unknown>
-  /** A look of a promise that was started in a room has come to something that pays: the shared job that is asked is
-   *  there after this, opened now if none is on. It rejects with words for the AI when the room can't be asked. */
   room?(job: Going): Promise<void>
-  /** How that came out: what the room and its starter said, or what the press did. */
   heard?(job: Id, how: RoomSaid): void
 }
-/** What became of something a room's promise asked its room about. is: the room's yes isn't a purchase yet; done, failed
- *  and unknown are what the press did. */
 export type RoomSaid = { is: "yes" | "no" | "late" | "back" | "cannot" | "done" | "failed" | "unknown"; title: string; why?: string }
-/** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
- *  brain: the one it waits for. look: "Look again" is offered. */
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
 
-/** A job that hasn't ended. */
 export type Going = {
   id: Id
   grant: Id
   most?: Money
   kept: JobKept
-  until: number // when its permission ends, and with it the job
-  expiry?: () => void // cancels the timer for that
+  until: number
+  expiry?: () => void
   end?: Outcome
-  brain?: string // whose AI is running
-  closing?: Id // the question asked for an AI that stopped talking
-  you: boolean // the person has the window
-  lent?: boolean // 0.3: a member of a room has the hand in its window, and its own AI waits
-  /** Counts take-overs and pauses: what was begun before one is never finished after it. */
+  brain?: string
+  closing?: Id
+  you: boolean
+  lent?: boolean
   taken: { n: number; why: "taken" | "paused" }
-  seenTaken: number // that count when the AI was last given a window
-  said: string[] // steering the AI hasn't had yet
-  onCall?: true // something of it was said on a call
-  heard: string[] // everything the person said in this job, to hold `remember` against
-  filled: string[] // and what they filled into a recipe's blanks
-  notices: string[] // Pact's own words for the next answer
+  seenTaken: number
+  said: string[]
+  onCall?: true
+  heard: string[]
+  filled: string[]
+  notices: string[]
   declined: Set<string>
   did: Map<string, { at: number; result: Result }>
-  handing?: Theirs | "other" // the step the person is asked to do
-  /** While the Mac is locked. asked: it has asked them to unlock it, once. theirs: they took over to do that. */
+  handing?: Theirs | "other"
   unlock?: "asked" | "theirs"
-  unlockAsk?: Id // the question that asked
-  whole?: true // they switched to the whole screen, for as long as they have the window
-  looks?: true // they let Pact look at the whole screen until the job ends
-  noted?: Set<string> // what was written down of what they did alone since they took over, each once
-  typed?: string // the mark of the field typed into last
-  windows: number[] // the ones it uses, the current one last
-  shownWindow?: number // the current one that was last told of
+  unlockAsk?: Id
+  whole?: true
+  looks?: true
+  noted?: Set<string>
+  typed?: string
+  windows: number[]
+  shownWindow?: number
   bundles: Map<number, string>
   browser?: number
-  sight?: Sight // as the AI was last given it
+  sight?: Sight
   text?: string
-  knows?: { window: number; page?: string; text: string; all: boolean } // what the AI was last given of a window, as text
+  knows?: { window: number; page?: string; text: string; all: boolean }
   pictured?: { window: number; scale: number }
-  changed: number // what its window shows changed
-  usable: number // how often a window it waited for has become usable again
-  picturing?: Promise<void> // a picture for the lists is being taken
-  stale?: boolean // the window has been used since that one was asked for
-  endedAt?: number // the take-overs there had been when it ended
-  borrow?: boolean // they said Pact may take the keyboard for a moment, for the rest of this job
+  changed: number
+  usable: number
+  picturing?: Promise<void>
+  stale?: boolean
+  endedAt?: number
+  borrow?: boolean
   spot?: Box
-  used?: boolean // what is there has been pressed
+  used?: boolean
   say?: string
   because?: string
   moved: number
-  held?: string // waiting for a window another job has
-  waiting?: string // waiting for something in the window
+  held?: string
+  waiting?: string
   ai?: Hold
-  /** A promise between two looks: nothing of it is open or busy. The words are its line, such as when it looks next. */
   asleep?: string
-  offer?: Id // the question that offers another AI
-  skip: string[] // AIs not to go on with
-  nudged: boolean // told once to go on or finish
+  offer?: Id
+  skip: string[]
+  nudged: boolean
   run?: Run
-  generation: number // of its AI's run: an older one is no longer heard
-  /** Of the run it has now. signs: how often it showed that it is alive, by anything its AI said, used or asked for.
-   *  calls: tools of Pact it waits in, where the wait is Pact's or the person's. lively: its AI's program says things
-   *  while it works. One on this Mac is so only once its server has sent an answer piece by piece: where it answers
-   *  all at once, its silence tells nothing. quiet: its silence, as it is counted. */
+  generation: number
   signs: number
   calls: number
   lively: boolean
   quiet: Quiet
   starting: boolean
-  cut: AbortController // cuts short what only reads or waits, never an act
+  cut: AbortController
   queue: Promise<unknown>
   wake: Set<() => void>
 }
@@ -153,58 +125,46 @@ type Deps = {
   later: (ms: number, done: () => void) => () => void
   ais: Ais
   recipes?: Pick<Recipes, "ready">
-  looked: Promise<unknown> // the first look for AIs
-  allow(free: Limits["free"][number]): void // signs one more thing allowed ahead
-  mayWork?(room: Id): string | undefined // why a job can't be asked for in a room, if it can't
+  looked: Promise<unknown>
+  allow(free: Limits["free"][number]): void
+  mayWork?(room: Id): string | undefined
   circleOf?(room: Id): Id | undefined
-  group?(room: Id): Group // what a room's job asks of its room
+  group?(room: Id): Group
   onPause(listen: (on: boolean) => void): () => void
-  limitsPutBack?: () => boolean // whether what is used had been changed outside Pact, and was put back
-  recording?: (job: Id) => boolean // whether a film of it is running
-  call?: () => "listening" | "speaking" | undefined // on a call: what the avatar's rings show
-  own?: (address: string) => boolean // whether it is Pact's own
-  second?: Seconding // who says a second yes, if a browser can say one
-  friend?: (job: Id) => string | undefined // the friend who has that job's window, by name
-  shown?: (job: Id) => boolean // whether a friend in that job is shown the whole screen
-  till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
-  held?: () => number // 0.4: what their yes to shares holds in this month, which counts as paid until it is let go
-  /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
+  limitsPutBack?: () => boolean
+  recording?: (job: Id) => boolean
+  call?: () => "listening" | "speaking" | undefined
+  own?: (address: string) => boolean
+  second?: Seconding
+  friend?: (job: Id) => string | undefined
+  shown?: (job: Id) => boolean
+  till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end">
+  held?: () => number
   theirs?: { firstRun(recipe: Id | undefined): boolean; quoted(recipe: Id | undefined): string | undefined }
 }
 
 export type Seconding = {
-  who(): { id: Id; key: Hex; name: string; here: boolean } | undefined // here: their browser is still paired
+  who(): { id: Id; key: Hex; name: string; here: boolean } | undefined
   watch(changed: () => void): () => void
 }
 
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
 
-// ---------- An AI that has hung ----------
-
-// How long an AI's run may show nothing at all of itself before it is taken to have hung, for any job and for a look
-// of a promise alike. It is no bound on a job: one that works for hours says or uses something every few minutes, and
-// every sign starts this again. Only silence counts, and only the AI's own: not a wait in one of Pact's tools, for a
-// window, the person or a room, not the Mac's sleep, and not an AI on this Mac whose server answers all at once.
-// Between two signs the longest quiet a working AI has is one answer from its provider, and the programs give up on
-// one themselves: Claude's after ten minutes, Codex's after five without a word. Three times the longer of those is
-// no slow answer any more. It is a way to tell, not a platform bound, so it is here and not in limits.json.
+// Three times the longest a provider's program waits for one answer by itself (Claude's: ten minutes).
+// A way to tell a hang, not a platform bound, so it is here and not in limits.json.
 export const SILENT = 30 * 60_000
-/** How often the silence is counted. A Mac that slept counts as one of these, however long it was. */
+/** A Mac that slept counts as one of these, however long it was. */
 export const LISTEN = 60_000
 const HUNG = "The AI stopped answering. Try again?"
 
-/** A run's silence. signs: what it had shown of itself when it was last counted. still: how long nothing has been
- *  added since. seen: when it was last counted. */
 export type Quiet = { signs?: number; still: number; seen: number }
 
-/** Counts on: the same number of signs as last time adds the time since, and anything else starts again. signs is
- *  nothing while silence tells nothing. True in hung: nothing for as long as SILENT. */
 export function silence(was: Quiet, signs: number | undefined, at: number): Quiet & { hung: boolean } {
   const since = Math.min(Math.max(0, at - was.seen), LISTEN)
   const still = signs !== undefined && signs === was.signs ? was.still + since : 0
   return { ...(signs !== undefined && { signs }), still, seen: at, hung: still >= SILENT }
 }
-const RAN_OUT = "This job ran out of time" // only one whose own record names an end: a part, a promise, or a job begun before jobs had none
+const RAN_OUT = "This job ran out of time"
 const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
 const DONE: Partial<Record<Went["meaning"], (at: string) => string>> = {
@@ -219,7 +179,6 @@ const MAYBE: Partial<Record<Went["meaning"], (at: string) => string>> = {
 const NOT_DONE = { stopped: "Stopped", failed: "It didn't work" }
 const LED_IN = /^(Stopped|It didn't work)\. [^\n]*(\n\n|$)/
 
-/** What a job that ended without being done says had gone out all the same. Nothing, if nothing that matters had. */
 function wentWords(state: string, went: Went[] = [], mine: string): string | undefined {
   const paid = new Map<string, Money & { place: string; result: Went["result"] }>()
   const said: string[] = []
@@ -241,25 +200,24 @@ function wentWords(state: string, went: Went[] = [], mine: string): string | und
 
 const STILL_KEPT = 10_000
 
-/** How the files of a job's pictures begin. */
 export const stillsOf = (job: Id) => `job-${print(job, "still").slice(0, 16)}-`
 
 function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
-  const owners = new Map<number, Id>() // a window belongs to one job at a time
-  const covered = new Set<number>() // the windows another one hides all of, as the hands tell it
-  const finishing = new Map<Id, Promise<unknown>>() // what ended jobs still have under way
+  const owners = new Map<number, Id>()
+  const covered = new Set<number>()
+  const finishing = new Map<Id, Promise<unknown>>()
   // a window that hasn't heard of the newest picture may still ask for one it replaced
-  const replaced: { file: string; at: number }[] = [] // oldest first
+  const replaced: { file: string; at: number }[] = []
   const clearStills = (before: number) => {
     while (replaced[0] && replaced[0].at <= before) rmSync(replaced.shift()!.file, { force: true })
   }
   const world: World = { awake: true, locked: false, see: true, click: true }
-  let woken = false // whether Pact has asked for the display to be turned on since it last slept
+  let woken = false
   const windowed = new Set<(job: Id, window: number) => void>()
   const unlockings = new Set<(job: Id) => void>()
-  const lockings = new Set<() => void>() // told when the Mac is locked or unlocked, whatever the jobs are at
+  const lockings = new Set<() => void>()
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
   let paused = store.get("me", "me")?.paused ?? false
   let closing = false
@@ -268,9 +226,6 @@ function openFloor(o: Deps) {
   const questions: Questions = openQuestions({ private: store, now, title: job => store.get("job", job)?.title ?? "" })
   const stage = openStage({ views, hands, later: o.later, jobs: () => [...jobs.values()].flatMap(onStage) })
 
-  // ---------- What couldn't be written ----------
-
-  /** Jobs that have ended where the record couldn't take it. Each is written when something else can be, or at the next start. */
   const unwritten = new Map<Id, { outcome: Outcome; write: () => void; error: unknown }>()
   const mark = (id: Id, outcome: Outcome) => join(o.home, `ended.${outcome}.${id}`)
 
@@ -298,7 +253,6 @@ function openFloor(o: Deps) {
   }
   const offWritten = [record.onWrite(retry), store.onChange(retry)]
 
-  /** Why something couldn't be written, as a person reads it. A full disk is often told as a folder that can't be written to. */
   function because(error: unknown) {
     const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number }
     let full = code === "ENOSPC" || (errcode! & 0xff) === 13
@@ -309,12 +263,10 @@ function openFloor(o: Deps) {
     return full ? "the disk is full" : "it can't write to its folder"
   }
 
-  // ---------- A job's state ----------
-
   const free = (job: Going) => !job.end && job.asleep === undefined && !job.you && !paused && !closing && hands.here && world.awake && !world.locked && world.see && world.click
 
   function stuck(job: Going): { line: string; carry?: boolean; look?: boolean } | undefined {
-    if (job.asleep !== undefined) return { line: job.asleep } // it waits for its next look, whatever the Mac is at
+    if (job.asleep !== undefined) return { line: job.asleep }
     if (paused) return { line: "Paused" }
     if (!hands.here) return { line: "Waiting for the Pact app to open" }
     if (!world.awake) return { line: "Waiting while your Mac is asleep" }
@@ -326,14 +278,13 @@ function openFloor(o: Deps) {
     if (line !== undefined) return { line }
   }
 
-  /** The one place a job's state is worked out, kept and told. */
   function save(job: Going) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
     if (!job.end && job.asleep === undefined) askToUnlock(job)
     if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
-    const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
+    const card = questions.of(job.id), others = card?.waiting ? card.title : undefined
     job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
     const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
     job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
@@ -354,16 +305,15 @@ function openFloor(o: Deps) {
     else delete job.kept.shown
     if (!job.end && covered.has(job.windows.at(-1) ?? -1)) job.kept.covered = true
     else delete job.kept.covered
-    store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
+    store.anyway("job", job.id, job.kept, job.id)
     wake(job)
     stage.change()
-    if (hadWhole !== (job.kept.whole === true) || hadShown !== (job.kept.shown === true)) tellUnlocking(job) // their live picture is another one now
+    if (hadWhole !== (job.kept.whole === true) || hadShown !== (job.kept.shown === true)) tellUnlocking(job)
   }
   const wake = (job: Going) => { for (const look of [...job.wake]) look() }
   const mine = () => store.get("limits", "limits")!.currency
   const all = () => { for (const job of jobs.values()) save(job) }
 
-  /** Waits for the news that it is ready, looking again only when something changes. False if it was cut short. */
   function until(job: Going, ready: () => boolean, signal: AbortSignal): Promise<boolean> {
     return new Promise(done => {
       const end = (got: boolean) => { job.wake.delete(look); signal.removeEventListener("abort", look); done(got) }
@@ -394,8 +344,6 @@ function openFloor(o: Deps) {
     }]
   }
 
-  // ---------- Windows ----------
-
   function watch() {
     const windows = [...owners.keys()]
     const list = JSON.stringify(windows)
@@ -404,16 +352,14 @@ function openFloor(o: Deps) {
     hands.ask("watch", { windows }).catch(() => { watched = "" })
   }
 
-  /** Who has which window changed: whoever waits for one looks again. */
   function windows() {
     changes++
     watch()
     for (const job of jobs.values()) wake(job)
   }
 
-  const icons = new Map<string, Promise<string | undefined>>() // by app: asked for once
+  const icons = new Map<string, Promise<string | undefined>>()
 
-  /** The app's icon on the job, from the file kept for it or as soon as the hands have sent it. No job waits for it. */
   function giveIcon(job: Going, bundle: string) {
     const app = job.kept.app!
     const file = join(o.home, "files", `icon-${print(bundle, "icon").slice(0, 16)}`)
@@ -426,7 +372,7 @@ function openFloor(o: Deps) {
         const path = `${file}.${bytes[0] === 0x89 ? "png" : "jpg"}`
         writeFileSync(path, bytes, { mode: 0o600 })
         return path
-      }).catch(() => { icons.delete(bundle); return undefined }) // asked again the next time
+      }).catch(() => { icons.delete(bundle); return undefined })
       icons.set(bundle, coming)
     }
     void coming.then(path => {
@@ -474,27 +420,19 @@ function openFloor(o: Deps) {
     movedOn(job)
   }
 
-  /** The app being used opened another window, such as a sign-in: the job goes on there. */
   function opened(window: Window) {
     if (owners.has(window.id)) return
     const job = [...jobs.values()].filter(one => one.bundles.get(one.windows.at(-1) ?? -1) === window.bundle).sort((a, b) => b.moved - a.moved)[0]
     if (job && claim(job, window)) job.notices.push(answers.otherWindow)
   }
 
-  // ---------- A locked Mac ----------
-
-  /** They took over while the Mac is locked: what they see and touch from their own browser is its locked screen. */
   const unlocking = (job: Going) => !job.end && job.you && job.unlock === "theirs" && world.locked
   const tellUnlocking = (job: Going) => { for (const listen of unlockings) listen(job.id) }
 
-  // ---------- The whole screen ----------
-
-  /** They have the window and switched to the whole screen: what they see and touch from their own browser is that. */
   const whole = (job: Going) => !job.end && job.you && job.whole === true && !world.locked && o.friend?.(job.id) === undefined
-  /** A friend in the job is shown the whole screen. Their own live picture is that too then, so that all see the same. Never a locked Mac's. */
   const shown = (job: Going) => !job.end && !world.locked && o.shown?.(job.id) === true
 
-  /** What they did alone, in one step, once for each time they take over. Never what was on the screen or in the clipboard. */
+  /** Never what was on the screen or in the clipboard. */
   function note(job: Going, words: string) {
     if ((job.noted ??= new Set()).has(words)) return
     job.noted.add(words)
@@ -502,15 +440,12 @@ function openFloor(o: Deps) {
     store.anyway("step", step, { id: step, words, who: "you", at: now(), state: "done" }, job.id)
   }
 
-  /** A job that would work but for a sleeping display has Pact turn it on, once each time it sleeps. If it doesn't come
-   *  on, the job waits as it did. If the Mac is locked, the question below asks its person, awake or not. */
   function wakeFor(job: Going) {
     if (world.awake || woken || world.locked || job.you || paused || closing || !hands.here || !world.see || !world.click || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
     woken = true
     void hands.ask("wake", {}).catch(() => {})
   }
 
-  /** A job that would work but for the lock asks its person, once each time the Mac is locked. Pact never unlocks it. */
   function askToUnlock(job: Going) {
     if (!world.locked || job.unlock || job.you || paused || !hands.here || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
     job.unlock = "asked"
@@ -518,7 +453,6 @@ function openFloor(o: Deps) {
       { heard: answer => { if (answer.yes) take(job, "private") } }).id
   }
 
-  /** The Mac says it is unlocked: nothing asks for that any more, and whoever took over to unlock it has done so. */
   function unlocked() {
     for (const job of jobs.values()) {
       const was = job.unlock, asked = job.unlockAsk
@@ -528,7 +462,6 @@ function openFloor(o: Deps) {
       questions.withdraw(job.id, "moot", question => question.id === asked)
       if (was !== "theirs" || !job.you) continue
       tellUnlocking(job)
-      // a step of a window that they also took over for stays theirs until they hand back themselves
       if (job.handing || o.friend?.(job.id) !== undefined) continue
       const step = newId()
       // the record says only that they did it
@@ -543,17 +476,12 @@ function openFloor(o: Deps) {
     const was = world.locked
     world.locked = locked
     if (was && !locked) unlocked()
-    // locked: nobody has the whole screen any more. Unlocked: a friend who is shown it sees it again
     if (was !== locked) for (const job of jobs.values()) if (job.whole || o.shown?.(job.id)) save(job)
     if (was !== locked) for (const listen of lockings) listen()
   }
 
-  // ---------- The person ----------
-
-  /** Taking over and pausing leave these: they ask nothing of a window. */
   const stays = (job: Going, question: Question) => question.id === job.offer || question.id === job.closing
 
-  /** They have the window from here on, whatever else can be written. */
   function take(job: Going, why: "chose" | "touched" | "private") {
     if (job.you || job.end) return
     job.you = true
@@ -575,27 +503,24 @@ function openFloor(o: Deps) {
     }
   }
 
-  /** The window is Pact's again. Which step was theirs is what Pact asked them to do, never what a window says. */
   function handBack(job: Going) {
     if (!job.you) return
-    // unless the disk was full when they took over, and the record never heard of it
     if (record.state(job.id).control === "person") {
       if (job.kept.theirs) record.write(job.id, "person", { kind: "private.done", what: job.kept.theirs })
       record.write(job.id, "person", { kind: "control.returned" })
     }
     const was = unlocking(job)
-    if (job.unlock === "theirs") job.unlock = "asked" // they gave it back still locked: it waits, and doesn't ask again
+    if (job.unlock === "theirs") job.unlock = "asked"
     delete job.kept.theirs
     delete job.whole
     delete job.noted
     job.you = false
-    job.say = "Having a look" // not what it did before they took over
+    job.say = "Having a look"
     delete job.because
     save(job)
     if (was) tellUnlocking(job)
   }
 
-  /** Everything asked and not yet allowed: it won't happen. */
   function refuseWhatWaits(job: Going) {
     try {
       for (const [id, deed] of Object.entries(record.state(job.id).deeds)) {
@@ -609,7 +534,6 @@ function openFloor(o: Deps) {
     }
   }
 
-  /** told: the words are in the chat already. expired: the time its record names is over. */
   function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "", how: { told?: boolean; expired?: boolean; again?: NonNullable<JobKept["again"]> } = {}) {
     if (job.end) return
     // Everything stops first, in memory, whatever can be written.
@@ -624,12 +548,11 @@ function openFloor(o: Deps) {
     finishing.set(job.id, rest)
     void rest.finally(() => finishing.delete(job.id))
     const went = wentWords(outcome, job.kept.went, mine())
-    // words that were kept when the record couldn't take them begin with it already
     const words = [went, hideText((how.told ? result.replace(LED_IN, "") : result).trim())].filter(Boolean).join("\n\n").slice(0, 20_000)
-    let kept: Print | undefined // once, however often the writing is tried
+    let kept: Print | undefined
     writeDown(job.id, outcome, () => {
       if (record.state(job.id).status === "open") {
-        refuseWhatWaits(job) // while the record still takes it
+        refuseWhatWaits(job)
         kept ??= store.keep(words, job.id)
         record.write(job.id, by, { kind: "pact.closed", outcome: how.expired ? "expired" : outcome, result: kept })
       }
@@ -641,7 +564,6 @@ function openFloor(o: Deps) {
     }
     job.kept.ended = now()
     if (how.again) job.kept.again = how.again
-    // An AI or a recipe that finished got through the plan. Somebody saying that's all did not.
     if (outcome === "done" && by === "gate") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
     for (const window of job.windows) owners.delete(window)
     job.windows = []
@@ -656,7 +578,6 @@ function openFloor(o: Deps) {
     }
   }
 
-  /** A record that names an end takes nothing after it, so the job ends then. A person's own job names none. */
   function expire(job: Going) {
     if (now() >= job.until) end(job, "stopped", "gate", job.kept.promise ? "This promise ran out of time" : RAN_OUT, { expired: true, ...(!job.kept.promise && { again: "Start again" as const }) })
   }
@@ -667,8 +588,6 @@ function openFloor(o: Deps) {
       else expire(job)
     })
   }
-
-  // ---------- The AI ----------
 
   function stopRun(job: Going) {
     job.generation++
@@ -685,7 +604,7 @@ function openFloor(o: Deps) {
       await o.looked
       let chosen = o.ais.pick(job.skip)
       if (!chosen) {
-        await o.ais.look() // they may have signed in since
+        await o.ais.look()
         if (job.end || closing) return
         chosen = o.ais.pick(job.skip)
       }
@@ -701,8 +620,7 @@ function openFloor(o: Deps) {
         browser = found.apps.find(app => app.bundle === found.browser)?.name ?? found.browser
       } catch { /* the brief names the usual one */ }
       if (job.end || closing) return
-      chosen = o.ais.pick(job.skip) // they may have switched it off or chosen another while this waited
-      // a part is given back rather than kept waiting for an AI, and nobody is told why
+      chosen = o.ais.pick(job.skip)
       if (!chosen && job.kept.part) return end(job, "stopped", "gate")
       if (!chosen) return noAi(job)
       const brain = chosen.brain
@@ -715,31 +633,27 @@ function openFloor(o: Deps) {
       job.signs = job.calls = 0
       job.lively = !brain.local
       job.quiet = { still: 0, seen: now() }
-      // it has seen nothing yet
       delete job.sight
       delete job.knows
       job.seenTaken = job.taken.n
-      // 0.4: a part of somebody else's job has a brief of its own, which says nothing of whose Mac this is
+      // a part of somebody else's job has a brief of its own, which says nothing of whose Mac this is
       const part = job.kept.part && floor.part ? floor.part.brief(job) : undefined
       const told = part?.brief ?? brief(briefing(job, browser))
-      job.said = [] // it is all in the brief
+      job.said = []
       job.run = brain.run({
         job: job.id, wish: part?.wish ?? job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
         ...(part ? part.folder !== undefined && { folder: part.folder } : { person: store.get("me", "me")!.name }),
         use: async (tool, details, signal) => {
           if (!current()) return { words: answers.ended, ended: true }
-          // while it waits in a tool, it is Pact or the person that takes the time
           job.calls++
           job.signs++
           try { return await tools(tool, details, signal) } finally { if (current()) { job.calls--; job.signs++ } }
         },
         news: news => {
-          if (current()) job.signs++ // whatever it says, it is alive
-          // counts are taken whenever they come
+          if (current()) job.signs++
           if (news.is === "used") return count(job.id, news)
           if (news.is === "plan") return o.ais.heard(brain.id, news)
-          // an AI on this Mac says so only where its server sends the answer piece by piece: from then on its silence tells
           if (news.is === "alive") { if (current()) job.lively = true; return }
           if (current()) heard(job, brain, news)
         },
@@ -754,16 +668,10 @@ function openFloor(o: Deps) {
     }
   }
 
-  // ---------- An AI that has hung ----------
-
-  /** What its AI's run has shown of itself: a number that stands still only while the AI neither says, uses nor asks
-   *  anything. Nothing: silence tells nothing just now. No AI runs for it, it waits in one of Pact's own tools (for a
-   *  window, the person, a room), the Mac is asleep, or its AI answers all at once. */
   const signsOf = (job: Going): number | undefined =>
     !job.end && job.run && job.lively && job.calls === 0 && world.awake ? job.signs : undefined
 
   let listening: (() => void) | undefined
-  /** Counts the silence of every run while there is one, and of none otherwise. */
   function listen() {
     if (listening || closing) return
     listening = o.later(LISTEN, () => {
@@ -783,14 +691,11 @@ function openFloor(o: Deps) {
     })
   }
 
-  /** Its AI has shown nothing of itself for so long that it has hung. Nothing of the job is lost or ended: that run
-   *  of its AI is stopped, as one that broke is, and the job waits for its person, who carries on from where it was.
-   *  A look of a promise waits for nobody: it is put down as a look that couldn't. */
   function stalled(job: Going) {
     job.quiet = { still: 0, seen: now() }
     if (job.kept.promise && job.asleep === undefined && floor.promise?.hung) {
       floor.promise.hung(job.id)
-      if (job.end || !job.run) return // put down, and its run with it
+      if (job.end || !job.run) return
     }
     const brain = { id: job.brain ?? "", name: job.kept.ai }
     stopRun(job)
@@ -817,13 +722,13 @@ function openFloor(o: Deps) {
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
-      likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words), // a circle's stay in it
+      likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words),
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
       ...(done.length && { soFar: done }),
       ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }), ...(o.theirs?.quoted(job.kept.follows.recipe) !== undefined && { quoted: o.theirs.quoted(job.kept.follows.recipe)! }) } }),
       ...(job.kept.asked && { asked: job.kept.asked }),
-      ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
+      ...(job.heard.length > 1 && { said: job.heard.slice(1) }),
       ...(job.onCall && { onCall: true as const }),
       ...(job.kept.promise && floor.promise?.brief(job.id) !== undefined && { promise: floor.promise.brief(job.id)! }),
       ...(floor.promise?.watching?.(job) !== undefined && { watching: floor.promise.watching(job)! }),
@@ -831,9 +736,6 @@ function openFloor(o: Deps) {
     }
   }
 
-  // ---------- A recipe without an AI ----------
-
-  /** Where an exact recipe can't go on, an AI takes over, with what was done and where and why Pact stopped. */
   function giveOver(job: Going, at: number, why: Stuck) {
     const follows = job.kept.follows!
     follows.alone = false
@@ -873,7 +775,7 @@ function openFloor(o: Deps) {
     const { cents, currency } = job.kept
     // what a window says stays in quotation marks, so that no AI takes it for Pact's own words
     const quoted = result.shows.map(inQuotes)
-    await job.picturing // its last picture
+    await job.picturing
     end(job, "done", "gate", [
       `Done, as “${following.name}” says.`,
       cents !== undefined && `Paid ${written({ cents, currency: currency! }, store.get("limits", "limits")!.currency)}.`,
@@ -881,7 +783,6 @@ function openFloor(o: Deps) {
     ].filter(Boolean).join("\n\n"))
   }
 
-  /** Adds what an AI used to what is kept of a job, which may have ended. It is no part of what is signed. */
   function count(id: Id, news: Extract<News, { is: "used" }>) {
     if (closing) return
     keep(id, kept => {
@@ -889,7 +790,6 @@ function openFloor(o: Deps) {
     })
   }
 
-  /** Changes what is kept of a job, also while it is going, and shows it. */
   function keep(id: Id, change: (kept: JobKept) => void) {
     const job = jobs.get(id)
     const kept = job?.kept ?? store.get("job", id)
@@ -899,7 +799,6 @@ function openFloor(o: Deps) {
     else store.put("job", id, kept, id)
   }
 
-  /** Something that matters went out, or may have. It can be heard of after the job ended, which then says so. */
   function wentOut(id: Id, one: Went) {
     keep(id, kept => {
       const before = wentWords(kept.state, kept.went, mine())
@@ -927,7 +826,6 @@ function openFloor(o: Deps) {
     }
     o.ais.heard(brain.id, news)
     stopRun(job)
-    // a look of a promise doesn't wait for anybody: it is written down as a look that couldn't, and tried again later
     if (news.is === "limit" && job.kept.promise && job.asleep === undefined && floor.promise?.limit) return floor.promise.limit(job.id, atLimit(brain.name, news.until, now()), news.until)
     job.ai = news.is === "limit" ? { line: atLimit(brain.name, news.until, now()), carry: true, auto: news.until !== undefined && news.until > now(), brain: brain.id, look: true }
       : news.is === "signed out" ? { line: `${brain.name} is signed out`, carry: true, brain: brain.id, look: true }
@@ -937,12 +835,11 @@ function openFloor(o: Deps) {
     save(job)
   }
 
-  /** Only finish finishes a job. One that stops talking has asked something: its words are shown, and the person answers. */
   function askInstead(job: Going, words: string) {
     stopRun(job)
     say(job, words, "pact")
     job.kept.asked = words
-    if (job.said.length) return void start(job) // they have said something it hasn't heard
+    if (job.said.length) return void start(job)
     job.say = "Waiting for your answer"
     delete job.because
     delete job.spot
@@ -967,7 +864,7 @@ function openFloor(o: Deps) {
       if (!reply.yes || /^that['’]s all[.!]?$/i.test(reply.words ?? "")) return end(job, "done", "person", words, { told: true })
       job.say = "Having a look"
       save(job)
-      void start(job) // with what was done so far, and what they answered
+      void start(job)
     })
   }
 
@@ -987,7 +884,6 @@ function openFloor(o: Deps) {
     })
   }
 
-  /** An AI can be used again: whoever waits for it, and can go on by itself, does. */
   const offRoom = o.ais.onRoom(id => {
     for (const job of jobs.values()) {
       if (!job.ai || (job.ai.brain !== undefined && job.ai.brain !== id)) continue
@@ -998,7 +894,6 @@ function openFloor(o: Deps) {
         job.skip = []
         void start(job)
       } else {
-        // it waits for them, and no longer says what isn't so
         job.ai = { line: `${nameOf(id)} is ready again`, carry: true }
         save(job)
       }
@@ -1007,11 +902,9 @@ function openFloor(o: Deps) {
 
   const nameOf = (id: string) => o.ais.list().find(ai => ai.id === id)?.name ?? "Your AI"
 
-  /** Switching one off stops it at once. Its jobs wait. */
   const offSwitch = o.ais.onOff(id => {
     for (const job of jobs.values()) {
       if (job.brain !== id && job.ai?.brain !== id) continue
-      // what it began is not finished, as after a pause
       job.taken = { n: job.taken.n + 1, why: "paused" }
       delete job.spot
       stopRun(job)
@@ -1023,12 +916,9 @@ function openFloor(o: Deps) {
     }
   })
 
-  // ---------- What the hands say ----------
-
   function told(news: Told) {
     if (news.told === "touched") {
       const job = jobs.get(owners.get(news.window) ?? "")
-      // scrolling to see is not taking over
       if (job && news.how !== "scroll") {
         try { take(job, job.handing && job.handing !== "other" ? "private" : "touched") } catch (error) {
           console.error(`Pact couldn't write down that they took over: ${error instanceof Error ? error.name : "unknown"}`)
@@ -1036,9 +926,9 @@ function openFloor(o: Deps) {
       }
     } else if (news.told === "awake") {
       world.awake = news.awake
-      if (news.awake) woken = false // the next time it sleeps, it is woken again
+      if (news.awake) woken = false
       setLocked(news.locked)
-      if (news.awake) for (const job of jobs.values()) expire(job) // timers stand still while it sleeps
+      if (news.awake) for (const job of jobs.values()) expire(job)
       all()
     } else if (news.told === "switches") {
       Object.assign(world, { see: news.see, click: news.click })
@@ -1050,7 +940,6 @@ function openFloor(o: Deps) {
         wake(job)
       }
     } else if (news.told === "usable") {
-      // a window that has only just been asked for has no job yet: every waiting job tries again
       const owner = jobs.get(owners.get(news.window) ?? "")
       for (const job of owner ? [owner] : jobs.values()) {
         job.usable++
@@ -1071,7 +960,7 @@ function openFloor(o: Deps) {
     woken = false
     setLocked(false)
     watched = ""
-    covered.clear() // new hands tell it again
+    covered.clear()
     if (here) {
       hands.ask("switches", {}).then(({ see, click }) => told({ told: "switches", see, click, mic: false }), () => {})
       watch()
@@ -1090,8 +979,6 @@ function openFloor(o: Deps) {
     all()
   })
 
-  // ---------- A new job, and one from before ----------
-
   function going(id: Id, kept: JobKept, grant: Id, until: number, most?: Money): Going {
     const job: Going = {
       id, grant, kept, until, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
@@ -1102,7 +989,6 @@ function openFloor(o: Deps) {
     return job
   }
 
-  /** promise: it is one. until: how long its record takes entries. asleep: it starts between looks, with this line. */
   function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following, onCall?: true, part?: PartOf, promise?: { what: string; until: number; asleep?: string; circle?: Id }): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
@@ -1141,7 +1027,6 @@ function openFloor(o: Deps) {
     if (promise?.asleep !== undefined) job.asleep = promise.asleep
     save(job)
     if (job.asleep !== undefined) {
-      // its first look is still to come, and an AI reads its recipe then
       if (job.kept.follows) job.kept.follows.alone = false
     } else if (following?.exact) {
       job.queue = replay(job, following).catch((error: unknown) => {
@@ -1152,13 +1037,12 @@ function openFloor(o: Deps) {
         save(job)
       })
     } else {
-      if (onCall) job.onCall = true // before the AI is briefed
+      if (onCall) job.onCall = true
       void start(job)
     }
     return id
   }
 
-  /** After a restart: it waits to be carried on, and what may have happened is written as that. */
   function restore(kept: JobKept) {
     const state = record.state(kept.id)
     // cut off between writing that it ended and noting it in the list
@@ -1173,13 +1057,12 @@ function openFloor(o: Deps) {
     const job = going(kept.id, kept, grant.id, grant.until, grant.most)
     job.you = state.control === "person"
     job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
-    // a promise goes on by itself: a look that was cut off is done again when its heartbeat finds it due
     if (job.kept.promise) {
       job.asleep = job.kept.promise.asleep ? job.kept.line : "Waiting for its look"
       job.kept.promise = { ...job.kept.promise, asleep: true }
     }
     else job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
-    if (job.kept.follows) job.kept.follows.alone = false // from here on it is an AI's
+    if (job.kept.follows) job.kept.follows.alone = false
     for (const step of store.list("step", job.id)) {
       const deed = state.deeds[step.id]
       let next = step.state
@@ -1205,14 +1088,11 @@ function openFloor(o: Deps) {
     else arm(job)
   }
 
-  // ---------- What a window asks for ----------
-
   const sorry = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
   const text = (value: unknown, most = 4000): string => {
     if (typeof value !== "string" || !value.trim() || value.length > most) throw sorry()
     return value
   }
-  /** What the person wrote: a wish, something to steer by or an answer. */
   const theirWords = (value: unknown) => (fits(value, 4000, "What you wrote"), text(value))
   function live(id: unknown): Going {
     const job = jobs.get(text(id, 100))
@@ -1221,7 +1101,6 @@ function openFloor(o: Deps) {
     throw new Sorry(store.get("job", id as string) ? "That job has ended." : "Pact doesn't know that job.")
   }
 
-  /** Goes on with a job that waits for its AI, or that was cut off. */
   async function carryOn(job: Going) {
     if (!job.ai) return
     await o.ais.look()
@@ -1238,18 +1117,16 @@ function openFloor(o: Deps) {
     job.said.push(spoken ? `${words}\n${ON_CALL}` : words)
     job.heard.push(words)
     if (job.kept.follows) job.kept.follows.blameless = true
-    job.declined.clear() // they brought it up
+    job.declined.clear()
     say(job, words, "you", "steer", spoken)
     try {
       record.write(job.id, "person", { kind: "steer.given", words: store.keep(words, job.id) })
     } finally {
-      // a yes or no, and a step of their own: they have said something else instead
       questions.withdraw(job.id, "steered", question => question.kind !== "open" && question.id !== job.offer)
       save(job)
     }
   }
 
-  /** from: the paired browser that answers, which signed its yes itself. */
   function answer({ question, yes, words, ahead, signed }: Commands["answer"][0], from?: Device, spoken?: true) {
     const id = text(question, 100)
     if ((yes !== undefined && typeof yes !== "boolean") || (ahead !== undefined && typeof ahead !== "boolean")) throw sorry()
@@ -1301,15 +1178,13 @@ function openFloor(o: Deps) {
       const before = jobs.get(text(id, 100))
       if (before) expire(before)
       const kept = store.get("job", id)
-      // what goes on from a room's job is that room's too, while it is on
       if (kept && over(kept.state)) return { job: create({ words: said, after: id, ...(kept.room !== undefined && !o.mayWork?.(kept.room) && { room: kept.room }) }) }
       const job = live(id)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })
-      // a promise is steered in its parts: its own file reads the words, and passes on what is no part
       if (job.kept.promise && floor.promise?.steer) return void await floor.promise.steer(job.id, said)
       steer(job, said)
-      if (job.ai?.carry) void carryOn(job) // words to a job that waits for "Carry on" carry it on
+      if (job.ai?.carry) void carryOn(job)
     },
     async answer(details) { answer(details) },
     async take({ job }) { take(live(job), "chose") },
@@ -1337,9 +1212,6 @@ function openFloor(o: Deps) {
     },
   }
 
-  // ---------- What acting needs ----------
-
-  /** The second yes, or no, of the one the person trusts. Their browser signed it. */
   function seconded({ ask, yes, signed }: Commands["second"][0], guest: Id) {
     const open = store.get("question", text(ask, 100)) as Question | undefined
     if (open?.kind !== "second" || typeof yes !== "boolean") throw sorry()
@@ -1354,8 +1226,8 @@ function openFloor(o: Deps) {
       return o.group(room)
     },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
-    several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>), // 0.4: the tools split and parts
-    theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>), // 0.3: the tool their_window
+    several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>),
+    theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>),
     job: (id: Id) => jobs.get(id),
     paused: () => paused,
     own: (address: string) => o.own?.(address) ?? false,
@@ -1364,20 +1236,19 @@ function openFloor(o: Deps) {
       const paid = floor.paid()
       return paid === null ? null : paid + (o.held?.() ?? 0)
     },
-    /** What is paid this month, without what a yes to a share holds. */
     paid(): number | null {
-      if (o.till?.active()) return o.till.total() // over all their Macs, or null where it isn't known
+      if (o.till?.active()) return o.till.total()
       const month = new Date(now())
       month.setDate(1)
       month.setHours(0, 0, 0, 0)
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
-    eyes: undefined as EyesHooks | undefined, // a room keeping an eye out: the list a job is given, and its one tool
-    promise: undefined as PromiseHooks | undefined, // a promise's own file: what a look is told, and how one ends
-    part: undefined as PartHooks | undefined, // 0.4: what a part of somebody else's job is told, may use, and hands in
+    eyes: undefined as EyesHooks | undefined,
+    promise: undefined as PromiseHooks | undefined,
+    part: undefined as PartHooks | undefined,
     allow: o.allow,
-    till: () => o.till?.active() ? o.till : undefined, // one limit over their own Macs, where there is more than this one
-    firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false, // someone else's recipe that hasn't worked here yet
+    till: () => o.till?.active() ? o.till : undefined,
+    firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false,
     owner: (window: number) => owners.get(window),
     changes: () => changes,
     locked() {
@@ -1386,7 +1257,6 @@ function openFloor(o: Deps) {
       if (!was) for (const listen of lockings) listen()
       all()
     },
-    /** It is about to do something: what the person reads, and where in the plan it is. */
     moved(job: Going, wanted: Pick<Wanted, "say" | "why" | "step">) {
       job.moved = ++ticks
       if (wanted.say !== undefined) job.say = wanted.say
@@ -1394,7 +1264,6 @@ function openFloor(o: Deps) {
       floor.reached(job, wanted.step)
       save(job)
     },
-    /** Where in the plan it is. What follows saves it. */
     reached(job: Going, at?: number) {
       if (at === undefined || at > job.kept.plan.length) return
       job.kept.plan = job.kept.plan.map((step, i) => ({ ...step, state: i + 1 < at ? "done" : i + 1 === at ? "doing" : "next" }))
@@ -1423,19 +1292,17 @@ function openFloor(o: Deps) {
   const actor = openAct(floor)
   const use = openTools(floor, actor)
 
-  // pictures that no job names were left by a Pact that was cut off
   const named = new Set(store.list("job").map(kept => kept.picture && basename(kept.picture)))
   for (const name of readdirSync(join(o.home, "files"))) {
     if (name.startsWith("job-") && name.endsWith(".jpg") && !named.has(name)) rmSync(join(o.home, "files", name), { force: true })
   }
 
   for (const kept of store.list("job")) {
-    if (kept.apart) continue // a share: its own file takes it up
+    if (kept.apart) continue
     const marked = (["stopped", "done", "failed"] as const).find(outcome => existsSync(mark(kept.id, outcome)))
     if (over(kept.state) && !marked) continue
     try {
       restore(kept)
-      // it ended before Pact was closed, and that couldn't be written then
       const job = jobs.get(kept.id)
       if (marked && job) end(job, marked, "person", kept.result, { told: true })
       else if (marked) rmSync(mark(kept.id, marked), { force: true })
@@ -1449,28 +1316,20 @@ function openFloor(o: Deps) {
     seconded,
     floor,
     handlers,
-    /** 0.4: who answers the tools split and parts of a job's AI. */
     several(answer: NonNullable<typeof floor.several>) { floor.several = answer },
-    /** 0.3: who answers the tool their_window of a job's AI. */
     theirWindow(answer: NonNullable<typeof floor.theirWindow>) { floor.theirWindow = answer },
-    /** 0.4: parts of other people's jobs. A part is a job of its own here, with a grant that carries `part`. */
     parts(hooks: PartHooks) { floor.part = hooks },
-    /** Pact's own words in a job's chat, if it hasn't ended. */
     tell(id: Id, words: string) { const job = jobs.get(id); if (job && !job.end) say(job, words, "pact") },
-    /** A room keeping an eye out: its own file. */
     eyes(hooks: EyesHooks) { floor.eyes = hooks },
-    /** A promise's own file. */
     promises(hooks: PromiseHooks) { floor.promise = hooks },
-    /** A job that is a promise from its first entry. asleep: its first look is still to come. */
     startPromise: (ask: Commands["ask"][0], promise: { what: string; until: number; asleep?: string; circle?: Id }): Id =>
       create(ask, ask.recipe === undefined || !o.recipes ? undefined : o.recipes.ready(ask.recipe, ask.blanks), undefined, undefined, promise),
-    /** Between two looks: its AI is let go, its windows are free for other jobs, and nothing of it is busy. */
     sleep(id: Id, line: string, next?: number) {
       const job = jobs.get(id)
       if (!job || job.end) return
       job.asleep = line
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
-      job.taken = { n: job.taken.n + 1, why: "taken" } // what a look had begun is never finished after it
+      job.taken = { n: job.taken.n + 1, why: "taken" }
       questions.withdraw(job.id, "moot", question => !stays(job, question))
       stopRun(job)
       for (const window of job.windows) owners.delete(window)
@@ -1483,7 +1342,6 @@ function openFloor(o: Deps) {
       windows()
       stage.change()
     },
-    /** A look begins: an ordinary run of its AI, which waits its turn for a window like any job. */
     look(id: Id): boolean {
       const job = jobs.get(id)
       if (!job || job.end || job.asleep === undefined) return false
@@ -1495,11 +1353,8 @@ function openFloor(o: Deps) {
       void start(job)
       return true
     },
-    /** Whether a promise is between looks, is at one, or has no job that goes. */
     resting: (id: Id): boolean | undefined => { const job = jobs.get(id); return job && !job.end ? job.asleep !== undefined : undefined },
-    /** When its record ends, by the grant it has now. Nothing: no such job goes. */
     ends: (id: Id): number | undefined => { const job = jobs.get(id); return job && !job.end ? job.until : undefined },
-    /** Its line while it sleeps, such as when it looks next. */
     sleepLine(id: Id, line: string, next?: number) {
       const job = jobs.get(id)
       if (!job || job.end || job.asleep === undefined) return
@@ -1507,9 +1362,6 @@ function openFloor(o: Deps) {
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
       save(job)
     },
-    /** A promise's budget or date, changed by its person: the grant it had is ended and a fresh one given, both signed
-     *  by them. Everything it does from here on is under the new one. until: the end of the fresh grant, and so of the
-     *  job, where its date moved: the job ends then and not when the grant before would have. */
     regrant(id: Id, most: Money | undefined, until?: number): Id {
       const job = jobs.get(id)
       if (!job || job.end) throw new Sorry("That job has ended.")
@@ -1526,7 +1378,6 @@ function openFloor(o: Deps) {
       save(job)
       return fresh
     },
-    /** What its person wrote to a promise. toAi: it is for the next look's AI too, and signed as steering. */
     promiseSaid(id: Id, words: string, toAi: boolean) {
       const job = jobs.get(id)
       if (!job || job.end) return
@@ -1534,42 +1385,29 @@ function openFloor(o: Deps) {
       say(job, words, "you")
       save(job)
     },
-    /** A promise that was started in a room asks a shared job of that room about a purchase: it is that room's job from here on. */
     inRoom(id: Id, room: Id) {
       const job = jobs.get(id)
       if (!job || job.end) return
       job.kept.room = room
       save(job)
     },
-    /** How a promise ended is in its record already. This closes the job that carried it. */
     endPromise(id: Id, outcome: Outcome, by: "person" | "gate", result: string) { const job = jobs.get(id); if (job) end(job, outcome, by, result) },
     startPart: (part: PartOf, words: string): Id => create({ words }, undefined, undefined, part),
     endPart(id: Id, outcome: Outcome, result?: string) { const job = jobs.get(id); if (job) end(job, outcome, "gate", result) },
-    /** 0.4: for a share's own small job: the questions, and what is paid this month without what shares hold. */
     desk: { questions, paid: () => floor.paid() },
-    /** Something happened in a room: its jobs look again. */
     roomChanged: (room: Id) => { for (const job of jobs.values()) if (job.kept.room === room) wake(job) },
     act: actor.act,
     secondYes: actor.secondYes,
     use: (job: Id): Use => use(job),
-    /** The processes of the AIs that are running, for This Mac. */
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
-    /** The window a job that hasn't ended is working in. */
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
-    /** Whether they took that job over to unlock the Mac, and it is still locked. */
     unlocking: (job: Id) => { const going = jobs.get(job); return !!going && unlocking(going) },
-    /** Whether they have switched that job to the whole screen, and still have it, or show it to a friend there. */
     whole: (job: Id) => { const going = jobs.get(job); return !!going && (whole(going) || shown(going)) },
-    /** One step for what they did alone while they have the window, such as copying from their Mac. */
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },
-    /** What a window is shown of that job may be another picture now, as when a friend is shown the whole screen. */
     showsAnew(job: Id) { const going = jobs.get(job); if (going) tellUnlocking(going) },
-    /** That, or the whole screen, may have changed for a job. */
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
-    /** Whether the Mac is locked, and when that changes: for its person's own look at the whole screen with no job. */
     locked: () => world.locked,
     onLocked(listen: () => void) { lockings.add(listen); return () => { lockings.delete(listen) } },
-    /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)
       if (id === undefined || !kept || over(kept.state)) {
@@ -1581,17 +1419,12 @@ function openFloor(o: Deps) {
       steer(job, said, true)
       if (job.ai?.carry) void carryOn(job)
     },
-    /** Whether they are typing something private into the job's window. */
     typing: (job: Id) => jobs.get(job)?.you === true && jobs.get(job)!.kept.theirs !== undefined,
-    /** Whether the person has that job's window. */
     holds: (job: Id) => jobs.get(job)?.you === true,
     keep,
-    /** What an ended job still had under way has finished. */
     async settled(job: Id) { await finishing.get(job)?.catch(() => {}) },
-    /** Another window is now the one a job works in. */
     onWindow(listen: (job: Id, window: number) => void) { windowed.add(listen); return () => { windowed.delete(listen) } },
     onEnded(listen: (job: Id, outcome: Outcome) => void) { ended.add(listen); return () => { ended.delete(listen) } },
-    /** The service is stopping: nothing ends, everything under way is let go. */
     close() {
       writeWhatWaits()
       closing = true

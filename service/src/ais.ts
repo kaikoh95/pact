@@ -1,52 +1,47 @@
-// The AIs on this Mac: which are here, which the person allows, and which one does the next job.
 import type { Brain, News } from "./brains/brain.ts"
 import type { Ai } from "./contract.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { Private } from "./private.ts"
 
-/** there: what the AI itself can tell. The state shown also says what the person chose. */
 type Kept = Ai & { there: Ai["state"]; allowed?: boolean; refused?: boolean; chosen?: boolean; until?: number }
 
 export type Ais = {
   handlers: Pick<Handlers, "ai" | "look">
   look(): Promise<void>
   list(): Ai[]
-  why(): string // why no AI can be picked
-  onOff(listen: (id: string) => void): () => void // the person has switched one off
+  why(): string
+  onOff(listen: (id: string) => void): () => void
   pick(not?: string[]): { brain: Brain; model?: string } | undefined
   heard(id: string, news: News): void
-  onRoom(listen: (id: string) => void): () => void // one that couldn't be picked can be now
+  onRoom(listen: (id: string) => void): () => void
   close(): void
 }
 
 const gone = new Set<Ai["state"]>(["signed out", "at its limit", "not here"])
 
-/** "14:05", with the day when it is another one. */
 function clockTime(at: number, now: number) {
   const day = (when: number) => new Date(when).toDateString()
   const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
   return day(at) === day(now) ? time : `${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`
 }
 
-/** "Claude Code is at its limit until 14:05". */
 export const atLimit = (name: string, until: number | undefined, now: number) => `${name} is at its limit${until !== undefined && until > now ? ` until ${clockTime(until, now)}` : ""}`
 
 export function openAis(o: {
   brains: Brain[]; private: Private; now: () => number; later?: (ms: number, done: () => void) => () => void
-  changed?(): void // something shown has changed that isn't kept
+  changed?(): void
 }): Ais {
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
   const listeners = new Set<(id: string) => void>()
   const switched = new Set<(id: string) => void>()
   let closed = false
   const timers = new Map<string, () => void>()
-  const plans = new Map<string, NonNullable<Ai["plan"]>>() // what each last said of its plan
+  const plans = new Map<string, NonNullable<Ai["plan"]>>()
 
   const kept = () => o.brains.flatMap(brain => (o.private.get("ai", brain.id) as Kept | undefined) ?? [])
   const usable = (ai: Kept) => ai.allowed === true && !gone.has(ai.there)
   const first = (all: Kept[]) => all.find(ai => usable(ai) && ai.chosen) ?? all.find(usable)
 
-  /** Writes what changed, with every state worked out in one place, and says who has room again. */
   function settle(change: (all: Kept[]) => void) {
     if (closed) return
     const all = kept()
@@ -60,7 +55,6 @@ export function openAis(o: {
     for (const ai of all) if (usable(ai) && !before.has(ai.id)) for (const listen of listeners) listen(ai.id)
   }
 
-  /** The one time set here: an AI says when it has room. Then it is asked how it is, and nothing asks before. */
   function wakeAt(id: string, until: number) {
     timers.get(id)?.()
     timers.set(id, later(Math.max(0, Math.min(until - o.now(), 2 ** 31 - 1)), () => {

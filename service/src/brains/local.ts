@@ -1,6 +1,3 @@
-// An AI that runs on this Mac, in Ollama or LM Studio. They only answer, so the loop is Pact's: it can do nothing but
-// what Pact does for it. A job's answer is asked for as it comes, and every piece of it is a sign that the model is
-// still at it. A server that answers all at once gives none, and then its silence tells nothing.
 import { request } from "node:http"
 import type { Ai } from "../contract.ts"
 import { tools } from "../brief.ts"
@@ -10,7 +7,7 @@ type Server = { name: string; url: string }
 const SERVERS: Server[] = [{ name: "Ollama", url: "http://127.0.0.1:11434" }, { name: "LM Studio", url: "http://127.0.0.1:1234" }]
 
 const NAME = "AI on this Mac"
-const WINDOWS = 2 // a small model has little room
+const WINDOWS = 2
 const offered = tools.map(tool => ({ type: "function", function: { name: tool.name, description: tool.about, parameters: tool.takes } }))
 
 type Answer = { status: number; retry?: string; body: any }
@@ -34,7 +31,6 @@ function send(url: string, signal: AbortSignal, body?: unknown): Promise<Answer>
   })
 }
 
-/** An answer asked for as it comes. A server that sends it whole all the same is read whole. */
 function flow(url: string, signal: AbortSignal, body: object, heard?: (more: string) => void): Promise<{ status: number; said?: string }> {
   return new Promise((done, fail) => {
     const sending = request(url, { method: "POST", signal, agent: false, headers: { "content-type": "application/json" } }, response => {
@@ -68,9 +64,6 @@ function flow(url: string, signal: AbortSignal, body: object, heard?: (more: str
   })
 }
 
-/** A job's answer asked for as it comes, and given as it would have come whole: the same message, tool calls and
- *  counts. sign: called for every piece, which is all that reading it this way adds. A server that sends it whole all
- *  the same is read whole, and gives no sign. */
 function pieces(url: string, signal: AbortSignal, body: object, sign: () => void): Promise<Answer> {
   return new Promise((done, fail) => {
     const sending = request(url, { method: "POST", signal, agent: false, headers: { "content-type": "application/json" } }, response => {
@@ -81,8 +74,7 @@ function pieces(url: string, signal: AbortSignal, body: object, sign: () => void
       const more = (delta: any) => {
         if (typeof delta?.content === "string") content += delta.content
         for (const part of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
-          // a call comes in parts under its place in the answer. A part with another id there is a call of its own:
-          // some servers give every call the same place
+          // a part with another id at the same place is a call of its own: some servers give every call the same place
           const place = typeof part?.index === "number" ? part.index : Math.max(0, calls.length - 1)
           let call = at.has(place) ? calls[at.get(place)!] : undefined
           if (!call || (typeof part?.id === "string" && part.id && call.id && part.id !== call.id)) {
@@ -140,17 +132,14 @@ async function has(server: Server): Promise<string[] | undefined> {
   }
 }
 
-/** When there is room again, from the seconds or the date a server gave. */
 function when(retry: string | undefined): number | undefined {
   if (retry === undefined) return
   const at = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry)
   return Number.isFinite(at) ? at : undefined
 }
 
-/** A message, and for an answer with a window, what stays of it once there are newer ones. */
 type Kept = { message: object; earlier?: object | null }
 
-/** The last windows whole. Before them only Pact's own words, and no picture. */
 function room(kept: Kept[]): object[] {
   let windows = 0
   const messages: object[] = []
@@ -178,8 +167,6 @@ export function local(o: { servers?: Server[] } = {}): Brain {
       return { ...ai, about: here.map(one => one.name).join(" and "), state: "ready", models: [...new Set(here.flatMap(one => one.models))] }
     },
 
-    // The model the person chose, or the first there is: it is the one already loaded, and another would first have to be.
-    // Nothing leaves this Mac.
     quick({ system, model }): Quick {
       const quick: Quick = {
         uses: model ?? "the model that is loaded",
@@ -206,12 +193,11 @@ export function local(o: { servers?: Server[] } = {}): Brain {
       const kept: Kept[] = [{ message: { role: "system", content: brief } }]
       let server: Server & { models: string[] } | undefined
       let queue: Promise<void> = Promise.resolve()
-      let whole = false // its server took no answer asked for as it comes, so it is asked for whole from then on
+      let whole = false
 
       const report = (one: News) => { if (!cut.signal.aborted) news(one) }
       const broken = (words: string) => report({ is: "broken", words })
 
-      /** Asks, does what is asked for, and asks again, until it answers with words. */
       async function turn(words: string) {
         kept.push({ message: { role: "user", content: words } })
         if (!server) {
@@ -222,11 +208,9 @@ export function local(o: { servers?: Server[] } = {}): Brain {
         while (!cut.signal.aborted) {
           let answer: Answer
           try {
-            // asked for as it comes, so that every piece shows that it is still at it. What comes of it is the same
             const ask = { model: model ?? server.models[0], messages: room(kept), tools: offered }
             answer = whole ? await send(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: false })
               : await pieces(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: true, stream_options: { include_usage: true } }, () => report({ is: "alive" }))
-            // a server that can't send an answer with tools that way says so at once: it is asked again, whole
             if (!whole && (answer.status === 400 || answer.status === 422 || answer.status === 501)) {
               whole = true
               answer = await send(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: false })
@@ -248,7 +232,7 @@ export function local(o: { servers?: Server[] } = {}): Brain {
           kept.push({ message: { role: "assistant", content: message.content ?? "", tool_calls: calls } })
           const pictures: Kept[] = []
           for (const call of calls) {
-            let details: unknown = null // Pact's tools say that they couldn't read it
+            let details: unknown = null
             try { details = JSON.parse(call.function.arguments || "{}") } catch { /* said by the tool */ }
             if (cut.signal.aborted) return
             const got = await use(call.function.name, details, cut.signal)
@@ -270,7 +254,6 @@ export function local(o: { servers?: Server[] } = {}): Brain {
 
       const run: Run = {
         tell(words) { if (!cut.signal.aborted) take(words) },
-        // What it asked for is cut through the signal. Nothing is waited for: a call can be a question of its own.
         async stop() { cut.abort() },
       }
       return run

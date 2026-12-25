@@ -1,16 +1,14 @@
-// Where the avatar is, for the layer over the window Pact is working in: the window in front, or else the one that moved last.
 import type { Stage } from "./contract.ts"
 import type { Hands } from "./hands.ts"
 import type { Views } from "./views.ts"
 
-/** One job that has a window. moved: a count that grows each time it does something. */
 export type OnStage = NonNullable<Stage> & { moved: number }
 
-const TRIP = 400 // the avatar's way there takes less than half a second
+const TRIP = 400
 
 export function openStage(o: { views: Views; hands: Hands; later: (ms: number, done: () => void) => () => void; jobs: () => OnStage[] }) {
   let front: number | null = null
-  let over: number | null = null // the window the hands keep the layer over
+  let over: number | null = null
 
   function shown(): Stage {
     const jobs = o.jobs()
@@ -32,9 +30,7 @@ export function openStage(o: { views: Views; hands: Hands; later: (ms: number, d
   return {
     change,
     front(window: number | null) { front = window; change() },
-    /** New hands have no layer yet. */
     reset() { over = null; change() },
-    /** Gives the avatar time to get there, if anybody sees it. */
     async go(signal: AbortSignal) {
       if (!o.views.watched("stage") || signal.aborted) return
       await new Promise<void>(done => {

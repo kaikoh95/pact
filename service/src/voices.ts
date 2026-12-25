@@ -1,5 +1,3 @@
-// What the Mac can hear and speak, and how the person likes their calls: how fast Pact speaks, whether the microphone
-// listens only while a button is held, and what a yes out loud may answer. Kept on this Mac only.
 import type { Commands, Hearing, Voices } from "./contract.ts"
 import { Sorry } from "./line.ts"
 import type { Private } from "./private.ts"
@@ -7,7 +5,7 @@ import { spokenShape, type Spoken } from "./spoken.ts"
 import type { Views } from "./views.ts"
 import type { FromVoice, Voice } from "./voice.ts"
 
-export type VoiceKept = { speed: Voices["speed"]; hold: boolean; told?: true } // told: the first call has said that it is recorded
+export type VoiceKept = { speed: Voices["speed"]; hold: boolean; told?: true }
 declare module "./private.ts" {
   interface Kinds { voice: VoiceKept }
 }
@@ -17,9 +15,7 @@ const invalid = () => new Sorry("Pact couldn't use that. Check what you entered 
 
 export function openVoices(o: {
   private: Private; views: Views
-  /** PactVoice, which is asked and let go again: nothing of it runs while nobody calls or looks. */
   voice(listener: { heard(message: FromVoice): void }): Pick<Voice, "say" | "close">
-  /** What a yes out loud may answer is in the person's signed limits. set: signs them anew. null turns it off. */
   spoken: { now(): Spoken | undefined; set(spoken: Spoken | null): Promise<void> }
 }) {
   let hears: Hearing[] = [], speaks: Voices["speaks"] = []
@@ -31,7 +27,6 @@ export function openVoices(o: {
   }
   const changed = () => o.views.changed("voices")
 
-  /** Asks once what this Mac hears and speaks. It only looks: nothing is downloaded or reserved by it. */
   function look() {
     asked = true
     const voice = o.voice({
@@ -63,7 +58,6 @@ export function openVoices(o: {
       o.private.put("voice", "voice", { ...kept(), ...(speed !== undefined && { speed }), ...(hold !== undefined && { hold }) })
       changed()
     },
-    /** The Mac downloads a language, for all its apps. Only because the person asked. */
     async hearIn({ language }: Commands["hearIn"][0]) {
       if (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language)) throw invalid()
       if (loading.has(language)) return
@@ -92,7 +86,6 @@ export function openVoices(o: {
     hold: () => kept().hold,
     spoken: () => o.spoken.now(),
     changed,
-    /** True once: the first recorded call says that it is. */
     firstRecorded(): boolean {
       const now = kept()
       if (now.told) return false

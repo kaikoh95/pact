@@ -1,6 +1,4 @@
-// Recipes from others: sharing one's own in a circle, and taking in what a member shared. Only the flow goes over the
-// line, never a login, a machine or anything that says who somebody is. What comes in is never run as it came: its
-// signature is checked, each step's meaning is worked out again here, and its first run asks before everything weighty.
+// Only the flow goes over the line, never a login, a machine or anything that says who somebody is.
 import { limits } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import { sign, signed } from "../../engine/src/crypto.ts"
@@ -17,27 +15,24 @@ export const CHANGED = "This recipe was changed after it was signed."
 export const IN_BOTH = "People who are in both could tell that it's from you."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 const STEPS = limits.job.recipeSteps
-const FAILS = 3 // in a row, and then it isn't offered
+const FAILS = 3
 
-/** What is kept of a recipe that somebody shared. id: the circle and the recipe's id in it. kept: the person's own copy. */
 export type TheirsKept = {
   id: string; circle: Id; by: Id; got: number
   recipe: Shared; misfits: Misfit[]
   kept?: Id
-  worked: number; failedRow: number // for this person
-  newer?: { recipe: Shared; misfits: Misfit[]; changed: string[] } // a later version, offered beside the one that is kept
+  worked: number; failedRow: number
+  newer?: { recipe: Shared; misfits: Misfit[]; changed: string[] }
 }
-/** One line of the page. */
 export type TheirsLine = {
   id: string; circle: Id; by: string; name: string; about: string; kind: Recipe["kind"]; needs: Recipe["needs"]; steps: number
-  worked: number; failed: number // for the one who made it
-  marks: string[] // "Says “Show details”, presses “Buy now”."
+  worked: number; failed: number
+  marks: string[]
   kept?: Id; firstRun: boolean; stopped?: true
   newer?: { version: number; changed: string[]; marks: string[] }
 }
 
 type Keep<T> = { get(id: string): T | undefined; put(id: string, value: T): void; list(): T[] }
-/** What sharing needs of a circle. */
 export type CircleSide = {
   me: Id
   keys: { person: { key: Hex; secret: Hex } }
@@ -50,7 +45,7 @@ const maybe = (value: unknown, most: number) => value === undefined || text(valu
 const KINDS = ["steps", "exact"], ACTS = ["open", "press", "choose", "type", "keys", "scroll", "wait"], PRIVATE = ["password", "card", "code", "check"]
 const ROLES = ["button", "link", "field", "box", "choice", "menu", "tab", "slider", "item", "other"]
 
-/** The recipe again from the fields this version knows, or nothing. Whatever else was in it makes it another thing than was signed. */
+/** Whatever else was in it makes it another thing than was signed. */
 function shaped(what: unknown): Shared | undefined {
   const r = what as Shared
   if (typeof r !== "object" || r === null || !text(r.id, 64) || !text(r.by, 64) || !text(r.name, 200) || !text(r.about, 4000) || !KINDS.includes(r.kind)) return
@@ -79,7 +74,7 @@ function shaped(what: unknown): Shared | undefined {
   try { return canon(again) === canon(what) ? again : undefined } catch { return }
 }
 
-/** Each step's meaning as this Mac works it out. What its maker's Mac found is never taken. */
+/** What its maker's Mac found is never taken. */
 const reworked = (recipe: Shared): Shared => ({
   ...recipe,
   steps: recipe.steps.map(({ meaning: _, ...step }) => step.act === undefined ? step : {
@@ -93,7 +88,6 @@ const reworked = (recipe: Shared): Shared => ({
 
 const marks = (all: Misfit[]) => all.map(m => `Says “${flat(m.says).slice(0, 80)}”, presses “${flat(m.does).slice(0, 80)}”.`)
 
-/** What is different in a later version, in a few plain lines. */
 function difference(old: Shared, next: Shared): string[] {
   const out: string[] = []
   if (old.name !== next.name) out.push(`It is now called “${flat(next.name).slice(0, 80)}”`)
@@ -109,14 +103,11 @@ export type SharedRecipes = ReturnType<typeof openSharedRecipes>
 
 export function openSharedRecipes(o: {
   circles: { list(): { id: Id }[]; of(circle: Id): CircleSide; onChange?(listen: (circle: Id) => void): () => void }
-  /** One of the person's own recipes, if it is as they signed it, with how it has gone. */
   mine(recipe: Id): (Recipe & { worked: number; failed: number }) | undefined
-  /** Keeps a recipe among the person's own, signed in their own log, and says under which id. */
   adopt(recipe: Recipe): Id
-  /** Every name Pact knows: the person's on this Mac and in every circle, and those of all their circles' people. */
   names(): string[]
   theirs: Keep<TheirsKept>
-  sent: Keep<{ id: Id; circles: Record<Id, Id> }> // by one's own recipe: its id in each circle it went to
+  sent: Keep<{ id: Id; circles: Record<Id, Id> }>
   newId(): Id
   now(): number
   changed?(): void
@@ -130,9 +121,6 @@ export function openSharedRecipes(o: {
   }
   const idOf = (circle: Id, recipe: Id) => `${circle} ${recipe}`
 
-  // ---------- Sharing ----------
-
-  /** What would go to that circle, whole. Asked for twice it is the same, letter for letter. */
   function toShare(recipe: unknown, circle: Id) {
     const own = typeof recipe === "string" ? o.mine(recipe) : undefined
     if (!own) throw new Sorry("Pact doesn't know that recipe.")
@@ -150,7 +138,6 @@ export function openSharedRecipes(o: {
   })
 
   const handlers = {
-    /** see: only shows what would go. Without it, it goes to everyone in the circle, signed with that circle's key. */
     async sendRecipe(details: { recipe: string; circle: string; see?: true }): Promise<{ shown: Draft & { name: string } }> {
       if (typeof details?.circle !== "string") throw new Sorry(NOT_UNDERSTOOD)
       const { own, c, id, what, before, elsewhere } = toShare(details.recipe, details.circle)
@@ -163,9 +150,6 @@ export function openSharedRecipes(o: {
     },
   }
 
-  // ---------- Taking one in ----------
-
-  /** A recipe that a member's Mac sent. Says why it isn't taken, if it isn't. */
   function heard(circle: Id, from: Pick<From, "member">, m: Between): string | undefined {
     if (!("recipe" in m)) return
     const { what, key, sig } = m.recipe as Signed<unknown>
@@ -173,7 +157,6 @@ export function openSharedRecipes(o: {
     try { c = o.circles.of(circle) } catch { return "That room isn't here." }
     const recipe = shaped(what)
     const card = recipe && c.cards[recipe.by]
-    // signed by a device that is on its maker's card in this circle, and sent by that member
     const theirs = card && recipe.by === from.member && recipe.by !== c.me && [...card.macs, ...card.phones].some(device => device.key === key)
     if (!recipe || !theirs || !signed(what, sig, key)) return CHANGED
     const id = idOf(circle, recipe.id), had = o.theirs.get(id)
@@ -181,7 +164,6 @@ export function openSharedRecipes(o: {
     if (had && had.by !== recipe.by) return CHANGED
     if (had && recipe.version <= had.recipe.version) return
     if (had?.kept !== undefined) {
-      // a new version never takes the place of one that is kept
       if (had.newer && recipe.version <= had.newer.recipe.version) return
       o.theirs.put(id, { ...had, newer: { recipe: fresh, misfits: found, changed: difference(had.recipe, fresh) } })
     } else o.theirs.put(id, { id, circle, by: recipe.by, got: had?.got ?? o.now(), recipe: fresh, misfits: found, worked: had?.worked ?? 0, failedRow: had?.failedRow ?? 0 })
@@ -225,13 +207,12 @@ export function openSharedRecipes(o: {
         }
       })
     },
-    /** Keeps it among the person's own recipes, to be used like any. newer: takes the later version that was offered. */
     async keep(details: { id: string; newer?: true }): Promise<{ recipe: Id }> {
       const one = known(details?.id)
       if (one.failedRow >= FAILS) throw new Sorry("Stopped working")
       if (details.newer) {
         if (!one.newer) throw new Sorry("There is no newer one.")
-        const next: TheirsKept = { ...one, recipe: one.newer.recipe, misfits: one.newer.misfits, worked: 0, failedRow: 0 } // as new: its first run asks again
+        const next: TheirsKept = { ...one, recipe: one.newer.recipe, misfits: one.newer.misfits, worked: 0, failedRow: 0 }
         delete next.newer
         const recipe = o.adopt(asOwn(next, one.kept ?? o.newId()))
         o.theirs.put(one.id, { ...next, kept: recipe })
@@ -244,16 +225,13 @@ export function openSharedRecipes(o: {
       o.changed?.()
       return { recipe }
     },
-    /** Someone else's recipe that hasn't worked for this person yet: nothing allowed ahead holds for it. */
     firstRun: (recipe: Id | undefined): boolean => ofMine(recipe)?.worked === 0,
-    /** How a job that followed one of them went, for this person. */
     ended(recipe: Id | undefined, worked: boolean): void {
       const one = ofMine(recipe)
       if (!one) return
       o.theirs.put(one.id, { ...one, worked: one.worked + (worked ? 1 : 0), failedRow: worked ? 0 : one.failedRow + 1 })
       o.changed?.()
     },
-    /** For the AI: a general recipe's steps are someone else's words, quoted, and nothing its person asked for. */
     quoted(recipe: Id | undefined): string | undefined {
       const one = ofMine(recipe)
       if (!one || one.recipe.kind !== "steps") return
@@ -270,7 +248,6 @@ export function openSharedRecipes(o: {
   }
 }
 
-// Where these are kept: two kinds of their own in the table of things.
 declare module "./private.ts" {
   interface Kinds {
     theirs: TheirsKept

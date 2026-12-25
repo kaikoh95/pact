@@ -1,5 +1,3 @@
-// A call with their own Pact. Sound comes from one window, PactVoice turns it into words and words into sound, and
-// this decides nothing that a press couldn't: all it does to a job goes through the same handlers as a press.
 import { mkdirSync, renameSync } from "node:fs"
 import { callName } from "./call-files.ts"
 import { ringsOf } from "./call-rings.ts"
@@ -18,20 +16,19 @@ import { CANT_HEAR, type FromVoice, type Voice } from "./voice.ts"
 import { Sorry } from "./line.ts"
 import type { Views } from "./views.ts"
 
-const PACKET = 20 // ms of sound in one
-const AGAIN_SORRY = 20_000 // "Sorry?" comes at most this often
-const ASKS_AGAIN = 6000 // without an answer, Pact says once what it is doing
-const AFTER_SOMEONE = 1000 // Pact never begins while someone talks or in the second after
-const AWAY = 60_000 // without the page, the call has ended
-const GONE_QUIET = 10_000 // without a packet, the line is taken to be gone
-const IDLE = 120_000, STILL_THERE = 30_000 // nobody talks and nothing runs
+const PACKET = 20 // ms
+const AGAIN_SORRY = 20_000
+const ASKS_AGAIN = 6000
+const AFTER_SOMEONE = 1000
+const AWAY = 60_000
+const GONE_QUIET = 10_000
+const IDLE = 120_000, STILL_THERE = 30_000
 const CAPTIONS = 50
 const LOOKS_AT_DISK = 10_000
-const YES_SHOWS = 2000 // a spoken yes shows this long, with Not now, before it counts
-const TAIL = 2000 // in a room, a voice is sent on for this long after it was last heard
-const BEFORE = 15 // and these many packets from before it was noticed
+const YES_SHOWS = 2000
+const TAIL = 2000
+const BEFORE = 15
 
-/** The window a call is on: what viewing.ts gives for it. */
 export type Ear = {
   call(on: boolean): void
   speak(packet: Uint8Array): void
@@ -46,36 +43,30 @@ export type CallJobs = {
     back(details: { job: string }): Promise<void>
     stop(details: { job: string }): Promise<void>
   }
-  /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Says which job, if a new one. */
   spoke(job: string | undefined, words: string): Promise<{ job: string } | void>
-  /** Whether they are typing something private into the job's window. */
   typing(job: string): boolean
 }
 
 type Saying = {
   id: number; line: Line | { words: string; why: "asked" }
-  first?: number; packets: number; whole: boolean // when its first packet left, how many have, and whether all have
+  first?: number; packets: number; whole: boolean
   before?: Uint8Array
 }
 
 export function openCalls(o: {
   jobs: CallJobs; views: Views
   voice(listener: { heard(message: FromVoice): void; samples(voice: number, number: number, samples: Int16Array): void; packet(body: Uint8Array): void }): Voice
-  model: string // Silero's
+  model: string
   now(): number
   later(ms: number, done: () => void): () => void
   language?(): string
-  /** Where a call's sound is kept, if the person has recording on. */
   record?: { on(): boolean; folder: string; room: Room; first?(): boolean; title?(job: string): string | undefined }
-  /** For a test: when each thing happened. No words. */
   timing?(what: string): void
-  speed?(): number // how fast Pact speaks: 0.8, 1, 1.25 or 1.5
-  /** A yes out loud. covers: the person lets a spoken yes answer this question. yes: answers it, as a press would. */
+  speed?(): number
   spoken?: { covers(question: Question): boolean; yes(question: string): Promise<void>; pick?(below: number): number }
   rooms?: Pick<RoomCalls, "join">
-  /** A call's sound file is whole: where it is, and the jobs the call was about. */
   recorded?(file: { file: string; started: number; seconds: number; bytes: number; jobs: string[] }): void
-  turns?: typeof openTurns // for a test: turns that are told, not heard
+  turns?: typeof openTurns
 }) {
   type One = ReturnType<typeof begin>
   let one: One | undefined
@@ -89,22 +80,21 @@ export function openCalls(o: {
     const captions: Caption[] = []
     let state: Call extends infer C ? C extends { state: infer S } ? S : never : never = "starting"
     let ready = false, muted = false, note: string | undefined, talking = false
-    let toPact = false // in a room: what they say now is for their Pact
-    let silent = false // PactVoice can't be had: what Pact says is on the screen only
-    let quiet = false // they said "Quiet.": nothing is said until they speak to Pact again. Questions still show
-    let drafted: Caption | undefined // what is heard just now, in words that can still change. Only for showing
+    let toPact = false
+    let silent = false
+    let quiet = false
+    let drafted: Caption | undefined
     let saying: Saying | undefined, spoken = 0, number = 0
     let lastSaid = "", interrupted: Saying["line"] | undefined
-    let echoes = 0, barge = true // whether a voice silences Pact
-    let during: string | undefined // what Pact was saying when this voice began
-    let someone = false, quietSince = 0 // whether someone talks now, and when they stopped
-    const stretches = new Map<number, string | undefined>() // the words of each stretch, once they are written down
+    let echoes = 0, barge = true
+    let during: string | undefined
+    let someone = false, quietSince = 0
+    const stretches = new Map<number, string | undefined>()
     let turn: { ids: number[]; done: boolean; acted: boolean; began: number; ended: number; own?: string | undefined } | undefined
     let sorry = -AGAIN_SORRY
     let seen: Job | undefined, unwatch: (() => void) | undefined
-    // A question is read with its word, where a spoken yes may answer it. Never in a room.
     const yes = o.spoken && room === undefined ? openSpokenYes({ now: o.now, ...(o.spoken.pick && { pick: o.spoken.pick }) }) : undefined
-    const reads = new Map<string, string>() // what a reading says, and the question it is of
+    const reads = new Map<string, string>()
     let heardYes: { question: string; until: number } | undefined
     const read = (question: Question) => {
       const word = yes && question.kind === "yes" && o.spoken!.covers(question) ? yes.ask(question.id) : undefined
@@ -113,10 +103,10 @@ export function openCalls(o: {
       return words
     }
     let aloud = openAloud({ now: o.now, language, on: who === "mac" ? "mac" : "phone", read })
-    const jobsOn = new Set<string>() // every job this call was about, for its sound file
+    const jobsOn = new Set<string>()
     let file: string | undefined, named = false
     const timers = new Map<string, () => void>()
-    let pending = 0 // what was said that still waits to go to the job
+    let pending = 0
     let over = false
 
     const changed = () => o.views.changed("call")
@@ -135,10 +125,7 @@ export function openCalls(o: {
       return id
     }
 
-    // ---------- The recording ----------
-
     let recording = false
-    /** The same rule as for a film: without the room, none is begun, and one that runs is ended. */
     async function keepRoom() {
       if (!o.record?.on()) return
       const { free, total } = await o.record.room(o.record.folder)
@@ -152,7 +139,6 @@ export function openCalls(o: {
       }
       if (!recording) {
         mkdirSync(o.record.folder, { recursive: true, mode: 0o700 })
-        // Named by its job, as a film is. A call that began before there was one gets its name when it ends.
         named = job !== undefined
         voice.say({ record: file = freeFile(o.record.folder, callName(since, job === undefined ? undefined : o.record.title?.(job) ?? ""), ".m4a") })
         recording = true
@@ -162,11 +148,8 @@ export function openCalls(o: {
       after("room", LOOKS_AT_DISK, () => void keepRoom())
     }
 
-    // ---------- Pact speaking ----------
-
     const playing = () => !!saying && (!saying.whole || saying.first === undefined || o.now() < saying.first + saying.packets * PACKET)
 
-    // In a room one Pact speaks at a time, and never over a person: each waits for a quiet second and its place.
     const waits: Saying["line"][] = []
     function speak(line: Saying["line"]) {
       if (!leg) return speakNow(line)
@@ -208,7 +191,6 @@ export function openCalls(o: {
       o.timing?.("hushed")
     }
 
-    /** The next thing worth saying, once there is room for it. */
     function next() {
       if (over || !ready || someone || playing() || (turn && !turn.done)) return
       saying = undefined
@@ -217,12 +199,10 @@ export function openCalls(o: {
       if (wait > 0) return after("next", wait, next)
       if (quiet) return
       const line = aloud.next()
-      // To a room, a Pact only answers its own person and reads out what is asked.
       if (line && (!leg || line.why === "question")) speak(line)
       else if (leg) turnOf()
     }
 
-    /** An answer at once, ahead of anything that waits. */
     function answer(words: string) {
       hush()
       speak({ words, why: "asked" })
@@ -239,9 +219,7 @@ export function openCalls(o: {
     }
 
     function heardFrom(message: FromVoice) {
-      // The file is whole only after the call has ended.
       if ("recorded" in message && file !== undefined) {
-        // Pact may be closing by now. A file that can't be written down is still in the folder.
         try {
           const [first] = jobsOn
           if (!named && first !== undefined && o.record) {
@@ -279,7 +257,6 @@ export function openCalls(o: {
       } else if ("failed" in message) {
         note = message.failed
         if (/record/i.test(message.failed)) { recording = false; leg?.recording(false) }
-        // Without ears and mouth the call goes on with words on the screen: what is typed is answered there.
         if (message.failed === CANT_HEAR || !ready) {
           const first = !ready
           ready = silent = true
@@ -291,9 +268,6 @@ export function openCalls(o: {
       }
     }
 
-    // ---------- Someone speaking ----------
-
-    /** The part of the sentence that was playing from half a second before now. */
     function part(): string | undefined {
       if (!saying?.first || !playing()) return
       const all = saying.packets * PACKET, at = o.now() - saying.first
@@ -312,7 +286,6 @@ export function openCalls(o: {
           interrupted = saying!.line
           hush()
         }
-        // Going on within what is left of the second: one turn still.
         turn = turn && !turn.done ? { ...turn, ids: [...turn.ids, t.began], acted: false } : { ids: [t.began], done: false, acted: false, began: o.now(), ended: 0, own: during }
         drop("sorry")
         show("listening")
@@ -330,7 +303,6 @@ export function openCalls(o: {
           voice.say({ again: t.done })
         } else understand()
       } else {
-        // A voice, and no words. Pact goes on with what it was saying.
         const short = turn && turn.ended - turn.began < 800
         turn = undefined
         if (drafted) { drafted = undefined; changed() }
@@ -349,11 +321,9 @@ export function openCalls(o: {
       speak(line)
     }
 
-    /** What there is of the turn's words. A phrase is answered at the first pause, anything else waits for the second. */
     function understand() {
       if (!turn || turn.acted) return
       const last = turn.ids.at(-1)!
-      // After `again` the whole turn is under its last number. Before that, each stretch has its own.
       const all = turn.done && turn.ids.length > 1 ? [stretches.get(last)] : turn.ids.map(id => stretches.get(id))
       if (all.some(words => words === undefined)) return
       const heard = all.join(" ").trim()
@@ -366,9 +336,7 @@ export function openCalls(o: {
         caption("you", hideText(heard))
         const question = seen?.questions.find(one => one.id === (answered === "press" ? yes!.current()?.question : answered.question)) ?? seen?.questions[0]
         if (answered === "press" || !question) return answer(question ? say.pressIt(question.yes, who === "mac" ? "mac" : "phone") : say.sorry)
-        // It shows for a moment, with Not now. Then it counts as a press would, if that question is still the one asked.
         heardYes = { question: question.id, until: o.now() + YES_SHOWS }
-        // On the Mac the service signs it. A phone signs it with its own key, once it has shown: until then it waits.
         if (who === "mac") after("yes", YES_SHOWS, () => {
           heardYes = undefined
           changed()
@@ -381,7 +349,6 @@ export function openCalls(o: {
         })
         return changed()
       }
-      // In a room, what they say is for the others unless they hold the button for their Pact.
       if (leg && !toPact) {
         if (!turn.done) return
         turn.acted = true
@@ -413,15 +380,12 @@ export function openCalls(o: {
         note = say.hearsItself
         changed()
       }
-      // What Pact heard was its own: the sentence it broke off for it is said again.
       if (interrupted) aloudAgain()
     }
 
-    // ---------- What is done about it ----------
-
     async function act(what: Meant | null, heard: string) {
       const view = seen, running = view && !["done", "stopped", "failed"].includes(view.state)
-      quiet = what === "quiet" // anything else they say is speaking to Pact again
+      quiet = what === "quiet"
       if (heardYes && (what === "no" || what === "stop" || what === "wait")) notNow()
       if (what && view) {
         if (what === "stop" && running) return await o.jobs.handlers.stop({ job: view.id }), answer(words.stopped)
@@ -437,7 +401,7 @@ export function openCalls(o: {
         const [question] = view.questions
         if (what === "no" && question?.kind === "yes") return await o.jobs.handlers.answer({ question: question.id, yes: false }), answer(say.wont)
         if (what === "yes" && question) {
-          // A yes alone is never enough. With a word it can be said: the word is English, as the trial's were.
+          // A yes alone is never enough.
           const word = yes?.current()
           return answer(word?.question === question.id ? `Say: yes, ${word.word}.` : say.pressIt(question.yes, who === "mac" ? "mac" : "phone"))
         }
@@ -448,7 +412,6 @@ export function openCalls(o: {
         answer(running ? say.byeOn : say.bye)
         return after("bye", 3000, () => end())
       }
-      // To the job, or a new one.
       pending++
       try {
         const made = await o.jobs.spoke(view?.id, heard)
@@ -461,8 +424,6 @@ export function openCalls(o: {
         pending--
       }
     }
-
-    // ---------- The job ----------
 
     function notNow() {
       drop("yes")
@@ -480,7 +441,6 @@ export function openCalls(o: {
         if (!now || over) return
         aloud.job(seen, now)
         if (seen && now.chat.length > seen.chat.length) drop("still")
-        // A question that is no longer asked has no word, and a yes that was heard for it counts for nothing.
         const word = yes?.current()
         if (word && !now.questions.some(one => one.id === word.question)) yes!.gone(word.question)
         if (heardYes && !now.questions.some(one => one.id === heardYes!.question)) notNow()
@@ -502,8 +462,6 @@ export function openCalls(o: {
       })
     }
 
-    // ---------- The sound that comes ----------
-
     function packet(bytes: Uint8Array) {
       const got = readPacket(bytes)
       if (!got || over || muted || (talking === false && hold)) return
@@ -521,7 +479,6 @@ export function openCalls(o: {
       if (got.before) voice.packet(0, got.number - 1, got.before)
       voice.packet(0, got.number, got.opus)
       if (!leg) return
-      // To the room only while they speak and a little after, with what came just before the voice was noticed.
       if (someone || o.now() < quietSince + TAIL) {
         for (const [n, opus] of before.splice(0)) leg.voice(n, opus)
         leg.voice(got.number, got.opus)
@@ -532,7 +489,6 @@ export function openCalls(o: {
     }
     const before: [number: number, opus: Uint8Array][] = []
 
-    // The others in a room: their sound goes to the page as it is, and into this Mac's own recording.
     const leg = room === undefined ? undefined : o.rooms?.join(room, {
       packet(bytes, person) {
         if (over) return
@@ -540,7 +496,6 @@ export function openCalls(o: {
         if (!got) return
         ear.speak(bytes)
         if (got.opus.length) voice.packet(got.voice, got.number, got.opus)
-        // Never over a person: what Pact was saying waits for its turn again.
         if (person && got.opus.length && saying && playing()) {
           waits.unshift(saying.line)
           hush()
@@ -578,20 +533,17 @@ export function openCalls(o: {
 
     const self = {
       id, who, follow,
-      /** A phone has signed the yes that was heard. True once, and only for the window the call is on. */
       signs(from: string, question: string): boolean {
         if (!heardCounts(heardYes, who, from, question, o.now())) return false
         notNow()
         return true
       },
-      /** A signed yes out loud wasn't enough: the question is still there, for a press. */
       press(question: string) {
         const asked = seen?.questions.find(one => one.id === question)
         if (asked) answer(say.pressIt(asked.yes, who === "mac" ? "mac" : "phone"))
       },
       on: (other: Ear) => other === ear,
       end,
-      /** Its window has closed. The job goes on, and the call ends unless a window takes it up again. */
       lost() {
         show("away")
         after("end", AWAY, () => end())
@@ -613,7 +565,6 @@ export function openCalls(o: {
         if (details.interrupt) { hush(); interrupted = undefined; show("listening") }
         changed()
       },
-      /** The call goes to another window: one call at a time. */
       move(to: string, next: Ear) {
         hush()
         ear.call(false)
@@ -640,7 +591,6 @@ export function openCalls(o: {
   const invalid = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
 
   return {
-    /** What one window may ask about a call. who: "mac", or the paired browser's id. */
     window(who: string, ear: Ear) {
       return {
         async call({ job, hold, room, language }: Commands["call"][0]) {
@@ -648,7 +598,7 @@ export function openCalls(o: {
           if (language !== undefined && (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language))) throw invalid()
           if (one) {
             if (!one.on(ear)) one.move(who, ear)
-            else if (job !== undefined) one.follow(job) // what they typed during the call became a job: the call is about it now
+            else if (job !== undefined) one.follow(job)
           } else one = begin(who, ear, job, hold === true, room, language)
           o.views.changed("call")
           return { call: one.id }
@@ -664,14 +614,11 @@ export function openCalls(o: {
     gone(ear: Ear) {
       if (one?.on(ear)) one.lost()
     },
-    /** Whether the call on this browser heard a yes to this question that it may now sign as spoken. True once. */
     signs: (from: string, question: string) => one?.signs(from, question) ?? false,
     press: (question: string) => one?.press(question),
-    /** The Mac sleeps: the call ends as a lost line does, and nothing starts it again on waking. */
     slept() {
       void one?.end()
     },
-    /** What the layer over the work window shows of a call: rings on the avatar. */
     stage: (): "listening" | "speaking" | undefined => one ? ringsOf(one.view()!) : undefined,
     async close() {
       await one?.end()

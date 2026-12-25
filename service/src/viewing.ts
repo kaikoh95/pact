@@ -1,6 +1,4 @@
-// One window's part in the live picture: a window on the Mac, or a paired browser's line. It asks with "live", gets the
-// pieces on the same line, and answers each picture with its number (u32). An empty message asks whether the Mac is
-// there, and gets one back. A paired browser is also offered a direct line, which the pictures move to if it opens.
+// The window answers each picture with its number (u32). An empty message asks whether the Mac is there, and gets one back.
 import { openDirect } from "./direct.ts"
 import { LOCK_SCREEN } from "./hand.ts"
 import type { Hands } from "./hands.ts"
@@ -10,26 +8,24 @@ import { openLive, type Live, type Way } from "./live.ts"
 import { YOUR_MAC, ownScreen, type Reach } from "./reach.ts"
 import { soundWay, unbundle } from "./sound.ts"
 
-const SPREAD = 600_000 // bits a second a line is kept to during a call, until a picture has shown what it can carry
+const SPREAD = 600_000 // bits a second
 
 export type Viewer = {
   live(details: { job: string; on: boolean }): Promise<void>
-  drawn(picture: unknown): number | undefined // when the picture of that number, of those sent to this window, was captured
-  heard(data: Buffer): void // about the pictures
-  signal(text: string): void // about the direct line
+  drawn(picture: unknown): number | undefined
+  heard(data: Buffer): void
+  signal(text: string): void
   drained(): void
   close(): void
-  // Sound, for whoever holds a call with this window. A packet at a time, as sound.ts writes them.
-  call(on: boolean): void // pictures and everything else give way to the sound
+  call(on: boolean): void
   speak(packet: Uint8Array): void
   listen(take: (packet: Uint8Array) => void): void
-  sounded(message: Uint8Array): void // sound that came on the window's own line
+  sounded(message: Uint8Array): void
 }
 
 export function openViewing(o: {
   hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "whole" | "locked" | "onLocked">>
-  direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
-  /** The window that somebody in a room shows from their Mac, asked for as the job "far/<room>/<person>". */
+  direct?: { stun: string[]; bind?: string }
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
 }) {
   return (wire: Wire, reach: Reach): Viewer => {
@@ -38,9 +34,6 @@ export function openViewing(o: {
     let calling = false
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
 
-    // Whoever may type what is private is the person themselves: while they unlock the Mac, they see its locked screen.
-    // And the whole screen, while they have switched to it, is for them alone in the same way: but for a friend they show it to.
-    // Their Mac with no job (YOUR_MAC) is the same two pictures, for them alone: its whole screen, or its locked one to unlock.
     const wholeOf = (job: string) => job === YOUR_MAC ? ownScreen(reach) && !o.jobs.locked?.()
       : !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
     const windowOf = (job: string) => job === YOUR_MAC ? (ownScreen(reach) ? LOCK_SCREEN : undefined)
@@ -63,7 +56,6 @@ export function openViewing(o: {
       else if (data.length === 1) now?.live.fresh()
     }
 
-    // Sound takes the direct line when the pictures do, and leaves it when they do.
     let pictures: Way = "meeting"
     let channel: ((packet: Uint8Array) => void) | undefined
     const follow = () => sound.over(pictures === "direct" ? channel : undefined)
@@ -94,7 +86,6 @@ export function openViewing(o: {
         if (typeof job !== "string" || job.length > 100 || typeof on !== "boolean") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
         if (!on) return void (now?.job === job && stop())
         if (job.startsWith("far/")) {
-          // somebody else's window: its pictures come from their Mac as they are, and only what is said about them goes back
           if (now?.job === job) return now.live.fresh()
           stop()
           const [, room = "", person = ""] = job.split("/")
@@ -107,9 +98,8 @@ export function openViewing(o: {
         if (window === undefined) throw new Sorry(job === YOUR_MAC ? "Only you can see your Mac's whole screen, from a browser of your own." : "This job has no window open.")
         if (now?.job === job) return now.live.fresh()
         stop()
-        // Nothing of a display that sleeps can be seen. A locked Mac stays locked: they unlock it in the picture.
         if (job === YOUR_MAC) void o.hands.ask("wake", {}).catch(() => {})
-        let whole = wholeOf(job) // whether window 0 is the whole screen, not the locked one
+        let whole = wholeOf(job)
         const one: NonNullable<typeof now> = {
           job, window, off: [],
           live: openLive({
@@ -137,7 +127,6 @@ export function openViewing(o: {
         one.off.push(
           o.jobs.onWindow((other, next) => { if (other === job) { one.window = next; one.live.to(next) } }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
-          // to the locked screen and back. A job that has no window of its own shows nothing once the Mac is unlocked
           o.jobs.onUnlocking?.(other => { if (other === job) again() }) ?? (() => {}),
           (job === YOUR_MAC ? o.jobs.onLocked?.(again) : undefined) ?? (() => {}),
         )

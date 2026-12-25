@@ -11,7 +11,6 @@ function number(n: number): string {
   return `${number(Math.floor(n / (size as number)))} ${name}${rest ? `${rest < 100 ? " and" : ""} ${number(rest)}` : ""}`
 }
 
-/** one, many, and the same for the hundredth part. */
 const money: Record<string, [string, string, string, string]> = {
   USD: ["US dollar", "US dollars", "cent", "cents"], SGD: ["Singapore dollar", "Singapore dollars", "cent", "cents"], AUD: ["Australian dollar", "Australian dollars", "cent", "cents"],
   NZD: ["New Zealand dollar", "New Zealand dollars", "cent", "cents"], CAD: ["Canadian dollar", "Canadian dollars", "cent", "cents"], HKD: ["Hong Kong dollar", "Hong Kong dollars", "cent", "cents"],
@@ -19,7 +18,6 @@ const money: Record<string, [string, string, string, string]> = {
   JPY: ["yen", "yen", "sen", "sen"], CNY: ["yuan", "yuan", "fen", "fen"],
 }
 function sum({ symbol, currency, cents }: Sum): string {
-  // a sign by itself says no more out loud than it does on the screen
   const [one, many, part, parts] = symbol === "$" ? ["dollar", "dollars", "cent", "cents"] : money[currency] ?? [currency, currency, "hundredth", "hundredths"]
   const whole = Math.floor(cents / 100), rest = cents % 100
   return `${number(whole)} ${whole === 1 ? one : many}${rest ? ` and ${number(rest)} ${rest === 1 ? part : parts}` : ""}`

@@ -1,7 +1,3 @@
-// Practice friends: "Try an example" on one Mac. Each is a real member, with keys, a card and a folder of its own, and
-// runs the same rooms code as anyone. Its line is inside the Mac and a script answers instead of a person: no AI, no
-// meeting point, nothing real is bought. Their cards say practice, which no circle of real people takes, and Practice
-// has no invitations.
 import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
@@ -22,13 +18,12 @@ export const PRACTICE = "practice"
 
 export type Script = {
   name: string; avatar: Kind
-  joins?: number | "never" // after how many ms
+  joins?: number | "never"
   answers?: (step: Step) => { yes: boolean; after: number } | "never"
-  leaves?: number // how long after joining
-  buys?: boolean // asks the room for Lamp B in the pretend shop, once everyone is in
-  shares?: "watch" // lets the person watch its window, once it is in. A practice friend has no window, so no picture comes
-  lists?: boolean // asks the room for help with three lamps of the pretend shop, once everyone is in
-  /** Helps with a list in the room, with no AI: hands in what the pretend shop shows, something it made up, or nothing at all. */
+  leaves?: number
+  buys?: boolean
+  shares?: "watch"
+  lists?: boolean
   helps?: "good" | "invents" | "quiet"
 }
 
@@ -38,35 +33,29 @@ export const FRIENDS: Script[] = [
   { name: "Lee", avatar: "fire", joins: 2100, helps: "good" },
 ]
 
-// ---------- The pretend shop, for a shared job with no AI ----------
-
 const LAMPS: Record<string, string> = { "Lamp A": "$18.00", "Lamp B": "$24.00", "Lamp C": "$31.00" }
 const PAGE = "https://practice.shop/lamps"
 const SHOP_PAGE = `The pretend shop\n${Object.entries(LAMPS).map(([name, price]) => `${name} ${price}`).join("\n")}`
-/** The pretend shop's page, as a clean window would read it. Nothing is opened: there is no such site. */
 export const SHOP_WINDOW: CleanWindow = { open: async address => address === PAGE ? SHOP_PAGE : Promise.reject(new Error("gone")), end() {} }
 const LIST = {
   title: "Three lamps in the pretend shop",
   parts: Object.keys(LAMPS).map(name => ({ title: `The price of ${name}`, words: `Open practice.shop/lamps and find the price of ${name}. Nothing real is bought.`, columns: ["Lamp", "Price"], rows: [name], after: [], minutes: 5 })),
 }
 
-/** What a practice friend hands in for a part, by its script. Pure: no AI, no page, no chance. null: nothing, ever. */
 export function practiceResult(helps: NonNullable<Script["helps"]>, ask: PartAsk): PartResult | null {
   if (helps === "quiet") return null
   if (!ask.columns) return { text: helps === "good" ? SHOP_PAGE : "", pages: [PAGE], whole: true }
   const names = ask.rows?.length ? ask.rows : Object.keys(LAMPS)
   const rows = names.map(name => ({ cells: ask.columns!.map((_, i) => i === 0 ? name : LAMPS[name] ?? "not shown"), from: PAGE, seen: [`${name} ${LAMPS[name] ?? ""}`.trim()] }))
-  // made up: one cell too few, which the form catches before anybody else is bothered
   return { rows: helps === "good" ? rows : rows.map(row => ({ ...row, cells: row.cells.slice(1) })), pages: [PAGE], whole: true }
 }
 
-const SOON = 800 // how long a friend takes to say yes
+const SOON = 800
 const SHOP = { app: "io.kaikoh.pact.practice", site: "practice.shop" }
 const BUTTON = "The button says “Buy now”"
 const WORDS = "“Lamp B, in the pretend shop. Nothing real is bought.”"
 
 type Hooks = Parameters<Circles["attach"]>[0]
-// before: the cards this one had, oldest first. Only the person's own card changes, when a paired browser's key goes on or off it.
 type Node = { id: Id; keys: Keyring; card: Card; before: Card[]; under: Under; hooks?: Hooks; listeners: Set<(from: From, m: Between) => void> }
 type Friend = Node & { script: Script; rooms: Rooms; close(): void }
 
@@ -87,7 +76,6 @@ export function openPractice(o: {
   let friends: Friend[] = []
   let hooks: Hooks | undefined
   const timers = new Set<() => void>()
-  /** After a while, unless Practice is gone by then. What can't be done any more is left. */
   function after(ms: number, done: () => unknown) {
     const off = later(ms, () => {
       timers.delete(off)
@@ -97,8 +85,6 @@ export function openPractice(o: {
   }
 
   const all = (): Node[] => you ? [you, ...friends] : []
-
-  // ---------- The lines, which are inside the Mac ----------
 
   const deliver = (from: Node, to: Node, m: Between) => {
     const text = JSON.stringify(m)
@@ -153,8 +139,6 @@ export function openPractice(o: {
     mkdirSync(at, { recursive: true, mode: 0o700 })
     return { at, keys: openKeys(at, "Mac") }
   }
-
-  // ---------- What a friend does ----------
 
   function friend(script: Script, i: number): Friend {
     const { at, keys } = keysIn(`friend-${i + 1}`)
@@ -227,10 +211,9 @@ export function openPractice(o: {
         })
       }
     }
-    const off = rooms.onChange(id => { act(id); try { listed(id) } catch { /* the room has gone */ } })
+    const off = rooms.onChange(id => { act(id); try { listed(id) } catch {} })
     return Object.assign(one, {
       script, rooms,
-      /** Once all the others are there: what was on when Pact stopped goes on. */
       wake: () => { for (const room of rooms.list()) { act(room.id); listed(room.id) } },
       close() {
         off()
@@ -246,17 +229,15 @@ export function openPractice(o: {
       const { keys } = keysIn("you")
       const { name, avatar } = o.me()
       you = node(keys, name, avatar)
-      // the keys of paired browsers that were on the card when Pact stopped are on it again
       try {
         const kept = (JSON.parse(readFileSync(cardsAt(), "utf8")) as Card[]).map(one => ({ ...you!.card, v: one.v, phones: one.phones }))
         if (kept.length) [you.before, you.card] = [kept.slice(0, -1), kept.at(-1)!]
-      } catch { /* none was ever on it */ }
+      } catch {}
       you.hooks = hooks
       // every node's rooms listen as they open, so all of them are there before anything is said
       friends = people.map(friend)
       changed()
       for (const one of friends) (one as Friend & { wake(): void }).wake()
-      // as on a line that was just made: each tells the others how far its records go
       setImmediate(() => {
         for (const from of all()) {
           for (const to of all()) if (from !== to) deliver(from, to, { know: { list: 1, cards: {}, rooms: from.hooks?.seen(PRACTICE, to.id) ?? {} } })
@@ -267,7 +248,6 @@ export function openPractice(o: {
   }
 
   const cardsAt = () => join(folder, "you", "cards.json")
-  /** The person's next card in Practice, kept with those before it, as a card in any circle is. */
   function recard(next: Card) {
     if (!you || next === you.card) return
     you.before = [...you.before, you.card]
@@ -284,7 +264,6 @@ export function openPractice(o: {
     you = undefined
   }
 
-  /** The person's side, for their rooms. It is there only while Practice is. */
   const under: Under = {
     list: () => you ? [{ id: PRACTICE }] : [],
     of(circle) {
@@ -304,9 +283,7 @@ export function openPractice(o: {
 
   return {
     under,
-    /** Opens the Practice from before, if there is one. Call it before the person's rooms are read. */
     resume() { if (existsSync(join(folder, "you", "keys.json"))) open() },
-    /** Opens Practice, if it isn't, and says who the friends are. */
     start: open,
     circle(): Circle | undefined {
       if (!you) return
@@ -316,17 +293,13 @@ export function openPractice(o: {
         people: all().map(({ id, card }) => ({ id, name: card.name, avatar: card.avatar, pact: card.pact.name, ...id === me && { you: true as const }, here: true, practice: true as const, macs: 1 })),
       }
     },
-    /** A paired browser's signing key for Practice goes on the person's card, as in any circle: a new one takes the
-     *  place of the one it lost. reach.ts lets only that browser name its id. */
     phone(given: unknown) {
       const { id, key } = Object(given) as Record<string, unknown>
       const next = you && typeof id === "string" && /^[\w-]{1,64}$/.test(id) && typeof key === "string" && /^[0-9a-f]{64}$/.test(key) ? withPhone(you.card, { id, key }) : undefined
       if (!next) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       recard(next)
     },
-    /** Paired browsers that were removed from this Mac: their keys go off the card. */
     unphone(phones: Id[]) { if (you) recard(withoutPhones(you.card, phones)) },
-    /** Takes Practice away, folder and all. The person's own rooms of it are theirs to forget. */
     remove() {
       close()
       rmSync(folder, { recursive: true, force: true })
@@ -336,7 +309,6 @@ export function openPractice(o: {
   }
 }
 
-/** The person's circles and Practice, as their rooms see them. */
 export function withPractice(real: Under, practice: Under): Under {
   const which = (circle: Id) => circle === PRACTICE ? practice : real
   return {

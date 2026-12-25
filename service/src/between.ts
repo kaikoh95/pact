@@ -1,70 +1,50 @@
-// What two Macs say on a sealed line, and the check of it. A message that isn't exactly one of these ends the line.
-// The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
 import { limits } from "../../engine/src/limits.ts"
 import { bool, each, entryShape, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
 import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Rule, Seen } from "../../engine/src/types.ts"
 import type { RoomPromise } from "./contract.ts"
 import { plain } from "./portal.ts"
 
-export type Mac = { id: Id; key: Hex; line: string; meet: string } // id and key: the device's. line: the key of its sealed lines. meet: its meeting point
+export type Mac = { id: Id; key: Hex; line: string; meet: string }
 export type Card = { circle: Id; member: Id; v: number; name: string; avatar: Kind; pact: { id: Id; key: Hex; name: string; ai: string }; macs: Mac[]; phones: { id: Id; key: Hex }[]; practice?: true }
-export type List = { circle: Id; v: number; name: string; starter: Id; members: { id: Id; root: Hex }[] } // root: the key that signed their first card
-export type Signed<T> = { what: T; key: Hex; sig: Hex } // a card by a key of the card before it. A list by a Mac of the starter in the list before it
+export type List = { circle: Id; v: number; name: string; starter: Id; members: { id: Id; root: Hex }[] }
+export type Signed<T> = { what: T; key: Hex; sig: Hex }
 export type Left = { circle: Id; member: Id }
-/** Who has to say yes in a circle before something weighty, for as long as the circle is there. */
 export type RoomRule = Exclude<Rule, { by: "own" }>
-/** A circle's rule, signed by a Mac of its starter. list, card: the numbers of the list and of the starter's card that
- *  it was signed under, so that one who started it before, or a Mac that was taken off the card, can't sign a later one.
- *  v: counted up with every change. */
 export type Ruling = { circle: Id; list: number; card: number; v: number; rule: RoomRule }
-/** One line of a circle's chat. pact: their Pact wrote it, not they themselves. */
 export type Wrote = { circle: Id; id: Id; member: Id; at: number; words: string; pact?: true }
 
 export type Between =
   | { know: { list: number; cards: Record<Id, number>; rooms: Record<Id, Seen> } }
   | { want: { list?: true; cards?: Id[]; room?: [log: Id, from: number] } }
   | { lists: Signed<List>[] } | { cards: Signed<Card>[] } | { left: Signed<Left> }
-  | { ruled: Signed<Ruling> } // the circle's rule. A Mac with an older Pact doesn't know the word, and passes it over
+  | { ruled: Signed<Ruling> }
   | { event: Event<RoomBody> } | { entry: Entry<RoomBody> } | { refused: Id; why: string }
   | { contents: { print: Print; salt: string; text: string } }
   | { now: { room: Id; line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean } }
   | { said: { room: Id; id: Id; words: string; at: number } }
-  // A circle's own chat. wrote: one line, signed by a Mac of whoever wrote it, so that another member can pass it on.
-  // chatAt: what this Mac has of it, as one print. chatHas: the lines themselves by id, to one whose print is another.
-  // from: nothing older than this is wanted. back: it answers a chatHas, and wants none in return
   | { wrote: Signed<Wrote> } | { chatAt: { circle: Id; print: Hex } } | { chatHas: { circle: Id; ids: Id[]; from: number; back?: true } }
-  | { call: { room: Id; on: boolean; voice: number; pact: number; recording: boolean } } | { callSaid: { room: Id; id: Id; words: string; at: number; pact?: true } } // a room's call: who is on it, and what each Mac's own person or Pact said
-  | { wouldBring: Id } // to the starter's Mac: this member would like to bring someone in. The id is the wish's
-  | { callAsk: { room: Id } } // from someone who has just come into the room: who is on its call?
+  | { call: { room: Id; on: boolean; voice: number; pact: number; recording: boolean } } | { callSaid: { room: Id; id: Id; words: string; at: number; pact?: true } }
+  | { wouldBring: Id }
+  | { callAsk: { room: Id } }
   | { recipe: Signed<object> } | { bring: { circle: string; code: string; until?: number } }
-  // the last words of a circle, to one who is out or who the sender is leaving. has: it is here, so it isn't said again.
-  // all: that was everything a newcomer needs to start
   | { last: { lists: Signed<List>[]; cards: Signed<Card>[]; left?: Signed<Left> } } | { has: string } | { all: true }
   | { shared: { room: Id; may: "watch" | "control" | null; until: number } } | { do: number; with: unknown } | { did: number; got: unknown }
   // only between Macs of one person
   | { hold: { id: Id; at: number; cents: number; currency: string } } | { held: Id; spentCents: number } | { spent: { id: Id; at: number; cents: number; currency: string; result: Result } } | { free: Id } | { limits: Limits; v: number }
-  | { pact: { key: Hex; secret: Hex } } // their Pact's new key in this circle, after a lost Mac was taken off the card
-  // How this person's promises in a circle stand, to everyone in it: only to read. at: by the sender's clock, so that a
-  // later word wins. A Mac with an older Pact doesn't know the word, and passes it over
+  | { pact: { key: Hex; secret: Hex } }
   | { promises: { circle: Id; at: number; list: RoomPromise[] } }
-  // A room keeping an eye out, see the engine's eyes.ts. eyesHelp: this person's Pact may tip this room off, or no
-  // longer does, to everyone in it. eyesWatch: what this person asks to be looked out for, only to those who help:
-  // a few words and an id for each, and an empty list takes it back. eyesTip: a helper's Pact saw one, only to the
-  // member who asked: the site's name, a price read there, and when. A Mac with an older Pact passes all three over
   | { eyesHelp: { circle: Id; at: number; on: boolean } }
   | { eyesWatch: { circle: Id; at: number; list: { id: Id; words: string }[] } }
   | { eyesTip: { circle: Id; watch: Id; where: string; at: number; cents?: number; currency?: string } }
   | BetweenLists
 
-export const PEOPLE = people // in one circle, from limits.json: a meeting point has the lines for them, and the passes
-// each of these from limits.json
+export const PEOPLE = people
 export const NAME = limits.room.nameLetters
 const MACS = limits.room.macs
 const WORDS = limits.chat.letters
-export const CHAT = limits.chat.lines // the lines of a circle's chat that a Mac keeps
+export const CHAT = limits.chat.lines
 
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
-/** One rule for a name, one's own and everybody else's: what can be shown whole, and nothing more. */
 const named: Check = v => typeof v === "string" && v !== "" && plain(v) === v
 const pactName: Check = v => typeof v === "string" && [...v].length <= 2 * NAME && v.isWellFormed()
 const few = (max: number, item: Check): Check => v => each(item)(v) && v.length <= max
@@ -94,9 +74,8 @@ const ROOM_PROMISE = {
   id: short, what: upTo(limits.promise.whatLetters), by: maybe(whole), rhythm: maybe(upTo(60)), state: one("open", "looking", "paused", "kept", "broken", "released"),
   last: maybe(known({ at: whole, found: upTo(500) })), next: maybe(whole), ended: maybe(whole),
 }
-const NOW = { room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool } // more will come
+const NOW = { room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool }
 
-/** The fields of each, by the word it is called by. The first one is that word. */
 const said: Record<string, Record<string, Check>> = {
   know: { know: fields({ list: whole, cards: map(whole), rooms: map(fields({ n: whole, head: hex(64) })) }) },
   want: { want: v => fields({ list: maybe(x => x === true), cards: maybe(few(PEOPLE, short)), room: maybe(r => Array.isArray(r) && r.length === 2 && short(r[0]) && whole(r[1])) })(v) && Object.keys(v).length === 1 },
@@ -139,31 +118,27 @@ const ownOnly: Record<string, Record<string, Check>> = {
   pact: { pact: fields({ key: hex(64), secret: hex(64) }) },
 }
 
-/** The message, "unknown" for one from a later version, or null. own: the other Mac is one of the same person's. */
 export function readBetween(text: string, own: boolean): Between | "unknown" | null {
   let message: unknown
   try { message = JSON.parse(text) } catch { return null }
   if (!object(message)) return null
   const all = own ? { ...said, ...ownOnly } : said
   const words = Object.keys(message as object)
-  // a later version says more than this one knows: that is passed over, and the line stays
   if (words.length === 1 && !Object.hasOwn(said, words[0]!) && !Object.hasOwn(ownOnly, words[0]!)) return "unknown"
   const word = words.find(key => Object.hasOwn(all, key))
   return word !== undefined && fields(all[word]!)(message) ? message as Between : null
 }
 
-// ---------- A list of parts (0.4) ----------
 import type { PartAsk, PartResult } from "./parts.ts"
 
-/** What is behind a list's fingerprints, each sent only to those it is for. */
 export type BetweenLists =
-  | { titles: { list: Id; title: string; all: { part: Id; title: string; salt: string }[] } } // to everyone in the room. title: the list's own
-  | { ask: { list: Id; part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string } } // asker to whoever has it
-  | { result: { list: Id; part: Id; done: Hex; result: PartResult; salt: string; ask?: PartAsk; askSalt?: string } } // helper to asker, and asker to who checks, with ask
-  | { reason: { list: Id; part: Id; done: Hex; words: string; salt: string } } // of a check, to the asker and the doer
-  | { get: { id: number; print: Print; at: number } } // asks for one piece of something large. Answered only for what was meant for that member
+  | { titles: { list: Id; title: string; all: { part: Id; title: string; salt: string }[] } }
+  | { ask: { list: Id; part: Id; ask: PartAsk; salt: string; before: { title: string; result: PartResult }[]; wrong?: string } }
+  | { result: { list: Id; part: Id; done: Hex; result: PartResult; salt: string; ask?: PartAsk; askSalt?: string } }
+  | { reason: { list: Id; part: Id; done: Hex; words: string; salt: string } }
+  | { get: { id: number; print: Print; at: number } }
   | { piece: { id: number; at: number; b64: string } } // at most 24,000 bytes, which are 32,000 signs
-  | { large: { print: Print; salt: string; bytes: number } } // a message over 32 KB goes as a file of its own, named by its print
+  | { large: { print: Print; salt: string; bytes: number } }
 
 const strings = (most: number, length: number): Check => few(most, upTo(length))
 const fileLine: Check = fields({ name: upTo(120), type: upTo(100), bytes: whole, print: hex(64), salt: upTo(64) })

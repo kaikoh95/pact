@@ -1,26 +1,16 @@
-// A member of a room in the window of somebody else's Mac, as that Mac's record has it. It is 0.2's friend, for a
-// member instead of a browser: they are a guest of the room's job with a grant of their own, everything they or their
-// Pact press is signed on their own Mac with their own key in that circle (their Pact's with its own), and the owner's
-// gate writes each action for that touch, so the owner's limits hold and the owner answers.
-//
-// A turn begins with `control.taken`, signed by the member, and ends with the `control.returned` that their Mac signed
-// along with the touch: so a turn that runs out needs no word from them. A guest is added once to a job and stays to
-// the room's end: the owner's switch, which is on their own Mac alone, is what lets a touch in. The engine takes no
-// key twice in one job, so ending the guest at every switch would keep them out for good.
+// A guest is added once to a job and stays to the room's end: the engine takes no key twice in one job, so ending
+// the guest at every switch would keep them out for good.
 import { hash } from "../../engine/src/crypto.ts"
 import { write } from "../../engine/src/record.ts"
 import type { State } from "../../engine/src/state.ts"
 import type { Body, Entry, Event, Hex, Id } from "../../engine/src/types.ts"
 import { Sorry } from "./line.ts"
 
-/** What a member's Mac signs with in the owner's record: the job's log, and who they are in it. */
 export type Signing = { log: Id; guest: Id }
-/** What goes with each thing wanted: the touch, and a turn's beginning and end in case this touch begins one. */
 export type FarSigned = { touch: Event; taken: Event; returned: Event }
 
-/** The print of what is wanted, which the touch is signed for. */
 export const wantedPrint = (wanted: unknown): string => hash(stable(wanted))
-/** The same text on both Macs, whatever order its fields came in. A place in a picture is a fraction, which `canon` refuses. */
+/** A place in a picture is a fraction, which `canon` refuses. */
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`
   if (typeof value !== "object" || value === null) return JSON.stringify(value) ?? "null"
@@ -28,7 +18,6 @@ function stable(value: unknown): string {
   return `{${Object.keys(fields).filter(name => fields[name] !== undefined).sort().map(name => `${JSON.stringify(name)}:${stable(fields[name])}`).join(",")}}`
 }
 
-/** On the member's Mac. pact: their Pact does it, with its own key. ids: three new ones. */
 export function signFar(o: { signing: Signing; wanted: unknown; pact: boolean; person: Hex; pactKey: Hex; ids: [Id, Id, Id, Id] }): FarSigned {
   const { log, guest } = o.signing, [touch, a, b, c] = o.ids
   const person = { as: "guest" as const, id: guest }
@@ -39,7 +28,6 @@ export function signFar(o: { signing: Signing; wanted: unknown; pact: boolean; p
   }
 }
 
-/** On the owner's Mac: the three events if they are this guest's, for this job, and for exactly what is wanted. */
 export function readFar(signed: unknown, o: { signing: Signing; wanted: unknown; pact: boolean }): FarSigned | undefined {
   const { touch, taken, returned } = Object(signed) as Partial<FarSigned>
   const theirs = (event: Event | undefined, kind: Body["kind"], pact: boolean): boolean => {
@@ -53,7 +41,6 @@ export function readFar(signed: unknown, o: { signing: Signing; wanted: unknown;
   return { touch: touch!, taken: taken!, returned: returned! }
 }
 
-/** The guest of this key who can still act in the job, the reason they can't come, or nothing if they are to be added. */
 export function guestOf(state: Pick<State, "guests" | "grants">, key: Hex, now: number): { guest: Id; grant: Id; pact: boolean } | "over" | undefined {
   const found = Object.entries(state.guests).find(([, guest]) => guest.key === key)
   if (!found) return
@@ -69,15 +56,12 @@ export function openMemberHands(o: {
   record: Kept
   now(): number
   newId(): Id
-  /** The job's own grant, which a guest's is made from. */
   grant(job: Id): Id | undefined
-  /** A member has the hand in this job's window, or no longer: its own Pact waits meanwhile, and looks again after. */
   lend(job: Id, on: boolean): void
 }) {
-  const turns = new Map<Id, { guest: Id; returned: Event }>() // by job: whose turn it is, and what ends it
+  const turns = new Map<Id, { guest: Id; returned: Event }>()
   const logged = (what: string, error: unknown) => console.error(`Pact couldn't ${what}: ${error instanceof Error ? error.name : "unknown"}`)
 
-  /** Ends a turn in the record. If the member's own word isn't taken any more, the visit is ended and the owner hands back. */
   function back(job: Id) {
     const turn = turns.get(job)
     if (!turn) return
@@ -94,7 +78,6 @@ export function openMemberHands(o: {
   }
 
   return {
-    /** Who they sign as in this job: the guest they are already, or a new one with a grant. until: the room's end. */
     enter(job: Id, who: { key: Hex; pact: Hex }, until: number): Signing & { grant: Id; pact: boolean } {
       const state = o.record.state(job), known = guestOf(state, who.key, o.now())
       if (known === "over") throw new Sorry("This job's window can't be used any more.")
@@ -111,7 +94,6 @@ export function openMemberHands(o: {
       o.record.write(job, "person", { kind: "grant.given", grant: { id: grant, from: mine.from, to: guest, limits: mine.limits, until: ends } })
       return { log: job, guest, grant, pact }
     },
-    /** Their signed touch goes into the record, and with it the beginning of their turn if they haven't the window yet. */
     touch(job: Id, guest: Id, signed: FarSigned): Id {
       const state = o.record.state(job)
       if (state.control !== guest) {
@@ -125,13 +107,11 @@ export function openMemberHands(o: {
         o.lend(job, true)
       }
       turns.set(job, { guest, returned: signed.returned })
-      o.record.add(job, signed.touch) // refused unless they are in control and their time isn't over
+      o.record.add(job, signed.touch)
       return (signed.touch.body as Extract<Body, { kind: "touch.made" }>).touch
     },
     back,
-    /** Whose turn it is in a job, if a member's. */
     holder: (job: Id): Id | undefined => turns.get(job)?.guest,
-    /** For good: the room is over, or they left it or the circle. */
     out(job: Id, key: Hex, why: "time" | "owner" | "left") {
       try {
         const state = o.record.state(job), found = Object.entries(state.guests).find(([, guest]) => guest.key === key && !guest.ended)

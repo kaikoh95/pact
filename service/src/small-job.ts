@@ -1,6 +1,3 @@
-// A small job that no AI works on: a share of something bought together, or a friend's question that waits for this
-// person's press. It has a record of its own, like every job, so that what was asked and answered can be proved, and it
-// shows on Now and in the history like the others. The jobs themselves never take it up: it is marked `apart`.
 import { NO_END } from "../../engine/src/state.ts"
 import type { Id, Limits } from "../../engine/src/types.ts"
 import { newId, type Keyring } from "./keys.ts"
@@ -13,9 +10,8 @@ export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; 
   const store = o.private
   const save = (job: JobKept) => { store.put("job", job.id, job, job.id); o.changed?.(job.id) }
   return {
-    /** Opens it, with a grant to this person's own Pact under their limits as they are now. */
     open(title: string, line: string, room?: Id): { job: Id; grant: Id } {
-      const circle = room === undefined ? undefined : o.circleOf?.(room) // as a job asked for in the room keeps it
+      const circle = room === undefined ? undefined : o.circleOf?.(room)
       const job = newId(), grant = newId(), opened = o.now(), lasts = NO_END, { keys } = o
       o.record.write(job, "person", {
         kind: "pact.opened", terms: { goal: store.keep(title, job), members: [keys.person.id], opened, until: lasts },
@@ -30,7 +26,6 @@ export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; 
       const kept = store.get("job", job)
       if (kept && kept.ended === undefined) save({ ...kept, line, state })
     },
-    /** Ends it, in its record and on the page. */
     close(job: Id, outcome: "done" | "stopped" | "failed", line: string) {
       const kept = store.get("job", job)
       try {
@@ -41,7 +36,6 @@ export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; 
       }
       if (kept && kept.ended === undefined) save({ ...kept, state: outcome, line, ended: o.now(), result: line })
     },
-    /** What a restart left open: a question doesn't outlive one, so these are closed, and whoever asked asks again. */
     left(): JobKept[] { return store.list("job").filter(job => job.apart && job.ended === undefined) },
   }
 }

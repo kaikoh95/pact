@@ -1,5 +1,3 @@
-// The signed entries, only ever added to, or taken away a whole job at a time. Beside them, in kept.json,
-// the checkpoints that catch them being rewritten.
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { append, authentic, check, write as signEvent } from "../../engine/src/record.ts"
@@ -15,18 +13,15 @@ export class Refused extends Sorry {
 
 export type Ledger = {
   own: Id
-  write<B extends Body>(log: Id, as: "person" | "pact" | "gate", body: B): Entry<B> // throws Refused with the reason
+  write<B extends Body>(log: Id, as: "person" | "pact" | "gate", body: B): Entry<B>
   seal(log: Id): void
-  /** Adds what someone else signed, such as a paired browser, if the record's own rules take it. */
   add(log: Id, event: Event): Entry
   state(log: Id): State
-  entries(log: Id): Entry[] // frozen
-  checked(log: Id): { entries: number; ok: boolean; problem?: string } // against the kept copy
-  /** What has been paid, or may have been, since then: everything allowed that didn't fail. */
+  entries(log: Id): Entry[]
+  checked(log: Id): { entries: number; ok: boolean; problem?: string }
   spent(currency: string, since: number): number
   onWrite(listen: (log: Id) => void): () => void
   drop(log: Id): void
-  /** Keeps what a room's record is checked against. Only the newest entry of it is needed. */
   keepRoom(copy: { log: Id; gate: Hex; devices: Device[]; n: number; head: Hex }): void
   close(): void
 }
@@ -130,7 +125,6 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
     return entry
   }
 
-  /** What a job has paid, or may have: everything allowed that didn't fail. */
   function payments(id: Id) {
     const { entries, state } = open(id)
     return entries.flatMap(({ at, event: { body } }) => {

@@ -1,4 +1,3 @@
-// What a person can take away from Pact, and have it forget: a job's proof, a copy of everything, a job.
 import { constants, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { copyFile, mkdir, stat } from "node:fs/promises"
 import { basename, extname, isAbsolute, join } from "node:path"
@@ -12,7 +11,6 @@ import type { JobKept, Kinds, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 import { asRead, day, freeFile, inside, roomIn, roomNeeded, safeName, type Room } from "./recordings.ts"
 
-/** Everything in the private store that goes into a copy. Kept contents and known buttons stay out. */
 const copied: (keyof Kinds)[] = ["me", "settings", "limits", "ai", "like", "job", "step", "message", "question", "recipe"]
 
 const clock = (at: number) => {
@@ -29,12 +27,11 @@ const write = (path: string, contents: string) => writeFileSync(path, contents, 
 
 export function openProof(o: {
   home: string; folder: string; private: Private; record: Ledger; hands: Hands; now: () => number
-  copies: string // where a copy goes when nobody was asked where: Documents › Pact copies
-  settled?: (job: Id) => Promise<unknown> // whatever is still being written about an ended job
-  roomPart?: (job: Id) => Proof["room"] // what the room of a job says about what it was asked for it
-  twoStories?: (room: Id) => string | undefined // the proof that a room's keeper told two stories, as a file's text
-  room?: Room; clone?: (from: string, to: string) => Promise<void> // clone: a copy that takes no room, or it throws
-  /** The sound files of this job's calls that no other job uses. They go to the Trash with it. */
+  copies: string
+  settled?: (job: Id) => Promise<unknown>
+  roomPart?: (job: Id) => Proof["room"]
+  twoStories?: (room: Id) => string | undefined
+  room?: Room; clone?: (from: string, to: string) => Promise<void>
   calls?(job: string): string[]
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
@@ -47,7 +44,6 @@ export function openProof(o: {
     throw new Sorry("Pact doesn't know that job.")
   }
 
-  /** The job's signed record, sealed if it still takes that. */
   function proof(id: Id): string {
     try {
       record.seal(id)
@@ -64,7 +60,7 @@ export function openProof(o: {
       if (proof === undefined) throw new Sorry("There is no proof to save for this shared job.")
       const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(now())} two stories`, ".json")
       write(file, proof)
-      await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same
+      await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {})
       return { file: asRead(file) }
     }
     const kept = job(details.job)
@@ -73,11 +69,9 @@ export function openProof(o: {
     // not named after the wish, which the proof itself keeps to itself
     const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(kept.started)}`, ".json")
     write(file, proof(kept.id))
-    await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {}) // saved all the same
+    await hands.ask("reveal", { file }, { ms: 5000 }).catch(() => {})
     return { file: asRead(file) }
   }
-
-  // ---------- A copy ----------
 
   function page(kept: JobKept): string {
     const part = (title: string, lines: string[]) => lines.length ? [`## ${title}`, "", ...lines, ""] : []
@@ -92,7 +86,6 @@ export function openProof(o: {
     ].join("\n")
   }
 
-  /** Films take no room where they can be cloned. Where not, all of them are copied or none. */
   function filmCopier(all: string[]) {
     let how: "clone" | "copy" | "none" = "clone"
     let left = all.reduce((sum, file) => sum + (statSync(file, { throwIfNoEntry: false })?.size ?? 0), 0)
@@ -122,7 +115,7 @@ export function openProof(o: {
     const copier = filmCopier(jobs.flatMap(films))
     folderAt(join(root, "Jobs"))
     for (const { id } of jobs) {
-      await breathe() // a job at a time, so that running ones go on
+      await breathe()
       const kept = store.get("job", id)
       if (!kept) continue
       const folder = freeFile(join(root, "Jobs"), `${day(kept.started)} ${safeName(kept.title)}`, "")
@@ -146,7 +139,6 @@ export function openProof(o: {
     ].join("\n") + "\n")
   }
 
-  /** into: the folder the person chose at the Mac. The copy is a new folder in it, and is shown in the Finder. */
   async function saveCopy({ into }: Commands["saveCopy"][0]) {
     if (into !== undefined && (typeof into !== "string" || !isAbsolute(into) || !(await stat(into).catch(() => undefined))?.isDirectory())) {
       throw new Sorry("Pact couldn't find that folder. Choose another one.")
@@ -167,11 +159,9 @@ export function openProof(o: {
         ? "Pact isn't allowed to save there. Allow it on your Mac in System Settings, under Privacy & Security, Files and Folders, or choose another folder."
         : "Pact couldn't save a copy. Check that there is room on your disk, then try again.")
     }
-    if (into !== undefined) await hands.ask("reveal", { file: root }, { ms: 5000 }).catch(() => {}) // saved all the same
+    if (into !== undefined) await hands.ask("reveal", { file: root }, { ms: 5000 }).catch(() => {})
     return { file: asRead(root) }
   }
-
-  // ---------- Forgetting ----------
 
   const remove = (folder: string, file: string) => { if (inside(folder, file)) rmSync(file, { force: true }) }
 
@@ -183,7 +173,6 @@ export function openProof(o: {
     await o.settled?.(found.id)
     const kept = job(found.id)
     for (const film of kept.recordings ?? []) {
-      // one that never ended may still be running
       if (film.seconds === undefined && hands.here) await hands.ask("recordEnd", { file: film.file }, { ms: 5000 }).catch(() => {})
       remove(o.folder, film.file)
     }

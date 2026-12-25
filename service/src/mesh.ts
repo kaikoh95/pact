@@ -1,5 +1,3 @@
-// The lines between the Macs of one circle: who to dial, when, and what goes over them. A Mac is dialled only when
-// there is a reason, and a line that was dialled for one is closed after ten quiet seconds.
 import { WebSocket } from "ws"
 import { open, type Socket } from "../../sealed/src/browser.ts"
 import { say, type Sealed } from "../../sealed/src/seal.ts"
@@ -7,34 +5,29 @@ import type { Id } from "../../engine/src/types.ts"
 import { readBetween, type Between, type Mac } from "./between.ts"
 import { againAfter } from "./cards.ts"
 
-// own: a Mac of the same person. owes: what it is still to get, so it is kept dialled until it has it.
-// going: it is out, or this Mac is: the line is good for that and nothing else
 export type Peer = { member: Id; mac: Mac; pass: string; own: boolean; owes?: string; going?: true }
 export type From = { member: Id; mac: Id }
 
 export type Mesh = {
   here(member: Id): boolean
-  /** Keeps lines to all until it is called off. */
   open(why: string): () => void
   send(member: Id | "all", m: Between): void
-  /** Many messages to the one Mac that asked, on its line, as fast as it takes them. */
   pour(to: From, all: Iterable<Between>): void
   pictures(to: From, b: Uint8Array): void
   on(listen: (from: From, m: Between) => void): () => void
   onPictures(listen: (from: From, b: Uint8Array) => void): () => void
-  // A call's sound: one message of packets to every Mac of a member, and what comes from them. cut: ends a Mac's lines
   sound?(member: Id, b: Uint8Array): void
   onSound?(listen: (from: From, b: Uint8Array) => void): () => void
   cut?(from: From): void
 }
 
-const QUIET = 10_000 // how long a dialled line outlasts its last word
-const WAITING = 100 // words kept for a Mac while its line is being made
-const TRIES = 5 // dials that are turned away before what waits is given up
+const QUIET = 10_000
+const WAITING = 100
+const TRIES = 5
 const LATER = 500
-const LOOK = 45_000 // how often a line that waits for a Mac is looked at: it can be gone without a word
+const LOOK = 45_000
 
-/** A Mac is named by its member and its id together: an id alone is only what a card says, and decides nothing. */
+/** An id alone is only what a card says, and decides nothing. */
 export const nameOf = (one: From) => `${one.member} ${one.mac}`
 
 /** Node's own WebSocket sends no Origin, and the meeting point lets no line in without the portal's. */
@@ -42,10 +35,8 @@ export const socketFrom = (at: string) => (url: string, protocols: string[]) => 
 
 type Pour = { rest: Iterator<unknown>; done?: () => void }
 const pouring = new WeakMap<Sealed, Pour[]>()
-const AT_A_STRETCH = 10 // ms of work, and then whatever else waits gets a moment
+const AT_A_STRETCH = 10
 
-/** Sends one message after the other, the next only once the line has room for it: a line that has too much waiting
- *  ends. Each is made only when it is sent. done: all of it is on its way. */
 export function pour(line: Sealed, all: Iterable<unknown>, done?: () => void): void {
   const before = pouring.get(line), one = { rest: all[Symbol.iterator](), done }
   if (before) return void before.push(one)
@@ -62,28 +53,28 @@ export function pour(line: Sealed, all: Iterable<unknown>, done?: () => void): v
     if (!queue.length) pouring.delete(line)
   }
   line.ondrain = go
-  setImmediate(go) // not on top of whatever asked for it
+  setImmediate(go)
 }
 
 export function openMesh(o: {
-  at: string // the portal's address
-  me: { secret: string; public: string } // the keys of this Mac's lines in this circle
+  at: string
+  me: { secret: string; public: string }
   later(ms: number, done: () => void): () => void
-  greet(to: From): Between[] // the first words on every line
-  got(from: From, what: string): void // they have what was owed to them
-  refused?(from: From): void // their meeting point doesn't have this Mac on its list
-  met?(from: From): void // there is a line with them
-  heard?(text: string): void // every word that arrives, for tests
-  changed?(): void // someone came within reach, or went
+  greet(to: From): Between[]
+  got(from: From, what: string): void
+  refused?(from: From): void
+  met?(from: From): void
+  heard?(text: string): void
+  changed?(): void
 }) {
   type Line = { sealed: Sealed }
   type Dialled = { handle: { close(): void; check(): void }; off?: () => void }
   let peers = new Map<Id, Peer>()
-  const lines = new Map<string, Line[]>() // by Mac, the newest last
+  const lines = new Map<string, Line[]>()
   const dials = new Map<string, Dialled>()
   const waiting = new Map<string, string[]>()
   const turned = new Map<string, number>()
-  const rounds = new Map<string, number>() // how often a Mac that turned this one away for good was dialled once more
+  const rounds = new Map<string, number>()
   const retries = new Set<() => void>()
   const listeners = new Set<(from: From, m: Between) => void>()
   const picturing = new Set<(from: From, b: Uint8Array) => void>()
@@ -96,7 +87,6 @@ export function openMesh(o: {
   const newest = (mac: string) => lines.get(mac)?.at(-1)?.sealed
   const kept = (mac: string) => !!(peers.get(mac)?.going || peers.get(mac)?.owes)
 
-  /** Something was said on it, or is about to be: the ten seconds start again. */
   function touch(mac: string) {
     const dialled = dials.get(mac)
     if (!dialled) return
@@ -116,16 +106,13 @@ export function openMesh(o: {
     dialled.handle.close()
   }
 
-  /** Its meeting point says that this Mac isn't on the list. It may not have the newest list yet, or this one is out.
-   *  What waits to be said is kept while it is tried a few more times. */
   function turnedAway(mac: string) {
     const peer = peers.get(mac), tries = (turned.get(mac) ?? 0) + 1
     const wanted = () => waiting.has(mac) || kept(mac)
     if (!wanted() || tries > TRIES) {
       hangUp(mac)
       if (peer) o.refused?.({ member: peer.member, mac: peer.mac.id })
-      // It may only not have the newest card yet, as when this Mac was just put on its person's card. So it is dialled
-      // again by itself a few times, later each time, and not only when this Mac next wakes.
+      // It may only not have the newest card yet, so it is dialled again a few times, later each time.
       const round = rounds.get(mac) ?? 0, wait = peer && !peer.going ? againAfter(round) : undefined
       if (wait === undefined) return
       rounds.set(mac, round + 1)
@@ -145,7 +132,6 @@ export function openMesh(o: {
     retries.add(off)
   }
 
-  /** While something is owed to a Mac its line is looked at now and then. */
   function look() {
     if (looking || closed || ![...dials.keys()].some(kept)) return
     looking = o.later(LOOK, () => {
@@ -172,7 +158,6 @@ export function openMesh(o: {
       const left = (lines.get(mac) ?? []).filter(one => one !== line)
       if (left.length) lines.set(mac, left)
       else lines.delete(mac)
-      // what is still owed to a Mac that had dialled here is brought to it from this side
       if (!left.length) queueMicrotask(() => { if (!closed && kept(mac) && !dials.has(mac) && !newest(mac)) dial(mac) })
       o.changed?.()
     }
@@ -205,7 +190,7 @@ export function openMesh(o: {
     if (closed || !peer) return
     const under = dials.get(mac)
     if (under) {
-      if (!newest(mac)) under.handle.check() // it may be waiting before it tries again, and there is a reason now
+      if (!newest(mac)) under.handle.check()
       return touch(mac)
     }
     const dialled: Dialled = { handle: { close: () => {}, check: () => {} } }
@@ -261,7 +246,7 @@ export function openMesh(o: {
     },
     pictures(to: From, b: Uint8Array) {
       const mac = nameOf(to), line = peers.get(mac)?.going ? undefined : newest(mac)
-      if (!line || line.behind) return // the next one is newer anyway
+      if (!line || line.behind) return
       line.send(2, b)
       touch(mac)
     },
@@ -273,7 +258,7 @@ export function openMesh(o: {
       picturing.add(listen)
       return () => { picturing.delete(listen) }
     },
-    /** A call's sound, on the lines that are there. It dials nobody: a voice that waited would be of no use. */
+    /** It dials nobody: a voice that waited would be of no use. */
     sound(member: Id, b: Uint8Array) {
       for (const mac of macsOf(member)) {
         const line = newest(mac)
@@ -290,8 +275,6 @@ export function openMesh(o: {
       for (const line of [...lines.get(nameOf(from)) ?? []]) line.sealed.close()
     },
 
-    /** Everyone who is in the circle now, and whoever is still owed something, whole each time. Whoever isn't among
-     *  them has no line left. */
     peers(all: Peer[]) {
       const next = new Map(all.map(p => [nameOf({ member: p.member, mac: p.mac.id }), p]))
       const before = peers
@@ -300,7 +283,6 @@ export function openMesh(o: {
         if (!is || is.pass !== was.pass || is.mac.meet !== was.mac.meet) drop(mac)
       }
       peers = next
-      // what is owed is said on a line that is there, and a line is dialled where there is none
       for (const [mac, is] of next) {
         const was = before.get(mac)
         if (was?.owes === is.owes && was?.going === is.going) continue
@@ -314,21 +296,17 @@ export function openMesh(o: {
       }
       look()
     },
-    /** Something changed here, or the Mac has just started or woken up: everyone is dialled. */
     wake() {
       rounds.clear()
       for (const mac of peers.keys()) dial(mac)
     },
-    /** Says it on every line that is there, and dials nobody. */
     tell(m: Between) {
       const text = JSON.stringify(m)
       for (const mac of lines.keys()) if (!peers.get(mac)?.going) put(mac, text)
     },
-    /** To the one Mac that said something, on its line. Also when it is going. */
     answer(to: From, m: Between) {
       newest(nameOf(to))?.send(0, JSON.stringify(m))
     },
-    /** A line that the other Mac dialled. */
     came: (mac: string, sealed: Sealed) => attach(mac, sealed),
     close() {
       closed = true

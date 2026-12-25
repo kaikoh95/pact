@@ -1,4 +1,3 @@
-// The films of jobs: when one runs, what it came to, and where each step is in it. The hands do the filming.
 import { createHash, randomBytes } from "node:crypto"
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs"
 import { statfs } from "node:fs/promises"
@@ -22,9 +21,6 @@ export type Room = (folder: string) => Promise<{ free: number; total: number }>
 const FULL = "Your disk is nearly full, so the recording stopped. The job goes on."
 const GB = 1e9
 
-// ---------- Files in the person's folder ----------
-
-/** A title as part of a file's name. */
 export function safeName(title: string): string {
   const plain = title.toWellFormed().replace(/[/:\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "").replace(/\s+/g, " ").replace(/^[. ]+/, "")
   const letters = Array.from(plain).slice(0, 60)
@@ -32,13 +28,11 @@ export function safeName(title: string): string {
   return letters.join("").trim() || "Job"
 }
 
-/** The date there, as 2026-12-24. */
 export function day(at: number): string {
   const date = new Date(at)
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, "0")).join("-")
 }
 
-/** The first of "name", "name 2" and so on that nothing has. taken: paths in small letters that are spoken for. */
 export function freeFile(folder: string, name: string, ending: string, taken = new Set<string>()): string {
   for (let n = 1; ; n++) {
     const path = join(folder, `${name}${n > 1 ? ` ${n}` : ""}${ending}`)
@@ -47,17 +41,15 @@ export function freeFile(folder: string, name: string, ending: string, taken = n
 }
 
 export const inside = (folder: string, path: string) => resolve(path).startsWith(resolve(folder) + sep)
-/** A path as a person reads it. */
 export const asRead = (path: string) => inside(homedir(), path) ? `~${resolve(path).slice(resolve(homedir()).length)}` : path
 
 export const roomIn: Room = async folder => {
   const disk = await statfs(folder)
   return { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize }
 }
-/** By the same rule as the hands: 5% of the disk, at most 10 GB of it and never under 2 GB. */
+/** The same rule as the hands. */
 export const roomNeeded = (total: number) => Math.max(2 * GB, Math.min(10 * GB, total / 20))
 
-/** The engine's print of a file, read in pieces. */
 export async function filePrint(file: string, salt: string): Promise<Print> {
   const size = statSync(file).size
   const head = createHash("sha256").update(`${Buffer.byteLength(salt)}:${salt}`)
@@ -70,8 +62,6 @@ export async function filePrint(file: string, salt: string): Promise<Print> {
   return head.digest("hex")
 }
 
-// ---------- Filming ----------
-
 export function openRecordings(o: {
   folder: string; private: Private; record: Ledger; hands: Hands; jobs: Jobs; now: () => number; room?: Room
 }): {
@@ -82,15 +72,14 @@ export function openRecordings(o: {
 } {
   const { private: store, record, hands, jobs } = o
   const room = o.room ?? roomIn
-  const running = new Map<Id, string>() // the file of each job's film that the hands are on
+  const running = new Map<Id, string>()
   const queues = new Map<Id, Promise<void>>()
-  const told = new Set<Id>() // that it couldn't start
+  const told = new Set<Id>()
   let awake = true, closing = false
   let setting = store.get("settings", "settings")?.record ?? false
 
   const failed = (error: unknown) => console.error(`Pact couldn't keep a recording: ${error instanceof Error ? error.name : "unknown"}`)
 
-  /** One thing at a time for each job. */
   function turn(job: Id, work: () => Promise<unknown>): void {
     const next = (queues.get(job) ?? Promise.resolve()).then(async () => { if (!closing) await work() }).catch(failed)
     queues.set(job, next)
@@ -114,7 +103,6 @@ export function openRecordings(o: {
     told.add(job)
   }
 
-  /** Whether this one is recorded. Said when it was asked for, or else by the setting at its first window. */
   function wanted(job: Id): boolean {
     const kept = store.get("job", job)
     if (!kept) return false
@@ -128,7 +116,7 @@ export function openRecordings(o: {
 
   async function begin(job: Id) {
     if (!ready(job)) return
-    mkdirSync(o.folder, { recursive: true, mode: 0o700 }) // they may have moved it since
+    mkdirSync(o.folder, { recursive: true, mode: 0o700 })
     const { free, total } = await room(o.folder)
     if (!ready(job)) return
     if (free < roomNeeded(total)) return cantStart(job, films(job).length ? FULL : "This job isn't being recorded: your disk is nearly full.")
@@ -153,18 +141,15 @@ export function openRecordings(o: {
     }
   }
 
-  /** Where each step is, counted over all films, now that this one has ended. */
   function place(job: Id, ended: Film & { seconds: number }, gaps: [number, number][]) {
     const missing = (until: number) => gaps.reduce((sum, [from, to]) => sum + Math.max(0, Math.min(to, until) - Math.max(from, ended.started)), 0)
     for (const step of store.list("step", job)) {
-      // one from before this film's first picture gets that picture's, unless an earlier film has it
       if (step.at < ended.started && step.second !== undefined) continue
       const into = (step.at - ended.started - missing(step.at)) / 1000
       store.put("step", step.id, { ...step, second: ended.from + Math.max(0, Math.min(ended.seconds, into)) }, job)
     }
   }
 
-  /** What a film came to: by what the hands say, or else by its file. */
   function complete(job: Id, file: string, came: Came | undefined, why: Ended) {
     const one = film(job, file)
     if (!one || one.seconds !== undefined) return
@@ -180,7 +165,6 @@ export function openRecordings(o: {
     place(job, ended, came?.gaps ?? [])
   }
 
-  /** Its fingerprint goes into the job's record, also when the job has ended by then. */
   async function sign(job: Id, file: string) {
     const ready = () => !closing && record.state(job).status !== "new" && film(job, file)?.seconds !== undefined && !film(job, file)!.print
     if (!ready()) return
@@ -202,7 +186,7 @@ export function openRecordings(o: {
     try {
       came = await hands.ask("recordEnd", { file })
     } catch (error) {
-      if (error instanceof Away || error instanceof TooLong) return // at the next chance
+      if (error instanceof Away || error instanceof TooLong) return
       if (!(error instanceof Sorry)) throw error
     }
     if (closing) return
@@ -210,7 +194,6 @@ export function openRecordings(o: {
     await sign(job, file)
   }
 
-  /** What an earlier run, or a lost line, left unfinished. */
   function takeUp() {
     for (const kept of store.list("job")) {
       const left = (kept.recordings ?? []).filter(one => (one.seconds === undefined || !one.print) && running.get(kept.id) !== one.file)
@@ -251,7 +234,7 @@ export function openRecordings(o: {
             say(job, FULL)
           }
           await finish(job, news.file, news.why === "gone" ? undefined : news.why)
-          if (news.why === "sleep") await begin(job) // it ended on waking, so it may be awake already
+          if (news.why === "sleep") await begin(job)
         })
       }
     }),
@@ -286,7 +269,6 @@ export function openRecordings(o: {
       if (closing) return
       closing = true
       for (const off of offs) off()
-      // The hands are ended while they can still be asked. The prints are taken at the next start.
       await Promise.all([...running].map(async ([job, file]) => {
         try {
           complete(job, file, await hands.ask("recordEnd", { file }, { ms: 2000 }), "cut")

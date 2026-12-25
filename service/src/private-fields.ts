@@ -1,4 +1,3 @@
-// What only the person may see or type: passwords, card details, one-time codes and "are you human?" checks.
 // Everything read from a window goes through clean() before anything keeps it or shows it to an AI.
 import { languages } from "../../engine/src/words.ts"
 import type { Private } from "../../engine/src/types.ts"
@@ -30,13 +29,12 @@ const patterns: Record<Private, string[]> = {
   ],
 }
 
-/** The names of private fields, for the hands to blank. Each is a regular expression, matched with the flags i and u. */
+/** Each is a regular expression, matched with the flags i and u. */
 export const privateNames: string[] = [...patterns.password, ...patterns.card, ...patterns.code]
 
 const order: Private[] = ["check", "code", "card", "password"]
 const matchers = Object.fromEntries(order.map(what => [what, new RegExp(patterns[what].join("|"), "iu")])) as Record<Private, RegExp>
 
-/** Whether words ask for something only the person may type: a password, card details or a code. */
 export function asksPrivate(words: string): boolean {
   const plain = words.normalize("NFKC")
   return order.some(what => what !== "check" && matchers[what].test(plain))
@@ -44,8 +42,6 @@ export function asksPrivate(words: string): boolean {
 
 const PROMPT = new RegExp(latin("passkeys?", "pass key", "touch id", "face id", "security key", "sign[- ]?in", "log[- ]?in", "authenticat\\p{L}*").join("|"), "iu")
 
-/** Whether a window that lies over the one worked in is the person's alone to answer: one of the Mac's own prompts, or
- *  one of the app's that asks for a passkey, a password, a code or to sign in. Pact never answers these. */
 export function onlyTheirs(over: Over): boolean {
   const said = [over.title, ...over.words].join("\n").normalize("NFKC")
   return over.system === true || asksPrivate(said) || PROMPT.test(said)
@@ -59,15 +55,10 @@ export function privateField(control: Control): Private | undefined {
   return found ?? (control.secret ? "password" : undefined)
 }
 
-// ---------- Signs that turn text round, or can't be seen ----------
-
 // The joiners U+200C and U+200D stay: other scripts and emoji are spelled with them.
 const unseen = /[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu
 
-/** For what Pact shows from a page or an AI. What it judges by is left as it is. */
 export const visible = (text: string): string => text.replace(unseen, "")
-
-// ---------- Card numbers ----------
 
 const HIDDEN = "••••"
 const groups = /\d+(?:[ \u00a0\u202f.\-]\d+)*/g
@@ -83,7 +74,6 @@ function luhn(digits: string): boolean {
 }
 const isCard = (digits: string) => digits.length >= 13 && digits.length <= 19 && /^[2-6]/.test(digits) && luhn(digits)
 
-/** Each stretch of these digit groups that is a card number, the longest first. */
 function cards(parts: string[]): [from: number, to: number][] {
   const found: [number, number][] = []
   for (let from = 0; from < parts.length; from++) {
@@ -101,7 +91,6 @@ function hideIn(text: string): string {
   const plain = text.normalize("NFKC")
   let changed = false
   const hidden = plain.replace(groups, run => {
-    // digits and what separates them, in turns, so that what stays is put back as it was
     const pieces = run.split(/([ \u00a0\u202f.\-])/)
     const found = cards(pieces.filter((_, i) => i % 2 === 0))
     for (const [from, to] of found.reverse()) pieces.splice(from * 2, (to - from) * 2 - 1, HIDDEN)
@@ -111,7 +100,6 @@ function hideIn(text: string): string {
   return changed ? hidden : text
 }
 
-/** Card numbers in a page's words, by their check digit, also when each group of digits is a word of its own. */
 export function hide(words: string[]): string[] {
   const out = words.map(hideIn)
   for (let from = 0; from < out.length;) {
@@ -130,7 +118,6 @@ function address(url: string): string {
   return hideText(url.split(/[?#]/)[0]!)
 }
 
-/** The same sight, with nothing private left in it. */
 export function clean(sight: Sight): Sight {
   const secrets: string[] = []
   const controls = sight.controls.map(control => {
@@ -146,7 +133,7 @@ export function clean(sight: Sight): Sight {
     if (next.options !== undefined) next.options = hide(next.options)
     return next
   })
-  const kept = [0] // how many words are left of the first so many
+  const kept = [0]
   const words = sight.words.flatMap(word => {
     const theirs = secrets.includes(word.trim())
     kept.push(kept.at(-1)! + (theirs ? 0 : 1))
@@ -156,7 +143,6 @@ export function clean(sight: Sight): Sight {
   for (const control of controls) control.after = kept[Math.min(control.after, sight.words.length)]!
   const window = { ...sight.window, title: hideText(sight.window.title) }
   if (window.url !== undefined) window.url = address(window.url)
-  // a figure goes with its line, and follows it to its new number
   const figures = sight.figures?.flatMap(figure => kept[figure.line + 1]! > kept[figure.line]! ? [{ ...figure, line: kept[figure.line]! }] : [])
   const over = sight.over?.map(one => ({ ...one, title: hideText(one.title), words: hide(one.words) }))
   return { ...sight, window, controls, words: hide(words), ...(figures && { figures }), ...(over && { over }) }

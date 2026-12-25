@@ -1,4 +1,3 @@
-// This Mac: how it is doing, what Pact keeps on it, and cleaning that up.
 import { execFile } from "node:child_process"
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { statfs } from "node:fs/promises"
@@ -65,7 +64,6 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
   let last: ReturnType<typeof busy> | undefined
   const inside = (folder: string, path: string) => resolve(path).startsWith(resolve(folder) + sep)
 
-  /** A job's films that are there, and are Pact's own. */
   const films = (job: JobKept) => (job.recordings ?? []).map(film => film.file).filter(file => inside(o.recordings, file) && size(file))
 
   function items(what: What): Item[] {
@@ -112,7 +110,6 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
         memory: { all: memory - Math.min(memory, availableMemory(vm.out)), pact: mine.memory, total: memory },
         storage: {
           all: (disk.blocks - disk.bavail) * disk.bsize,
-          // history is already inside the database files
           pact: store + kept.reduce((sum, one) => sum + (one.what === "history" || one.what === "recipes" ? 0 : one.bytes), 0),
           total: disk.blocks * disk.bsize,
           free: disk.bavail * disk.bsize,
@@ -132,7 +129,6 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
       const files: string[] = []
       try {
         for (const item of chosen) {
-          // a recording's smaller copy goes with it
           if (what === "recordings") files.push(...films(o.private.get("job", item.id)!).flatMap(film => (size(smallOf(film)) ? [film, smallOf(film)] : [film])))
           else if (!exported) files.push(join(o.home, what, item.id))
           else {
@@ -150,11 +146,10 @@ export function openMachine(o: { home: string; recordings: string; private: Priv
           if (what === "recipes") o.private.remove("recipe", item.id)
           if (what === "history") {
             for (const kind of ["message", "question"] as const) for (const one of o.private.list(kind, item.id)) o.private.remove(kind, one.id)
-            o.private.dropPrints(item.id) // steps stay, for Why? and Replay
+            o.private.dropPrints(item.id)
           }
           const job = what === "recordings" || what === "history" ? o.private.get("job", item.id) : undefined
           if (job) {
-            // What is known of its films stays, for when one is put back. Put either way, so that windows look again.
             const { stood: _gone, ...rest } = job
             o.private.put("job", job.id, what === "history" ? rest : job)
           }

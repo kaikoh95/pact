@@ -1,11 +1,9 @@
-// A person's Pact answering in a room's chat. It only talks: it is started with no tool that does anything, so it
-// can't act, start a job, press, pay, look at the screen or read a file, whatever the words in the chat say. All it
-// is given is what was written in that room, which everyone in the room has anyway, and the names on the room's cards.
+// It is started with no tool that does anything, so it can only talk, whatever the words in the chat say.
 import type { Brain, Got, News } from "./brains/brain.ts"
 import type { PactAsk } from "./circle-chat.ts"
 import { partFolder } from "./parts.ts"
 
-const LONGEST = 90_000 // how long an answer may take
+const LONGEST = 90_000
 const NO_TOOLS = "You can only write here. No tool works in this chat: answer in words, and stop."
 
 export const chatBrief = `You are someone's Pact, answering in a group chat between people who know each other. Your first message says whose Pact you are, who is in the room, and the chat's last lines.
@@ -23,7 +21,6 @@ export const chatBrief = `You are someone's Pact, answering in a group chat betw
 const quoted = (text: string) => text.split("\n").map(line => `| ${line}`).join("\n")
 const one = (text: string) => text.replace(/\s+/g, " ").trim()
 
-/** What the Pact is sent: all of it words from the room. */
 export const chatWish = (ask: PactAsk) => [
   `You are ${one(ask.pact)}, the Pact of ${one(ask.owner)}. The room is called “${one(ask.room)}”. In it: ${ask.people.map(one).join(", ")}.`,
   `The chat's last lines, the oldest first:\n${quoted(ask.lines.map(line => `${one(line.name)}${line.pact ? "’s Pact" : ""}: ${one(line.words)}`).join("\n"))}`,
@@ -31,11 +28,9 @@ export const chatWish = (ask: PactAsk) => [
   "Write your answer to the room now.",
 ].join("\n\n")
 
-// An AI's own program may know the address of the account it is signed in with, and where on the Mac it runs. Nobody in
-// the room wrote those. So an address, and anything of the Mac's own, that isn't in the room's own words never goes out.
+// The AI's program may know its account's address and where on the Mac it runs: neither goes out unless the room wrote it.
 const ADDRESS = /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]+/g
 const LEFT_OUT = "…"
-/** own: the person's name on this Mac, their user name, home folder, the Mac's name. */
 export function fit(words: string, ask: PactAsk, own: string[] = []): string {
   const known = [...ask.lines.map(line => line.words), ask.asked.words, ask.room, ask.owner, ask.pact, ...ask.people].join("\n").toLowerCase()
   let safe = words.replace(ADDRESS, address => {
@@ -48,13 +43,12 @@ export function fit(words: string, ask: PactAsk, own: string[] = []): string {
   return safe.trim()
 }
 
-/** Asks this Mac's AI for the answer. Nothing: none is ready, Pact is paused, or it gave none in time. */
 export function openChatPact(o: {
   pick(): { brain: Brain; model?: string } | undefined
   paused(): boolean
   later(ms: number, done: () => void): () => void
-  heard?(brain: string, news: News): void // how full its plan is, or that it is at its limit
-  own?(): string[] // what must never leave this Mac in an answer: see fit
+  heard?(brain: string, news: News): void
+  own?(): string[]
 }) {
   const running = new Set<() => void>()
   return {
@@ -73,7 +67,6 @@ export function openChatPact(o: {
         }
         const stop = () => end()
         const off = o.later(LONGEST, stop)
-        // whatever it calls, nothing happens. Twice, and it is stopped
         const use = async (): Promise<Got> => {
           if (++tried > 1) queueMicrotask(stop)
           return { words: NO_TOOLS, ...over && { ended: true } }

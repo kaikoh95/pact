@@ -1,6 +1,3 @@
-// Rooms on several Macs. The Mac that opened a room puts its entries in order, and every other Mac checks each one and
-// does its own counting. What a person signs goes to everyone in the room, not only to that Mac, so that it can't
-// leave something out unnoticed. Nothing here believes another Mac: an entry is taken only by the rules of the record.
 import { days, limits, minutes, shown } from "../../engine/src/limits.ts"
 import { storiesProof } from "./room-proof.ts"
 import { randomBytes } from "node:crypto"
@@ -19,58 +16,52 @@ import { Sorry, type Handlers } from "./line.ts"
 import type { Private } from "./private.ts"
 import { ruleToStart } from "./room-rule.ts"
 
-/** What is kept of a room beside its entries, which are kept one by one. */
 export type RoomKept = {
   id: Id; circle: Id
-  gate?: { secret: Hex; key: Hex } // only on the Mac that keeps the order
+  gate?: { secret: Hex; key: Hex }
   title?: { salt: string; text: string }
-  said?: Record<Hex, { salt: string; text: string }> // by their print: the lines a step came with, one list in each
+  said?: Record<Hex, { salt: string; text: string }>
   chat: { id: Id; who: Id; words: string; at: number }[]
-  outbox: Event<RoomBody>[] // signed here and not in the record yet
-  trouble?: string // what ends all that is shared here
-  two?: [Entry<RoomBody>, Entry<RoomBody>] // the two entries with one number that its keeper signed
-  me: Id // who this person is in it
-  who: Record<Id, { name: string; avatar: Kind; pact: string }> // as last known, so that it can be read when its circle is gone
-  pressing?: Id[] // steps this Mac's Pact has begun, or was beginning, and hasn't written as done
-  went?: Id // the room this person went on to from this one. Nothing more is signed here but how something ended
+  outbox: Event<RoomBody>[]
+  trouble?: string
+  two?: [Entry<RoomBody>, Entry<RoomBody>]
+  me: Id
+  who: Record<Id, { name: string; avatar: Kind; pact: string }>
+  pressing?: Id[]
+  went?: Id
 }
-export type EntryKept = { entry: Entry<RoomBody>; got: number } // got: when this Mac had it
+export type EntryKept = { entry: Entry<RoomBody>; got: number }
 
-const JOINING = minutes(limits.sharedJob.joinMinutes) // how long the first question waits for those who haven't said
-const BACK = 10_000 // how long what was signed here is waited for
-const LEFT_OUT = 10_000 // how long the keeper has for what somebody else signed
-const AWAY = 60_000 // how long it is away before the others may go on without it
+const JOINING = minutes(limits.sharedJob.joinMinutes)
+const BACK = 10_000
+const LEFT_OUT = 10_000
+const AWAY = 60_000
 const BEAT = 500
-const HOUR = minutes(limits.sharedJob.questionMinutes) // how long a question of a job's waits
+const HOUR = minutes(limits.sharedJob.questionMinutes)
 // What another member can make this Mac hold has a bound.
-const EARLY = limits.sharedJob.entriesAhead // entries ahead of what is here
-const WAITING = limits.sharedJob.signedWaiting // things one person signed that the keeper hasn't put in
-const ON = limits.room.sharedJobs // rooms that are on, for each person who opens them
+const EARLY = limits.sharedJob.entriesAhead
+const WAITING = limits.sharedJob.signedWaiting
+const ON = limits.room.sharedJobs
 const NOT_HERE = "That shared job isn’t here any more."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
 export type Rooms = ReturnType<typeof openRooms>
 
-/** What the job of this Mac's own Pact needs of its room. */
 export type Group = {
-  /** Asks the room, and answers yes as this person, who has just pressed. */
   ask(step: Pick<Step, "id" | "meaning" | "where" | "money" | "own">, lines: string[]): Promise<void>
   tally(step: Id): ReturnType<typeof tally>
   until(step: Id): number
   now(): number
   seen(): Seen
-  /** Why nothing shared can go ahead here, if nothing can. */
   stopped(): string | undefined
   end(step: Id, why: "changed" | "withdrawn"): Promise<void>
-  /** Resolves once "begun" is in this Mac's own copy. If it rejects, nothing may be pressed. */
   begin(step: Id): Promise<void>
   done(step: Id, result: Result, evidence: Print): Promise<void>
 }
 
-/** What rooms need of the circles they are in. Practice brings its own, with lines inside the Mac. */
 export type Under = {
   list(): { id: Id }[]
-  of(circle: Id): Pick<ReturnType<Circles["of"]>, "me" | "keys" | "mesh" | "cards" | "history" | "card"> & { rule?: ReturnType<Circles["of"]>["rule"] } // rule: the circle's own. The practice circle has none
+  of(circle: Id): Pick<ReturnType<Circles["of"]>, "me" | "keys" | "mesh" | "cards" | "history" | "card"> & { rule?: ReturnType<Circles["of"]>["rule"] }
   attach: Circles["attach"]
   touched: Circles["touched"]
   onChange: Circles["onChange"]
@@ -81,23 +72,20 @@ export function openRooms(o: {
   private: Private
   now(): number
   later?(ms: number, done: () => void): () => void
-  jobs?(room: Id): JobLine[] // this person's own jobs for a room
-  wait?(): number // how long a voter's Mac waits before it confirms, for tests
-  currency?(): string // the person's own money, for what a room may spend together
-  /** A dishonest Mac, for tests: what it sends to this person instead, or nothing. */
+  jobs?(room: Id): JobLine[]
+  wait?(): number
+  currency?(): string
   lie?(to: Id, m: Between): Between | undefined
-  /** A dishonest keeper, for tests: whether it leaves this one out. */
   drops?(event: Event<RoomBody>): boolean
-  holds?(event: Event<RoomBody>): Promise<void> | undefined // one it takes its time over, for tests
-  /** What this Mac keeps of a room's record, to catch it being rewritten: the gate, everyone's devices and the newest entry. */
+  holds?(event: Event<RoomBody>): Promise<void> | undefined
   keeps?(copy: { log: Id; gate: Hex; devices: Device[]; n: number; head: Hex }): void
 }) {
   type Live = {
     kept: RoomKept; state: RoomState; entries: Entry<RoomBody>[]; got: number[]
-    heard: Map<Id, { event: Event<RoomBody>; at: number }> // by nonce: what others signed that isn't in the record yet
-    ahead: Map<number, Entry<RoomBody>> // entries that came before their turn, or before a card did
-    hold?: () => void // keeps the lines of the circle open
-    since?: number // since when the keeper hasn't been within reach
+    heard: Map<Id, { event: Event<RoomBody>; at: number }>
+    ahead: Map<number, Entry<RoomBody>>
+    hold?: () => void
+    since?: number
     confirming?: () => void
   }
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
@@ -105,12 +93,12 @@ export function openRooms(o: {
   const mostIn = () => o.currency?.() ?? "USD"
   const live = new Map<Id, Live>()
   const listeners = new Set<(room: Id) => void>()
-  const waiting = new Map<Id, (entry: Entry<RoomBody>) => void>() // by nonce: who waits for what they signed
-  const refusing = new Map<Id, (why: string) => void>() // by nonce: the same, for the keeper's "refused"
-  const adding = new Map<string, Promise<void>>() // by room and device: a device of one's own on its way into the record
-  const doing = new Set<Id>(), gaveUp = new Set<Id>() // steps: being pressed now, and given up before anything was
-  const told = new Set<Id>() // steps of one's own whose outcome has been said once
-  const followed = new Map<Id, { mesh: unknown; off(): void }>() // by circle
+  const waiting = new Map<Id, (entry: Entry<RoomBody>) => void>()
+  const refusing = new Map<Id, (why: string) => void>()
+  const adding = new Map<string, Promise<void>>()
+  const doing = new Set<Id>(), gaveUp = new Set<Id>()
+  const told = new Set<Id>()
+  const followed = new Map<Id, { mesh: unknown; off(): void }>()
   let beat: (() => void) | undefined, closed = false
 
   const changed = (r: Live) => {
@@ -119,21 +107,16 @@ export function openRooms(o: {
   }
   const save = (r: Live) => o.private.put("room", r.kept.id, r.kept)
 
-  // ---------- Who is who ----------
-
   const circle = (r: Live) => {
     try { return o.circles.of(r.kept.circle) }
-    catch { return undefined } // this Mac is out of it
+    catch { return undefined }
   }
-  /** This person, while the room's circle is the one it was opened in. A later circle of the same name takes nothing on. */
   const me = (r: Live) => circle(r)?.me === r.kept.me ? r.kept.me : undefined
-  /** Those in the room who are in its circle now. Nobody else is sent anything of it. */
   const reached = (r: Live): Id[] => {
     const c = me(r) === undefined ? undefined : circle(r)
     // this person too: a second Mac of theirs hears and speaks as they do. With one Mac there is nobody to send to
     return c ? named(r).filter(m => c.cards[m] && (m !== c.me || c.cards[m]!.macs.length > 1)) : []
   }
-  /** The names and faces of those in it, as they are now. */
   function note(r: Live) {
     const c = circle(r)
     for (const id of named(r)) {
@@ -150,36 +133,29 @@ export function openRooms(o: {
     return card && { devices: devicesOf(card), pact: { id: card.pact.id, key: card.pact.key } }
   }
   const nameOf = (r: Live, member: Id) => circle(r)?.cards[member]?.name ?? r.kept.who[member]?.name ?? "Someone"
-  /** The devices here that their person's newest card no longer has. */
   const lost = (r: Live): Theirs[] => {
     const c = circle(r)
     return c ? gone(r.state, member => { const all = c.history(member); return all.length ? all.map(devicesOf) : undefined }) : []
   }
   const inIt = (r: Live, member: Id) => r.state.members[member]?.joined === true && !r.state.members[member]!.left
 
-  /** Over for this Mac: nothing more will happen in it but how something ended. */
   const over = (r: Live) => r.state.status === "closed" || o.now() >= r.state.terms!.until ||
-    // one left, and nobody who may still come
     (named(r).filter(m => !r.state.members[m]!.left && r.state.members[m]!.joined).length < 2 &&
       (o.now() >= r.state.terms!.join || named(r).every(m => r.state.members[m]!.left || r.state.members[m]!.joined))) ||
     r.kept.trouble !== undefined || me(r) === undefined || r.state.members[r.kept.me]?.left === true
 
-  /** How many rooms that are on this person opened. One whose opener told two stories is kept on until its time. */
   const onBy = (circleId: Id, opener: Id): number => [...live.values()].filter(r => r.kept.circle === circleId && keeper(r) === opener &&
     (!over(r) || r.kept.trouble !== undefined && o.now() < r.state.terms!.until)).length
-
-  // ---------- Saying ----------
 
   function send(r: Live, to: Id | "all", m: Between) {
     const c = circle(r), there = reached(r)
     for (const member of to === "all" ? there : [to]) {
-      if (!c || !there.includes(member)) continue // who isn't named, or isn't in the circle now, hears nothing of it
+      if (!c || !there.includes(member)) continue
       const said = o.lie ? o.lie(member, m) : m
       if (said) c.mesh?.send(member, said)
     }
   }
 
-  /** The words behind a step's print, for those in the room. */
   const wordsOf = (r: Live, print: Hex): Between | undefined => {
     const said = r.kept.said?.[print]
     return said && { contents: { print, salt: said.salt, text: said.text } }
@@ -201,15 +177,12 @@ export function openRooms(o: {
     } catch { return [] }
   }
 
-  // ---------- The record ----------
-
   function keep(r: Live, entry: Entry<RoomBody>, got: number) {
     o.private.put("entry", `${r.kept.id} ${entry.n}`, { entry, got }, r.kept.id) // before anyone hears of it: never a second one with its number
     r.entries.push(entry)
     r.got[entry.n] = got
   }
 
-  /** After one or more entries were taken. */
   function settle(r: Live) {
     note(r)
     for (const entry of r.entries) {
@@ -239,8 +212,6 @@ export function openRooms(o: {
     }
   }
 
-  /** A step of one's own that is begun in the record and that nobody is pressing is written as done: not done if it was
-   *  given up before the press, and otherwise, as after a crash, nobody knows. */
   function finish(r: Live) {
     for (const step of r.kept.pressing ?? []) {
       const asked = r.state.steps[step]
@@ -255,7 +226,6 @@ export function openRooms(o: {
     }
   }
 
-  /** While a room is on, its circle's lines stay. */
   function hold(r: Live) {
     const on = !over(r)
     if (on && !r.hold) r.hold = circle(r)!.mesh?.open("room")
@@ -265,7 +235,6 @@ export function openRooms(o: {
     }
   }
 
-  /** On the Mac that keeps the order: puts what was signed in its place, or says why not. */
   function order(r: Live, event: Event<RoomBody>, from?: Id) {
     if (Object.hasOwn(r.state.nonces, event.nonce) || o.drops?.(event)) return
     const held = o.holds?.(event)
@@ -283,7 +252,6 @@ export function openRooms(o: {
     settle(r)
   }
 
-  /** Two entries at one place: the Mac that keeps the order told two stories. Everyone is shown both. */
   function fork(r: Live, theirs: Entry<RoomBody>) {
     const mine = r.entries[theirs.n - 1]!
     // Two openings are told apart by the opener's newest card. With no card to hand, forked() may blame somebody whose
@@ -300,10 +268,9 @@ export function openRooms(o: {
     changed(r)
   }
 
-  /** An entry from another Mac, from the keeper or from whoever has it. */
   function entry(r: Live, from: Id, one: Entry<RoomBody>) {
     if (one.n <= r.state.n) return one.hash === r.state.heads[one.n] ? undefined : fork(r, one)
-    if (keeping(r)) return // only this Mac makes them
+    if (keeping(r)) return
     if (one.n - r.state.n > (r.state.n >= full ? 1 : EARLY)) return
     r.ahead.set(one.n, one)
     let took = false
@@ -315,26 +282,22 @@ export function openRooms(o: {
         took = true
         continue
       }
-      // a card that isn't here is asked for, and the entry waits for it
       if (typeof problem === "object" && "card" in problem) return void circle(r)!.mesh?.send(from, { want: { cards: [problem.card] } })
       r.ahead.delete(next.n)
       if (problem === "link" && next.n === r.state.n + 1) fork(r, next)
     }
     if (took) {
       settle(r)
-      // everyone tells everyone its newest, so that two stories, or one left out, show
       const newest = r.entries.at(-1)!
       for (const member of named(r)) if (member !== from && member !== keeper(r)) send(r, member, { entry: newest })
     }
     if (r.ahead.size && !r.ahead.has(r.state.n + 1)) send(r, from, { want: { room: [r.kept.id, r.state.n + 1] } })
   }
 
-  /** A first entry of a room that this Mac hasn't got. */
   function opened(circleId: Id, from: Id, first: Entry<RoomBody>) {
     const c = o.circles.of(circleId)
     const body = first.event.body
     if (body.kind !== "room.opened" || !body.terms?.members?.some(m => m.id === c.me) || !body.terms.members.every(m => c.cards[m.id])) return
-    // one more isn't taken in until another is over. It is offered again at the next line
     if (onBy(circleId, first.event.by.id) >= ON) return
     const state = readRoom([])
     const problem = take(state, first, { now: o.now(), cards: cards(circleId) })
@@ -343,7 +306,7 @@ export function openRooms(o: {
     if (problem !== null) {
       if (typeof problem !== "object") return
       kept.trouble = `This isn’t the ${c.cards[problem.stranger]?.name ?? "person"} you know.`
-      c.mesh?.send(first.event.by.id, { want: { cards: [problem.stranger] } }) // two cards with one number would show
+      c.mesh?.send(first.event.by.id, { want: { cards: [problem.stranger] } })
       applyRoom(state, first)
     }
     const r: Live = { kept, state, entries: [], got: [], heard: new Map(), ahead: new Map() }
@@ -354,7 +317,6 @@ export function openRooms(o: {
     send(r, from, { want: { room: [kept.id, 2] } })
   }
 
-  /** What somebody else signed, which the keeper has to put in. */
   function event(r: Live, from: Id, one: Event<RoomBody>) {
     if (keeping(r)) return void order(r, one, from)
     if (Object.hasOwn(r.state.nonces, one.nonce) || acceptsRoom(r.state, one, Math.max(o.now(), r.state.at)) !== null) return
@@ -384,7 +346,6 @@ export function openRooms(o: {
         const theirs = m.know.rooms[r.kept.id]?.n ?? 0
         if (theirs < r.state.n) sendFrom(r, from.member, theirs + 1)
         if (theirs === 0 && r.kept.title) send(r, from.member, { contents: { print: r.state.terms!.goal, salt: r.kept.title.salt, text: r.kept.title.text } })
-        // what hasn't been put in yet is said again
         for (const one of r.kept.outbox) {
           send(r, from.member, { event: one })
           const words = asksFor(one) && wordsOf(r, asksFor(one)!)
@@ -419,7 +380,6 @@ export function openRooms(o: {
       if (print(text, salt) !== of_) return
       for (const r of live.values()) {
         if (r.kept.circle !== circleId || !named(r).includes(from.member)) continue
-        // the room's words, or those of a step that is in the record or on its way there
         if (!r.kept.title && r.state.terms!.goal === of_) r.kept.title = { salt, text }
         else if (!r.kept.said?.[of_] && (Object.values(r.state.steps).some(step => step.step.what === of_) || [...r.heard.values()].some(one => asksFor(one.event) === of_))) {
           r.kept.said = { ...r.kept.said, [of_]: { salt, text } }
@@ -430,7 +390,6 @@ export function openRooms(o: {
       return
     }
     if ("refused" in m) {
-      // only the Mac that keeps the order says so, and only of what this Mac signed and still waits for
       for (const r of live.values()) {
         if (r.kept.circle !== circleId || keeper(r) !== from.member || !r.kept.outbox.some(one => one.nonce === m.refused)) continue
         r.kept.outbox = r.kept.outbox.filter(one => one.nonce !== m.refused)
@@ -448,10 +407,6 @@ export function openRooms(o: {
     }
   }
 
-  // ---------- Signing ----------
-
-  /** Signs as this person or their Pact, or takes what a phone of theirs signed. Resolves once the entry is back in this
-   *  Mac's own copy. words: what goes to the others right after it. */
   async function put(r: Live, as: "person" | "pact", body: RoomBody, signed?: Event<RoomBody>, words?: Between): Promise<Entry<RoomBody>> {
     const c = me(r) === undefined ? undefined : circle(r)
     if (!c) throw new Sorry(NOT_HERE)
@@ -466,7 +421,7 @@ export function openRooms(o: {
     if (keeping(r)) {
       const refused = order(r, made)
       if (refused !== undefined) throw new Sorry(refused)
-      send(r, "all", { event: made }) // so that the others know what there was to put in
+      send(r, "all", { event: made })
       if (words) send(r, "all", words)
       return r.entries.find(e => e.event.nonce === made.nonce)!
     }
@@ -484,7 +439,6 @@ export function openRooms(o: {
         fail(new Sorry(`${nameOf(r, keeper(r))}’s Mac hasn’t answered.`))
       })
       waiting.set(made.nonce, one => { off(); done(one) })
-      // the keeper said no: whoever lost a race hears it at once, not after the wait
       refusing.set(made.nonce, why => { off(); waiting.delete(made.nonce); refusing.delete(made.nonce); fail(new Sorry(why.slice(0, 200))) })
     })
     send(r, "all", { event: made })
@@ -492,10 +446,8 @@ export function openRooms(o: {
     return back
   }
 
-  /** After a step is done, one voter's Mac signs for the record, unless somebody already has. */
   function confirm(r: Live) {
     const mine = me(r)
-    /** Whether a step that is done, and that this person was asked about, has nobody's word for its beginning yet. */
     const open = () => mine !== undefined && mine !== keeper(r) && inIt(r, mine) && Object.entries(r.state.steps).some(([id, step]) => {
       if (!step.done || step.by === mine || !step.voters.includes(mine)) return false
       const begun = r.entries.find(e => e.event.body.kind === "step.begun" && e.event.body.step === id)!.n
@@ -507,8 +459,6 @@ export function openRooms(o: {
       if (open()) put(r, "person", { kind: "checkpoint.signed", n: r.state.n, head: r.state.heads[r.state.n]! }).catch(() => {})
     })
   }
-
-  // ---------- Time ----------
 
   function look() {
     for (const r of live.values()) {
@@ -531,7 +481,6 @@ export function openRooms(o: {
     if (!closed) beat = later(BEAT, look)
   }
 
-  /** The other rooms here that go on from the same one. */
   const beside = (r: Live): Live[] => {
     const from = r.state.terms?.after?.log
     return from === undefined ? [] : [...live.values()].filter(other => other !== r && other.kept.circle === r.kept.circle && other.state.terms?.after?.log === from)
@@ -539,7 +488,6 @@ export function openRooms(o: {
 
   function trouble(r: Live): Trouble | undefined {
     if (r.kept.trouble) return { words: r.kept.trouble, ...r.kept.two && { proof: true as const } }
-    // no honest Mac signs into two of them. Both signatures are in the two records
     const twice = named(r).find(m => r.state.members[m]!.joined && beside(r).some(other => other.state.members[m]?.joined))
     if (twice !== undefined) return { words: `${nameOf(r, twice)} joined both shared jobs that go on from the same one.` }
     if (keeping(r) || over(r)) return
@@ -554,8 +502,6 @@ export function openRooms(o: {
     }
     if (r.since !== undefined) return { words: `Waiting for ${whose}’s Mac`, ...o.now() - r.since >= AWAY && { goOn: true as const } }
   }
-
-  // ---------- Coming and going ----------
 
   const live_ = (id: unknown): Live => {
     const r = typeof id === "string" ? live.get(id) : undefined
@@ -579,14 +525,12 @@ export function openRooms(o: {
     await put(r, "person", { kind: "checkpoint.signed", n: r.state.n, head: r.state.heads[r.state.n]! })
   }
 
-  /** What a phone signed has to be this person's, and exactly what the command says. */
   async function fromPhone(r: Live, signed: unknown, body: RoomBody): Promise<Event<RoomBody> | undefined> {
     if (signed === undefined) return
     const read = readBetween(JSON.stringify({ event: signed }), false)
     const event = read !== null && typeof read === "object" && "event" in read ? read.event as Event<RoomBody> : undefined
     const same = event && JSON.stringify(Object.entries(event.body).sort()) === JSON.stringify(Object.entries(body).sort())
     if (!same || event.log !== r.kept.id || event.by.as !== "person" || event.by.id !== r.kept.me) throw new Sorry(NOT_UNDERSTOOD)
-    // a key that the card has only just got is in the room's record before what it signed is looked at
     const c = circle(r)
     if (c) bringIn(r, c)
     // a new key under the id the browser had comes in two entries: the old key out, then the new one in
@@ -626,7 +570,7 @@ export function openRooms(o: {
         if (!keeping(old) && c.mesh?.here(keeper(old))) throw new Sorry(`${nameOf(old, keeper(old))} is here.`)
         const still = Object.keys(old.state.members).filter(m => m !== keeper(old) && !old.state.members[m]!.left && (old.state.terms!.after ? old.state.terms!.after.still.includes(m) : old.state.members[m]!.joined))
         after = { log: old.kept.id, n: old.state.n, head: old.state.heads[old.state.n]!, still }
-        people = named(old).filter(m => m !== c.me && !old.state.members[m]!.left) // who was away is asked in too
+        people = named(old).filter(m => m !== c.me && !old.state.members[m]!.left)
       }
       if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${shown(ON)} shared jobs open. Close one first.`)
       const members = [c.me, ...new Set(people.filter(m => m !== c.me))].map(id => {
@@ -634,13 +578,11 @@ export function openRooms(o: {
         if (!card) throw new Sorry("That person isn’t in the room.")
         return { id, card: card.v, devices: devicesOf(card), pact: { id: card.pact.id, key: card.pact.key } }
       })
-      // under the circle's own rule, unless another was chosen for this one job
       const rule = ruleToStart(details.rule, c.rule, members.map(m => m.id))
       const id = newId(), salt = newId(), gate = newKeys(new Uint8Array(randomBytes(32))), at = o.now()
       const terms: RoomTerms = {
         goal: print(words, salt), members, rule: old && rule.by === "leader" && !after!.still.includes(rule.leader) ? { by: "all" } : rule,
         opened: at, join: at + JOINING, until: at + Math.min(details.minutes * 60_000, days(limits.sharedJob.days)), ...after && { after },
-        // 0.4: what all steps together may cost. A room that goes on keeps the most it had
         ...(old ? old.state.terms!.most && { most: old.state.terms!.most } : Number.isSafeInteger(details.mostCents) && details.mostCents! > 0 && { most: { cents: details.mostCents!, currency: mostIn() } }),
       }
       const made = write(id, newId(), { as: "person", id: c.me, device: c.keys.person.device }, { kind: "room.opened", terms, gate: gate.key }, c.keys.person.secret) as Event<RoomBody>
@@ -682,14 +624,12 @@ export function openRooms(o: {
       throw new Sorry(NOT_UNDERSTOOD)
     },
   }
-  // ---------- What is shown ----------
 
   const lineOf = (r: Live): RoomLine => {
     const mine = r.kept.me
     return { id: r.kept.id, circle: r.kept.circle, title: r.kept.title?.text ?? "A shared job", people: named(r).filter(m => inIt(r, m)).length, state: over(r) ? "over" : inIt(r, mine) ? "in" : "asked" }
   }
 
-  /** The question, from what was signed: nothing anyone wrote beside it. */
   const titleOf = ({ meaning, money }: Step): string => {
     const amount = money && written(money, money.currency)
     if (meaning === "pay") return amount ? `Pay ${amount}?` : "Pay?"
@@ -725,9 +665,6 @@ export function openRooms(o: {
     return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, sign: { seen: { n: r.state.n, head: r.state.heads[r.state.n]! }, devices: (r.state.members[mine]?.devices ?? []).map(d => d.id), keys: (r.state.members[mine]?.devices ?? []).map(d => d.key) }, ...why && { trouble: why } }
   }
 
-  // ---------- Following the circles ----------
-
-  /** One listener for each circle's lines, and what a change of its cards means for its rooms. */
   function follow(circleId: Id) {
     let c: ReturnType<Under["of"]>
     try { c = o.circles.of(circleId) } catch { return }
@@ -737,7 +674,6 @@ export function openRooms(o: {
     }
     for (const r of live.values()) {
       if (r.kept.circle !== circleId) continue
-      // a card that was waited for may be here now
       const next = r.ahead.get(r.state.n + 1)
       if (next) entry(r, keeper(r), next)
       bringIn(r, c)
@@ -746,31 +682,23 @@ export function openRooms(o: {
     }
   }
 
-  /** Whoever the circle no longer has is taken out of the rooms this Mac opened, as by hand. */
   function dropGone(r: Live, c: ReturnType<Under["of"]>) {
-    // taken out oneself, this Mac says nothing more
     if (!keeping(r) || over(r) || me(r) === undefined || !c.cards[c.me]) return
     for (const member of named(r)) {
       if (!c.cards[member] && !r.state.members[member]!.left) put(r, "person", { kind: "member.left", member, why: "removed" }).catch(() => {})
     }
   }
 
-  /** A device of one's own that the newest card has and the room hasn't, such as a phone's key made for this circle after
-   *  the room opened, or a second Mac, is added to the room from a Mac that is in it. */
   function bringIn(r: Live, c: ReturnType<Under["of"]>) {
     const card = c.cards[c.me], mine = r.state.members[c.me]
     if (over(r) || !card || !mine || mine.left || !mine.devices.some(d => d.id === c.keys.person.device && d.name === "Mac")) return
     for (const device of newDevices(mine.devices, devicesOf(card))) {
-      // once: what is on its way to the record isn't signed again
       if (r.kept.outbox.some(({ body }) => body.kind === "device.added" && body.device.id === device.id)) continue
       const key = `${r.kept.id} ${device.id}`
       adding.set(key, put(r, "person", { kind: "device.added", device }).then(() => {}, () => {}).finally(() => adding.delete(key)))
     }
   }
 
-  /** A device of one's own that the newest card no longer has is taken out of the room, from a Mac. A browser that the
-   *  card has under the same id with a new key lost its old one: the old key goes out, and then the new one comes in,
-   *  because the engine has one device for an id. */
   function takeOut(r: Live, c: ReturnType<Under["of"]>) {
     if (over(r) || !inIt(r, c.me)) return
     for (const x of lost(r)) {
@@ -780,7 +708,6 @@ export function openRooms(o: {
       if (!body) continue
       const key = `${r.kept.id} ${device.id}`
       if (!c.cards[c.me]?.phones.some(phone => phone.id === device.id)) put(r, "person", body).catch(() => {})
-      // once: what the browser signs with its new key waits for both entries
       else if (!adding.has(key)) adding.set(key, put(r, "person", body).then(() => {}, () => {}).finally(() => {
         adding.delete(key)
         const now = circle(r)
@@ -821,7 +748,6 @@ export function openRooms(o: {
           save(r)
           const full: Step = { ...step, what: of, until: Math.min(o.now() + HOUR, r.state.terms!.until) }
           const entry = await put(r, "pact", { kind: "step.asked", step: full, without: without(r.state) }, undefined, { contents: { print: of, salt, text } })
-          // their press was their yes
           if (r.state.steps[step.id]!.voters.includes(r.kept.me)) await put(r, "person", { kind: "step.answered", step: step.id, asked: entry.hash, yes: true })
         },
         tally: step => tally(r.state, step, o.now(), lost(r)),
@@ -837,7 +763,6 @@ export function openRooms(o: {
           try {
             await sign({ kind: "step.begun", step })
           } catch (error) {
-            // it may still get into the record. Then it is written as not done
             gaveUp.add(step)
             doing.delete(step)
             sign({ kind: "step.ended", step, why: "withdrawn" }).catch(() => {})
@@ -850,18 +775,15 @@ export function openRooms(o: {
           try {
             await sign({ kind: "step.done", step, result, evidence })
           } finally {
-            // if it couldn't be said, it is said again from the outbox, or at the next start
             doing.delete(step)
           }
         },
       }
     },
-    /** The part of a room's record that a job's proof takes along: these steps of it, if it has any of them. */
     part(room: Id, steps: Id[]): (Entry<RoomBody> | Hidden)[] | undefined {
       const r = live.get(room)
       return r && steps.some(step => r.state.steps[step]) ? partOf(r.entries, steps) : undefined
     },
-    /** Takes every room of a circle away, with what is kept of it here. */
     forget(circle: Id): void {
       for (const r of [...live.values()]) {
         if (r.kept.circle !== circle) continue
@@ -873,26 +795,19 @@ export function openRooms(o: {
         for (const listen of [...listeners]) listen(r.kept.id)
       }
     },
-    /** The rules this circle's shared jobs were started with, the newest first: what a room's promise asks under. */
     rulesOf: (circle: Id): Rule[] => [...live.values()].filter(r => r.kept.circle === circle && r.state.terms).sort((a, b) => b.state.terms!.opened - a.state.terms!.opened).map(r => r.state.terms!.rule),
-    /** The circle of a room, which what is remembered in its jobs stays with. */
     circleOf: (room: Id): Id | undefined => live.get(room)?.kept.circle,
-    /** Why a job can't be asked for in this room, if it can't. */
     mayWork(room: Id): string | undefined {
       const r = live.get(room)
       return !r || me(r) === undefined || !inIt(r, r.kept.me) ? "Join that shared job first." : over(r) ? "That shared job is over." : undefined
     },
-    /** What another Mac of a circle said about its rooms. Open so that a test can say what no honest Mac would. */
     heard,
     list: (): Room[] => [...live.values()].map(view),
     record(room: Id) {
       const r = live_(room)
       return {
-        /** signed: what a phone of theirs signed, which has to be exactly this. */
         sign: async (as: "person" | "pact", body: RoomBody, signed?: unknown) => put(r, as, body, as === "person" ? await fromPhone(r, signed, body) : undefined),
-        /** How much is waiting to be put in, for tests. */
         held: () => ({ ahead: r.ahead.size, heard: r.heard.size }),
-        /** Asks the room as this person's Pact. The lines are what the room reads beside the title and the site. */
         ask(body: RoomBody & { kind: "step.asked" }, said: string[]) {
           const salt = newId(), text = JSON.stringify(said), of = print(text, salt)
           r.kept.said = { ...r.kept.said, [of]: { salt, text } }
@@ -901,7 +816,6 @@ export function openRooms(o: {
         },
         state: (): RoomState => r.state,
         entries: (): Entry<RoomBody>[] => [...r.entries],
-        /** For this Mac's own Pact's steps, without the devices that are gone. */
         tally: (step: Id) => tally(r.state, step, o.now(), r.state.steps[step]?.by === me(r) ? lost(r) : []),
         trouble: (): Trouble | undefined => trouble(r),
       }
@@ -910,9 +824,7 @@ export function openRooms(o: {
       listeners.add(listen)
       return () => { listeners.delete(listen) }
     },
-    /** Whether a room that this Mac opened is on: it keeps the order, so it shouldn't fall asleep by itself. */
     keepsOne: (): boolean => [...live.values()].some(r => keeping(r) && !over(r)),
-    /** The proof that this room's keeper told two stories, as a file's text. */
     twoStories: (room: Id): string | undefined => storiesProof(live.get(room)?.kept.two, live.get(room)?.state.gate),
     close(): void {
       if (closed) return

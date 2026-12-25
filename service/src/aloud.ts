@@ -1,28 +1,20 @@
-// What Pact says out loud about a job, and when. All of it comes from what the job's view holds: nothing is guessed,
-// and nothing that was heard is read back as an amount or a site.
-//
-// `node service/src/aloud.ts --try` prints what Pact would say during a made-up job that buys a lamp.
 import { amounts } from "../../engine/src/money.ts"
 import type { Job, Question } from "./contract.ts"
 import { wordsFor } from "./phrases.ts"
 import { en } from "./phrases/en.ts"
 import type { Language } from "./phrases/words.ts"
 
-const STILL = 45_000 // an update that nothing calls for comes at most this often
-const SENTENCES = 2 // of a longer answer, before "The rest is in the chat."
+const STILL = 45_000
+const SENTENCES = 2
 
 const inWords = (language: string) => wordsFor(language) ?? en
-/** Writing that puts no space between words. */
 const unspaced = (language: string) => /^(zh|ja)/i.test(language)
 const ended = (words: string) => (/[.?!。？！…]$/.test(words) ? words : `${words}.`)
 
-// ---------- Sums and sites ----------
-
-/** A sum as Pact's own `written` puts it, such as "$18.00", "US$24.00" or "SEK 249.00". */
+// "$18.00", "US$24.00", "SEK 249.00"
 const sumWritten = /(?<![\p{L}\p{N}])((?:CN¥|JP¥|[A-Z]{0,2}\$|[€£¥₹₩₫₱฿₪]|[A-Z]{3}(?= ?\d))) ?(\d+(?:,\d+)*(?:\.\d{1,2})?)/gu
 const site = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/giu
 
-/** A line or a title as it is said: sums in words, and a site's name spelled out. */
 function spoken(text: string, words: Language, language: string, mine: string): string {
   const gap = unspaced(language) ? "" : " "
   return text.normalize("NFKC")
@@ -35,11 +27,6 @@ function spoken(text: string, words: Language, language: string, mine: string): 
     .replace(site, host => host.replaceAll("-", gap + words.dash + gap).replaceAll(".", gap + words.dot + gap))
 }
 
-/**
- * A question as it is read, and how to answer it. Answered with a press they are looking at it: the sum and the shop, who
- * it goes to and what Pact found are said, and that there is more on the screen. Answered with a word, nobody may have
- * looked, so everything on the card is read but the AI's own words.
- */
 export function reading(q: Question, how: "press" | { word: string }, on: "mac" | "phone", language = "en", mine = "USD"): string {
   const words = inWords(language)
   const said = (text: string) => spoken(text, words, language, mine)
@@ -63,9 +50,6 @@ export function reading(q: Question, how: "press" | { word: string }, on: "mac" 
   return parts.join(unspaced(language) ? "" : " ")
 }
 
-// ---------- Answering at once ----------
-
-/** What plain code can say about a job, or nothing: then the AI is asked. */
 export function answerTo(what: "doing" | "price" | "why" | "left", job: Job, language = "en"): string | null {
   const words = inWords(language)
   const [question] = job.questions
@@ -88,11 +72,8 @@ export function answerTo(what: "doing" | "price" | "why" | "left", job: Job, lan
   return next.length ? words.left(next.map(step => step.words.charAt(0).toLowerCase() + step.words.slice(1))) : words.last
 }
 
-// ---------- Saying things by itself ----------
-
 export type Line = { words: string; why: "asked" | "question" | "ended" | "step" | "still" }
 
-/** The first sentences of what was written, without its marks. */
 function short(text: string, words: Language): string {
   const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[#>\s-]+|[*_`]/gm, "").replace(/\s+/g, " ").trim()
   const sentences = plain.match(/.+?(?:[.?!](?=\s|$)|[。？！]|$)/gu)?.map(one => one.trim()) ?? []
@@ -101,22 +82,17 @@ function short(text: string, words: Language): string {
 
 const over = new Set<Job["state"]>(["done", "stopped", "failed"])
 
-/**
- * Follows a job and keeps what is worth saying, until it can be said. A question is never dropped while it is open,
- * answers come in order, and of the updates only the newest is kept.
- */
 export function openAloud(o: { now(): number; language?: string; mine?: string; on?: "mac" | "phone"; read?(q: Question): string }) {
   const language = o.language ?? "en", words = inWords(language)
   const read = o.read ?? ((q: Question) => reading(q, "press", o.on ?? "mac", language, o.mine))
   const questions: Question[] = []
   const answers: Line[] = []
   let update: Line | undefined, outcome: Line | undefined
-  let last: number | undefined // when something was last said
-  let line: string | undefined // the job's line at that time, or when the job was first seen
+  let last: number | undefined
+  let line: string | undefined
 
   return {
     job(before: Job | undefined, now: Job): void {
-      // one that was answered meanwhile isn't read at all
       for (let i = questions.length - 1; i >= 0; i--) if (!now.questions.some(q => q.id === questions[i]!.id)) questions.splice(i, 1)
       const seen = new Set(before?.questions.map(q => q.id))
       questions.push(...now.questions.filter(q => !seen.has(q.id)))
@@ -167,9 +143,6 @@ export function openAloud(o: { now(): number; language?: string; mine?: string; 
   }
 }
 
-// ---------- Trying it ----------
-
-/** The lamp job, made up: each moment's second, and what of the job's view changed then. */
 function lampJob(): [number, Partial<Job>][] {
   const steps = ["Find the lamp", "Fill in delivery", "Enter your card", "Pay"]
   const plan = (doing: number) => steps.map((words, i) => ({ words, state: i < doing ? "done" as const : i === doing ? "doing" as const : "next" as const, who: i === 2 ? "you" as const : "pact" as const }))

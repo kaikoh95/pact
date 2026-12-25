@@ -1,5 +1,4 @@
-// The clean window's only way out: a small proxy of the service. A stranger's page is behind it, so it looks every name up
-// itself and connects to exactly the address it looked at, never to one of this Mac or of the network around it.
+// It looks every name up itself and connects to exactly the address it looked at, never to one of this Mac or its network.
 import { lookup } from "node:dns/promises"
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http"
 import { BlockList, connect, isIP, type AddressInfo, type Socket } from "node:net"
@@ -22,7 +21,7 @@ global.addSubnet("2000::", 3, "ipv6")
 for (const [address, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) special.addSubnet(address, bits, "ipv6")
 mapped.addSubnet("::ffff:0:0", 96, "ipv6")
 
-/** This Mac's own addresses and the networks it stands in, as they are now: a home's IPv6 addresses are global ones. */
+// This Mac's own addresses count as near too: a home's IPv6 addresses are global ones.
 function ours() {
   const list = new BlockList()
   for (const one of Object.values(networkInterfaces()).flat()) {
@@ -35,7 +34,6 @@ function ours() {
   return list
 }
 
-/** Anything that isn't plainly an address far from here is near. */
 export function isNear(address: string): boolean {
   const kind = isIP(address)
   if (!kind || address.includes("%")) return true
@@ -49,25 +47,15 @@ export function isNear(address: string): boolean {
   return !global.check(address, "ipv6") || special.check(address, "ipv6")
 }
 
-/**
- * What one clean window may hold of the service at a time. A page is a stranger's: without these it filled the threads
- * that look names up for the whole service, and kept thousands of connections that nobody ended.
- */
 export const LIMITS = {
-  /** Names looked up at once. Node looks up on 4 threads that the whole service shares, and a lookup can't be stopped. */
+  // Node looks up on 4 threads that the whole service shares, and a lookup can't be stopped.
   lookups: 2,
-  /** How long a connection waits for its name, its turn included. */
   lookupMs: 5_000,
-  /** The window's connections at once. A page with much on it keeps some dozens; one over is closed as it comes. */
   connections: 128,
-  /** A connection that carried nothing either way for this long is closed. Long, for pages that wait for an answer. */
   idleMs: 10 * 60_000,
 }
 
-/**
- * At most `most` pieces of work at a time, in the order asked for. Whoever leaves before its turn never starts. Whoever
- * leaves while its work runs gets nothing, but the place stays taken until the work itself is over.
- */
+// Whoever leaves while its work runs gets nothing, but the place stays taken until the work itself is over.
 export function turns(most: number) {
   let running = 0
   const waiting: (() => void)[] = []
@@ -97,7 +85,6 @@ export type Doorway = { port: number; close(): void }
 
 export async function openDoorway(o: {
   lookup?(name: string): Promise<string[]>
-  /** For tests, which have no far server: where the connection to an address that passed really goes. */
   dial?(address: string, port: number): { host: string; port: number }
 } = {}): Promise<Doorway> {
   const look = o.lookup ?? (async (name: string) => (await lookup(name, { all: true })).map(one => one.address))
@@ -112,7 +99,6 @@ export async function openDoorway(o: {
     socket.on("close", () => open.delete(socket))
   }
 
-  /** What a name stands for, or nothing: when its turn doesn't come in time, or whoever asked has gone. */
   async function named(host: string, client: Duplex): Promise<string[]> {
     const asked = turn(() => look(host))
     const late = setTimeout(asked.leave, LIMITS.lookupMs)
@@ -123,7 +109,6 @@ export async function openDoorway(o: {
     }
   }
 
-  /** A connection to this host for this client, or nothing: every address its name stands for has to be far. */
   async function reach(host: string, port: number, client: Duplex): Promise<Socket | undefined> {
     if (!host || !PORTS.has(port)) return
     const all = isIP(host) ? [host] : await named(host, client)

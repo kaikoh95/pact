@@ -1,4 +1,3 @@
-// What plain code answers at once. The whole sentence has to be one of these, give or take polite words. Anything else goes to the AI.
 import { de } from "./phrases/de.ts"
 import { en } from "./phrases/en.ts"
 import { ja } from "./phrases/ja.ts"
@@ -8,7 +7,6 @@ import { zh } from "./phrases/zh.ts"
 export type Meant = "stop" | "wait" | "mine" | "go" | "doing" | "price" | "why" | "left" | "again" | "quiet" | "yes" | "no" | "bye"
 
 export const languages: Record<string, Language> = { en, zh, de, ja }
-/** The words of a language such as "zh-CN", or nothing if there is no list for it. */
 export const wordsFor = (language: string): Language | undefined => {
   const short = language.toLowerCase().split(/[-_]/)[0]!
   return Object.hasOwn(languages, short) ? languages[short] : undefined
@@ -22,7 +20,6 @@ const flat = (text: string) => {
 /** "Pact" at the start of a sentence, as it was heard when tried: it came out right 1 time of 15. */
 const name = /^(?:(?:hey|pay|stay) )?(?:pact|pack|packed|packet|in fact|fact|tact|act) /
 
-/** Every phrase of a list, flat, with what it means. */
 const phrases = (list: Language) => new Map(Object.entries(list.meant).flatMap(([what, all]) => all.map(one => [flat(one), what as Meant])))
 
 export function meant(words: string, language: string, asked: boolean): Meant | null {
@@ -32,7 +29,6 @@ export function meant(words: string, language: string, asked: boolean): Meant | 
   const polite = list.polite.map(flat)
   const counts = (what: Meant) => asked || what !== "yes" && what !== "no"
   const heard = flat(words)
-  // the sentence as it is, then with one polite word less at either end, and so on
   const forms = [heard, heard.replace(name, "")]
   for (const form of forms) {
     const found = whole.get(form)
@@ -51,10 +47,6 @@ export function meant(words: string, language: string, asked: boolean): Meant | 
   return only && !others.length && counts(only) ? only : null
 }
 
-/**
- * Someone who is alarmed says it twice, or two things at once: "No no, stop!" What a sentence made only of phrases and
- * polite words says, or nothing if any part of it is something else.
- */
 function madeOf(words: string, whole: Map<string, Meant>, polite: string[]): Set<Meant> {
   const sentence = words.normalize("NFKC")
   const said = new Set<Meant>()
@@ -68,7 +60,6 @@ function madeOf(words: string, whole: Map<string, Meant>, polite: string[]): Set
       for (let to = from + 1; to <= units.length; to++) {
         const part = units.slice(from, to).join(close ? "" : " ")
         const what = whole.get(part)
-        // in such writing a no that runs on into the next word forbids it
         if (what && !(close && what === "no" && to < units.length)) spans.push({ from, to, what })
         else if (polite.includes(part)) spans.push({ from, to })
       }
@@ -82,18 +73,12 @@ function madeOf(words: string, whole: Map<string, Meant>, polite: string[]): Set
   return said
 }
 
-/** The word of a spoken yes: exactly "yes" and one word. English only, until other words have been tried as well. */
 export const wordOf = (words: string, language: string): string | null =>
   (/^en\b/i.test(language) ? /^yes (\p{L}+)$/u.exec(flat(words))?.[1] : undefined) ?? null
 
-/** Each word, and each sign of writing that doesn't space them. */
 const parts = (text: string) => flat(text).match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{M}\p{N}'])+/gu) ?? []
 
-/**
- * Whether what was heard is Pact's own voice come back: three quarters or more of its words are in what Pact said.
- * "Stop" and "wait", in any language there is a list for, never are, whatever Pact has just said: stopping once too
- * often does no harm, and not stopping does.
- */
+/** "Stop" and "wait" are never taken for Pact's own voice: stopping once too often does no harm, and not stopping does. */
 export function ownWords(heard: string, said: string): boolean {
   if (Object.keys(languages).some(language => ["stop", "wait"].includes(meant(heard, language, false) ?? ""))) return false
   const words = parts(heard), own = new Set(parts(said))

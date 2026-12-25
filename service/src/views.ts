@@ -1,4 +1,3 @@
-// What windows see: each view is worked out when something changes, and only the difference is sent.
 import { randomInt } from "node:crypto"
 import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
@@ -10,13 +9,12 @@ import { howOf, NO_RUNS, runsOf, type RecipeRuns } from "./recipe-runs.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
-const KEPT = 200 // how many changes a window may have missed before it gets the whole view again
+const KEPT = 200
 
 type Path = (string | number)[]
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const idOf = (value: unknown) => isObject(value) && typeof value.id === "string" ? value.id : undefined
 
-/** What turns `before` into `after`. A window applies it in order: a set at a list's end appends, a removal splices. */
 export function diff(before: unknown, after: unknown, path: Path = []): Patch {
   if (before === after) return []
   if (Array.isArray(before) && Array.isArray(after)) return diffList(before, after, path)
@@ -33,7 +31,7 @@ export function diff(before: unknown, after: unknown, path: Path = []): Patch {
 function diffList(before: unknown[], after: unknown[], path: Path): Patch {
   const set: Patch = []
   let left = before
-  // Things with an id that are gone are spliced out, from the end so that the places before them still hold.
+  // spliced out from the end, so that the places before them still hold
   if (before.every(idOf) && after.every(idOf)) {
     const stay = new Set(after.map(idOf))
     for (let i = before.length - 1; i >= 0; i--) if (!stay.has(idOf(before[i]))) set.push([[...path, i]])
@@ -50,18 +48,16 @@ function diffList(before: unknown[], after: unknown[], path: Path): Patch {
 }
 
 type Work = (name: string) => unknown // undefined: not ready yet. null: there is no such thing
-type Live = (changed: () => void) => () => void // starts when the first window looks, and returns how to stop
-type Send = (tell: Tell, value: unknown) => void // value: the whole view as it is now
+type Live = (changed: () => void) => () => void
+type Send = (tell: Tell, value: unknown) => void
 type View = { v: number; text?: string; value?: unknown; past: { v: number; set: Patch }[]; watchers: Set<Send>; stop?: () => void }
 
 export type Views = {
-  /** A name ending in "/" answers for every view that starts with it. A later one takes the place of an earlier one. */
   provide(name: string, work: Work, live?: Live): void
   watch(name: string, have: number, send: Send): () => void
-  value(name: string): unknown // as it was last worked out
-  /** Without a name, everything. */
+  value(name: string): unknown
   changed(name?: string): void
-  watched(name: string): boolean // whether a window is looking at it now
+  watched(name: string): boolean
   close(): void
 }
 
@@ -122,7 +118,7 @@ export function openViews(): Views {
       }
       const looking = view
       if (!looking.watchers.size) looking.stop = source(name)?.live?.(() => mark(name))
-      update(name, looking) // the others hear first, then this one joins up to date
+      update(name, looking)
       looking.watchers.add(send)
       if (looking.text !== undefined && have !== looking.v) {
         const from = looking.past.findIndex(change => change.v === have + 1)
@@ -152,20 +148,17 @@ export function openViews(): Views {
   }
 }
 
-// ---------- The views of what is kept ----------
-
-/** Marks what has to be worked out again when something is stored or written. */
 export function followStore(views: Views, store: Private, record: Ledger): void {
   const touched: Record<string, string> = { me: "me", settings: "settings", limits: "limits", like: "likes", ai: "ais" }
   store.onChange((kind, id, job) => {
     if (Object.hasOwn(touched, kind)) return views.changed(touched[kind])
     if (kind === "known") return
-    if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); views.changed("history/"); views.changed("now"); return views.changed("job/") } // a job says which recipe it used
+    if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); views.changed("history/"); views.changed("now"); return views.changed("job/") }
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
     if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history/") }
     if (kind === "job") {
-      views.changed("recipes") // how each one's runs went
+      views.changed("recipes")
       views.changed("recipe/")
       views.changed("likes")
       const room = store.get("job", id)?.room
@@ -179,11 +172,10 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
 const over = (job: JobKept) => job.state === "done" || job.state === "stopped" || job.state === "failed"
 const newest = (a: JobKept, b: JobKept) => b.started - a.started
 
-/** now, history, job/, recipes, recipe/, ais and stage. Running jobs provides its own stage in place of this one. */
 export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
-  device?: (id: string) => string | undefined // what a device is really called, which a job's record doesn't say
-  guest?: (id: string) => string | undefined // what the owner calls them
+  device?: (id: string) => string | undefined
+  guest?: (id: string) => string | undefined
 }): { jobsIn(room: string): JobLine[]; job(id: string): Job | null; now(): Views_["now"] } {
   const { record, private: store, files } = o
 
@@ -204,7 +196,6 @@ export function storeViews(views: Views, o: {
     const entries = record.entries(id)
     const steps = store.list("step", id)
     const deeds = new Map(steps.map(step => [step.id, step]))
-    // only those that have ended, and whose file is there: one put back from the Trash is there again
     const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended }) =>
       seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
@@ -229,11 +220,9 @@ export function storeViews(views: Views, o: {
 
   const nowView = () => {
     const going = store.list("job").filter(job => !over(job)).sort(newest)
-    return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) } // only what needs them
+    return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) }
   }
   views.provide("now", nowView)
-  // history/<how many>/<what the title has to hold>: the newest of them, and how many there are in all, so that a
-  // phone is sent a few and asks for more. What was tried in Practice was never real work, so it isn't in it.
   views.provide("history/", name => {
     const [count = "", search = ""] = rest(name).split("/")
     const many = Number(count)

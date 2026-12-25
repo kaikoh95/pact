@@ -1,4 +1,3 @@
-// Pictures, icons and recordings, each at an address nobody can guess, for as long as the service runs.
 import { randomBytes } from "node:crypto"
 import { closeSync, createReadStream, openSync, readSync, statSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
@@ -10,10 +9,9 @@ import { openPieces, type Pieces } from "./pieces.ts"
 const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".json": "application/json", ".m4a": "audio/mp4" }
 const typeOf = (path: string) => types[extname(path).toLowerCase()] ?? "application/octet-stream"
 
-const FILMS = 4 // films held open
-const CUTS = 4 // pieces of one that are kept while their parts are taken
+const FILMS = 4
+const CUTS = 4
 const no = (why: "gone" | "changed" | "broken"): Found => ({ total: 0, type: why, bytes: new Uint8Array() })
-/** A second, smaller copy that a recording may have, with fresh pictures at the same places. */
 export const smallOf = (path: string) => `${path.replace(/\.mp4$/i, "")} small.mp4`
 const stampOf = (path: string) => {
   const stat = statSync(path, { throwIfNoEntry: false })
@@ -24,18 +22,17 @@ type Open = { stamp: string; film: Promise<Pieces>; small?: Promise<Pieces | und
 export function openFiles(): {
   address(path: string): string
   serve(request: IncomingMessage, response: ServerResponse): boolean
-  piece(address: string, n: number): Found | undefined // for a window that can't ask by address
-  film(address: string, piece: number, ask: FilmAsk): Promise<Found> // the same for a recording, by its own pieces
+  piece(address: string, n: number): Found | undefined
+  film(address: string, piece: number, ask: FilmAsk): Promise<Found>
 } {
-  const addresses = new Map<string, string>() // path → address
-  const paths = new Map<string, string>() // address → path
-  const films = new Map<string, Open>() // by path, the last used at the end
+  const addresses = new Map<string, string>()
+  const paths = new Map<string, string>()
+  const films = new Map<string, Open>()
 
   function shut(one: Open) {
     for (const film of [one.film, one.small]) void film?.then(it => it?.close(), () => {})
   }
 
-  /** The film as it is on the disk now: one that was changed is opened anew. */
   function opened(path: string, stamp: string): Open {
     let one = films.get(path)
     if (one && one.stamp !== stamp) shut(one)
@@ -50,7 +47,6 @@ export function openFiles(): {
     return one
   }
 
-  /** The small copy, if it is there and is this film's. */
   async function smallFor(path: string, keys: number[]): Promise<Pieces | undefined> {
     const small = await openPieces(smallOf(path)).catch(() => undefined)
     if (small && small.keys.length === keys.length && small.keys.every((at, i) => Math.abs(at - keys[i]!) < 0.1)) return small
@@ -93,7 +89,6 @@ export function openFiles(): {
         const from = part * FILM_PART
         return from < bytes.length ? { total: bytes.length, type, bytes: bytes.subarray(from, from + FILM_PART) } : no("broken")
       } catch (error) {
-        // What couldn't be read is opened anew the next time.
         const held = films.get(path)
         if (held && !(error instanceof RangeError)) { films.delete(path); shut(held) }
         return no("broken")
@@ -140,7 +135,7 @@ export function openFiles(): {
       headers["content-length"] = size ? to - from + 1 : 0
       response.writeHead(status, headers)
       if (request.method === "HEAD" || !size) response.end()
-      else pipeline(createReadStream(path, { start: from, end: to }), response, () => {}) // a window that goes away is not a fault
+      else pipeline(createReadStream(path, { start: from, end: to }), response, () => {})
       return true
     },
   }

@@ -1,6 +1,3 @@
-// The tool `their_window`: a person's own Pact in the window that someone in the room gave them control of. Only what
-// is wanted goes to the other Mac, signed here with the Pact's own key in that circle. That Mac reads its window,
-// weighs each thing with its owner's gate and asks its owner, as for anything its own Pact does.
 import type { Id } from "../../engine/src/types.ts"
 import type { Acted } from "./act.ts"
 import type { Got } from "./brains/brain.ts"
@@ -9,7 +6,6 @@ import type { Sight } from "./hand.ts"
 
 type Call = { of?: string; do?: string; number?: number; option?: string; words?: string; keys?: string; to?: string; say?: string }
 
-/** What a call asks of the other Mac, or nothing if it doesn't say enough. */
 export function farWanted(d: Call): FarWanted | "look" | "pass" | undefined {
   const say = typeof d.say === "string" ? { say: d.say.replace(/\s+/g, " ").trim().slice(0, 120) } : {}
   const on = Number.isSafeInteger(d.number) && d.number! > 0 ? d.number! : undefined
@@ -26,7 +22,6 @@ export function farWanted(d: Call): FarWanted | "look" | "pass" | undefined {
 
 const same = (a: string, b: string) => a.normalize("NFKC").trim().toLowerCase() === b.normalize("NFKC").trim().toLowerCase()
 
-/** Whose window is meant: the one named, or the only one there is. Else the words to say instead. */
 export function whose(givers: { id: Id; name: string }[], of: string | undefined): Id | string {
   if (!givers.length) return "Nobody has given you a window to use."
   const named = of === undefined ? [] : givers.filter(one => same(one.name, of))
@@ -36,11 +31,9 @@ export function whose(givers: { id: Id; name: string }[], of: string | undefined
 }
 
 export function openFarTool(o: {
-  /** The room a job was asked for in. */
   room(job: Id): Id | undefined
   givers(room: Id): { id: Id; name: string }[]
   line(room: Id, owner: Id): Pick<Far, "act" | "look" | "pass"> | undefined
-  /** A window as text, with its numbers. */
   shown(sight: Sight): string
 }) {
   const told = (acted: Acted, name: string): Got => {

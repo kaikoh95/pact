@@ -1,5 +1,3 @@
-// The line to the windows: who is let in, what they watch and what they ask for. A window on the Mac comes over a
-// WebSocket. A paired browser comes over a sealed line, and is told and may ask only what reach.ts allows it.
 import { limits } from "../../engine/src/limits.ts"
 import type { Calls } from "./call.ts"
 import type { Server } from "node:http"
@@ -13,37 +11,34 @@ import { SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
 
-/** A failure whose words are plain and safe to show to the person. */
 export class Sorry extends Error {
   override name = "Sorry"
 }
 
-/** Words that are too long are turned down with what they are and how much fits. */
 export function fits(value: unknown, most: number, what: string): void {
   if (typeof value === "string" && value.length > most) throw new Sorry(`${what} is too long. Up to ${most.toLocaleString("en-US")} letters fit.`)
 }
 
 export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Promise<Commands[K][1]> }
 
-const MOST_SAID = limits.app.saidBytes // no window has this much to say
-const MOST_UNREAD = limits.app.unreadBytes // beyond this a window is not reading, and gets the views again when it comes back
-const AT_ONCE = limits.app.commandsAtOnce // commands of one window under way
+const MOST_SAID = limits.app.saidBytes
+const MOST_UNREAD = limits.app.unreadBytes
+const AT_ONCE = limits.app.commandsAtOnce
 const AT_THE_MAC = "You can do that only on your Mac."
-const BY_ITSELF = ["live", "look", "notices"] // commands a page also sends with nobody there
+const BY_ITSELF = ["live", "look", "notices"]
 
-/** What carries one window's words. The line sets the four that begin with "on"; whoever carries them calls them. */
 export type Wire = {
   send(text: string): void
-  file?(data: Uint8Array): void // only where a file can't be fetched by its address
-  picture?(piece: Uint8Array): void // of a live picture
-  signal?(text: string): void // about a direct line: only for a window that isn't on this Mac
-  sound?(message: Uint8Array): void // of a call
-  together?: number // how many packets of sound go in one message of this line. Unless said, one
-  spread?(bits: number): void // keep what isn't sound to this many bits a second, or with 0 as fast as it goes
+  file?(data: Uint8Array): void
+  picture?(piece: Uint8Array): void
+  signal?(text: string): void
+  sound?(message: Uint8Array): void
+  together?: number
+  spread?(bits: number): void
   onsound?: (message: Uint8Array) => void
   onpicture?: (data: Buffer) => void
   onsignal?: (text: string) => void
-  readonly behind: boolean // it hasn't taken what it was sent: views wait until it has
+  readonly behind: boolean
   close(code: number): void
   enter(hello: unknown): { key: string } | null
   onmessage(text: string): void
@@ -52,7 +47,6 @@ export type Wire = {
   onclose(): void
 }
 
-/** The addresses of files anywhere in what a window is told. */
 function addresses(value: unknown, into: Set<string>) {
   if (typeof value === "string") { if (value.startsWith("/file/")) into.add(value) }
   else if (typeof value === "object" && value !== null) for (const one of Object.values(value)) addresses(one, into)
@@ -60,11 +54,11 @@ function addresses(value: unknown, into: Set<string>) {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** The words for a failure. What went wrong inside is never shown: it could hold something the person wrote. */
+/** What went wrong inside is never shown: it could hold something the person wrote. */
 export function words(error: unknown): string {
   if (error instanceof Sorry) return error.message
   const { code, errcode } = (error ?? {}) as { code?: unknown; errcode?: number }
-  const kind = errcode! & 0xff // SQLite's own, without the detail
+  const kind = errcode! & 0xff
   if (code === "ENOSPC" || kind === 13) return "Your Mac is out of space. Free some up, then try again."
   if (kind === 8 || kind === 10 || kind === 14) return "Pact can't write to its folder on this Mac. Check that the disk is there and has room."
   console.error(`Pact: a command failed: ${error instanceof Error ? error.name : "unknown"} ${typeof code === "string" ? code : ""}`)
@@ -73,23 +67,22 @@ export function words(error: unknown): string {
 
 export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
-  viewing?: Viewing // "live" and what comes with it, which belong to the window that asked
+  viewing?: Viewing
   calls?: Pick<Calls, "window" | "gone">
-  seen?(window: object, showing: boolean, mac: boolean): void // whether a window shows Pact's pages now
-  came?(): void // something was done in a window of the Mac's own: the person is there
+  seen?(window: object, showing: boolean, mac: boolean): void
+  came?(): void
 }): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void } {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MOST_SAID })
   const busy = new Set<Promise<void>>()
 
-  /** own: commands that mean this window and no other. */
   function talk(wire: Wire, reach: Reach, more: Partial<Handlers> = {}, mac = false, who?: string) {
     const viewer = o.viewing?.(wire, reach)
     const own: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
     const watching = new Map<string, () => void>()
-    const stale = new Set<string>() // views with changes that weren't sent: the next one sent is whole
-    const shown = new Set<string>() // the files it has been told of
+    const stale = new Set<string>()
+    const shown = new Set<string>()
     let welcome = false, asked = 0, gone = false
-    let on: string | undefined // the views it last watched, by name
+    let on: string | undefined
     const late = setTimeout(() => wire.close(4401), 10_000)
 
     const tell = (message: Tell | { welcome: { key: string } }) => { if (!gone) wire.send(JSON.stringify(message)) }
@@ -107,13 +100,11 @@ export function openLine(o: {
       tell(out)
     }
 
-    /** Watches one view, sending it whole if have is 0. */
     function start(name: string, have: number) {
       const old = watching.get(name)
       // Join before leaving, so a live view isn't stopped and started in between.
       watching.set(name, o.views.watch(name, have, (message, value) => show(message, value)))
       old?.()
-      // One that missed nothing is sent nothing, but it still has the addresses it was told of before.
       if (wire.file) addresses(reach.show(name, o.views.value(name)), shown)
     }
 
@@ -133,13 +124,10 @@ export function openLine(o: {
 
     async function ask(id: number, name: string, details: unknown) {
       const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
-        // a friend's finger is their own command, and names its picture in the same way
         : name === "touch" && own.touch ? (details: unknown) => (own.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(own, name) ? own[name as keyof Commands] as (details: unknown) => Promise<unknown>
-        // A finger names the picture it was on by this line's own number for it.
         : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(o.commands, name) ? o.commands[name as keyof Commands] as (details: unknown) => Promise<unknown> : undefined
-      // what this window may never ask says so, whether or not this version has it
       if (!command && Object.hasOwn(COMMANDS, name) && !reach.may(name as keyof Commands, isRecord(details) ? details : {})) return tell({ id, ok: false, why: reach.no?.() ?? AT_THE_MAC })
       if (!command) return tell({ id, ok: false, why: "Not in this version yet" })
       if (!isRecord(details)) return tell({ id, ok: false, why: "Pact didn't understand that." })
@@ -156,10 +144,10 @@ export function openLine(o: {
       }
     }
 
-    /** A fault here ends this window and nothing else. Its words could hold what was said, so only its kind is printed. */
+    /** Its words could hold what was said, so only its kind is printed. */
     function failed(error: unknown) {
       console.error(`Pact: a window's message couldn't be used: ${error instanceof Error ? error.name : "unknown"}`)
-      try { wire.close(1011) } catch { /* gone already */ }
+      try { wire.close(1011) } catch {}
     }
     const under = (work: Promise<void>) => {
       const safe = work.catch(failed)
@@ -169,7 +157,7 @@ export function openLine(o: {
 
     function heard(text: string) {
       let message: unknown
-      try { message = JSON.parse(text) } catch { /* not for us */ }
+      try { message = JSON.parse(text) } catch {}
       if (!welcome) {
         const let_in = isRecord(message) ? wire.enter(message.hello) : null
         if (!let_in) return wire.close(4401)
@@ -180,10 +168,9 @@ export function openLine(o: {
       if (!isRecord(message)) return wire.close(1008)
       if (Object.hasOwn(message, "watch")) {
         if (!watch(message.watch)) return wire.close(1008)
-        // The layer over other apps isn't a page: it shows while Pact works, whether anybody is there or not.
         const names = [...watching.keys()].sort().join("\n")
         const shows = message.hidden !== true && [...watching.keys()].some(name => name !== "stage")
-        if (mac && shows && on !== undefined && on !== names) o.came?.() // somebody went to another page
+        if (mac && shows && on !== undefined && on !== names) o.came?.()
         on = names
         return o.seen?.(wire, shows, mac)
       }
@@ -228,7 +215,6 @@ export function openLine(o: {
     }
   }
 
-  /** A window on the Mac. */
   function local(ws: WebSocket) {
     const wire: Wire = {
       behind: false,
@@ -244,7 +230,7 @@ export function openLine(o: {
       onmessage: () => {}, onfile: () => {}, ondrain: () => {}, onclose: () => {},
     }
     talk(wire, everything, {}, true, "mac")
-    ws.on("error", () => {}) // too much at once, or a broken line: it closes
+    ws.on("error", () => {})
     ws.on("close", () => wire.onclose())
     ws.on("message", (data, binary) => {
       if (ws.readyState !== ws.OPEN) return
@@ -264,7 +250,7 @@ export function openLine(o: {
     serve: (wire, reach, own, who) => talk(wire, reach, own, false, who),
     close() {
       for (const ws of sockets.clients) {
-        const silent = setTimeout(() => ws.terminate(), 500) // one that doesn't answer is not waited for
+        const silent = setTimeout(() => ws.terminate(), 500)
         ws.once("close", () => clearTimeout(silent))
         ws.close(1001)
       }

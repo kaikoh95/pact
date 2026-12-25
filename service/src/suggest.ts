@@ -1,7 +1,3 @@
-// The task box on Now: which parts of a task are still open, asked of the person's own AI in one short question, and what
-// Pact has noticed about how they ask, which goes with it. The AI answers one part a line, and each part is shown as soon
-// as its line is whole and was checked here. All of it is on this Mac: the question goes to the AI their
-// jobs already go to, and to nobody else.
 import type { Every } from "../../engine/src/promise.ts"
 import type { Quick } from "./brains/brain.ts"
 import type { Ais } from "./ais.ts"
@@ -14,19 +10,17 @@ import type { Views } from "./views.ts"
 
 const PARTS: TaskPart[] = ["when", "often", "how", "budget"]
 const LABELS: Record<TaskPart, string> = { when: "When", often: "How often", how: "How", budget: "Budget" }
-/** What fills a row of three when the AI gave fewer. A row that can't be filled is not shown. */
 const SPARE: Partial<Record<TaskPart, TaskOption[]>> = {
   when: [{ say: "now" }, { say: "tomorrow morning" }, { say: "in 3 days" }],
   often: [{ say: "just once" }, { say: "every day", every: { each: "day" } }, { say: "every Monday", every: { each: "week", day: 1 } }],
 }
 const NOW = /^(right )?now$|^immediately$|^straight away$/i
-/** Words that say it comes round again. Such an option is only offered with a rhythm that was checked here. */
 const REPEATS = /\b(every|each|hourly|daily|nightly|weekly|fortnightly|monthly|yearly|twice|times|per|always|constantly)\b|\ba (minute|hour|day|week|month|year)\b/i
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 
 const MOST_WORDS = 2000
 const PICKS_KEPT = 300
-const WARM_FOR = 5 * 60_000 // the helper rests this long after it was last wanted
+const WARM_FOR = 5 * 60_000
 
 export const SYSTEM = `You fill in the parts of a task that somebody is typing for their assistant, which works on their Mac. You only suggest: you never do the task and never answer it.
 
@@ -55,7 +49,6 @@ Answer with JSON only: one line for each part you ask, in the order above, each 
 const clean = (value: unknown, most: number) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-/** A local date, with a time or at the day's last minute, by this Mac's clock. Nothing for one that isn't a real day. */
 function local(words: string): { at: number; timed: boolean } | undefined {
   const [, y, m, d, h, min] = /^(\d{4})-(\d\d)-(\d\d)(?:t(\d\d):(\d\d))?/.exec(words) ?? []
   if (y === undefined) return
@@ -86,11 +79,6 @@ function rhythm(words: string): Every | undefined {
   return { each, ...(day !== undefined && { day }), ...(time !== undefined && { minute: time }) }
 }
 
-/**
- * One option, with what it means only where that was checked here. A time that has passed stays words. Of "often", one
- * that says it comes round again is offered only with its rhythm as the promise engine holds it, so that what the chip
- * says is what the promise does: one whose rhythm couldn't be read is not offered.
- */
 function option(value: unknown, part: TaskPart, now: number): TaskOption | undefined {
   const [words, more] = Array.isArray(value) ? value : [value]
   const say = clean(words, 48), with_ = clean(typeof more === "number" ? String(more) : more, 25).toLowerCase()
@@ -101,7 +89,6 @@ function option(value: unknown, part: TaskPart, now: number): TaskOption | undef
   }
   if (part === "often") {
     const every = rhythm(with_)
-    // the rhythm's own writing where the words belong ("week monday") is no chip to read
     return every ? { say, every } : REPEATS.test(say) || rhythm(say.toLowerCase()) ? undefined : { say }
   }
   if (part === "budget") {
@@ -111,10 +98,6 @@ function option(value: unknown, part: TaskPart, now: number): TaskOption | undef
   return { say }
 }
 
-/**
- * What the page is told, from what the AI said. Always three options a part, or the part is not there. Parts the person
- * has answered or skipped, or always skips, are left out. What they usually pick goes first when it is among the three.
- */
 type Shaping = { have?: TaskPart[]; quiet?: TaskPart[]; lead?: Partial<Record<TaskPart, string>>; now?: number }
 export function shape(said: string, o: Shaping = {}): TaskAsk[] {
   let read: unknown
@@ -128,29 +111,21 @@ export function shape(said: string, o: Shaping = {}): TaskAsk[] {
     const options: TaskOption[] = []
     for (const value of Array.isArray(one.options) ? one.options : []) {
       const next = option(value, part, now)
-      // "now" is one of the three at most
       if (next && !options.some(had => same(had.say, next.say) || (NOW.test(had.say) && NOW.test(next.say)))) options.push(next)
     }
     for (const spare of SPARE[part] ?? []) if (options.length < 3 && !options.some(had => same(had.say, spare.say))) options.push(spare)
-    // later is always offered: a row of "when" that is all "now" can't be
     if (options.length < 3) continue
     const three = options.slice(0, 3)
     const usual = o.lead?.[part]
     const at = usual === undefined ? -1 : three.findIndex(had => same(had.say, usual))
     if (at > 0) three.unshift(...three.splice(at, 1))
     const label = clean(one.label, 20)
-    // a day to keep at it until is asked as "By when"
     const until = part === "when" && (/^by when$/i.test(label) || three[0]!.by !== undefined)
     out.push({ part, label: until ? "By when" : LABELS[part], options: three as TaskAsk["options"], ...(one.filled === true && { filled: true as const }) })
   }
   return out
 }
 
-/**
- * The answer as it comes, a line at a time. A part lands once its line is whole and shaped, and only if it follows the
- * ones before it in order, so that the row a person is looking at is never pushed aside by an earlier part. end: the
- * whole answer, which may be all there ever was, from an AI that doesn't say it as it goes. It gives every part, in order.
- */
 export function reading(o: Shaping, landed: (ask: TaskAsk) => void = () => {}) {
   const got = new Map<TaskPart, TaskAsk>()
   let heard = "", rest = "", last = -1
@@ -159,7 +134,7 @@ export function reading(o: Shaping, landed: (ask: TaskAsk) => void = () => {}) {
       if (got.has(ask.part)) continue
       got.set(ask.part, ask)
       const at = PARTS.indexOf(ask.part)
-      if (at < last) continue // kept for the end
+      if (at < last) continue
       last = at
       landed(ask)
     }
@@ -173,19 +148,16 @@ export function reading(o: Shaping, landed: (ask: TaskAsk) => void = () => {}) {
   return {
     more,
     end(said: string): TaskAsk[] {
-      // what was not heard as it came is read now
       if (said.startsWith(heard)) more(said.slice(heard.length))
       else for (const one of said.split("\n")) line(one)
       line(rest)
       rest = ""
-      // not a part a line: all of it is one answer
       if (!got.size) line(said)
       return PARTS.flatMap(part => got.get(part) ?? [])
     },
   }
 }
 
-/** "2026-12-25T23:10, Friday": the person's own clock, which the AI needs for "tomorrow morning". */
 function clock(at: number): string {
   const d = new Date(at), two = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}, ${d.toLocaleDateString("en-GB", { weekday: "long" })}`
@@ -194,15 +166,13 @@ function clock(at: number): string {
 export function openSuggest(o: {
   ais: Pick<Ais, "pick">; private: Private; views: Views; now(): number
   later?: (ms: number, done: () => void) => () => void
-  asked?(sent: string): void // exactly what went to the AI, for a test
+  asked?(sent: string): void
 }): { handlers: Pick<Handlers, "suggest" | "learn">; close(): void } {
   const store = o.private
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
   const learn = (): LearnKept => store.get("learn", "learn") ?? { on: true, removed: [] }
 
-  // ---------- What is learned ----------
-
-  let known: Habit[] | undefined // counted again only after something it is counted from has changed
+  let known: Habit[] | undefined
   const all = () => known ??= habits({ jobs: store.list("job"), recipes: store.list("recipe"), picks: store.list("pick"), learn: learn() })
   const off = store.onChange(kind => {
     if (kind !== "job" && kind !== "recipe" && kind !== "pick" && kind !== "learn") return
@@ -210,8 +180,6 @@ export function openSuggest(o: {
     o.views.changed("learnings")
   })
   o.views.provide("learnings", () => ({ on: learn().on, lines: all().map(({ id, words, from }) => ({ id, words, from })) }))
-
-  // ---------- The AI's small helper ----------
 
   let helper: { id: string; model: string | undefined; quick: Quick } | undefined
   let rest = () => {}
@@ -225,8 +193,7 @@ export function openSuggest(o: {
     return helper.quick
   }
 
-  let cut: AbortController | undefined // of the one question under way: there is never more than one
-  // The parts of the question under way that are whole so far, for the window that asked. id: that window's own name for it.
+  let cut: AbortController | undefined
   let shown: { id: string; parts: TaskAsk[] } = { id: "", parts: [] }
   o.views.provide("suggestion", () => shown)
 
@@ -245,7 +212,7 @@ export function openSuggest(o: {
     if (!text || !asking) return { parts: [] }
     const mine = new AbortController()
     cut = mine
-    asking.warm() // so that the next one waits while this one answers
+    asking.warm()
     const known = all() // none with learning off: then nothing of the person goes but what is in the box
     const habitsNow = summary(known)
     const sent = JSON.stringify({ text, tags: tags.map(({ part, say }) => ({ part, say })), skipped, ...(habitsNow && { habits: habitsNow }), now: clock(o.now()) })
@@ -256,7 +223,7 @@ export function openSuggest(o: {
       lead: Object.fromEntries(known.flatMap(one => one.lead ? [[one.lead.part, one.lead.say]] : [])),
       now: o.now(),
     }, ask => {
-      if (cut !== mine || id === undefined) return // another question has taken its place
+      if (cut !== mine || id === undefined) return
       shown = { id, parts: [...shown.parts, ask] }
       o.views.changed("suggestion")
     })
@@ -265,7 +232,6 @@ export function openSuggest(o: {
       if (mine.signal.aborted) return null
       return { parts: read.end(said) }
     } catch {
-      // cut off by the next one, or its AI couldn't answer: the box goes on without suggestions
       return mine.signal.aborted ? null : { parts: [] }
     } finally {
       if (cut === mine) cut = undefined
@@ -290,7 +256,6 @@ export function openSuggest(o: {
       for (const one of store.list("pick")) store.remove("pick", one.id)
       store.put("learn", "learn", { on: learn().on, since: o.now(), removed: [] })
     }
-    // with learning off, nothing is kept
     if (picks && learn().on) {
       const of = job !== undefined && store.get("job", job) ? job : undefined
       for (const given of picks) {
