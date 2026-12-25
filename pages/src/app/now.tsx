@@ -15,6 +15,7 @@ import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
 import { AskBox, NO_WISH, useTaskBox, type Wish } from "./ask-box.tsx"
+import { useNews } from "./circle-news.tsx"
 import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
@@ -104,6 +105,7 @@ export function Now() {
   const askBox = <AskBox task={task} wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
   const mood = useSaying()?.mood
+  const told = useNews("/", () => {}).list.length > 0
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
@@ -115,9 +117,11 @@ export function Now() {
             Loading
           </span>
         )}
-        <span ref={largeAvatar} aria-hidden={me ? undefined : true}>
-          {me ? <OwnFace kind={me.avatar} mood={mood} size={168} /> : <Round size={168} />}
-        </span>
+        {!told && (
+          <span ref={largeAvatar} aria-hidden={me ? undefined : true}>
+            {me ? <OwnFace kind={me.avatar} mood={mood} size={168} /> : <Round size={168} />}
+          </span>
+        )}
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
         <div className="hero-notes">

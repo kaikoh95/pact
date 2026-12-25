@@ -48,3 +48,5 @@ export const STATES: Record<JobState, string> = {
 }
 
 export const ended = (state: JobState) => state === "done" || state === "stopped" || state === "failed"
+
+export const cut = (name: string) => (Array.from(name).length > 24 ? `${Array.from(name).slice(0, 24).join("").trimEnd()}…` : name)

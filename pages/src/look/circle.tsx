@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import type { JobLine, RoomLine } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { useView } from "../line.ts"
 import { useAction } from "./action.ts"
-import { Button, Problem } from "./button.tsx"
+import { Act, Button, Problem } from "./button.tsx"
 import { OwnFace, type Mood } from "./face.tsx"
 import { Icon } from "./icon.tsx"
 import { ended, STATES } from "./words.ts"
 
 export type Presence = "solid" | "see" | "behind"
 
+/** Something Pact has to tell: a line of the circle's list that opens where it is about. */
+export type Told = { id: string; title: string; note?: ReactNode; open: () => void; act?: { words: string; danger?: true; press: () => unknown } }
+
 type Props = {
   kind: Kind
   name: string
   line: string
+  more?: string | undefined
   needs?: boolean
   mood: Mood
   small?: boolean
@@ -27,7 +31,7 @@ type Props = {
   children?: ReactNode
 }
 
-export function Circle({ kind, name, line, needs, mood, small, quiet, size, presence = "solid", aside, open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, more, needs, mood, small, quiet, size, presence = "solid", aside, open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -50,17 +54,22 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, size, pres
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-aside={aside || undefined} inert={aside || undefined} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
+    <div className="home" ref={root} data-presence={presence} data-aside={aside || undefined} inert={aside || undefined} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} style={{ "--face": `${size ?? (small ? 56 : 72)}px` } as CSSProperties}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press} style={size ? { width: size, height: size } : undefined}>
         <OwnFace kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
       </button>
+      {more && (
+        <b className="circle-new" aria-hidden="true">
+          {more}
+        </b>
+      )}
       <button type="button" className="circle-line gel" data-needs={needs || undefined} aria-expanded={open} onClick={press}>
         <span>{line}</span>
         <Icon name="chevron-down" size={14} />
       </button>
       {/* Beside the button, not in it: a status inside would take the button's name away. */}
       <span className="hidden" role="status">
-        {line}
+        {more ? `${line}, ${more}` : line}
       </span>
       {open && (
         <div className="circle-list" role="dialog" aria-label="Tasks">
@@ -86,7 +95,7 @@ function Steps({ id }: { id: string }) {
   )
 }
 
-export function TaskList({ jobs, rooms = [], onJob, onRoom, onAsk }: { jobs: JobLine[]; rooms?: RoomLine[]; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown }) {
+export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: { jobs: JobLine[]; rooms?: RoomLine[]; news?: Told[]; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   const running = jobs.filter((job) => !ended(job.state))
@@ -103,7 +112,24 @@ export function TaskList({ jobs, rooms = [], onJob, onRoom, onAsk }: { jobs: Job
         </Button>
       </form>
       <Problem why={why} />
-      {running.length === 0 && rooms.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {running.length === 0 && rooms.length === 0 && news.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {news.length > 0 && (
+        <ul>
+          {news.map((one) => (
+            <li key={one.id} className="list-told">
+              <button type="button" className="list-job" onClick={one.open}>
+                <b>{one.title}</b>
+                {one.note && <span>{one.note}</span>}
+              </button>
+              {one.act && (
+                <Act look={one.act.danger ? "danger" : "plain"} onPress={one.act.press}>
+                  {one.act.words}
+                </Act>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {rooms.length > 0 && (
         <ul>
           {rooms.map((room) => (

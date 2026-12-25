@@ -8,6 +8,9 @@ import { AWAKE_STILL, moves, pose } from "./pose.ts"
 
 export const ROOM = 1.5
 const LOOKS = 0.9
+// The art is 1024 wide and a face draws it at a third of that or less, where the usual blend of two smaller copies looks soft.
+// Sampling this much finer keeps the eyes and edges at the sizes faces are shown.
+const FINE = 0.75
 
 type Window = { canvas: HTMLCanvasElement; kind: Kind; mood: Mood; size: number; since: number; seen: boolean; woke: boolean; fresh: boolean }
 type Shared = { canvas: HTMLCanvasElement; L: Light; faces: Map<Kind, ReturnType<typeof createFace>>; side: number }
@@ -23,7 +26,7 @@ const before = new WeakMap<HTMLCanvasElement, Mood>()
 function start(): Promise<Shared> {
   return shared ??= (async () => {
     const canvas = document.createElement("canvas")
-    const L = await light(canvas, { art: Object.values(ART).flat().filter((name) => name !== "fire-reach"), address })
+    const L = await light(canvas, { art: Object.values(ART).flat().filter((name) => name !== "fire-reach"), address, fine: FINE })
     // Clipping goes through here because scene.js draws the face without it.
     const clipped: Light = { ...L, avatar: (kind, x, y, size, look) => L.avatar(kind, x, y, size, { ...look, clip: [0, 0, 99] }) }
     const faces = new Map((["fire", "water", "grass"] as const).map((kind) => [kind, createFace(clipped, kind)]))

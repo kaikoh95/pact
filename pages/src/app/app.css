@@ -25,9 +25,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   #root > .home { left: calc(50% + var(--rail) / 2); max-width: calc(100vw - var(--rail) - 24px) }
   main { --clear: 6.5rem; --middle: calc(50vw - var(--rail) / 2 - clamp(16px, 3vw, 40px)) }
   .page-head { display: grid; grid-template-columns: calc(var(--middle) - var(--clear)) calc(2 * var(--clear)) minmax(0, 1fr); align-items: end; gap: 0; min-height: 124px }
-  main > .call-strip, main > .lost { max-width: calc(var(--middle) - var(--clear)) }
-  main:has(> .call-strip) .page-head { min-height: 48px }
-  main:has(> .call-strip ~ .call-strip) .page-head { min-height: 0 }
   .page-title { grid-column: 1 }
   .page-side { grid-column: 3; justify-self: end; width: 100% }
   .page:has(> .ask-box) .page-head { display: flex }
@@ -612,7 +609,6 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .second-ask { display: flex; flex-direction: column; gap: 6px; padding: 22px }
 .second-amount { font-size: 2rem; font-weight: 700 }
 .second-site { font-weight: 600; overflow-wrap: anywhere }
-.lost { margin: 0 0 14px; padding: 12px 20px; border-radius: 18px; font-weight: 600 }
 .stack { display: flex; flex-direction: column; gap: 8px }
 .rail-circles li a { min-height: 36px; margin-left: 32px; padding: 0 12px; font-size: .9375rem }
 .rail-circles li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0 }
@@ -766,9 +762,6 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .their-mac > .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .share-recipe { margin-top: 12px }
 .try-room { margin-top: 12px }
-.call-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 8px 10px 8px 14px; border-radius: 999px }
-.call-strip-to { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; font-weight: 600; text-decoration: none; color: inherit }
-.call-strip-to .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .call { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center }
 .call > * { max-width: 100% }
 .page:has(> .call) { max-width: none }
@@ -830,8 +823,6 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .unseen { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--warm); color: var(--on-warm); font-size: .75rem; font-weight: 700; line-height: 1; vertical-align: middle }
 .unseen[data-quiet] { background: var(--bubble); color: var(--soft) }
 .rail nav a .unseen { margin-left: auto }
-.chat-strip { border-radius: 24px }
-.chat-strip .btn { flex: none; white-space: nowrap }
 @media (max-width: 61.99em) { .rail nav li { position: relative } .rail nav a .unseen { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0 } }
 .setting-one:not([data-section="account"]) .panel h2 { display: none }
 .setting-one .panel > .row:first-child { justify-content: flex-end }

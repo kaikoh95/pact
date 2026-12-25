@@ -240,7 +240,7 @@ export type Circle = {
   wishes?: { id: string; by: string }[]
   wished?: { person: string; from: string }
   myMacs?: { id: string; you?: true }[]
-  chat?: { unseen: number; mute?: true; by?: string[]; job?: true }
+  chat?: { unseen: number; mute?: true; by?: string[]; job?: true; at?: number }
   mailed?: { id: string; to: string; until: number; accepted?: true }[]
 }
 

@@ -6,11 +6,10 @@ import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
-import { CallPage, CallStrip } from "./call.tsx"
-import { ChatStrip, Unseen, unseenIn } from "./circle-chat.tsx"
+import { CallKeeper, CallPage } from "./call.tsx"
+import { Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { ClosingAsk, UPDATING, useUpdating } from "./closing.tsx"
-import { FriendStrip } from "./friends.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
 import { LEARNINGS } from "./learnings.tsx"
@@ -224,15 +223,8 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
       <Home />
       <Rail path={path} extra={extra} />
       <main>
-        {me?.lost && path !== "/settings/limits" && (
-          <p className="lost gel" role="status">
-            {me.lost} no longer answers for you. <Link to="/settings/limits">Change it in Limits</Link>.
-          </p>
-        )}
         {!(lost && updating) && <ClosingAsk />}
-        <CallStrip />
-        <FriendStrip path={path} />
-        <ChatStrip path={path} />
+        <CallKeeper />
         {route(path)}
       </main>
       {gone}

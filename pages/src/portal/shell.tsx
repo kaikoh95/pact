@@ -5,6 +5,7 @@ import { readCode } from "../../../sealed/src/seal.ts"
 import { forget, idOf, keep, kept, keptAsFriend, signedIn } from "../../../sealed/src/keep.ts"
 import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
+import { tellLetIn } from "../app/circle-news.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { RELEASE, VersionLine } from "../app/version.tsx"
 import { useSlow, useView } from "../line.ts"
@@ -162,7 +163,7 @@ function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; 
   )
 }
 
-function LetIn({ friends }: { friends: Paired[] }) {
+function LetIn({ friends, circle }: { friends: Paired[]; circle: boolean }) {
   const [open, setOpen] = useState<Paired>()
   useEffect(() => {
     if (!friends.length) return
@@ -179,11 +180,17 @@ function LetIn({ friends }: { friends: Paired[] }) {
       document.removeEventListener("visibilitychange", look)
     }
   }, [])
-  if (!open) return null
+  const enter = () => (choose(idOf(open!)), location.assign(HOME))
+  useEffect(() => {
+    if (!circle || !open) return
+    tellLetIn({ name: open.of || "Someone", open: enter })
+    return () => tellLetIn(undefined)
+  }, [circle, open])
+  if (!open || circle) return null
   return (
     <p className="away gel let-in" role="status">
       {open.of || "Someone"} let you into a job.{" "}
-      <button type="button" className="link" onClick={() => (choose(idOf(open)), location.assign(HOME))}>
+      <button type="button" className="link" onClick={enter}>
         Open it
       </button>
     </p>
@@ -259,7 +266,7 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
     <>
       {mac.as === "friend" ? <Friend of={mac.of} extra={which} /> : mac.as === "second" ? <Second extra={which} of={mac.of} /> : <App extra={which} />}
       <Notes />
-      {!mac.known && <LetIn friends={macs.filter((one) => one.known)} />}
+      {!mac.known && <LetIn friends={macs.filter((one) => one.known)} circle={!mac.as} />}
     </>
   )
 }

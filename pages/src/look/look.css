@@ -157,6 +157,9 @@ textarea.field { resize: vertical }
 .circle-line { display: inline-flex; align-items: center; gap: 6px; max-width: min(19rem, 100%); min-height: 30px; margin-top: 3px; padding: 0 12px 0 14px; border-radius: 999px; font-size: .8125rem; font-weight: 650 }
 .circle-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .circle-line[data-needs] { color: var(--amber) }
+/* On the avatar's upper right, a third of it over the edge. It takes no presses: the avatar under it does. */
+.circle-new { position: absolute; z-index: 1; top: 0; left: calc(50% + var(--face) * .2); padding: 4px 8px; border-radius: 999px; background: var(--warm); color: var(--on-warm); box-shadow: 0 0 0 2px var(--paper); font-size: .75rem; font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none }
+.home[data-presence="see"] .circle-new, .home[data-presence="behind"] .circle-new { opacity: .6 }
 .home[data-quiet] .circle-line { opacity: 0; pointer-events: none; transition: opacity .15s }
 .home[data-presence="see"] .circle { opacity: .18 }
 @media (hover: none) { .home[data-presence="see"] .circle { opacity: .35 } }
@@ -174,6 +177,10 @@ textarea.field { resize: vertical }
 .list-job b { font-weight: 650 }
 .list-job span { color: var(--soft); font-size: .875rem }
 .list-job:focus-visible { outline-offset: -3px }
+.list-told { display: flex; align-items: center; gap: 6px }
+.list-told .list-job { flex: 1; min-width: 0 }
+.list-told .act { flex: none; margin-top: 6px }
+.list-told .act .btn { min-height: 36px; padding-block: .2em }
 .list-steps { padding: 0 12px 4px; font-size: .875rem }
 .list-steps li { display: flex; gap: 8px; align-items: baseline; color: var(--soft) }
 .list-steps li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor }

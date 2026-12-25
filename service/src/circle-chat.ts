@@ -294,12 +294,12 @@ export function openChat(o: {
   return {
     handlers,
     view,
-    mark(circle: Id): { unseen: number; mute?: true; by?: string[]; job?: true } | undefined {
+    mark(circle: Id): { unseen: number; mute?: true; by?: string[]; job?: true; at?: number } | undefined {
       const c = circleOf(circle), chat = c && store.get("chat", circle)
       if (!c || !chat || (!chat.unseen.length && !chat.mute)) return
       const lines = chat.lines.filter(line => chat.unseen.includes(line.id))
       const by = [...new Set(lines.flatMap(line => line.signed ? [line.signed.what.member] : line.job?.by ? [line.job.by] : []))].map(member => nameOf(c, member))
-      return { unseen: chat.unseen.length, ...chat.mute && { mute: true }, ...by.length && { by }, ...lines.some(line => line.job) && { job: true } }
+      return { unseen: chat.unseen.length, ...chat.mute && { mute: true }, ...by.length && { by }, ...lines.some(line => line.job) && { job: true }, ...lines.length && { at: Math.max(...lines.map(line => line.at)) } }
     },
     says(circle: Id, words: string): boolean {
       const c = circleOf(circle), said = words.trim().slice(0, WORDS)

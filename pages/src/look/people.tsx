@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
 import { Face, type Mood } from "./face.tsx"
 
-export const cut = (name: string) => (Array.from(name).length > 24 ? `${Array.from(name).slice(0, 24).join("").trimEnd()}…` : name)
+export { cut } from "./words.ts"
 
 export function Name({ children }: { children: string }) {
   const [whole, setWhole] = useState(false)

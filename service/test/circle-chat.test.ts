@@ -193,7 +193,7 @@ test("no notice of a room that is open and looked at, nor of one that is muted",
   assert.deepEqual(mo.noticed, [])
   assert.deepEqual(li.noticed, [])
   assert.equal(li.chat.view(CIRCLE)!.unseen, 1, "muted, it still counts what came")
-  assert.deepEqual(li.chat.mark(CIRCLE), { unseen: 1, mute: true, by: ["Ana"] })
+  assert.deepEqual(li.chat.mark(CIRCLE), { unseen: 1, mute: true, by: ["Ana"], at: li.chat.view(CIRCLE)!.lines.at(-1)!.at })
 })
 
 test("a sealed notice can be read with the browser's keys, and shows nothing without them", () => {

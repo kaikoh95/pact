@@ -5,6 +5,7 @@ import { hear } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Loading, Problem, Switch } from "../look/button.tsx"
+import type { Told } from "../look/circle.tsx"
 import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Rings } from "../look/rings.tsx"
@@ -15,7 +16,7 @@ import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, la
 import { useSpokenYes } from "./call-yes.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
-import { go, Link, usePath } from "./router.tsx"
+import { go, Link } from "./router.tsx"
 
 const HEARS_ITSELF = "Pact hears itself. Headphones help."
 const pageLanguage = () => languageOf(document.documentElement.lang || navigator.language || "en")
@@ -102,32 +103,26 @@ function useCallKeeper(call: Call | undefined) {
   return calling
 }
 
-export function CallStrip() {
+export function CallKeeper() {
+  useCallKeeper(useView("call"))
+  return null
+}
+
+export function useCallNews(path: string, open: (path: string) => void): Told | undefined {
   const call = useView("call")
-  const me = useView("me")
-  const path = usePath()
-  const calling = useCallKeeper(call)
-  if (!call || path === "/call") return null
-  return (
-    <aside className="call-strip gel" aria-label="Your call">
-      <Link to="/call" className="call-strip-to">
-        <OwnFace kind={me?.avatar ?? "fire"} size={28} />
-        <span>
-          On a call, <Clock since={call.since} />
-        </span>
-        <span className="note">{calling.taken ? TOOK_MICROPHONE : calling.here ? stateWord(call) : "On another device"}</span>
-      </Link>
-      {calling.here ? (
-        <Act look="danger" icon="phone-off" onPress={endCall}>
-          End
-        </Act>
-      ) : (
-        <Act icon="phone" onPress={() => startCall({})}>
-          Go on here
-        </Act>
-      )}
-    </aside>
-  )
+  const calling = useCalling()
+  if (!call || path === "/call") return
+  return {
+    id: "call",
+    title: "On a call",
+    note: (
+      <>
+        {calling.taken ? TOOK_MICROPHONE : calling.here ? stateWord(call) : "On another device"}, <Clock since={call.since} />
+      </>
+    ),
+    open: () => open("/call"),
+    act: calling.here ? { words: "End", danger: true, press: endCall } : { words: "Go on here", press: () => startCall({}) },
+  }
 }
 
 function still(settings: { stillness: boolean } | null | undefined) {

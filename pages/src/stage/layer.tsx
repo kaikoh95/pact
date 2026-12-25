@@ -7,6 +7,7 @@ import { layer, type Layer as Drawing, type Scene } from "../light/layer.ts"
 import { Circle, TaskList } from "../look/circle.tsx"
 import { Group } from "../look/group.tsx"
 import { useGroupAsks } from "../app/group-asks.ts"
+import { newCount, newLines, roomNews } from "../app/news.ts"
 import type { Mood } from "../look/face.tsx"
 import { Question } from "../look/question.tsx"
 import { useLook } from "../look/theme.tsx"
@@ -134,6 +135,7 @@ export function Layer() {
   const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
   const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question && !question.waiting ? [question] : []), ...carried, ...group.map(({ step }) => ({ job: step.step, kind: "yes" as const }))]
   const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? (shared ? "yes" : null)) : { words: "", needs: false }
+  const news = roomNews(useView("circles"), "")
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()
 
@@ -148,11 +150,11 @@ export function Layer() {
           {control === "you" && state.pointer && <span className="hand" aria-hidden="true" style={{ transform: `translate(${state.pointer[0]}px, ${state.pointer[1]}px)` }} />}
           <div ref={measure} className="held" data-away={aside || undefined} onFocus={(event) => event.target.matches(":focus-visible") && happen({ keyboard: true })} onBlur={() => happen({ keyboard: false })}>
             <Circle
-              kind={kind} name={me?.pact || "Pact"} line={words} needs={needs} small={resting}
+              kind={kind} name={me?.pact || "Pact"} line={words} more={newCount(news.length)} needs={needs} small={resting}
               mood={beside || returning ? "away" : mood} presence={aside && shows === "solid" ? "see" : shows}
               open={state.list} onOpen={open} onFront={() => happen({ line: true })}
             >
-              <TaskList jobs={now?.jobs ?? []} onJob={(id) => tell({ go: `/job/${id}` })} onAsk={(wish) => send("ask", { words: wish })} />
+              <TaskList jobs={now?.jobs ?? []} news={news.map((one) => ({ id: one.circle, title: one.words, note: newLines(one.lines), open: () => tell({ go: `/circles/${one.circle}` }) }))} onJob={(id) => tell({ go: `/job/${id}` })} onAsk={(wish) => send("ask", { words: wish })} />
             </Circle>
           </div>
           {(shown || shared) && card && (

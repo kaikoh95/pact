@@ -173,9 +173,3 @@ export function Friends({ job }: { job: string }) {
     </>
   )
 }
-
-export function FriendStrip({ path }: { path: string }) {
-  const friends = useView("friends")
-  const [, first, id] = path.split("/")
-  return <FriendLines list={(friends?.list ?? []).filter((one) => !(first === "job" && one.job === id))} />
-}

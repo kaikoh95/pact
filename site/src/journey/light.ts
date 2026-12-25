@@ -102,7 +102,7 @@ uniform vec4 box; in vec2 corner; out vec2 at;
 void main() { at = box.xy + corner * box.zw; gl_Position = place(at); }`
 
 const AVATAR_F = `${HEAD}${NOISE}
-uniform sampler2D art; uniform mat3 into; uniform float t, kind, blink, wow, sway, heat, alpha, seed, ball; uniform vec2 held;
+uniform sampler2D art; uniform mat3 into; uniform float t, kind, blink, wow, sway, heat, alpha, seed, ball, fine; uniform vec2 held;
 uniform vec4 eyes; uniform vec4 clip; uniform vec3 hue;
 in vec2 at; out vec4 ink;
 float bell(vec2 d, float r) { return exp(-dot(d, d) / (r * r)); }
@@ -154,7 +154,7 @@ void main() {
   float open = mix(1., .09, blink);
   p = eye(eye(p, eyes.xy, open), eyes.zw, open);
   vec2 lid = abs(b.x - eyes.x) < abs(b.x - eyes.z) ? b - eyes.xy : b - eyes.zw, inside = step(vec2(2.), p) * step(p, vec2(1022.));
-  vec4 skin = texture(art, clamp(p, 0., 1024.) / 1024.) * inside.x * inside.y;
+  vec4 skin = texture(art, clamp(p, 0., 1024.) / 1024., -fine) * inside.x * inside.y;
   if (blink > .5) { float shut = smoothstep(.5, .85, blink); skin = healed(healed(skin, b, eyes.xy, vec2(46.), shut), b, eyes.zw, vec2(46.), shut); }
   if (wow > .01) {
     vec2 m = (eyes.xy + eyes.zw) * .5 + vec2(0., 42.), d = b - m - vec2(0., 12.); skin = healed(skin, b, m, vec2(58., 34.), smoothstep(0., .4, wow));
@@ -384,7 +384,8 @@ export async function light(
   {
     art: wanted = ART,
     address = beside,
-  }: { art?: string[]; address?: (name: string) => string } = {},
+    fine = 0,
+  }: { art?: string[]; address?: (name: string) => string; fine?: number } = {},
 ) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
@@ -677,6 +678,7 @@ export async function light(
         alpha: o.alpha ?? 1,
         seed: o.seed ?? 0,
         ball: o.ball ?? 0,
+        fine,
         held: HELD[kind],
         eyes: EYES[name],
         clip: o.clip ? [...o.clip, 1] : [0, 0, 0, 0],

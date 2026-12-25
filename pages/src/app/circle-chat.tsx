@@ -8,6 +8,7 @@ import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { Block, Pill, Skeleton } from "../look/skeleton.tsx"
 import { day, time } from "../look/words.ts"
+import { newLines } from "./news.ts"
 import { OfferLine, useOffers } from "./offer.tsx"
 import { EyesSwitches } from "./room-eyes.tsx"
 import { Link } from "./router.tsx"
@@ -22,34 +23,9 @@ export function unseenIn(circles: Circle[] | null | undefined) {
 export function Unseen({ count, quiet, label }: { count: number; quiet?: boolean; label?: string }) {
   if (count <= 0) return null
   return (
-    <span className="unseen" data-quiet={quiet || undefined} aria-label={label ? `${count} ${label}` : count === 1 ? "1 new line" : `${count} new lines`}>
+    <span className="unseen" data-quiet={quiet || undefined} aria-label={label ? `${count} ${label}` : newLines(count)}>
       {count > 99 ? "99+" : count}
     </span>
-  )
-}
-
-const names = (by: string[] | undefined) => {
-  const all = (by ?? []).map((name) => cut(name))
-  if (all.length === 0) return "Someone"
-  if (all.length === 1) return all[0]!
-  if (all.length === 2) return `${all[0]} and ${all[1]}`
-  return `${all[0]} and ${all.length - 1} others`
-}
-
-export function ChatStrip({ path }: { path: string }) {
-  const { rooms, lines } = unseenIn(useView("circles"))
-  const [hidden, setHidden] = useState(0)
-  const here = rooms.filter((circle) => path !== `/circles/${circle.id}`)
-  if (!here.length || lines <= hidden) return null
-  const one = here.length === 1 ? here[0]! : undefined
-  return (
-    <aside className="call-strip chat-strip gel" aria-label="New in your rooms">
-      <Link to={one ? `/circles/${one.id}` : "/rooms"} className="call-strip-to">
-        <Icon name="users" size={20} />
-        <span>{one ? `${names(one.chat!.by)} ${one.chat!.job ? "started a shared job" : "wrote"} in ${cut(one.name)}` : `New in ${here.length} rooms`}</span>
-      </Link>
-      <Button onClick={() => setHidden(lines)}>Not now</Button>
-    </aside>
   )
 }
 
