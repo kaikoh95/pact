@@ -99,7 +99,7 @@ test("the note counts only while its installer runs", () => {
 test("a quit that was held goes on once its job has ended", async () => {
   const { closing, stopped } = opened(["a"])
   await closing.handler({ ask: "quit" })
-  stopped.push("a") // it ended by itself
+  stopped.push("a")
   closing.look()
   assert.equal(closing.view()?.go, true)
 })

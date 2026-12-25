@@ -1,4 +1,3 @@
-// A call in a room, with four Macs whose lines are a list in memory: whose packets reach whom, and whose turn it is.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { openRoomCalls, pactOf, voiceOf, type RoomSaid } from "../src/room-call.ts"
@@ -46,7 +45,7 @@ test("sound with somebody else's number ends that Mac's line, and nothing of it 
   const { macs, cuts } = society()
   macs.get("ana")!.join()
   macs.get("ben")!.join()
-  macs.get("ana")!.calls.sounded("ben", bundle([writePacket({ voice: voiceOf(0), number: 0, opus: Uint8Array.of(1) })])) // Ben, with Ana's number
+  macs.get("ana")!.calls.sounded("ben", bundle([writePacket({ voice: voiceOf(0), number: 0, opus: Uint8Array.of(1) })]))
   assert.deepEqual(cuts, ["ana cut ben"])
   assert.deepEqual(macs.get("ana")!.got, [])
   macs.get("ana")!.calls.heard("ben", { call: { room: "r1", on: true, voice: voiceOf(3), pact: pactOf(3), recording: false } } satisfies RoomSaid)
@@ -67,11 +66,11 @@ test("one Pact at a time: each waits for a quiet second and its place, and again
   const { macs, pass } = society()
   const legs = NAMES.map(name => macs.get(name)!.join())
   pass(5000)
-  for (let n = 0; n < 3; n++) legs[0]!.voice(n, Uint8Array.of(1)) // Ana, a person, speaks now: three packets go in one message
+  for (let n = 0; n < 3; n++) legs[0]!.voice(n, Uint8Array.of(1))
   assert.deepEqual(legs.map(leg => leg.wait()), [1000, 1250, 1500, 1750])
   pass(1000)
   assert.deepEqual(legs.map(leg => leg.wait()), [0, 250, 500, 750])
-  for (let n = 0; n < 3; n++) legs[0]!.pact(n, Uint8Array.of(1)) // Ana's Pact begins
+  for (let n = 0; n < 3; n++) legs[0]!.pact(n, Uint8Array.of(1))
   assert.deepEqual(legs.map(leg => leg.wait()), [1000, 1250, 1500, 1750], "the others wait again")
   assert.equal(macs.get("ben")!.got.at(-1)!.person, false)
   legs[1]!.leave()
@@ -92,7 +91,7 @@ test("a call's recording shows to everyone while anybody's does", () => {
 
 test("someone who comes into the room late asks once, and learns who is on its call", () => {
   const { macs, gone } = society()
-  gone.add("mia") // not in the room yet
+  gone.add("mia")
   macs.get("ana")!.join()
   macs.get("ben")!.join()
   assert.equal(macs.get("mia")!.calls.view("r1"), null)

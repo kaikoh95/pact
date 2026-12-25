@@ -1,5 +1,4 @@
-// Reads a page as a screen reader gets it, and names things as mac/Sources/Hand/Naming.swift does. The page's own
-// scripts can't bend it: what is asked of the elements is asked in a world of its own.
+// Names things as mac/Sources/Hand/Naming.swift does.
 import type { CDPSession } from "playwright"
 import type { Control, Role } from "../src/hand.ts"
 import { Sorry } from "../src/line.ts"
@@ -8,7 +7,7 @@ export type Box = [x: number, y: number, w: number, h: number] // in the window
 export type Held = { object: string; offset: [number, number] }
 type Spot = { context: number; offset: [number, number]; clip?: Box; loader: string; frameId: string; around: Held[] }
 
-/** One thing in the accessibility tree. `box` is all of it, `view` what of it shows now. */
+/** `box` is all of it, `view` what of it shows now. */
 export type Item = {
   backend: number
   loader: string
@@ -42,9 +41,6 @@ export function cut([x, y, w, h]: Box, [a, b, c, d]: Box): Box {
   return [left, top, Math.max(0, Math.min(x + w, a + c) - left), Math.max(0, Math.min(y + h, b + d) - top)]
 }
 
-// ---------- Asked in the page ----------
-
-/** For each element or text: its place, what clips it and what kind it is. Runs in the page. */
 function facts(...nodes: Node[]) {
   type Edges = { l: number; t: number; r: number; b: number }
   const clip = (a: Edges, to: { left: number; top: number; right: number; bottom: number }): Edges =>
@@ -85,7 +81,6 @@ function facts(...nodes: Node[]) {
   })
 }
 
-/** Where a frame's content starts, and what of it shows. Runs in the page around it. */
 function content(this: HTMLElement) {
   const r = this.getBoundingClientRect(), style = getComputedStyle(this)
   return [r.left + this.clientLeft + parseFloat(style.paddingLeft), r.top + this.clientTop + parseFloat(style.paddingTop), this.clientWidth, this.clientHeight]
@@ -109,11 +104,8 @@ export async function ask<T>(session: CDPSession, on: string, what: (this: any, 
   return result.value as Awaited<T>
 }
 
-// ---------- The tree ----------
-
 const skipped = new Set(["InlineTextBox", "MenuListPopup"])
 
-/** The page and each frame in it, with where it lies in the window. */
 export async function frames(session: CDPSession): Promise<{ context: number; offset: [number, number] }[]> {
   const found: { context: number; offset: [number, number] }[] = []
   async function add(tree: any, offset: [number, number]) {
@@ -190,7 +182,6 @@ async function readFrame(session: CDPSession, tree: any, spot: Spot, items: Item
   }
 }
 
-/** A page that is replaced while it is read is read again: nothing has been done to it yet. */
 export async function steady<T>(read: () => Promise<T>): Promise<T> {
   for (let tries = 1; ; tries++) {
     try {
@@ -202,7 +193,6 @@ export async function steady<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Every node of the page and the frames in it, in the page's own order. */
 export const readPage = (session: CDPSession) => steady(() => readOnce(session))
 
 async function readOnce(session: CDPSession): Promise<Item[]> {
@@ -210,7 +200,6 @@ async function readOnce(session: CDPSession): Promise<Item[]> {
   const spot = { context: await world(session, frameTree.frame.id), offset: [0, 0] as [number, number], loader: frameTree.frame.loaderId, frameId: frameTree.frame.id, around: [] }
   const items: Item[] = []
   await readFrame(session, frameTree, spot, items, undefined)
-  // what listens for a press without looking like it
   const { result } = await session.send("Runtime.evaluate", { expression: "document.documentElement", contextId: spot.context })
   if (result.objectId) {
     const { listeners } = await session.send("DOMDebugger.getEventListeners", { objectId: result.objectId, depth: -1 })
@@ -219,8 +208,6 @@ async function readOnce(session: CDPSession): Promise<Item[]> {
   }
   return items
 }
-
-// ---------- Naming ----------
 
 const roles: Record<string, Role> = {
   button: "button", link: "link", textbox: "field", searchbox: "field", spinbutton: "field", combobox: "field", Date: "field",
@@ -232,7 +219,7 @@ const popping = (item: Item) => !!item.states.hasPopup && item.states.hasPopup !
 function roleOf(item: Item): Role | undefined {
   if (item.role === "combobox" && item.tag === "SELECT") return "menu"
   if (item.role === "button" && popping(item)) return "menu"
-  return roles[item.role] ?? (item.pressable ? "other" : undefined) // dropped below if it has no words
+  return roles[item.role] ?? (item.pressable ? "other" : undefined)
 }
 
 export type Named = { control: Omit<Control, "mark" | "after">; item: number; beside: string; was: string; secret: boolean }
@@ -242,7 +229,6 @@ export function readNames(items: Item[]) {
   const children: number[][] = items.map(() => [])
   items.forEach((item, i) => { if (item.parent !== undefined) children[item.parent]!.push(i) })
   const role = items.map(roleOf)
-  // a box that only holds other controls is no control
   const holds = (i: number): boolean => children[i]!.some(child => (role[child] !== undefined && role[child] !== "other") || holds(child))
   role.forEach((one, i) => { if (one === "other" && holds(i)) role[i] = undefined })
 
@@ -273,7 +259,6 @@ export function readNames(items: Item[]) {
     }
   })
 
-  /** In the closest thing around it that has words: the nearest heading above it, else the nearest words above, else the first after. */
   function beside(index: number): string {
     for (let up = items[index]!.parent; up !== undefined; up = items[up]!.parent) {
       const here = under.get(up)
@@ -312,7 +297,6 @@ export function readNames(items: Item[]) {
   return { controls: inOrder(found, one => items[one.item]!.box), texts: inOrder(texts, one => items[one.item]!.box) }
 }
 
-/** Rows from the top, then left to right. A row is what overlaps its first by half its height. */
 export function inOrder<T>(list: T[], box: (one: T) => Box): T[] {
   const sorted = [...list].sort((a, b) => box(a)[1] - box(b)[1] || box(a)[0] - box(b)[0])
   const rows: T[][] = []
@@ -325,8 +309,6 @@ export function inOrder<T>(list: T[], box: (one: T) => Box): T[] {
   return rows.flatMap(row => row.sort((a, b) => box(a)[0] - box(b)[0]))
 }
 
-// ---------- What is read, in order ----------
-
 function union(boxes: Box[]): Box {
   const left = Math.min(...boxes.map(box => box[0])), top = Math.min(...boxes.map(box => box[1]))
   return [left, top, Math.max(...boxes.map(box => box[0] + box[2])) - left, Math.max(...boxes.map(box => box[1] + box[3])) - top]
@@ -334,8 +316,6 @@ function union(boxes: Box[]): Box {
 
 type Part<T> = { own?: T; boxes: Box[]; parts: Map<string, Part<T>> }
 
-/** What belongs together stays together: at each level of the tree, what is in it is put into reading order by the
- *  boxes around what is listed of it. So a card is read whole, then the next one. */
 function together<T extends { item: number }>(items: Item[], list: T[]): T[] {
   const top: Part<T> = { boxes: [], parts: new Map() }
   for (const one of [...list].sort((a, b) => a.item - b.item)) {
@@ -356,10 +336,9 @@ function together<T extends { item: number }>(items: Item[], list: T[]): T[] {
   return read(top)
 }
 
-/** The controls and words that are listed, as one is read after the other: each control says how many words come before it. */
 export function listed(items: Item[], look: ReturnType<typeof readNames>, is: (item: Item) => boolean) {
   const all = [...look.controls.map(named => ({ item: named.item, named })), ...look.texts.map(text => ({ item: text.item, text }))]
-  const controls: (Named & { after: number })[] = [], words: string[] = [], places: number[] = [] // places: the item each line is of
+  const controls: (Named & { after: number })[] = [], words: string[] = [], places: number[] = []
   for (const one of together(items, all.filter(one => is(items[one.item]!)))) {
     if ("named" in one) controls.push({ ...one.named, after: words.length })
     else words.push(one.text.words), places.push(one.text.item)

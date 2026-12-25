@@ -1,15 +1,12 @@
-// How much picture a line can take, against a pretend line of a given width, with no clock but its own.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { EVERY, Pace, carries, mayAsk, most } from "../src/pace.ts"
 
-/** Sends pictures of the size the rate asks for, as many at once as may be on their way, over a line `bits` wide. */
 function run(bits: number, o: { there?: number; seconds?: number; lost?: (n: number) => number } = {}) {
   const pace = new Pace(), there = o.there ?? 40, due: [number, number][] = [], rates: number[] = []
   let n = 0, free = 0, over = 0, last = -EVERY
   for (let now = 0; now < (o.seconds ?? 30) * 1000; now += 1) {
     while (due.length && due[0]![0] <= now) pace.arrived(due.shift()![1], now)
-    // as the hands do: the next picture once there is room for it, and never more than 15 a second
     if (now - last >= EVERY && pace.waiting < most(pace.rtt)) {
       last = now
       const bytes = Math.round(pace.rate / 8 / 15)

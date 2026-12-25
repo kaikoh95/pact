@@ -4,12 +4,11 @@ import { test } from "node:test"
 import type { Browser, Commands } from "../src/contract.ts"
 import { AT_THE_MAC_ONLY, COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
 
-/** The names a type of the contract has, read from its text: types are gone by the time this runs. */
+/** Read from the contract's text: types are gone by the time this runs. */
 function namesIn(type: "Views" | "Commands") {
   const source = readFileSync(new URL("../src/contract.ts", import.meta.url), "utf8")
   const body = source.split(`export type ${type} = {\n`)[1]!.split("\n}")[0]!
   const names = [...body.matchAll(/^  (\w+):/gm)].map(found => found[1]!)
-  // the views that have an id in their name
   if (type === "Views") names.push(...[...source.matchAll(/\[\w+: `(\w+\/)\$\{string\}`\]/g)].map(found => found[1]!))
   return names
 }
@@ -77,7 +76,6 @@ test("a browser's signing key for a circle is only ever given by that browser, u
   assert.ok(mine.may("circle", { id: "family", phone: { id: "b", key } }), "its own")
   for (const phone of [{ id: "another", key }, { key }, { id: ["b"], key }, null, "b"]) assert.ok(!mine.may("circle", { id: "family", phone }), JSON.stringify(phone))
   assert.ok(mine.may("circle", { id: "family", name: "Family" }), "the rest of the command is as before")
-  // nobody else: not who says a second yes, not a friend, and not a window on the Mac, which has no browser's key
   for (const who of [reachOf(browser("second")), reachOf(browser("friend")), reachOf("mine"), everything]) assert.ok(!who.may("circle", { id: "family", phone: { id: "b", key } }))
   assert.ok(everything.may("circle", { id: "family", lostMac: "mac2" }))
 })

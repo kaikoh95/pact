@@ -1,4 +1,3 @@
-// How somebody is shown out, and what a friend is shown while the owner is in control.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { whatShows } from "../src/friends.ts"

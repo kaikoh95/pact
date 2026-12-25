@@ -21,7 +21,7 @@ test("what is no packet gives nothing and never throws", () => {
   const good = writePacket({ voice: 0, number: 3, opus: bytes(40) })
   for (let cut = 0; cut < good.length; cut++) assert.equal(readPacket(good.subarray(0, cut)), null, `cut at ${cut}`)
   const long = good.slice()
-  long[6] = 200 // says more than there is
+  long[6] = 200
   assert.equal(readPacket(long), null)
   assert.equal(readPacket(writePacket({ voice: 0, number: 3, opus: bytes(1500) })), null)
   assert.ok(readPacket(writePacket({ voice: 0, number: 3, opus: bytes(1493) })))
@@ -73,7 +73,7 @@ test("each number of each voice is given once, the one before first, whatever wa
   const numbers = (packet: Uint8Array) => fresh(readPacket(packet)!).map(([number]) => number)
   assert.deepEqual(numbers(one(5)), [5])
   assert.deepEqual(numbers(one(7, { before: bytes(9) })), [6, 7])
-  assert.deepEqual(numbers(one(6, { before: bytes(9) })), []) // it came late, over the other line
+  assert.deepEqual(numbers(one(6, { before: bytes(9) })), [])
   assert.deepEqual(numbers(one(7)), [])
   assert.deepEqual(numbers(writePacket({ voice: 1, number: 7, opus: bytes(3) })), [7])
 })

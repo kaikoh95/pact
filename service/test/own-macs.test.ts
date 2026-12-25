@@ -10,7 +10,7 @@ test("a lost Mac is lost everywhere: off every circle's card, and its line to th
   })
   macs.came("friends", "mac-f", "line-1")
   macs.came("family", "mac-g", "line-1")
-  macs.came("friends", "mac-h", "line-2") // another Mac of theirs
+  macs.came("friends", "mac-h", "line-2")
   macs.lost("mac-f")
   assert.deepEqual(lost, ["family mac-g"], "the circle it was asked in has taken it off already")
   assert.deepEqual(ended, ["line-1"])

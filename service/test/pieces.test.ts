@@ -44,8 +44,8 @@ test("the first piece holds the sound from the very start", async t => {
 test("sound that starts after the pictures is in the first piece too", async t => {
   const film = await open(t, await remake(join(folder(t), "late.mp4"), { soundFrom: 0.5, fragments: true }))
   const { sounds } = await inside(await film.piece(0))
-  near(sounds[0]!, 0, 0.01) // held over from the first bit there is
-  near(sounds[1]!, 0.5, 0.1) // and the sound itself is where it was
+  near(sounds[0]!, 0, 0.01)
+  near(sounds[1]!, 0.5, 0.1)
 })
 
 // A browser refuses a piece that has no place for sound where the others have one.
@@ -64,7 +64,7 @@ test("a piece's first picture can be shown by itself", async t => {
   const picture = await film.first(3)
   const kinds: number[] = []
   for (let i = 0; i + 4 < picture.length; i++) if (!picture[i] && !picture[i + 1] && !picture[i + 2] && picture[i + 3] === 1) kinds.push(picture[i + 4]! & 31)
-  assert.deepEqual(kinds, [7, 8, 5]) // the two that say how to read it, then a whole picture
+  assert.deepEqual(kinds, [7, 8, 5])
 })
 
 test("a film in fragments, one without sound and one of a second work the same", async t => {

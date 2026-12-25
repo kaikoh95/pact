@@ -1,4 +1,3 @@
-// The list of friends: who is on it, once, what it shows of them, and with which keys they are let into a job.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { befriend, keysOf, shownAs, type FriendKept } from "../src/known.ts"
@@ -16,13 +15,10 @@ test("whoever confirms is a friend once, by their account and else by their addr
   const put = (one: FriendKept) => { const at = all.findIndex(was => was.id === one.id); if (at < 0) all.push(one); else all[at] = one }
   put(befriend(all, { to: "Sam@Example.com ", name: "Sam", at: 100, them: THEM, tie: TIE }, id))
   assert.deepEqual(all, [{ id: "f1", to: "sam@example.com", name: "Sam", at: 100, them: THEM, tie: TIE }])
-  // into a circle, twice into the same one: the same friend, also that. The day they first accepted stays
   for (const at of [300, 400]) put(befriend(all, { to: "sam@example.com", name: "Sam E", at, circle: { circle: "c1", member: "m1" } }, id))
   assert.deepEqual(all, [{ id: "f1", to: "sam@example.com", name: "Sam E", at: 100, them: THEM, tie: TIE, circles: [{ circle: "c1", member: "m1" }] }])
-  // the same account under an address written otherwise is still them, and a name is kept until they give another
   put(befriend(all, { to: "s.am@example.com", name: "", at: 500, them: THEM, tie: TIE }, id))
   assert.deepEqual([all.length, all[0]!.to, all[0]!.name], [1, "sam@example.com", "Sam E"])
-  // someone else is someone else
   put(befriend(all, { to: "alex@example.com", name: "alex@example.com", at: 600, them: "d".repeat(64), tie: TIE }, id))
   assert.deepEqual(all[1], { id: "f2", to: "alex@example.com", name: "", at: 600, them: "d".repeat(64), tie: TIE })
 })
@@ -35,7 +31,6 @@ test("someone who accepted under an older Pact keeps what was known of them when
 test("a friend is let into a job with the keys of every browser of their account, the one seen last first, each once", () => {
   const phone = { print: "q".repeat(43), key: "l".repeat(43), sign: "b".repeat(64) }, laptop = { print: "r".repeat(43), key: "m".repeat(43), sign: "c".repeat(64) }
   assert.deepEqual(keysOf({ devices: [{ ...phone, seen: 1 }, { ...laptop, seen: 2 }] }), [laptop, phone])
-  // the one browser an older Pact knew still counts, after those of the account
   assert.deepEqual(keysOf({ devices: [{ ...phone, seen: 1 }], browser }), [phone, browser])
   assert.deepEqual(keysOf({ devices: [{ ...browser, seen: 1 }], browser }), [browser])
   assert.deepEqual(keysOf({}), [])
@@ -45,11 +40,8 @@ test("the list shows what else a friend is only while it is so, and who can be l
   const sam: FriendKept = { id: "f1", to: "sam@example.com", name: "Sam", at: 100, them: THEM, tie: TIE, devices: [{ ...browser, seen: 1 }], secondFor: 5000, circles: [{ circle: "c1", member: "m1" }, { circle: "c2", member: "m2" }] }
   const now = { second: "b1", account: (id: string) => (id === "b1" ? THEM : undefined), circle: (circle: string, member: string) => (circle === "c1" && member === "m1" ? "Hikers" : undefined), visiting: (print: string) => (print === browser.print ? "j1" : undefined) }
   assert.deepEqual(shownAs(sam, now), { id: "f1", name: "Sam", to: "sam@example.com", at: 100, reach: true, second: true, circles: ["Hikers"], job: "j1" })
-  // someone else says the second yes now, they left the circle and are in no job
   assert.deepEqual(shownAs(sam, { second: "b9", account: () => "d".repeat(64), circle: () => undefined, visiting: () => undefined }), { id: "f1", name: "Sam", to: "sam@example.com", at: 100, reach: true })
-  // the paired browser of an older Pact still says it
   assert.equal(shownAs({ id: "f3", to: "kim@example.com", name: "Kim", at: 1, second: "b1" }, { ...now, account: () => undefined }).second, true)
-  // with no browser of theirs signed in yet, they are listed and can't be let in from the list
   assert.deepEqual(shownAs({ id: "f2", to: "alex@example.com", name: "", at: 1, them: "d".repeat(64) }, { second: undefined, account: () => undefined, circle: () => undefined, visiting: () => "j1" }), { id: "f2", name: "alex@example.com", to: "alex@example.com", at: 1, reach: false })
 })
 
@@ -68,7 +60,6 @@ test("the two roles of one browser at one Mac share nothing: its keys as a secon
   const second = { print: "s".repeat(43), key: "t".repeat(43), sign: "b".repeat(64) }
   assert.equal(sharesKeys([second], browser), false, "keys made for being a friend, and for nothing else")
   for (const part of ["print", "key", "sign"] as const) assert.equal(sharesKeys([second], { ...browser, [part]: second[part] }), true, part)
-  // who says a second yes is let into nothing as a friend by that, and may ask nothing of a friend's or the owner's
   const says = reachOf({ id: "b", name: "Sam", what: "second", here: true, seen: 0 })
   for (const command of ["letFriendIn", "invitePeople", "invitation", "friend", "take", "touch", "keys", "live", "code", "limits"] as const) assert.equal(says.may(command, { job: "j" }), false, command)
   assert.equal(says.view("visit"), false)
@@ -81,7 +72,6 @@ test("what a browser kept before there were friends is where it was, and a frien
   const friend = { meet, as: "friend" as const, of: "Alex", known: true as const }
   assert.deepEqual([placeOf(friend), idOf(friend)], ["friends", `friend.${meet}`])
   assert.notEqual(idOf(friend), idOf(old[2]!))
-  // a friend who came with a code for one visit is kept as before: the visit is all of it
   assert.equal(placeOf({ meet, as: "friend", of: "Alex" } as { known?: true }), "macs")
 })
 

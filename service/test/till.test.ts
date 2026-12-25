@@ -1,5 +1,3 @@
-// One limit over a person's Macs: a main Mac and another, with the line between them inside the test and a clock the
-// test holds.
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Limits } from "../../engine/src/types.ts"
@@ -19,14 +17,13 @@ function two() {
   const common = { now: () => 5000, later, currency: () => "USD", month: () => 1000 }
   const main = openTill({ ...common, local: () => paid.main, held: keep<Held>(), owed: keep(), toMain: () => undefined, setLimits: async change => void limits.push(change) })
   const toMain = async (said: TillSaid): Promise<TillAnswer> => {
-    if (line.away) return new Promise(() => {}) // nothing comes back
+    if (line.away) return new Promise(() => {})
     line.heard.push(said)
     const answer = await main.take(said)
     if (line.loseAnswer) return new Promise(() => {})
     return answer
   }
   const other = openTill({ ...common, local: () => paid.other, held: keep<Held>(), owed: keep(), toMain: () => toMain, setLimits: async change => void limits.push(change) })
-  /** Two seconds pass: whatever was waited for is given up. */
   const slow = async () => { for (let i = 0; i < 200; i++) await Promise.resolve(); for (const done of timers.splice(0)) done() }
   return { main, other, line, paid, limits, slow }
 }
@@ -39,7 +36,6 @@ test("two Macs pay $60.00 each in the same second with $100.00 a month: exactly 
   assert.equal(w.main.active(), true)
   const fits = [theirs! + 6000 <= MONTH, mine! + 6000 <= MONTH]
   assert.equal(fits.filter(Boolean).length, 1, `${theirs} ${mine}`)
-  // the gate on each Mac decides with the same figures
   assert.equal(w.main.total(), 6000)
   assert.equal(w.other.total(), theirs)
 })
@@ -55,9 +51,8 @@ test("a hold becomes a payment or is let go, unknown counts as paid, and telling
   w.other.end(usd("three", 700), "unknown")
   await w.slow()
   assert.equal(w.main.total(), 3200)
-  for (const said of [...w.line.heard]) await w.main.take(said) // all of it once more
+  for (const said of [...w.line.heard]) await w.main.take(said)
   assert.equal(w.main.total(), 3200)
-  // the main Mac's own payment is in its own record, and counted once
   assert.equal(await w.main.hold(usd("four", 100)), 3200)
   w.paid.main = 100
   w.main.end(usd("four", 100), "done")

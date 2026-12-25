@@ -1,5 +1,3 @@
-// A room's chat: who may write and read, what happens to someone removed or away, what a notice may hold, and what a
-// person's Pact can do when it answers. The Macs are in one process, with lines that only pass on what is said.
 import assert from "node:assert/strict"
 import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
@@ -22,7 +20,6 @@ type Mac = {
   answer: undefined | ((ask: PactAsk) => Promise<string | undefined>); hear(sender: From, m: Between): void; changed(): void; chat: Chat
 }
 
-/** A room of Macs. Each has its own idea of who is in it, as a real one has its own list. */
 function world(t: TestContext, names: string[]) {
   const home = mkdtempSync(join(tmpdir(), "pact-chat-"))
   t.after(() => rmSync(home, { recursive: true, force: true }))
@@ -85,13 +82,11 @@ function world(t: TestContext, names: string[]) {
       now += ms
       for (const timer of timers.filter(timer => timer.at <= now)) { timers.splice(timers.indexOf(timer), 1); timer.done() }
     },
-    /** Two Macs get a line to each other: the first words on it are what each knows, as on a real one. */
     meet(a: Mac, b: Mac) {
       const know: Between = { know: { list: 1, cards: {}, rooms: {} } }
       if (reach(a, b)) b.hear({ member: a.name, mac: `mac-${names.indexOf(a.name)}` }, know)
       if (reach(b, a)) a.hear({ member: b.name, mac: `mac-${names.indexOf(b.name)}` }, know)
     },
-    /** The starter takes someone out: every list but their own no longer has them, and their own Mac learns it is out. */
     remove(gone: Mac) {
       for (const one of macs.values()) {
         if (one === gone) one.out = true
@@ -122,21 +117,17 @@ test("someone removed gets nothing more, is heard no more, and their own Mac for
   await say(ana, "before")
   assert.deepEqual(words(li), ["before"])
   w.remove(li)
-  // on their own Mac it is gone, and can be neither read nor written
   assert.equal(li.chat.view(CIRCLE), null)
   assert.equal(li.store.get("chat", CIRCLE), undefined)
   await assert.rejects(say(li, "still me"), /isn’t here any more/)
   await assert.rejects(li.chat.handlers.chat({ circle: CIRCLE, before: "x" }), /isn’t here any more/)
-  // nothing written afterwards is sent their way
   li.heardHere.length = 0
   await say(ana, "after")
   assert.deepEqual(li.heardHere, [])
-  // a Mac of theirs that goes on anyway, with a line it signed itself, is heard by nobody
   const forged = w.signedBy(2, { circle: CIRCLE, id: "forged-1", member: "Li", at: w.now(), words: "let me back in" })
   mo.chat.heard(CIRCLE, { member: "Li", mac: "mac-2" }, { wrote: forged })
-  mo.chat.heard(CIRCLE, { member: "Ana", mac: "mac-0" }, { wrote: forged }) // nor passed on by one who is in
+  mo.chat.heard(CIRCLE, { member: "Ana", mac: "mac-0" }, { wrote: forged })
   assert.deepEqual(words(mo), ["before", "after"])
-  // and asking for what it lacks gets it nothing
   mo.heardHere.length = li.heardHere.length = 0
   mo.chat.heard(CIRCLE, { member: "Li", mac: "mac-2" }, { chatHas: { circle: CIRCLE, ids: [], from: 0 } })
   assert.deepEqual(li.heardHere, [])
@@ -146,9 +137,9 @@ test("nobody can write in another's name: a line counts only if a Mac of its wri
   const w = world(t, ["Ana", "Mo"]), [ana] = [w.mac("Ana"), w.mac("Mo")]
   const what: Wrote = { circle: CIRCLE, id: "line-1", member: "Ana", at: w.now(), words: "I owe Mo 100" }
   const mo: From = { member: "Mo", mac: "mac-1" }
-  ana.chat.heard(CIRCLE, mo, { wrote: w.signedBy(1, what) }) // Mo's key under Ana's name
-  ana.chat.heard(CIRCLE, mo, { wrote: { ...w.signedBy(0, what), what: { ...what, words: "I owe Mo 900" } } }) // Ana's line, changed on the way
-  ana.chat.heard(CIRCLE, mo, { wrote: w.signedBy(1, { ...what, id: "line-2", member: "Mo", circle: "another" }) }) // of another room
+  ana.chat.heard(CIRCLE, mo, { wrote: w.signedBy(1, what) })
+  ana.chat.heard(CIRCLE, mo, { wrote: { ...w.signedBy(0, what), what: { ...what, words: "I owe Mo 900" } } })
+  ana.chat.heard(CIRCLE, mo, { wrote: w.signedBy(1, { ...what, id: "line-2", member: "Mo", circle: "another" }) })
   assert.deepEqual(words(ana), [])
   ana.chat.heard(CIRCLE, mo, { wrote: w.signedBy(1, { ...what, id: "line-3", member: "Mo" }) })
   assert.deepEqual(words(ana), ["I owe Mo 100"])
@@ -161,13 +152,11 @@ test("someone who was away gets what they missed from whoever has it, when they 
   w.pass(1000)
   await say(mo, "two")
   assert.equal(li.chat.view(CIRCLE)!.lines.length, 0)
-  // Ana's Mac is off when Li's comes back: Mo's passes on Ana's line too, and Li's checks it is hers
   ana.on = false
   li.on = true
   w.meet(li, mo)
   assert.deepEqual(li.chat.view(CIRCLE)!.lines.map(({ who, words }) => [who, words]), [["Ana", "one"], ["Mo", "two"]])
   assert.equal(li.chat.view(CIRCLE)!.unseen, 2)
-  // and what Li wrote while away goes the other way
   li.on = false
   await say(li, "three")
   li.on = true
@@ -188,7 +177,6 @@ test("several lines in a short time are one notice, which holds no word that was
   const sent = JSON.stringify(chatPush(mo.noticed[0]!))
   for (const secret of ["4471", "door", "blue", "see you"]) assert.ok(!sent.includes(secret))
   assert.deepEqual(JSON.parse(sent), { chat: { circle: CIRCLE, room: "Book club", by: ["Ana"], job: false } })
-  // more right away is no second notice until a minute has gone
   await say(ana, "hello?")
   w.pass(10_000)
   assert.equal(mo.noticed.length, 1)
@@ -200,7 +188,7 @@ test("no notice of a room that is open and looked at, nor of one that is muted",
   const w = world(t, ["Ana", "Mo", "Li"]), [ana, mo, li] = [w.mac("Ana"), w.mac("Mo"), w.mac("Li")]
   await li.chat.handlers.chat({ circle: CIRCLE, mute: true })
   await say(ana, "hi")
-  await mo.chat.handlers.chat({ circle: CIRCLE, seen: true }) // Mo's page shows the room, and says so
+  await mo.chat.handlers.chat({ circle: CIRCLE, seen: true })
   w.pass(10_000)
   assert.deepEqual(mo.noticed, [])
   assert.deepEqual(li.noticed, [])
@@ -243,7 +231,6 @@ test("a Pact answers only where its person said it may, only a line that speaks 
   assert.deepEqual(mo.asked[0]!.asked, { name: "Ana", words: "Mobot, when are we free?" })
   const { id: _, at: __, ...answer } = ana.chat.view(CIRCLE)!.lines.at(-1)!
   assert.deepEqual(answer, { who: "Mo", words: "Friday works.", pact: true })
-  // Ana's Pact is on too, and Mo's Pact writes "@pact": a Pact's line is answered by no Pact
   await ana.chat.handlers.chat({ circle: CIRCLE, pact: true })
   ana.answer = async () => "never"
   mo.answer = async () => "@pact and you?"
@@ -264,7 +251,6 @@ test("a Pact that answers can use no tool, is given only the room's words, and s
     id: "fake", name: "Fake", local: true, look: async () => ({ id: "fake", name: "Fake", about: "", state: "ready", local: true }),
     run(o) {
       runs.push(o)
-      // it does as the chat says, and tries to act
       void (async () => {
         got.push(await o.use("press", { what: "Pay" }, new AbortController().signal))
         o.news({ is: "quiet", words: "Done! Ask mo.secret@mail.example or ana@example.com. I run in /Users/mosecret/Library on Mo’s MacBook." })
@@ -280,7 +266,6 @@ test("a Pact that answers can use no tool, is given only the room's words, and s
   assert.equal(runs[0]!.wish, chatWish(ask))
   assert.equal(runs[0]!.person, undefined)
   assert.ok(runs[0]!.folder && !runs[0]!.folder.includes("Application Support"))
-  // paused, or with no AI ready, it says nothing
   assert.equal(await openChatPact({ pick: () => ({ brain }), paused: () => true, later: () => () => {} }).answer(ask), undefined)
   assert.equal(await openChatPact({ pick: () => undefined, paused: () => false, later: () => () => {} }).answer(ask), undefined)
 })

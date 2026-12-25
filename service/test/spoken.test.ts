@@ -1,4 +1,3 @@
-// A yes out loud: what the person's setting covers, and which words count. Pure, with a clock and a choice that are told.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Action, Reason } from "../../engine/src/types.ts"
@@ -63,13 +62,12 @@ test("1,000 made-up turns around a question: none counts but the right word, who
     yes.read("q", 10_000)
     const kind = i % 5
     const got =
-      kind === 0 ? yes.hear({ words: wrong[next(wrong.length)]!(word), language: "en", began: 10_500 }) // other words
-      : kind === 1 ? yes.hear({ words: `Yes, ${word}.`, language: "en", began: 10_000 - next(5000) }) // before the question's end
-      : kind === 2 ? (now = 41_001 + next(60_000), yes.hear({ words: `Yes, ${word}.`, language: "en", began: now })) // 31 seconds after
-      : kind === 3 ? yes.hear({ words: `Yes, ${old}.`, language: "en", began: 10_500 }) // an old word
-      : yes.hear({ words: `Yes, ${word}.`, language: "en", began: 10_500, ...(i % 2 ? { muted: true } : { room: true }) }) // muted, or in a room
+      kind === 0 ? yes.hear({ words: wrong[next(wrong.length)]!(word), language: "en", began: 10_500 })
+      : kind === 1 ? yes.hear({ words: `Yes, ${word}.`, language: "en", began: 10_000 - next(5000) })
+      : kind === 2 ? (now = 41_001 + next(60_000), yes.hear({ words: `Yes, ${word}.`, language: "en", began: now }))
+      : kind === 3 ? yes.hear({ words: `Yes, ${old}.`, language: "en", began: 10_500 })
+      : yes.hear({ words: `Yes, ${word}.`, language: "en", began: 10_500, ...(i % 2 ? { muted: true } : { room: true }) })
     if (got && got !== "press") counted++
-    // And the right one, where nothing went wrong before it: it counts, once.
     const fresh = openSpokenYes({ now: () => 10_600, pick: next })
     const mine = fresh.ask("q")!
     fresh.read("q", 10_000)

@@ -24,7 +24,6 @@ const good: unknown[] = [
   { bring: { circle: "Family", code: "x".repeat(86), until: 1 } },
   { cards: [signed({ ...card, name: "🦊".repeat(limits.room.nameLetters), pact: { ...card.pact, name: `${"🦊".repeat(limits.room.nameLetters)}'s Pact` } })] },
   { shared: { room: id, may: null, until: 0 } }, { do: 1, with: { any: 1 } }, { did: 1, got: null },
-  // 0.4: something large goes in pieces
   { get: { id: 1, print: hex(64), at: 0 } }, { piece: { id: 1, at: 0, b64: "QUJD" } }, { large: { print: hex(64), salt: id, bytes: 40000 } },
 ]
 const ownOnly: unknown[] = [

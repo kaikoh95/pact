@@ -1,6 +1,3 @@
-// The owner updates their Mac with their yes. What must hold, each from what is given: only their own windows may ask,
-// nothing is fetched but a release of the named repository, a download that doesn't check out is never put in, and
-// without their yes nothing happens.
 import assert from "node:assert/strict"
 import { mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,15 +30,15 @@ test("only a release of the named repository is fetched, over https, and every a
   const first: [unknown, boolean][] = [
     [FILE, true],
     ["https://github.com/Someone/Pact/releases/download/v0.1.15/Pact.dmg", true], // GitHub's names don't mind capitals
-    ["http://github.com/someone/pact/releases/download/v0.1.15/Pact.dmg", false], // not https
-    ["https://github.com/else/pact/releases/download/v0.1.15/Pact.dmg", false], // another owner
-    ["https://github.com/someone/pact2/releases/download/v0.1.15/Pact.dmg", false], // another repository
+    ["http://github.com/someone/pact/releases/download/v0.1.15/Pact.dmg", false],
+    ["https://github.com/else/pact/releases/download/v0.1.15/Pact.dmg", false],
+    ["https://github.com/someone/pact2/releases/download/v0.1.15/Pact.dmg", false],
     ["https://github.com/someone/pact/releases/download/v0.1.15/Pact.zip", false],
-    ["https://github.com/someone/pact/releases/download/newest/Pact.dmg", false], // the tag is no version
+    ["https://github.com/someone/pact/releases/download/newest/Pact.dmg", false],
     ["https://github.com/someone/pact/releases/download/v0.1.15/more/Pact.dmg", false],
     ["https://github.com/someone/pact/releases/download/v0.1.15/../../../../else/pact/Pact.dmg", false],
     ["https://github.com/someone/pact/releases/download/v0.1.15/%2e%2e/Pact.dmg", false],
-    ["https://github.com/someone/pact/archive/v0.1.15/Pact.dmg", false], // not a release's file
+    ["https://github.com/someone/pact/archive/v0.1.15/Pact.dmg", false],
     ["https://github.com.evil.example/someone/pact/releases/download/v0.1.15/Pact.dmg", false], // look-alike hosts
     ["https://github.com@evil.example/someone/pact/releases/download/v0.1.15/Pact.dmg", false],
     ["https://evil.example/github.com/someone/pact/releases/download/v0.1.15/Pact.dmg", false],
@@ -131,7 +128,6 @@ test("a download is put in only if it is sound, is Pact, is the version announce
   for (const [what, found, have, announced] of table) assert.notEqual(swapRefusal(found, have, announced), null, what)
 })
 
-/** An update with everything that touches the Mac stood in for, and a record that keeps what was written. */
 function opened(o: { found?: Found; version?: string; able?: boolean; release?: { version: string; dmg: string } | undefined; download?: "fails" | "waits"; asks?: { version: string; dmg: string } } = {}) {
   const written: { at: number; body: { kind: string } & Record<string, unknown> }[] = [], did: string[] = []
   let pending: { to: string; had: string; folder?: string; pid?: number } | undefined
@@ -197,7 +193,6 @@ test("a version other than the one that is out, or a Mac that can't update itsel
   await assert.rejects(unable.update.handler({ to: "0.1.15" }), /can't update/)
   assert.equal(unable.update.view().to, undefined)
   for (const one of [other, older, same, unable]) assert.deepEqual(one.written, [])
-  // The page is ahead of the Mac, which hasn't found that release yet: it asks, and goes on with what GitHub says.
   const late = opened({ release: undefined, asks: { version: "0.1.15", dmg: FILE } })
   await late.update.handler({ to: "0.1.15" })
   await late.settled()
@@ -218,7 +213,6 @@ test("a download that doesn't check out is never handed to the installer: nothin
     assert.deepEqual(kinds(written), ["update.approved", "refused"], what)
     assert.deepEqual([update.view().said, update.view().at, pending()], [UPDATE_WORDS.refused(), undefined, undefined], what)
   }
-  // An address that is no release of the named repository is never asked for at all.
   const elsewhere = opened({ release: { version: "0.1.15", dmg: "https://evil.example/someone/pact/releases/download/v0.1.15/Pact.dmg" } })
   await elsewhere.update.handler({ to: "0.1.15" })
   await elsewhere.settled()
@@ -254,7 +248,6 @@ test("how it ended is read from which Pact runs afterwards and what the installe
   ]
   for (const [what, given, said] of table) assert.equal(outcomeOf(given), said, what)
 
-  // The Pact from before is still open while the installer waits: nothing is said yet.
   const back = opened()
   await back.update.handler({ to: "0.1.15" })
   await back.settled()
@@ -268,7 +261,6 @@ test("how it ended is read from which Pact runs afterwards and what the installe
   assert.deepEqual(updateLines(back.written).map(line => line.words), ["The update didn't work. Pact 0.1.14 is back.", "You approved updating Pact to 0.1.15"])
   assert.equal(back.did.at(-1), "clean all")
 
-  // The new Pact opens with the yes still waiting for its end: it writes it at once.
   const done = opened()
   await done.update.handler({ to: "0.1.15" })
   await done.settled()

@@ -1,5 +1,3 @@
-// How a recipe's runs are counted from the jobs that are kept, and what making recipes from several jobs says for each.
-// A store in a folder of its own and a record made up here: no clock, no network.
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -21,8 +19,8 @@ test("a recipe's runs: finished, stopped by the person and couldn't finish are c
     ...Array.from({ length: 10 }, (_, i) => run("done", 10 + i)),
     run("stopped", 30), run("failed", 5),
     run("done", 40, "other"),
-    { state: "done", started: 1, ended: 2 }, // used no recipe
-    { state: "working", started: 50, follows: follows("r") }, // still going: not a run yet
+    { state: "done", started: 1, ended: 2 },
+    { state: "working", started: 50, follows: follows("r") },
   ]
   const all = runsOf(jobs)
   assert.deepEqual(all.get("r"), { ran: 12, finished: 10, stopped: 1, failed: 1, last: 30, failing: 0 })
@@ -34,7 +32,7 @@ test("the newest runs in a row that couldn't finish, whatever order the jobs are
   const cases: [JobKept["state"][], number][] = [
     [["done", "failed", "failed", "failed"], 3],
     [["failed", "failed", "failed", "done"], 0],
-    [["failed", "failed", "stopped", "failed"], 1], // stopped by the person is a run that isn't one of them
+    [["failed", "failed", "stopped", "failed"], 1],
     [["failed", "failed", "failed", "failed"], 4],
     [["done"], 0],
   ]
@@ -68,7 +66,6 @@ test("recipes from several jobs: each is made or says why not, and one that didn
   t.after(() => recipes.close())
 
   const job = (id: string, state: JobKept["state"]) => store.put("job", id, { id, title: `Lamp ${id}`, line: "", state, wish: "Buy the desk lamp", ai: "An AI", control: "pact", plan: [], started: 5, ended: 9 }, id)
-  /** One press that was done. kept: whether its words are still there. */
   const pressed = (id: string, kept = true) => {
     const what = kept ? store.keep(JSON.stringify(["press", "Safari", "shop.example", "button", "Add to basket"]), id) : "gone"
     logs[id] = [
@@ -97,12 +94,9 @@ test("recipes from several jobs: each is made or says why not, and one that didn
     unsure: "Pact can't tell whether one step happened, so it can't repeat this exactly.",
     nowhere: "Pact doesn't know that job.",
   })
-  // one refusal stops nothing else: three were made, each its own, and only those from a job that didn't finish say so
   const kept = store.list("recipe")
   assert.deepEqual(kept.map(recipe => [recipe.name, recipe.unfinished ?? false]), [["Lamp fine", false], ["Lamp unfinished", true], ["Lamp stopped", true]])
   assert.equal(new Set(kept.map(recipe => recipe.id)).size, 3)
-  // the same job as steps only, where an uncertain step doesn't matter
   assert.deepEqual(Object.keys(await recipes.handlers.saveRecipe!({ job: "unsure", kind: "steps", name: "Lamp steps" })), ["recipe"])
-  // the note is no part of what the person's log signed: the recipe is still genuine
   for (const recipe of kept) assert.ok(recipes.own(recipe.id), recipe.name)
 })

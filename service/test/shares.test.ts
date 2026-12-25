@@ -1,5 +1,3 @@
-// Watch and Control in a room: three Macs of one test with lines inside it, a clock the test holds, and a made-up
-// camera. No meeting point, no window, no real time.
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Acted, Wanted } from "../src/act.ts"
@@ -11,7 +9,6 @@ import { LINES, openShares, type Shares } from "../src/shares.ts"
 const CIRCLE = "friends", ROOM = "room1", HOUR = 3_600_000
 type Mac = { id: string; shares: Shares; did: Wanted[]; pieces: Uint8Array[]; cams: { may(): boolean; meeting(piece: Uint8Array): void; stopped: boolean }[]; job: JobLine; holds: boolean; recording: boolean }
 
-/** Ana, Ben and Chi in one room of one circle. What each Mac is told to do in its window is kept in `did`. */
 function world() {
   let now = 1_000_000
   const timers: { at: number; done(): void; off: boolean }[] = []
@@ -19,7 +16,7 @@ function world() {
   const names = ["Ana", "Ben", "Chi"], ids = names.map(name => name.toLowerCase())
   const ai: Record<string, string> = { ana: "", ben: "Claude Code", chi: "" }
   const state: Record<string, "asked" | "in" | "left"> = { ana: "in", ben: "in", chi: "in" }
-  const gone = new Set<string>(), cut = new Set<string>() // out of the circle, and without a line
+  const gone = new Set<string>(), cut = new Set<string>()
   let over = false
   const heard = new Map<string, Set<(from: From, m: Between) => void>>(), seen = new Map<string, Set<(from: From, b: Uint8Array) => void>>()
   const cards = (): Record<string, Card> => Object.fromEntries(ids.filter(id => !gone.has(id)).map((id, i) => [id, {
@@ -71,7 +68,6 @@ function world() {
     })
   }
   const [ana, ben, chi] = ids.map(id => macs[id]!)
-  /** The camera of Ana's Mac takes a picture: it goes to whoever may have it. How many got through. */
   const picture = () => {
     let through = 0
     for (const cam of ana!.cams) if (!cam.stopped && cam.may()) { cam.meeting(new Uint8Array(20)); through++ }
@@ -102,10 +98,8 @@ test("both switches are off until the owner turns one on, and Watch shows the wi
   assert.equal(w.watching(w.chi), undefined)
   assert.equal(w.picture(), 1)
   assert.deepEqual([w.ben.pieces.length, w.chi.pieces.length], [1, 0])
-  // watching is not using
   await assert.rejects(w.ben.shares.handlers.reach({ room: ROOM, person: "ana", words: "hello" }), /can't use that window/)
   assert.equal(w.ana.did.length, 0)
-  // while the owner has the window themselves, nothing of it goes out
   w.ana.holds = true
   assert.equal(w.picture(), 0)
 })
@@ -118,7 +112,6 @@ test("Control covers the person and their Pact, the sentence names their AI, and
   assert.deepEqual(w.ana.shares.view(ROOM)!.gave.ben, { watch: false, control: true, until: 1_000_000 + 2 * HOUR, says: w.ana.shares.view(ROOM)!.gave.ben!.says })
   assert.equal(w.ben.shares.view(ROOM)!.got.ana!.may, "control")
 
-  // Ben, Ben's Pact and Chi at the same moment: exactly one has it
   const all = await Promise.all([
     w.ben.shares.handlers.reach({ room: ROOM, person: "ana", point: [0.5, 0.5] }).then(() => "done", (error: Error) => error.message),
     w.ben.shares.pact(ROOM, "ana")!.act({ act: "press", on: 3, say: "Next" }).then(acted => acted.how === "done" ? "done" : acted.words),
@@ -128,26 +121,22 @@ test("Control covers the person and their Pact, the sentence names their AI, and
   assert.deepEqual(w.ana.did, [{ act: "point", at: [500, 250], say: "Ben: used the window" }])
   assert.deepEqual(w.ana.shares.view(ROOM)!.hand, { who: "ben", pact: false })
 
-  // passing it on, and then his Pact: the owner reads whose hand it was, and only a Pact gets what the window shows
   await w.ben.shares.handlers.reach({ room: ROOM, person: "ana", pass: true })
   const acted = await w.ben.shares.pact(ROOM, "ana")!.act({ act: "press", on: 3, say: "Next" })
   assert.deepEqual([acted.how, acted.sight], ["done", { secret: "what the window shows" }])
   assert.equal(w.ana.did.at(-1)!.say, "Ben’s Pact: Next")
   assert.ok(!w.sent.some(one => one.to === "ben" && "did" in one.m && !!(one.m.got as Acted).sight && one !== w.sent.findLast(s => "did" in s.m)), "a person's own hand is sent no reading of the window")
 
-  // a hand that does nothing loses its turn after five seconds
   w.on(5000)
   await w.chi.shares.handlers.reach({ room: ROOM, person: "ana", key: "Return" })
   assert.deepEqual(w.ana.shares.view(ROOM)!.hand, { who: "chi", pact: false })
 
-  // the owner takes the window: nobody else's hand is in it from that moment
   w.ana.holds = true
   await assert.rejects(w.chi.shares.handlers.reach({ room: ROOM, person: "ana", key: "Return" }), /Ana is using it now/)
   w.look()
   assert.equal(w.ana.shares.view(ROOM)!.hand, undefined)
   w.ana.holds = false
 
-  // Ben changes his AI: his Pact's hands stop until Ana has pressed Control again, with the new name before her
   w.ai.ben = "Codex"
   const before = w.ana.did.length
   assert.match((await w.ben.shares.pact(ROOM, "ana")!.act({ act: "press", on: 3 })).words!, /hasn't seen Ben's new AI/)
@@ -197,10 +186,8 @@ test("Recording shows to all, and a room reads one of the ten lines unless the p
   assert.deepEqual(seen.recording, ["ana"])
   assert.deepEqual(seen.signs.ana, { line: "Reading", mood: "working", recording: true })
   assert.ok((LINES as readonly string[]).includes(seen.signs.ana!.line))
-  // nothing that left Ana's Mac holds her Pact's own words, with their price and place
   assert.ok(!JSON.stringify(w.sent).includes("83.50"))
   assert.ok(!JSON.stringify(w.sent).includes("lamps.example"))
-  // her own page shows her own line, and the others' as they said
   assert.equal(w.ana.shares.view(ROOM)!.signs.ana!.line, "Paying $83.50 at lamps.example")
   assert.deepEqual(w.ana.shares.view(ROOM)!.recording, ["ana"])
   w.ana.recording = false

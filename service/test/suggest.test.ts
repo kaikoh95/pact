@@ -18,10 +18,10 @@ const at = (y: number, m: number, d: number, h = 23, min = 59) => new Date(y, m 
 
 test("a part always has three options, or it is not there", () => {
   const got = shape(says({
-    when: { options: [["now"], ["right now"], ["tomorrow morning", "2027-01-02T09:00"]] }, // "now" twice
-    often: { options: [["every day", "day"]] }, // too few: filled up
-    how: { options: [["new"], ["used"]] }, // too few, and nothing to fill it with
-    budget: { options: [["under $150", "150"], ["under $200", 200], ["no limit, just tell me"], ["under $500"]] }, // too many
+    when: { options: [["now"], ["right now"], ["tomorrow morning", "2027-01-02T09:00"]] },
+    often: { options: [["every day", "day"]] },
+    how: { options: [["new"], ["used"]] },
+    budget: { options: [["under $150", "150"], ["under $200", 200], ["no limit, just tell me"], ["under $500"]] },
   }), { now: NOW })
   assert.deepEqual(got.map(one => one.part), ["when", "often", "budget"])
   for (const one of got) assert.equal(one.options.length, 3, one.part)
@@ -48,19 +48,16 @@ test("what is answered, skipped or always skipped is not asked, a day to keep at
 })
 
 test("a chip's rhythm is what the promise will do, however often, and never free words", () => {
-  // from every minute to every month: all are offered, each with the rhythm the engine holds
   const offered = shape(says({ often: { options: [
     ["every 10 minutes", "minute 10"], ["every hour", "hour"], ["twice a day", "hour 12"], ["every Friday at 8:30", "week friday 08:30"], ["on the 15th", "month 15"], ["every morning", "day 08:00"],
   ] } }), { now: NOW })
   assert.deepEqual(offered[0]!.options, [{ say: "every 10 minutes", every: { each: "minute", n: 10 } }, { say: "every hour", every: { each: "hour" } }, { say: "twice a day", every: { each: "hour", n: 12 } }])
   const calendar = shape(says({ often: { options: [["every Friday at 8:30", "week friday 08:30"], ["on the 15th", "month 15"], ["every morning", "day 08:00"]] } }), { now: NOW })
   assert.deepEqual(calendar[0]!.options.map(option => option.every), [{ each: "week", day: 5, minute: 510 }, { each: "month", day: 15 }, { each: "day", minute: 480 }])
-  // one that says it repeats but whose rhythm can't be read is not offered: the chip would say what the promise doesn't do
   const unread = shape(says({ often: { options: [
     ["every hour", "1 hour"], ["hourly", { each: "hour" }], ["every 2 weeks", "2 weeks"], ["every 0 minutes", "minute 0"], ["on the 31st of every month", "month 31"], ["every day at 25:00", "day 25:00"], ["twice a day"], ["week monday"], ["day 08:30"], ["only once"],
   ] } }), { now: NOW })
   assert.deepEqual(unread[0]!.options, [{ say: "only once" }, { say: "just once" }, { say: "every day", every: { each: "day" } }])
-  // a date that isn't one, or has passed, and an amount that isn't one, stay words
   const loose = shape(says({
     when: { options: [["last week", "2026-12-20T09:00"], ["on the 31st", "2027-02-31"], ["at some point", "soon"]] },
     budget: { options: [["under $150", "$150"], ["cheap", "-5"], ["about a hundred", "1e2"]] },
@@ -68,7 +65,6 @@ test("a chip's rhythm is what the promise will do, however often, and never free
   assert.deepEqual(loose.map(one => one.options), [[{ say: "last week" }, { say: "on the 31st" }, { say: "at some point" }], [{ say: "under $150" }, { say: "cheap" }, { say: "about a hundred" }]])
 })
 
-/** An AI that answers when the test says so, and keeps what it was asked. */
 function fake() {
   const asked: { words: string; signal: AbortSignal; answer(said: string): void; say?: (more: string) => void }[] = []
   let warmed = 0
@@ -123,7 +119,7 @@ test("a part is shown only once its line is whole and valid, and an AI that answ
   const at = open()
   try {
     const WHEN = '{"when":{"options":[["tomorrow morning","2027-01-05T09:00"],["in 3 days","2027-01-07T09:00"],["next Monday","2027-01-11T09:00"]]}}'
-    const SHORT = '{"how":{"options":[["new, from NZ shops"],["new or refurbished"]]}}' // one short of three: never shown
+    const SHORT = '{"how":{"options":[["new, from NZ shops"],["new or refurbished"]]}}'
     const BUDGET = '{"budget":{"options":[["under $150","150"],["under $200","200"],["no limit, just tell me"]]}}'
     const asked = at.suggest({ words: "Find the cheapest Fitbit Air", id: "w:1" })
     const say = at.ai.asked[0]!.say!
@@ -139,11 +135,9 @@ test("a part is shown only once its line is whole and valid, and an AI that answ
     at.ai.asked[0]!.answer(`${WHEN}\n${SHORT}\n${BUDGET}\n`)
     assert.deepEqual((await asked)!.parts, at.landed().parts)
 
-    // a later question starts from nothing, and what the one before it says after that goes nowhere
     const next = at.suggest({ words: "Find the cheapest Fitbit Air 3", id: "w:2" })
     say(`${WHEN}\n`)
     assert.deepEqual(at.landed(), { id: "w:2", parts: [] })
-    // one that says nothing until it is done: every part comes with the answer, a part a line or all as one
     at.ai.asked[1]!.answer(`${WHEN}\n${BUDGET}`)
     assert.deepEqual((await next)!.parts.map(one => one.part), ["when", "budget"])
     const whole = at.suggest({ words: "Find the cheapest Fitbit Air 4" })
@@ -183,7 +177,6 @@ test("forgetting a job forgets what was learned from it alone", async () => {
     }
     assert.deepEqual(at.learnings().lines.map(line => line.id), ["asked:a", "pick:often", "skip:budget"])
     assert.equal(at.learnings().lines[1]!.words, "For How often you usually pick “twice a day” over “every day”")
-    // a part they always skip is no longer asked
     const asked = at.suggest({ words: "Check the surf report" })
     at.ai.asked[0]!.answer(ANSWER)
     assert.deepEqual((await asked)!.parts, [])
@@ -193,7 +186,6 @@ test("forgetting a job forgets what was learned from it alone", async () => {
     assert.deepEqual(at.learnings().lines, [], "one job is no habit")
     assert.equal(at.store.list("pick").length, 2, "only the remaining job's choices are kept")
 
-    // one line taken away stays away, and Clear all starts again from nothing
     at.store.put("job", "d", job("d", "Check the surf report"), "d")
     assert.deepEqual(at.learnings().lines.map(line => line.id), ["asked:c"])
     await at.learn({ remove: "asked:c" })

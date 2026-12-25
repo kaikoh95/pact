@@ -1,4 +1,3 @@
-// 0.4, a job for several: one small test for each rule that plain code decides. Values in, values out.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { pagesFor } from "../src/asker.ts"
@@ -31,7 +30,6 @@ test("something large goes in pieces of 24,000 bytes, four at a time, only to wh
   assert.equal(pieceAt(all, 1).length, 5)
   assert.deepEqual(nextPieces(10, new Set(), new Set()), [0, 1, 2, 3])
   assert.equal(AT_ONCE, 4)
-  // cut in the middle: it goes on from the piece it was at
   assert.deepEqual(nextPieces(10, new Set([0, 1, 2]), new Set([3])), [4, 5, 6])
   assert.deepEqual(nextPieces(3, new Set([0, 1, 2]), new Set()), [])
   const offered = { to: "ben", bytes: PIECE * 2 }
