@@ -607,6 +607,11 @@ label.choice { cursor: pointer }
 .copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }
 
 .second-page { grid-column: 1 / -1; width: 100%; min-width: 0 }
+@media (min-width: 48em) {
+  .second-page:has(> main.second) { display: flex; flex-direction: column; min-height: 100dvh }
+  .second-page:has(> main.second) > .second-head, main.second { width: 100% }
+  main.second { flex: 1; justify-content: center }
+}
 .second-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 40rem; margin: 0 auto; padding: 18px 20px 0 }
 main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem; margin: 0 auto; padding: 20px 20px calc(96px + env(safe-area-inset-bottom)) }
 .second-ask { display: flex; flex-direction: column; gap: 6px; padding: 22px }
