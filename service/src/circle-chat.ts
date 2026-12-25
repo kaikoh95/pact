@@ -338,6 +338,16 @@ export function openChat(o: {
       write(circle, c, said, true)
       return true
     },
+    /** The newest line this person wrote here themselves, at this very Mac: signed with this Mac's own key, and not their
+     *  Pact's. before: their own few lines before it. Nothing of what anybody else wrote, and nothing that came over the
+     *  room's lines, is ever given here: it is what their own Pact may read as theirs. */
+    own(circle: Id): { id: Id; at: number; words: string; before: string[]; room: string } | undefined {
+      const c = circleOf(circle), chat = c && store.get("chat", circle)
+      if (closed || !c || !chat) return
+      const mine = chat.lines.flatMap(line => line.signed && line.signed.what.member === c.me && !line.signed.what.pact && line.signed.key === c.keys.person.key && real(line.signed) ? [line.signed.what] : [])
+      const last = mine.at(-1)
+      return last && { id: last.id, at: last.at, words: last.words, before: mine.slice(-4, -1).map(one => one.words), room: c.name }
+    },
     /** Whether this Mac is in that room now. */
     here: (circle: Id) => !closed && !!circleOf(circle),
     /** What another Mac of a circle said. Open so that a test can say what no honest Mac would. */

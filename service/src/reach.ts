@@ -24,6 +24,7 @@ export const VIEWS: Record<string, boolean> = {
   "chat/": true,
   learnings: true, suggestion: true,
   promises: true, "promises/": true, "promise/": true, "roomPromises/": true,
+  "offer/": true, // their own Pact's offers to them: their own windows alone
   macNews: true, // the app reads it. A browser of theirs has its own notices, which say the same
 }
 
@@ -51,6 +52,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   account: true,
   chat: true,
   suggest: true, learn: true, // the person's own windows only: what is learned of them goes to nobody else's
+  offer: true, // what their own Pact offers them after a line of theirs: the owner's alone
   promise: true, changePromise: true, steerPromise: true, // the owner's own, from the Mac or a paired browser of theirs. Nobody else has them
 }
 

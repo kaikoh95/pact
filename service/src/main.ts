@@ -48,6 +48,8 @@ import { portalAddress } from "./portal-address.ts"
 import { openPrivate } from "./private.ts"
 import { ASKED_AT_FIRST, PURCHASE_MINUTES, ruleFor } from "./promise-room.ts"
 import { openReader } from "./promise-steer.ts"
+import { habits } from "./habits.ts"
+import { openOffers, SYSTEM as OFFER_SYSTEM } from "./offers.ts"
 import { openPromises } from "./promises.ts"
 import { openRoomPromises } from "./room-promises.ts"
 import { openProof } from "./proof.ts"
@@ -439,6 +441,29 @@ export async function start(o: {
     promiseOf = promises
     later(0, () => promises.beat()) // what fell due while Pact wasn't running
     views.provide("chat/", name => chat.view(name.slice("chat/".length)))
+    // Their Pact listens for its own person: a line of theirs that reads as a task is offered to them alone. See offers.ts
+    const offerReader = openReader({ pick: () => ais.pick(), later, system: OFFER_SYSTEM })
+    const offers = openOffers({
+      private: store, views, now,
+      room: circle => { const line = circle === PRACTICE ? undefined : chat.own(circle); return line && { id: line.id, at: line.at, words: line.words, before: line.before, about: line.room } },
+      job(id) {
+        const kept = store.get("job", id)
+        // their own job alone: never a part of somebody else's, and a promise is steered by what they write
+        if (!kept || kept.part || kept.apart || kept.promise) return
+        const mine = store.list("message", id).filter(message => message.from === "you" && message.about !== "answer")
+        const last = mine.at(-1)
+        return last && { id: last.id, at: last.at, words: last.words, before: mine.slice(-4, -1).map(one => one.words), about: kept.wish.replace(/\s+/g, " ").trim().slice(0, 300) }
+      },
+      paused: () => store.get("me", "me")?.paused ?? false,
+      habits: () => habits({ jobs: store.list("job"), recipes: store.list("recipe"), picks: store.list("pick"), learn: store.get("learn", "learn") }),
+      ask: (question, signal) => offerReader.ask(question, signal),
+      start: {
+        job: async words => ({ job: (await jobs.handlers.ask({ words })).job }),
+        promise: parts => promises.handlers.promise(parts),
+        shared: (circle, room) => shared.list().some(one => one.id === room && one.circle === circle),
+      },
+    })
+    closing.push(circles.onChange(id => { if (circles.gone(id)) offers.forget(id) }), () => { offers.close(); offerReader.close() })
     const everyCircle = () => {
       const made = practice.circle()
       return [...circles.list().filter(circle => circle.id !== PRACTICE).map(circle => { const mark = chat.mark(circle.id); return mark ? { ...circle, chat: mark } : circle }), ...made ? [made] : []]
@@ -632,6 +657,7 @@ export async function start(o: {
         ...shared.handlers,
         ...chat.handlers,
         ...promises.handlers,
+        ...offers.handlers,
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }

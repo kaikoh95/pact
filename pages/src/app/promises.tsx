@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
-import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseWhole } from "../../../service/src/contract.ts"
+import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
@@ -263,9 +263,33 @@ function TrailNote({ note }: { note: PromiseNote }) {
   )
 }
 
-/** Looks and what happened between them, the newest first. */
-const trailOf = (p: PromiseWhole): ({ look: PromiseLook } | { note: PromiseNote })[] =>
-  [...p.trail.map((look) => ({ look, at: look.at })), ...(p.notes ?? []).map((note) => ({ note, at: note.at }))].sort((a, b) => b.at - a.at)
+/** What another job of theirs saw of it along the way: no look, so it has no number. It names the job that saw it. */
+function TrailSeen({ seen, currency }: { seen: PromiseSighting; currency: string }) {
+  return (
+    <li data-seen>
+      <span className="promise-when">
+        <b>Seen along the way</b>
+        <span>{was(seen.at)}</span>
+      </span>
+      <span className="promise-found">
+        <span>{seen.found}</span>
+        {(seen.price || seen.where) && (
+          <span className="note">
+            {seen.price && written(seen.price, currency)}
+            {seen.price && seen.where && " at "}
+            {seen.where}
+          </span>
+        )}
+        <span className="note">Seen while doing: {seen.title}</span>
+      </span>
+      {seen.told && <Chip tone="good">Told you</Chip>}
+    </li>
+  )
+}
+
+/** Looks, what happened between them and what was seen along the way, the newest first. */
+const trailOf = (p: PromiseWhole): ({ look: PromiseLook } | { note: PromiseNote } | { seen: PromiseSighting })[] =>
+  [...p.trail.map((look) => ({ look, at: look.at })), ...(p.notes ?? []).map((note) => ({ note, at: note.at })), ...(p.seen ?? []).map((seen) => ({ seen, at: seen.at }))].sort((a, b) => b.at - a.at)
 
 /** The box a promise is steered with, as a job is: what should change, in their own words. What their words change of
  *  its parts shows in its sentence and trail above and below. What Pact couldn't read, it asks back here. */
@@ -450,7 +474,9 @@ function Picked({ id, currency }: { id: string; currency: string }) {
           {p.trail.length === 0 && <p className="note">{over(p) ? "It never looked." : "It hasn’t looked yet."}</p>}
           {trailOf(p).length > 0 && (
             <ol className="promise-trail">
-              {trailOf(p).map((one) => ("look" in one ? <TrailLook key={`look ${one.look.n}`} look={one.look} currency={currency} /> : <TrailNote key={`note ${one.note.at} ${one.note.words}`} note={one.note} />))}
+              {trailOf(p).map((one) =>
+                "look" in one ? <TrailLook key={`look ${one.look.n}`} look={one.look} currency={currency} /> : "seen" in one ? <TrailSeen key={`seen ${one.seen.at} ${one.seen.job}`} seen={one.seen} currency={currency} /> : <TrailNote key={`note ${one.note.at} ${one.note.words}`} note={one.note} />,
+              )}
             </ol>
           )}
           <Link className="link" to={`/job/${p.id}`}>
