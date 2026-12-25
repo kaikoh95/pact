@@ -6,6 +6,7 @@ import type { Frame } from "../../service/src/hand.ts"
 export type ToApp =
   | { areas: Frame[] } // the layer: where a click belongs to it, in points from the window's top left. Everywhere else it goes to the app below
   | { drag: true } // the window: pressed on an empty part of its top edge, so move it
+  | { folder: true } // the window: ask the person for a folder, in the Mac's own window for choosing. The answer is FromApp's folder
   | { go: string } // the layer: bring Pact's own window forward at this address, such as /job/abc
   | { typing: boolean } // the layer: it needs the keyboard for its box, or no longer does
 
@@ -14,6 +15,7 @@ export type FromApp =
   | { pointer: [x: number, y: number] | null } // the layer: where the pointer is over the window, up to 30 times a second. null: not over it
   | { clicked: "page" | "outside" } // the layer: in the window but not on the layer, or anywhere else
   | { go: string } // the window: show this address
+  | { folder: string | null } // the window: the folder that was chosen. null: none was
   | { call: "mute" | "end" } // the window: the menu bar's Mute and End, for the call that is on in this page
 
 type Handler = { postMessage(message: ToApp): void }
@@ -26,3 +28,14 @@ export function hear(listen: (message: FromApp) => void) {
   addEventListener("pact", heard)
   return () => removeEventListener("pact", heard)
 }
+
+/** The Mac's own window for choosing a folder. Nothing chosen is undefined. Only in the app. */
+export const chooseFolder = () =>
+  new Promise<string | undefined>((chosen) => {
+    const stop = hear((message) => {
+      if (!("folder" in message)) return
+      stop()
+      chosen(message.folder ?? undefined)
+    })
+    tell({ folder: true })
+  })

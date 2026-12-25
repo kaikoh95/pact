@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import type { Ai, Like, Settings as Chosen } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
+import { chooseFolder, inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
@@ -282,22 +283,34 @@ function Likes() {
 }
 
 function Data() {
-  const [file, setFile] = useState<string>()
+  const [saved, setSaved] = useState<string>()
   const [address, setAddress] = useState<string>()
   const me = useView("me")
+  const mac = me?.mac.name ?? "this Mac"
+  /** In the app's own window the person says where. Anywhere else nobody is asked, and it goes to the Mac's Documents. */
+  async function save() {
+    const into = inApp ? await chooseFolder() : undefined
+    if (inApp && !into) return
+    const { file } = await send("saveCopy", into ? { into } : {})
+    setSaved(into ? `Saved to ${file}` : `Saved on ${mac} in Documents › Pact copies`)
+  }
   return (
     <Card as="section" className="data" aria-labelledby="data">
       <div>
         <h2 id="data">Your data</h2>
-        <p className="note">Kept on {me?.mac.name ?? "this Mac"}</p>
+        <p className="note">Kept on {mac}</p>
       </div>
+      <p className="note">
+        A copy is a folder with every job (what was asked and done, its proof, picture and films), your recipes, and your settings, limits and what Pact remembers. Your keys, sign-ins and passwords are not in it.
+        {!inApp && ` It is saved on ${mac}, in Documents › Pact copies.`}
+      </p>
       <div className="buttons">
-        <Act onPress={async () => setFile((await send("saveCopy", {})).file)}>Save a copy</Act>
+        <Act onPress={save}>Save a copy</Act>
         {offered("door") && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
       </div>
-      {file && (
+      {saved && (
         <p className="note full" role="status">
-          Saved to {file}
+          {saved}
         </p>
       )}
       {address && (

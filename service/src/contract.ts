@@ -362,7 +362,7 @@ export type Commands = {
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
   forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too
   saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }] // file: as a person reads it, such as "~/Movies/Pact/Proofs/Pact proof 2026-12-24.json"
-  saveCopy: [Record<string, never>, { file: string }]
+  saveCopy: [{ into?: string }, { file: string }] // into: the folder chosen in the Mac's own window for choosing. Without it the copy goes to Documents › Pact copies
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }] // signs this Mac in to the person's kaikoh.io account, or out. code: the one a signed-in page of the portal shows under "Add a Mac", and the sign-in is finished there. link: where to sign in, for a browser that isn't on the Mac. On the Mac it opens by itself
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes

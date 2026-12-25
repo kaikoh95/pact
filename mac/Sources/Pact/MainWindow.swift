@@ -10,6 +10,7 @@ import Hand
   private(set) var page: Page?
   private var loaded = false
   private var waiting: String? // an address for a page that isn't there yet
+  private var choosing = false // the window for choosing a folder is open
   var shown: () -> Void = {} // the page is there
   private var again: () -> Void = {}
   var cameForward: () -> Void = {}
@@ -120,7 +121,29 @@ import Hand
   }
 
   private func heard(_ message: ToApp) {
-    if case .drag = message, let press = page?.view.pressed { topPressed(press, held: NSEvent.pressedMouseButtons & 1 == 1) }
+    switch message {
+    case .drag: if let press = page?.view.pressed { topPressed(press, held: NSEvent.pressedMouseButtons & 1 == 1) }
+    case .folder: Task { [weak self] in await self?.chooseFolder() }
+    case .areas, .go, .typing: break
+    }
+  }
+
+  /// The Mac's own window for choosing, on this window and starting in Documents. The page is told the folder, or
+  /// that none was chosen. One at a time: a second ask while it is open is answered by the first.
+  private func chooseFolder() async {
+    guard !choosing else { return }
+    choosing = true
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    panel.message = "Choose where to save the copy"
+    panel.prompt = "Save Here"
+    let answer = await panel.beginSheetModal(for: window)
+    choosing = false
+    page?.say(.folder(answer == .OK ? panel.url?.path : nil))
   }
 
   /// An empty part of its top edge was pressed. The page lies under the title bar, so moving the window and the

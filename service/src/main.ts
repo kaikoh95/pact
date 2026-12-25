@@ -261,6 +261,7 @@ export async function start(o: {
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
     const proof = openProof({
       home, folder, private: store, record, hands, now, room: o.room,
+      copies: home === usual ? join(homedir(), "Documents", "Pact copies") : join(home, "copies"),
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
       twoStories: room => rooms?.twoStories(room),
       calls: job => callsOf?.(job) ?? [],
