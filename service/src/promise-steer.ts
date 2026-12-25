@@ -45,7 +45,7 @@ export function question(p: Pick<Parts, "what" | "by" | "every" | "tell" | "budg
 }
 
 /** A day as 2027-01-31, at its last minute by this Mac's clock. Nothing for one that isn't a real day. */
-function day(words: string): number | undefined {
+export function day(words: string): number | undefined {
   const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(words) ?? []
   if (y === undefined) return
   const at = new Date(Number(y), Number(m) - 1, Number(d), 23, 59)
@@ -54,7 +54,7 @@ function day(words: string): number | undefined {
 }
 
 /** "minute 10", "hour", "hour 12", "day", "day 08:30", "week monday", "month 15". Nothing else is a rhythm. */
-function rhythm(words: string): Every | undefined {
+export function rhythm(words: string): Every | undefined {
   const [, each, on, hour, minute] = /^(minute|hour|day|week|month)(?: ([a-z]+|\d{1,5}))?(?: (\d\d):(\d\d))?$/.exec(words) ?? []
   if (each === "minute" || each === "hour") {
     if (hour !== undefined || (on !== undefined && !/^\d+$/.test(on))) return
@@ -149,20 +149,23 @@ const REST_AFTER = 5 * 60_000 // the helper rests this long after it was last as
 const PATIENCE = 45_000 // an answer that hasn't come by then is no answer, and the words go on as they are
 
 /** One short question at a time of the AI their jobs already go to, with no tools and nothing kept between questions.
- *  Nothing: they have no AI that takes a short question just now. */
-export function openReader(o: { pick(): { brain: Brain; model?: string } | undefined; later(ms: number, done: () => void): () => void }) {
+ *  Nothing: they have no AI that takes a short question just now. system: what it is told before every question, where
+ *  that isn't how a promise is steered. cut: ends the question early, and then there is no answer. */
+export function openReader(o: { pick(): { brain: Brain; model?: string } | undefined; later(ms: number, done: () => void): () => void; system?: string }) {
   let helper: { id: string; model: string | undefined; quick: Quick } | undefined
   let rest = () => {}
   const cuts = new Set<AbortController>()
   return {
-    async ask(question: string): Promise<string | undefined> {
+    async ask(question: string, signal?: AbortSignal): Promise<string | undefined> {
       const picked = o.pick()
       if (!picked?.brain.quick) return
       if (helper && (helper.id !== picked.brain.id || helper.model !== picked.model)) { void helper.quick.rest(); helper = undefined }
-      helper ??= { id: picked.brain.id, model: picked.model, quick: picked.brain.quick({ system: SYSTEM, ...(picked.model !== undefined && { model: picked.model }) }) }
+      helper ??= { id: picked.brain.id, model: picked.model, quick: picked.brain.quick({ system: o.system ?? SYSTEM, ...(picked.model !== undefined && { model: picked.model }) }) }
       rest()
       rest = o.later(REST_AFTER, () => { void helper?.quick.rest() })
       const cut = new AbortController(), late = o.later(PATIENCE, () => cut.abort())
+      if (signal?.aborted) return
+      signal?.addEventListener("abort", () => cut.abort(), { once: true })
       cuts.add(cut)
       try {
         return await helper.quick.ask(question, cut.signal)

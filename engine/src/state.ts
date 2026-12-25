@@ -105,6 +105,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "promise.made": { terms: str, by: maybe(whole) },
   "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool), grant: maybe(id), budget: maybe(money) },
   "promise.looked": { n: whole, due: whole, found: str, next: maybe(whole), missed: maybe(whole) },
+  "promise.seen": { found: str, job: id },
   "promise.ended": { outcome: one("kept", "broken", "released"), why: str },
   "wider.asked": { what: one("device", "mac", "limits", "second", "spoken", "signIn"), from: id },
   ...listShapes,
@@ -380,6 +381,11 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (state.promise.ended) return "The promise has ended."
       if (state.promise.paused) return "The promise is paused."
       return body.n === state.promise.looks + 1 ? null : "Its looks are written one after the other."
+    case "promise.seen":
+      // no look: it counts for none, and is taken while the promise is open, as a look is
+      if (!state.promise) return "There is no promise here."
+      if (state.promise.ended) return "The promise has ended."
+      return state.promise.paused ? "The promise is paused." : null
     case "promise.ended":
       if (!state.promise) return "There is no promise here."
       if (state.promise.ended) return "The promise has already ended."
@@ -607,6 +613,8 @@ export function apply(state: State, entry: Entry): void {
     }
     case "promise.looked":
       state.promise!.looks = body.n
+      break
+    case "promise.seen":
       break
     case "promise.ended":
       state.promise!.ended = body.outcome

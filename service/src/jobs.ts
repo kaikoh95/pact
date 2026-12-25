@@ -42,6 +42,8 @@ export type PartHooks = {
  *  look_done and promise. limit: its AI's provider said it is at its own limit, during a look: until, if it said when. */
 export type PromiseHooks = {
   brief(job: Id): string | undefined
+  /** What any job's AI is told of the promises its person has open: what they watch, to note if it happens to see one. */
+  watching?(job: Going): string | undefined
   limit?(job: Id, words: string, until?: number): void
   tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
   /** What its person wrote on its job's page: read into the promise's parts, and what is no part goes to the next look. */
@@ -723,6 +725,7 @@ function openFloor(o: Deps) {
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
       ...(job.onCall && { onCall: true as const }),
       ...(job.kept.promise && floor.promise?.brief(job.id) !== undefined && { promise: floor.promise.brief(job.id)! }),
+      ...(floor.promise?.watching?.(job) !== undefined && { watching: floor.promise.watching(job)! }),
     }
   }
 

@@ -205,6 +205,25 @@ export function lowest(looks: Look[]): Look | undefined {
   return best
 }
 
+/**
+ * Whether a price that was read meets what they asked to be told about at once, where that names one plain amount to
+ * be under or over: "under $150", "below 150", "it is over $200". Nothing: their words name no such amount, and
+ * whether it is met is for whoever saw the page to say. An amount is never guessed from other words.
+ */
+export function meets(tell: string | undefined, price: Money | undefined): boolean | undefined {
+  if (!tell || !price) return
+  const amounts = [...tell.matchAll(/\b(under|below|less than|cheaper than|lower than|drops? (?:to|below|under)|falls? (?:to|below|under)|at most|no more than|over|above|more than|at least)\s+(?:[A-Z]{2,3}\s?)?[$€£¥]?\s?(\d[\d,]*(?:\.\d\d?)?)(?![\d%])/gi)]
+  if (amounts.length !== 1) return
+  const [, how, number] = amounts[0]!
+  const cents = Math.round(Number(number!.replace(/,/g, "")) * 100)
+  if (!Number.isSafeInteger(cents)) return
+  const word = how!.toLowerCase()
+  if (/^(over|above|more than)$/.test(word)) return price.cents > cents
+  if (word === "at least") return price.cents >= cents
+  if (/^(at most|no more than)$/.test(word) || / to$/.test(word)) return price.cents <= cents
+  return price.cents < cents
+}
+
 /** Whether the weekly line is due: a week since the last one, and a look since. */
 export const summaryDue = (p: Held, now: number): boolean => {
   const since = p.summed ?? p.made - 1 // the first week has the first look in it

@@ -353,9 +353,12 @@ export type PromiseLine = {
 /** One line of a promise's trail that is no look. by: who it is from. you: a part they changed, or words they gave the
  *  next look. room: what the room said to something it would buy. pact: Pact's own, such as that it asked the room. */
 export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" }
-/** notes: the newest first, as the trail is. asked: what Pact asked back when it couldn't read what they wrote into a
+/** What another job of the same person saw of what a promise watches, along the way: no look, and no AI call of its
+ *  own. job, title: the job that saw it. told: it met what they asked to be told at once, and they were told. */
+export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
+/** lowest: the lowest price it read, at a look or along the way. notes: the newest first, as the trail is. seen: sightings, the newest first. asked: what Pact asked back when it couldn't read what they wrote into a
  *  part, until they write again. asking: the shared job that is asked about something it would buy, while that is on. */
-export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string }
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: { at: number; price: Money; where?: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[] }
 /** A promise of somebody in a room, as the room's other members see it: what it is about, how it stands and what its
  *  last look found. They can only read it. next: when it looks again. ended: when it was kept, broken or released. */
 export type RoomPromise = {
@@ -364,6 +367,16 @@ export type RoomPromise = {
 }
 /** A room's promises: this person's own, which they open, and everyone else's by who gave them, as their Mac last said. */
 export type RoomPromises = { mine: RoomPromise[]; theirs: { member: string; at: number; list: RoomPromise[] }[] }
+/**
+ * What this person's own Pact offers them after a line of their own, in a room's chat or a job's, that reads as a task.
+ * Only their own windows are told: nobody else in a room learns of it. line, words: the line of theirs it arose from.
+ * ask: the offer, as one short question. is: an ordinary job, or a promise, whose sentence they see before their yes.
+ * for: whom it would be started for. either: they choose, in the same line. started: what their yes began.
+ */
+export type Offer = {
+  id: string; line: string; words: string; ask: string; is: "job" | "promise"; for: "me" | "room" | "either"
+  state: "open" | "started"; started?: { for: "me" | "room"; job?: string; room?: string; promise?: string }
+}
 /** What a promise is made from. See the command "promise". */
 export type PromiseParts = { what: string; by?: number; every?: Every; tell?: string; budgetCents?: number; first?: number }
 
@@ -414,6 +427,7 @@ export type Views = {
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } } // last: what stood in its blanks the last time. ran: its runs, the newest first. No part of the recipe
   & { [promise: `promise/${string}`]: PromiseWhole } // by its id, with its trail
   & { [room: `roomPromises/${string}`]: RoomPromises } // by circle: the promises that were started in that room
+  & { [offer: `offer/${string}`]: Offer | null } // by the room's id (a circle's) or the job's: what their Pact offers them there now
   & { [done: `promises/${string}`]: { list: PromiseLine[]; total: number } } // promises/<how many>: the newest that many that have ended
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
@@ -519,6 +533,12 @@ export type Commands = {
    *  and signed, and what is no part goes to the next look. changed: one line for each. ask: nothing changed, and this is
    *  what Pact asks back. unread: no AI of theirs could read it, so all of it went to the next look. */
   steerPromise: [{ id: string; words: string }, { changed: string[]; ask?: string; unread?: true }]
+  /** Their Pact's offers. circle, job: they just wrote there, and after a short pause their newest own line is read: it
+   *  is never named by the window. stop: they write on, so the reading is cut. no: Not now, and that line is not offered
+   *  again. yes: it is started, for them or for the room, as an ordinary job or a promise. see: nothing is made, and the
+   *  answer is the promise's sentence. opened: the shared job they started for it in the room's own form. */
+  offer: [{ circle: string; stop?: true } | { job: string; stop?: true } | { id: string; no: true } | { id: string; yes: true; for?: "me" | "room"; see?: true } | { id: string; opened: string; for?: "room" },
+    { sentence?: string; job?: string; promise?: string } | void]
   notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }

@@ -208,6 +208,11 @@ export function why(entries: Entry[], words: Words): Why[] {
         line("pact", `Look ${body.n}${text === undefined ? "" : `: ${text}`}`, body.missed ? `Missed ${body.missed} ${body.missed === 1 ? "look" : "looks"} before it` : undefined)
         break
       }
+      case "promise.seen": {
+        const found = kept(words.said(body.found))
+        line("pact", `Seen along the way${typeof found?.found === "string" ? `: ${found.found}` : ""}`, typeof found?.title === "string" ? `Seen while doing: ${found.title}` : undefined)
+        break
+      }
       case "promise.ended":
         if (body.outcome === "released") line("you", "You released the promise")
         else line("gate", body.outcome === "kept" ? "The promise was kept" : "The promise was broken", words.said(body.why))

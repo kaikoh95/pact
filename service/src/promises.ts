@@ -6,10 +6,10 @@
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
 import { written } from "../../engine/src/money.ts"
-import { dated, due, firstLook, GRACE, lowest, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
+import { dated, due, firstLook, GRACE, lowest, meets, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
 import type { Got } from "./brains/brain.ts"
-import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseWhole, RoomPromise } from "./contract.ts"
+import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole, RoomPromise } from "./contract.ts"
 import type { Going, Jobs, Outcome, RoomSaid } from "./jobs.ts"
 import { question as steerQuestion, read as readSteer, under, type Reading } from "./promise-steer.ts"
 import { Sorry, type Handlers } from "./line.ts"
@@ -22,8 +22,9 @@ import type { Views } from "./views.ts"
 /** A promise as it is kept, under its job's id and gone with it. room: the circle it was started in. news: what it
  *  told and nobody has read yet. notes: what happened to it between its looks, each one line of its trail: a part its
  *  person changed, words they gave the next look, what its room said to a purchase. asked: what Pact asked back when
- *  it couldn't read their words into a part, until they write again. */
-export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string }; notes?: PromiseNote[]; asked?: { at: number; words: string } }
+ *  it couldn't read their words into a part, until they write again. seen: what another job of the same person saw of
+ *  it along the way, with no look of its own: each is signed into the promise's record as it is noted. */
+export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; seen?: PromiseSighting[] }
 declare module "./private.ts" {
   interface Kinds { promise: PromiseKept }
 }
@@ -83,6 +84,15 @@ export function openPromises(o: {
     views.changed("promises/")
     views.changed(`promise/${p.id}`)
     if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
+  }
+  /** The lowest price it read, at a look or along the way in another job of theirs. */
+  function best(p: PromiseKept): { at: number; price: Money; where?: string } | undefined {
+    const looked = lowest(p.looks)
+    let found = looked && { at: looked.at, price: looked.price!, ...(looked.where && { where: looked.where }) }
+    for (const seen of p.seen ?? []) {
+      if (seen.price && (!found || (seen.price.currency === found.price.currency && seen.price.cents < found.price.cents))) found = { at: seen.at, price: seen.price, ...(seen.where && { where: seen.where }) }
+    }
+    return found
   }
   /** One line of its trail that is no look. */
   const note = (p: PromiseKept, words: string, by: PromiseNote["by"]) => { p.notes = [...p.notes ?? [], { at: now(), words, by }] }
@@ -168,8 +178,8 @@ export function openPromises(o: {
     p.ended = { outcome, why, at }
     delete p.next
     if (looking?.id === p.id) looking = undefined
-    const best = lowest(p.looks), last = p.looks.findLast(look => look.trouble === undefined)
-    const found = best ? `The lowest I saw was ${money(best.price!)}${best.where ? ` at ${best.where}` : ""}, on ${dated(best.at, at)}.` : last ? `The last thing I found: ${last.found}` : ""
+    const low = best(p), last = p.looks.findLast(look => look.trouble === undefined)
+    const found = low ? `The lowest I saw was ${money(low.price)}${low.where ? ` at ${low.where}` : ""}, on ${dated(low.at, at)}.` : last ? `The last thing I found: ${last.found}` : ""
     const head = outcome === "kept" ? KEPT : outcome === "broken" ? BROKEN : RELEASED
     const words = [`${head}. ${why}`, outcome !== "released" || p.looks.length ? found : ""].filter(Boolean).join("\n\n")
     if (outcome !== "released") tell(p, `${head}. ${why}`)
@@ -243,12 +253,15 @@ export function openPromises(o: {
   function brief(id: Id): string | undefined {
     const p = store.get("promise", id)
     if (!p || p.ended) return
+    const since = p.looks.at(-1)?.at ?? p.made
+    const along = (p.seen ?? []).filter(one => one.at > since).slice(-8).map(one => `- ${dated(one.at, now())}: ${one.found}${one.where ? `, at ${one.where}` : ""}`)
     const trail = p.looks.slice(-8).map(look => `- ${dated(look.at, now())}: ${look.limit ? `couldn't look (${look.trouble})` : look.trouble !== undefined ? `couldn't read (${look.trouble})` : look.found}${look.where ? `, at ${look.where}` : ""}`)
     return [
       `This job is a promise, and this run is one short look of it. You gave your word: “${p.sentence}”`,
       p.by !== undefined ? `It is for ${dated(p.by, now())}${p.every ? `, and you look ${rhythm(p.every)} until then` : ""}.` : `It repeats ${rhythm(p.every!)}, with no end.`,
       p.tell && `Tell them at once when: ${p.tell}. Say so with tell in look_done, and only by what you saw.`,
       trail.length ? `Your earlier looks:\n${trail.join("\n")}` : "This is the first look.",
+      along.length && `Seen along the way since then, while you did other jobs for them. Take it into account, and look for yourself all the same:\n${along.join("\n")}`,
       "Do one look now: open what you need, read it, and end with `look_done`, never with `finish`. Give the price as you read it, where it was, and when to look next with one short reason. If a page can't be read, say so in trouble, give no price, and try another way next time. Never guess.",
       "A promise never buys by itself. If the look comes to something that pays, books or sends, press it as always: they are asked, every time.",
       p.room !== undefined && "This promise was started in a room, and what it buys is the room’s to decide: when you press something that pays, they are asked first and then the room, under its rule. If the room says no or doesn’t answer in time, nothing is bought. Don’t look for another way to buy it: end the look with look_done, say what you found and that the room didn’t say yes, and the promise goes on looking.",
@@ -286,8 +299,57 @@ export function openPromises(o: {
     return { words: "They said yes. The promise is given and its looks go on by themselves. End this job with finish, and say what you found so far." }
   }
 
+  // ---------- Glancing along the way ----------
+
+  /** The promises a job may note a sighting for: its own person's, open and not paused, and never the one it is a look
+   *  of. A part of somebody else's job has none, and a shared job only the ones its own room already sees. Every promise
+   *  in this store is this person's own: nobody else's is ever here to be named. */
+  function watched(job: Going): PromiseKept[] {
+    if (job.kept.part || job.kept.apart) return []
+    const room = job.kept.room !== undefined ? job.kept.circle ?? "" : undefined
+    return all().filter(p => !p.ended && !p.paused && p.id !== job.id && (room === undefined || p.room === room))
+  }
+
+  /** What a job's AI is told of them: a short list, and that it never goes looking. */
+  function watching(job: Going): string | undefined {
+    const list = watched(job)
+    if (!list.length) return
+    return [
+      "Along the way: in other jobs you are watching the things below for them. This job is not about them, so never go looking for one here. Only if a page you are on anyway shows one of them, the same thing with a price you can read, note it once with `saw_for_promise` and go on with this job. Say only what you saw, and never guess a price.",
+      ...list.map(p => `- ${p.id}: ${p.what}${p.tell ? ` (to be told at once when: ${p.tell})` : ""}`),
+    ].join("\n")
+  }
+
+  /** A job saw what a promise watches. It is signed into that promise's record by the Pact, as a look is, and is no look:
+   *  the promise's rhythm and its count of looks stay as they are. What they asked to be told at once is held to it here. */
+  function saw(job: Going, d: { promise?: unknown; found?: unknown; where?: unknown; cents?: unknown; tell?: unknown }): Got {
+    const p = watched(job).find(one => one.id === d.promise)
+    if (!p) return { words: "That is not something they have you watching, so nothing was noted. Go on with this job." }
+    const at = now(), found = flat(d.found, 400), where = flat(d.where, 100) || undefined
+    if (!found) return { words: "Say in one line what you saw. Nothing was noted." }
+    const price: Money | undefined = typeof d.cents === "number" && Number.isSafeInteger(d.cents) && d.cents >= 0 ? { cents: d.cents, currency: currency() } : undefined
+    // the same thing on the same page of the same job is one line
+    if (p.seen?.some(one => one.job === job.id && one.where === where && (price ? one.price?.cents === price.cents : one.found === found))) return { words: "That is noted already. Go on with this job." }
+    // an amount they named is held to the price that was read. Without one, it is for whoever saw the page to say
+    const told = p.tell !== undefined && (meets(p.tell, price) ?? d.tell === true)
+    const title = flat(job.kept.title, 80) || "a job"
+    const seen: PromiseSighting = { at, found, ...(where && { where }), ...(price && { price }), job: job.id, title, ...(told && { told: true as const }) }
+    try {
+      record.write(p.id, "pact", { kind: "promise.seen", job: job.id, found: store.keep(JSON.stringify({ found, ...(where && { where }), ...(price && { price }), title }), p.id) })
+    } catch {
+      return { words: "That couldn't be written down, so nothing was noted. Go on with this job." }
+    }
+    p.seen = [...p.seen ?? [], seen]
+    const words = `Seen while doing “${title}”: ${found}${where ? `, at ${where}` : ""}`
+    if (told) tell(p, words)
+    save(p)
+    jobs.tell(p.id, words) // in the promise's own story, on this Mac. Nothing of it goes to a room
+    return { words: "Noted for that promise. Go on with this job." }
+  }
+
   jobs.promises({
     brief,
+    watching,
     // Pact has no cap of its own on what a promise uses. When the AI's own provider says it is at its limit, that look
     // couldn't: it is written down so, in plain words, and the next one is when the provider said, or as usual
     limit(id, words, until) {
@@ -301,6 +363,7 @@ export function openPromises(o: {
     heard: roomSaid,
     async tool(job, tool, d) {
       if (tool === "promise") return offer(job, d as Parameters<typeof offer>[1])
+      if (tool === "saw_for_promise") return saw(job, d)
       if (!job.kept.promise) return { words: "That is only for a look of a promise. End this job with finish." }
       // an AI that ends a look with finish has still ended the look, and the promise goes on
       const done: Done = tool === "finish" ? { found: String(d.result ?? ""), ...(d.done === false && { trouble: "The look didn't get through" }) } : d as Done
@@ -381,10 +444,11 @@ export function openPromises(o: {
   views.provide("promise/", (name): PromiseWhole | null => {
     const p = store.get("promise", name.slice("promise/".length))
     if (!p) return null
-    const best = lowest(p.looks)
+    const low = best(p)
     const room = store.get("job", p.id)?.room
     return {
-      ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
+      ...line(p), trail: p.looks.map(shown).reverse(), ...(low && { lowest: low }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
+      ...(p.seen?.length && { seen: [...p.seen].reverse() }),
       ...(room !== undefined && o.shared?.on(room) && { asking: room }),
     }
   })
