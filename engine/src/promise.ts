@@ -185,13 +185,13 @@ export function lowest(looks: Look[]): Look | undefined {
 
 /** Whether the weekly line is due: a week since the last one, and a look since. */
 export const summaryDue = (p: Held, now: number): boolean => {
-  const since = p.summed ?? p.made
+  const since = p.summed ?? p.made - 1 // the first week has the first look in it
   return !p.ended && now - since >= 7 * DAY && p.looks.some(look => look.at > since)
 }
 
 /** One line for a week of looks. money: how an amount is written. */
 export function summary(p: Held, now: number, money: (amount: Money) => string): string {
-  const since = p.summed ?? p.made
+  const since = p.summed ?? p.made - 1 // the first week has the first look in it
   const looks = p.looks.filter(look => look.at > since && look.at <= now)
   const fellAway = looks.reduce((sum, look) => sum + (look.missed ?? 0), 0), unread = looks.filter(look => look.trouble !== undefined).length
   const best = lowest(looks)

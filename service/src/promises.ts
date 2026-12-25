@@ -263,14 +263,14 @@ export function openPromises(o: {
     const then = next ? ` Next look ${when(next.at, at)}: ${next.why}.` : ""
     jobs.tell(id, `${fell}Look ${look.n}: ${said}${then}`)
     inRoom(p, `${fell}Look ${look.n}: ${said}${then}`)
+    const ending = d.done ? { outcome: "kept" as const, why: `I finished what I promised after ${p.looks.length} ${p.looks.length === 1 ? "look" : "looks"}.` } : settle(p, at)
     if (look.told) tell(p, look.found)
-    else if (look.missed && p.every) tell(p, `${fell.trim()}`) // a missed Monday is said, not silent
-    else if (summaryDue(p, at)) {
+    else if (look.missed && p.every) tell(p, fell.trim()) // a missed Monday is said, not silent
+    else if (!ending && summaryDue(p, at)) { // the end says it all itself
       tell(p, summary(p, at, money))
       p.summed = at
     }
     save(p)
-    const ending = d.done ? { outcome: "kept" as const, why: `I finished what I promised after ${p.looks.length} ${p.looks.length === 1 ? "look" : "looks"}.` } : settle(p, at)
     if (ending) finish(p, ending.outcome, ending.why)
     else if (capReached(p)) {
       jobs.sleep(id, waiting(p, at), p.next?.at)
