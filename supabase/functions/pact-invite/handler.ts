@@ -7,7 +7,7 @@
 // hash of the code, and one of the code with the address. Nothing a caller sends is
 // trusted for the link, the name or the words of the mail. No provider message is
 // returned or logged.
-import { invitation, isKind, shown } from "./mail.ts"
+import { invitation, isAvatar, isKind, shown } from "./mail.ts"
 
 type Environment = (name: string) => string | undefined
 type Fetch = typeof fetch
@@ -161,6 +161,8 @@ export async function handleSecond(
           currency,
           portal,
           code,
+          // The sender's avatar only picks among the mail's own colours. An older Mac names none.
+          avatar: isAvatar(said.avatar) ? said.avatar : undefined,
         })
       } catch {
         return reply(400) // no such currency

@@ -283,6 +283,7 @@ export async function start(o: {
         person: keys.person.id,
         name: () => store.get("me", "me")!.name,
         currency: () => store.get("limits", "limits")!.currency,
+        avatar: () => store.get("me", "me")?.avatar,
         macName,
         limits: settings.limits,
         // what widens power, asked from a paired browser, is written into the person's own record with that browser
