@@ -230,6 +230,16 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 /* ---------- History ---------- */
 .search { display: flex; align-items: center; gap: 8px; width: min(100%, 20rem); padding: 0 8px 0 16px; border-radius: 999px; color: var(--soft) }
 .search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--ink); border-radius: 999px; padding: 0 8px }
+.history-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 100% }
+.history-tools > .search { flex: 1 1 auto; max-width: 20rem }
+.history-tools > .btn { flex: none }
+.history-tools > .btn[aria-pressed="true"] { background: var(--tint) }
+.history-bar { position: sticky; z-index: 2; top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 10px 8px 16px }
+.history-bar > .tick { min-height: 44px; font-size: 1rem }
+.history-bar > .buttons { margin-left: auto }
+.history-row.tick { font-size: inherit }
+.history-row.tick:has(:checked) { background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 45%, var(--card))) }
+.history-row.tick:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -3px }
 .history { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 16px }
 .history-list, .history-rows { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
 .circles-list { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
@@ -245,7 +255,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .outcome[data-state="stopped"] { background: var(--bubble); color: var(--soft) }
 .outcome[data-state="failed"] { background: var(--warm); color: var(--on-warm) }
 .history-why { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto }
-.history-why h2 { font-size: 1.75rem }
+.history-why > h2 { font-size: 1.75rem }
 .history-why > .link { align-self: flex-start; margin-top: -10px }
 .history-why > .buttons { margin-top: 6px }
 .history-why > .buttons > :is(a, .act) { flex: 1 1 9rem }
@@ -253,7 +263,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .history > .empty { align-content: start }
 @media (max-width: 62em) {
   .history { grid-template-columns: minmax(0, 1fr) }
-  .history[data-picked] > .history-list, .history:not([data-picked]) > .history-why, .page:has(.history[data-picked]) .search { display: none }
+  .history[data-picked] > .history-list, .history:not([data-picked]) > .history-why, .page:has(.history[data-picked]) .history-tools { display: none }
   .history-why { position: static; max-height: none }
 }
 

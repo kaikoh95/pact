@@ -1,14 +1,16 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
+import { Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
+import { ForgetDialog, ForgetJob, leftWords, type Forgotten, type Left } from "./forget.tsx"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
-import { Link } from "./router.tsx"
+import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 
 const when = (job: JobLine, currency: string) => {
@@ -58,6 +60,7 @@ function Picked({ id }: { id: string }) {
             </Link>
             <SaveProof job={job.id} look="go" />
           </div>
+          <ForgetJob job={job} onDone={() => go("/history")} />
         </>
       )}
     </section>
@@ -77,16 +80,55 @@ export function History({ picked }: { picked: string | undefined }) {
   const history = sent ?? last.current
   const shown = picked ?? history?.jobs[0]?.id
 
+  // Selecting: the rows are ticked, not opened. What is ticked is kept by job, so it stays when more are shown.
+  // Another search starts it over, so that nothing out of sight is ever forgotten.
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map()) // each job's title, for what is said afterwards
+  const [asking, setAsking] = useState<Forgotten[]>()
+  const [left, setLeft] = useState<string>()
+  const select = useRef<HTMLButtonElement>(null)
+  const jobs = history?.jobs ?? []
+  const all = jobs.length > 0 && jobs.every((job) => selected.has(job.id))
+  const none = new Map<string, string>()
+  const leave = () => {
+    setSelecting(false)
+    setSelected(none)
+    select.current?.focus({ preventScroll: true })
+  }
+  const tick = (job: JobLine, on: boolean) => {
+    const next = new Map(selected)
+    if (on) next.set(job.id, job.title)
+    else next.delete(job.id)
+    setSelected(next)
+  }
+  const forgotten = (were: Forgotten[], still: Left[]) => {
+    setAsking(undefined)
+    setLeft(still.length ? leftWords(were.length, still) : undefined)
+    leave()
+    if (picked && were.some((job) => job.id === picked)) go("/history")
+  }
+  useEffect(() => {
+    if (!selecting || asking) return
+    const key = (event: KeyboardEvent) => event.key === "Escape" && leave()
+    addEventListener("keydown", key)
+    return () => removeEventListener("keydown", key)
+  })
+
   return (
     <Page
       wide
       title="History"
       back={picked ? { to: "/history", words: "All history" } : undefined}
       side={
-        <label className="search gel">
-          <Icon name="search" size={18} />
-          <input type="search" aria-label="Search" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>
+        <div className="history-tools">
+          <label className="search gel">
+            <Icon name="search" size={18} />
+            <input type="search" aria-label="Search" placeholder="Search" value={search} onChange={(event) => (setSearch(event.target.value), setSelected(none))} />
+          </label>
+          <button ref={select} type="button" className="btn plain" aria-pressed={selecting} aria-disabled={!jobs.length || undefined} onClick={() => (selecting ? leave() : jobs.length && (setLeft(undefined), setSelecting(true)))}>
+            Select
+          </button>
+        </div>
       }
     >
       {!history && (
@@ -120,22 +162,58 @@ export function History({ picked }: { picked: string | undefined }) {
             <p className="empty">Nothing with that name.</p>
           ) : (
             <div className="history-list">
+              {left && (
+                <p className="problem" role="status">
+                  <Icon name="triangle-alert" size={18} />
+                  <span>{left}</span>
+                </p>
+              )}
+              {selecting && (
+                <div className="history-bar card" role="group" aria-label="Selected jobs">
+                  <label className="tick">
+                    <input type="checkbox" checked={all} onChange={(event) => setSelected(event.target.checked ? new Map(jobs.map((job) => [job.id, job.title])) : none)} />
+                    <span>Select all shown</span>
+                  </label>
+                  <span className="note" role="status">
+                    {selected.size} selected
+                  </span>
+                  <div className="buttons">
+                    <Button look="danger" aria-disabled={!selected.size || undefined} onClick={() => selected.size && setAsking([...selected].map(([id, title]) => ({ id, title })))}>
+                      Forget
+                    </Button>
+                    <Button onClick={leave}>Done</Button>
+                  </div>
+                </div>
+              )}
               <Rows items={history.jobs} total={history.total} more={more} label="Finished" className="history-rows" tall={74}>
-                {(job) => (
-                  <Link className="card history-row" to={`/history/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
-                    <span className="outcome" data-state={job.state}>
-                      <Icon name={job.state === "done" ? "check" : job.state === "failed" ? "triangle-alert" : "square"} />
-                    </span>
-                    <span className="row-words">
-                      <b>{job.title || "Untitled"}</b>
-                      <span>{when(job, me?.currency ?? "")}</span>
-                    </span>
-                  </Link>
-                )}
+                {(job) => {
+                  const words = (
+                    <>
+                      <span className="outcome" data-state={job.state}>
+                        <Icon name={job.state === "done" ? "check" : job.state === "failed" ? "triangle-alert" : "square"} />
+                      </span>
+                      <span className="row-words">
+                        <b>{job.title || "Untitled"}</b>
+                        <span>{when(job, me?.currency ?? "")}</span>
+                      </span>
+                    </>
+                  )
+                  return selecting ? (
+                    <label className="card history-row tick">
+                      <input type="checkbox" checked={selected.has(job.id)} onChange={(event) => tick(job, event.target.checked)} />
+                      {words}
+                    </label>
+                  ) : (
+                    <Link className="card history-row" to={`/history/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
+                      {words}
+                    </Link>
+                  )
+                }}
               </Rows>
             </div>
           )}
           {shown && <Picked key={shown} id={shown} />}
+          {asking && <ForgetDialog jobs={asking} onClose={() => setAsking(undefined)} onDone={(still) => forgotten(asking, still)} />}
         </div>
       )}
     </Page>

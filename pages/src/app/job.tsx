@@ -16,6 +16,7 @@ import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { about, day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
+import { ForgetJob } from "./forget.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
@@ -249,46 +250,6 @@ function SaveRecipe({ job, onClose }: { job: Job; onClose: () => void }) {
   )
 }
 
-function Forget({ job }: { job: Job }) {
-  const [asking, setAsking] = useState(false)
-  const [record, setRecord] = useState(false)
-  const { busy, why, run } = useAction()
-  const forget = () =>
-    void run(async () => {
-      await send("forget", { job: job.id, ...(record ? { record: true } : {}) })
-      go("/history")
-    })
-  return (
-    <>
-      <button type="button" className="link small" onClick={() => setAsking(true)}>
-        Forget this job
-      </button>
-      {asking && (
-        <Dialog title="Forget this job?" onClose={() => setAsking(false)}>
-          <p>Its words, pictures and recording are deleted. The signed record stays, so you can still prove what happened.</p>
-          <label className="tick">
-            <input type="checkbox" checked={record} onChange={(event) => setRecord(event.target.checked)} />
-            <span>Delete the signed record too</span>
-          </label>
-          {record && (
-            <p className="problem">
-              <Icon name="triangle-alert" size={18} />
-              <span>You can no longer prove that this job happened, what was allowed or who said yes.</span>
-            </p>
-          )}
-          <Problem why={why} />
-          <div className="buttons end">
-            <Button onClick={() => setAsking(false)}>Cancel</Button>
-            <Button look="danger" busy={busy} onClick={forget}>
-              Forget
-            </Button>
-          </div>
-        </Dialog>
-      )}
-    </>
-  )
-}
-
 const STOPPED_EARLY = { disk: "The recording stopped early: the disk was nearly full.", sleep: "The recording stopped early: the Mac went to sleep.", "turned off": "The recording was turned off part way.", cut: "Pact was closed part way." }
 
 function Kept({ job }: { job: Job }) {
@@ -317,7 +278,7 @@ function Kept({ job }: { job: Job }) {
           {me?.pact ?? "Pact"} used about {about(job.used.in + job.used.out)} tokens{job.ai && ` via ${job.ai}`}
         </p>
       )}
-      <Forget job={job} />
+      <ForgetJob job={job} onDone={() => go("/history")} />
     </section>
   )
 }
