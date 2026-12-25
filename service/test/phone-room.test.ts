@@ -1,4 +1,3 @@
-// A paired browser in a room: only its own key for the circle, once the Mac has heard of it, signs for its person.
 // Practice is used because all its Macs are in one process. Its rooms are the same code as anyone's.
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -31,14 +30,12 @@ test("a room takes what a browser signed with its key for the circle, and nothin
   })
   const { room } = await rooms.handlers.openRoom({ circle: PRACTICE, words: "Try an example", people: practice.start(), rule: { by: "all" }, minutes: 120 })
   const view = () => rooms.list().find(one => one.id === room)!
-  // Mo joins and asks the room for a lamp: a question that waits for this person's yes
   for (let turn = 0; turn < 2000 && !view().steps.length; turn++) await new Promise(setImmediate)
   const step = view().steps[0]!, me = step.sign.me, device = "browser-1"
   const body: RoomBody = { kind: "step.answered", step: step.step, asked: step.sign.asked, yes: true }
   const signedWith = (secret: string, nonce: string) => write(step.sign.log, nonce, { as: "person", id: me, device }, body, secret, view().sign!.seen)
   const circleKey = newKeys(new Uint8Array(32).fill(7)), other = newKeys(new Uint8Array(32).fill(8))
 
-  // before the Mac has heard of the key, and with any key that isn't on the card, such as the one a browser has for its Mac
   await assert.rejects(rooms.handlers.vote({ room, step: step.step, yes: true, signed: signedWith(circleKey.secret, "nonce-1") }), /not signed by someone who may write it/)
   practice.phone({ id: device, key: circleKey.key })
   await assert.rejects(rooms.handlers.vote({ room, step: step.step, yes: true, signed: signedWith(other.secret, "nonce-2") }), /not signed by someone who may write it/)
@@ -48,7 +45,6 @@ test("a room takes what a browser signed with its key for the circle, and nothin
   assert.equal(rooms.record(room).state().steps[step.step]!.answers[me], true)
   assert.deepEqual(view().sign!.devices.includes(device), true, "the room knows the browser, so the page tells the Mac of it no more")
 
-  // the key is still on the card when Pact starts again, or the room would take it out
   practice.close()
   practice = open()
   practice.resume()
@@ -76,18 +72,15 @@ test("a browser that lost its key signs with a new one under the id it had, and 
   const checkpoint = (): RoomBody => ({ kind: "checkpoint.signed", n: view().sign!.seen.n, head: view().sign!.seen.head })
   const yes: RoomBody = { kind: "step.answered", step: step.step, asked: step.sign.asked, yes: true }
 
-  // the first key, and something it signs
   practice.phone({ id: device, key: old.key })
   const first = checkpoint()
   await record.sign("person", first, signed(first, old.secret, "nonce-1"))
   assert.deepEqual(view().sign!.keys!.includes(old.key), true)
 
-  // storage was cleared: the same browser has a new key, and the card has it in the old one's place
   practice.phone({ id: device, key: next.key })
   assert.deepEqual(practice.under.of(PRACTICE).cards[me]!.phones, [{ id: device, key: next.key }])
   assert.deepEqual(practice.under.of(PRACTICE).history(me).map(card => card.v), [1, 2, 3])
 
-  // what the old key signs now is refused, and what the new one signs is taken
   await assert.rejects(rooms.handlers.vote({ room, step: step.step, yes: true, signed: signed(yes, old.secret, "nonce-2") }), /not signed by someone who may write it/)
   assert.equal(record.state().steps[step.step]!.answers[me], undefined)
   await rooms.handlers.vote({ room, step: step.step, yes: true, signed: signed(yes, next.secret, "nonce-3") })
@@ -95,7 +88,6 @@ test("a browser that lost its key signs with a new one under the id it had, and 
   assert.deepEqual(record.state().members[me]!.devices.filter(one => one.id === device), [{ id: device, name: "Phone", key: next.key }])
   assert.deepEqual([view().sign!.keys!.includes(next.key), view().sign!.keys!.includes(old.key)], [true, false], "the page sees which key the room has")
 
-  // the record still holds: what the old key signed before is in it, and every entry is signed by a key of its time
   const mine = record.entries().filter(entry => entry.event.by.as === "person" && entry.event.by.device === device).map(entry => entry.event.nonce)
   assert.deepEqual(mine, ["nonce-1", "nonce-3"])
   const between = record.entries().map(entry => entry.event.body).filter(body => body.kind === "device.added" || body.kind === "device.removed").map(body => body.kind === "device.added" ? body.device.key : body.device)

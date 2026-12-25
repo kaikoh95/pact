@@ -1,5 +1,4 @@
-// Films for tests, made from one short committed one (40 s, 10 pictures a second with a fresh one every 2 s, and sound)
-// by copying its pictures and sound, without making them again.
+// film.mp4: 40 s, 10 pictures a second with a fresh one every 2 s, and sound.
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import {
@@ -42,7 +41,6 @@ export async function remake(to: string, o: { seconds?: number; sound?: boolean;
   return to
 }
 
-/** As a crash leaves it: fragments, cut off in the middle of one. */
 export async function cutOff(to: string) {
   await remake(to, { fragments: true })
   const whole = readFileSync(to)
@@ -50,7 +48,6 @@ export async function cutOff(to: string) {
   return to
 }
 
-/** What is in a piece, read back. */
 export async function inside(bytes: Uint8Array) {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const video = (await input.getPrimaryVideoTrack())!, audio = await input.getPrimaryAudioTrack()

@@ -1,10 +1,8 @@
-// The live picture from the hands to the browsers that watch one window: hands, lines and the clock are all pretend.
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Hands } from "../src/hands.ts"
 import { HEAD, openLive } from "../src/live.ts"
 
-/** Hands that give one picture for each that is asked for, when the test lets time pass. */
 function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {}) {
   let now = 0, owed = 0, asks = 0, fresh = true
   const told: { do: string; with: any }[] = [], shots: ((p: Buffer) => void)[] = [], ticks = new Set<() => void>(), later: [number, () => void][] = []
@@ -33,7 +31,6 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
     for (const listen of shots) listen(picture)
     return true
   }
-  /** One browser watching. It answers each picture `there` ms after it was sent, unless it is deaf. */
   function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number; spread?: (bits: number) => void; piece?: (length: number) => void } = {}) {
     const got: { n: number; flags: number; bytes: number; at: number; over: string }[] = [], moved: string[] = []
     const state = { deaf: false, pieces: 0 }
@@ -85,7 +82,7 @@ test("may() is asked before each picture, and once it says no, no byte leaves", 
   const w = world({ size: 90_000 })
   const one = w.viewer({ may: () => yes, behind: () => behind })
   w.pass(1000)
-  behind = true // the line takes nothing: pieces of a picture wait here
+  behind = true
   w.pass(200)
   yes = false
   behind = false
@@ -174,7 +171,6 @@ test("while a call is on, pictures go in pieces of 4 KB, spread out at 60% of wh
     assert.ok(w.asked("liveChange").some(c => c.with.rate <= spread.at(-1)!), "the pictures are made small enough to fit")
     assert.ok(one.live.rate() <= before, "and the line isn't taken to carry more than before the call")
     if (way === "direct") {
-      // the line's own pace does this on the meeting point
       const apart = times.slice(1).map((at, i) => at - times[i]!)
       assert.ok(Math.min(...apart) >= Math.floor(4096 * 8000 / spread.at(-1)!) - 1, `pieces ${Math.min(...apart)} ms apart`)
     }

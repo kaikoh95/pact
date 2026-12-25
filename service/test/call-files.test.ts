@@ -1,4 +1,3 @@
-// A call's sound file: what it is called, and what goes to the Trash when a job is forgotten. Pure.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { callName, withoutJob, type CallKept } from "../src/call-files.ts"

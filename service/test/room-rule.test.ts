@@ -1,4 +1,3 @@
-// A room's own rule (in code, a circle's): who may change it, what the other Macs take, and what follows it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { newKeys } from "../../engine/src/crypto.ts"
@@ -11,11 +10,9 @@ import { nextRuling, ruleAmong, ruleToStart, signRuling, signsAgain, takesRuling
 
 const keys = (n: number) => newKeys(new Uint8Array(32).fill(n))
 const ana = keys(1), anaSecond = keys(2), ben = keys(3), chi = keys(4)
-// Ana started the room "family". Its list is number 4, and her card, number 2, names her two Macs.
 const at: Starts = { circle: "family", list: 4, card: 2, keys: [ana.key, anaSecond.key] }
 const ruling = (rule: RoomRule, by = ana, more: Partial<Ruling> = {}, held?: Signed<Ruling>, under = at) => signRuling({ ...nextRuling(held, rule, under), ...more }, by)
 
-/** A Mac of the room: it keeps whichever rule it takes. */
 function mac(knows: Starts = at) {
   let held: Signed<Ruling> | undefined
   return { knows, hears(s: Signed<Ruling>) { if (takesRuling(held, s, this.knows)) held = s; return this }, get rule() { return held?.what.rule } }
@@ -32,14 +29,12 @@ test("only whoever looks after the room sets its rule: any Mac on their card, an
 
 test("a change that one member forges is refused by the others", () => {
   const real = ruling({ by: "all" })
-  // Ben writes Ana's rule over with his own key, with hers and a made-up signature, and with her signature on other words
   const forged: Signed<Ruling>[] = [
     ruling({ by: "leader", leader: "ben" }, ben, {}, real),
     { ...ruling({ by: "leader", leader: "ben" }, ben, {}, real), key: ana.key },
     { ...real, what: { ...real.what, v: 2, rule: { by: "leader", leader: "ben" } } },
   ]
   for (const one of forged) assert.equal(mac().hears(real).hears(one).rule?.by, "all")
-  // no server and no Mac can bring an older rule back, or the same one twice
   const next = ruling({ by: "most" }, ana, {}, real)
   assert.deepEqual(mac().hears(real).hears(next).hears(real).rule, { by: "most" })
   assert.equal(takesRuling(next, next, at), false)
@@ -47,22 +42,18 @@ test("a change that one member forges is refused by the others", () => {
 
 test("whoever handed the room over, and a Mac taken off the card, can't set its rule any more", () => {
   const real = ruling({ by: "all" })
-  // Ana hands the room to Ben with list 5. Ben's Mac signs the rule again as it is, under that list
   const bens: Starts = { circle: "family", list: 5, card: 1, keys: [ben.key] }
   assert.equal(signsAgain(real, bens), true)
   assert.equal(signsAgain(real, at), false, "while a Mac on the starter's card signed it, nothing is signed again")
   const again = ruling(real.what.rule, ben, {}, real, bens)
   assert.deepEqual(again.what, { circle: "family", list: 5, card: 1, v: 2, rule: { by: "all" } })
-  // Ana signs one more, counted far ahead. A Mac that has heard of the handover refuses it
   const late = ruling({ by: "leader", leader: "ana" }, ana, { v: 1000 }, real)
   assert.deepEqual(mac(bens).hears(again).hears(late).rule, { by: "all" })
-  // A Mac that hasn't heard of it takes hers, and Ben's replaces it as soon as the list is there
   const behind = mac().hears(real).hears(late)
   assert.equal(behind.rule?.by, "leader")
   assert.equal(takesRuling(late, again, at), false, "signed under a list that isn't here yet: it comes again after the list")
   behind.knows = bens
   assert.deepEqual(behind.hears(again).rule, { by: "all" })
-  // her lost Mac is taken off her card, which is number 3 then: what it signs under the card before loses to her next one
   const after: Starts = { ...at, card: 3, keys: [ana.key] }
   const lost = ruling({ by: "most" }, anaSecond, { v: 1000 }, real)
   const hers = ruling({ by: "all" }, ana, {}, real, after)
@@ -74,15 +65,12 @@ test("whoever handed the room over, and a Mac taken off the card, can't set its 
 test("a member who was away, and one who has just come in, end with the rule as it is now", () => {
   const one = ruling({ by: "all" }), two = ruling({ by: "most" }, ana, {}, one), three = ruling({ by: "leader", leader: "ben" }, anaSecond, {}, two)
   const now = { by: "leader", leader: "ben" }
-  // whatever order they arrive in, and however often
   for (const order of [[one, two, three], [three, two, one], [two, three, one, two], [three], [one, three, three, two]]) {
     const m = mac()
     for (const s of order) m.hears(s)
     assert.deepEqual(m.rule, now)
   }
-  // someone new has the list and the cards they came in with, and takes it from whichever Mac says it first
   assert.deepEqual(mac({ ...at, list: 5 }).hears(three).rule, now)
-  // two Macs of the starter changed it at the same moment: every Mac keeps the same one of the two
   const a = ruling({ by: "all" }, ana, {}, three), b = ruling({ by: "most" }, anaSecond, {}, three)
   assert.deepEqual(mac().hears(a).hears(b).rule, mac().hears(b).hears(a).rule)
 })
@@ -110,7 +98,6 @@ test("a room from before rooms had a rule has none, and goes on as it did", () =
   assert.equal(signsAgain(undefined, at), false, "nothing is signed for it until its starter sets one")
   assert.deepEqual(ruleToStart({ by: "most" }, undefined, ["ana", "ben"]), { by: "most" }, "each shared job chooses")
   assert.deepEqual(ruleFor(undefined, [{ by: "most" }, { by: "all" }], ["ana", "ben"]), { by: "most" }, "its promise asks under its newest shared job's rule")
-  // what it kept is read as before, and so is what an older Pact says
   assert.notEqual(readBetween(JSON.stringify({ know: { list: 4, cards: { ana: 2 }, rooms: {} } }), false), null)
 })
 

@@ -3,7 +3,6 @@ import { test } from "node:test"
 import { answerTo, openAloud, reading } from "../src/aloud.ts"
 import type { Job, Question } from "../src/contract.ts"
 
-/** A question of a deed as act.ts makes it: what each line is comes with it. By default only the shop's line. */
 const asked = (title = "Pay $18.00?", lines = ["lamps.example"], more: Partial<Question> = {}): Question => {
   const [, sum, orMore] = /^(?:Pay|Book for) (.+?)( or more)?\?$/.exec(title) ?? []
   return { id: "q1", job: "j1", jobTitle: "Desk lamp", kind: "yes", title, lines, yes: title.startsWith("Book") ? "Book" : "Pay", no: "Not now", at: 1,
@@ -17,7 +16,6 @@ const step = (words: string, why?: string) => ({ id: words, words, ...(why && { 
 const plan = (doing: number) => ["Find the lamp", "Fill in delivery", "Enter your card", "Pay"].map((words, i) =>
   ({ words, state: i < doing ? "done" as const : i === doing ? "doing" as const : "next" as const, who: "pact" as const }))
 
-// The five moments of the trial's job
 const moments = {
   planned: job({ plan: plan(0) }),
   comparing: job({ plan: plan(0), steps: [step("Comparing three lamps")] }),
@@ -42,7 +40,7 @@ test("why, once a reason was given", () => {
   assert.deepEqual(Object.values(moments).map(now => answerTo("why", now)), [null, null, "It's $6.00 cheaper.", "It's $6.00 cheaper.", "It's $6.00 cheaper."])
 })
 test("what's left, from the plan", () => {
-  assert.equal(answerTo("left", job()), null) // before the plan is there, nothing can be said
+  assert.equal(answerTo("left", job()), null)
   assert.equal(answerTo("left", moments.checkout), "Still to do: enter your card, pay.")
   assert.equal(answerTo("left", moments.asking), "This is the last step.")
 })
@@ -72,7 +70,6 @@ test("amounts in words", () => {
   assert.match(reading(asked("Pay ¥11,000?", ["Notes"]), "press", "mac", "ja", "JPY"), /一万千円/)
   assert.match(reading(asked("Pay SEK 249.00?", ["Notes"]), "press", "mac"), /two hundred and forty-nine SEK/)
 })
-// everything a card of a payment can hold
 const full = asked("Pay $18.00?", ["“It is at bank.example”", "The button says “Pay paypal.com”", "lamps.example", "To mo@example.test", "Filled in: Monday, Ana Tan",
   "This page asks for $20.00", "Within your $30.00 limit"], { parts: { sum: "$18.00", own: 0, place: 2, to: [3], found: [5, 6] } })
 
@@ -81,7 +78,6 @@ test("answered with a press: the sum and the shop, who it goes to, what Pact fou
     "Pay eighteen dollars at lamps dot example? To mo@example dot test. This page asks for twenty dollars. Within your thirty dollar limit. The rest is on your screen. Press Pay on your phone.")
   assert.equal(reading(asked("Pay $18.00?", ["lamps.example", "Within your $30.00 limit"], { parts: { sum: "$18.00", place: 0, found: [1] } }), "press", "phone"),
     "Pay eighteen dollars at lamps dot example? Within your thirty dollar limit. Press Pay on your phone.")
-  // the AI's own line isn't something Pact read: leaving only that out says nothing
   assert.equal(reading(asked("Pay $18.00?", ["“Paying”", "lamps.example"], { parts: { sum: "$18.00", own: 0, place: 1 } }), "press", "phone"),
     "Pay eighteen dollars at lamps dot example? Press Pay on your phone.")
   for (const [language, rest] of [["de", "Der Rest steht auf deinem Bildschirm."], ["zh", "其余内容在屏幕上。"], ["ja", "残りは画面に表示されています。"]] as const) {
@@ -103,13 +99,11 @@ test("a booking, a price that may be more, and questions that are no price", () 
   const send = asked("Send this?", ["mail.example", "To Mo", "See you at 7"], { yes: "Send", parts: { place: 0, to: [1] } })
   assert.equal(reading(send, "press", "phone"), "Send this? mail dot example. To Mo. The rest is on your screen. Press Send on your phone.")
   assert.equal(reading(send, { word: "river" }, "phone"), "Send this? mail dot example. To Mo. See you at 7. Press Send on your phone, or say: yes, river.")
-  // one that names no parts is Pact's own question: all of it is read
   assert.equal(reading(asked("Can Pact type for a moment?", ["It needs Safari's keyboard for a second"], { yes: "Go ahead", parts: undefined }), "press", "mac"),
     "Can Pact type for a moment? It needs Safari's keyboard for a second. Press Go ahead on your Mac.")
   assert.equal(reading(asked("Which one?", [], { kind: "open", choices: ["The brass one", "The black one"], parts: undefined }), "press", "phone"), "Which one? The brass one, The black one.")
 })
 
-/** An aloud with a clock that stands until it is moved. */
 function aloud() {
   let at = 0
   const a = openAloud({ now: () => at })
@@ -130,7 +124,7 @@ test("ten steps in ten seconds give one line", () => {
   }
   assert.deepEqual(lines, ["Step 1."])
   a.later(44)
-  assert.equal(a.take(), "Step 10.") // the newest, once 45 seconds are over
+  assert.equal(a.take(), "Step 10.")
 })
 test("nothing for 45 seconds, and a line that hasn't changed, give nothing", () => {
   const a = aloud(), first = job(), second = job({ line: "Comparing prices" })
@@ -162,7 +156,7 @@ test("a question comes before an update, and two come one after the other", () =
   assert.equal(a.take(), "Pay.")
   assert.equal(a.take(), null)
   a.job(second, second)
-  assert.equal(a.take(), null) // neither is read twice
+  assert.equal(a.take(), null)
 })
 test("a question that was answered before it could be read isn't read", () => {
   const a = aloud(), first = job(), second = job({ questions: [asked()] })

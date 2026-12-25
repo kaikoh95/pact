@@ -1,4 +1,3 @@
-// A code for the Home Screen copy of a browser that is already paired.
 import { limits } from "../../engine/src/limits.ts"
 import assert from "node:assert/strict"
 import { test } from "node:test"

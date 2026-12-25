@@ -1,5 +1,3 @@
-// Promises in the service: the heartbeat, a look and what it writes, catching up after sleep, telling only when it
-// matters, the cap that asks, and releasing. The jobs and the record stand in as lists; the time is the test's own.
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,7 +21,6 @@ const MINUTE = 60_000
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const T = new Date(2026, 11, 1, 9, 0).getTime()
 
-/** real: the signed record itself takes every entry, with this Mac's own kind of keys, as the service's does. */
 function world(t: TestContext, real = false) {
   const home = mkdtempSync(join(tmpdir(), "pact-promises-"))
   const store = openPrivate(home), views = openViews()
@@ -37,8 +34,8 @@ function world(t: TestContext, real = false) {
   const state = new Map<string, "asleep" | "looking" | "ended">(), ends: ((job: string, outcome: "done" | "stopped" | "failed") => void)[] = []
   let hooks!: PromiseHooks
   const grants = new Map<string, { grant: string; until: number }>(), theirs: { job: string; words: string; toAi: boolean }[] = []
-  const reads: string[] = [], asked: string[] = [] // what their AI answers next, and what it was asked
-  const opened: { circle: string; words: string }[] = [], on = new Set<string>() // shared jobs opened for a purchase, and which are still on
+  const reads: string[] = [], asked: string[] = []
+  const opened: { circle: string; words: string }[] = [], on = new Set<string>()
   const questions = openQuestions({ private: store, now: () => now, title: () => "" })
   const end = (id: string, outcome: "done" | "stopped" | "failed") => {
     if (state.get(id) === "ended") return
@@ -52,7 +49,6 @@ function world(t: TestContext, real = false) {
       startPromise(ask, promise) {
         const id = `job-${++ids}`
         if (ledger && keys) {
-          // a job's first entries, as the jobs write them
           ledger.write(id, "person", { kind: "pact.opened", terms: { goal: store.keep(ask.words, id), members: [keys.person.id], opened: now, until: promise.until }, devices: [{ id: keys.person.device, name: "Mac", key: keys.person.key }], gate: keys.gate.key })
           ledger.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: "fire", ai: "" } })
           ledger.write(id, "person", { kind: "grant.given", grant: { id: "grant", from: keys.person.id, to: keys.pact.id, ...(ask.mostCents !== undefined && { most: { cents: ask.mostCents, currency: "USD" } }), limits: store.keep("{}", id), until: promise.until } })
@@ -71,7 +67,6 @@ function world(t: TestContext, real = false) {
       desk: { questions, paid: () => 0 },
       tell: (job, words) => void said.push({ job, words }),
       keep() {},
-      // as the jobs do it: the person's own two entries, and the job acts under the fresh grant from then on
       regrant(id, most, until = grants.get(id)!.until) {
         const fresh = `grant-${++ids}`
         if (ledger && keys) regrant({ record: ledger, person: keys.person.id, pact: keys.pact.id, limits: store.keep("{}", id), fresh }, { id, ...grants.get(id)! }, most, until)
@@ -90,7 +85,6 @@ function world(t: TestContext, real = false) {
     shared: { on: shared => on.has(shared), open: async (circle, words) => { const id = `shared-${++ids}`; opened.push({ circle, words }); on.add(id); return id } },
   })
   t.after(() => promises.close())
-  /** The clock moves, and every beat that fell due on the way is given. */
   const pass = (ms: number) => {
     const until = now + ms
     for (;;) {
@@ -102,7 +96,6 @@ function world(t: TestContext, real = false) {
     }
     now = until
   }
-  /** The Mac was asleep: no beat was given meanwhile, and one comes on waking. */
   const asleep = (ms: number) => { now += ms; for (const timer of timers) timer.at = Math.max(timer.at, now); promises.beat() }
   const lookDone = (id: string, details: Record<string, unknown>): Promise<Got> => hooks.tool({ id, kept: store.get("job", id)! } as unknown as Going, "look_done", details)
   const kinds = () => written.map(one => `${one.as} ${one.body.kind}`)
@@ -138,7 +131,6 @@ test("a look is signed by the Pact, Pact's own next look is kept with its reason
   assert.equal(w.noticed.length, 0)
   assert.equal(p.news, undefined)
   assert.match(w.said.at(-1)!.words, /^Look 1: \$162\.00 at shop\.example, unchanged Next look Friday 9am: Sale starts Friday\.$/)
-  // nothing is busy until then, and then the heartbeat starts the next look
   w.pass(3 * DAY - BEAT)
   assert.equal(w.state.get(id!), "asleep")
   w.pass(BEAT)
@@ -180,7 +172,7 @@ test("it is kept when it looked until the date though the price never fell, and 
   const w = world(t)
   const { promise: kept } = await w.promises.handlers.promise(fitbit)
   await w.lookDone(kept!, { found: "$162.00", cents: 16200, next_minutes: 10080 })
-  w.asleep(7 * DAY) // straight to its time: nothing fell away
+  w.asleep(7 * DAY)
   await w.lookDone(kept!, { found: "$162.00", cents: 16200, next_minutes: 10080 })
   assert.deepEqual(w.noticed, ["The lowest price for a Fitbit Air"], "one line for the week")
   assert.equal(w.store.get("promise", kept!)!.news?.words, "This week: 2 looks, lowest $162.00")
@@ -194,7 +186,7 @@ test("it is kept when it looked until the date though the price never fell, and 
 
   const { promise: broken } = await w.promises.handlers.promise({ what: "a cheaper flight", by: w.at() + 3 * DAY })
   await w.lookDone(broken!, { found: "$410.00", cents: 41000 })
-  w.asleep(10 * DAY) // off over the date and its day of grace
+  w.asleep(10 * DAY)
   const ended = w.store.get("promise", broken!)!.ended!
   assert.equal(ended.outcome, "broken")
   assert.match(ended.why, /The date passed without my last look/)
@@ -295,11 +287,8 @@ test("the whole story is in the job's own signed record, which verifies, and the
     ["person promise.made", "pact promise.looked", "person promise.changed", "pact promise.looked", "person promise.ended"])
   assert.deepEqual(w.ledger!.checked(id!), { entries: 8, ok: true })
   assert.deepEqual(w.ledger!.state(id!).promise, { by: fitbit.by, looks: 2, paused: false, ended: "released" })
-  // what was promised and found stays in words on this Mac: the record holds only their prints
   assert.ok(!JSON.stringify(entries).includes("Fitbit") && !JSON.stringify(entries).includes("$158"))
 })
-
-// ---------- Steering a promise in words ----------
 
 test("a budget changed in the person's own words is signed by them as a fresh grant, shows in its sentence and trail, and binds the next look", async t => {
   const w = world(t, true)
@@ -313,7 +302,6 @@ test("a budget changed in the person's own words is signed by them as a fresh gr
   assert.deepEqual(entries.slice(-3).map(entry => `${entry.event.by.as} ${entry.event.body.kind}`), ["person grant.ended", "person grant.given", "person promise.changed"])
   const fresh = w.grants.get(id!)!.grant
   assert.deepEqual(entries.at(-1)!.event.body, { kind: "promise.changed", terms: (entries.at(-1)!.event.body as { terms: string }).terms, by: fitbit.by, grant: fresh, budget: { cents: 20_000, currency: "USD" } })
-  // the grant it was given stays as it was signed, ended, and the new one stands in its place
   assert.deepEqual([state.grants.grant!.most, state.grants.grant!.ended], [{ cents: 15_000, currency: "USD" }, true])
   assert.deepEqual([state.grants[fresh]!.most, state.grants[fresh]!.ended, state.grants[fresh]!.after], [{ cents: 20_000, currency: "USD" }, false, "grant"])
   assert.deepEqual(w.ledger!.checked(id!), { entries: entries.length, ok: true })
@@ -322,7 +310,6 @@ test("a budget changed in the person's own words is signed by them as a fresh gr
   assert.equal(p.notes!.at(-1)!.words, "You changed the budget to under $200")
   assert.match(w.said.at(-1)!.words, /^You changed the budget to under \$200\. I’ll keep looking/)
   assert.deepEqual(w.theirs.at(-1), { job: id!, words: "make it under $200", toAi: false }, "their words are in the job, and are no steering for an AI")
-  // the next look pays under the fresh grant: $180 is within it, and would have been over the $150 it had
   w.ledger!.write(id!, "pact", { kind: "action.asked", action: { id: "a1", grant: fresh, act: "press", meaning: "pay", where: { app: "com.apple.Safari", site: "shop.example" }, money: { cents: 18_000, currency: "USD" }, what: w.store.keep("Buy now", id!) } })
   assert.equal(overJob(w.ledger!.state(id!), w.ledger!.state(id!).deeds.a1!), false)
   assert.throws(() => w.ledger!.write(id!, "pact", { kind: "action.asked", action: { id: "a2", grant: "grant", act: "press", meaning: "pay", where: { app: "com.apple.Safari" }, what: w.store.keep("Buy", id!) } }), "nothing more is asked under the grant that ended")
@@ -365,7 +352,6 @@ test("the parts that were read are changed and signed, what is no part goes to t
   assert.equal(w.kinds().at(-1), "person promise.changed")
   assert.equal(w.theirs.at(-1)!.toAi, true, "the words go to the next look's AI")
   assert.deepEqual(p.notes!.map(note => note.by), ["you", "you", "you", "you"])
-  // no AI of theirs can be asked: nothing is guessed, and the words are passed on as they are
   const signed = w.written.length
   const unread = await w.promises.handlers.steerPromise({ id: id!, words: "skip the refurbished ones" })
   assert.deepEqual(unread, { changed: ["You said for the next look: “skip the refurbished ones”"], unread: true })
@@ -384,21 +370,16 @@ test("only the owner steers a promise or changes its budget: a friend's browser 
   }
 })
 
-// ---------- A room's promise that would buy ----------
-
 test("a room's promise never pays without its room: paying always waits for a shared job there, under the room's rule", async t => {
   const own = { promise: {} }, ofRoom = { promise: {}, circle: "family" }, sharedJob = { room: "r1", circle: "family" }
-  // whatever pays waits for the room, before any shared job is open for it and whatever its limits would allow
   assert.deepEqual((["pay", "book"] as const).map(meaning => [waitsForRoom(ofRoom, meaning), roomPromisePays(ofRoom, meaning)]), [[true, true], [true, true]])
   assert.deepEqual((["look", "harmless", "unsure", "send", "sign_in"] as const).map(meaning => waitsForRoom(ofRoom, meaning)), [false, false, false, false, false])
   assert.deepEqual((["pay", "book", "send"] as const).map(meaning => waitsForRoom(own, meaning)), [false, false, false], "a promise outside a room is its person's alone")
   assert.deepEqual((["pay", "unsure", "send", "sign_in", "look"] as const).map(meaning => waitsForRoom(sharedJob, meaning)), [true, true, true, false, false], "a shared job's own job is as it was")
-  // a room from before rooms had a rule: the one it last started a shared job with, where it still fits, and otherwise everyone's yes
   assert.deepEqual(ruleFor(undefined, [], ["ana", "ben"]), { by: "all" })
   assert.deepEqual(ruleFor(undefined, [{ by: "own" }, { by: "most" }, { by: "all" }], ["ana", "ben"]), { by: "most" })
   assert.deepEqual(ruleFor(undefined, [{ by: "leader", leader: "cat" }], ["ana", "ben"]), { by: "all" }, "a leader who is out decides nothing")
   assert.deepEqual(ruleFor(undefined, [{ by: "leader", leader: "ben" }], ["ana", "ben"]), { by: "leader", leader: "ben" })
-  // the room's own rule comes before whatever its shared jobs were started with
   assert.deepEqual(ruleFor({ by: "most" }, [{ by: "all" }], ["ana", "ben"]), { by: "most" })
   assert.deepEqual(ruleFor({ by: "leader", leader: "cat" }, [{ by: "most" }], ["ana", "ben"]), { by: "all" }, "the room's leader is out: everyone, not an older job's rule")
 
@@ -429,7 +410,6 @@ test("a no from the room, or no answer in time, buys nothing and leaves the prom
   assert.match(w.room.at(-1)!, /The room said no to “Pay \$129\.00”, so nothing was bought\. I go on looking\.$/)
   w.roomSaid(id!, { is: "late", title: "Pay $129.00?" })
   assert.match(w.store.get("promise", id!)!.notes!.at(-1)!.words, /didn’t answer “Pay \$129\.00” in time, so nothing was bought/)
-  // the look ends as any look does, and the next one comes
   await w.lookDone(id!, { found: "$129.00 at shop.example. The room didn’t say yes.", cents: 12900 })
   p = w.store.get("promise", id!)!
   assert.equal(p.ended, undefined)
@@ -450,8 +430,6 @@ test("when a look is next reads as a person says it", () => {
   assert.equal(when(T + 14 * DAY, T), "15 December 9am")
 })
 
-// ---------- Glancing along the way ----------
-
 test("a sighting is taken only for the person's own open promise, is signed by the Pact, and tells at once when it meets what they asked", async t => {
   const w = world(t, true)
   const { promise: id } = await w.promises.handlers.promise(fitbit)
@@ -462,24 +440,19 @@ test("a sighting is taken only for the person's own open promise, is signed by t
   await w.lookDone(resting!, { found: "$40.00" })
   await w.promises.handlers.changePromise({ id: resting!, pause: true })
   const job = { id: "shopping", kept: { title: "Order the weekly groceries" } }
-  // what the job's AI is told: the open one, by its id, and never one that ended or is paused
   assert.match(w.watching(job)!, new RegExp(`never go looking[\\s\\S]*- ${id}: the lowest price for a Fitbit Air \\(to be told at once when: under \\$150\\)$`))
   const before = w.kinds().length, news = w.noticed.length
   for (const promise of ["nobody's", gone, resting, undefined]) assert.match((await w.saw(job, { promise, found: "$1.00", cents: 100 })).words, /nothing was noted/)
-  // a part of somebody else's job, and a look of the promise itself, have nothing to note it for
   assert.equal(w.watching({ id: "part", kept: { title: "A part", part: { list: "l", part: "p", for: "Sam" } } }), undefined)
   assert.match((await w.saw({ id: "part", kept: { title: "A part", part: { list: "l", part: "p", for: "Sam" } } }, { promise: id, found: "$1.00", cents: 100 })).words, /nothing was noted/)
   assert.match((await w.saw({ id, kept: w.store.get("job", id!)! }, { promise: id, found: "$1.00", cents: 100 })).words, /nothing was noted/)
   assert.equal(w.kinds().length, before, "nothing was written for any of them")
   assert.equal(w.noticed.length, news)
 
-  // seen, and not under $150: noted and signed, and nobody is told
   assert.match((await w.saw(job, { promise: id, found: "$155.00 at market.example", where: "market.example", cents: 15500, tell: true })).words, /^Noted/)
   assert.equal(w.kinds().at(-1), "pact promise.seen")
   assert.equal(w.noticed.length, news, "the amount they named is held to the price that was read, whatever the AI says")
-  // the same page again in the same job is one line
   assert.match((await w.saw(job, { promise: id, found: "$155.00, still", where: "market.example", cents: 15500 })).words, /noted already/)
-  // under $150: they are told at once
   w.pass(MINUTE)
   await w.saw(job, { promise: id, found: "$149.00 at market.example", where: "market.example", cents: 14900 })
   assert.equal(w.noticed.length, news + 1)
@@ -490,7 +463,6 @@ test("a sighting is taken only for the person's own open promise, is signed by t
   ])
   assert.match(p.news!.words, /^Seen while doing “Order the weekly groceries”: \$149\.00/)
   assert.equal(p.looks.length, 1, "it is no look")
-  // the real record took both, signed by this Mac's Pact, and the next look is told of them
   const entries = w.ledger!.entries(id!).filter(entry => entry.event.body.kind === "promise.seen")
   assert.equal(entries.length, 2)
   assert.ok(entries.every(entry => entry.event.by.as === "pact" && (entry.event.body as { job: string }).job === "shopping"))

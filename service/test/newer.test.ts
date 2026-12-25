@@ -81,13 +81,13 @@ test("the Mac asks its own repository soon after the start, daily and when Setti
   const release = (tag: string) => () => ({ status: 200, json: async () => ({ tag_name: tag, assets: [dmg] }) })
   assert.deepEqual([asked.length, waits.map(wait => wait.ms)], [0, [10_000]], "nothing is asked at the very start")
 
-  waits.shift()!.done() // soon after the start: not online
+  waits.shift()!.done()
   await settle()
   assert.deepEqual(asked, ["https://api.github.com/repos/someone/pact/releases/latest"])
   assert.deepEqual([newer.newer(), notices, changes, waits.map(wait => wait.ms)], [undefined, [], 0, [24 * 60 * 60 * 1000]])
 
   answer = release("v0.1.15")
-  newer.opened() // Settings, within the hour of the last time: not asked
+  newer.opened()
   at += 60 * 60 * 1000 + 1
   newer.opened()
   await settle()
@@ -95,7 +95,7 @@ test("the Mac asks its own repository soon after the start, daily and when Setti
 
   for (const failed of [() => ({ status: 403, json: async () => ({}) }), () => ({ status: 429, json: async () => ({}) }), () => ({ status: 200, json: async () => { throw new Error("no JSON") } })]) {
     answer = failed
-    waits.shift()!.done() // the next day
+    waits.shift()!.done()
     await settle()
   }
   assert.deepEqual([asked.length, newer.newer(), notices, changes], [5, "0.1.15", ["0.1.15"], 1], "a failure changes nothing and says nothing")
@@ -109,7 +109,6 @@ test("the Mac asks its own repository soon after the start, daily and when Setti
   await settle()
   assert.deepEqual([newer.newer(), notices], ["0.1.16", ["0.1.15", "0.1.16"]])
 
-  // after a restart, what was told of is still known
   const again: string[] = []
   const next = openNewer({ version: "0.1.14", repository: "someone/pact", now: () => at, get: async () => answer(), later: (ms, done) => { waits.push({ ms, done }); return () => {} }, told: { get: () => kept, put: version => void (kept = version) }, changed() {}, notify: version => again.push(version) })
   waits.pop()!.done()

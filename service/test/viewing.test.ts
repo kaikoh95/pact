@@ -1,4 +1,3 @@
-// One window's part in the live picture: what it asks for on its line, and what it is sent. Hands, jobs and line pretend.
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Hands } from "../src/hands.ts"
@@ -127,7 +126,7 @@ test("says when the picture of a number sent to this window was captured", async
   const one = w.viewing(w.wire, everything)
   await one.live({ job: "lamp", on: true })
   w.shoot()
-  assert.equal(one.drawn(1), 0) // the stand-in's pictures carry no time
+  assert.equal(one.drawn(1), 0)
   assert.equal(one.drawn(2), undefined)
   assert.equal(one.drawn("1"), undefined)
   await one.live({ job: "lamp", on: false })
@@ -144,7 +143,6 @@ test("their Mac's whole screen with no job is for its person's own windows alone
   const hands = { here: true, onPicture: () => () => {}, onHere: () => () => {}, async ask(what: string, details: unknown) { w.told.push({ do: what, with: details }); return { did: true } } } as unknown as Hands
   const viewing = openViewing({ hands, jobs })
   const browser = (what: "mine" | "friend" | "second") => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
-  // a friend's reach as friends.ts makes it: one job, and a whole screen only as its owner shows it
   const friend = { ...everything, whole: () => true, may: (_: string, details: unknown) => (details as { job?: string }).job === "lamp" }
   for (const [who, reach] of [["a friend", friend], ["a friend without a visit", reachOf(browser("friend"))], ["a second yes", reachOf(browser("second"))]] as const) {
     await assert.rejects(viewing(w.wire, reach).live({ job: YOUR_MAC, on: true }), /Only you can see your Mac's whole screen/, who)
@@ -161,7 +159,6 @@ test("their Mac's whole screen with no job is for its person's own windows alone
   mine.close()
   assert.equal(lockings.size, 0, "and nothing is left listening")
 
-  // their fingers: the person's own reach the whole screen or the locked one, a friend's never
   const own = openFingers({ hands, jobs: { window: () => undefined, holds: () => false }, mac: { locked: () => locked } })
   await own.keys({ job: YOUR_MAC, words: "a" })
   assert.equal(w.told.at(-1)!.do, "unlock")

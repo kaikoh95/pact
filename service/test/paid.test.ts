@@ -1,4 +1,3 @@
-// A pay press counts as paid unless the window afterwards shows a refusal or an error.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { notPaid, payRefused } from "../src/paid.ts"
@@ -13,7 +12,7 @@ test("a refusal or an error in the window means it was not paid, and nothing els
     ["| Something went wrong", true],
     ["| Invalid card number", true],
     ["| Thank you. Your order is placed.\n| Order total $24.00", false],
-    ["| Lamp C\n| Order total\n| $31.00", false], // no receipt line, and still paid
+    ["| Lamp C\n| Order total\n| $31.00", false],
     ["", false],
   ]
   for (const [shown, refused] of cases) assert.equal(payRefused(shown), refused, shown)

@@ -1,4 +1,3 @@
-// The order a window is read in. The same cases are read by mac/Tests/HandTests/ReadingTests.swift.
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
@@ -7,7 +6,6 @@ import { listed, readNames, type Box, type Item } from "./hand-read.ts"
 type Tree = ["group", Box, Tree[]] | ["control" | "word", string, Box]
 const cases: { about: string; tree: Tree[]; read: string[] }[] = JSON.parse(readFileSync(new URL("reading-cases.json", import.meta.url), "utf8"))
 
-/** A page's tree as hand-read.ts gets it. */
 function items(tree: Tree[]): Item[] {
   const found: Item[] = []
   const add = (one: Tree, within: string[]) => {

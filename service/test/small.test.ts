@@ -1,4 +1,3 @@
-// A recording's second, smaller file stands beside it under a name both sides work out alike.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { smallOf } from "../src/files.ts"

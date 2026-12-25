@@ -1,5 +1,3 @@
-// The place that keeps and mails invitations, with every server it asks stood in for. No mail goes and no database
-// is touched. What it says of who confirmed is then read as an owner's Mac reads it.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { ed25519 } from "@noble/curves/ed25519.js"
@@ -16,7 +14,6 @@ const token = (letter: string) => letter.repeat(86)
 const mac = (() => { const made = newKeys(); return { secret: b64(made.secret), public: b64(made.public) } })()
 const card = (letter: string) => sealCard(token(letter), { name: "Owner" })
 
-/** Stands in for the sign-in server, the database's functions and the mail provider, and keeps what each was sent. */
 function world(o: { id?: string; email?: string; name?: string; rpc?: Record<string, unknown>; refuse?: string[]; signs?: boolean } = {}) {
   const rpcs: { name: string; params: Record<string, unknown> }[] = [], mails: { to: string; subject: string; html: string; text: string }[] = []
   const env = (name: string) => (name === "PACT_INVITE_SIGNING" ? (o.signs === false ? undefined : b64(seed)) : settings[name])
@@ -52,15 +49,13 @@ test("one mail to each address, in one layout: the Circle always, and a tile for
   assert.ok(mail!.html.includes("and asks you to be their second yes for purchases above") && mail!.html.includes("$100.00") && mail!.text.includes("purchases above: $100.00"))
   assert.ok(mail!.text.includes("Nothing happens until you do."))
   assert.ok(!mail!.html.includes("<b>Example") && !mail!.html.includes("evil.example.com") && !mail!.html.includes("free text") && !mail!.text.includes("evil.example.com"))
-  assert.ok(!mail!.html.includes("n".repeat(40)) && !mail!.text.includes("n".repeat(40))) // 60 signs of a name at most
+  assert.ok(!mail!.html.includes("n".repeat(40)) && !mail!.text.includes("n".repeat(40)))
   assert.ok(!w.mails[1]!.html.includes(token("a")) && w.mails[1]!.html.includes(token("b")))
-  // what is kept: hashes, flags and sealed cards. No address, no token, no circle's name, no amount
   const [sent] = w.rpcs
   assert.equal(sent!.name, "invitation_send")
   assert.deepEqual([sent!.params.p_circle, sent!.params.p_second, sent!.params.p_seal], [true, true, mac.public])
   assert.deepEqual(sent!.params.p_codes, [hashOf(token("a")), hashOf(token("b"))])
   for (const not of ["example.com", token("a"), "Hikers", "10000"]) assert.ok(!JSON.stringify(w.rpcs).includes(not), not)
-  // a plain one makes a friend and says nothing else
   const plain = world()
   await plain.ask({ action: "invite", seal: mac.public, invites: [invite("a", "sam@example.com")] })
   for (const not of ["the room", "purchases above", "undefined"]) assert.ok(!plain.mails[0]!.html.includes(not) && !plain.mails[0]!.text.includes(not), not)
@@ -129,7 +124,6 @@ test("confirm: only for whom it fits, never one's own, and nothing is written be
   assert.equal((await world({ rpc: { invitation_decline: "other" } }).ask({ action: "decline", token: token("a") })).status, 403)
 })
 
-/** Sam confirms, and two browsers of Sam's leave their keys. What the owner's Mac is then told, as the database would hold it. */
 async function confirmed(o: { link?: boolean; signs?: boolean } = {}) {
   const sam = { id: SAM, email: "sam@example.com", name: "Sam", ...o.signs === false && { signs: false } }
   const them = await accountHash(SAM)
@@ -140,7 +134,6 @@ async function confirmed(o: { link?: boolean; signs?: boolean } = {}) {
   for (const browser of browsers) assert.equal((await w.ask({ action: "register", tie: TIE, name: "Phone", devices: [browser, { ...browser, use: "second", key: browser.key.toUpperCase() }] })).status, 200)
   const puts = w.rpcs.filter(one => one.name === "device_put").map(one => one.params)
   assert.equal(puts.length, 4)
-  // no address, name or token is kept in the clear, and nothing of Sam's sign-in went anywhere but to the sign-in server
   for (const not of ["sam@example.com", "\"Sam\"", token("a"), "Bearer"]) assert.ok(!JSON.stringify(w.rpcs).includes(not), not)
   const said = {
     invitations: [{ code: hashOf(token("a")), state: "confirmed", them, sig: confirm.p_sig, link: !!o.link }],
@@ -156,11 +149,8 @@ test("mailed and confirmed by its address: accepted, with the keys of every brow
   assert.deepEqual(became(kept("sam@example.com"), look, 0), { state: "accepted", them, tie: TIE, address: "sam@example.com", name: "Sam" })
   assert.deepEqual(leftFor(look.ties[0], "friend").map(one => one.key), [browsers[1]!.key, browsers[0]!.key], "two browsers of one account, the one seen last first")
   assert.equal(leftFor(look.ties[0], "second").length, 2)
-  // mailed to someone else: whoever confirmed gets nothing of it
   assert.deepEqual(became(kept("alex@example.com"), look, 0), { state: "sent" })
-  // a link is nobody's until its owner says so
   assert.deepEqual(became(kept(), readLook((await confirmed({ link: true })).said, { me: mac, owner: OWNER, by: BY }), 0), { state: "asks", them, tie: TIE, address: "sam@example.com", name: "Sam" })
-  // nobody answered, declined, and over
   assert.deepEqual(became(kept(), { invitations: [{ code: hashOf(token("a")), state: "open" }], ties: [] }, 0), { state: "sent" })
   assert.deepEqual(became(kept(), { invitations: [{ code: hashOf(token("a")), state: "declined" }], ties: [] }, 0), { state: "declined" })
   assert.deepEqual([became(kept(), { invitations: [], ties: [] }, 999), became(kept(), { invitations: [], ties: [] }, 1000)], [{ state: "sent" }, { state: "gone" }])
@@ -170,22 +160,16 @@ test("whoever can write rows but not sign makes up nobody: an unsigned or altere
   const { said, them } = await confirmed()
   const read = (altered: unknown, with_: Partial<Parameters<typeof readLook>[1]> = {}) => readLook(altered, { me: mac, owner: OWNER, by: BY, ...with_ })
   const tie = said.ties[0]!, device = tie.devices[0]!
-  // their own key in a friend's place
   const swapped = read({ ...said, ties: [{ ...tie, devices: [{ ...device, key: "z".repeat(43) }, ...tie.devices.slice(1)] }] })
   assert.equal(swapped.ties[0]!.devices.length, 3)
   assert.ok(!swapped.ties[0]!.devices.some(one => one.key === "z".repeat(43)))
-  // a friend's key moved to the use that says a second yes
   assert.equal(read({ ...said, ties: [{ ...tie, devices: [{ ...device, use: "second" }] }] }).ties[0]!.devices.length, 0)
-  // a confirmation that names another account
   assert.deepEqual(read({ ...said, invitations: [{ ...said.invitations[0]!, them: "f".repeat(64) }] }).invitations, [])
-  // who confirmed, as another owner's Mac would have been told, or for another account
   assert.equal(read(said, { owner: SAM }).ties[0]!.who, undefined)
   assert.equal(read({ ...said, ties: [{ ...tie, them: "f".repeat(64) }] }).ties[0]!.who, undefined)
   assert.deepEqual(became(kept("sam@example.com"), read({ ...said, ties: [{ ...tie, them: "f".repeat(64) }] }), 0), { state: "sent" })
-  // sealed to another Mac's key, it can't be opened at all
   const other = newKeys()
   assert.equal(read(said, { me: { secret: b64(other.secret), public: b64(other.public) } }).ties[0]!.who, undefined)
-  // a place that doesn't sign is believed only by a Mac whose portal names no key for it
   const unsigned = (await confirmed({ signs: false })).said
   assert.deepEqual(became(kept("sam@example.com"), read(unsigned), 0), { state: "sent" })
   assert.deepEqual(became(kept("sam@example.com"), readLook(unsigned, { me: mac, owner: OWNER }), 0), { state: "accepted", them, tie: TIE, address: "sam@example.com", name: "Sam" })
@@ -216,12 +200,10 @@ test("someone who accepted under an older Pact is tied to their account by the b
   const them = await accountHash(SAM)
   const look = readLook({ invitations: [], ties: [{ id: TIE, them, who: claim.p_who, devices: [{ use: "friend", key, print, sign, sig: claim.p_sig, way: false, seen: 1 }] }] }, { me: mac, owner: OWNER, by: BY })
   assert.deepEqual([look.ties[0]!.who?.address, look.ties[0]!.devices.length], ["sam@example.com", 1])
-  // a proof made for another account, or with another key
   for (const bad of [proof(OWNER), proof(SAM, new Uint8Array(32).fill(4))]) {
     const other = world({ id: SAM, email: "sam@example.com", rpc })
     assert.deepEqual([(await other.ask({ action: "claim", sign, proof: bad, key, print })).status, other.rpcs.length], [403, 0])
   }
-  // their own Mac's list is nothing to claim from
   const own = world({ rpc })
   assert.deepEqual([await (await own.ask({ action: "claim", sign, proof: proof(OWNER), key, print })).json(), own.rpcs.map(one => one.name)], [{ ties: [] }, ["adopt_see"]])
 })

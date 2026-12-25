@@ -1,5 +1,3 @@
-// A member's hand in somebody else's window, as the owner's record has it. Values in, values out: the record is the
-// engine's own rules over a list of entries held here.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { append } from "../../engine/src/record.ts"
@@ -44,7 +42,6 @@ test("a member's Pact presses in the owner's window: the record has it under the
   const touch = hands.touch(log.id, signing.guest, signed)
   assert.equal(read(log.entries).control, signing.guest)
   assert.deepEqual(lent, [true])
-  // the gate writes the action for that touch, under the member's own grant
   const asked: Body = { kind: "action.asked", action: action("a1", "harmless", { grant: signing.grant, touch }) }
   assert.equal(accepts(read(log.entries), log.event(gatekeeper, asked), 10), null)
   log.add(gatekeeper, asked)
@@ -52,23 +49,18 @@ test("a member's Pact presses in the owner's window: the record has it under the
   const made = log.entries.find(entry => entry.event.body.kind === "touch.made")!
   assert.deepEqual(made.event.by, { as: "guest", id: signing.guest, pact: true })
 
-  // the turn ends with what their Mac signed along with the touch, and the owner's own Pact has the window again
   hands.back(log.id)
   assert.equal(read(log.entries).control, "pact")
   assert.deepEqual(lent, [true, false])
-  // a second turn, and the same touch can't be written twice
   const again = signFar({ signing, wanted, pact: false, person: benMac.secret, pactKey: benPact.secret, ids: ids(2) })
   hands.touch(log.id, signing.guest, again)
   assert.throws(() => hands.touch(log.id, signing.guest, again))
-  // the owner takes the window in the middle of that turn, and hands it back to their own Pact
   log.add(person, { kind: "control.taken", why: "touched" })
   hands.back(log.id)
   log.add(person, { kind: "control.returned" })
   assert.equal(read(log.entries).guests[signing.guest]!.wait, true)
-  // the switch is still on: the next touch is let in by the owner's Mac giving control again
   hands.touch(log.id, signing.guest, signFar({ signing, wanted, pact: true, person: benMac.secret, pactKey: benPact.secret, ids: ids(3) }))
   assert.equal(read(log.entries).control, signing.guest)
-  // for good: their visit ends, and they can't come into this job again
   hands.out(log.id, benMac.key, "left")
   assert.equal(read(log.entries).control, "pact")
   assert.equal(guestOf(read(log.entries), benMac.key, 10), "over")
