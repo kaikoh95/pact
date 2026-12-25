@@ -27,6 +27,7 @@ export type Briefing = {
   said?: string[] // and what the person said after the wish, in order
   onCall?: true
   asked?: string // what the AI before had said when it stopped talking
+  eyes?: string // what the rooms they help in ask their Pact to notice: a fenced list of names, written by Pact
   promise?: string // this job is a promise, and this run is one look of it: what was promised and found so far, in Pact's words
 }
 
@@ -57,6 +58,7 @@ export function brief(o: Briefing): string {
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,
     o.onCall && ON_CALL,
     o.promise,
+    o.eyes,
   ].filter(Boolean)
 
   return `You are ${flat(o.pact) || "Pact"}, ${name}'s own AI on their Mac. ${name} tells you what they want, and you do it for them in the apps and sites they already use, signed in as them, while they can watch.
@@ -218,6 +220,11 @@ export const tools = [
     why: text('One short reason for that time, such as "Sale starts Friday"'),
     done: { type: "boolean", description: "Everything promised is finished, and there is nothing left to look for" },
   }, ["found"]),
+  // a room keeping an eye out: the one way a job's AI can say that it saw something somebody there looks for
+  tool("tip", "Only when this job was given a list of things to notice, and you see one of them for sale on the page you are on now, a page anyone can open without signing in: say which. Pact itself checks the page and sends only the site's name and the price. Never go looking for them.", {
+    watch: { type: "integer", minimum: 1, description: "Its number in the list" },
+    cents: { type: "integer", minimum: 1, description: "Its price as you read it on this page, in cents: 12900 for $129.00. Leave it out if there is none" },
+  }, ["watch"]),
 ] as const satisfies readonly Tool[]
 
 // ---------- What Pact answers ----------

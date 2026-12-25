@@ -25,7 +25,7 @@ test("what somebody wrote stays on its own line, so it can't pose as a heading o
 })
 
 test("every tool says what it does and takes only what it names", () => {
-  assert.deepEqual(tools.map(tool => tool.name), ["plan", "look", "screen", "open", "press", "choose", "point", "type", "keys", "scroll", "wait", "ask", "hand_over", "remember", "finish", "their_window", "split", "parts", "found", "hand_in", "read", "checked", "promise", "look_done"])
+  assert.deepEqual(tools.map(tool => tool.name), ["plan", "look", "screen", "open", "press", "choose", "point", "type", "keys", "scroll", "wait", "ask", "hand_over", "remember", "finish", "their_window", "split", "parts", "found", "hand_in", "read", "checked", "promise", "look_done", "tip"])
   for (const { name, about, takes } of tools) {
     assert.ok(about.length > 20 && about.endsWith("."), name)
     assert.equal(takes.additionalProperties, false, name)

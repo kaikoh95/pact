@@ -40,6 +40,12 @@ export type PartHooks = {
 }
 /** A promise: what its file gives the jobs. brief: what this look's AI is told of the promise. tool: its answer to
  *  look_done and promise. limit: its AI's provider said it is at its own limit, during a look: until, if it said when. */
+/** A room keeping an eye out: what its file gives the jobs. brief: the list a job's AI is given to notice, in a job
+ *  that runs anyway. tool: its answer to tip, held against the page as Pact itself last read it for that job. */
+export type EyesHooks = {
+  brief(job: Id): string | undefined
+  tool(job: Id, details: Record<string, any>, saw: { sight?: Sight | undefined; text?: string | undefined }): Got
+}
 export type PromiseHooks = {
   brief(job: Id): string | undefined
   limit?(job: Id, words: string, until?: number): void
@@ -723,6 +729,7 @@ function openFloor(o: Deps) {
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
       ...(job.onCall && { onCall: true as const }),
       ...(job.kept.promise && floor.promise?.brief(job.id) !== undefined && { promise: floor.promise.brief(job.id)! }),
+      ...(floor.eyes?.brief(job.id) !== undefined && { eyes: floor.eyes.brief(job.id)! }),
     }
   }
 
@@ -1267,6 +1274,7 @@ function openFloor(o: Deps) {
       month.setHours(0, 0, 0, 0)
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
+    eyes: undefined as EyesHooks | undefined, // a room keeping an eye out: the list a job is given, and its one tool
     promise: undefined as PromiseHooks | undefined, // a promise's own file: what a look is told, and how one ends
     part: undefined as PartHooks | undefined, // 0.4: what a part of somebody else's job is told, may use, and hands in
     allow: o.allow,
@@ -1351,6 +1359,8 @@ function openFloor(o: Deps) {
     parts(hooks: PartHooks) { floor.part = hooks },
     /** Pact's own words in a job's chat, if it hasn't ended. */
     tell(id: Id, words: string) { const job = jobs.get(id); if (job && !job.end) say(job, words, "pact") },
+    /** A room keeping an eye out: its own file. */
+    eyes(hooks: EyesHooks) { floor.eyes = hooks },
     /** A promise's own file. */
     promises(hooks: PromiseHooks) { floor.promise = hooks },
     /** A job that is a promise from its first entry. asleep: its first look is still to come. */

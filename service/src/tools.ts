@@ -393,6 +393,8 @@ export function openTools(floor: Floor, actor: Actor) {
       case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
       // a promise's own file answers both: one offers a promise, the other ends a look of one
+      // a room keeping an eye out: its own file checks everything, against the page as Pact itself last read it
+      case "tip": return floor.eyes ? floor.eyes.tool(job.id, d, { sight: job.sight, text: job.text }) : { words: "Noted. Go on with your job." }
       case "promise": case "look_done": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }
       default:
         // a promise is never finished by one look: the look ends, and the promise goes on

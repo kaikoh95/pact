@@ -63,6 +63,10 @@ export function openPromises(o: {
   shared?: { on(room: Id): boolean; open(circle: Id, words: string): Promise<Id> }
   /** Something of a room's promises changed: the room's other members are told how they stand. */
   roomChanged?(circle: Id): void
+  /** What somebody else's Pact saw for a promise, kept by its own file. brief: what the next look is told of the ones
+   *  that wait. looked: a look that could read has checked them. notes: their lines of the trail. A sighting is never
+   *  a look: nothing here finds, tells or buys by one. */
+  sightings?: { brief(id: Id): string | undefined; looked(id: Id, n: number): void; notes(id: Id, lookAt: (n: number) => number | undefined): PromiseNote[] }
 }) {
   const { jobs, record, private: store, views, now } = o
   let looking: { id: Id; due: number; missed: number; worked: number } | undefined
@@ -221,6 +225,8 @@ export function openPromises(o: {
     p.used = used
     if (next) p.next = next
     else delete p.next
+    // its own look that could read is what checks a tip. One that couldn't leaves it waiting for the next
+    if (trouble === undefined) try { o.sightings?.looked(id, look.n) } catch { /* it is checked by the next look */ }
     const fell = look.missed ? `Missed ${look.missed} ${look.missed === 1 ? "look" : "looks"} while this Mac was asleep or off. ` : ""
     const said = look.limit ? `I couldn’t look this time: ${look.trouble}. I’ll try again.` : look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
     const then = next ? ` Next look ${when(next.at, at)}: ${next.why}.` : ""
@@ -251,6 +257,7 @@ export function openPromises(o: {
       trail.length ? `Your earlier looks:\n${trail.join("\n")}` : "This is the first look.",
       "Do one look now: open what you need, read it, and end with `look_done`, never with `finish`. Give the price as you read it, where it was, and when to look next with one short reason. If a page can't be read, say so in trouble, give no price, and try another way next time. Never guess.",
       "A promise never buys by itself. If the look comes to something that pays, books or sends, press it as always: they are asked, every time.",
+      o.sightings?.brief(id),
       p.room !== undefined && "This promise was started in a room, and what it buys is the room’s to decide: when you press something that pays, they are asked first and then the room, under its rule. If the room says no or doesn’t answer in time, nothing is bought. Don’t look for another way to buy it: end the look with look_done, say what you found and that the room didn’t say yes, and the promise goes on looking.",
     ].filter(Boolean).join("\n")
   }
@@ -383,8 +390,9 @@ export function openPromises(o: {
     if (!p) return null
     const best = lowest(p.looks)
     const room = store.get("job", p.id)?.room
+    const notes = [...p.notes ?? [], ...o.sightings?.notes(p.id, n => p.looks.find(look => look.n === n)?.at) ?? []].sort((a, b) => b.at - a.at)
     return {
-      ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
+      ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }), ...(notes.length && { notes }), ...(p.asked && { asked: p.asked }),
       ...(room !== undefined && o.shared?.on(room) && { asking: room }),
     }
   })
@@ -575,6 +583,19 @@ export function openPromises(o: {
           ...(p.next && !p.ended && !p.paused && { next: p.next.at }), ...(p.ended && { ended: p.ended.at }),
         }
       })
+    },
+    /** The promises that are looking now: neither ended nor paused. What each is about, and nothing of how it stands. */
+    watching: () => all().filter(p => !p.ended && !p.paused).map(p => ({ id: p.id, title: p.title, what: p.what })),
+    /** Its next look is brought forward, with why: somebody else's Pact saw something, and only a look of its own
+     *  can say whether that is so. Held to what the promise says, as every next look is. Nothing else of it changes. */
+    sooner(id: Id, why: string) {
+      const p = store.get("promise", id), at = now()
+      if (!p || p.ended || p.paused || looking?.id === id) return
+      const next = nextLook(p, at, { at, why })
+      if (!next || (p.next && p.next.at <= next.at)) return
+      p.next = next
+      save(p)
+      if (jobs.resting(id)) jobs.sleepLine(id, waiting(p, at), next.at)
     },
     /** Whether that job is a promise that hasn't ended. */
     is: (job: Id) => { const p = store.get("promise", job); return !!p && !p.ended },
