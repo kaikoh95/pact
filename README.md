@@ -166,4 +166,6 @@ and compare what comes back: no service is started, no browser is opened, and no
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). What comes from others is named in [NOTICE.md](NOTICE.md).
+MIT, Copyright (c) 2026 Kai Koh: see [LICENSE](LICENSE). What comes from others is named in [NOTICE.md](NOTICE.md).
+
+Pact is made by Kai Koh, [kaikoh.io](https://kaikoh.io).
