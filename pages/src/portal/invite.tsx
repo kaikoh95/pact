@@ -21,7 +21,7 @@ import { Alone, takeBack } from "./shell.tsx"
 import "./invite.css"
 
 const HOME = import.meta.env.BASE_URL
-const RELEASE = "https://github.com/kaikoh95/pact/releases"
+const RELEASE = "https://github.com/kaikoh95/pact/releases/latest"
 const ABOUT = "Pact is an app that does things on a Mac and asks before it pays."
 
 /** A link of the three kinds of invitation that an older Pact mailed. They are no more. */
