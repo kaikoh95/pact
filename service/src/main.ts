@@ -46,7 +46,7 @@ import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
 import { portalAddress } from "./portal-address.ts"
 import { openPrivate } from "./private.ts"
-import { ASKED_AT_FIRST, PURCHASE_MINUTES, ruleFor } from "./promise-room.ts"
+import { PURCHASE_MINUTES, ruleFor } from "./promise-room.ts"
 import { openReader } from "./promise-steer.ts"
 import { openPromises } from "./promises.ts"
 import { openRoomPromises } from "./room-promises.ts"
@@ -420,9 +420,9 @@ export async function start(o: {
         on: room => shared.mayWork(room) === undefined,
         async open(circle, words) {
           const c = circles.of(circle)
-          const people = c.members.filter(member => member !== c.me && c.cards[member]).slice(0, ASKED_AT_FIRST)
+          const people = c.members.filter(member => member !== c.me && c.cards[member]) // everyone in the room is asked
           if (!people.length) throw new Sorry("Nobody else is in that room, so there is nobody to ask.")
-          return (await shared.handlers.openRoom({ circle, words, people, rule: ruleFor(shared.rulesOf(circle), [c.me, ...people]), minutes: PURCHASE_MINUTES })).room
+          return (await shared.handlers.openRoom({ circle, words, people, rule: ruleFor(c.rule, shared.rulesOf(circle), [c.me, ...people]), minutes: PURCHASE_MINUTES })).room
         },
       },
       roomChanged: circle => roomPromises?.tell(circle),

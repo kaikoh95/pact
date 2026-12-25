@@ -9,13 +9,25 @@ export const troubleButton = (trouble: Trouble): "proof" | "goOn" | undefined =>
  *  needed, because two people could each name another leader and both rooms could get a yes. */
 export const ruleWithout = (rule: Rule, away: string): Rule => (rule.by === "leader" && rule.leader === away ? { by: "all" } : rule)
 
-/** A room with 12 Macs was tried, so that is what the page offers. */
-export const ROOM_HOLDS = 12
-/** Who is asked to begin with: everyone in the circle, as far as the room holds them beside oneself. */
-export const askedAtFirst = (others: string[]) => others.slice(0, ROOM_HOLDS - 1)
-/** Whether one more can be asked in, beside oneself and those already asked. */
-export const roomFor = (asked: number) => asked + 1 < ROOM_HOLDS
-export const ROOM_FULL = `A shared job holds ${ROOM_HOLDS} people.`
+/** A room's own rule (in code, a circle's): what its page says of it, and what its forms offer. */
+export type RoomRule = Exclude<Rule, { by: "own" }>
+type In = { id: string; name: string; you?: true }
+const BEFORE = "before a shared job pays, sends or deletes"
+/** One plain line near the top of a room's page. A room from before rooms had a rule has none until one is set. A
+ *  leader who is no longer in the room decides nothing, so then it is everyone, as the Macs count it. */
+export function roomRuleLine(rule: RoomRule | undefined, people: In[]): string {
+  if (!rule) return "No rule set yet: each shared job chooses."
+  const leader = rule.by === "leader" ? people.find((one) => one.id === rule.leader) : undefined
+  if (rule.by === "leader" && !leader) return `Rule: everyone says yes ${BEFORE}. Whoever decided is no longer here.`
+  return `Rule: ${leader ? (leader.you ? "you say" : `${leader.name} says`) : rule.by === "most" ? "most say" : "everyone says"} yes ${BEFORE}.`
+}
+/** Who may change it: only whoever looks after the room, as with its name and its people. Said to everyone else. */
+export const ruleIsTheirs = (starter: string, set: boolean) => `Only ${starter} can ${set ? "change it" : "set one"}.`
+/** What a form starts with: the room's rule as it counts among these people, and everyone's yes where there is none. */
+export const ruleAtFirst = (rule: RoomRule | undefined, ids: string[]): RoomRule => (!rule || (rule.by === "leader" && !ids.includes(rule.leader)) ? { by: "all" } : rule)
+/** Said to someone who was let in, before they come in. leader: that person's name. */
+export const ruleToRead = (rule: { by: "all" | "most" } | { by: "leader"; leader: string }) =>
+  `This room’s rule: ${rule.by === "leader" ? `${rule.leader} says` : rule.by === "most" ? "most say" : "everyone says"} yes ${BEFORE}.`
 
 /** The line under a room's title: "Room · 5 people · everyone says yes · 1 h left". */
 export const aboutRoom = (people: number, rule: string, left?: string) => ["Shared job", people === 1 ? "1 person" : `${people} people`, rule, ...(left ? [left] : [])].join(" · ")

@@ -16,6 +16,7 @@ import { OVER } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { Private } from "./private.ts"
+import { ruleToStart } from "./room-rule.ts"
 
 /** What is kept of a room beside its entries, which are kept one by one. */
 export type RoomKept = {
@@ -69,7 +70,7 @@ export type Group = {
 /** What rooms need of the circles they are in. Practice brings its own, with lines inside the Mac. */
 export type Under = {
   list(): { id: Id }[]
-  of(circle: Id): Pick<ReturnType<Circles["of"]>, "me" | "keys" | "mesh" | "cards" | "history" | "card">
+  of(circle: Id): Pick<ReturnType<Circles["of"]>, "me" | "keys" | "mesh" | "cards" | "history" | "card"> & { rule?: ReturnType<Circles["of"]>["rule"] } // rule: the circle's own. The practice circle has none
   attach: Circles["attach"]
   touched: Circles["touched"]
   onChange: Circles["onChange"]
@@ -617,7 +618,6 @@ export function openRooms(o: {
     async openRoom(details) {
       const c = o.circles.of(details.circle)
       const words = typeof details.words === "string" ? details.words.trim().slice(0, 2000) : ""
-      const rule = details.rule as Rule
       if (!words || !Array.isArray(details.people) || !Number.isFinite(details.minutes) || details.minutes <= 0) throw new Sorry(NOT_UNDERSTOOD)
       let after: RoomTerms["after"], people = details.people
       const old = details.after === undefined ? undefined : live_(details.after)
@@ -634,6 +634,8 @@ export function openRooms(o: {
         if (!card) throw new Sorry("That person isn’t in the room.")
         return { id, card: card.v, devices: devicesOf(card), pact: { id: card.pact.id, key: card.pact.key } }
       })
+      // under the circle's own rule, unless another was chosen for this one job
+      const rule = ruleToStart(details.rule, c.rule, members.map(m => m.id))
       const id = newId(), salt = newId(), gate = newKeys(new Uint8Array(randomBytes(32))), at = o.now()
       const terms: RoomTerms = {
         goal: print(words, salt), members, rule: old && rule.by === "leader" && !after!.still.includes(rule.leader) ? { by: "all" } : rule,

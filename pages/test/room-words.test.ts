@@ -1,7 +1,7 @@
 // What a room's page says and offers, from its view alone. No browser, no service and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { starterAsked, waitingToBring, wouldBring, aboutRoom, askedAtFirst, askedFirst, bringFrom, bringing, introduced, missingMac, starterLost, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "../src/app/room-words.ts"
+import { starterAsked, waitingToBring, wouldBring, aboutRoom, askedFirst, bringFrom, bringing, introduced, missingMac, starterLost, roomRuleLine, ruleAtFirst, ruleIsTheirs, ruleToRead, ruleWithout, troubleButton } from "../src/app/room-words.ts"
 
 test("trouble has one button: the proof of two stories, else going on, else none", () => {
   assert.equal(troubleButton({ words: "Ana’s Mac told Ben and Chi different things", proof: true }), "proof")
@@ -16,13 +16,24 @@ test("going on without the leader needs everyone's yes, and any other rule stays
   assert.deepEqual(ruleWithout({ by: "most" }, "ana"), { by: "most" })
 })
 
-test("a room is offered for twelve people, oneself among them", () => {
-  const others = Array.from({ length: 29 }, (_, i) => `p${i}`)
-  assert.equal(askedAtFirst(others).length, 11)
-  assert.deepEqual(askedAtFirst(["a", "b"]), ["a", "b"])
-  assert.equal(roomFor(10), true)
-  assert.equal(roomFor(11), false)
-  assert.equal(ROOM_FULL, "A shared job holds 12 people.")
+test("a room's rule in one line: set, not set, and with a leader who is gone", () => {
+  const people = [{ id: "a", name: "Ana", you: true as const }, { id: "b", name: "Ben" }]
+  assert.equal(roomRuleLine(undefined, people), "No rule set yet: each shared job chooses.")
+  assert.equal(roomRuleLine({ by: "all" }, people), "Rule: everyone says yes before a shared job pays, sends or deletes.")
+  assert.equal(roomRuleLine({ by: "most" }, people), "Rule: most say yes before a shared job pays, sends or deletes.")
+  assert.equal(roomRuleLine({ by: "leader", leader: "b" }, people), "Rule: Ben says yes before a shared job pays, sends or deletes.")
+  assert.equal(roomRuleLine({ by: "leader", leader: "a" }, people), "Rule: you say yes before a shared job pays, sends or deletes.")
+  assert.equal(roomRuleLine({ by: "leader", leader: "gone" }, people), "Rule: everyone says yes before a shared job pays, sends or deletes. Whoever decided is no longer here.")
+  assert.equal(ruleIsTheirs("Ana", true), "Only Ana can change it.")
+  assert.equal(ruleIsTheirs("Ana", false), "Only Ana can set one.")
+  assert.equal(ruleToRead({ by: "leader", leader: "Ana" }), "This room’s rule: Ana says yes before a shared job pays, sends or deletes.")
+})
+
+test("a form starts with the room's rule, and with everyone's yes where there is none or its leader is gone", () => {
+  assert.deepEqual(ruleAtFirst(undefined, ["a", "b"]), { by: "all" })
+  assert.deepEqual(ruleAtFirst({ by: "most" }, ["a", "b"]), { by: "most" })
+  assert.deepEqual(ruleAtFirst({ by: "leader", leader: "b" }, ["a", "b"]), { by: "leader", leader: "b" })
+  assert.deepEqual(ruleAtFirst({ by: "leader", leader: "c" }, ["a", "b"]), { by: "all" })
 })
 
 test("the line under a room's title, open and over, and which Mac a new main Mac's total lacks", () => {

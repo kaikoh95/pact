@@ -19,13 +19,14 @@ import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from ".
 import { words } from "../../sealed/src/words.ts"
 import { sealTo, wayAbout } from "../../sealed/src/invite.ts"
 import type { Circling } from "./browsers.ts"
-import { PEOPLE, readBetween, type Between, type Card, type Left, type List, type Mac, type Signed } from "./between.ts"
+import { PEOPLE, readBetween, roomRule, type Between, type Card, type Left, type List, type Mac, type RoomRule, type Ruling, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
 import { afterTwo, isOut, passesOn, twoNote, wishesWith, type Wish, withMac, withoutMac, withoutPhones, withPhone } from "./cards.ts"
 import { newId, openKeys, writeSafe, type Keyring } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import { nameOf, openMesh, pour, socketFrom, type From, type Mesh, type Peer } from "./mesh.ts"
 import { openPortal, plain, type Visit } from "./portal.ts"
+import { nextRuling, ruleAmong, signRuling, signsAgain, takesRuling, type Starts } from "./room-rule.ts"
 import { portalPages } from "./portal-address.ts"
 import type { Private } from "./private.ts"
 
@@ -41,6 +42,7 @@ export type CircleKept = {
   lists: Signed<List>[] // from the one that this Mac came in with, each after the other
   cards: Record<Id, Signed<Card>[]> // by member, from their first one
   lefts: Signed<Left>[]
+  rule?: Signed<Ruling> // who has to say yes in it, as its starter signed it last. A circle from before there was one has none
   shows: Circle["shows"]
   note?: string
   noted?: Id | "list" // the note is about this one's next version, and goes when that is in
@@ -133,6 +135,17 @@ const avatar = (value: unknown): Kind => {
   return value
 }
 
+/** What a rule is checked against: the newest list, and the starter's newest card with the Macs on it. */
+const startsOf = (kept: CircleKept): Starts => {
+  const list = listOf(kept), card = cardOf(kept, list.starter)
+  return { circle: kept.id, list: list.v, card: card?.v ?? 0, keys: macKeys(card) }
+}
+/** Takes a rule in, if the starter signed it and it came later than the one kept. */
+function takeRule(kept: CircleKept, s: Signed<Ruling>): boolean {
+  if (!takesRuling(kept.rule, s, startsOf(kept))) return false
+  kept.rule = s
+  return true
+}
 const inList = (kept: CircleKept, member: Id) => listOf(kept).members.some(m => m.id === member)
 const nameIn = (kept: CircleKept, member: Id) => cardOf(kept, member)?.name ?? "Somebody"
 /** How a name looks to the eye: two that differ only in capitals and spaces look the same. */
@@ -262,7 +275,7 @@ export function openCircles(o: {
   const live = new Map<Id, Live>()
   const listeners = new Set<(circle: Id) => void>()
   // the invitations opened here that aren't through. give: the person stops waiting. shut: Pact stops, and goes on later
-  const joining = new Map<Id, Joining & { link: string; give(): void; shut(): void }>()
+  const joining = new Map<Id, Joining & { link: string; give(): void; shut(): void; agree?(): void }>()
   let closed = false, hourly: (() => void) | undefined
 
   const changed = (id: Id) => { for (const listen of [...listeners]) listen(id) }
@@ -337,6 +350,9 @@ export function openCircles(o: {
     }
     // an invitation, and a question about one, are the starter's: whoever isn't any more has none
     if (listOf(c.kept).starter !== meOf(c)) uninvite(c)
+    const again = !c.kept.over && !c.kept.gone && c.keys && listOf(c.kept).starter === meOf(c) && signsAgain(c.kept.rule, startsOf(c.kept)) ? c.kept.rule.what.rule : undefined
+    // the circle was handed to this person, or the Mac that signed its rule is off their card
+    if (again) try { rule(c, again) } catch { console.error("Pact: a room's rule couldn't be signed again.") }
     save(c)
     if (c.kept.over) queueMicrotask(() => out(c)) // not in the middle of the line that said so
     else sync(c)
@@ -547,6 +563,7 @@ export function openCircles(o: {
     const [before, last] = [c.kept.lists.at(-2), c.kept.lists.at(-1)!]
     yield { lists: before && before.what.starter !== last.what.starter ? [before, last] : [last] }
     yield* chains(c, have)
+    if (c.kept.rule) yield { ruled: c.kept.rule } // after the cards that it is checked with
     yield { all: true }
   }
 
@@ -607,6 +624,8 @@ export function openCircles(o: {
       for (const list of lists) reply({ lists: [list] })
       c.mesh?.pour(from, chains(c, m.know.cards))
       for (const left of c.kept.lefts) reply({ left })
+      // the circle's rule, to whoever was away when it changed: after the list and the cards that it is checked with
+      if (c.kept.rule) reply({ ruled: c.kept.rule })
       if (m.know.list > listOf(c.kept).v) reply({ want: { list: true } })
       const behind = Object.entries(m.know.cards).filter(([member, v]) => v > (cardOf(c.kept, member)?.v ?? 0)).map(([member]) => member)
       if (behind.length) reply({ want: { cards: behind.slice(0, PEOPLE) } })
@@ -618,6 +637,16 @@ export function openCircles(o: {
       return
     }
     if ("left" in m) return takeLeft(c, m.left)
+    if ("ruled" in m) {
+      if (!takeRule(c.kept, m.ruled)) {
+        // signed under a list or a card that isn't here yet: they hear what this Mac has, and say it again after those
+        const at = startsOf(c.kept)
+        if (m.ruled.what.list > at.list || m.ruled.what.card > at.card) reply(know(c, from.member))
+        return
+      }
+      save(c)
+      return changed(c.kept.id)
+    }
     if ("pact" in m) {
       // only from a Mac of this person, and only the key that their newest card names
       const mine = cardOf(c.kept, meOf(c))
@@ -742,6 +771,14 @@ export function openCircles(o: {
     if (owed.length) owe(c, owed)
     settle(c)
     announce(c)
+  }
+
+  /** The circle's rule from now on, signed here as its starter and taken in as any other Mac takes it. */
+  function rule(c: Live, to: RoomRule) {
+    const made = signRuling(nextRuling(c.kept.rule, to, startsOf(c.kept)), c.keys!.person)
+    const read = readBetween(JSON.stringify({ ruled: made }), false)
+    if (!read || read === "unknown" || !takeRule(c.kept, made)) throw new Sorry(NOT_UNDERSTOOD)
+    c.mesh?.tell({ ruled: made })
   }
 
   /** Adds to what is owed: whoever was owed something before, and isn't in this, still is. */
@@ -882,7 +919,9 @@ export function openCircles(o: {
           // the code is used up, so its last line goes too, once all of it is on its way
           pour(line, welcome(c), () => line.close())
         }
-        send({ paired: true, circle: c.kept.id })
+        // with the yes they hear the circle's rule, to read before their card goes. A leader by name: they have no cards yet
+        const ruled = ruleAmong(c.kept.rule?.what.rule, membersOf(c.kept).map(m => m.id))
+        send({ paired: true, circle: c.kept.id, ...ruled && { rule: ruled.by === "leader" ? { by: "leader", leader: nameIn(c.kept, ruled.leader) } : ruled } })
       },
     }
   }
@@ -912,7 +951,9 @@ export function openCircles(o: {
       let again: (() => void) | undefined, ping: (() => void) | undefined
       let over = false, answered = resumed, tries = 0, shut = 0
       // What has arrived of what is needed to start. It outlasts a line, so that nothing is sent again.
-      let lists: Signed<List>[] = [], kept: CircleKept | undefined
+      let lists: Signed<List>[] = [], kept: CircleKept | undefined, ruled: Signed<Ruling> | undefined
+      // The circle's rule came with the yes: their card waits until they have read it and go on. read: they have
+      let read = false, goOn: (() => void) | undefined
       const arrived: Signed<Card>[] = [], have: Record<Id, number> = {}
       let checked = 0, checking = false, complete = false // complete: all of it is here
       let ahead: (() => unknown)[] | undefined // what coming in would otherwise do all at once
@@ -923,14 +964,21 @@ export function openCircles(o: {
         done({ id, ...words && { words } })
       }
       const show = (now: Omit<Joining, "id">) => {
-        joining.set(id, { id, ...now, link, give: () => stop(), shut: end })
+        joining.set(id, { id, ...now, link, give: () => stop(), shut: end, agree })
         changed("")
+      }
+      function agree() {
+        read = true
+        const next = goOn
+        goOn = undefined
+        next?.()
       }
       function hang() {
         again?.()
         ping?.()
         const ws = socket, line = member
         socket = member = undefined
+        goOn = undefined // the line that the card would have gone over is no more
         ws?.close()
         line?.close()
       }
@@ -1001,6 +1049,7 @@ export function openCircles(o: {
             have[s.what.member] = Math.max(s.what.v, have[s.what.member] ?? 0)
           }
         }
+        if ("ruled" in said) ruled = said.ruled
         if ("all" in said && kept) complete = true
         if (!checking) check()
       }
@@ -1050,6 +1099,7 @@ export function openCircles(o: {
           if (was.broken || !known) return stop(NO_GOOD)
           destroy(was)
         }
+        if (ruled) takeRule(kept, ruled) // checked as any other Mac checks it, now that the cards are here
         c = newCircleLive(kept, { keys, portal, written })
         live.set(circle, c)
         reach(c)
@@ -1114,13 +1164,24 @@ export function openCircles(o: {
           if (said.paired === false) return stop(NO_GOOD)
           if (sent) return gather(readBetween(raw, false))
           if (said.paired !== true || typeof said.circle !== "string") return stop(NO_GOOD)
-          // written down before the card goes, so that a Pact that stops here still comes in
-          sent = true
-          coming.circle = said.circle
-          o.private.put("joining", id, coming)
-          off()
-          off = () => {}
-          line.send(0, JSON.stringify({ cards: [signedBy("card", { ...draft, circle: said.circle, v: 1 }, keys)] }))
+          const circle = said.circle
+          const card = (asked = false) => {
+            // written down before the card goes, so that a Pact that stops here still comes in
+            sent = true
+            coming.circle = circle
+            o.private.put("joining", id, coming)
+            off()
+            off = () => {}
+            if (asked) show({ waiting: "Coming in…" })
+            line.send(0, JSON.stringify({ cards: [signedBy("card", { ...draft, circle, v: 1 }, keys)] }))
+          }
+          // The circle has a rule: nothing of theirs goes before they have read it. A line that ends meanwhile is
+          // made again with the invitation, and then the card goes without another question.
+          const rule = Object(said).rule as unknown
+          const shown = roomRule(rule) ? (rule as RoomRule).by === "leader" ? { by: "leader" as const, leader: plain(String((rule as { leader: string }).leader)) } : { by: (rule as { by: "all" | "most" }).by } : undefined
+          if (!shown || read) return card()
+          goOn = () => card(true)
+          show({ rule: shown })
         }
 
         ws.on("message", (data: Buffer, binary) => {
@@ -1296,7 +1357,15 @@ export function openCircles(o: {
     return found.id
   }
 
-  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "stopJoining" | "letIn" | "circle" | "ownMac"> = {
+  /** A rule as a person may set it: everyone, most, or one of the people in the circle. */
+  const ruleFrom = (value: unknown, members: Id[]): RoomRule => {
+    if (!roomRule(value)) throw new Sorry(NOT_UNDERSTOOD)
+    const given = value as RoomRule
+    if (given.by === "leader" && !members.includes(given.leader)) throw new Sorry("That person isn’t in the room.")
+    return given
+  }
+
+  const handlers: Pick<Handlers, "newCircle" | "invite" | "joinCircle" | "comeIn" | "stopJoining" | "letIn" | "circle" | "ownMac"> = {
     /** Asked by another Mac of this person, over the line it was added with: which circles there are, and to be one
      *  more Mac on their card in one of them. Asked again with the same Mac, it gets the same again. */
     async ownMac(details) {
@@ -1317,6 +1386,8 @@ export function openCircles(o: {
     async newCircle(details) {
       needPortal()
       const circle = name(details.name), mine = name(details.me?.name), look = avatar(details.me?.avatar)
+      const by = details.rule?.by ?? "all" // every new circle has a rule from the start: everyone's yes where none was chosen
+      if (by !== "all" && by !== "most" && by !== "leader") throw new Sorry(NOT_UNDERSTOOD)
       const folder = makeFolder(), keys = openKeys(folder, "Mac"), id = newId()
       let c: Live | undefined
       const portal = meetingPoint(folder, (hello, visit, them) => guest(c!, hello, visit, them))
@@ -1329,6 +1400,7 @@ export function openCircles(o: {
       const list: List = { circle: id, v: 1, name: circle, starter: keys.person.id, members: [{ id: keys.person.id, root: keys.person.key }] }
       c = newCircleLive({ id, folder, me: keys.person.id, lists: [signedBy("list", list, keys)], cards: { [keys.person.id]: [signedBy("card", card, keys)] }, lefts: [], shows: "plain" }, { keys, portal })
       live.set(id, c)
+      rule(c, by === "leader" ? { by, leader: keys.person.id } : { by }) // nobody else is in it yet, so a leader is whoever starts it
       reach(c)
       settle(c)
       return { circle: id }
@@ -1385,6 +1457,11 @@ export function openCircles(o: {
       return comeIn(coming)
     },
 
+    async comeIn(details) {
+      const one = typeof details.id === "string" ? joining.get(details.id) : undefined
+      one?.agree?.()
+    },
+
     async stopJoining(details) {
       const one = typeof details.id === "string" ? joining.get(details.id) : undefined
       if (!one) return
@@ -1417,6 +1494,12 @@ export function openCircles(o: {
       if (details.name !== undefined) {
         starterOnly(c)
         write(c, { name: name(details.name) })
+      }
+      if (details.rule !== undefined) {
+        starterOnly(c)
+        rule(c, ruleFrom(details.rule, membersOf(c.kept).map(m => m.id)))
+        save(c)
+        changed(c.kept.id)
       }
       if (details.me !== undefined) {
         recard(c, { ...details.me.name !== undefined && { name: name(details.me.name) }, ...details.me.avatar !== undefined && { avatar: avatar(details.me.avatar) } })
@@ -1507,7 +1590,7 @@ export function openCircles(o: {
     const myMacs = mine.length > 1 ? mine.map(mac => ({ id: mac.id, ...mac.id === c.keys?.person.device && { you: true as const } })) : undefined
     return {
       id: c.kept.id, name: list.name, people, starter: list.starter, ...asks.length && { asks }, invites, rooms: rooms?.lines(c.kept.id) ?? [],
-      ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...wishes.length && { wishes }, ...wished && { wished }, ...myMacs && { myMacs }, ...mailed.length && { mailed }, shows: c.kept.shows,
+      ...c.kept.rule && { rule: c.kept.rule.what.rule }, ...note !== undefined && { note }, ...brought && { brought: { circle: brought.circle, code: brought.code, by: brought.by } }, ...wishes.length && { wishes }, ...wished && { wished }, ...myMacs && { myMacs }, ...mailed.length && { mailed }, shows: c.kept.shows,
     }
   }
 
@@ -1539,13 +1622,15 @@ export function openCircles(o: {
     /** What the circles do about invitations, for whoever makes them. */
     invited,
     list: (): Circle[] => [...live.values()].filter(c => !c.kept.gone).map(view),
-    joining: (): Joining[] => [...joining.values()].map(({ give, shut, link, ...shown }) => shown),
+    joining: (): Joining[] => [...joining.values()].map(({ give, shut, link, agree, ...shown }) => shown),
     of(circle: Id) {
       const c = live_(circle)
       return {
         me: meOf(c), keys: c.keys!, list: listOf(c.kept), mesh: c.mesh! as Mesh,
         /** Who is in it now: on the newest list, and not one who has left since. */
         members: membersOf(c.kept).map(m => m.id), name: listOf(c.kept).name,
+        /** The circle's own rule, as its starter signed it last. Nothing: it is from before circles had one. */
+        rule: c.kept.rule?.what.rule,
         cards: Object.fromEntries(Object.keys(c.kept.cards).filter(m => inList(c.kept, m)).map(m => [m, cardOf(c.kept, m)!])) as Record<Id, Card>,
         /** Every card of theirs that this Mac has, the oldest first. */
         history: (member: Id): Card[] => (c.kept.cards[member] ?? []).map(s => s.what),

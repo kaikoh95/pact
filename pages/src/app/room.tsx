@@ -22,7 +22,8 @@ import { farAlong, Streams, WhoDidWhat } from "./shared.tsx"
 import { JobRow } from "./now.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
-import { aboutRoom, askedAtFirst, ROOM_FULL, roomFor, ruleWithout, troubleButton } from "./room-words.ts"
+import { aboutRoom, ruleAtFirst, ruleWithout, troubleButton } from "./room-words.ts"
+import { WhoSaysYes } from "./room-rule.tsx"
 import { go, Link } from "./router.tsx"
 import { Sharing, useSigns } from "./far.tsx"
 
@@ -410,9 +411,11 @@ const LASTS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 
 export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => void }) {
   const others = circle.people.filter((person) => !person.you)
   const [words, setWords] = useState("")
-  const [asked, setAsked] = useState(() => new Set(askedAtFirst(others.map((person) => person.id))))
-  const [by, setBy] = useState<Rule["by"]>("all")
-  const [leader, setLeader] = useState(circle.people[0]!.id)
+  const [asked, setAsked] = useState(() => new Set(others.map((person) => person.id))) // everyone in the room, to begin with
+  // The room's own rule to begin with. Another choice here is for this one job.
+  const first = ruleAtFirst(circle.rule, circle.people.map((person) => person.id))
+  const [by, setBy] = useState<Rule["by"]>(first.by)
+  const [leader, setLeader] = useState(first.by === "leader" ? first.leader : circle.people[0]!.id)
   const [minutes, setMinutes] = useState(120)
   const { busy, why, run, say } = useAction()
   const people = others.filter((person) => asked.has(person.id))
@@ -440,24 +443,14 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
           <legend>Who is asked</legend>
           {others.map((person) => (
             <label key={person.id} className="tick">
-              <input type="checkbox" checked={asked.has(person.id)} aria-disabled={(!asked.has(person.id) && !roomFor(asked.size)) || undefined} onChange={() => (asked.has(person.id) || roomFor(asked.size)) && toggle(person.id)} />
+              <input type="checkbox" checked={asked.has(person.id)} onChange={() => toggle(person.id)} />
               <span>{cut(person.name)}</span>
             </label>
           ))}
-          {!roomFor(asked.size) && <p className="note" role="status">{ROOM_FULL}</p>}
         </fieldset>
-        <fieldset>
-          <legend>Who says yes</legend>
-          {([["all", "Everyone says yes"], ["most", "Most say yes"], ["leader", "One leader decides"]] as const).map(([value, label]) => (
-            <label key={value} className="tick">
-              <input type="radio" name="rule" checked={by === value} onChange={() => setBy(value)} />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
-        {by === "leader" && (
-          <Pick label="Who decides" value={chosen} onPick={setLeader} options={may.map((person) => [person.id, person.you ? "You" : cut(person.name)])} />
-        )}
+        <WhoSaysYes by={by} onBy={setBy} leader={chosen} onLeader={setLeader} may={may}>
+          {circle.rule && <p className="note">{by === first.by && (first.by !== "leader" || chosen === first.leader) ? "This is the room’s rule." : "The room’s rule is another. This choice is for this job only."}</p>}
+        </WhoSaysYes>
         <Pick label="How long" value={String(minutes)} onPick={(value) => setMinutes(Number(value))} options={LASTS.map(([value, label]) => [String(value), label])} />
         <Problem why={why} />
         <div className="buttons end">
@@ -471,7 +464,7 @@ export function OpenRoom({ circle, onClose }: { circle: Circle; onClose: () => v
   )
 }
 
-function Pick({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (value: string) => void }) {
+export function Pick({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (value: string) => void }) {
   return (
     <label className="labelled">
       {label}

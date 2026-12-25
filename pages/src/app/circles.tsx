@@ -22,6 +22,7 @@ import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
 import { RoomPromises } from "./room-promises.tsx"
+import { RoomRule } from "./room-rule.tsx"
 import { go, Link } from "./router.tsx"
 import { TryRoom } from "./practice.tsx"
 import { Tabs } from "./tabs.tsx"
@@ -282,6 +283,7 @@ export function CirclePage({ id }: { id: string }) {
           )}
         </Card>
       )}
+      {!out && <RoomRule circle={circle} />}
       {circle.brought && !out && (
         <Card className="notice">
           <p>

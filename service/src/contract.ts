@@ -275,6 +275,7 @@ export type ChatLine = { id: string; at: number; who?: string; words?: string; p
 export type CircleChat = { circle: string; lines: ChatLine[]; more: boolean; unseen: number; mute: boolean; pact: boolean; pactName: string; answering?: true }
 export type Circle = {
   id: string; name: string; people: Person[]; starter: string
+  rule?: Exclude<Rule, { by: "own" }> // who has to say yes in it, kept until it is gone and changed only by its starter. Nothing: it is from before rooms had one, and each shared job chooses
   asks?: { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string }[] // mail: they accepted the invitation mailed to that address
   invites: { id: string; until: number; note?: string }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
   brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
@@ -287,7 +288,7 @@ export type Circle = {
 
 /** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
  *  waiting: what to say until then. note: why it came to nothing. */
-export type Joining = { id: string; words?: string[]; waiting?: string; note?: string }
+export type Joining = { id: string; words?: string[]; waiting?: string; note?: string; rule?: { by: "all" | "most" } | { by: "leader"; leader: string } } // rule: they were let in, and this is the circle's rule to read before coming in. leader: that person's name
 
 export type Trouble = { words: string; goOn?: true; proof?: true } // proof: two stories were told, and Save proof gives both signed entries
 export type GroupQuestion = {
@@ -478,7 +479,7 @@ export type Commands = {
   give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
   keepShowing: [{ job: string; to: string; on: boolean }, void] // the owner's tick: this friend goes on seeing the window while the owner is in control
   showScreen: [{ job: string; to: string; on: boolean }, void] // the owner's switch: this friend sees the whole screen, for this visit only
-  newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
+  newCircle: [{ name: string; me: { name: string; avatar: Kind }; rule?: { by: "all" | "most" | "leader" } }, { circle: string }] // rule: the circle's own, everyone's yes if none is given. A leader is whoever starts it
   /** One invitation, or one to each address. Whoever confirms becomes a friend. circle: they are asked into that circle
    *  as well. second: and to say a second yes above that amount. to: one address or several, separated by commas, and
    *  only that address can confirm. Without it: a link to pass on or show as a code, whose id comes back. */
@@ -490,14 +491,15 @@ export type Commands = {
   letFriendIn: [{ friend: string; job: string; may: "watch" | "control"; minutes: number; keep?: true }, void] // a friend from the list is let into one job for a while, from any browser signed in to their account: no link, and no words to compare
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
+  comeIn: [{ id: string }, void] // after reading the circle's rule: this Mac's card goes, and they are in
   tryRoom: [Record<string, never>, { circle: string; room: string }] // practice friends on this Mac, and a room with them
-  openRoom: [{ circle: string; words: string; people: string[]; rule: Rule; minutes: number; after?: string; mostCents?: number }, { room: string }]
+  openRoom: [{ circle: string; words: string; people: string[]; rule?: Rule; minutes: number; after?: string; mostCents?: number }, { room: string }]
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void] // from a phone it is signed there
   check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   // lostMac: the id of another Mac of one's own, from myMacs, which is taken off the card. phone: one's own paired browser, with the signing key it made for this circle
-  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; unmail?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void] // wish: the starter's answer to one of wishes
+  circle: [{ id: string; name?: string; rule?: Exclude<Rule, { by: "own" }>; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; unmail?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void] // wish: the starter's answer to one of wishes
   /** A circle's chat. say: a line to everyone in it. seen: it is open and looked at now. mute, pact: its two switches.
    *  before: the lines older than the one of this id are wanted, and come back. */
   chat: [{ circle: string; say?: string; seen?: true; mute?: boolean; pact?: boolean; before?: string }, { lines: ChatLine[]; more: boolean } | void]

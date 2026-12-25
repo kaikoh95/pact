@@ -1,7 +1,7 @@
 // What two Macs say on a sealed line, and the check of it. A message that isn't exactly one of these ends the line.
 // The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
-import { bool, each, entryShape, fields, hex, id, maybe, one, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
-import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Seen } from "../../engine/src/types.ts"
+import { bool, each, entryShape, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
+import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Rule, Seen } from "../../engine/src/types.ts"
 import type { RoomPromise } from "./contract.ts"
 import { plain } from "./portal.ts"
 
@@ -10,6 +10,12 @@ export type Card = { circle: Id; member: Id; v: number; name: string; avatar: Ki
 export type List = { circle: Id; v: number; name: string; starter: Id; members: { id: Id; root: Hex }[] } // root: the key that signed their first card
 export type Signed<T> = { what: T; key: Hex; sig: Hex } // a card by a key of the card before it. A list by a Mac of the starter in the list before it
 export type Left = { circle: Id; member: Id }
+/** Who has to say yes in a circle before something weighty, for as long as the circle is there. */
+export type RoomRule = Exclude<Rule, { by: "own" }>
+/** A circle's rule, signed by a Mac of its starter. list, card: the numbers of the list and of the starter's card that
+ *  it was signed under, so that one who started it before, or a Mac that was taken off the card, can't sign a later one.
+ *  v: counted up with every change. */
+export type Ruling = { circle: Id; list: number; card: number; v: number; rule: RoomRule }
 /** One line of a circle's chat. pact: their Pact wrote it, not they themselves. */
 export type Wrote = { circle: Id; id: Id; member: Id; at: number; words: string; pact?: true }
 
@@ -17,6 +23,7 @@ export type Between =
   | { know: { list: number; cards: Record<Id, number>; rooms: Record<Id, Seen> } }
   | { want: { list?: true; cards?: Id[]; room?: [log: Id, from: number] } }
   | { lists: Signed<List>[] } | { cards: Signed<Card>[] } | { left: Signed<Left> }
+  | { ruled: Signed<Ruling> } // the circle's rule. A Mac with an older Pact doesn't know the word, and passes it over
   | { event: Event<RoomBody> } | { entry: Entry<RoomBody> } | { refused: Id; why: string }
   | { contents: { print: Print; salt: string; text: string } }
   | { now: { room: Id; line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean } }
@@ -41,7 +48,7 @@ export type Between =
   | { promises: { circle: Id; at: number; list: RoomPromise[] } }
   | BetweenLists
 
-export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 passes
+export const PEOPLE = people // in one circle: a meeting point has 32 lines and 100 passes
 export const NAME = 60
 const MACS = 10
 const WORDS = 4000
@@ -67,6 +74,9 @@ const card = fields({
 })
 const list = fields({ circle: short, v: whole, name: named, starter: short, members: few(PEOPLE, fields({ id: short, root: hex(64) })) })
 const left = fields({ circle: short, member: short })
+// nothing but these, so that two leaders can't be written
+export const roomRule: Check = v => (v?.by === "leader" ? fields({ by: str, leader: short })(v) : fields({ by: one("all", "most") })(v))
+const ruling = fields({ circle: short, list: whole, card: whole, v: whole, rule: roomRule })
 const event: Check = fields({ log: short, nonce: short, by: signer(short), seen: maybe(fields({ n: whole, head: hex(64) })), body: object, sig: hex(128) })
 
 /** Only what this version knows of each is looked at, so that a later one can say more. */
@@ -84,6 +94,7 @@ const said: Record<string, Record<string, Check>> = {
   lists: { lists: few(100, signed(list)) },
   cards: { cards: few(200, signed(card)) },
   left: { left: signed(left) },
+  ruled: { ruled: signed(ruling) },
   last: { last: fields({ lists: few(100, signed(list)), cards: few(200, signed(card)), left: maybe(signed(left)) }) },
   has: { has: upTo(200) },
   all: { all: v => v === true },

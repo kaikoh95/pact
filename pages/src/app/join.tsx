@@ -12,7 +12,8 @@ import { cut, Words } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
-import { askedFirst, bringFrom, bringing, introduced, starterAsked, wouldBring } from "./room-words.ts"
+import { askedFirst, bringFrom, bringing, introduced, ruleToRead, starterAsked, wouldBring } from "./room-words.ts"
+import { WhoSaysYes } from "./room-rule.tsx"
 import { go } from "./router.tsx"
 import { AVATARS } from "./settings.tsx"
 
@@ -74,13 +75,14 @@ function Buttons({ go: label, busy, onClose }: { go: string; busy: boolean; onCl
 
 export function NewCircle({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState("")
+  const [by, setBy] = useState<"all" | "most" | "leader">("all")
   const mine = useMine()
   const { busy, why, run, say } = useAction()
   function start(event: FormEvent) {
     event.preventDefault()
     if (!title.trim() || !mine.name.trim()) return say("Type a name first.")
     void run(async () => {
-      const { circle } = await send("newCircle", { name: title.trim(), me: { name: mine.name.trim(), avatar: mine.avatar } })
+      const { circle } = await send("newCircle", { name: title.trim(), me: { name: mine.name.trim(), avatar: mine.avatar }, rule: { by } })
       onClose()
       go(`/circles/${circle}`)
     })
@@ -93,6 +95,9 @@ export function NewCircle({ onClose }: { onClose: () => void }) {
           <input className="field" value={title} maxLength={60} placeholder="Family, Flatmates, Work…" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <Mine mine={mine} />
+        <WhoSaysYes legend="Its rule: who says yes" by={by} onBy={setBy}>
+          <p className="note">Before a shared job pays, sends or deletes. It holds for the whole room, and you can change it later.</p>
+        </WhoSaysYes>
         <Problem why={why} />
         <Buttons go="Start it" busy={busy} onClose={onClose} />
       </form>
@@ -270,8 +275,14 @@ export function Waiting() {
 function One({ one }: { one: Joining }) {
   const stop = () => send("stopJoining", { id: one.id })
   return (
-    <Card as="section" className="notice joining" aria-label={one.words ? "Compare the three words" : "An invitation"} role="group">
-      {one.words ? (
+    <Card as="section" className="notice joining" aria-label={one.rule ? "The room’s rule" : one.words ? "Compare the three words" : "An invitation"} role="group">
+      {one.rule ? (
+        <>
+          <h2>You’re let in</h2>
+          <p>{ruleToRead(one.rule.by === "leader" ? { by: "leader", leader: cut(one.rule.leader) } : one.rule)}</p>
+          <p className="note">Whoever looks after the room can change it, and you’ll see it on the room’s page.</p>
+        </>
+      ) : one.words ? (
         <>
           <h2>Compare the three words</h2>
           <Words words={one.words} />
@@ -280,7 +291,16 @@ function One({ one }: { one: Joining }) {
       ) : (
         <p>{one.note ?? one.waiting ?? "Reaching the other Mac…"}</p>
       )}
-      <Act onPress={stop}>{one.note ? "Close" : "Stop"}</Act>
+      {one.rule ? (
+        <div className="buttons end">
+          <Act onPress={stop}>Not now</Act>
+          <Act look="go" onPress={() => send("comeIn", { id: one.id })}>
+            Come in
+          </Act>
+        </div>
+      ) : (
+        <Act onPress={stop}>{one.note ? "Close" : "Stop"}</Act>
+      )}
     </Card>
   )
 }

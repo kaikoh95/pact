@@ -21,11 +21,12 @@ export const waitsForRoom = (kept: Kept, meaning: Meaning): boolean =>
   kept.promise !== undefined ? roomPromisePays(kept, meaning) : kept.room !== undefined && meaning !== "sign_in" && (WEIGHTY.has(meaning) || meaning === "unsure")
 
 /**
- * The rule a room's promise asks under: the one the room last started a shared job with, as far as it still fits who is
- * in the room, and otherwise everyone's yes. "Everyone buys for themselves" is no rule for one purchase.
+ * The rule a room's promise asks under: the room's own, as far as it still fits who is in the room. A room from before
+ * rooms had a rule has none until one is set, and then it is the one the room last started a shared job with. Otherwise
+ * everyone's yes. "Everyone buys for themselves" is no rule for one purchase.
  */
-export function ruleFor(latest: Rule[], members: string[]): Rule {
-  for (const rule of latest) {
+export function ruleFor(room: Exclude<Rule, { by: "own" }> | undefined, latest: Rule[], members: string[]): Rule {
+  for (const rule of room ? [room] : latest) {
     if (rule.by === "own") continue
     if (rule.by === "leader" && !members.includes(rule.leader)) continue
     return rule
@@ -35,5 +36,3 @@ export function ruleFor(latest: Rule[], members: string[]): Rule {
 
 /** How long the shared job for one purchase is on, in minutes: what "Start a job together" offers first. */
 export const PURCHASE_MINUTES = 120
-/** How many are asked in beside the starter: as many as a shared job's own form asks at first. */
-export const ASKED_AT_FIRST = 11

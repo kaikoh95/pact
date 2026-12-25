@@ -392,11 +392,14 @@ test("a room's promise never pays without its room: paying always waits for a sh
   assert.deepEqual((["look", "harmless", "unsure", "send", "sign_in"] as const).map(meaning => waitsForRoom(ofRoom, meaning)), [false, false, false, false, false])
   assert.deepEqual((["pay", "book", "send"] as const).map(meaning => waitsForRoom(own, meaning)), [false, false, false], "a promise outside a room is its person's alone")
   assert.deepEqual((["pay", "unsure", "send", "sign_in", "look"] as const).map(meaning => waitsForRoom(sharedJob, meaning)), [true, true, true, false, false], "a shared job's own job is as it was")
-  // the rule the room last started a shared job with, where it still fits, and otherwise everyone's yes
-  assert.deepEqual(ruleFor([], ["ana", "ben"]), { by: "all" })
-  assert.deepEqual(ruleFor([{ by: "own" }, { by: "most" }, { by: "all" }], ["ana", "ben"]), { by: "most" })
-  assert.deepEqual(ruleFor([{ by: "leader", leader: "cat" }], ["ana", "ben"]), { by: "all" }, "a leader who is out decides nothing")
-  assert.deepEqual(ruleFor([{ by: "leader", leader: "ben" }], ["ana", "ben"]), { by: "leader", leader: "ben" })
+  // a room from before rooms had a rule: the one it last started a shared job with, where it still fits, and otherwise everyone's yes
+  assert.deepEqual(ruleFor(undefined, [], ["ana", "ben"]), { by: "all" })
+  assert.deepEqual(ruleFor(undefined, [{ by: "own" }, { by: "most" }, { by: "all" }], ["ana", "ben"]), { by: "most" })
+  assert.deepEqual(ruleFor(undefined, [{ by: "leader", leader: "cat" }], ["ana", "ben"]), { by: "all" }, "a leader who is out decides nothing")
+  assert.deepEqual(ruleFor(undefined, [{ by: "leader", leader: "ben" }], ["ana", "ben"]), { by: "leader", leader: "ben" })
+  // the room's own rule comes before whatever its shared jobs were started with
+  assert.deepEqual(ruleFor({ by: "most" }, [{ by: "all" }], ["ana", "ben"]), { by: "most" })
+  assert.deepEqual(ruleFor({ by: "leader", leader: "cat" }, [{ by: "most" }], ["ana", "ben"]), { by: "all" }, "the room's leader is out: everyone, not an older job's rule")
 
   const w = world(t)
   const { promise: id } = await w.promises.handlers.promise({ ...fitbit, room: "family" })
