@@ -1,12 +1,13 @@
 // A small job that no AI works on: a share of something bought together, or a friend's question that waits for this
 // person's press. It has a record of its own, like every job, so that what was asked and answered can be proved, and it
 // shows on Now and in the history like the others. The jobs themselves never take it up: it is marked `apart`.
+import { days, limits } from "../../engine/src/limits.ts"
 import type { Id, Limits } from "../../engine/src/types.ts"
 import { newId, type Keyring } from "./keys.ts"
 import type { JobKept, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
-const LASTS = 8 * 24 * 3_600_000
+const LASTS = days(limits.job.smallDays)
 
 export type Small = ReturnType<typeof openSmall>
 

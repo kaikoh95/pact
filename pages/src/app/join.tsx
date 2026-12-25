@@ -1,4 +1,5 @@
 // Coming into a circle and starting one: the forms, the three words, waiting for the other Mac, and an invitation to send.
+import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Circle, Joining } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
@@ -50,7 +51,7 @@ function Mine({ mine }: { mine: ReturnType<typeof useMine> }) {
     <>
       <label className="labelled">
         Your name in it
-        <input className="field" value={mine.name} maxLength={60} onChange={(event) => mine.setName(event.target.value)} />
+        <input className="field" value={mine.name} maxLength={limits.room.nameLetters} onChange={(event) => mine.setName(event.target.value)} />
       </label>
       {mine.own && mine.name !== mine.own && (
         <button type="button" className="link small" onClick={() => mine.setName(mine.own!)}>
@@ -92,7 +93,7 @@ export function NewCircle({ onClose }: { onClose: () => void }) {
       <form onSubmit={start}>
         <label className="labelled">
           Its name
-          <input className="field" value={title} maxLength={60} placeholder="Family, Flatmates, Work…" onChange={(event) => setTitle(event.target.value)} />
+          <input className="field" value={title} maxLength={limits.room.nameLetters} placeholder="Family, Flatmates, Work…" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <Mine mine={mine} />
         <WhoSaysYes legend="Its rule: who says yes" by={by} onBy={setBy}>
@@ -134,7 +135,7 @@ export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () 
       <form onSubmit={start}>
         <label className="labelled">
           Its name
-          <input className="field" value={title} maxLength={60} onChange={(event) => setTitle(event.target.value)} />
+          <input className="field" value={title} maxLength={limits.room.nameLetters} onChange={(event) => setTitle(event.target.value)} />
         </label>
         <Mine mine={mine} />
         <p className="note">{introduced(others.map((person) => cut(person.name)))}</p>

@@ -1,6 +1,7 @@
 // A room keeping an eye out. Two switches on the room's page, each off until the person says so, with exactly what
 // would be shared written beside the one that shares; the plain log of every tip their own Pact sent to that room;
 // and on a promise, which rooms look out for it, the words they are told, and the way to keep that one to oneself.
+import { limits } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import { clock } from "../../../engine/src/promise.ts"
@@ -134,7 +135,7 @@ export function PromiseEyes({ id }: { id: string }) {
       )}
       {words !== undefined && (
         <form className="say gel eyes-words" onSubmit={save}>
-          <input aria-label="The few words the rooms are told" placeholder={mine.worked || "The name of the thing"} value={words} maxLength={60} onChange={(event) => setWords(event.target.value)} />
+          <input aria-label="The few words the rooms are told" placeholder={mine.worked || "The name of the thing"} value={words} maxLength={limits.watch.letters} onChange={(event) => setWords(event.target.value)} />
           <Button submit look="go" busy={busy}>
             Save
           </Button>

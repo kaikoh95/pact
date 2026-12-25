@@ -1,6 +1,7 @@
 // Recipes from others: sharing one's own in a circle, and taking in what a member shared. Only the flow goes over the
 // line, never a login, a machine or anything that says who somebody is. What comes in is never run as it came: its
 // signature is checked, each step's meaning is worked out again here, and its first run asks before everything weighty.
+import { limits } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import { sign, signed } from "../../engine/src/crypto.ts"
 import { meaningOf } from "../../engine/src/meaning.ts"
@@ -15,7 +16,7 @@ import type { From, Mesh } from "./mesh.ts"
 export const CHANGED = "This recipe was changed after it was signed."
 export const IN_BOTH = "People who are in both could tell that it's from you."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
-const STEPS = 200
+const STEPS = limits.job.recipeSteps
 const FAILS = 3 // in a row, and then it isn't offered
 
 /** What is kept of a recipe that somebody shared. id: the circle and the recipe's id in it. kept: the person's own copy. */

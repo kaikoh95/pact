@@ -1,10 +1,11 @@
 // The rules of a person's own devices on their card in a circle, and of what follows when two of their Macs said
 // different things. Each is a function of what is given to it, so that it can be tried without a circle.
+import { limits } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import type { Device, Hex, Id, RoomBody } from "../../engine/src/types.ts"
 import type { Card, List, Mac } from "./between.ts"
 
-export const MACS = 10 // of one person in one circle, and as many phones
+export const MACS = limits.room.macs // of one person in one circle, and as many phones, from limits.json
 
 /** The next card with one more Mac of the same person. The card itself if that Mac is on it already. Nothing if there
  *  are ten, or if another Mac of theirs has its id or one of its keys. */
@@ -82,7 +83,7 @@ export function removal(device: Device, pactInRoom: Hex, pactOnCard: Hex | undef
 /** The devices on a person's newest card that a room doesn't have yet, neither by their id nor by their key. */
 export const newDevices = (inRoom: Device[], onCard: Device[]): Device[] => onCard.filter(d => !inRoom.some(one => one.id === d.id || one.key === d.key))
 
-export const WISHES = 5 // that a circle's starter is asked at once
+export const WISHES = limits.room.wishes // that a circle's starter is asked at once
 
 /** A wish to bring someone in, as the starter's Mac keeps it. */
 export type Wish = { id: Id; by: Id; until: number }

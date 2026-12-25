@@ -5,6 +5,7 @@
 // sleeping promise is due. A due one runs a short ordinary look in its own window, under the usual limits, and Pact
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
+import { days, limits, minutes, seconds, shown as figure } from "../../engine/src/limits.ts"
 import { written } from "../../engine/src/money.ts"
 import { dated, due, firstLook, GRACE, lowest, meets, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
@@ -30,10 +31,10 @@ declare module "./private.ts" {
 }
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
-export const BEAT = MINUTE // the heartbeat
-const LOOK_MOST = 20 * MINUTE // of work. A look is short: one that goes on longer is ended, and says so
-const ROUTINE_LASTS = 5 * 365 * DAY // how long a routine's record takes entries. It is released long before
-const AFTER = 7 * DAY // and one with a date, after it
+export const BEAT = seconds(limits.promise.beatSeconds) // the heartbeat
+const LOOK_MOST = minutes(limits.promise.lookMinutes) // of work. A look is short: one that goes on longer is ended, and says so
+const ROUTINE_LASTS = days(limits.promise.routineDays) // how long a routine's record takes entries. It is released long before
+const AFTER = days(limits.promise.daysAfter) // and one with a date, after it
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
 const flat = (words: unknown, most: number) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
@@ -444,7 +445,7 @@ export function openPromises(o: {
   })
   views.provide("promises/", name => {
     const many = Number(name.slice("promises/".length))
-    if (!Number.isSafeInteger(many) || many < 1 || many > 100_000) return null
+    if (!Number.isSafeInteger(many) || many < 1 || many > limits.promise.every) return null
     const done = all().filter(p => p.ended).sort((a, b) => b.ended!.at - a.ended!.at)
     return { list: done.slice(0, many).map(line), total: done.length }
   })
@@ -534,7 +535,7 @@ export function openPromises(o: {
     const before = get(id), said = visible(hideText(String(given ?? ""))).trim()
     if (before.ended) throw new Sorry("That promise has ended.")
     if (!said) throw new Sorry("Write what should change.")
-    if (said.length > 1000) throw new Sorry("That is too long. Up to 1,000 letters fit.")
+    if (said.length > limits.promise.sayLetters) throw new Sorry(`That is too long. Up to ${figure(limits.promise.sayLetters)} letters fit.`)
     let reading: Reading | undefined
     try {
       const answer = await o.read?.(steerQuestion(before, said, now()))
@@ -641,7 +642,7 @@ export function openPromises(o: {
       return all().filter(p => p.room === circle && (!p.ended || at - p.ended.at < 7 * DAY)).sort((a, b) => b.made - a.made).map(p => {
         const last = p.looks.at(-1)
         return {
-          id: p.id, what: p.what.slice(0, 500), ...(p.by !== undefined && { by: p.by }), ...(p.every && { rhythm: rhythm(p.every) }),
+          id: p.id, what: p.what.slice(0, limits.promise.whatLetters), ...(p.by !== undefined && { by: p.by }), ...(p.every && { rhythm: rhythm(p.every) }),
           state: p.ended ? p.ended.outcome : looking?.id === p.id ? "looking" as const : p.paused ? "paused" as const : "open" as const,
           ...(last && { last: { at: last.at, found: (last.trouble !== undefined ? `Couldn’t ${last.limit ? "look" : "read it"}: ${last.trouble}` : last.found).slice(0, 400) } }),
           ...(p.next && !p.ended && !p.paused && { next: p.next.at }), ...(p.ended && { ended: p.ended.at }),

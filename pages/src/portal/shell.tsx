@@ -1,4 +1,5 @@
 // What is around Pact's pages in the portal: getting paired, which Mac, and what to say when it can't be shown.
+import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { listed, pair, type Paired } from "../../../sealed/src/browser.ts"
 import { readCode } from "../../../sealed/src/seal.ts"
@@ -388,7 +389,7 @@ function AddMac({ back }: { back: () => void }) {
           <p className="words add-code" role="status">
             {code}
           </p>
-          <p>It works once, for 10 minutes. Keep this page open: it carries on by itself.</p>
+          <p>It works once, for {shown(limits.relay.signInMinutes)} minutes. Keep this page open: it carries on by itself.</p>
         </>
       ) : code === null ? (
         <>

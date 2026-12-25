@@ -1,4 +1,5 @@
 // The service's three keys, and who it lets in.
+import { limits, seconds } from "../../engine/src/limits.ts"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { chmodSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from "node:fs"
 import type { IncomingMessage } from "node:http"
@@ -60,9 +61,9 @@ export function sameSecret(secret: string | undefined): (guess: string) => boole
   return guess => !!right && timingSafeEqual(createHash("sha256").update(guess).digest(), right)
 }
 
-const LASTS = 120_000 // how long a code works
-const CODES = 20
-const WINDOWS = 100
+const LASTS = seconds(limits.app.codeSeconds) // how long a code works
+const CODES = limits.app.codes
+const WINDOWS = limits.app.windows
 
 const fingerprint = (text: string) => createHash("sha256").update(text).digest("base64url")
 

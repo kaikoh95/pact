@@ -2,6 +2,7 @@
 // itself, in the default browser, and keeps its own sign-in in account.json. While it is signed in it holds a line to
 // the portal, which is how a browser that is signed in to the same account finds it. Before such a browser is let in,
 // the Mac asks the sign-in server itself whose it is. Nothing here logs, and no email address is read or kept.
+import { limits, minutes, shown } from "../../engine/src/limits.ts"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
@@ -19,14 +20,14 @@ type Portal = {
   end(id: string): void
 }
 
-const ASKED_LASTS = 600_000
+const ASKED_LASTS = minutes(limits.relay.signInMinutes)
 const EARLY = 300_000 // a new pair of tokens this long before the old one ends
 const AGAIN = [1000, 5000, 15_000, 60_000]
 const PING = 45_000
 const UNAVAILABLE = "Signing in isn't available right now. Check that this Mac is online, then try again."
 const NOT_FINISHED = "Signing in didn't finish. Try again."
 const WRONG_CODE = "That code isn't right, or its time is over. Check the code on the portal page and type it again."
-const TOO_MANY = "Too many wrong codes. Get a new code at the portal in ten minutes."
+const TOO_MANY = `Too many wrong codes. Get a new code at the portal in ${shown(limits.relay.signInMinutes)} minutes.`
 const OTHER_ACCOUNT = "That was a different account from the one that showed the code, so this Mac wasn't linked. Sign in with the same account there, then get a new code."
 
 export function openAccount(o: {

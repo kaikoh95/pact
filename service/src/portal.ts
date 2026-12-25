@@ -8,7 +8,7 @@ import { chmodSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { WebSocket } from "ws"
-import { limits } from "../../engine/src/limits.ts"
+import { limits, minutes, seconds, shown as figure } from "../../engine/src/limits.ts"
 import { b64, meetOf, newKeys, passOf, printOf, say, seal, unb64, writeCode, type Keys, type Sealed } from "../../sealed/src/seal.ts"
 import { words } from "../../sealed/src/words.ts"
 import type { Browser } from "./contract.ts"
@@ -41,23 +41,23 @@ type Saved = { me: { secret: string; public: string }; meet: string; browsers: K
 // code: it came with a circle's code. off: it ends when that code does
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
 
-const CODE_LASTS = 120_000
+const CODE_LASTS = seconds(limits.portal.codeSeconds)
 /** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. */
-export const codeLasts = (visit: Visit, lasts?: number): number => (visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
+export const codeLasts = (visit: Visit, lasts?: number): number => (visit.what === "mine" && visit.home ? minutes(limits.portal.homeCodeMinutes) : lasts ?? CODE_LASTS)
 /** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own. */
 export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true)
 /** Whether a code is still good after somebody came with it. A circle's: until they are let in or its time is over. */
 export const worksAgain = (visit: Visit): boolean => visit.what === "circle"
-const ASK_LASTS = 120_000
-const CODES = 5 // at once, of each kind
+const ASK_LASTS = seconds(limits.portal.askSeconds)
+const CODES = limits.portal.codes // at once, of each kind
 /** Whether a paired browser has that pass or one of those keys. A friend's keys are a friend's alone: a browser that is
  *  its person's own, or says a second yes, is never let into a job with the keys it has for that, nor the reverse. */
 export const sharesKeys = (paired: { print: string; key: string; sign: string }[], them: Omit<Theirs, "name">): boolean => paired.some(b => b.print === them.print || b.key === them.key || b.sign === them.sign)
-const VISITS = 8 // browsers of one account that are let in for it at once
-const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
+const VISITS = limits.portal.visitors // browsers of one account that are let in for it at once
+const WORDS = limits.room.invitationWords // how often one circle's code can be opened by whoever opened it first
 const LINES = limits.lines // as many as the meeting point gives one Mac, from limits.json
-const BROWSERS = 100 // as many as the meeting point keeps
-const MOST_SAID = 1024 * 1024 // as much as a window on the Mac may say at once
+const BROWSERS = limits.portal.browsers // the meeting point keeps a pass for each: limits.json holds both numbers
+const MOST_SAID = limits.app.saidBytes // as much as a window on the Mac may say at once
 const PING = 45_000
 const PATIENCE = 1500
 const ANSWERED = 10_000
@@ -88,7 +88,7 @@ function load(path: string): Saved {
 }
 
 /** A name that someone else chose, as it can be shown: it can't reorder or swamp what is around it. */
-export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, 60).join("").trim()
+export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, limits.room.nameLetters).join("").trim()
 
 /** What a browser says about itself while it pairs. */
 function aboutOf(hello: Uint8Array) {
@@ -523,7 +523,7 @@ export function openPortal(o: {
       expire()
       if (visit.what !== "circle" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
       const place = visit.what === "circle" ? 1 : 0, open = asking + [...codes.values()].filter(c => c.visit.what === "circle" && o.now() <= c.until).length
-      if (visit.what === "circle" && open >= CODES) throw new Sorry("Five invitations are open. Take one back first.")
+      if (visit.what === "circle" && open >= CODES) throw new Sorry(`${figure(CODES)} invitations are open. Take one back first.`)
       // Just started, or between two tries: the person asked, so it is tried now and waited for.
       if (!ws && !closed) connect()
       const trying = ws

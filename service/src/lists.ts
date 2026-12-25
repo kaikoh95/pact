@@ -2,6 +2,7 @@
 // out: each Mac reads the record and does what is its own to do. The asker's Mac sends a part's words to whoever took
 // it, and to nobody else. A helper's Mac does the part in a clean window and hands it in. Whoever's turn it is opens
 // the pages again. The asker's Mac puts it all together in the list's order.
+import { limits, shown } from "../../engine/src/limits.ts"
 import { existsSync, readFileSync } from "node:fs"
 import { basename, extname, join as join_ } from "node:path"
 import { canon } from "../../engine/src/canon.ts"
@@ -729,8 +730,8 @@ export function openLists(o: {
         file = o.files.text(list, name, pages.slice(from - 1, to).map((page, i) => `--- Page ${from + i} ---\n${page}`).join("\n\n"))
       } else if (/\.(txt|md|csv|json|tsv)$/i.test(path)) type = "text/plain"
       const line = lineOfFile(file, name, type, newId())
-      if (!line) throw new Sorry("That file is too big, or can’t be read. A file can be 100 MB at most.")
-      if (files.length >= 10 || files.reduce((sum, one) => sum + one.bytes, 0) + line.bytes > 100 * 1024 * 1024) throw new Sorry("A part takes 10 files, 100 MB in all.")
+      if (!line) throw new Sorry(`That file is too big, or can’t be read. A file can be ${shown(limits.list.megabytes)} MB at most.`)
+      if (files.length >= limits.list.files || files.reduce((sum, one) => sum + one.bytes, 0) + line.bytes > limits.list.megabytes * 1024 * 1024) throw new Sorry(`A part takes ${shown(limits.list.files)} files, ${shown(limits.list.megabytes)} MB in all.`)
       o.files.keep(line.print, file)
       files.push(line)
     }
@@ -765,7 +766,7 @@ export function openLists(o: {
         return saveList({ ...kept, state: "stopped" })
       }
       if ("parts" in details) {
-        if (!Array.isArray(details.parts) || details.parts.length < 1 || details.parts.length > 50) throw new Sorry("A list has 1 to 50 parts.")
+        if (!Array.isArray(details.parts) || details.parts.length < 1 || details.parts.length > limits.list.parts) throw new Sorry(`A list has 1 to ${shown(limits.list.parts)} parts.`)
         const parts: Part[] = [], asks: Record<Id, Asked> = {}
         for (const [i, one] of details.parts.entries()) {
           const old = "id" in one && Object.keys(one).length === 1 ? kept.parts.find(part => part.id === one.id) : undefined

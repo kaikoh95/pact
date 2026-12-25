@@ -1,5 +1,6 @@
 // A room's chat: what its people write to each other, job or no job. The lines are kept on each one's own Mac, and
 // this page only shows them. Also the mark that says something new came, and the strip that says so on every page.
+import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ChatLine, Circle, CircleChat as Chat } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -186,7 +187,7 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
         </div>
         <OfferLine id={id} circle={circle} />
         <form className="say gel" onSubmit={say}>
-          <input aria-label={`Write to everyone in ${cut(circle.name)}`} placeholder="Write to everyone" value={words} maxLength={4000} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
+          <input aria-label={`Write to everyone in ${cut(circle.name)}`} placeholder="Write to everyone" value={words} maxLength={limits.chat.letters} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
           <Button submit look="go" busy={busy} className="round" aria-label="Send">
             <Icon name="arrow-up" size={18} />
           </Button>

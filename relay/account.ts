@@ -2,6 +2,7 @@
 // nothing about any account is stored here. Each signed-in Mac holds a line open here, and those lines, grouped by the
 // account they were checked for, are all there is: a signed-in browser asks which of its Macs are here now and is
 // put through to one. That Mac checks the account itself before it lets the browser in. Nothing here logs.
+import { limits, minutes } from "../engine/src/limits.ts"
 import { DurableObject } from "cloudflare:workers"
 import { accountOf, end, exchange, mailsAt, renew, signsAs, usable, type Project } from "../sealed/src/passport.ts"
 
@@ -20,8 +21,8 @@ const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/
 const INVITED = ["see", "confirm", "decline", "ties", "register", "forget", "claim"] // what the invited person's side asks of the place that keeps invitations
 // "Add a Mac": a signed-in page shows a code, and the Mac that is given it sends its own sign-in address to that page.
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE = /^[A-HJKMNP-Z2-9]{6}$/ // none that reads as another
-const CODE_LASTS = 600_000
-const TRIES = 5 // wrong codes from one Mac, while the meeting point is awake
+const CODE_LASTS = minutes(limits.relay.signInMinutes)
+const TRIES = limits.relay.wrongCodes // wrong codes from one Mac, while the meeting point is awake
 const ADD = "add" // the one Account that holds the pages that wait with a code. No account is called that
 const ANSWERED = 10_000
 const OPEN = 1

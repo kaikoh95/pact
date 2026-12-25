@@ -1,6 +1,7 @@
 // Rooms on several Macs. The Mac that opened a room puts its entries in order, and every other Mac checks each one and
 // does its own counting. What a person signs goes to everyone in the room, not only to that Mac, so that it can't
 // leave something out unnoticed. Nothing here believes another Mac: an entry is taken only by the rules of the record.
+import { days, limits, minutes, shown } from "../../engine/src/limits.ts"
 import { storiesProof } from "./room-proof.ts"
 import { randomBytes } from "node:crypto"
 import { newKeys, print } from "../../engine/src/crypto.ts"
@@ -35,17 +36,16 @@ export type RoomKept = {
 }
 export type EntryKept = { entry: Entry<RoomBody>; got: number } // got: when this Mac had it
 
-const DAY = 24 * 3_600_000
-const JOINING = 600_000 // how long the first question waits for those who haven't said
+const JOINING = minutes(limits.sharedJob.joinMinutes) // how long the first question waits for those who haven't said
 const BACK = 10_000 // how long what was signed here is waited for
 const LEFT_OUT = 10_000 // how long the keeper has for what somebody else signed
 const AWAY = 60_000 // how long it is away before the others may go on without it
 const BEAT = 500
-const HOUR = 3_600_000 // how long a question of a job's waits
+const HOUR = minutes(limits.sharedJob.questionMinutes) // how long a question of a job's waits
 // What another member can make this Mac hold has a bound.
-const EARLY = 1000 // entries ahead of what is here
-const WAITING = 200 // things one person signed that the keeper hasn't put in
-const ON = 20 // rooms that are on, for each person who opens them
+const EARLY = limits.sharedJob.entriesAhead // entries ahead of what is here
+const WAITING = limits.sharedJob.signedWaiting // things one person signed that the keeper hasn't put in
+const ON = limits.room.sharedJobs // rooms that are on, for each person who opens them
 const NOT_HERE = "That shared job isn’t here any more."
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
 
@@ -442,7 +442,7 @@ export function openRooms(o: {
     if ("said" in m) {
       const r = of(m.said.room)
       if (!r || !inIt(r, from.member) || r.kept.chat.some(line => line.id === m.said.id)) return
-      r.kept.chat = [...r.kept.chat, { id: m.said.id, who: from.member, words: m.said.words, at: m.said.at }].slice(-500)
+      r.kept.chat = [...r.kept.chat, { id: m.said.id, who: from.member, words: m.said.words, at: m.said.at }].slice(-limits.sharedJob.chatLines)
       save(r)
       return changed(r)
     }
@@ -457,7 +457,7 @@ export function openRooms(o: {
     if (!c) throw new Sorry(NOT_HERE)
     if (r.kept.trouble) throw new Sorry(r.kept.trouble)
     if (r.kept.went && body.kind !== "step.done" && body.kind !== "checkpoint.signed") throw new Sorry("You went on in another shared job.")
-    // however the opening is dated, their own Pact waits its ten minutes from when it came here
+    // however the opening is dated, their own Pact waits its minutes from when it came here
     if (body.kind === "step.asked" && o.now() < r.got[1]! + JOINING && named(r).some(m => !r.state.members[m]!.joined && !r.state.members[m]!.left)) throw new Sorry("Someone may still come.")
     const by: Signer = as === "person" ? { as, id: c.me, device: c.keys.person.device } : { as, id: c.keys.pact.id }
     const made = signed ?? write(r.kept.id, newId(), by, body, (as === "person" ? c.keys.person : c.keys.pact).secret, { n: r.state.n, head: r.state.heads[r.state.n]! } as Seen) as Event<RoomBody>
@@ -628,7 +628,7 @@ export function openRooms(o: {
         after = { log: old.kept.id, n: old.state.n, head: old.state.heads[old.state.n]!, still }
         people = named(old).filter(m => m !== c.me && !old.state.members[m]!.left) // who was away is asked in too
       }
-      if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${ON} shared jobs open. Close one first.`)
+      if (onBy(details.circle, c.me) >= ON) throw new Sorry(`You have ${shown(ON)} shared jobs open. Close one first.`)
       const members = [c.me, ...new Set(people.filter(m => m !== c.me))].map(id => {
         const card = c.cards[id]
         if (!card) throw new Sorry("That person isn’t in the room.")
@@ -639,7 +639,7 @@ export function openRooms(o: {
       const id = newId(), salt = newId(), gate = newKeys(new Uint8Array(randomBytes(32))), at = o.now()
       const terms: RoomTerms = {
         goal: print(words, salt), members, rule: old && rule.by === "leader" && !after!.still.includes(rule.leader) ? { by: "all" } : rule,
-        opened: at, join: at + JOINING, until: at + Math.min(details.minutes * 60_000, 7 * DAY), ...after && { after },
+        opened: at, join: at + JOINING, until: at + Math.min(details.minutes * 60_000, days(limits.sharedJob.days)), ...after && { after },
         // 0.4: what all steps together may cost. A room that goes on keeps the most it had
         ...(old ? old.state.terms!.most && { most: old.state.terms!.most } : Number.isSafeInteger(details.mostCents) && details.mostCents! > 0 && { most: { cents: details.mostCents!, currency: mostIn() } }),
       }
@@ -671,10 +671,10 @@ export function openRooms(o: {
       if ("close" in details) return void await put(r, "person", { kind: "room.closed", outcome: "done" })
       if ("remove" in details) return void await put(r, "person", { kind: "member.left", member: String(details.remove), why: "removed" })
       if ("say" in details) {
-        const words = String(details.say).trim().slice(0, 4000)
+        const words = String(details.say).trim().slice(0, limits.chat.letters)
         if (!words || !inIt(r, mine) || over(r)) throw new Sorry(NOT_UNDERSTOOD)
         const line = { id: newId(), who: mine, words, at: o.now() }
-        r.kept.chat = [...r.kept.chat, line].slice(-500)
+        r.kept.chat = [...r.kept.chat, line].slice(-limits.sharedJob.chatLines)
         save(r)
         send(r, "all", { said: { room: r.kept.id, id: line.id, words, at: line.at } })
         return changed(r)

@@ -1,3 +1,4 @@
+import { limits } from "../../engine/src/limits.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { addresses, addressTrouble, circleStep, hashOf, linkOf, newToken, openCard, openWith, readCircleWay, readWay, sealCard, sealTo, stepOf, TOKEN, vouched, wayAbout, type Card, type Seen } from "../src/invite.ts"
@@ -5,7 +6,8 @@ import { b64, newKeys, writeCode } from "../src/seal.ts"
 
 const keys = () => { const made = newKeys(); return { secret: b64(made.secret), public: b64(made.public) } }
 
-test("the addresses someone typed: trimmed, lower case, each once, the malformed ones named, ten at most", () => {
+const MOST = limits.room.mailedAtOnce // from limits.json
+test("the addresses someone typed: trimmed, lower case, each once, the malformed ones named, and no more than fit one send", () => {
   const cases: [string, ReturnType<typeof addresses>][] = [
     ["sam@example.com", { to: ["sam@example.com"] }],
     ["  Sam@Example.com , alex@example.com,sam@example.com,, ", { to: ["sam@example.com", "alex@example.com"] }],
@@ -15,14 +17,14 @@ test("the addresses someone typed: trimmed, lower case, each once, the malformed
     ["sam@example.com, not an address, alex@example, kim@example.com", { bad: ["not an address", "alex@example"] }],
     ["sam@example.com alex@example.com", { bad: ["sam@example.com alex@example.com"] }], // a space is no comma
     [`${"a".repeat(250)}@example.com`, { bad: [`${"a".repeat(250)}@example.com`] }],
-    [Array.from({ length: 10 }, (_, i) => `p${i}@example.com`).join(","), { to: Array.from({ length: 10 }, (_, i) => `p${i}@example.com`) }],
-    [Array.from({ length: 11 }, (_, i) => `p${i}@example.com`).join(","), { many: 11 }],
+    [Array.from({ length: MOST }, (_, i) => `p${i}@example.com`).join(","), { to: Array.from({ length: MOST }, (_, i) => `p${i}@example.com`) }],
+    [Array.from({ length: MOST + 1 }, (_, i) => `p${i}@example.com`).join(","), { many: MOST + 1 }],
   ]
   for (const [typed, read] of cases) assert.deepEqual(addresses(typed), read, typed)
   assert.equal(addressTrouble(addresses("sam@example.com")), undefined)
   assert.match(addressTrouble(addresses("sam@example.com, nope"))!, /This isn’t an email address: nope$/)
   assert.match(addressTrouble(addresses("x, y"))!, /These aren’t email addresses: x, y$/)
-  assert.match(addressTrouble(addresses(Array.from({ length: 11 }, (_, i) => `p${i}@example.com`).join(",")))!, /11 addresses.*10 at a time/)
+  assert.match(addressTrouble(addresses(Array.from({ length: MOST + 1 }, (_, i) => `p${i}@example.com`).join(",")))!, new RegExp(`${MOST + 1} addresses.*${MOST} at a time`))
 })
 
 test("an invitation's card opens only with the token of its link, and says no more than a card may", () => {

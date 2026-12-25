@@ -1,3 +1,4 @@
+import { limits } from "../../engine/src/limits.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readBetween } from "../src/between.ts"
@@ -21,7 +22,7 @@ const good: unknown[] = [
   { recipe: signed({ name: "r" }) }, { bring: { circle: "Family", code: "x".repeat(86) } },
   { last: { lists: [signed(list)], cards: [signed(card)] } }, { last: { lists: [], cards: [], left: signed({ circle: id, member: id }) } }, { has: "last" }, { all: true },
   { bring: { circle: "Family", code: "x".repeat(86), until: 1 } },
-  { cards: [signed({ ...card, name: "🦊".repeat(60), pact: { ...card.pact, name: `${"🦊".repeat(60)}'s Pact` } })] },
+  { cards: [signed({ ...card, name: "🦊".repeat(limits.room.nameLetters), pact: { ...card.pact, name: `${"🦊".repeat(limits.room.nameLetters)}'s Pact` } })] },
   { shared: { room: id, may: null, until: 0 } }, { do: 1, with: { any: 1 } }, { did: 1, got: null },
   // 0.4: something large goes in pieces
   { get: { id: 1, print: hex(64), at: 0 } }, { piece: { id: 1, at: 0, b64: "QUJD" } }, { large: { print: hex(64), salt: id, bytes: 40000 } },
@@ -53,14 +54,14 @@ test("anything that isn't exactly one of them is nothing", () => {
   for (const m of [
     "not json", "null", "[]", "1", {}, { want: { all: true } }, { want: { list: true, cards: [id] } },
     { lists: [{ ...signed(list), what: { ...list, note: "x" } }] }, { cards: [signed({ ...card, macs: [{ ...mac, name: "Ana's iMac" }] })] },
-    { cards: [signed({ ...card, name: "a".repeat(61) })] }, { cards: [signed({ ...card, avatar: "ghost" })] },
-    { know: { list: -1, cards: {}, rooms: {} } }, { said: { room: id, id, words: "a".repeat(4001), at: 1 } },
+    { cards: [signed({ ...card, name: "a".repeat(limits.room.nameLetters + 1) })] }, { cards: [signed({ ...card, avatar: "ghost" })] },
+    { know: { list: -1, cards: {}, rooms: {} } }, { said: { room: id, id, words: "a".repeat(limits.chat.letters + 1), at: 1 } },
     { event: { ...event, extra: 1 } }, { entry: { ...entry, extra: 1 } },
   ]) assert.equal(read(m), null, JSON.stringify(m).slice(0, 80))
 })
 
 test("a name that couldn't be shown whole and as it is, on a card or a list, is refused", () => {
-  for (const name of ["", " Ana", "Ana\u202e", "half \ud83e", "x".repeat(61), "🦊".repeat(61)]) {
+  for (const name of ["", " Ana", "Ana\u202e", "half \ud83e", "x".repeat(limits.room.nameLetters + 1), "🦊".repeat(limits.room.nameLetters + 1)]) {
     assert.equal(read({ cards: [signed({ ...card, name })] }), null, JSON.stringify(name))
     assert.equal(read({ lists: [signed({ ...list, name })] }), null, JSON.stringify(name))
   }

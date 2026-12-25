@@ -1,5 +1,6 @@
 // What two Macs say on a sealed line, and the check of it. A message that isn't exactly one of these ends the line.
 // The signed things are checked here only for their shape. Whoever takes one in checks who signed it.
+import { limits } from "../../engine/src/limits.ts"
 import { bool, each, entryShape, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "../../engine/src/shapes.ts"
 import type { Entry, Event, Hex, Id, Kind, Limits, Print, Result, RoomBody, Rule, Seen } from "../../engine/src/types.ts"
 import type { RoomPromise } from "./contract.ts"
@@ -55,11 +56,12 @@ export type Between =
   | { eyesTip: { circle: Id; watch: Id; where: string; at: number; cents?: number; currency?: string } }
   | BetweenLists
 
-export const PEOPLE = people // in one circle, from limits.json: a meeting point has the lines for them, and 100 passes
-export const NAME = 60
-const MACS = 10
-const WORDS = 4000
-export const CHAT = 500 // the lines of a circle's chat that a Mac keeps
+export const PEOPLE = people // in one circle, from limits.json: a meeting point has the lines for them, and the passes
+// each of these from limits.json
+export const NAME = limits.room.nameLetters
+const MACS = limits.room.macs
+const WORDS = limits.chat.letters
+export const CHAT = limits.chat.lines // the lines of a circle's chat that a Mac keeps
 
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
 /** One rule for a name, one's own and everybody else's: what can be shown whole, and nothing more. */
@@ -89,7 +91,7 @@ const event: Check = fields({ log: short, nonce: short, by: signer(short), seen:
 /** Only what this version knows of each is looked at, so that a later one can say more. */
 const known = (shape: Record<string, Check>): Check => v => object(v) && fields(shape)(Object.fromEntries(Object.entries(v as object).filter(([key]) => Object.hasOwn(shape, key))))
 const ROOM_PROMISE = {
-  id: short, what: upTo(500), by: maybe(whole), rhythm: maybe(upTo(60)), state: one("open", "looking", "paused", "kept", "broken", "released"),
+  id: short, what: upTo(limits.promise.whatLetters), by: maybe(whole), rhythm: maybe(upTo(60)), state: one("open", "looking", "paused", "kept", "broken", "released"),
   last: maybe(known({ at: whole, found: upTo(500) })), next: maybe(whole), ended: maybe(whole),
 }
 const NOW = { room: short, line: upTo(200), mood: one("working", "waiting", "yours", "resting"), recording: bool } // more will come
@@ -120,7 +122,7 @@ const said: Record<string, Record<string, Check>> = {
   wouldBring: { wouldBring: short },
   promises: { promises: known({ circle: short, at: whole, list: v => Array.isArray(v) && v.every(known(ROOM_PROMISE)) }) },
   eyesHelp: { eyesHelp: known({ circle: short, at: whole, on: bool }) },
-  eyesWatch: { eyesWatch: known({ circle: short, at: whole, list: few(200, known({ id: short, words: upTo(200) })) }) },
+  eyesWatch: { eyesWatch: known({ circle: short, at: whole, list: few(limits.watch.perPerson, known({ id: short, words: upTo(200) })) }) },
   eyesTip: { eyesTip: known({ circle: short, watch: short, where: upTo(100), at: whole, cents: maybe(whole), currency: maybe(upTo(3)) }) },
   recipe: { recipe: signed(object) },
   bring: { bring: fields({ circle: named, code: b64(86), until: maybe(whole) }) },
@@ -165,14 +167,14 @@ export type BetweenLists =
 
 const strings = (most: number, length: number): Check => few(most, upTo(length))
 const fileLine: Check = fields({ name: upTo(120), type: upTo(100), bytes: whole, print: hex(64), salt: upTo(64) })
-const askShape: Check = fields({ title: upTo(200), words: upTo(4 * 20_000), columns: maybe(strings(20, 500)), rows: maybe(strings(2000, 500)), files: maybe(few(10, fileLine)) })
+const askShape: Check = fields({ title: upTo(200), words: upTo(4 * limits.list.partLetters), columns: maybe(strings(20, 500)), rows: maybe(strings(2000, 500)), files: maybe(few(limits.list.files, fileLine)) })
 const resultShape: Check = fields({
   rows: maybe(few(2000, fields({ cells: strings(20, 500), from: upTo(2000), seen: strings(40, 2000) }))), text: maybe(upTo(1_000_000)),
-  pages: strings(2000, 2000), files: maybe(few(10, fileLine)), note: maybe(upTo(4000)), whole: bool,
+  pages: strings(2000, 2000), files: maybe(few(limits.list.files, fileLine)), note: maybe(upTo(4000)), whole: bool,
 })
 Object.assign(said, {
-  titles: { titles: fields({ list: short, title: upTo(200), all: few(50, fields({ part: short, title: upTo(200), salt: upTo(64) })) }) },
-  ask: { ask: fields({ list: short, part: short, ask: askShape, salt: upTo(64), before: few(50, fields({ title: upTo(200), result: resultShape })), wrong: maybe(upTo(WORDS)) }) },
+  titles: { titles: fields({ list: short, title: upTo(200), all: few(limits.list.parts, fields({ part: short, title: upTo(200), salt: upTo(64) })) }) },
+  ask: { ask: fields({ list: short, part: short, ask: askShape, salt: upTo(64), before: few(limits.list.parts, fields({ title: upTo(200), result: resultShape })), wrong: maybe(upTo(WORDS)) }) },
   result: { result: fields({ list: short, part: short, done: hex(64), result: resultShape, salt: upTo(64), ask: maybe(askShape), askSalt: maybe(upTo(64)) }) },
   reason: { reason: fields({ list: short, part: short, done: hex(64), words: upTo(WORDS), salt: upTo(64) }) },
   get: { get: fields({ id: whole, print: hex(64), at: whole }) },

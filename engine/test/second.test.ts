@@ -1,6 +1,7 @@
 // What a second review found, turned round: each of these worked against the record, and doesn't any more.
 import test from "node:test"
 import assert from "node:assert/strict"
+import { limits } from "../src/limits.ts"
 import { append, check, write } from "../src/record.ts"
 import { acceptsRoom, applyRoom, checkStep, follows, forked, partOf, readRoom, take, tally } from "../src/room.ts"
 import type { Entry, Event, RoomBody, RoomTerms, Signer } from "../src/types.ts"
@@ -177,20 +178,20 @@ test("a question says who isn't asked, and nothing else", () => {
 
 test("10: ten questions of one person open, a hundred asked, and a full record still finishes what it asked", () => {
   const r = room(["ana", "ben", "chi"], { by: "most" })
-  const open = Array.from({ length: 10 }, () => r.ask("ben"))
+  const open = Array.from({ length: limits.sharedJob.questionsOpen }, () => r.ask("ben"))
   r.refused("pact", "ben", r.asking(step("more")), /open/)
   r.ask("chi")
   r.put("pact", "ben", { kind: "step.ended", step: open[0]!, why: "withdrawn" })
   r.ask("ben")
   for (const id of Object.keys(r.state.steps).filter(id => r.state.steps[id]!.by === "ben" && !r.state.steps[id]!.ended)) r.put("pact", "ben", { kind: "step.ended", step: id, why: "withdrawn" })
-  while (Object.values(r.state.steps).filter(s => s.by === "ben").length < 100) r.put("pact", "ben", { kind: "step.ended", step: r.ask("ben"), why: "changed" })
+  while (Object.values(r.state.steps).filter(s => s.by === "ben").length < limits.sharedJob.questionsPerKey) r.put("pact", "ben", { kind: "step.ended", step: r.ask("ben"), why: "changed" })
   r.refused("pact", "ben", r.asking(step("more")), /as often/)
   r.ask("ana")
 
   const full = withMore(["ana", "ben", "chi", "dee"], "ben", [phoneOf("ben")], { by: "most" })
   const id = full.ask("ana"), later = full.ask("chi")
-  full.state.n = 5000
-  full.state.heads[5000] = "c".repeat(64)
+  full.state.n = limits.entries
+  full.state.heads[limits.entries] = "c".repeat(64)
   const why = (as: "person" | "pact", name: string, body: RoomBody) => full.why(as, name, body)
   assert.match(why("pact", "ana", full.asking(step("more")))!, /full/)
   assert.match(why("person", "ben", { kind: "device.added", device: macOf("ben") })!, /full/)
@@ -205,8 +206,8 @@ test("10: ten questions of one person open, a hundred asked, and a full record s
   full.put("person", "ana", { kind: "room.closed", outcome: "done" })
 
   const late = room(["ana", "ben", "chi"], undefined, { wait: true })
-  late.state.n = 5000
-  late.state.heads[5000] = "c".repeat(64)
+  late.state.n = limits.entries
+  late.state.heads[limits.entries] = "c".repeat(64)
   assert.match(late.why("person", "ben", { kind: "member.joined", terms: late.state.heads[1]! }, { at: JOIN })!, /full/)
   assert.equal(late.why("person", "ben", { kind: "member.joined", terms: late.state.heads[1]! }, { at: JOIN - 1 }), null)
 })

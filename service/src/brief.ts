@@ -1,6 +1,7 @@
 // Everything an AI reads from Pact: who it works for, how to work here, its tools, and what Pact answers.
 // It is all in one place because these words decide how well a job goes. No rule relies on them: the gate would
 // hold an AI that ignored every line.
+import { limits } from "../../engine/src/limits.ts"
 import type { Reason } from "../../engine/src/types.ts"
 
 /** Why Pact couldn't go on with a recipe by itself: the control isn't there, nobody knows whether it happened, it wasn't
@@ -209,7 +210,7 @@ export const tools = [
     what: text('What you would keep at, in their words, such as "the lowest price for a desk lamp"'),
     days: { type: "integer", minimum: 1, maximum: 365, description: "Until how many days from now. Leave it out for something that repeats with no end" },
     every: { type: "string", enum: ["minute", "hour", "day", "week", "month"], description: "For something that repeats, from now on, as often as they asked" },
-    n: { type: "integer", minimum: 1, maximum: 100000, description: "With minute or hour: every how many of them, such as 10 for every 10 minutes. Leave it out for one" },
+    n: { type: "integer", minimum: 1, maximum: limits.promise.every, description: "With minute or hour: every how many of them, such as 10 for every 10 minutes. Leave it out for one" },
     tell: text('When to tell them at once, if they said so, such as "under $150"'),
   }, ["what"]),
   tool("look_done", "In a promise: end this look, once. Say only what you saw. If you couldn't read what you needed, say so in trouble and give no price: never guess one.", {

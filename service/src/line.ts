@@ -1,5 +1,6 @@
 // The line to the windows: who is let in, what they watch and what they ask for. A window on the Mac comes over a
 // WebSocket. A paired browser comes over a sealed line, and is told and may ask only what reach.ts allows it.
+import { limits } from "../../engine/src/limits.ts"
 import type { Calls } from "./call.ts"
 import type { Server } from "node:http"
 import { WebSocketServer, type WebSocket } from "ws"
@@ -24,9 +25,9 @@ export function fits(value: unknown, most: number, what: string): void {
 
 export type Handlers = { [K in keyof Commands]: (details: Commands[K][0]) => Promise<Commands[K][1]> }
 
-const MOST_SAID = 1024 * 1024 // no window has this much to say
-const MOST_UNREAD = 32 * 1024 * 1024 // beyond this a window is not reading, and gets the views again when it comes back
-const AT_ONCE = 50 // commands of one window under way
+const MOST_SAID = limits.app.saidBytes // no window has this much to say
+const MOST_UNREAD = limits.app.unreadBytes // beyond this a window is not reading, and gets the views again when it comes back
+const AT_ONCE = limits.app.commandsAtOnce // commands of one window under way
 const AT_THE_MAC = "You can do that only on your Mac."
 const BY_ITSELF = ["live", "look", "notices"] // commands a page also sends with nobody there
 

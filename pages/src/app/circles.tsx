@@ -1,4 +1,5 @@
 // Circles: the people someone does things with. The list, one circle, and what can be done with it.
+import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useState, type FormEvent } from "react"
 import type { Circle, Person, RoomLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -482,7 +483,7 @@ function Rename({ circle, onClose }: { circle: Circle; onClose: () => void }) {
       <form onSubmit={save}>
         <label className="labelled">
           Its name
-          <input className="field" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
+          <input className="field" value={name} maxLength={limits.room.nameLetters} onChange={(event) => setName(event.target.value)} />
         </label>
         <Problem why={why} />
         <div className="buttons end">
@@ -516,7 +517,7 @@ function Me({ circle, me, onClose }: { circle: Circle; me: Person; onClose: () =
       <form onSubmit={save}>
         <label className="labelled">
           Your name in it
-          <input className="field" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
+          <input className="field" value={name} maxLength={limits.room.nameLetters} onChange={(event) => setName(event.target.value)} />
         </label>
         <AvatarPick picked={avatar} onPick={setAvatar} />
         <div className="row">

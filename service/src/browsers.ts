@@ -1,5 +1,6 @@
 // Phones and other computers that are paired with this Mac: what a window can do about them, and the window that each
 // of them is. Without a portal's address there is no meeting point, and nothing is asked of any.
+import { days, limits } from "../../engine/src/limits.ts"
 import { PIECE, say, SMALLEST, type Sealed } from "../../sealed/src/seal.ts"
 import type { Device, Kind, Limits } from "../../engine/src/types.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
@@ -66,7 +67,7 @@ export type Circling = {
   looked(look: Look, way: (them: string, key: string, sealed: string | null) => Promise<boolean>): Promise<void>
   since(): number | undefined
 }
-const OPEN = 40 // invitations that wait for an answer at once: two days' worth
+const OPEN = limits.room.mailedOpen // invitations that wait for an answer at once, from limits.json
 const MAIL_WAIT = 30_000 // the place that keeps invitations waits this long between two of one account's. The window says so and doesn't try
 
 export function openBrowsers(o: {
@@ -527,7 +528,7 @@ export function openBrowsers(o: {
           if (!went(i)) continue
           // Invited again: the newest mail is the one that works.
           for (const old of before) if (one.to !== undefined && old.to === one.to) takeBack(old)
-          o.known.invites.put({ id: hashOf(one.token), token: one.token, at, until: at + 7 * 86_400_000, ...one.to !== undefined && { to: one.to }, ...circle && { circle: circle.id }, ...second !== undefined && { second }, state: "sent" })
+          o.known.invites.put({ id: hashOf(one.token), token: one.token, at, until: at + days(limits.room.mailedDays), ...one.to !== undefined && { to: one.to }, ...circle && { circle: circle.id }, ...second !== undefined && { second }, state: "sent" })
         }
         const link = made.find((one, i) => one.to === undefined && went(i))
         return { sent: made.flatMap((one, i) => (one.to !== undefined ? [{ to: one.to, ok: went(i) }] : [])), ...link && { id: hashOf(link.token) } }

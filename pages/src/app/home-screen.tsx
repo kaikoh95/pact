@@ -1,6 +1,7 @@
 // An iPhone gives notices only to a page on its Home Screen, and that copy may not share what Safari stored. So this
 // page asks its Mac for a fresh code over the sealed line and puts it in its own address, which the copy opens with:
 // it comes in paired, without words to compare. Both stay paired, and each can be removed.
+import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useState } from "react"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -33,7 +34,7 @@ export function AddToHome() {
           Add to Home Screen
         </Button>
       ) : (
-        <p role="status">Now press Share, then “Add to Home Screen”, and open Pact from there within ten minutes. It comes in paired. If it asks you to pair, scan a new code from your Mac.</p>
+        <p role="status">Now press Share, then “Add to Home Screen”, and open Pact from there within {shown(limits.portal.homeCodeMinutes)} minutes. It comes in paired. If it asks you to pair, scan a new code from your Mac.</p>
       )}
       <Problem why={why} />
     </>

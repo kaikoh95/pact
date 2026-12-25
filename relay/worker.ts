@@ -16,9 +16,9 @@ type Env = AccountEnv & {
 type Line = { n: number; print: string; once: boolean; seq: number; shut?: true; waits?: number }
 
 const LINES = limits.lines // of one Mac, from limits.json
-const PACKET = 65_535 // the longest a Noise message can be
-const PASSES = 100
-const TURNED = 64 // turned away and still there, at once
+const PACKET = limits.relay.packetBytes // never more than the longest a Noise message can be
+const PASSES = limits.relay.passes
+const TURNED = limits.relay.turnedAway // turned away and still there, at once
 const OPEN = 1
 
 const text = new TextEncoder()

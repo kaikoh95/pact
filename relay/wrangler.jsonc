@@ -16,5 +16,6 @@
   // One folder, put together by relay/build.ts: the landing site at "/" and the portal's pages under /portal. The Worker
   // answers "/" itself only to send a returning sign-in on, and /portal to give every address there the portal's page.
   "assets": { "directory": "../site/dist", "binding": "ASSETS", "run_worker_first": ["/", "/portal/*", "!/portal/assets/*", "/mac/*", "/line/*", "/account/*"], "not_found_handling": "404-page" },
+  // The same two numbers as relay.requests and relay.requestsSeconds in limits.json: relay/build.ts stops if they differ.
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }]
 }

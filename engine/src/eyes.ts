@@ -6,6 +6,7 @@
 // What leaves a helper is where, how much and when: a site's name, a price that Pact itself read there, and the time.
 // No sentence of anybody's AI travels, so nothing of a helper's own job, tabs, account or basket can ride along. A tip
 // is never a fact here: the promise's own next look checks it, and only that look can find, tell or buy.
+import { hours, limits } from "./limits.ts"
 import type { Id, Money } from "./types.ts"
 
 /** What an asker shares of one promise: the words to know the thing by, and an id that says nothing. */
@@ -15,11 +16,11 @@ export type Tip = { circle: Id; watch: Id; where: string; at: number; cents?: nu
 /** A tip as its promise keeps it. from: the member who sent it, by the name on their card in that room. */
 export type Sighting = { from: string; circle: Id; where: string; at: number; price?: Money }
 
-export const WORDS = 60 // letters of a watch's words: enough to name a thing, too few to say much else
-const WORDS_MOST = 8 // and words
-export const LIST = 200 // watches one member's list is read up to: what somebody else sends is never taken without an end
+export const WORDS = limits.watch.letters // letters of a watch's words: enough to name a thing, too few to say much else
+const WORDS_MOST = limits.watch.words // and words
+export const LIST = limits.watch.perPerson // watches one member's list is read up to: what somebody else sends is never taken without an end
 const AHEAD = 5 * 60_000 // a word from further in the future than this is another Mac's wrong clock, or a lie
-export const FRESH = 24 * 60 * 60_000 // a tip older than this says nothing about now
+export const FRESH = hours(limits.watch.tipHours) // a tip older than this says nothing about now
 
 // ---------- What an asker shares ----------
 

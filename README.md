@@ -108,20 +108,122 @@ The app uses the portal it was built for. `PACT_PORTAL` names another one for a 
 
 ## Platform limits
 
-Three numbers belong to the platform, not to a person using it. They are in [`limits.json`](limits.json) at the top of
-the repository, with a fourth that follows from the first. Nothing in the app changes them: whoever builds Pact sets
-them there and rebuilds everything, which is the pages, the app and the portal.
+Pact adds no limits of its own to what a person's Pact may do. What a person allows is theirs to set, in the app.
 
-| In `limits.json` | Today | What it is |
-| --- | --- | --- |
-| `people` | 30 | How many people a room holds, and so how many one shared job or one list of parts can name. |
-| `devices` | 10 | How many devices one person has in a shared job at once. |
-| `entries` | 5000 | How many entries one shared job's record takes. From there on nothing new is asked or added, and what was asked is still finished. |
-| `lines` | 32 | How many connections the meeting point gives one Mac at once. Each other person in a room holds one, and three are for the Mac's own phones and browsers, so it has to be at least `people` + 2. |
+The platform itself does have bounds: how many people a room holds, how long an invitation works, how much one
+message carries. Every one of them is a number in [`limits.json`](limits.json) at the top of the repository, and
+nowhere else. Nothing in the app changes them: whoever builds Pact sets them there and rebuilds everything, which is
+the pages, the app and the portal. A fork sets its own values there.
 
-The engine, the service, the pages and the meeting point all read that one file ([`engine/src/limits.ts`](engine/src/limits.ts)).
-The numbers have to be whole and above zero, and `lines` large enough for `people`. If not, `pnpm build`,
+The engine, the service, the pages and the meeting point all read that one file through
+[`engine/src/limits.ts`](engine/src/limits.ts), and every sentence on screen that names one of these numbers takes it
+from there. The numbers have to be whole and above zero, and each name below has to be there. If not, `pnpm build`,
 `pnpm deploy:portal` and `pnpm start` stop with a line that says which one is wrong.
+
+| In `limits.json` | Today | What it bounds |
+| --- | --- | --- |
+| `people` | 30 | People in one room, and so named in one shared job or one list of parts. |
+| `devices` | 10 | Devices one person has in a shared job at once. |
+| `entries` | 5000 | Entries in one shared job's record. From there on nothing new is asked or added, and what was asked is still finished. |
+| `lines` | 32 | Connections the meeting point gives one Mac at once. |
+| `room.macs` | 10 | Macs of one person on their card in one room, and as many phones. |
+| `room.nameLetters` | 60 | Letters of a person's name, a room's name and the name of an AI on a card. A Pact's name takes twice that. |
+| `room.cardVersions` | 500 | Times one person's card changes in one room. |
+| `room.sharedJobs` | 20 | Shared jobs one person has open in one room at once. |
+| `room.wishes` | 5 | Wishes to bring someone in that a room's starter is asked at once. |
+| `room.invitationHours` | 24 | Hours an invitation with a code works, and a wish to bring someone in. |
+| `room.invitationTries` | 3 | Times an invitation may be shut before the words, before it is taken to be no good. |
+| `room.invitationWords` | 20 | Times one invitation may show new words to compare. Both sides hold to it. |
+| `room.mailedAtOnce` | 10 | Addresses in one send of invitations. |
+| `room.mailedOpen` | 40 | Mailed invitations of one person that wait for an answer at once. |
+| `room.mailedDays` | 7 | Days a mailed invitation or its link works. |
+| `room.placeDays` | 7 | Days a place is kept for someone who confirmed, until their Mac joins. |
+| `room.leftDays` | 30 | Days a room's last words are kept for a Mac that doesn't come. |
+| `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
+| `chat.letters` | 4000 | Letters of one line: in a room's chat, in a shared job and on a call. |
+| `chat.answersAnHour` | 20 | Answers a person's Pact gives in one room's chat in an hour. |
+| `chat.answerSecondsApart` | 20 | Seconds between two of those answers. |
+| `chat.answerLetters` | 1200 | Letters of one of those answers. |
+| `sharedJob.devicesAdded` | 20 | Devices one person adds to a shared job in all, gone ones too. |
+| `sharedJob.questionsOpen` | 10 | Questions of one person open at once. |
+| `sharedJob.questionsPerKey` | 100 | Questions of one person with one Pact key. |
+| `sharedJob.questionsEver` | 200 | Questions of one person in all, whatever keys they bring. |
+| `sharedJob.joinMinutes` | 10 | Minutes the first question waits for those who haven't said. |
+| `sharedJob.questionMinutes` | 60 | Minutes a question waits for its answers. |
+| `sharedJob.days` | 7 | Days a shared job lasts at most. |
+| `sharedJob.chatLines` | 500 | Lines said in a shared job that a Mac keeps. |
+| `sharedJob.entriesAhead` | 1000 | Entries ahead of its own record that a Mac holds until the ones between come. |
+| `sharedJob.signedWaiting` | 200 | Things one person signed that the record's keeper hasn't put in yet. |
+| `list.parts` | 50 | Parts in one list. |
+| `list.versions` | 50 | Times one list is changed. |
+| `list.offers` | 10 | Offers of help from one person for one list. |
+| `list.takings` | 3 | Times one person takes one part. |
+| `list.partMinutes` | 720 | Minutes one part may take. |
+| `list.places` | 12 | Places that a part for someone's own accounts names. |
+| `list.perPerson` | 200 | Lists or new versions one person makes in a shared job, and parts they take. |
+| `list.partLetters` | 20000 | Letters of one part's words. |
+| `list.files` | 10 | Files that go with one part. |
+| `list.megabytes` | 100 | Megabytes of one file, and of one part's files together. |
+| `watch.letters` | 60 | Letters of the few words a room is told to keep an eye out for. |
+| `watch.words` | 8 | Words in them. |
+| `watch.perPerson` | 200 | Such watches of one person that a room reads. |
+| `watch.tipHours` | 24 | Hours after which a tip says nothing about now. |
+| `promise.whatLetters` | 500 | Letters of what a promise is about. |
+| `promise.tellLetters` | 300 | Letters of when to tell. |
+| `promise.sayLetters` | 1000 | Letters of what a person says to change a promise. |
+| `promise.every` | 100000 | The most minutes or hours from one look to the next. |
+| `promise.beatSeconds` | 60 | Seconds between two times Pact checks whether a look is due. |
+| `promise.lookMinutes` | 20 | Minutes of work after which a look is ended, and says so. |
+| `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. |
+| `promise.routineDays` | 1825 | Days a routine's record takes entries. |
+| `job.days` | 7 | Days a job's permission holds. |
+| `job.smallDays` | 8 | Days the permission of a small job holds, such as one opened for something said in a room. |
+| `job.visitMinutes` | 240 | Minutes a visit to a job can be asked for. |
+| `job.recipeSteps` | 200 | Steps of a recipe that someone else shared. |
+| `app.codeSeconds` | 120 | Seconds a code for one of the Mac's own windows works. |
+| `app.codes` | 20 | Such codes at once. |
+| `app.windows` | 100 | Windows on the Mac that are remembered. |
+| `app.commandsAtOnce` | 50 | Commands of one window under way. |
+| `app.saidBytes` | 1048576 | Bytes a window or a paired browser may say at once. |
+| `app.unreadBytes` | 33554432 | Bytes waiting for a window that isn't reading, after which it starts again. |
+| `portal.browsers` | 100 | Browsers paired with one Mac. |
+| `portal.visitors` | 8 | Browsers of one account that are let in for it at once. |
+| `portal.codes` | 5 | Codes of each kind open at once, and so invitations with a code. |
+| `portal.codeSeconds` | 120 | Seconds a pairing code works. |
+| `portal.homeCodeMinutes` | 10 | Minutes the code for a Home Screen copy works. |
+| `portal.askSeconds` | 120 | Seconds a browser's "let me in?" waits for an answer. |
+| `relay.passes` | 100 | Passes the meeting point keeps for one Mac. |
+| `relay.turnedAway` | 64 | Connections turned away and still there, at once. |
+| `relay.packetBytes` | 65535 | Bytes of one sealed packet. |
+| `relay.signInMinutes` | 10 | Minutes a sign-in, and the code that adds a Mac to an account, works. |
+| `relay.wrongCodes` | 5 | Wrong codes from one Mac before it has to wait. |
+| `relay.requests` | 600 | Requests one address may make of the meeting point, |
+| `relay.requestsSeconds` | 60 | in these many seconds. |
+
+Some numbers depend on each other, and a build stops with a plain line when one of these doesn't hold:
+
+- `people` is at least 2, which is what a shared job takes.
+- `lines` is at least `people` + 2: each other person in a room holds one, and three are for the Mac's own phones
+  and browsers.
+- `relay.passes` is at least `people` − 1 and at least `portal.browsers`: every other person and every paired browser
+  needs a pass.
+- `portal.visitors` is no more than `portal.browsers`.
+- `relay.packetBytes` is no more than 65,535, the longest message a sealed line has.
+- `relay.requestsSeconds` is 10 or 60, which is what the host counts over.
+- `sharedJob.devicesAdded` is at least `devices`.
+- `sharedJob.questionsOpen` ≤ `sharedJob.questionsPerKey` ≤ `sharedJob.questionsEver`.
+- `sharedJob.joinMinutes` and `sharedJob.questionMinutes` are no longer than `sharedJob.days`.
+- `room.mailedAtOnce` is no more than `room.mailedOpen`.
+- `promise.lookMinutes` is no shorter than `promise.beatSeconds`.
+- `chat.answersAnHour` times `chat.answerSecondsApart` is no more than an hour.
+
+Two numbers can't be read from the file by what uses them, so they are written a second time:
+
+- The requests one address may make are counted by the meeting point's host, which reads them from `"ratelimits"`
+  in [`relay/wrangler.jsonc`](relay/wrangler.jsonc). `pnpm deploy:portal` and `pnpm portal` stop if that line and
+  `relay.requests`, `relay.requestsSeconds` differ.
+- Mailed invitations are kept by the function in `supabase/`, whose own code has the days they work and how many go
+  in one send. Nothing checks those against `room.mailedDays` and `room.mailedAtOnce`: change both places.
 
 Builds with different numbers don't fit together, and nothing here mends that. A Mac checks every shared job by its
 own numbers. One built with a smaller `people` can't read a room with more people in it, and takes no shared job that
@@ -129,6 +231,19 @@ names more. One built with a smaller `devices` or `entries` refuses the entry th
 everything after it, while the others carry on. A portal with fewer `lines` than its Macs were built for turns the
 later connections away. So everyone in a room needs a Pact built with the same `limits.json`, and a portal built
 with it too.
+
+### For whoever changes this repository
+
+People and coding agents alike:
+
+- Add no limit of Pact's own to what a person's Pact may do: no cap, quota or count of what a person may ask for.
+- A bound the platform must have is never written into the code. Add it to `limits.json`, or change it there, add its
+  name to the list in `engine/src/limits.ts` (with the relation it has to other numbers, if any), and give it a line
+  in the table above.
+- Code reads it through `engine/src/limits.ts`, and so do tests. A sentence on screen that names the number takes it
+  from there too.
+- Sizes that a protocol or a cipher fixes, layout, animation and how long a key is held are not platform bounds, and
+  stay where they are used.
 
 ## How it is put together
 

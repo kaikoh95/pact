@@ -1,5 +1,6 @@
 // A job for several people, as whoever asked sees it: the list before it is sent, and how each part stands after.
 // Titles, words, notes and reasons may be somebody else's: they are only ever shown as text.
+import { limits } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
 import type { ListBody } from "../../../engine/src/types.ts"
 import type { PartAsk } from "../../../service/src/parts.ts"
@@ -305,7 +306,7 @@ function Edit({ list, part, people, onClose }: { list: WorkList; part: PartLine 
         </label>
         <label className="labelled">
           What to do
-          <textarea className="field" rows={4} value={words} maxLength={20_000} onChange={(event) => setWords(event.target.value)} />
+          <textarea className="field" rows={4} value={words} maxLength={limits.list.partLetters} onChange={(event) => setWords(event.target.value)} />
         </label>
         <label className="labelled">
           Who
@@ -323,7 +324,7 @@ function Edit({ list, part, people, onClose }: { list: WorkList; part: PartLine 
         </label>
         <label className="labelled">
           At most, in minutes
-          <input className="field" type="number" min={1} max={720} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
+          <input className="field" type="number" min={1} max={limits.list.partMinutes} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
         </label>
         <Problem why={why} />
         <div className="buttons end">

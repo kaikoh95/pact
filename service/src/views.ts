@@ -1,4 +1,5 @@
 // What windows see: each view is worked out when something changes, and only the difference is sent.
+import { limits } from "../../engine/src/limits.ts"
 import { randomInt } from "node:crypto"
 import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
@@ -237,7 +238,7 @@ export function storeViews(views: Views, o: {
   views.provide("history/", name => {
     const [count = "", search = ""] = rest(name).split("/")
     const many = Number(count)
-    if (!Number.isSafeInteger(many) || many < 1 || many > 100_000) return null
+    if (!Number.isSafeInteger(many) || many < 1 || many > limits.promise.every) return null
     let wanted: string
     try { wanted = decodeURIComponent(search).toLocaleLowerCase() } catch { return null }
     const found = store.list("job").filter(job => over(job) && job.circle !== PRACTICE && job.title.toLocaleLowerCase().includes(wanted)).sort(newest)

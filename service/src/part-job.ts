@@ -3,6 +3,7 @@
 // person's limits allow. It is on Now with everything a job has: watching, Stop, a recording, Why?. Plain code checks
 // what was found before anything leaves. An own part uses this person's own apps, in only the places it names, and
 // nothing of it leaves without their press on exactly what would go.
+import { limits } from "../../engine/src/limits.ts"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { basename, join } from "node:path"
 import type { Id } from "../../engine/src/types.ts"
@@ -12,7 +13,7 @@ import { asRead } from "./join.ts"
 import { atReserve, hourLeft, isWhole, ownBrief, partBrief, partFolder, said, scrub, sent, vetRow, wish, wordsOf, type FileLine, type PartResult, type Row, type Starting } from "./parts.ts"
 import type { Questions } from "./questions.ts"
 
-const MOST_FILES = 10, MOST_BYTES = 100 * 1024 * 1024, READ_MOST = 60_000
+const MOST_FILES = limits.list.files, MOST_BYTES = limits.list.megabytes * 1024 * 1024, READ_MOST = 60_000
 const quoted = (text: string) => text.split("\n").map(line => `| ${line}`).join("\n")
 
 export type Parts = ReturnType<typeof openPartJobs>

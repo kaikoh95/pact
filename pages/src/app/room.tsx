@@ -1,4 +1,5 @@
 // A room: who is there, what it was asked, what people write, and the way out. And opening one.
+import { limits, shown } from "../../../engine/src/limits.ts"
 import { RoomCallBar } from "./call.tsx"
 import { Fragment, useRef, useState, type FormEvent } from "react"
 import type { Rule } from "../../../engine/src/types.ts"
@@ -406,7 +407,12 @@ function Sure({ title, go: label, onGo, onClose, children }: { title: string; go
   )
 }
 
-const LASTS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [1440, "1 day"], [10080, "7 days"]]
+// The choices up to the longest a shared job lasts, which is in limits.json, and that one last.
+const LONGEST = limits.sharedJob.days * 1440
+const LASTS: [number, string][] = [
+  ...([[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [1440, "1 day"]] as [number, string][]).filter(([minutes]) => minutes < LONGEST),
+  [LONGEST, `${shown(limits.sharedJob.days)} ${limits.sharedJob.days === 1 ? "day" : "days"}`],
+]
 
 /** words: what it starts with, from a line of theirs their Pact offered to do. onOpened: it was started, and this is it. */
 export function OpenRoom({ circle, onClose, words: given = "", onOpened }: { circle: Circle; onClose: () => void; words?: string; onOpened?: (room: string) => unknown }) {

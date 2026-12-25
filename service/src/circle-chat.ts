@@ -4,6 +4,7 @@
 // A line is signed by a Mac of whoever wrote it, for one reason: another member may pass it on to someone who was
 // away, and nobody can then put words into another's mouth. It is no part of any signed record, as a job's chat isn't.
 // Only what a current member wrote is taken, and only from a current member's Mac.
+import { limits, seconds } from "../../engine/src/limits.ts"
 import { createHash } from "node:crypto"
 import { sign, signed } from "../../engine/src/crypto.ts"
 import type { Id } from "../../engine/src/types.ts"
@@ -30,15 +31,15 @@ export type PactAsk = { room: string; owner: string; pact: string; people: strin
 
 type Circle = { me: Id; keys: Keyring; mesh: Mesh | undefined; cards: Record<Id, Card>; members: Id[]; name: string }
 
-const WORDS = 4000
+const WORDS = limits.chat.letters
 const PAGE = 60 // the lines a page is first shown, and gets with each "Show earlier"
 const SOON = 4000 // how long a notice waits for more lines, to be one notice for all of them
 const APART = 60_000 // two notices of one chat are at least this far apart
 const AHEAD = 5 * 60_000 // a line from further in the future than this is another Mac's wrong clock, or a lie
 const FRESH = 2 * 60_000 // a Pact answers only what was written just now, never what is caught up on
 const HAS_AGAIN = 15_000 // how often one Mac is told every id that is here
-const PACT_APART = 20_000 // between two answers of this person's Pact in one chat
-const PACT_HOUR = 20 // and how many it gives in an hour
+const PACT_APART = seconds(limits.chat.answerSecondsApart) // between two answers of this person's Pact in one chat
+const PACT_HOUR = limits.chat.answersAnHour // and how many it gives in an hour
 const BEFORE = 30 // the lines a Pact is shown to answer one
 
 const real = (s: Signed<Wrote>) => signed(["pact/1 wrote", s.what], s.sig, s.key)

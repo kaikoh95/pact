@@ -1,6 +1,7 @@
 // 0.4, a job for several people, put together: the lists between Macs, this Mac's AI doing a part in the clean window,
 // a person's own second Mac, shares of something bought together, files in pieces, and what the pages are shown of them
 // all. Everything the service's other parts need of it comes from here, so that main.ts only opens it.
+import { limits as platform } from "../../engine/src/limits.ts"
 import { execFile } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, hostname, userInfo } from "node:os"
@@ -87,7 +88,7 @@ export function openSeveral(o: {
   const downloads = new Map<Id, string[]>() // by part: what its clean window downloaded, as the hands told
   const told = o.hands.onTold(news => {
     if (news.told !== "downloaded" || !news.file.startsWith(`${folder(news.part)}/`)) return
-    downloads.set(news.part, [...(downloads.get(news.part) ?? []), news.file].slice(0, 10))
+    downloads.set(news.part, [...(downloads.get(news.part) ?? []), news.file].slice(0, platform.list.files))
   })
   const fileAt = { at: (of: string) => store.get("fileAt", of)?.path, keep: (of: string, path: string) => store.put("fileAt", of, { print: of, path }) }
   const lineOf = (path: string): FileLine | undefined => {
@@ -99,7 +100,7 @@ export function openSeveral(o: {
   const mark = (file: string) => {
     execFile("/usr/bin/xattr", ["-w", "com.apple.quarantine", `0083;${Math.floor(o.now() / 1000).toString(16)};Pact;`, file], { timeout: 5000 }, () => {})
   }
-  const pick = async () => (await o.hands.ask("pick", {}, { ms: 600_000 })).files.filter(file => typeof file === "string" && file.startsWith("/")).slice(0, 10)
+  const pick = async () => (await o.hands.ask("pick", {}, { ms: 600_000 })).files.filter(file => typeof file === "string" && file.startsWith("/")).slice(0, platform.list.files)
 
   // ---------- The clean window, through the hands ----------
 

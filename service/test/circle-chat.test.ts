@@ -1,5 +1,6 @@
 // A room's chat: who may write and read, what happens to someone removed or away, what a notice may hold, and what a
 // person's Pact can do when it answers. The Macs are in one process, with lines that only pass on what is said.
+import { limits } from "../../engine/src/limits.ts"
 import assert from "node:assert/strict"
 import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
@@ -280,7 +281,7 @@ test("a Pact that answers can use no tool, is given only the room's words, and s
   assert.equal(runs[0]!.wish, chatWish(ask))
   assert.equal(runs[0]!.person, undefined)
   assert.ok(runs[0]!.folder && !runs[0]!.folder.includes("Application Support"))
-  assert.equal(fit("x".repeat(5000), ask).length, 1200)
+  assert.equal(fit("x".repeat(limits.chat.answerLetters + 1), ask).length, limits.chat.answerLetters)
   // paused, or with no AI ready, it says nothing
   assert.equal(await openChatPact({ pick: () => ({ brain }), paused: () => true, later: () => () => {} }).answer(ask), undefined)
   assert.equal(await openChatPact({ pick: () => undefined, paused: () => false, later: () => () => {} }).answer(ask), undefined)

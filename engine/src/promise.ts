@@ -3,6 +3,7 @@
 //
 // A promise is always about what Pact will do, never about what the world will do. "I'll look until the 15th and tell
 // you at once if it is under $150" is kept by looking and telling, whether or not the price ever fell.
+import { limits } from "./limits.ts"
 import { written } from "./money.ts"
 import type { Money } from "./types.ts"
 
@@ -35,7 +36,7 @@ export type Held = Parts & {
 export const LATE = 2 * HOUR // a look that starts later than this after it was due was missed, and is caught up
 export const GRACE = DAY // after the date, how long the last look may still be caught up
 export const FLOOR = MINUTE // the least from one look to the next. Not a limit on anyone: it keeps a mistake from spinning
-const MOST_N = 100_000
+const MOST_N = limits.promise.every // minutes or hours from one look to the next, from limits.json
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0
@@ -43,7 +44,7 @@ const whole = (n: unknown): n is number => typeof n === "number" && Number.isSaf
 /** Why these parts can't be a promise, or null. */
 export function wrong(parts: Parts, now: number): string | null {
   if (typeof parts.what !== "string" || !parts.what.trim()) return "A promise says what it is about."
-  if (parts.what.length > 500 || (parts.tell ?? "").length > 300) return "That is too long for a promise."
+  if (parts.what.length > limits.promise.whatLetters || (parts.tell ?? "").length > limits.promise.tellLetters) return "That is too long for a promise."
   if (parts.by === undefined && parts.every === undefined) return "A promise has a date, or it repeats."
   if (parts.by !== undefined && (!whole(parts.by) || parts.by <= now)) return "The date has to be still to come."
   if (parts.every) {

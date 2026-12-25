@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { limits } from "../src/limits.ts"
 import { accepts, read } from "../src/state.ts"
 import * as rooms from "../src/room.ts"
 import { checkStep, partOf } from "../src/room.ts"
@@ -150,8 +151,9 @@ test("who may write what, in a job: the same rows for one's own Macs, and no hel
 test("the form: what can't be a list is refused, and a changed part needs a new id", () => {
   const r = room()
   const no = (parts: Part[], pattern: RegExp) => r.refused("person", "ana", made(parts), pattern)
-  no([], /1 to 50/)
-  no(Array.from({ length: 51 }, (_, i) => part(`p${i}`)), /1 to 50/)
+  const count = new RegExp(`1 to ${limits.list.parts} parts`) // from limits.json
+  no([], count)
+  no(Array.from({ length: limits.list.parts + 1 }, (_, i) => part(`p${i}`)), count)
   no([part("p1", { after: ["p1"] })], /earlier/)
   no([part("p1", { after: ["p2"] }), part("p2")], /earlier/)
   no([part("p1", { after: ["p9"] })], /earlier/)
@@ -161,7 +163,7 @@ test("the form: what can't be a list is refused, and a changed part needs a new 
   no([part("p1", { own: [], for: ["ben"] })], /names what it needs/)
   no([part("p1", { for: [] })], /nobody/)
   no([part("p1", { minutes: 0 })], /minutes/)
-  no([part("p1", { minutes: 721 })], /minutes/)
+  no([part("p1", { minutes: limits.list.partMinutes + 1 })], /minutes/)
   r.refused("person", "ana", { kind: "list.made", list: "l1", v: 1, parts: [{ ...part("p1"), words: "Buy" } as Part] }, /sense/)
   r.refused("person", "ana", made([part("p1")], 2), /no such list/)
   r.put("person", "ana", made(Array.from({ length: 50 }, (_, i) => part(`p${i}`, { after: i ? [`p${i - 1}`] : [] }))))
@@ -291,17 +293,17 @@ test("leaving frees what they had and keeps what they finished; the asker leavin
 
 test("filling the record: three takings, fifty versions and ten offers, and no more", () => {
   const l = new Listed([part("p1")], [])
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < limits.list.offers; i++) {
     l.offer("ben")
     l.r.put("person", "ben", { kind: "help.ended", list: "l1" })
   }
-  l.r.refused("person", "ben", { kind: "help.offered", list: "l1" }, /ten times/)
+  l.r.refused("person", "ben", { kind: "help.offered", list: "l1" }, new RegExp(`offered ${limits.list.offers} times`))
   l.offer("chi")
-  for (let i = 0; i < 3; i++) l.r.put("pact", "chi", { kind: "part.back", list: "l1", part: "p1", taken: l.take("chi"), why: "back" })
+  for (let i = 0; i < limits.list.takings; i++) l.r.put("pact", "chi", { kind: "part.back", list: "l1", part: "p1", taken: l.take("chi"), why: "back" })
   l.r.refused("pact", "chi", { kind: "part.taken", list: "l1", part: "p1" }, /isn't theirs/)
   assert.equal(mayDo(l.list, "p1", "chi"), false)
-  for (let v = 2; v <= 50; v++) l.r.put("person", "ana", made([part("p1")], v))
-  l.r.refused("person", "ana", made([part("p1")], 51), /changed no more/)
+  for (let v = 2; v <= limits.list.versions; v++) l.r.put("person", "ana", made([part("p1")], v))
+  l.r.refused("person", "ana", made([part("p1")], limits.list.versions + 1), /changed no more/)
 })
 
 test("filling the record: a full one takes nothing new, and whatever belongs to a part that somebody has", () => {
@@ -309,8 +311,8 @@ test("filling the record: a full one takes nothing new, and whatever belongs to 
   const one = l.take("ben"), two = l.take("chi", "p2")
   const head = l.r.state.heads[l.r.state.n]!
   const fill = () => {
-    l.r.state.heads[5000] = l.r.state.heads[l.r.state.n]!
-    l.r.state.n = 5000
+    l.r.state.heads[limits.entries] = l.r.state.heads[l.r.state.n]!
+    l.r.state.n = limits.entries
   }
   fill()
   l.r.refused("person", "ben", made([part("p1")], 1, "l2"), /full/)
@@ -489,7 +491,7 @@ test("who checks: a check that said wrong counts too", () => {
 test("one person makes a list or a new version 200 times in a room, and takes parts 200 times", () => {
   const l = new Listed([part("p1")], ["ben", "chi"])
   const stop = (list: string) => l.r.put("person", "chi", { kind: "list.ended", list, outcome: "stopped", from: [], result: fingerprint })
-  for (let i = 0; i < 199; i++) {
+  for (let i = 0; i < limits.list.perPerson - 1; i++) {
     l.r.put("person", "chi", made([part("p1")], 1, `m${i}`))
     stop(`m${i}`)
   }
@@ -502,7 +504,7 @@ test("one person makes a list or a new version 200 times in a room, and takes pa
 
   // an asker who takes their own parts, with new ids each time round
   let v = 1, ids: string[] = []
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < limits.list.perPerson; i++) {
     if (i % 30 === 0) {
       ids = Array.from({ length: 10 }, (_, k) => `q${i}-${k}`)
       l.r.put("person", "ana", made(ids.map(id => part(id)), ++v))
@@ -520,18 +522,18 @@ test("list.ended holds nothing but hashes, and no more of them than a list has p
   const stopped = (from: string[]): RoomBody => ({ kind: "list.ended", list: "l1", outcome: "stopped", from, result: fingerprint })
   l.r.refused("person", "ana", stopped(["Ben never helps"]), /sense/)
   l.r.refused("person", "ana", stopped(["a".repeat(65)]), /sense/)
-  l.r.refused("person", "ana", stopped(Array(51).fill(fingerprint)), /sense/)
-  l.r.put("person", "ana", stopped(Array(50).fill(fingerprint)))
+  l.r.refused("person", "ana", stopped(Array(limits.list.parts + 1).fill(fingerprint)), /sense/)
+  l.r.put("person", "ana", stopped(Array(limits.list.parts).fill(fingerprint)))
 })
 
 test("the form: after, for and own have a most, and a part waits for another once", () => {
   const r = room()
   const no = (parts: Part[], pattern: RegExp) => r.refused("person", "ana", made(parts), pattern)
   no([part("p1"), part("p2", { after: ["p1", "p1"] })], /once/)
-  no([part("p1"), part("p2", { after: Array(51).fill("p1") })], /sense/)
-  no([part("p1", { for: Array.from({ length: 31 }, (_, i) => `x${i}`) })], /sense/)
-  no([part("p1", { own: Array(13).fill("mail.example"), for: ["ben"] })], /sense/)
-  r.put("person", "ana", made([part("p1", { own: Array.from({ length: 12 }, (_, i) => `s${i}.example`), for: ["ben"] }), part("p2", { for: NAMES })]))
+  no([part("p1"), part("p2", { after: Array(limits.list.parts + 1).fill("p1") })], /sense/)
+  no([part("p1", { for: Array.from({ length: limits.people + 1 }, (_, i) => `x${i}`) })], /sense/)
+  no([part("p1", { own: Array(limits.list.places + 1).fill("mail.example"), for: ["ben"] })], /sense/)
+  r.put("person", "ana", made([part("p1", { own: Array.from({ length: limits.list.places }, (_, i) => `s${i}.example`), for: ["ben"] }), part("p2", { for: NAMES })]))
 })
 
 test("part.taken: the Mac it names is one of the person's own", () => {

@@ -1,5 +1,6 @@
 // The asker's side before anything leaves: the list an AI suggests, checked by plain code, and what in a part's words
 // looks like something of the person's own. The person sees every part whole and sends it with one press.
+import { limits, shown } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { fill } from "../../engine/src/recipe.ts"
@@ -7,9 +8,9 @@ import type { Id, Part, RecipePart } from "../../engine/src/types.ts"
 import { newId } from "./keys.ts"
 import type { PartAsk } from "./parts.ts"
 
-export const MOST_PARTS = 50
-export const MOST_WORDS = 20_000
-const LONGEST = 720
+export const MOST_PARTS = limits.list.parts
+export const MOST_WORDS = limits.list.partLetters
+const LONGEST = limits.list.partMinutes
 
 /** One part as an AI suggests it, or as the page sends it back. after: places in the list, from 1. for: a person. */
 export type Suggested = PartAsk & { after?: number[]; from?: number; minutes?: number; for?: string; own?: string[] }
@@ -25,13 +26,13 @@ export function asPart(one: Suggested, after: Id[], people?: (name: string) => I
   const title = typeof one.title === "string" ? one.title.replace(/\s+/g, " ").trim().slice(0, 200) : ""
   const words = typeof one.words === "string" ? one.words.trim() : ""
   if (!title || !words) return { no: "Each part needs a title and its words." }
-  if ([...words].length > MOST_WORDS) return { no: `A part's words can be ${MOST_WORDS} signs at most.` }
+  if ([...words].length > MOST_WORDS) return { no: `A part's words can be ${shown(MOST_WORDS)} signs at most.` }
   const columns = one.columns === undefined ? undefined : strings(one.columns, 20)
   const rows = one.rows === undefined ? undefined : strings(one.rows, 2000)
   if ((one.columns !== undefined && !columns?.length) || (one.rows !== undefined && !rows)) return { no: "A table needs its columns, 20 at most, and 2,000 rows at most." }
   if (rows && !columns) return { no: "A table needs its columns." }
   const minutes = one.minutes ?? 30
-  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > LONGEST) return { no: `A part has 1 to ${LONGEST} minutes.` }
+  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > LONGEST) return { no: `A part has 1 to ${shown(LONGEST)} minutes.` }
   if (one.from !== undefined && !(Number.isSafeInteger(one.from) && one.from >= 0)) return { no: "That time can't be read." }
   let whom: Id | undefined
   if (one.for !== undefined) {
@@ -51,7 +52,7 @@ export function asPart(one: Suggested, after: Id[], people?: (name: string) => I
 
 /** A list from what an AI suggests, or why it can't be one. people: finds someone in the room by name or id. */
 export function draft(suggested: unknown, people: (name: string) => Id | undefined): Drafted | { no: string } {
-  if (!Array.isArray(suggested) || suggested.length < 1 || suggested.length > MOST_PARTS) return { no: `A list has 1 to ${MOST_PARTS} parts.` }
+  if (!Array.isArray(suggested) || suggested.length < 1 || suggested.length > MOST_PARTS) return { no: `A list has 1 to ${shown(MOST_PARTS)} parts.` }
   const parts: Part[] = [], asks: Record<Id, Asked> = {}
   for (const [i, one] of (suggested as Suggested[]).entries()) {
     if (typeof one !== "object" || one === null) return { no: "A part couldn't be read." }

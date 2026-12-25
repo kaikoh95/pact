@@ -2,5 +2,98 @@
   "people": 30,
   "devices": 10,
   "entries": 5000,
-  "lines": 32
+  "lines": 32,
+  "room": {
+    "macs": 10,
+    "nameLetters": 60,
+    "cardVersions": 500,
+    "sharedJobs": 20,
+    "wishes": 5,
+    "invitationHours": 24,
+    "invitationTries": 3,
+    "invitationWords": 20,
+    "mailedAtOnce": 10,
+    "mailedOpen": 40,
+    "mailedDays": 7,
+    "placeDays": 7,
+    "leftDays": 30
+  },
+  "chat": {
+    "lines": 500,
+    "letters": 4000,
+    "answersAnHour": 20,
+    "answerSecondsApart": 20,
+    "answerLetters": 1200
+  },
+  "sharedJob": {
+    "devicesAdded": 20,
+    "questionsOpen": 10,
+    "questionsPerKey": 100,
+    "questionsEver": 200,
+    "joinMinutes": 10,
+    "questionMinutes": 60,
+    "days": 7,
+    "chatLines": 500,
+    "entriesAhead": 1000,
+    "signedWaiting": 200
+  },
+  "list": {
+    "parts": 50,
+    "versions": 50,
+    "offers": 10,
+    "takings": 3,
+    "partMinutes": 720,
+    "places": 12,
+    "perPerson": 200,
+    "partLetters": 20000,
+    "files": 10,
+    "megabytes": 100
+  },
+  "watch": {
+    "letters": 60,
+    "words": 8,
+    "perPerson": 200,
+    "tipHours": 24
+  },
+  "promise": {
+    "whatLetters": 500,
+    "tellLetters": 300,
+    "sayLetters": 1000,
+    "every": 100000,
+    "beatSeconds": 60,
+    "lookMinutes": 20,
+    "daysAfter": 7,
+    "routineDays": 1825
+  },
+  "job": {
+    "days": 7,
+    "smallDays": 8,
+    "visitMinutes": 240,
+    "recipeSteps": 200
+  },
+  "app": {
+    "codeSeconds": 120,
+    "codes": 20,
+    "windows": 100,
+    "commandsAtOnce": 50,
+    "saidBytes": 1048576,
+    "unreadBytes": 33554432
+  },
+  "portal": {
+    "browsers": 100,
+    "visitors": 8,
+    "codes": 5,
+    "codeSeconds": 120,
+    "homeCodeMinutes": 10,
+    "askSeconds": 120
+  },
+  "relay": {
+    "passes": 100,
+    "turnedAway": 64,
+    "packetBytes": 65535,
+    "signInMinutes": 10,
+    "wrongCodes": 5,
+    "requests": 600,
+    "requestsSeconds": 60
+  }
 }

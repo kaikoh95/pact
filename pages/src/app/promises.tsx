@@ -1,6 +1,7 @@
 // Promises: what Pact has given its word on. Open ones with when it looked last and looks next, and those that have
 // ended: kept, broken or released. One opened shows its trail, every look with what it found, and Pause, Change and Release.
 // It is steered as a job is: what its person writes in the box changes its parts, the budget too, or goes to its next look.
+import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
@@ -138,7 +139,7 @@ function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; on
       <form className="promise-form" onSubmit={save}>
         <label className="labelled">
           <span>What</span>
-          <input className="field" value={what} maxLength={500} onChange={(event) => setWhat(event.target.value)} />
+          <input className="field" value={what} maxLength={limits.promise.whatLetters} onChange={(event) => setWhat(event.target.value)} />
         </label>
         {p.by !== undefined && (
           <label className="labelled">
@@ -180,7 +181,7 @@ function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; on
         )}
         <label className="labelled">
           <span>Tell me at once when</span>
-          <input className="field" value={tell} maxLength={300} placeholder="Only at the end, and once a week" onChange={(event) => setTell(event.target.value)} />
+          <input className="field" value={tell} maxLength={limits.promise.tellLetters} placeholder="Only at the end, and once a week" onChange={(event) => setTell(event.target.value)} />
         </label>
         <label className="labelled">
           <span>Next look</span>
@@ -312,7 +313,7 @@ function Steer({ p }: { p: PromiseWhole }) {
   return (
     <div className="promise-steer">
       <form className="say gel" onSubmit={steer}>
-        <input aria-label="Tell Pact what should change" placeholder="Change it in your words, such as “make it under $200”" value={words} maxLength={1000} onChange={(event) => setWords(event.target.value)} />
+        <input aria-label="Tell Pact what should change" placeholder="Change it in your words, such as “make it under $200”" value={words} maxLength={limits.promise.sayLetters} onChange={(event) => setWords(event.target.value)} />
         <Button submit look="go" className="round" busy={busy} aria-label="Send">
           <Icon name="arrow-up" />
         </Button>

@@ -7,6 +7,7 @@
 //
 // A friend's browser is told one view, "visit", and may ask for six things: live, take, back, touch, keys, and browser
 // for itself. With Watch only live and browser. Anything else is not theirs.
+import { limits } from "../../engine/src/limits.ts"
 import { canon } from "../../engine/src/canon.ts"
 import { decide } from "../../engine/src/gate.ts"
 import { meaningOf, type Thing } from "../../engine/src/meaning.ts"
@@ -29,7 +30,7 @@ import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
 
 const NOT_UNDERSTOOD = "Pact couldn't use that. Check what you entered and try again."
-const LONGEST = 240 // minutes a visit can be asked for
+const LONGEST = limits.job.visitMinutes // minutes a visit can be asked for
 const LINE_GONE = 60_000 // how long someone in control may be gone before their visit ends
 const CANT_READ = "Pact couldn't read the window just now. Try again."
 const SETTLE = 1500 // how long the window may take to come to rest before it is read for the receipt

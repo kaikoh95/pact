@@ -2,6 +2,7 @@
 // nothing is asked. The list is in the job's own record, and each taking names the Mac that does it. The other Mac
 // reaches the main one as one of its windows does, so it asks for work, and says what came of it, on that line. If it
 // is off, this Mac does all of it. Nobody else could check, so each part is used with "Nobody else has checked this".
+import { limits, shown } from "../../engine/src/limits.ts"
 import { copyFileSync, mkdirSync } from "node:fs"
 import { basename, join as joinPath } from "node:path"
 import { canon } from "../../engine/src/canon.ts"
@@ -268,7 +269,7 @@ export function openOwnLists(o: {
       }
       if ("parts" in details) {
         if (kept.state !== "draft" && kept.state !== "going") throw new Sorry("That list has ended.")
-        if (!Array.isArray(details.parts) || details.parts.length < 1 || details.parts.length > 50) throw new Sorry("A list has 1 to 50 parts.")
+        if (!Array.isArray(details.parts) || details.parts.length < 1 || details.parts.length > limits.list.parts) throw new Sorry(`A list has 1 to ${shown(limits.list.parts)} parts.`)
         const parts: Part[] = [], asks: Record<Id, Asked> = {}
         for (const [i, one] of details.parts.entries()) {
           const old = "id" in one && Object.keys(one).length === 1 ? kept.parts.find(part => part.id === one.id) : undefined

@@ -4,6 +4,7 @@
 // A Mac takes in what it is told only if it is signed by the right one: a list by a Mac of the starter in the list
 // before it, a card by a key on the card before it. Macs tell each other which numbers they have, and send what the
 // other one lacks. What a Mac is owed, such as the last words to one who is out, is kept until it says that it has it.
+import { days, hours, limits } from "../../engine/src/limits.ts"
 import { randomBytes } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -79,18 +80,18 @@ declare module "./private.ts" {
   }
 }
 
-const LASTS = 24 * 3_600_000 // how long an invitation works
-const PLACE_LASTS = 7 * 24 * 3_600_000 // and a place that is kept for someone who confirmed, until their Mac joins
+const LASTS = hours(limits.room.invitationHours) // how long an invitation works
+const PLACE_LASTS = days(limits.room.placeDays) // and a place that is kept for someone who confirmed, until their Mac joins
 const AGAIN = [1000, 2000, 5000, 15_000] // between tries to come in, longer each time until something arrives
 const PING = 45_000
-const OWED = 30 * 24 * 3_600_000 // how long the last words of a circle are kept for a Mac that doesn't come
+const OWED = days(limits.room.leftDays) // how long the last words of a circle are kept for a Mac that doesn't come
 const HOURLY = 3_600_000 // when what is kept for too long goes
 const LONGEST = 2 ** 31 - 1 // ms that a timer can wait. A longer one goes off at once
-const VERSIONS = 500 // of one person's card in one circle
+const VERSIONS = limits.room.cardVersions // of one person's card in one circle
 const PART = 50 // the most cards in one message
 const PART_BYTES = 32_000 // and the most they weigh
-const TRIES = 3 // how often an invitation may be shut before words, before it is taken to be no good
-const WORDS = 20 // how often it may show new words. The other side holds to this too, and nobody has to take its word for it
+const TRIES = limits.room.invitationTries // how often an invitation may be shut before words, before it is taken to be no good
+const WORDS = limits.room.invitationWords // how often it may show new words. The other side holds to this too, and nobody has to take its word for it
 const NO_PORTAL = "Rooms need Pact's meeting point, and this Mac was given none."
 const NO_GOOD = "That invitation didn’t work. It may be used or too old. Ask for a new one."
 const OUT = "You are no longer in this room."

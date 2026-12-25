@@ -1,6 +1,7 @@
 // This browser's sign-in to the person's account, and what it is for: finding the Macs that are signed in to
 // the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
 // The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
+import { limits, minutes } from "../../../engine/src/limits.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import type { Paired } from "../../../sealed/src/browser.ts"
 import { openCard, readCircleWay, readWay, type Seen } from "../../../sealed/src/invite.ts"
@@ -17,7 +18,7 @@ export type Returned = { mac: { meet: string; state: string; code: string } } | 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
 const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
 const INVITED = "pact.invite" // only for this tab: the token of an invitation, while its person signs in
-const LASTS = 600_000
+const LASTS = minutes(limits.relay.signInMinutes)
 const home = () => `${location.origin}/`
 
 let asking: Promise<Project | null> | undefined

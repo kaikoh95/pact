@@ -7,6 +7,7 @@
 // between, to a key of the inviting Mac: the address and name of the account, which only that place can vouch for.
 // A way, by the inviting Mac, to one key of a browser of that account: where the Mac is and what the key is for,
 // or a circle's real invitation.
+import { limits, shown } from "../../engine/src/limits.ts"
 import { gcm } from "@noble/ciphers/aes.js"
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js"
 import { ed25519, x25519 } from "@noble/curves/ed25519.js"
@@ -16,7 +17,7 @@ import { b64, readCode, say, unb64 } from "./seal.ts"
 
 const text = new TextEncoder()
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("")
-export const MOST = 10 // addresses in one send
+export const MOST = limits.room.mailedAtOnce // addresses in one send, from limits.json
 const ADDRESS = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/
 /** The token in an invitation's link: 86 signs, and nothing but chance. */
 export const TOKEN = /^[\w-]{86}$/
@@ -40,7 +41,7 @@ export function addresses(typed: string): { to: string[] } | { bad: string[] } |
 export function addressTrouble(read: ReturnType<typeof addresses>): string | undefined {
   if ("none" in read) return "Write their email address, such as sam@example.com."
   if ("bad" in read) return `${read.bad.length === 1 ? "This isn’t an email address" : "These aren’t email addresses"}: ${read.bad.map(one => one.slice(0, 60)).join(", ")}`
-  if ("many" in read) return `That is ${read.many} addresses. Send to ${MOST} at a time.`
+  if ("many" in read) return `That is ${read.many} addresses. Send to ${shown(MOST)} at a time.`
 }
 
 const join = (...parts: Uint8Array[]) => {

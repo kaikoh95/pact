@@ -7,6 +7,7 @@
 // After Confirm this browser leaves its own public keys under their account, and so does any other browser they sign
 // in on: the inviting Mac lets those keys in for what the invitation was for. A circle is Pacts working together, so
 // for that their own Mac joins, with the circle's own invitation, its three words and its starter's yes.
+import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import { circleStep, stepOf, TOKEN, type Card as Asked, type Seen } from "../../../sealed/src/invite.ts"
@@ -217,7 +218,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
   if (step === "over") {
     return (
       <Alone title="This invitation has ended">
-        <p>It was used, taken back, or is more than 7 days old. Ask whoever sent it to invite you again.</p>
+        <p>It was used, taken back, or is more than {shown(limits.room.mailedDays)} days old. Ask whoever sent it to invite you again.</p>
         <Problem why={why} />
       </Alone>
     )
@@ -291,7 +292,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
               Download Pact for Mac
             </a>
           </p>
-          <p>Open it and sign in there with this account. Then open this invitation again. Your place is kept for 7 days.</p>
+          <p>Open it and sign in there with this account. Then open this invitation again. Your place is kept for {shown(limits.room.placeDays)} days.</p>
         </>
       )}
       {(joining === "waiting" || joining === "loading") && <p role="status">The room “{circle}”: {card.name}’s Mac hands its invitation to this browser when it is on. Keep this page open, or open the invitation again later.</p>}

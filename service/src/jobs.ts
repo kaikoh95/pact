@@ -1,5 +1,6 @@
 // The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
 // and the AI that works on each.
+import { days, limits, shown } from "../../engine/src/limits.ts"
 import { existsSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
@@ -166,9 +167,9 @@ export type Seconding = {
   watch(changed: () => void): () => void
 }
 
-const LASTS = 7 * 24 * 60 * 60 * 1000 // how long a job's permission holds
+const LASTS = days(limits.job.days) // how long a job's permission holds
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
-const RAN_OUT = "This job ran out of time after 7 days"
+const RAN_OUT = `This job ran out of time after ${shown(limits.job.days)} ${limits.job.days === 1 ? "day" : "days"}`
 const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
 const DONE: Partial<Record<Went["meaning"], (at: string) => string>> = {

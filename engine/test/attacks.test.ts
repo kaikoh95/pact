@@ -2,6 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
+import { limits } from "../src/limits.ts"
 import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
 import { acceptsRoom, follows, forked, late, readRoom, take, type Cards } from "../src/room.ts"
@@ -216,6 +217,7 @@ test("D: a first entry that names what isn't on a person's card here is from a s
 // ---------- Time ----------
 
 const MIN = 60_000
+const WAITS = limits.sharedJob.joinMinutes, WAIT_WORDS = new RegExp(`${WAITS} minutes`) // from limits.json
 
 test("B2: an entry that comes late is taken, and late() says by how much", () => {
   const r = room()
@@ -254,13 +256,13 @@ const two = ["ana", "ben"]
 test("E: a room is opened when it says, waits ten minutes for the others, and ends after that", () => {
   assert.equal(opens(two), "(accepted)")
   assert.equal(opens(two, {}, START + 2 * MIN), "(accepted)")
-  assert.equal(opens(two, { opened: START + 2 * MIN, join: START + 12 * MIN }), "(accepted)")
+  assert.equal(opens(two, { opened: START + 2 * MIN, join: START + (2 + WAITS) * MIN }), "(accepted)")
   assert.match(opens(two, {}, START + 2 * MIN + 1), /when it says/)
-  assert.match(opens(two, { opened: START + 2 * MIN + 1, join: START + 13 * MIN }), /when it says/)
-  assert.match(opens(two, { join: 0 }), /ten minutes/)
-  assert.match(opens(two, { join: START + 10 * MIN - 1 }), /ten minutes/)
-  assert.match(opens(two, { until: START + 10 * MIN }), /after that/)
-  assert.equal(opens(two, { until: START + 10 * MIN + 1 }), "(accepted)")
+  assert.match(opens(two, { opened: START + 2 * MIN + 1, join: START + (3 + WAITS) * MIN }), /when it says/)
+  assert.match(opens(two, { join: 0 }), WAIT_WORDS)
+  assert.match(opens(two, { join: START + WAITS * MIN - 1 }), WAIT_WORDS)
+  assert.match(opens(two, { until: START + WAITS * MIN }), /after that/)
+  assert.equal(opens(two, { until: START + WAITS * MIN + 1 }), "(accepted)")
 })
 test("E: a room is for two people up to as many as a circle holds, which is thirty", () => {
   assert.match(opens(["ana"]), /two/)
@@ -375,18 +377,18 @@ test("F: two openings of one room are two stories, though each names a gate of i
 const another = (i: number): RoomBody => ({ kind: "device.added", device: { id: `d${i}`, name: "Phone", key: keys(120 + i).key } })
 
 test("SIZE: a person has at most ten devices at once, also in the terms", () => {
-  const r = room()
-  for (let i = 0; i < 9; i++) r.put("person", "ben", another(i))
-  r.refused("person", "ben", another(9), /at most 10 devices/)
-  r.put("person", "chi", another(10))
+  const r = room(), most = limits.devices, words = new RegExp(`at most ${most} devices`) // from limits.json
+  for (let i = 0; i < most - 1; i++) r.put("person", "ben", another(i))
+  r.refused("person", "ben", another(most - 1), words)
+  r.put("person", "chi", another(most))
   const many = (count: number) => {
     const t = terms(["ana", "ben"])
     t.members[1]!.devices = Array.from({ length: count }, (_, i) => ({ id: `d${i}`, name: i ? "Phone" : "Mac", key: keys(120 + i).key }))
     const fresh = new Room()
     return acceptsRoom(fresh.state, fresh.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START)
   }
-  assert.equal(many(10), null)
-  assert.match(many(11) ?? "(accepted)", /at most 10 devices/)
+  assert.equal(many(most), null)
+  assert.match(many(most + 1) ?? "(accepted)", words)
 })
 test("H: a checkpoint is from someone in it, and only after something new", () => {
   const r = room(["ana", "ben", "chi", "dee"], undefined, { wait: true })
@@ -413,11 +415,11 @@ test("SIZE: from 5,000 entries on, nothing new is asked, added or signed, and wh
     if (kind === "room.opened") continue
     const { r, as, name, body } = row()
     const newest = r.state.heads[r.state.n]!
-    r.state.n = 4999
-    r.state.heads[4999] = newest
-    assert.equal(r.why(as, name, body), null, `${kind} at 4,999`)
-    r.state.n = 5000
-    r.state.heads[5000] = newest
+    r.state.n = limits.entries - 1
+    r.state.heads[limits.entries - 1] = newest
+    assert.equal(r.why(as, name, body), null, `${kind} one before it is full`)
+    r.state.n = limits.entries
+    r.state.heads[limits.entries] = newest
     if (!stops.has(kind)) assert.equal(r.why(as, name, body), null, kind)
     else r.refused(as, name, body, /full/)
   }
@@ -481,11 +483,11 @@ test("J: only a Mac adds a device, so a lost phone can't add one or use up the t
 })
 test("SIZE: a person adds twenty devices in all, gone ones too", () => {
   const r = room()
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < limits.sharedJob.devicesAdded; i++) {
     r.put("person", "ben", another(i))
     r.put("person", "ben", removed(`d${i}`))
   }
-  r.refused("person", "ben", another(20), /No more devices/)
+  r.refused("person", "ben", another(limits.sharedJob.devicesAdded), /No more devices/)
 })
 
 // ---------- Small ones ----------

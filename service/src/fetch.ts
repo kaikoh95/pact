@@ -2,6 +2,7 @@
 // go in between. A piece that didn't come is asked for again once the line is back, and the whole is compared with its
 // fingerprint before anybody uses it. A `get` is answered only for what was meant for that member: anything else ends
 // their line. A piece goes as words on the sealed line, like everything else there: 24,000 bytes are 32,000 signs.
+import { limits } from "../../engine/src/limits.ts"
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs"
 import { dirname } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
@@ -12,7 +13,7 @@ import type { From, Mesh } from "./mesh.ts"
 export const PIECE = 24_000 // bytes, which are 32,000 signs on the line
 export const AT_ONCE = 4
 export const LARGE = 32_000 // signs: a message longer than this goes as a file of its own
-export const MOST = 100 * 1024 * 1024
+export const MOST = limits.list.megabytes * 1024 * 1024 // of one file, from limits.json
 const AGAIN = 10_000 // how long a piece is waited for before it is asked for again
 
 export const piecesOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / PIECE))

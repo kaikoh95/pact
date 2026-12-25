@@ -4,7 +4,7 @@ import { canon } from "./canon.ts"
 import { hash, signed } from "./crypto.ts"
 import { acceptsList, applyList, leftList, listShapes, takenOut, type ListState } from "./list.ts"
 import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
-import { limits } from "./limits.ts"
+import { limits, minutes, shown } from "./limits.ts"
 import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
@@ -113,14 +113,14 @@ const afterwards = new Set<RoomBody["kind"]>([
 ])
 
 const ahead = 120_000 // how far another Mac's clock may run before this one
-const joining = 600_000 // how long the first step waits, at least, for those who haven't said
+const joining = minutes(limits.sharedJob.joinMinutes) // how long the first step waits, at least, for those who haven't said
 
 // no record grows without end, whatever one member's Mac sends
 const atOnce = limits.devices // devices of one person, from limits.json
-const inAll = 20 // devices one person adds
-const open = 10 // questions of one person at once
-const asks = 100 // questions of one person with one Pact key
-const ever = 200 // questions of one person in all, whatever keys they bring
+const inAll = limits.sharedJob.devicesAdded // devices one person adds
+const open = limits.sharedJob.questionsOpen // questions of one person at once
+const asks = limits.sharedJob.questionsPerKey // questions of one person with one Pact key
+const ever = limits.sharedJob.questionsEver // questions of one person in all, whatever keys they bring
 export const full = limits.entries // entries, after which nothing new is asked or added, from limits.json
 
 // take() tells these two apart from the other rules
@@ -167,7 +167,7 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
   }
   if (Math.abs(opened - at) > ahead) return "It wasn't opened when it says."
   // or the one who opens it is the whole group before anyone else could come
-  if (join < opened + joining) return "It has to wait ten minutes for the others."
+  if (join < opened + joining) return `It has to wait ${shown(limits.sharedJob.joinMinutes)} minutes for the others.`
   return join < until ? null : "It has to end after that."
 }
 

@@ -1,12 +1,13 @@
 // A person's Pact answering in a room's chat. It only talks: it is started with no tool that does anything, so it
 // can't act, start a job, press, pay, look at the screen or read a file, whatever the words in the chat say. All it
 // is given is what was written in that room, which everyone in the room has anyway, and the names on the room's cards.
+import { limits } from "../../engine/src/limits.ts"
 import type { Brain, Got, News } from "./brains/brain.ts"
 import type { PactAsk } from "./circle-chat.ts"
 import { partFolder } from "./parts.ts"
 
 const LONGEST = 90_000 // how long an answer may take
-const MOST = 1200 // letters of an answer
+const MOST = limits.chat.answerLetters // letters of an answer
 const NO_TOOLS = "You can only write here. No tool works in this chat: answer in words, and stop."
 
 export const chatBrief = `You are someone's Pact, answering in a group chat between people who know each other. Your first message says whose Pact you are, who is in the room, and the chat's last lines.

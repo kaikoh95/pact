@@ -2,6 +2,7 @@
 // them to say a second yes. (In code a room is still a "circle", and someone in your Circle a "friend".) It goes by
 // email, or as a link to pass on or scan, and the list under it shows what came of each. Opened from a room it has a
 // third way, the room's own code for someone who is there in person: that one needs no email and no sign-in.
+import { limits, shown as figure } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Circle, Invite, Views } from "../../../service/src/contract.ts"
@@ -241,7 +242,7 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
             <>
               <Code text={link.link} label="Code for them to scan" />
               <CopyLink key={link.link} link={link.link} />
-              <p className="note">It works for 7 days. Whoever opens it signs in and confirms, and you are asked before they are added.</p>
+              <p className="note">It works for {figure(limits.room.mailedDays)} days. Whoever opens it signs in and confirms, and you are asked before they are added.</p>
             </>
           ) : (
             <Skeleton>

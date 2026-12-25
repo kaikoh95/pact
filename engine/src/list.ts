@@ -1,6 +1,7 @@
 // A list of parts: what may be written about it, and what it amounts to. A room's record and, for one's own Macs, a job's
 // read it by these rules. Pure: who signed has been checked before. It imports neither record, so both may use it while loading.
 import { canon } from "./canon.ts"
+import { limits, shown } from "./limits.ts"
 import { each, few, fields, hex, id, maybe, one, people, whole, type Check } from "./shapes.ts"
 import type { Entry, Hex, Id, ListBody, Part, Print } from "./types.ts"
 
@@ -24,14 +25,14 @@ export type ListState = {
 }
 type Lists = Record<Id, ListState>
 
-// no record grows without end, whatever one member's Mac sends
-const parts = 50 // in one list
-const versions = 50
-const offers = 10 // of one person for one list
-const takings = 3 // of one part by one person
-const longest = 720 // minutes: 12 hours, for one that watches
-const places = 12 // that an own part names
-const inAll = 200 // lists or new versions of one person, and takings of theirs: as many as they may ask questions
+// no record grows without end, whatever one member's Mac sends. The numbers are in limits.json
+const parts = limits.list.parts // in one list
+const versions = limits.list.versions
+const offers = limits.list.offers // of one person for one list
+const takings = limits.list.takings // of one part by one person
+const longest = limits.list.partMinutes // minutes: 12 hours today, for one that watches
+const places = limits.list.places // that an own part names
+const inAll = limits.list.perPerson // lists or new versions of one person, and takings of theirs: as many as they may ask questions today
 
 /** A record's own entry, never something every object has. */
 const find = <T>(record: Record<Id, T>, key: Id): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -61,14 +62,14 @@ export const listShapes: Record<ListBody["kind"], Record<string, Check>> = {
 
 /** Why these can't be a list, or null. */
 function unfit(all: Part[]): string | null {
-  if (all.length < 1 || all.length > parts) return `A list has 1 to ${parts} parts.`
+  if (all.length < 1 || all.length > parts) return `A list has 1 to ${shown(parts)} parts.`
   const before = new Set<Id>()
   for (const one of all) {
     if (before.has(one.id)) return "A part is named twice."
     // only after earlier ones, so that there are no rings
     if (one.after.some(a => !before.has(a))) return "A part can only come after earlier ones."
     if (new Set(one.after).size !== one.after.length) return "A part waits for another once."
-    if (one.minutes < 1 || one.minutes > longest) return `A part has 1 to ${longest} minutes.`
+    if (one.minutes < 1 || one.minutes > longest) return `A part has 1 to ${shown(longest)} minutes.`
     if (one.for?.length === 0) return "A part that is for nobody can't be done."
     if (one.own && !one.own.length) return "An own part names what it needs."
     // "com" would be every such site, signed in as the helper
@@ -146,7 +147,7 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
     case "help.offered":
       if (who === list.asker) return "It is their own list."
       if (list.helpers.includes(who)) return "They are helping already."
-      return (find(list.offered, who) ?? 0) < offers ? null : "They have offered ten times for this list."
+      return (find(list.offered, who) ?? 0) < offers ? null : `They have offered ${shown(offers)} times for this list.`
     case "help.ended":
       return list.helpers.includes(who) ? null : "They aren't helping."
     case "list.ended": {

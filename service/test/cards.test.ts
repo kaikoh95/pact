@@ -1,5 +1,6 @@
 // A person's own devices on their card in a circle: a second Mac, a lost Mac, a phone, and what follows when two of
 // their Macs said different things. Only the rules: cards and lists in, cards and lists out.
+import { limits } from "../../engine/src/limits.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Card, List, Mac } from "../src/between.ts"
@@ -78,11 +79,12 @@ test("two cards with one number: the circle says whose Macs told different thing
   assert.equal(twoNote("Ben", "card"), "Ben's Macs told different people different things. Pact kept the card it had.")
 })
 
-test("a starter keeps one wish for each member, five in all, and only the starter's invitation is passed on", () => {
-  const members = ["ana", "ben", "chi", "dee", "eli", "fay", "gus"], wish = (by: string, id = by, until = 2000) => ({ id, by, until })
+test("a starter keeps one wish for each member, as many as limits.json says, and only the starter's invitation is passed on", () => {
+  const others = Array.from({ length: limits.room.wishes + 1 }, (_, i) => `m${i}`)
+  const members = ["ana", "ben", "chi", ...others], wish = (by: string, id = by, until = 2000) => ({ id, by, until })
   const kept = wishesWith([wish("ben"), wish("zed"), wish("chi", "old", 500)], members, 1000, wish("ben", "new"))
   assert.deepEqual(kept, [wish("ben", "new")]) // Ben's new one for his old, nothing of who is out, nothing that is over
-  const five = ["ben", "chi", "dee", "eli", "fay"].map(by => wish(by))
-  assert.deepEqual(wishesWith(five, members, 1000, wish("gus")), five)
+  const five = others.slice(0, -1).map(by => wish(by))
+  assert.deepEqual(wishesWith(five, members, 1000, wish(others.at(-1)!)), five)
   assert.deepEqual([passesOn({ until: 2000 }, "ana", "ana", 1000), passesOn({ until: 2000 }, "chi", "ana", 1000), passesOn({ until: 500 }, "ana", "ana", 1000), passesOn(undefined, "ana", "ana", 1000)], [true, false, false, false])
 })
