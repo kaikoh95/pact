@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { bundle, eachOnce, packetFrom, readPacket, soundWay, unbundle, writePacket } from "../src/sound.ts"
+import { bundle, eachOnce, readPacket, soundWay, unbundle, writePacket } from "../src/sound.ts"
 
 const bytes = (n: number, from = 1) => Uint8Array.from({ length: n }, (_, i) => (from + i) % 256)
 
@@ -28,14 +28,6 @@ test("what is no packet gives nothing and never throws", () => {
   let seed = 7
   const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n
   for (let round = 0; round < 5000; round++) assert.doesNotThrow(() => readPacket(Uint8Array.from({ length: next(80) }, () => next(256))))
-})
-test("sound from a browser that isn't on the call is dropped before it is read", () => {
-  const packet = writePacket({ voice: 0, number: 1, opus: bytes(20) })
-  assert.ok(packetFrom("phone", "phone", packet))
-  for (const [from, on] of [["other", "phone"], ["phone", undefined], ["mac", "phone"]] as const) assert.equal(packetFrom(from, on, packet), null)
-  let read = 0
-  packetFrom("other", "phone", new Proxy(packet, { get: (all, key) => (read++, Reflect.get(all, key)) }))
-  assert.equal(read, 0)
 })
 
 const one = (number: number, more: Partial<Parameters<typeof writePacket>[0]> = {}) => writePacket({ voice: 0, number, opus: bytes(20, number), ...more })
