@@ -116,7 +116,7 @@ test("a look is signed by the Pact, Pact's own next look is kept with its reason
   assert.deepEqual(p.looks[0]!.price, { cents: 16200, currency: "USD" })
   assert.equal(w.noticed.length, 0)
   assert.equal(p.news, undefined)
-  assert.match(w.said.at(-1)!.words, /^Look 1: \$162\.00 at shop\.example, unchanged Next look Friday 9:00: Sale starts Friday\.$/)
+  assert.match(w.said.at(-1)!.words, /^Look 1: \$162\.00 at shop\.example, unchanged Next look Friday 9am: Sale starts Friday\.$/)
   // nothing is busy until then, and then the heartbeat starts the next look
   w.pass(3 * DAY - BEAT)
   assert.equal(w.state.get(id!), "asleep")
@@ -135,7 +135,7 @@ test("it tells at once when what they asked for is seen, and a look that couldn'
   assert.match(w.said.at(-1)!.words, /I couldn’t read it this time: The page asked for a sign-in\. I’ll try another way next time\./)
   w.pass(DAY)
   await w.lookDone(id!, { found: "$149.00 at shop.example", cents: 14900, tell: true })
-  assert.deepEqual(w.noticed, ["the lowest price for a Fitbit Air"])
+  assert.deepEqual(w.noticed, ["The lowest price for a Fitbit Air"])
   assert.equal(w.store.get("promise", id!)!.news?.words, "$149.00 at shop.example")
   await w.promises.handlers.changePromise({ id: id!, seen: true })
   assert.equal(w.store.get("promise", id!)!.news, undefined)
@@ -161,7 +161,7 @@ test("it is kept when it looked until the date though the price never fell, and 
   await w.lookDone(kept!, { found: "$162.00", cents: 16200, next_minutes: 10080 })
   w.asleep(7 * DAY) // straight to its time: nothing fell away
   await w.lookDone(kept!, { found: "$162.00", cents: 16200, next_minutes: 10080 })
-  assert.deepEqual(w.noticed, ["the lowest price for a Fitbit Air"], "one line for the week")
+  assert.deepEqual(w.noticed, ["The lowest price for a Fitbit Air"], "one line for the week")
   assert.equal(w.store.get("promise", kept!)!.news?.words, "This week: 2 looks, lowest $162.00")
   w.asleep(7 * DAY)
   await w.lookDone(kept!, { found: "$162.00, never under $150", cents: 16200 })
@@ -238,7 +238,7 @@ test("one look at a time, and in a room each look and the ending leave a line", 
   assert.equal(w.state.get(b!), "looking")
   assert.equal(w.room.length, 2)
   assert.match(w.room[0]!, /My looks are done on this Mac, so they pause while it is off\.$/)
-  assert.match(w.room[1]!, /^the lowest price for a Fitbit Air: Look 1: \$162\.00/)
+  assert.match(w.room[1]!, /^The lowest price for a Fitbit Air: Look 1: \$162\.00/)
   await assert.rejects(w.promises.handlers.promise({ ...fitbit, room: "elsewhere" }), /isn’t here/)
 })
 
@@ -260,8 +260,9 @@ test("the whole story is in the job's own signed record, which verifies, and the
 })
 
 test("when a look is next reads as a person says it", () => {
-  assert.equal(when(T + HOUR, T), "today 10:00")
-  assert.equal(when(T + DAY, T), "tomorrow 9:00")
-  assert.equal(when(T + 3 * DAY, T), "Friday 9:00")
-  assert.equal(when(T + 14 * DAY, T), "15 December 9:00")
+  assert.equal(when(T + HOUR, T), "today 10am")
+  assert.equal(when(T + 11.5 * HOUR, T), "today 8:30pm")
+  assert.equal(when(T + DAY, T), "tomorrow 9am")
+  assert.equal(when(T + 3 * DAY, T), "Friday 9am")
+  assert.equal(when(T + 14 * DAY, T), "15 December 9am")
 })

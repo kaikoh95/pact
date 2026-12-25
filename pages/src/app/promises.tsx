@@ -2,7 +2,7 @@
 // ended: kept, broken or released. One opened shows its trail, every look with what it found, and Pause, Change and Release.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
-import { dated, when, type Every } from "../../../engine/src/promise.ts"
+import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
 import type { Commands, PromiseLine, PromiseLook } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -10,7 +10,7 @@ import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
-import { about, day, time } from "../look/words.ts"
+import { about, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Link, usePath } from "./router.tsx"
@@ -23,7 +23,9 @@ const upper = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
 /** "By 15 January", or "Every Monday" for a routine. */
 const due = (p: PromiseLine, now: number) => (p.by !== undefined ? `By ${dated(p.by, now)}` : upper(p.rhythm ?? "It repeats"))
 /** "Today 9:02", for something that has been. */
-const was = (at: number) => `${day(at)} ${time(at)}`
+const was = (at: number) => `${day(at)} ${clock(at)}`
+/** "yesterday", "on Tuesday", "on 3 December": a day inside a sentence. */
+const on = (at: number) => { const said = day(at); return /^(Today|Yesterday|Tomorrow|Last week)$/.test(said) ? said.toLowerCase() : `on ${said}` }
 const tokens = (p: PromiseLine) => `About ${about(p.used)} of ${about(p.tokens)} tokens of your AI`
 
 /** What a look found, or why it couldn't read. It never names a price it didn't see. */
@@ -280,7 +282,7 @@ function Picked({ id, currency }: { id: string; currency: string }) {
               <Icon name={p.state === "kept" ? "check" : p.state === "broken" ? "triangle-alert" : "square"} size={18} />
               <span>
                 <b>
-                  {ENDED[p.state]} {p.ended && day(p.ended.at).toLowerCase()}.
+                  {ENDED[p.state]} {p.ended && on(p.ended.at)}.
                 </b>{" "}
                 {p.ended?.why}
               </span>
@@ -293,7 +295,7 @@ function Picked({ id, currency }: { id: string; currency: string }) {
             </p>
           )}
           {p.state === "asking" && question && (
-            <Card className="notice">
+            <Card className="notice promise-ask">
               <p>
                 <b>{question.title}</b> {question.lines.join(" ")}
               </p>
@@ -337,7 +339,7 @@ function Picked({ id, currency }: { id: string; currency: string }) {
                 <dt>Lowest seen</dt>
                 <dd>
                   {written(p.lowest.price, currency)}
-                  {p.lowest.where && ` at ${p.lowest.where}`}, {day(p.lowest.at).toLowerCase()}
+                  {p.lowest.where && ` at ${p.lowest.where}`}, {on(p.lowest.at)}
                 </dd>
               </div>
             )}
@@ -387,7 +389,7 @@ export function Promises({ picked: given }: { picked?: string | undefined }) {
   const last = useRef(sent)
   if (sent) last.current = sent
   const done = sent ?? last.current
-  const wide = typeof matchMedia === "undefined" || !matchMedia("(max-width: 900px)").matches
+  const wide = typeof matchMedia === "undefined" || !matchMedia("(max-width: 62em)").matches
   const shown = picked ?? (wide ? all?.open[0]?.id ?? done?.list[0]?.id : undefined)
   const empty = all && all.open.length === 0 && all.done === 0
 
@@ -447,7 +449,7 @@ export function Promises({ picked: given }: { picked?: string | undefined }) {
                       <b>{p.title}</b>
                       <span>
                         {over(p) && ENDED[p.state]}
-                        {p.ended && `, ${day(p.ended.at).toLowerCase()}`}
+                        {p.ended && ` ${on(p.ended.at)}`}
                         {p.state === "broken" && p.ended && `. ${p.ended.why}`}
                       </span>
                     </span>

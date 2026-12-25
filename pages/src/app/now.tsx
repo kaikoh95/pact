@@ -82,7 +82,7 @@ export function JobRow({ job }: { job: JobLine }) {
         <h3>{title}</h3>
         <p>{job.line}</p>
       </div>
-      {job.promise?.asleep && job.state === "waiting" ? <Chip>Promise</Chip> : job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
+      {!job.promise?.asleep && job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
       {/* a promise between looks has nothing in a window: its own page has its trail */}
       <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
@@ -143,7 +143,9 @@ export function Now() {
   }
 
   const asked = new Set(now?.asks.map((ask) => ask.job))
-  const working = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
+  const going = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
+  // a promise between two looks is at nothing: it waits beside what is being worked on
+  const working = going.filter((job) => !job.promise?.asleep), promised = going.filter((job) => job.promise?.asleep)
   return (
     <Page title="Now">
       <NoticesOffer />
@@ -180,6 +182,16 @@ export function Now() {
           <h2 id="working">Working</h2>
           <ul className="rows">
             {working.map((job) => (
+              <JobRow key={job.id} job={job} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {promised.length > 0 && (
+        <section aria-labelledby="promised">
+          <h2 id="promised">Promises</h2>
+          <ul className="rows">
+            {promised.map((job) => (
               <JobRow key={job.id} job={job} />
             ))}
           </ul>

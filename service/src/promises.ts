@@ -116,7 +116,7 @@ export function openPromises(o: {
   /** The job that carries it, its first entries, and its word in the record. It sleeps until its first look. */
   function make(made: Parts, more: { recipe?: string; blanks?: Record<string, string>; room?: Id; after?: Id } = {}): PromiseKept {
     const at = now(), first = Math.max(at, firstLook(made, at))
-    const said = sentence(made, at), title = shortTitle(made.what, 40)
+    const said = sentence(made, at), title = shortTitle(made.what.charAt(0).toUpperCase() + made.what.slice(1), 40)
     const held: Held & { sentence: string } = { ...made, made: at, tokens: TOKENS, perDay: PER_DAY, used: 0, looks: [], next: { at: first, why: first <= at ? "The first look" : "When you said to look first" }, sentence: said }
     const wish = `${made.what}${made.tell ? `\nTell me at once when: ${made.tell}` : ""}`
     const id = jobs.startPromise({
