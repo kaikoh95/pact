@@ -22,11 +22,13 @@ export type Run = {
 }
 
 /** One short question with one short answer: no tools, no job, and nothing kept from one question to the next. It is
- *  asked of the smallest model the AI has, at its lowest effort, and one on this Mac stays on this Mac. */
+ *  asked of the smallest model the AI has, at its lowest effort, and one on this Mac stays on this Mac.
+ *  heard: the answer's next words, as they come, from an AI that says them as it goes. One that can't never calls it,
+ *  and the whole answer is what ask gives either way. */
 export type Quick = {
   uses: string // the model and the effort, as its maker names them
   warm(): void // gets it ready, so that the first answer comes sooner. It costs nothing until something is asked
-  ask(words: string, signal: AbortSignal): Promise<string> // rejects if it is cut off, or couldn't answer
+  ask(words: string, signal: AbortSignal, heard?: (more: string) => void): Promise<string> // rejects if it is cut off, or couldn't answer
   rest(): Promise<void> // nothing of it stays running
 }
 

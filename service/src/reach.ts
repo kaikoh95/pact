@@ -22,7 +22,7 @@ export const VIEWS: Record<string, boolean> = {
   voices: true, "calls/": true, "roomCall/": true, // 0.5
   account: true, known: true, invites: true,
   "chat/": true,
-  learnings: true,
+  learnings: true, suggestion: true,
   promises: true, "promises/": true, "promise/": true,
 }
 

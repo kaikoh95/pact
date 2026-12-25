@@ -70,13 +70,13 @@ test("a chip's rhythm is what the promise will do, however often, and never free
 
 /** An AI that answers when the test says so, and keeps what it was asked. */
 function fake() {
-  const asked: { words: string; signal: AbortSignal; answer(said: string): void }[] = []
+  const asked: { words: string; signal: AbortSignal; answer(said: string): void; say?: (more: string) => void }[] = []
   let warmed = 0
   const quick: Quick = {
     uses: "small", warm() { warmed++ }, async rest() {},
-    ask: (words, signal) => new Promise((done, fail) => {
+    ask: (words, signal, heard) => new Promise((done, fail) => {
       signal.addEventListener("abort", () => fail(new Error("cut off")))
-      asked.push({ words, signal, answer: done })
+      asked.push({ words, signal, answer: done, ...(heard && { say: heard }) })
     }),
   }
   const brain = { id: "fake", name: "Fake", local: true, quick: () => quick } as unknown as Brain
@@ -86,12 +86,12 @@ function fake() {
 function open() {
   const home = mkdtempSync(join(tmpdir(), "pact-suggest-"))
   const store = openPrivate(home)
-  let work: (() => unknown) | undefined
-  const views = { provide: (_: string, made: () => unknown) => { work = made }, changed() {} } as unknown as Views
+  const work: Record<string, () => unknown> = {}
+  const views = { provide: (name: string, made: () => unknown) => { work[name] = made }, changed() {} } as unknown as Views
   const ai = fake()
   const suggest = openSuggest({ ais: ai.ais, private: store, views, now: () => Date.parse("2027-01-04T10:00"), later: () => () => {} })
   return {
-    store, ai, ...suggest.handlers, learnings: () => work!() as Shown["learnings"],
+    store, ai, ...suggest.handlers, learnings: () => work.learnings!() as Shown["learnings"], landed: () => work.suggestion!() as Shown["suggestion"],
     close() { suggest.close(); store.close(); rmSync(home, { recursive: true, force: true }) },
   }
 }
@@ -116,6 +116,39 @@ test("a later question, or a stop, cuts the one before, and warming asks nothing
     at.ai.asked[2]!.answer(ANSWER)
     assert.deepEqual((await third)!.parts.map(one => one.part), ["budget"])
     assert.deepEqual(JSON.parse(at.ai.asked[2]!.words), { text: "Find the cheapest Fitbit Air", tags: [{ part: "when", say: "by 15 January" }], skipped: ["how"], now: "2027-01-04T10:00, Monday" })
+  } finally { at.close() }
+})
+
+test("a part is shown only once its line is whole and valid, and an AI that answers all at once still works", async () => {
+  const at = open()
+  try {
+    const WHEN = '{"when":{"options":[["tomorrow morning","2027-01-05T09:00"],["in 3 days","2027-01-07T09:00"],["next Monday","2027-01-11T09:00"]]}}'
+    const SHORT = '{"how":{"options":[["new, from NZ shops"],["new or refurbished"]]}}' // one short of three: never shown
+    const BUDGET = '{"budget":{"options":[["under $150","150"],["under $200","200"],["no limit, just tell me"]]}}'
+    const asked = at.suggest({ words: "Find the cheapest Fitbit Air", id: "w:1" })
+    const say = at.ai.asked[0]!.say!
+    assert.deepEqual(at.landed(), { id: "w:1", parts: [] })
+    say(WHEN.slice(0, 40))
+    say(WHEN.slice(40))
+    assert.deepEqual(at.landed().parts, [], "all its words are here, but the line isn't over")
+    say(`\n${SHORT}\n${BUDGET.slice(0, 30)}`)
+    assert.deepEqual(at.landed().parts.map(one => [one.part, one.options.length]), [["when", 3]], "the first row, while the rest is on its way")
+    assert.equal(at.landed().parts[0]!.options[0]!.first, Date.parse("2027-01-05T09:00"), "checked here, as ever")
+    say(`${BUDGET.slice(30)}\n`)
+    assert.deepEqual(at.landed().parts.map(one => one.part), ["when", "budget"], "the row that isn't three is left out")
+    at.ai.asked[0]!.answer(`${WHEN}\n${SHORT}\n${BUDGET}\n`)
+    assert.deepEqual((await asked)!.parts, at.landed().parts)
+
+    // a later question starts from nothing, and what the one before it says after that goes nowhere
+    const next = at.suggest({ words: "Find the cheapest Fitbit Air 3", id: "w:2" })
+    say(`${WHEN}\n`)
+    assert.deepEqual(at.landed(), { id: "w:2", parts: [] })
+    // one that says nothing until it is done: every part comes with the answer, a part a line or all as one
+    at.ai.asked[1]!.answer(`${WHEN}\n${BUDGET}`)
+    assert.deepEqual((await next)!.parts.map(one => one.part), ["when", "budget"])
+    const whole = at.suggest({ words: "Find the cheapest Fitbit Air 4" })
+    at.ai.asked[2]!.answer(ANSWER)
+    assert.deepEqual((await whole)!.parts.map(one => one.part), ["budget"])
   } finally { at.close() }
 })
 
@@ -176,6 +209,6 @@ test("forgetting a job forgets what was learned from it alone", async () => {
 
 test("only the person's own windows may ask for suggestions or see what was learned", () => {
   const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
-  for (const mine of [reachOf("mine"), reachOf(browser("mine"))]) assert.ok(mine.may("suggest", { words: "x" }) && mine.may("learn", { clear: true }) && mine.view("learnings"))
-  for (const other of [reachOf(browser("friend")), reachOf(browser("second"))]) assert.ok(!other.may("suggest", { words: "x" }) && !other.may("learn", { clear: true }) && !other.view("learnings"))
+  for (const mine of [reachOf("mine"), reachOf(browser("mine"))]) assert.ok(mine.may("suggest", { words: "x" }) && mine.may("learn", { clear: true }) && mine.view("learnings") && mine.view("suggestion"))
+  for (const other of [reachOf(browser("friend")), reachOf(browser("second"))]) assert.ok(!other.may("suggest", { words: "x" }) && !other.may("learn", { clear: true }) && !other.view("learnings") && !other.view("suggestion"))
 })

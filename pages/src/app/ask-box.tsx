@@ -8,7 +8,7 @@ import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
 import { CallButton } from "./call.tsx"
 import { promised, startTask, type Promised } from "./start-task.ts"
-import { current, ghost, openTaskBox, type TaskBox } from "./task-parts.ts"
+import { current, ghost, LABELS, openTaskBox, type TaskBox } from "./task-parts.ts"
 
 /** A new job's own options, half filled in. They are kept above the box, which is drawn anew when the page around it changes. */
 export type Wish = { options: boolean; most: string; record?: boolean }
@@ -21,6 +21,7 @@ export function useTaskBox(): TaskBox {
   const [task] = useState(() => {
     const listeners = new Set<() => void>()
     const task = openTaskBox({
+      name: Math.random().toString(36).slice(2), // told from another window's, and no secret
       ask: (details) => send("suggest", details),
       stop: () => void send("suggest", { stop: true }).catch(() => {}),
       later: (ms, done) => {
@@ -33,6 +34,11 @@ export function useTaskBox(): TaskBox {
   })
   useSyncExternalStore(task.listen, task.state)
   useEffect(() => task.close, [task])
+  // each part of the answer as it is whole, ahead of the answer itself
+  const landed = useView("suggestion")
+  useEffect(() => {
+    if (landed) task.landed(landed.id, landed.parts)
+  }, [task, landed])
   return task
 }
 
@@ -108,7 +114,8 @@ export function AskBox({ task, wish, change, held }: Props) {
   // Its AI's small helper is got ready while this page is open, so the first suggestion comes sooner.
   useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
   // A row that appears under the box is brought into sight, above a phone's keyboard.
-  const part = ask?.part
+  const looking = box.editing === undefined ? box.asking : null // the row of placeholders stands where its chips will
+  const part = looking ?? ask?.part
   useEffect(() => {
     if (part && form.current!.contains(document.activeElement)) form.current!.querySelector(".task-ask")?.scrollIntoView({ block: "nearest" })
   }, [part])
@@ -176,7 +183,20 @@ export function AskBox({ task, wish, change, held }: Props) {
           </div>
         )}
       </div>
-      {ask && (
+      {looking && (
+        <div className="task-ask" data-part={looking} role="status">
+          <span className="hidden">Looking for suggestions</span>
+          <div className="task-lab">
+            <span aria-hidden="true">{LABELS[looking]}</span>
+          </div>
+          <div className="task-chips skeleton-shapes" aria-hidden="true">
+            <i className="sk task-sk" style={{ width: "8.5rem" }} />
+            <i className="sk task-sk" style={{ width: "6.5rem" }} />
+            <i className="sk task-sk" style={{ width: "7.5rem" }} />
+          </div>
+        </div>
+      )}
+      {ask && !looking && (
         <div className="task-ask" data-part={ask.part} aria-busy={box.waiting || undefined}>
           <div className="task-lab">
             <span id="task-part">{ask.label}</span>

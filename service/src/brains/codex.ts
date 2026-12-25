@@ -124,7 +124,7 @@ export function codex(o: Options): Brain {
           resting = false
           try { if (!ready || ready.server.closed) ready = start() } catch { /* the question starts its own */ }
         },
-        ask(words, signal) {
+        ask(words, signal, heard) {
           return new Promise<string>((done, fail) => {
             if (signal.aborted) return fail(new Error("cut off"))
             let helper: Helper | undefined
@@ -148,6 +148,7 @@ export function codex(o: Options): Brain {
             helper.told = (method, params) => {
               const item = params?.item
               if (method === "item/completed" && item?.type === "agentMessage") said = item.text
+              else if (method === "item/agentMessage/delta" && typeof params?.delta === "string") heard?.(params.delta) // its words as they come
               // it has no tools: one that does anything but think and speak is not answered for
               else if ((method === "item/started" || method === "item/completed") && !["userMessage", "reasoning", "agentMessage"].includes(item?.type)) over()
               else if (method === "turn/completed") over(params?.turn?.status === "completed" ? said : undefined)

@@ -1,5 +1,6 @@
 // The task box's own rules, with no page in them: what is shown, and when the person's AI is asked. It is asked once for
-// all the parts, after a pause in typing. Taking an option asks nothing, because the next part is already known.
+// all the parts, after a pause in typing, and each part shows as soon as it lands, while the later ones are still on
+// their way. Taking an option asks nothing, because the next part is already known or coming.
 import type { TaskAsk, TaskOption, TaskPart, TaskPick } from "../../../service/src/contract.ts"
 
 export const PAUSE = 450 // ms without a key before the AI is asked
@@ -14,10 +15,13 @@ export type Box = {
   open: TaskAsk[] // the parts still to ask, the next one first
   editing?: TaskPart // a tag was tapped: its three options show
   waiting: boolean // the AI is asked, or about to be: what shows is dimmed
+  asking: TaskPart | null // the AI is being asked and the next part hasn't landed: the part its placeholder row stands for
 }
 
-type Asked = { words: string; tags: { part: TaskPart; say: string }[]; skipped: TaskPart[] }
+type Asked = { words: string; tags: { part: TaskPart; say: string }[]; skipped: TaskPart[]; id: string }
 const ORDER: TaskPart[] = ["when", "often", "how", "budget"]
+/** What each part is called before its AI has said. */
+export const LABELS: Record<TaskPart, string> = { when: "When", often: "How often", how: "How", budget: "Budget" }
 const inOrder = <T extends { part: TaskPart }>(all: T[]) => all.toSorted((a, b) => ORDER.indexOf(a.part) - ORDER.indexOf(b.part))
 const flat = (words: string) => words.replace(/\s+/g, " ").trim()
 const tagOf = (ask: TaskAsk, option: TaskOption): Tag => ({ ...option, part: ask.part, label: ask.label, options: ask.options })
@@ -34,12 +38,13 @@ export const ghost = (box: Box): string | undefined => (box.waiting || box.editi
 export const sentence = (words: string, tags: Tag[]) => [flat(words).replace(/[.,;]+$/, ""), ...inOrder(tags).map(tag => tag.say).filter(say => !flat(words).toLowerCase().includes(say.toLowerCase()))].filter(Boolean).join(", ")
 
 export function openTaskBox(o: {
-  ask(details: Asked): Promise<{ parts: TaskAsk[] } | null> // null: it was cut off
+  ask(details: Asked): Promise<{ parts: TaskAsk[] } | null> // null: it was cut off. Its parts so far come through landed, under details.id
+  name?: string // this window's own, so that its questions are told from another window's
   stop(): void // cuts the one under way
   later(ms: number, done: () => void): () => void
   changed(): void
 }) {
-  let box: Box = { words: "", tags: [], open: [], waiting: false }
+  let box: Box = { words: "", tags: [], open: [], waiting: false, asking: null }
   let skipped: TaskPart[] = []
   let removed: TaskPart[] = [] // taken out again by the person: never filled in for them a second time
   let picks: TaskPick[] = []
@@ -47,6 +52,9 @@ export function openTaskBox(o: {
   let cancel: (() => void) | undefined
   let flight = 0 // counts the questions, so that an answer to an old one is dropped
   let asking = false
+  const id = () => `${o.name ?? ""}:${flight}`
+  /** The part that would come next: the first that is neither answered nor skipped. */
+  const coming = (tags: Tag[]) => ORDER.find(part => !skipped.includes(part) && !tags.some(tag => tag.part === part)) ?? null
 
   const set = (next: Partial<Box>) => { box = { ...box, ...next }; o.changed() }
   const note = (ask: TaskAsk, more: { took: string } | { skipped: true }) => { picks = [...picks.filter(pick => pick.part !== ask.part), { part: ask.part, label: ask.label, shown: ask.options.map(option => option.say), ...more }] }
@@ -66,18 +74,20 @@ export function openTaskBox(o: {
       const mine = ++flight
       asking = true
       basis = flat(box.words)
-      o.ask({ words: basis, tags: box.tags.map(({ part, say }) => ({ part, say })), skipped }).then(got => {
+      set({ asking: coming(box.tags) })
+      o.ask({ words: basis, tags: box.tags.map(({ part, say }) => ({ part, say })), skipped, id: id() }).then(got => {
         if (mine !== flight) return
         asking = false
         answered(got?.parts ?? [])
       }, () => {
         if (mine !== flight) return
         asking = false
-        set({ open: [], waiting: false })
+        set({ open: [], waiting: false, asking: null })
       })
     })
   }
 
+  /** All the parts of the answer, or those that have landed so far while the rest is on its way. */
   function answered(parts: TaskAsk[]) {
     const tags = [...box.tags]
     const open: TaskAsk[] = []
@@ -87,7 +97,9 @@ export function openTaskBox(o: {
       if (ask.filled && !removed.includes(ask.part)) tags.push(tagOf(ask, ask.options[0]))
       else open.push({ part: ask.part, label: ask.label, options: ask.options })
     }
-    set({ tags: inOrder(tags), open, waiting: false })
+    // while more may come and nothing is open, the placeholder row stays, for the part after those that are here
+    const more = asking && !open.length
+    set({ tags: inOrder(tags), open, waiting: more, asking: more ? coming(tags) : null })
   }
 
   return {
@@ -100,11 +112,16 @@ export function openTaskBox(o: {
       if (flat(words).split(" ").length < WORDS) {
         cut()
         basis = ""
-        return set({ words, open: [], waiting: false })
+        return set({ words, open: [], waiting: false, asking: null })
       }
       if (flat(words) === basis && !asking && !cancel) return set({ words }) // back to what was asked about
-      set({ words, waiting: true })
+      set({ words, waiting: true, asking: null })
       soon()
+    },
+
+    /** Parts of the question under way that are whole, ahead of its answer. Those of another question are not taken. */
+    landed(of: string, parts: TaskAsk[]) {
+      if (asking && of === id() && parts.length) answered(parts)
     },
 
     /** Takes one of the three. Nothing is asked: the next part is already here. */
@@ -115,7 +132,8 @@ export function openTaskBox(o: {
       note(ask, { took: option.say })
       const { editing: _, ...rest } = box
       box = rest
-      set({ tags: inOrder([...box.tags.filter(tag => tag.part !== ask.part), tagOf(ask, option)]), open: box.open.filter(one => one.part !== ask.part) })
+      const tags = inOrder([...box.tags.filter(tag => tag.part !== ask.part), tagOf(ask, option)]), open = box.open.filter(one => one.part !== ask.part)
+      set({ tags, open, asking: asking && !open.length ? coming(tags) : null })
     },
 
     /** Leaves the part out. What is left is asked for again, after the pause. */
@@ -126,7 +144,7 @@ export function openTaskBox(o: {
       skipped = [...skipped, ask.part]
       const { editing: _, ...rest } = box
       box = rest
-      set({ tags: box.tags.filter(tag => tag.part !== ask.part), open: box.open.filter(one => one.part !== ask.part), waiting: true })
+      set({ tags: box.tags.filter(tag => tag.part !== ask.part), open: box.open.filter(one => one.part !== ask.part), waiting: true, asking: null })
       soon()
     },
 
@@ -155,7 +173,7 @@ export function openTaskBox(o: {
       removed = []
       picks = []
       basis = ""
-      box = { words: "", tags: [], open: [], waiting: false }
+      box = { words: "", tags: [], open: [], waiting: false, asking: null }
       o.changed()
     },
     close: cut,

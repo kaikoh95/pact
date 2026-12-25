@@ -33,6 +33,40 @@ function send(url: string, signal: AbortSignal, body?: unknown): Promise<Answer>
   })
 }
 
+/** An answer asked for as it comes. A server that sends it whole all the same is read whole. */
+function flow(url: string, signal: AbortSignal, body: object, heard?: (more: string) => void): Promise<{ status: number; said?: string }> {
+  return new Promise((done, fail) => {
+    const sending = request(url, { method: "POST", signal, agent: false, headers: { "content-type": "application/json" } }, response => {
+      const events = String(response.headers["content-type"]).includes("text/event-stream")
+      let text = "", said = "", any = false
+      response.setEncoding("utf8").on("data", (part: string) => {
+        text += part
+        if (!events) return
+        const lines = text.split("\n")
+        text = lines.pop()!
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue
+          let more: unknown
+          try { more = JSON.parse(line.slice(5)).choices?.[0]?.delta?.content } catch { continue } // "[DONE]", too
+          if (typeof more !== "string" || !more) continue
+          any = true
+          said += more
+          heard?.(more)
+        }
+      })
+      response.on("end", () => {
+        if (events) return done({ status: response.statusCode!, ...(any && { said }) })
+        let whole: unknown
+        try { whole = JSON.parse(text).choices?.[0]?.message?.content } catch { /* not in their form */ }
+        done({ status: response.statusCode!, ...(typeof whole === "string" && { said: whole }) })
+      })
+      response.on("error", fail)
+    })
+    sending.on("error", fail)
+    sending.end(JSON.stringify(body))
+  })
+}
+
 async function has(server: Server): Promise<string[] | undefined> {
   try {
     const { body } = await send(`${server.url}/v1/models`, AbortSignal.timeout(500))
@@ -87,18 +121,17 @@ export function local(o: { servers?: Server[] } = {}): Brain {
       const quick: Quick = {
         uses: model ?? "the model that is loaded",
         warm() {},
-        async ask(words, signal) {
+        async ask(words, signal, heard) {
           const here = await found()
           const server = model === undefined ? here[0] : here.find(one => one.models.includes(model))
           if (!server) throw new Error("not here")
           quick.uses = model ?? server.models[0]!
-          const answer = await send(`${server.url}/v1/chat/completions`, signal, {
-            model: quick.uses, stream: false, temperature: 0.2, max_tokens: 700,
+          const answer = await flow(`${server.url}/v1/chat/completions`, signal, {
+            model: quick.uses, stream: true, temperature: 0.2, max_tokens: 700,
             messages: [{ role: "system", content: system }, { role: "user", content: words }],
-          })
-          const said = answer.body?.choices?.[0]?.message?.content
-          if (answer.status !== 200 || typeof said !== "string") throw new Error("no answer")
-          return said
+          }, heard)
+          if (answer.status !== 200 || answer.said === undefined) throw new Error("no answer")
+          return answer.said
         },
         async rest() {},
       }

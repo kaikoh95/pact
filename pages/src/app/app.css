@@ -92,9 +92,11 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task-chip { min-height: 40px; max-width: 100%; padding: 7px 14px; border: 1.5px solid color-mix(in srgb, var(--l) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--b) 55%, transparent); color: var(--f); font-size: .96875rem; font-weight: 650; text-align: start }
 .task-chip[data-first] { border-color: var(--l); background: var(--b) }
 .task-chip:not(:disabled):hover { border-color: var(--l) }
+/* Chips that are on their way, in the colour of their part. Nothing in the row can be pressed or takes the caret. */
+.task-chips .task-sk { height: 40px; border-radius: 999px; background: var(--b) }
 .task-skip { min-height: 40px; padding: 7px 8px; color: var(--soft); font-size: .96875rem; font-weight: 650 }
 .task-skip:not(:disabled):hover { color: var(--ink) }
-@media (pointer: coarse) { .task-chip, .task-skip { min-height: 44px } }
+@media (pointer: coarse) { .task-chip, .task-skip { min-height: 44px } .task-chips .task-sk { height: 44px } }
 .task-promise { width: 100%; margin: 14px 2px 0; color: var(--soft); font-size: .9375rem }
 .task-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px }
 .task-row > .link { margin-right: auto }
