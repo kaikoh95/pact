@@ -35,6 +35,8 @@ export type State = {
   deeds: Record<Id, Deed>
   questions: Record<Id, { answered: boolean }>
   lists: Record<Id, ListState> // a job's parts over one's own Macs
+  /** The promise this job is, if it is one. looks: how many are written. ended: how, once it has. */
+  promise?: { by?: number; looks: number; paused: boolean; ended?: "kept" | "broken" | "released" }
   control: "pact" | "person" | Id // an id: the guest who has it
   guests: Record<Id, Guest & { ended: boolean; wait?: true }> // wait: the person took control from them, and has to give it back
   touches: Record<Id, { by: Id; used: boolean; old?: true }> // old: control changed since the finger, so it asks for nothing now
@@ -100,6 +102,10 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "limits.set": { limits },
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
+  "promise.made": { terms: str, by: maybe(whole) },
+  "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool) },
+  "promise.looked": { n: whole, due: whole, found: str, next: maybe(whole), missed: maybe(whole) },
+  "promise.ended": { outcome: one("kept", "broken", "released"), why: str },
   "wider.asked": { what: one("device", "mac", "limits", "second", "spoken", "signIn"), from: id },
   ...listShapes,
 }
@@ -149,6 +155,7 @@ const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passpor
 /** What can still be written once a job is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<Body["kind"]>([
   "action.done", "recording.kept", "checkpoint.signed", "guest.ended", "part.back", "part.done", "part.checked", "part.used", "list.ended",
+  "promise.ended", // how a promise ended is told even when its time ran out with the Mac off
 ])
 
 const stoppedBy = { person_in_control: "They took over after this was asked.", paused: "Its passport was paused after this was asked." }
@@ -344,6 +351,22 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "device.removed":
       if (!state.devices.some(d => d.id === body.device)) return "There is no such device."
       return state.devices.length > 1 ? null : "The last device can't be removed."
+    case "promise.made":
+      if (state.promise) return "This job is already a promise."
+      return state.terms!.members.includes(by.id) ? null : "Only its own person gives a promise."
+    case "promise.changed":
+      if (!state.promise) return "There is no promise here."
+      return state.promise.ended ? "The promise has ended." : null
+    case "promise.looked":
+      if (!state.promise) return "There is no promise here."
+      if (state.promise.ended) return "The promise has ended."
+      if (state.promise.paused) return "The promise is paused."
+      return body.n === state.promise.looks + 1 ? null : "Its looks are written one after the other."
+    case "promise.ended":
+      if (!state.promise) return "There is no promise here."
+      if (state.promise.ended) return "The promise has already ended."
+      // kept and broken are about what the Pact did, so the person can't say them, and the gate can't release
+      return (body.outcome === "released") === (by.as === "person") ? null : "Only the person releases a promise, and only the gate says whether it was kept."
     case "list.made":
     case "part.taken":
     case "part.back":
@@ -555,6 +578,20 @@ export function apply(state: State, entry: Entry): void {
     }
     case "pact.closed":
       state.status = "closed"
+      break
+    case "promise.made":
+      state.promise = { ...(body.by !== undefined && { by: body.by }), looks: 0, paused: false }
+      break
+    case "promise.changed": {
+      const { by: _, ...rest } = state.promise!
+      state.promise = { ...rest, ...(body.by !== undefined && { by: body.by }), ...(body.paused !== undefined && { paused: body.paused }) }
+      break
+    }
+    case "promise.looked":
+      state.promise!.looks = body.n
+      break
+    case "promise.ended":
+      state.promise!.ended = body.outcome
       break
     case "list.made":
     case "part.taken":

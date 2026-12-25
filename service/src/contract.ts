@@ -6,6 +6,7 @@
 // version it has of each view and gets what it missed.
 //
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
+import type { Every } from "../../engine/src/promise.ts"
 import type { Blank, Entry, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 import type { PartAsk, PartResult } from "./parts.ts"
 import type { RecipeRuns, RunHow } from "./recipe-runs.ts"
@@ -37,6 +38,9 @@ export type JobLine = {
   room?: string // the room it was asked for in
   /** The recipe it used. recipe: its id, while it is still kept. */
   from?: { name: string; how: RunHow; recipe?: string }
+  /** It is a promise, and this is what it is about. asleep: it is between two looks, and nothing of it is open or busy.
+   *  next: when it looks again. A run for it says so in the history: "For your promise: …". */
+  promise?: { what: string; asleep?: true; next?: number }
 }
 
 export type PartLine = { id: string; n: number; title: string; state: "waiting" | "open" | "working" | "checking" | "right" | "used" | "disputed" | "stuck"
@@ -190,6 +194,20 @@ export type Machine = {
   kept: { what: "recordings" | "history" | "files" | "recipes" | "ai"; bytes: number; items: { id: string; name: string; at: number; bytes: number }[] }[]
 }
 
+/** One part of a task that the box on Now can ask about. budget: the task's own money, never what its AI uses. */
+export type TaskPart = "when" | "often" | "how" | "budget"
+/** One answer to choose: its words, and what they mean for the promise command. The meaning is worked out and checked on
+ *  the Mac, by its own clock, so nothing a person or an AI wrote freely reaches that command. by: the day to keep at it
+ *  until, as the last minute of that day. first: when it starts, if later. every: a rhythm as the promise engine holds
+ *  them, from every minute to every month. cents: a plain amount of money. Without any of these it is only words. */
+export type TaskOption = { say: string; by?: number; first?: number; every?: Every; cents?: number }
+/** One part to ask, always with three answers, the likeliest first. filled: the answer is plain, so the first is taken unasked. */
+export type TaskAsk = { part: TaskPart; label: string; options: [TaskOption, TaskOption, TaskOption]; filled?: true }
+/** What was done with one row of answers: one taken, or skipped. Kept on this Mac only, to lead with it the next time. */
+export type TaskPick = { part: TaskPart; label: string; shown: string[]; took?: string; skipped?: true }
+/** One thing Pact noticed about how its person asks, in plain words, and what it was noticed from. */
+export type Learning = { id: string; words: string; from: string }
+
 export type Settings = {
   theme: "light" | "dark" | "system"
   stillness: boolean // reduce motion
@@ -314,6 +332,27 @@ export type Sharing = {
 
 /** Asked of the person alone before Pact closes under a job that runs. why: an update waits, or Pact was told to quit.
  *  sheet: the Mac shows it in a window of its own too. go: they said yes, the jobs are stopped and the app closes. null: nothing is asked. */
+/** One look of a promise, as its trail shows it. trouble: why it couldn't read, and then it names no price. */
+export type PromiseLook = { n: number; at: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true; told?: true; missed?: number } // limit: its AI's provider was at its own limit, so nothing was tried
+/**
+ * A promise: Pact's word on something that can't be finished now, and how it stands. It is the job of the same id.
+ * sentence: the promise as Pact gave it, which is only about what Pact will do. rhythm: "every Monday", for a routine.
+ * state: looking is a look under way. used: what its AI has used so far, which is only shown: Pact keeps no cap on it.
+ * missed: the looks that fell away while the Mac slept or was off.
+ * news: what it has told that hasn't been seen yet. ended: how, and why in Pact's words.
+ */
+export type PromiseLine = {
+  id: string; title: string; what: string; sentence: string; made: number
+  by?: number; every?: Every; rhythm?: string; tell?: string; budget?: Money
+  state: "open" | "looking" | "paused" | "kept" | "broken" | "released"
+  last?: PromiseLook; next?: { at: number; why: string }
+  used: number; looks: number; missed: number
+  news?: { at: number; words: string }; ended?: { at: number; why: string }; room?: string // room: the circle it was started in
+}
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook }
+/** What a promise is made from. See the command "promise". */
+export type PromiseParts = { what: string; by?: number; every?: Every; tell?: string; budgetCents?: number; first?: number }
+
 export type Closing = { why: "update" | "quit"; at: number; sheet?: true; go?: true } | null
 
 export type Views = {
@@ -327,6 +366,7 @@ export type Views = {
   ais: Ai[]
   likes: Like[]
   settings: Settings
+  learnings: { on: boolean; lines: Learning[] } // on this Mac only. on: "Learn from my jobs"
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
   call: Call
@@ -347,8 +387,12 @@ export type Views = {
   circles: Circle[]
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
+  /** The promises that haven't ended, the soonest look first. done: how many have. news: how many have told something unseen. */
+  promises: { open: PromiseLine[]; done: number; news: number }
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } } // last: what stood in its blanks the last time. ran: its runs, the newest first. No part of the recipe
+  & { [promise: `promise/${string}`]: PromiseWhole } // by its id, with its trail
+  & { [done: `promises/${string}`]: { list: PromiseLine[]; total: number } } // promises/<how many>: the newest that many that have ended
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
@@ -390,6 +434,12 @@ export type Commands = {
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
+  /** The task box on Now asks the person's own AI which parts of a task are still open, all at once. A later one, or stop,
+   *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready. */
+  suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
+  /** What Pact learns from its person, on this Mac. on: the switch. remove: one line. clear: all of it. picks: what was
+   *  chosen in the task box for a task that was started, and job: that task, so that forgetting it forgets them. */
+  learn: [{ on?: boolean; remove?: string; clear?: true; picks?: TaskPick[]; job?: string }, void]
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string; unfinished?: true }] // unfinished: the job didn't finish, and the recipe says so
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
@@ -429,6 +479,17 @@ export type Commands = {
    *  before: the lines older than the one of this id are wanted, and come back. */
   chat: [{ circle: string; say?: string; seen?: true; mute?: boolean; pact?: boolean; before?: string }, { lines: ChatLine[]; more: boolean } | void]
   // keys: what the browser's own push service gave it to seal a notice to. With them a notice can name a room
+  /** Gives a promise from its parts, which the person has seen filled in and said yes to. by: the date it is for, or
+   *  every: a routine without an end. Exactly one of the two. tell: when to say so at once, in their words. budgetCents:
+   *  the task's own money, in their currency. first: when to look first; without it now, or at a routine's next time.
+   *  recipe and blanks: as "ask" takes them, for a look that follows a recipe. room: the room (a circle's id) it is
+   *  started in, where each look then leaves a line. see: nothing is made, and the answer is what would be promised. */
+  promise: [PromiseParts & { recipe?: string; blanks?: Record<string, string>; room?: string; after?: string; see?: true },
+    { promise?: string; sentence: string; first: number }] // promise: its id, which is its job's too
+  /** Changes one, pauses it, or releases it. Only what is named changes; null takes tell away. The budget is in the
+   *  job's signed grant and stays as it was given. next: when
+   *  it looks next. release: the person lets Pact off its word. seen: its news was read. */
+  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true }, void]
   notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }

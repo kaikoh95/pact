@@ -162,5 +162,9 @@ const short = (name: string) => [...name.replace(/\s+/g, " ").trim()].slice(0, 6
 export const chatPush = (o: { circle: string; room: string; by: string[]; job: boolean }): ChatPush =>
   ({ chat: { circle: o.circle.slice(0, 64), room: short(o.room), by: o.by.slice(0, 3).map(short), job: o.job } })
 
+/** A promise has news. Its title goes, sealed to the browser as a room's name does, and never what was found. */
+export type PromisePush = { promise: { title: string } }
+export const promisePush = (o: { title: string }): PromisePush => ({ promise: { title: short(o.title) } })
+
 /** A push service's topic for one room, so that a newer notice takes the place of one that still waits: 32 signs at most. */
 export const topicOf = (circle: string) => `pact-${Buffer.from(circle).toString("base64url").replace(/[^\w-]/g, "").slice(0, 27)}`

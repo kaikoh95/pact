@@ -13,7 +13,7 @@ import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
-import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
+import { AskBox, NO_WISH, useTaskBox, type Wish } from "./ask-box.tsx"
 import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
@@ -64,8 +64,8 @@ function Notices() {
       {ais && !ais.some((ai) => ai.state === "in use" || ai.state === "ready") && (
         <Card className="notice">
           <p>{ais.find((ai) => ai.note)?.note ?? "No AI is ready."}</p>
-          <Link className="btn go" to="/settings">
-            Open Settings
+          <Link className="btn go" to="/settings/ai">
+            Open AI settings
           </Link>
         </Card>
       )}
@@ -77,20 +77,19 @@ export function JobRow({ job }: { job: JobLine }) {
   const title = job.title || "Untitled"
   return (
     <Card as="li" className="job-row">
-      <span className="still">{job.picture ? <Picture address={job.picture} loading="lazy" /> : <Icon name="app-window" size={28} />}</span>
+      <span className="still">{job.picture && !job.promise?.asleep ? <Picture address={job.picture} loading="lazy" /> : <Icon name={job.promise ? "calendar" : "app-window"} size={28} />}</span>
       <div className="row-words">
         <h3>{title}</h3>
         <p>{job.line}</p>
       </div>
-      {job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
-      <Link className="btn plain" to={`/job/${job.id}`} aria-label={`Open ${title}`}>
+      {!job.promise?.asleep && job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
+      {/* a promise between looks has nothing in a window: its own page has its trail */}
+      <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
       </Link>
     </Card>
   )
 }
-
-const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the dentist", "Draft replies to my messages"]
 
 /** The line under the question on an empty first page. */
 const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
@@ -104,7 +103,8 @@ export function Now() {
   const [wish, setWish] = useState(NO_WISH)
   const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
   const held = useRef<string>(undefined)
-  const askBox = <AskBox wish={wish} change={change} held={held} />
+  const task = useTaskBox()
+  const askBox = <AskBox task={task} wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
   const mood = useSaying()?.mood // as the small circle, which isn't shown while this one is
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
@@ -127,22 +127,15 @@ export function Now() {
         <NoticesOffer />
         <Notices />
         {askBox}
-        <ul className="examples" aria-label="For example">
-          {EXAMPLES.map((example) => (
-            <li key={example}>
-              <button type="button" className="btn plain" onClick={() => change({ words: example })}>
-                {example}
-              </button>
-            </li>
-          ))}
-        </ul>
         <YourMacRow />
       </div>
     )
   }
 
   const asked = new Set(now?.asks.map((ask) => ask.job))
-  const working = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
+  const going = now?.jobs.filter((job) => !asked.has(job.id)) ?? []
+  // a promise between two looks is at nothing: it waits beside what is being worked on
+  const working = going.filter((job) => !job.promise?.asleep), promised = going.filter((job) => job.promise?.asleep)
   return (
     <Page title="Now">
       <NoticesOffer />
@@ -179,6 +172,16 @@ export function Now() {
           <h2 id="working">Working</h2>
           <ul className="rows">
             {working.map((job) => (
+              <JobRow key={job.id} job={job} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {promised.length > 0 && (
+        <section aria-labelledby="promised">
+          <h2 id="promised">Promises</h2>
+          <ul className="rows">
+            {promised.map((job) => (
               <JobRow key={job.id} job={job} />
             ))}
           </ul>

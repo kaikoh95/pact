@@ -4,11 +4,15 @@ import { existsSync, rmSync, writeFileSync } from "node:fs"
 import type { Ai } from "../contract.ts"
 import { flat, tools } from "../brief.ts"
 import { openMcp } from "../mcp.ts"
-import type { Brain, News, Run, Use } from "./brain.ts"
+import type { Brain, News, Quick, Run, Use } from "./brain.ts"
 import { begin, find, printed, quoted, room, sweep, THEIRS } from "./program.ts"
 
 // What the first live runs decide. models: the names it takes for the newest of each kind.
 const CHOICE = { model: "sonnet", effort: "low", models: ["fable", "opus", "sonnet", "haiku"] }
+
+const QUICK = { model: "haiku", effort: "low" } // the smallest it has, at its lowest effort
+// At low effort it still thought for four seconds before a hundred tokens of answer. The quick question has nothing to think over.
+const UNTHINKING = { CLAUDE_CODE_DISABLE_THINKING: "1", MAX_THINKING_TOKENS: "0" }
 
 const WAIT = 46_800_000 // 13 hours: a question can wait overnight
 const SET = {
@@ -50,6 +54,75 @@ export function claude(o: {
         signedIn = JSON.parse(await printed(file, ["auth", "status"], { ...(o.env && { env: o.env }), folder: o.home })).loggedIn === true
       } catch { /* it couldn't say */ }
       return { ...ai, about: "Found on this Mac", models: CHOICE.models, ...(signedIn ? { state: "ready" } : { state: "signed out", note: "Open Claude Code and sign in, then look again." }) }
+    },
+
+    // One program answers one question and is gone, so nothing said before reaches the next answer. The next one is
+    // started at once and waits, unasked and unpaid for: starting it is most of the wait.
+    quick({ system }): Quick {
+      type Helper = { program: ReturnType<typeof begin>; place: ReturnType<typeof room>; got?(one: any): void; gone?(): void; closed?: true }
+      let ready: Helper | undefined
+      let resting = true
+      function start(): Helper | undefined {
+        const file = where()
+        if (!file || !existsSync(file)) return
+        const place = room(o.home)
+        writeFileSync(place.brief, system, { mode: 0o600 })
+        const helper: Helper = {
+          place,
+          program: begin(file, [
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--model", QUICK.model, "--effort", QUICK.effort,
+            "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+            "--disable-slash-commands", "--no-chrome", "--no-session-persistence", "--system-prompt-snapshot", "off",
+            "--permission-mode", "dontAsk", "--system-prompt-file", place.brief,
+          ], {
+            env: { ...SET, ...UNTHINKING, ...o.env }, without: THEIRS, folder: place.work, ...(o.grace !== undefined && { grace: o.grace }),
+            line: one => helper.got?.(one),
+            ended: () => { helper.closed = true; helper.gone?.(); place.end() },
+          }),
+        }
+        return helper
+      }
+      const end = (helper: Helper) => helper.program.stop(true)
+      return {
+        uses: `${QUICK.model}, ${QUICK.effort} effort`,
+        warm() {
+          resting = false
+          try { if (!ready || ready.closed) ready = start() } catch { /* the question starts its own */ }
+        },
+        ask(words, signal) {
+          return new Promise<string>((done, fail) => {
+            if (signal.aborted) return fail(new Error("cut off"))
+            const helper = ready && !ready.closed ? ready : start()
+            ready = undefined
+            if (!helper) return fail(new Error("not here"))
+            const over = (answer?: string) => {
+              signal.removeEventListener("abort", cut)
+              delete helper.got
+              delete helper.gone
+              void end(helper)
+              if (answer === undefined) fail(new Error("no answer"))
+              else done(answer)
+              if (!resting) try { ready ??= start() } catch { /* the next question starts its own */ }
+            }
+            const cut = () => over()
+            signal.addEventListener("abort", cut)
+            helper.gone = () => over()
+            helper.got = one => {
+              // it has no tools: one that uses any is not answered for
+              if (one.type === "assistant" && (one.message?.content ?? []).some((part: any) => part.type === "tool_use")) over()
+              else if (one.type === "result") over(one.is_error ? undefined : String(one.result ?? ""))
+            }
+            helper.program.send({ type: "user", message: { role: "user", content: words.startsWith("/") ? ` ${words}` : words } })
+          })
+        },
+        async rest() {
+          resting = true
+          const helper = ready
+          ready = undefined
+          if (helper) await end(helper)
+        },
+      }
     },
 
     run({ brief, person, wish, model, folder, use, news }) {

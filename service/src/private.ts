@@ -11,7 +11,7 @@ import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
 import type { FriendKept } from "./known.ts"
 import type { InviteKept } from "./invites.ts"
-import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job } from "./contract.ts"
+import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job, TaskPick } from "./contract.ts"
 
 // Interfaces, so that running jobs and recipes can add their fields.
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
@@ -48,6 +48,8 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   record?: boolean // whether this one is recorded
   /** 0.4: one part of somebody else's list, as its grant has it. for: whose, by name. sent: exactly what went. */
   part?: { room?: Id; list: Id; part: Id; only?: string[]; for: string; sent?: string }
+  /** It is a promise, and this is what it is about. Everything else of it is kept under "promise", by this job's id. */
+  promise?: Job["promise"]
   apart?: true // 0.4: a share. A small job that its own file keeps, and that the jobs never take up
   /** The recipe it uses. alone: no AI so far. blameless: how it goes says nothing about the recipe. */
   follows?: { recipe: Id; name: string; exact: boolean; alone: boolean; steps: string[]; stuck?: NonNullable<Briefing["recipe"]>["stuck"]; blameless?: true }
@@ -57,6 +59,11 @@ export interface QuestionKept extends Question { answered?: { at: number; yes?: 
 /** unfinished: the job it was made from didn't finish. Like how it has gone, no part of what is signed. */
 export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind; unfinished?: true }
 export interface PrintKept { salt: string; text?: string; bytes?: string } // bytes: base64
+
+/** What was chosen in the task box, kept with the job it started, and gone when that job is forgotten. */
+export interface PickKept extends TaskPick { id: Id; at: number }
+/** "Learn from my jobs". since: nothing before this is learned from, after Clear all. removed: lines the person took away. */
+export interface LearnKept { on: boolean; since?: number; removed: string[] }
 
 export interface Kinds {
   me: MeKept
@@ -78,6 +85,8 @@ export interface Kinds {
   joining: Coming
   room: RoomKept
   entry: EntryKept
+  pick: PickKept
+  learn: LearnKept
 }
 
 export type Private = {

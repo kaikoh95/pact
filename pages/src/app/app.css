@@ -58,10 +58,51 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .notice p { flex: 1 1 16rem }
 
 .ask-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100% }
-.ask-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 7px 7px 8px; border-radius: 999px }
-.ask-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; border: 0; background: none; border-radius: 999px; font-size: 1.0625rem }
-.ask-bar input:focus-visible { outline-offset: -2px }
-.ask-box > .link { margin-left: 18px }
+/* The task box: the words, the accepted parts as tags, and under it the next part's three options. Each part has a colour. */
+.task { gap: 0; text-align: start }
+.task [data-part="when"] { --b: light-dark(#dcebff, #16304f); --f: light-dark(#0f4a94, #9cc8ff); --l: light-dark(#2f7be6, #2f8bff) }
+.task [data-part="often"] { --b: light-dark(#dff2d6, #1d3a1c); --f: light-dark(#2c6312, #b3e6a0); --l: #4f9d2c }
+.task [data-part="how"] { --b: light-dark(#f6e0f7, #3a1f3d); --f: light-dark(#7a2a82, #efb2f3); --l: light-dark(#b24dbb, #c05bc9) }
+.task [data-part="budget"] { --b: light-dark(#fdebc4, #4a3516); --f: light-dark(#6f4a00, #ffdc9e); --l: light-dark(#c98a00, #ffc95c) }
+.task-box { width: 100%; min-height: 112px; padding: 16px; border-radius: 20px; font-size: 1.125rem; line-height: 1.8; cursor: text }
+.task-box:focus-within { border-color: light-dark(#c98a00, var(--gold)) }
+.task-words { display: grid }
+.task-words > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere }
+.task-words textarea { width: 100%; resize: none; overflow: hidden; background: none; color: inherit; caret-color: light-dark(#c98a00, var(--gold)); outline: 0 }
+.task-mirror { visibility: hidden; pointer-events: none }
+.task-mirror .task-ghost { visibility: visible }
+.task-ghost { color: light-dark(#8a7d7b, #7d7078) }
+.task-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px }
+.task-tags .task-ghost { margin-left: 4px }
+.task-tag { display: inline-flex; align-items: center; max-width: 100%; border-radius: 10px; background: var(--b); color: var(--f); font-weight: 650; line-height: 1.6 }
+.task-tag button { min-height: 32px; padding: 1px 4px 1px 10px; border-radius: 10px; text-align: start }
+.task-tag .task-x { padding: 1px 10px 1px 4px; opacity: .65 }
+.task-tag .task-x:hover { opacity: 1 }
+.task-ask { width: 100% }
+.task-lab { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; margin: 14px 2px 8px; font-size: .8125rem; font-weight: 700; color: var(--f) }
+.task-hint { color: var(--soft); font-weight: 500 }
+@media (hover: none) { .task-hint { display: none } } /* no Tab key there */
+.task-dots { display: inline-flex; gap: 4px }
+.task-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--soft); animation: task-dot 1.2s ease-in-out infinite }
+@keyframes task-dot { 50% { opacity: .3 } }
+.task-dots i:nth-child(2) { animation-delay: .15s }
+.task-dots i:nth-child(3) { animation-delay: .3s }
+.task-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; transition: opacity .15s }
+.task-ask[aria-busy] .task-chips { opacity: .4 }
+.task-chip { min-height: 40px; max-width: 100%; padding: 7px 14px; border: 1.5px solid color-mix(in srgb, var(--l) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--b) 55%, transparent); color: var(--f); font-size: .96875rem; font-weight: 650; text-align: start }
+.task-chip[data-first] { border-color: var(--l); background: var(--b) }
+.task-chip:not(:disabled):hover { border-color: var(--l) }
+.task-skip { min-height: 40px; padding: 7px 8px; color: var(--soft); font-size: .96875rem; font-weight: 650 }
+.task-skip:not(:disabled):hover { color: var(--ink) }
+@media (pointer: coarse) { .task-chip, .task-skip { min-height: 44px } }
+.task-promise { width: 100%; margin: 14px 2px 0; color: var(--soft); font-size: .9375rem }
+.task-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px }
+.task-row > .link { margin-right: auto }
+.task-go { padding: .7em 1.6em; font-size: 1.0625rem; font-weight: 750 }
+.task .ask-options { padding: 8px 2px 0 }
+.task > .problem { margin-top: 10px }
+.learnings { display: grid; gap: 18px }
+.learnings .lines li > span:first-child { flex: 1; display: grid }
 .ask-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; width: 100%; padding: 4px 18px 8px }
 .ask-options label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600 }
 .ask-options .row { min-height: 44px; font-size: .9375rem; font-weight: 600 }
@@ -80,11 +121,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .hero { align-items: center; justify-content: center; gap: 14px; min-height: calc(100dvh - 140px); margin: 0 auto; max-width: 36rem; padding-top: 80px; text-align: center }
 .hero h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); max-width: 10em }
 .hero > p { color: var(--soft); font-size: 1.0625rem }
-.hero .ask-box { margin-top: 26px; align-items: center }
-.hero .ask-box > .link { margin-left: 0 }
-.hero .ask-options, .hero .notice, .hero .notice .buttons { justify-content: center }
-.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px }
-.examples .btn { font-size: .875rem; font-weight: 500 }
+.hero .ask-box { margin-top: 26px }
+.hero .notice, .hero .notice .buttons { justify-content: center }
 
 .away { position: fixed; z-index: 15; left: 50%; bottom: 14px; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); padding: 10px 20px; border-radius: 999px; font-weight: 600; font-size: .9375rem; text-align: center; animation: appear .3s }
 /* Asked on every page, so it stands over the page's lower edge and moves nothing. */
@@ -274,6 +312,49 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .history-why > .buttons > :is(a, .act) { flex: 1 1 9rem }
 .history-why > .buttons .btn { width: 100% }
 .history > .empty { align-content: start }
+
+/* Promises: the list is History's, and an open one's row holds its last and next look */
+.promises .history-list > h2 { font-size: 1.25rem }
+.promises .history-list > h2:not(:first-child) { margin-top: 14px }
+.promises .history-rows { list-style: none }
+.promise-row { display: grid; gap: 6px; padding: 14px 16px; text-decoration: none }
+.promise-row:focus-visible { outline-offset: -3px }
+.promise-row[aria-current] { background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 45%, var(--card))) }
+.promise-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px }
+.promise-head > b { flex: 1 1 12rem; min-width: 0; font-weight: 650; font-size: 1.0625rem; overflow-wrap: anywhere }
+.promise-due { color: var(--soft); font-size: .9375rem }
+.promise-news { font-weight: 600 }
+.promise-facts { display: grid; gap: 4px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .9375rem }
+.promise-facts > span { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 10px }
+.promise-facts i { font-style: normal; color: var(--soft) }
+.promise-facts > span > span { overflow-wrap: anywhere }
+.promise-one > h2 { overflow-wrap: anywhere }
+.promise-one > h3 { margin-top: 8px }
+.promise-one > .link { align-self: flex-start }
+.promise-word { font-size: 1.0625rem }
+.promise-ask > p { flex: 1 1 100% }
+.promise-ended { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--mint); color: var(--on-mint) }
+.promise-ended .icon { flex: none; margin-top: 3px }
+.promise-ended[data-state="broken"] { background: var(--warm); color: var(--on-warm) }
+.promise-ended[data-state="released"] { background: var(--bubble); color: var(--ink) }
+.promise-list { display: grid; gap: 0 }
+.promise-list > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line) }
+.promise-list > div:last-child { border-bottom: 0 }
+.promise-list dt { color: var(--soft) }
+.promise-list dd { margin: 0; overflow-wrap: anywhere }
+.promise-trail { display: grid; gap: 0; list-style: none; padding: 0 }
+.promise-trail > li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.promise-trail > li:last-child { border-bottom: 0 }
+.promise-trail > li[data-trouble] .promise-found > span:first-child { color: var(--bad); font-weight: 600 }
+.promise-when, .promise-found { display: grid; gap: 2px; min-width: 0 }
+.promise-when > span { color: var(--soft); font-size: .9375rem }
+.promise-found { overflow-wrap: anywhere }
+.promise-form .promise-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px }
+@media (max-width: 520px) {
+  .promise-trail > li { grid-template-columns: minmax(0, 1fr) auto }
+  .promise-trail > li > .promise-when { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline }
+  .promise-list > div { grid-template-columns: 6em minmax(0, 1fr) }
+}
 @media (max-width: 62em) {
   .history { grid-template-columns: minmax(0, 1fr) }
   .history[data-picked] > .history-list, .history:not([data-picked]) > .history-why, .page:has(.history[data-picked]) .history-tools { display: none }
@@ -751,3 +832,6 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .chat-strip { border-radius: 24px }
 .chat-strip .btn { flex: none; white-space: nowrap }
 @media (max-width: 61.99em) { .rail nav li { position: relative } .rail nav a .unseen { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0 } }
+/* A part of Settings on a page of its own is named by the page. Account's heading is the person's name, and stays */
+.setting-one:not([data-section="account"]) .panel h2 { display: none }
+.setting-one .panel > .row:first-child { justify-content: flex-end }
