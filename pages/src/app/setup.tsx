@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from "react"
 import type { Me } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Loading, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Problem, Switch } from "../look/button.tsx"
+import { Row, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
@@ -105,7 +106,17 @@ function Ai() {
         ))
       }
     >
-      {!ais && <Loading />}
+      {!ais && (
+        <Skeleton>
+          <div className="choices">
+            {[0, 1].map((i) => (
+              <div key={i} className="choice card">
+                <Row />
+              </div>
+            ))}
+          </div>
+        </Skeleton>
+      )}
       {here.length > 0 && (
         <fieldset className="choices">
           <legend className="hidden">AI</legend>

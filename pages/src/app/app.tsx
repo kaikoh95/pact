@@ -2,7 +2,6 @@ import { useEffect, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
-import { Loading } from "../look/button.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { useNarrow } from "../look/narrow.ts"
@@ -214,7 +213,8 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
         )}
         <CallStrip />
         <FriendStrip path={path} />
-        {me ? route(path) : <Loading />}
+        {/* A page stands in its own shape from the start, while who they are is on its way. */}
+        {route(path)}
       </main>
       {gone}
     </>

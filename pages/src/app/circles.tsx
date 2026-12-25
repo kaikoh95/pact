@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react"
 import type { Circle, Person, RoomLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
+import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { useWide } from "../look/narrow.ts"
@@ -14,7 +15,7 @@ import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, Waiting, Wishes } from "./join.tsx"
 import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
-import { Page } from "./page.tsx"
+import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
@@ -40,6 +41,45 @@ function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
   )
 }
 
+/** The panel beside a circle: its name with a button, then two more parts. */
+function SideSkeleton() {
+  return (
+    <aside className="panel gel circle-side">
+      {[0, 1, 2].map((i) => (
+        <div key={i}>
+          <h2>
+            <Line w="6em" />
+          </h2>
+          {i > 0 && <Line />}
+          <Pill w="10em" />
+        </div>
+      ))}
+    </aside>
+  )
+}
+
+function CirclesSkeleton({ wide }: { wide: boolean }) {
+  return (
+    <div className={wide ? "circles-beside" : undefined}>
+      <div className="circles-list">
+        <div className="circles">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card circle-card">
+              <span className="cluster">
+                <Round size={44} />
+                <Round size={44} />
+              </span>
+              <Line w="7em" />
+              <Line w="4em" />
+            </div>
+          ))}
+        </div>
+      </div>
+      {wide && <SideSkeleton />}
+    </div>
+  )
+}
+
 export function Circles() {
   const circles = useView("circles")
   const [dialog, setDialog] = useState<"new" | "join">()
@@ -54,8 +94,27 @@ export function Circles() {
   const chosen = wide ? circles?.find((circle) => circle.id === picked) ?? circles?.[0] : undefined
   const asks = circles?.flatMap((circle) => (inviting && circle.id === chosen?.id ? [] : (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)))
   return (
-    <Page wide title="Circles" side={circles && !none ? ways : undefined}>
-      {!circles && <Loading />}
+    <Page
+      wide
+      title="Circles"
+      side={
+        circles ? (
+          !none && ways
+        ) : (
+          <div className="skeleton-shapes" aria-hidden="true">
+            <div className="buttons">
+              <Pill w="7.5em" />
+              <Pill w="11.5em" />
+            </div>
+          </div>
+        )
+      }
+    >
+      {!circles && (
+        <Skeleton>
+          <CirclesSkeleton wide={wide} />
+        </Skeleton>
+      )}
       {asks}
       {circles?.map((circle) => <Wishes key={circle.id} circle={circle} />)}
       <Waiting />
@@ -126,10 +185,34 @@ export function CirclePage({ id }: { id: string }) {
   const [inviting, setInviting] = useState(false)
   const close = () => setDialog(undefined)
   const back = { to: "/circles", words: "All circles" }
+  if (circle === undefined) {
+    return (
+      <PageSkeleton wide back sub>
+        <div className="circle-columns">
+          <div className="job-main">
+            <section>
+              <h2>
+                <Line w="4em" />
+              </h2>
+              <ul className="someones">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="someone">
+                    <Round size={72} />
+                    <Line w="3.5em" />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+          <SideSkeleton />
+        </div>
+      </PageSkeleton>
+    )
+  }
   if (!circle) {
     return (
       <Page title="Circle" back={back}>
-        {circle === null ? <p>That circle isn’t here any more.</p> : <Loading />}
+        <p>That circle isn’t here any more.</p>
       </Page>
     )
   }

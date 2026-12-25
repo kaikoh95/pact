@@ -6,7 +6,8 @@ import { send, useView } from "../line.ts"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { NoticesOffer } from "./notices.tsx"
 import { Picture } from "./picture.tsx"
-import { Act, Card, Chip, Loading } from "../look/button.tsx"
+import { Act, Card, Chip } from "../look/button.tsx"
+import { Line, Round, Row, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
@@ -108,11 +109,17 @@ export function Now() {
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
-  if (now && now.jobs.length === 0 && now.asks.length === 0 && !joins.length && !rooms.length) {
+  // Most often nothing is going on, so that is what stands here until it is known.
+  if ((!now || (now.jobs.length === 0 && now.asks.length === 0)) && !joins.length && !rooms.length) {
     return (
       <div className="page hero">
-        <span ref={largeAvatar}>
-          <Face kind={me?.avatar ?? "fire"} mood={mood} size={168} />
+        {!now && (
+          <span className="hidden" role="status">
+            Loading
+          </span>
+        )}
+        <span ref={largeAvatar} aria-hidden={me ? undefined : true}>
+          {me ? <Face kind={me.avatar} mood={mood} size={168} /> : <Round size={168} />}
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
@@ -139,7 +146,6 @@ export function Now() {
       <NoticesOffer />
       <Notices />
       {askBox}
-      {!now && <Loading />}
       {joins}
       {rooms.length > 0 && (
         <section aria-labelledby="rooms">
@@ -175,6 +181,23 @@ export function Now() {
             ))}
           </ul>
         </section>
+      )}
+      {/* What is being worked on comes last, so nothing above it moves. */}
+      {!now && (
+        <Skeleton>
+          <section>
+            <h2>
+              <Line w="5em" />
+            </h2>
+            <ul className="rows">
+              {[0, 1].map((i) => (
+                <li key={i} className="card history-row">
+                  <Row />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </Skeleton>
       )}
     </Page>
   )

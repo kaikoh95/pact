@@ -10,17 +10,18 @@ import { away } from "../wire.ts"
 import { offered } from "./here.tsx"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
+import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
+import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { about, day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
-import { Page } from "./page.tsx"
+import { Page, PageSkeleton } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { go, Link } from "./router.tsx"
-import { WhyList } from "./why.tsx"
+import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends } from "./friends.tsx"
 
 function Controls({ job }: { job: Job }) {
@@ -166,7 +167,21 @@ function Seen({ job }: { job: Job }) {
 
 /** Everything the recipe would hold, for the kind chosen, before any of it is kept. */
 function Holds({ draft }: { draft: Draft | null | undefined }) {
-  if (draft === undefined) return <Loading />
+  if (draft === undefined) {
+    return (
+      <Skeleton>
+        <Line w="90%" />
+        <ol className="numbered">
+          {[0, 1, 2].map((i) => (
+            <li key={i}>
+              <Line w="70%" />
+            </li>
+          ))}
+        </ol>
+        <Line w="60%" />
+      </Skeleton>
+    )
+  }
   if (draft === null) return <p>This job can’t be kept as a recipe.</p>
   if (draft.cannot) return <p>{draft.cannot}</p>
   return (
@@ -416,9 +431,76 @@ export function Missing({ title, words }: { title: string; words: string }) {
   )
 }
 
+/** A job as it goes on: what was asked, the picture, what was said, and the plan and Why? beside them. */
+function JobSkeleton() {
+  return (
+    <PageSkeleton wide back sub>
+      <div className="job-columns">
+        <div className="job-main">
+          <Card className="wish">
+            <p className="note">
+              <Line w="5em" />
+            </p>
+            <p>
+              <Line w="70%" />
+            </p>
+          </Card>
+          <div className="live-screen">
+            <Block shape="3 / 2" />
+          </div>
+          <section>
+            <h2>
+              <Line w="8em" />
+            </h2>
+            <Card className="said">
+              <div className="said-lines">
+                <ol className="chat">
+                  <li data-from="you">
+                    <Block tall={40} w="13em" round={18} />
+                  </li>
+                  <li>
+                    <Block tall={40} w="16em" round={18} />
+                  </li>
+                  <li data-from="you">
+                    <Block tall={40} w="9em" round={18} />
+                  </li>
+                </ol>
+              </div>
+              <div className="say">
+                <Pill w="100%" />
+              </div>
+            </Card>
+          </section>
+        </div>
+        <div className="job-side">
+          <section className="panel gel">
+            <h2>
+              <Line w="3em" />
+            </h2>
+            <ol className="plan">
+              {[0, 1, 2].map((i) => (
+                <li key={i}>
+                  <span className="plan-mark" />
+                  <Line w="70%" />
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section>
+            <h2>
+              <Line w="3em" />
+            </h2>
+            <WhySkeleton />
+          </section>
+        </div>
+      </div>
+    </PageSkeleton>
+  )
+}
+
 export function JobPage({ id }: { id: string }) {
   const job = useView(`job/${id}`)
-  if (job === undefined) return <Loading />
+  if (job === undefined) return <JobSkeleton />
   if (job === null) return <Missing title="That job isn’t here" words="It may have been forgotten, or the address may be wrong." />
   return <Body job={job} />
 }

@@ -3,7 +3,8 @@ import type { Recipe } from "../../../engine/src/types.ts"
 import type { RecipeLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
+import { Button, Card, Chip, Problem } from "../look/button.tsx"
+import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
@@ -124,10 +125,53 @@ function Remove({ recipe }: { recipe: RecipeLine }) {
   )
 }
 
+function OneSkeleton() {
+  return (
+    <section className="panel gel recipe">
+      <div>
+        <div className="recipe-head">
+          <h2>
+            <Line w="7em" />
+          </h2>
+          <Pill tall={30} w="5em" />
+        </div>
+        <Line w="90%" />
+        <Line w="50%" />
+        <Pill w="100%" />
+      </div>
+      <ol className="numbered">
+        {[0, 1, 2].map((i) => (
+          <li key={i}>
+            <Line w="70%" />
+          </li>
+        ))}
+      </ol>
+      <div>
+        <dl>
+          {[0, 1, 2, 3].map((i) => [
+            <dt key={`t${i}`}>
+              <Line w="5em" />
+            </dt>,
+            <dd key={`d${i}`}>
+              <Line w="min(100%, 13em)" />
+            </dd>,
+          ])}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
 function One({ id }: { id: string }) {
   const recipe = useView(`recipe/${id}`)
   const [changed, setChanged] = useState<Record<string, string>>({})
-  if (recipe === undefined) return <Loading />
+  if (recipe === undefined) {
+    return (
+      <Skeleton>
+        <OneSkeleton />
+      </Skeleton>
+    )
+  }
   if (recipe === null) return <p className="panel gel">That recipe isn’t here any more.</p>
   const filled = { ...recipe.last, ...changed }
   return (
@@ -178,7 +222,29 @@ export function Recipes({ picked }: { picked: string | undefined }) {
   const shown = picked ?? recipes?.[0]?.id
   return (
     <Page wide title="Recipes" back={picked ? { to: "/recipes", words: "All recipes" } : undefined}>
-      {!recipes && <Loading />}
+      {!recipes && (
+        <Skeleton>
+          <div className="recipes" data-picked={picked ? true : undefined}>
+            <ul>
+              {[0, 1, 2].map((i) => (
+                <Card as="li" key={i} className="recipe-card">
+                  <a>
+                    <span className="recipe-face">
+                      <Round size={96} />
+                    </span>
+                    <b>
+                      <Line w="7em" />
+                    </b>
+                    <Line w="5em" />
+                    <Pill className="chip" tall={30} w="5em" />
+                  </a>
+                </Card>
+              ))}
+            </ul>
+            <OneSkeleton />
+          </div>
+        </Skeleton>
+      )}
       {recipes?.length === 0 && (
         <div className="empty">
           <Icon name="layers" size={32} />

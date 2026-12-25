@@ -2,14 +2,14 @@ import { useRef, useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
-import { Loading } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { Rows, useShown } from "../look/rows.tsx"
+import { FIRST, Rows, useShown } from "../look/rows.tsx"
+import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { Link } from "./router.tsx"
-import { WhyList } from "./why.tsx"
+import { WhyList, WhySkeleton } from "./why.tsx"
 
 const when = (job: JobLine, currency: string) => {
   // a job that didn't finish, but paid or sent something all the same, says so here, money and all
@@ -20,12 +20,30 @@ const when = (job: JobLine, currency: string) => {
   return parts.join(", ")
 }
 
+/** What stands under "Why?" until the job is there. */
+function PickedSkeleton() {
+  return (
+    <>
+      <Line w="50%" />
+      <WhySkeleton />
+      <div className="buttons">
+        <Pill w="calc(50% - 5px)" />
+        <Pill w="calc(50% - 5px)" />
+      </div>
+    </>
+  )
+}
+
 function Picked({ id }: { id: string }) {
   const job = useView(`job/${id}`)
   return (
     <section className="history-why panel gel" aria-labelledby="why">
       <h2 id="why">Why?</h2>
-      {job === undefined && <Loading />}
+      {job === undefined && (
+        <Skeleton>
+          <PickedSkeleton />
+        </Skeleton>
+      )}
       {job === null && <p>That job isn’t here any more.</p>}
       {job && (
         <>
@@ -71,7 +89,25 @@ export function History({ picked }: { picked: string | undefined }) {
         </label>
       }
     >
-      {!history && <Loading />}
+      {!history && (
+        <Skeleton>
+          <div className="history" data-picked={picked ? true : undefined}>
+            <div className="history-list">
+              {Array.from({ length: FIRST }, (_, i) => (
+                <div key={i} className="card history-row">
+                  <Row mark={38} />
+                </div>
+              ))}
+            </div>
+            <section className="history-why panel gel">
+              <h2>
+                <Line w="3em" />
+              </h2>
+              <PickedSkeleton />
+            </section>
+          </div>
+        </Skeleton>
+      )}
       {history?.total === 0 && !wanted && (
         <div className="empty">
           <Icon name="list" size={32} />

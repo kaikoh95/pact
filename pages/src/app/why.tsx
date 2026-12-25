@@ -4,6 +4,7 @@ import { useView } from "../line.ts"
 import { Chip } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Line, Pill, Row } from "../look/skeleton.tsx"
 import { time } from "../look/words.ts"
 
 const sure = ({ allowed, happened }: Job["labels"]) => {
@@ -50,6 +51,26 @@ export function WhyList({ job }: { job: Job }) {
           <span>{job.proof.problem ?? "The record doesn’t check out."}</span>
         </p>
       )}
+    </>
+  )
+}
+
+/** The shape of "Why?" while the job has not arrived. */
+export function WhySkeleton() {
+  return (
+    <>
+      <ol className="why">
+        {[0, 1, 2].map((i) => (
+          <li key={i}>
+            <Row mark={40} />
+          </li>
+        ))}
+      </ol>
+      <div className="labels">
+        <Pill tall={30} w="6em" />
+        <Pill tall={30} w="6em" />
+      </div>
+      <Line w="60%" />
     </>
   )
 }

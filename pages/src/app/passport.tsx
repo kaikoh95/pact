@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Chip, Loading, Problem } from "../look/button.tsx"
+import { Act, Button, Chip, Problem } from "../look/button.tsx"
+import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
@@ -116,13 +117,60 @@ function Pausing({ onClose }: { onClose: () => void }) {
   )
 }
 
+function PassportSkeleton() {
+  const list = (
+    <section>
+      <h2>
+        <Line w="8em" />
+      </h2>
+      <ul className="facts">
+        {[0, 1, 2].map((i) => (
+          <li key={i}>
+            <Round size={38} />
+            <Line w="55%" />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+  return (
+    <div className="passport">
+      <div className="passport-side">
+        <section className="panel gel passport-card">
+          <Round size={168} />
+          <h2>
+            <Line w="5em" />
+          </h2>
+          <Line w="10em" />
+          <Line w="11em" />
+          <Pill tall={30} w="5em" />
+          <Line w="17em" />
+          <Line w="9em" />
+        </section>
+        <Pill />
+        <Line />
+        <Pill />
+        <Line />
+      </div>
+      <div className="passport-lists">
+        {list}
+        {list}
+      </div>
+    </div>
+  )
+}
+
 export function Passport() {
   const me = useView("me")
   const [resetting, setResetting] = useState(false)
   const [pausing, setPausing] = useState(false)
   return (
     <Page wide title="Passport">
-      {!me && <Loading />}
+      {!me && (
+        <Skeleton>
+          <PassportSkeleton />
+        </Skeleton>
+      )}
       {me && (
         <div className="passport">
           <div className="passport-side">

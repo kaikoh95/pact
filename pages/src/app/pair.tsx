@@ -3,7 +3,8 @@ import { useEffect, useState } from "react"
 import { encode } from "uqr"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Loading, Problem } from "../look/button.tsx"
+import { Button, Problem } from "../look/button.tsx"
+import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Dialog } from "./dialog.tsx"
 
 export type Asking = { id: string; name: string; words: string[] }
@@ -48,6 +49,27 @@ export function Code({ text, label = "Code to scan with your phone’s camera" }
       <rect width={size} height={size} fill="#fff" />
       <path d={squares} fill="#000" />
     </svg>
+  )
+}
+
+/** A code that is being made: the square, how long it works, and the link under it. */
+export function CodeSkeleton({ words }: { words?: boolean }) {
+  return (
+    <>
+      {words && (
+        <p>
+          <Line />
+          <Line w="40%" />
+        </p>
+      )}
+      <Block className="qr" shape="1" />
+      <p className="note centre">
+        <Line w="60%" />
+      </p>
+      <div className="copy-link">
+        <Pill w="9em" />
+      </div>
+    </>
   )
 }
 
@@ -112,7 +134,11 @@ export function Pair({ asks, second, onClose }: { asks: Asking[]; second?: { nam
       ) : code ? (
         <p role="status">That code has run out.</p>
       ) : (
-        !why && <Loading />
+        !why && (
+          <Skeleton>
+            <CodeSkeleton words />
+          </Skeleton>
+        )
       )}
       <Problem why={why} />
       <div className="buttons end">
