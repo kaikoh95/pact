@@ -186,9 +186,9 @@ export function storeViews(views: Views, o: {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
-    const { id, title, line, state, carry, app, picture, cents, currency, started, ended, room } = job
+    const { id, title, line, state, carry, app, picture, cents, currency, started, ended, room, promise } = job
     return {
-      id, title, line, state, carry, cents, currency, started, ended, room,
+      id, title, line, state, carry, cents, currency, started, ended, room, promise,
       app: app && { name: app.name, icon: app.icon && files.address(app.icon) },
       picture: picture && files.address(picture),
     }

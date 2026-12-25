@@ -37,6 +37,12 @@ export type PartHooks = {
   clean(job: Going): Promise<{ part: string; door: number; folder: string }> | undefined
   saw(job: Going, sight: import("./hand.ts").Sight): void
 }
+/** A promise: what its file gives the jobs. brief: what this look's AI is told of the promise. tool: its answer to
+ *  look_done and promise. */
+export type PromiseHooks = {
+  brief(job: Id): string | undefined
+  tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
+}
 /** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
  *  brain: the one it waits for. look: "Look again" is offered. */
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
@@ -94,6 +100,8 @@ export type Going = {
   held?: string // waiting for a window another job has
   waiting?: string // waiting for something in the window
   ai?: Hold
+  /** A promise between two looks: nothing of it is open or busy. The words are its line, such as when it looks next. */
+  asleep?: string
   offer?: Id // the question that offers another AI
   skip: string[] // AIs not to go on with
   nudged: boolean // told once to go on or finish
@@ -247,9 +255,10 @@ function openFloor(o: Deps) {
 
   // ---------- A job's state ----------
 
-  const free = (job: Going) => !job.end && !job.you && !paused && !closing && hands.here && world.awake && !world.locked && world.see && world.click
+  const free = (job: Going) => !job.end && job.asleep === undefined && !job.you && !paused && !closing && hands.here && world.awake && !world.locked && world.see && world.click
 
   function stuck(job: Going): { line: string; carry?: boolean; look?: boolean } | undefined {
+    if (job.asleep !== undefined) return { line: job.asleep } // it waits for its next look, whatever the Mac is at
     if (paused) return { line: "Paused" }
     if (!hands.here) return { line: "Waiting for the Pact app to open" }
     if (!world.awake) return { line: "Waiting while your Mac is asleep" }
@@ -265,8 +274,8 @@ function openFloor(o: Deps) {
   function save(job: Going) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
-    if (!job.end) askToUnlock(job)
-    if (!job.end) wakeFor(job)
+    if (!job.end && job.asleep === undefined) askToUnlock(job)
+    if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
     const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
     job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
@@ -613,7 +622,7 @@ function openFloor(o: Deps) {
   }
 
   async function start(job: Going) {
-    if (job.end || job.run || job.starting || closing) return
+    if (job.end || job.run || job.starting || closing || job.asleep !== undefined) return
     job.starting = true
     try {
       await o.looked
@@ -701,6 +710,7 @@ function openFloor(o: Deps) {
       ...(job.kept.asked && { asked: job.kept.asked }),
       ...(job.heard.length > 1 && { said: job.heard.slice(1) }), // the first is the wish
       ...(job.onCall && { onCall: true as const }),
+      ...(job.kept.promise && floor.promise?.brief(job.id) !== undefined && { promise: floor.promise.brief(job.id)! }),
     }
   }
 
@@ -973,7 +983,8 @@ function openFloor(o: Deps) {
     return job
   }
 
-  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following, onCall?: true, part?: PartOf): Id {
+  /** promise: it is one. until: how long its record takes entries. asleep: it starts between looks, with this line. */
+  function create({ words, mostCents, after, record: recorded, room }: Commands["ask"][0], following?: Following, onCall?: true, part?: PartOf, promise?: { what: string; until: number; asleep?: string; circle?: Id }): Id {
     const putBack = o.limitsPutBack?.()
     const wish = hideText(following ? following.wish : words.trim())
     const id = newId(), grant = newId()
@@ -981,7 +992,7 @@ function openFloor(o: Deps) {
     const limits = store.get("limits", "limits")!
     const ai = following?.exact ? "the recipe" : o.ais.pick()?.brain.name ?? ""
     const most = mostCents === undefined ? undefined : { cents: mostCents, currency: limits.currency }
-    const opened = now(), lasts = part ? opened + part.minutes * 60_000 : opened + LASTS
+    const opened = now(), lasts = promise ? promise.until : part ? opened + part.minutes * 60_000 : opened + LASTS
     record.write(id, "person", {
       kind: "pact.opened", terms: { goal: store.keep(wish, id), members: [keys.person.id], opened, until: lasts },
       // a proof says nothing of whose Mac it was
@@ -995,6 +1006,7 @@ function openFloor(o: Deps) {
       id, title, line: "Getting started", state: "working", wish, ai, control: "pact", plan: [], started: opened, grant,
       ...(after !== undefined && { after }), ...(recorded !== undefined && { record: recorded }), ...(room !== undefined && { room, circle: o.circleOf?.(room) }),
       ...(part && { part: { ...part.grant, for: part.for } }),
+      ...(promise && { promise: { what: promise.what, ...(promise.asleep !== undefined && { asleep: true as const }) }, ...(promise.circle !== undefined && { circle: promise.circle }) }),
     }
     if (following) {
       const steps = following.steps.map(step => step.yours ? theirsAlone(step.words) : step.words)
@@ -1007,8 +1019,12 @@ function openFloor(o: Deps) {
     arm(job)
     if (putBack) say(job, "Your limits had been changed outside Pact, so it went back to the ones you signed.", "pact")
     if (following) job.filled = Object.values(following.filled)
+    if (promise?.asleep !== undefined) job.asleep = promise.asleep
     save(job)
-    if (following?.exact) {
+    if (job.asleep !== undefined) {
+      // its first look is still to come, and an AI reads its recipe then
+      if (job.kept.follows) job.kept.follows.alone = false
+    } else if (following?.exact) {
       job.queue = replay(job, following).catch((error: unknown) => {
         if (job.end || closing) return
         console.error(`Pact couldn't follow a recipe: ${error instanceof Error ? error.name : "unknown"}`)
@@ -1038,7 +1054,9 @@ function openFloor(o: Deps) {
     const job = going(kept.id, kept, grant.id, grant.until, grant.most)
     job.you = state.control === "person"
     job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
-    job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
+    // a promise goes on by itself: a look that was cut off is done again when its heartbeat finds it due
+    if (job.kept.promise) job.asleep = job.kept.line
+    else job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
     if (job.kept.follows) job.kept.follows.alone = false // from here on it is an AI's
     for (const step of store.list("step", job.id)) {
       const deed = state.deeds[step.id]
@@ -1230,6 +1248,7 @@ function openFloor(o: Deps) {
       month.setHours(0, 0, 0, 0)
       return record.spent(store.get("limits", "limits")!.currency, month.getTime())
     },
+    promise: undefined as PromiseHooks | undefined, // a promise's own file: what a look is told, and how one ends
     part: undefined as PartHooks | undefined, // 0.4: what a part of somebody else's job is told, may use, and hands in
     allow: o.allow,
     till: () => o.till?.active() ? o.till : undefined, // one limit over their own Macs, where there is more than this one
@@ -1311,6 +1330,56 @@ function openFloor(o: Deps) {
     theirWindow(answer: NonNullable<typeof floor.theirWindow>) { floor.theirWindow = answer },
     /** 0.4: parts of other people's jobs. A part is a job of its own here, with a grant that carries `part`. */
     parts(hooks: PartHooks) { floor.part = hooks },
+    /** Pact's own words in a job's chat, if it hasn't ended. */
+    tell(id: Id, words: string) { const job = jobs.get(id); if (job && !job.end) say(job, words, "pact") },
+    /** A promise's own file. */
+    promises(hooks: PromiseHooks) { floor.promise = hooks },
+    /** A job that is a promise from its first entry. asleep: its first look is still to come. */
+    startPromise: (ask: Commands["ask"][0], promise: { what: string; until: number; asleep?: string; circle?: Id }): Id =>
+      create(ask, ask.recipe === undefined || !o.recipes ? undefined : o.recipes.ready(ask.recipe, ask.blanks), undefined, undefined, promise),
+    /** Between two looks: its AI is let go, its windows are free for other jobs, and nothing of it is busy. */
+    sleep(id: Id, line: string, next?: number) {
+      const job = jobs.get(id)
+      if (!job || job.end) return
+      job.asleep = line
+      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
+      job.taken = { n: job.taken.n + 1, why: "taken" } // what a look had begun is never finished after it
+      questions.withdraw(job.id, "moot", question => !stays(job, question))
+      stopRun(job)
+      for (const window of job.windows) owners.delete(window)
+      job.windows = []
+      delete job.ai
+      delete job.say
+      delete job.held
+      delete job.waiting
+      save(job)
+      windows()
+      stage.change()
+    },
+    /** A look begins: an ordinary run of its AI, which waits its turn for a window like any job. */
+    look(id: Id): boolean {
+      const job = jobs.get(id)
+      if (!job || job.end || job.asleep === undefined) return false
+      delete job.asleep
+      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title }
+      job.skip = []
+      job.say = "Looking"
+      save(job)
+      void start(job)
+      return true
+    },
+    /** Whether a promise is between looks, is at one, or has no job that goes. */
+    resting: (id: Id): boolean | undefined => { const job = jobs.get(id); return job && !job.end ? job.asleep !== undefined : undefined },
+    /** Its line while it sleeps, such as when it looks next. */
+    sleepLine(id: Id, line: string, next?: number) {
+      const job = jobs.get(id)
+      if (!job || job.end || job.asleep === undefined) return
+      job.asleep = line
+      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
+      save(job)
+    },
+    /** How a promise ended is in its record already. This closes the job that carried it. */
+    endPromise(id: Id, outcome: Outcome, by: "person" | "gate", result: string) { const job = jobs.get(id); if (job) end(job, outcome, by, result) },
     startPart: (part: PartOf, words: string): Id => create({ words }, undefined, undefined, part),
     endPart(id: Id, outcome: Outcome, result?: string) { const job = jobs.get(id); if (job) end(job, outcome, "gate", result) },
     /** 0.4: for a share's own small job: the questions, and what is paid this month without what shares hold. */

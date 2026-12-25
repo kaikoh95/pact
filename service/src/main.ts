@@ -45,6 +45,7 @@ import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
 import { portalAddress } from "./portal-address.ts"
 import { openPrivate } from "./private.ts"
+import { openPromises } from "./promises.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
@@ -263,11 +264,13 @@ export async function start(o: {
     })
     runs = jobs.pids
     // Before Pact closes under a job that runs, the person is asked, wherever they are.
+    let promiseOf: Pick<ReturnType<typeof openPromises>, "is" | "rest"> | undefined // once promises are open
     let stopJob: Handlers["stop"] | undefined // the same Stop as a window's, once everything that has one is open
     rmSync(join(home, UPDATE_WAITS), { force: true }) // a note from before this start: that update is over
-    const running = () => ((views.value("now") as Seen["now"] | undefined)?.jobs ?? []).filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed").map(job => job.id)
+    const running = () => ((views.value("now") as Seen["now"] | undefined)?.jobs ?? []).filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed" && !job.promise?.asleep).map(job => job.id) // a promise between looks is at nothing
     const closingAsk = openClosing({
-      running, stop: job => (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home, now()), now, changed: () => views.changed("closing"),
+      // a promise at a look is put down for the close, never released by it
+      running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home, now()), now, changed: () => views.changed("closing"),
       every: (ms, look) => { const timer = setInterval(look, ms); timer.unref(); return () => clearInterval(timer) },
     })
     views.provide("closing", closingAsk.view)
@@ -391,6 +394,16 @@ export async function start(o: {
       answer: ask => chatPact.answer(ask),
     })
     closing.push(() => { chatPact.close(); chat.close() })
+    // Promises: jobs that sleep and come back. One heartbeat asks whether any is due, and catches up when the Mac wakes.
+    const promises = openPromises({
+      jobs, record, private: store, views, now, later,
+      notify: notice => opened.promiseNotice(notice),
+      room: { says: (circle, words) => chat.says(circle, words), here: circle => circle !== PRACTICE && chat.here(circle) },
+      onAwake: listen => hands.onTold(told => { if (told.told === "awake" && told.awake) listen() }),
+    })
+    closing.push(() => promises.close())
+    promiseOf = promises
+    later(0, () => promises.beat()) // what fell due while Pact wasn't running
     views.provide("chat/", name => chat.view(name.slice("chat/".length)))
     const everyCircle = () => {
       const made = practice.circle()
@@ -584,6 +597,7 @@ export async function start(o: {
         ...circles.handlers,
         ...shared.handlers,
         ...chat.handlers,
+        ...promises.handlers,
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }
