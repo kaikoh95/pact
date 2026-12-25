@@ -4,7 +4,7 @@ import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
@@ -162,7 +162,7 @@ function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
   const id = useId()
   return (
     <section className="panel gel passport-card" aria-labelledby={id}>
-      <Face kind={me.avatar} size={168} label={me.pact} />
+      <OwnFace kind={me.avatar} size={168} label={me.pact} />
       <h2 id={id}>{me.name}</h2>
       <p>Answers for this Pact</p>
       <Print print={me.print} />

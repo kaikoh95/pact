@@ -5,7 +5,7 @@ import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { Row, Skeleton } from "../look/skeleton.tsx"
-import { Face } from "../look/face.tsx"
+import { Face, OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { AccountOffer } from "./account.tsx"
@@ -63,7 +63,7 @@ function Avatar() {
         {[AVATARS[1]!, AVATARS[0]!, AVATARS[2]!].map(([kind, name]) => (
           <label key={kind} className="choice card">
             <input type="radio" name="avatar" checked={avatar === kind} onChange={() => pick(kind)} />
-            <Face kind={kind} size={96} />
+            <OwnFace kind={kind} size={96} />
             <b>{name}</b>
             <Icon name="check" size={24} />
           </label>

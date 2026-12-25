@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
 import { ROOM, show } from "../light/faces.ts"
+import { rested } from "../light/pose.ts"
+import { useView } from "../line.ts"
 
-export type Mood = "resting" | "working" | "asking" | "eyes shut" | "pleased" | "away"
+export type Mood = "resting" | "asleep" | "working" | "asking" | "eyes shut" | "pleased" | "away"
 
 const still = import.meta.glob<string>("../../../site/public/assets/{fire,water,grass,fire-hide,water-hide,grass-hide}.webp", { eager: true, query: "?url", import: "default" })
 const picture = (name: string) => still[`../../../site/public/assets/${name}.webp`]
@@ -25,4 +27,9 @@ export function Face({ kind, mood = "resting", size, label }: { kind: Kind; mood
       <canvas ref={canvas} aria-hidden="true" style={{ position: "absolute", left: -spare, top: -spare, width: size * ROOM, height: size * ROOM, pointerEvents: "none" }} />
     </span>
   )
+}
+
+/** The avatar of this Pact, which sleeps with its Mac. */
+export function OwnFace({ mood = "resting", ...rest }: Parameters<typeof Face>[0]) {
+  return <Face {...rest} mood={rested(mood, useView("me")?.mac)} />
 }

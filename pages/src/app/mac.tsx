@@ -7,6 +7,7 @@ import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { day, percent, size } from "../look/words.ts"
 import { Browsers } from "./browsers.tsx"
+import { Quit } from "./closing.tsx"
 import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
@@ -200,6 +201,7 @@ export function Mac() {
       )}
       <YourMacs />
       <Browsers />
+      <Quit mac={name} />
       {kept && <CleanUp kept={kept} onClose={() => setCleaning(null)} onDone={setDone} />}
     </Page>
   )

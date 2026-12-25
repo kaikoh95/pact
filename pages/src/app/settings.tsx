@@ -7,7 +7,7 @@ import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
 import { Skeleton } from "../look/skeleton.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
@@ -137,7 +137,7 @@ function Look() {
           <label key={kind}>
             <input type="radio" name="avatar" checked={avatar === kind} onChange={() => pick(kind)} />
             <span className="avatar-face">
-              <Face kind={kind} size={96} />
+              <OwnFace kind={kind} size={96} />
             </span>
             <span>{name}</span>
           </label>

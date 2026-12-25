@@ -5,7 +5,7 @@ import { hear } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Loading, Problem, Switch } from "../look/button.tsx"
-import { Face } from "../look/face.tsx"
+import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Rings } from "../look/rings.tsx"
 import { Talking } from "../look/talking.tsx"
@@ -111,7 +111,7 @@ export function CallStrip() {
   return (
     <aside className="call-strip gel" aria-label="Your call">
       <Link to="/call" className="call-strip-to">
-        <Face kind={me?.avatar ?? "fire"} size={28} />
+        <OwnFace kind={me?.avatar ?? "fire"} size={28} />
         <span>
           On a call, <Clock since={call.since} />
         </span>
@@ -239,7 +239,7 @@ export function CallPage() {
           {call.state === "speaking" && calling.here ? (
             <Talking kind={me?.avatar ?? "fire"} size={168} level={calling.level(0)} quiet={quiet} />
           ) : (
-            <Face kind={me?.avatar ?? "fire"} size={168} mood={call.state === "away" ? "away" : call.state === "thinking" ? "working" : "resting"} />
+            <OwnFace kind={me?.avatar ?? "fire"} size={168} mood={call.state === "away" ? "away" : call.state === "thinking" ? "working" : "resting"} />
           )}
         </Rings>
         <p className="call-state">
@@ -522,7 +522,7 @@ export function CallSound({ job, at, playing, onGo }: { job: Job; at?: number; p
         <b>{calls.length === 1 ? "A call was part of this job" : `${calls.length} calls were part of this job`}</b>
       </p>
       <p className="note">Recorded on this Mac only.</p>
-      {alone && me && <Face kind={me.avatar} size={64} />}
+      {alone && me && <OwnFace kind={me.avatar} size={64} />}
       {calls.map((call) => (
         <CallAudio
           key={call.url}

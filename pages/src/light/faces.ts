@@ -4,7 +4,7 @@ import { clamp } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import type { Mood } from "../look/face.tsx"
 import { ART, NEST, address, dark, nextFrame, onLook, still } from "./draw.ts"
-import { moves, pose } from "./pose.ts"
+import { AWAKE_STILL, moves, pose } from "./pose.ts"
 
 export const ROOM = 1.5
 const LOOKS = 0.9
@@ -43,7 +43,8 @@ function one(shared: Shared, face: Window, now: number) {
     L.homeBack(0, 0, 100, 0, hue)
     if (face.woke && !held && felt < LOOKS) {
       L.avatar(face.kind, 0, floor, size, { lean: 0.16 * Math.sin(felt / LOOKS * Math.PI * 2), blink: felt < 0.1 ? 1 : 0, sway: 0.4 })
-    } else if (look.as === "feeling") faces.get(face.kind)!.draw("calm", look.s, now, held && face.mood !== "resting", undefined, night)
+    } else if (look.as === "feeling" && held && face.mood === "resting") faces.get(face.kind)!.draw("calm", ...AWAKE_STILL, false, undefined, night)
+    else if (look.as === "feeling") faces.get(face.kind)!.draw("calm", look.s, now, held && face.mood !== "asleep", undefined, night)
     else if (look.as === "hiding") L.avatar(face.kind, 0, floor, size, { pose: "hide", sway: held ? 0 : 0.3 })
     else {
       const up = held ? 0 : Math.sin(Math.PI * clamp(felt / 0.45)) * 18
@@ -76,7 +77,7 @@ function paint(all: boolean, only?: Window) {
 
 const moving = (face: Window) => moves(face.mood, performance.now() / 1000 - face.since, face.seen, still())
 
-const brief = (face: Window) => (face.mood !== "working" && face.mood !== "resting") || (face.woke && performance.now() / 1000 - face.since < LOOKS)
+const brief = (face: Window) => (face.mood !== "working" && face.mood !== "resting" && face.mood !== "asleep") || (face.woke && performance.now() / 1000 - face.since < LOOKS)
 
 function tick(at: number) {
   next = undefined

@@ -69,11 +69,13 @@ export function Second({ of = "Someone", extra }: { of: string | undefined; extr
         <h1>{view && !view.asks.length ? "Nothing is waiting for you" : `${of} is waiting for you`}</h1>
         {!view && <Loading />}
         {view && !view.asks.length && <p>When {of} needs your yes, it shows here.</p>}
-        <ul className="rows">
-          {view?.asks.map((ask) => (
-            <Ask key={ask.id} ask={ask} guest={view.guest} of={of} />
-          ))}
-        </ul>
+        {!!view?.asks.length && (
+          <ul className="rows">
+            {view.asks.map((ask) => (
+              <Ask key={ask.id} ask={ask} guest={view.guest} of={of} />
+            ))}
+          </ul>
+        )}
         <NoticesSetting />
         <p>
           <button type="button" className="link small" onClick={() => setLeaving(true)}>
