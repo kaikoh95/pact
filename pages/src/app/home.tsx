@@ -142,8 +142,8 @@ export function Home() {
     if (presence === "behind") setOpen(false)
   }, [presence])
   // Scrolled, the page's words and buttons pass where the circle is, so it steps aside until the page is at its top
-  // again. It stays while its list is open, and while something waits for them: that is said nowhere else.
-  const aside = useScrolled() && !open && !said?.needs
+  // again. Only its open list keeps it there.
+  const aside = useScrolled() && !open
   if (!me || !said || shownLarge) return null
   return (
     <Circle aside={aside} kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>

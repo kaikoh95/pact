@@ -18,8 +18,9 @@ body { min-height: 100dvh }
 
 main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 [data-app] main { padding-top: 34px }
-/* One measure for every page: each starts at the same left edge and is as wide as the next, up to this. */
-.page { display: flex; flex-direction: column; gap: 26px; max-width: 76rem }
+/* One measure for every page: each starts at the same left edge and is as wide as the next. A window up to about
+   1900 wide is filled to the page's own margins; a wider one leaves the rest free on the right. */
+.page { display: flex; flex-direction: column; gap: 26px; max-width: 96rem }
 /* The first row is as high as the circle with its line: the title on the left, the page's own controls on the right. */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
 .page-title, .page-side { min-width: 0 }
@@ -128,7 +129,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .row-words p { color: var(--soft); font-size: .9375rem }
 
 /* Now with nothing going on: the avatar and the question in the middle, and under them the task box and the cards across the page's whole measure. */
-.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center }
+.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 76rem; min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center } /* in the middle, so it stops sooner than a page that starts at the left: a box to write in is not as wide as the widest window */
 .hero-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 14px; width: 100% }
 .hero-notes:empty { display: none }
 @media (min-width: 48em) { .hero .task-box { min-height: clamp(112px, 18dvh, 216px) } }
@@ -482,7 +483,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 /* A field with its name over it: the button stands beside the field, not beside the name. */
 .second-mac { align-items: flex-end }
 .second-mac > p { flex: 1 1 100% }
-.second-mac > .labelled { flex: 1 1 10rem }
+.second-mac > .labelled { flex: 1 1 10rem; max-width: 36rem }
 .row-links { display: flex; flex-wrap: wrap; gap: 4px 20px }
 .page .empty p { max-width: 28rem }
 @media (max-width: 62em) {
@@ -491,7 +492,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 }
 
 /* ---------- Passport and Limits ---------- */
-.passport { display: grid; grid-template-columns: minmax(18rem, 1fr) minmax(0, 30rem); align-items: start; gap: 32px }
+/* The card keeps a card's width; the two lists take the rest of the page's measure. */
+.passport { display: grid; grid-template-columns: minmax(18rem, 30rem) minmax(0, 1fr); align-items: start; gap: 32px }
 .passport-side { display: flex; flex-direction: column; gap: 12px }
 .passport-side .act, .passport-side .act .btn, .passport-side > .btn { width: 100% }
 .passport-side > .btn.danger { margin-top: 12px }
@@ -503,7 +505,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .print > .link { justify-content: center; min-width: 32px }
 .print-copied { position: absolute; top: 100%; right: 0; font: 600 .75rem/1 Figtree, system-ui, sans-serif; letter-spacing: 0 }
 .reset-does { display: flex; flex-direction: column; gap: 8px; padding-left: 1.2em; list-style: disc }
-.passport-lists { display: flex; flex-direction: column; gap: 32px; min-width: 0; max-width: 30rem }
+.passport-lists { display: flex; flex-direction: column; gap: 32px; min-width: 0 }
 .facts li { display: flex; align-items: center; gap: 14px; min-height: 58px; border-bottom: 1px solid var(--line) }
 .facts li:last-child { border-bottom: 0 }
 .limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 14px }
@@ -525,7 +527,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .yours { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px }
 .yours > div { flex: 1 1 14rem; min-width: 0 }
 /* Without the side bar the card and the two lists still stand side by side while there is room. On a phone they are one column of one width. */
-@media (max-width: 62em) { .passport { grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); justify-content: center } .passport-lists { max-width: none } }
+@media (max-width: 62em) { .passport { grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr) } }
 @media (max-width: 44em) { .passport { grid-template-columns: minmax(0, 1fr) } .passport-side, .passport-lists { max-width: 24rem; width: 100%; justify-self: center } }
 
 /* ---------- Settings and This Mac ---------- */
