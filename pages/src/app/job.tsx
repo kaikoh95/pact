@@ -145,12 +145,12 @@ function Said({ job }: { job: Job }) {
               ))}
             </ol>
           </div>
+          <OfferLine id={job.id} />
           {form}
         </Card>
       ) : (
         form
       )}
-      <OfferLine id={job.id} />
       <Problem why={why} />
       <CallSound job={job} />
     </section>

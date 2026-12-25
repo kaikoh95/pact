@@ -183,6 +183,7 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
             )}
           </ol>
         </div>
+        <OfferLine id={id} circle={circle} />
         <form className="say gel" onSubmit={say}>
           <input aria-label={`Write to everyone in ${cut(circle.name)}`} placeholder="Write to everyone" value={words} maxLength={4000} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
           <Button submit look="go" busy={busy} className="round" aria-label="Send">
@@ -190,7 +191,6 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
           </Button>
         </form>
       </Card>
-      <OfferLine id={id} circle={circle} />
       <Problem why={why ?? earlier.why ?? switches.why} />
       <ul className="lines chat-switches">
         <li>

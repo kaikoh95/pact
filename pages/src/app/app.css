@@ -233,8 +233,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .chat li[data-from="you"] p { border-radius: 18px 18px 6px; background: var(--warm); color: var(--on-warm) }
 .chat time { padding: 0 6px; font-size: .75rem; color: var(--soft) }
 .say { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px }
-/* What their own Pact offers them, under a chat: one small line that only their windows show */
-.offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--bubble); font-size: .9375rem }
+/* What their own Pact offers them, under a chat's lines and above its box, where it is seen on a phone with its keys up: one small line that only their windows show */
+.offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 8px 0; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--bubble); font-size: .9375rem }
 .offer-words { display: flex; flex-direction: column; flex: 1 1 14em; min-width: 0; font-weight: 600 }
 .offer-words > .note { font-size: .8125rem; font-weight: 400 }
 .offer-buttons { display: flex; flex-wrap: wrap; gap: 8px }

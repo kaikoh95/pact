@@ -85,6 +85,15 @@ export function openPromises(o: {
     views.changed(`promise/${p.id}`)
     if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
   }
+  /** The lowest price it read, at a look or along the way in another job of theirs. */
+  function best(p: PromiseKept): { at: number; price: Money; where?: string } | undefined {
+    const looked = lowest(p.looks)
+    let found = looked && { at: looked.at, price: looked.price!, ...(looked.where && { where: looked.where }) }
+    for (const seen of p.seen ?? []) {
+      if (seen.price && (!found || (seen.price.currency === found.price.currency && seen.price.cents < found.price.cents))) found = { at: seen.at, price: seen.price, ...(seen.where && { where: seen.where }) }
+    }
+    return found
+  }
   /** One line of its trail that is no look. */
   const note = (p: PromiseKept, words: string, by: PromiseNote["by"]) => { p.notes = [...p.notes ?? [], { at: now(), words, by }] }
   /** What its AI has counted over all its looks. It is kept with the job, and is no part of what is signed. */
@@ -169,8 +178,8 @@ export function openPromises(o: {
     p.ended = { outcome, why, at }
     delete p.next
     if (looking?.id === p.id) looking = undefined
-    const best = lowest(p.looks), last = p.looks.findLast(look => look.trouble === undefined)
-    const found = best ? `The lowest I saw was ${money(best.price!)}${best.where ? ` at ${best.where}` : ""}, on ${dated(best.at, at)}.` : last ? `The last thing I found: ${last.found}` : ""
+    const low = best(p), last = p.looks.findLast(look => look.trouble === undefined)
+    const found = low ? `The lowest I saw was ${money(low.price)}${low.where ? ` at ${low.where}` : ""}, on ${dated(low.at, at)}.` : last ? `The last thing I found: ${last.found}` : ""
     const head = outcome === "kept" ? KEPT : outcome === "broken" ? BROKEN : RELEASED
     const words = [`${head}. ${why}`, outcome !== "released" || p.looks.length ? found : ""].filter(Boolean).join("\n\n")
     if (outcome !== "released") tell(p, `${head}. ${why}`)
@@ -435,10 +444,10 @@ export function openPromises(o: {
   views.provide("promise/", (name): PromiseWhole | null => {
     const p = store.get("promise", name.slice("promise/".length))
     if (!p) return null
-    const best = lowest(p.looks)
+    const low = best(p)
     const room = store.get("job", p.id)?.room
     return {
-      ...line(p), trail: p.looks.map(shown).reverse(), ...(best && { lowest: shown(best) }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
+      ...line(p), trail: p.looks.map(shown).reverse(), ...(low && { lowest: low }), ...(p.notes?.length && { notes: [...p.notes].reverse() }), ...(p.asked && { asked: p.asked }),
       ...(p.seen?.length && { seen: [...p.seen].reverse() }),
       ...(room !== undefined && o.shared?.on(room) && { asking: room }),
     }
