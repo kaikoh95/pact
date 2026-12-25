@@ -26,7 +26,6 @@ test("messages go by how they are to go", () => {
   assert.equal(one("send", { messages: "people", people: ["Mo", "Ana"] }), "Sending to anyone but Mo and Ana")
   assert.equal(one("send", { messages: "people", people: ["Mo", "Ana", "Bo", "Cy", "Di"] }), "Sending to anyone but Mo, Ana and 3 others")
   assert.equal(one("send", { messages: "ask", people: ["Mo"] }), "Sending")
-  // Pact sends nothing then, so it has nothing to ask
   assert.equal(one("send", { messages: "draft" }), undefined)
   assert.equal(one("send", { messages: "never" }), undefined)
 })

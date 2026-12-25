@@ -1,5 +1,3 @@
-// A promise's budget after it was given: the person ends the grant that carried it and gives a fresh one, and the
-// change names that grant. Nobody else can, the old grant is never rewritten, and the new amount binds what is paid next.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
@@ -16,16 +14,13 @@ const usd = (cents: number) => ({ cents, currency: "USD" })
 const anew = (most?: number, more: Partial<Grant> = {}): Grant => ({ ...grant, id: "g2", after: "g1", ...(most !== undefined && { most: usd(most) }), ...more })
 const changed = (most?: number): Body => ({ kind: "promise.changed", terms: fingerprint, grant: "g2", ...(most !== undefined && { budget: usd(most) }) })
 
-/** A promise with a budget of $150, as the service writes it. */
 function promised(): Log {
   const log = job()
-  // the fixture's grant has no amount: this job's own has one from the start
   log.entries.pop()
   log.add(person, { kind: "grant.given", grant: { ...grant, most: usd(15_000) } })
   put(log, person, { kind: "promise.made", terms: fingerprint, by: 500 })
   return log
 }
-/** Pays that much, with the person's yes, and it is done. */
 function pay(log: Log, id: string, cents: number, under: string) {
   put(log, pact, { kind: "action.asked", action: action(id, "pay", { grant: under, money: usd(cents) }) })
   log.checkpoint()
@@ -68,7 +63,6 @@ test("the new amount binds the next look, and what was paid before the change st
   const log = promised()
   pay(log, "a1", 10_000, "g1")
   put(log, person, { kind: "grant.ended", grant: "g1" })
-  // under the grant that ended nothing more can be asked
   refused(log, pact, { kind: "action.asked", action: action("a2", "pay", { money: usd(1000) }) }, /has ended/)
   put(log, person, { kind: "grant.given", grant: anew(12_000) })
   put(log, person, changed(12_000))

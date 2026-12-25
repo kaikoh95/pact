@@ -1,4 +1,3 @@
-// Pact's words in another language: the English sentence is the key, and a missing one shows in English.
 import assert from "node:assert/strict"
 import { afterEach, test } from "node:test"
 import { check, keyOf, many, say, speak, spoken } from "../src/say.ts"

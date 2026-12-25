@@ -1,4 +1,3 @@
-// The gate and the rules of the record have to say the same thing, so thousands of made-up jobs are put to both.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
@@ -17,7 +16,6 @@ const money = () => pick([undefined, { cents: 0, currency: "USD" }, { cents: 100
 const friends = ["ben", "eve"] as const
 const key = (id: string) => id.padEnd(64, "0")
 
-/** One made-up job: whatever the rules will take of a long run of tries. Signatures are left out, as they were checked before. */
 function job(): State {
   let state = read([])
   let n = 0
@@ -85,7 +83,6 @@ function job(): State {
         put(person, { kind: "checkpoint.signed", n: state.n, head: state.head })
     }
   }
-  // most are looked at with the record sealed, which is when anything weighty can be allowed
   if (!chance(5)) put(person, { kind: "checkpoint.signed", n: state.n, head: state.head })
   return state
 }
@@ -93,13 +90,11 @@ function job(): State {
 const limits = (o: Partial<Limits>): Limits =>
   ({ currency: "USD", freeCents: 0, oneCents: 1e9, monthCents: 1e9, messages: "ask", people: [], off: [], free: [], ...o })
 const second = (who: string, cents: number) => ({ second: { cents, from: who, key: key(who) } })
-/** Whatever a person might have set. */
 const anyLimits = () => limits({
   currency: pick(["USD", "USD", "EUR"]), freeCents: pick([0, 500, 1e9]), oneCents: pick([50, 10_000, 1e9]), monthCents: pick([50, 1e9]),
   messages: pick(["ask", "never", "draft"]), off: chance(8) ? ["x"] : [], free: chance(2) ? [] : [{ what: "book", until: 99 }, { what: "send", until: 99 }, { what: "delete", until: 99 }],
   ...(chance(2) ? {} : second(pick(["mia", "mia", "ben", "nobody"]), pick([0, 1_000, 1e9]))),
 })
-/** The kindest limits there are: if the gate would allow it under none of these, the record must not either. */
 const kindest: Limits[] = ["USD", "EUR", "XXX"].flatMap(currency =>
   ["mia", "ben", "eve"].flatMap(who => [second(who, 1e9), second(who, 0), {}].flatMap(more => [
     limits({ currency, ...more }),
@@ -137,6 +132,5 @@ test("whatever the gate allows the record takes, and whatever the record takes t
       }
     }
   }
-  // the made-up jobs have to reach the corners, or this proves nothing
   for (const [corner, times] of Object.entries(seen)) assert.ok(times > 30, `${corner}: ${times} of ${JSON.stringify(seen)}`)
 })

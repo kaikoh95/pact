@@ -1,11 +1,9 @@
-// What one side may have on its way to the other: a set amount, however much it has to say.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Handshake, noble } from "../src/noise.ts"
 import { STUCK, WINDOW, newKeys, say, seal, type Sealed } from "../src/seal.ts"
 import { meet } from "./two.ts"
 
-/** Two ends whose packets wait until the test carries them. The one who listens can stop. */
 function held() {
   const keys = [newKeys(), newKeys()] as const
   const to = { a: [] as Uint8Array[], b: [] as Uint8Array[] }
@@ -29,7 +27,6 @@ function held() {
   })
   feed.b = side("b", "a")
   feed.a = side("a", "b")
-  /** Carries everything, except to whoever has stopped. */
   const carry = (deaf?: "a" | "b") => {
     for (let moved = true; moved;) {
       moved = false
@@ -42,7 +39,7 @@ function held() {
   return { a: lines.a!, b: lines.b!, got, ended, to, carry, bytes, timers, fire }
 }
 
-const overhead = 1.02 // the seal's few bytes on each piece
+const overhead = 1.02
 
 for (const [from, at] of [["a", "b"], ["b", "a"]] as const) test(`when ${at} stops reading, ${from} has no more than the set amount on its way, and ends the line after 30 s`, () => {
   const t = held()
@@ -82,7 +79,6 @@ test("a browser that asks and never reads is let go once too much waits for it",
 })
 
 test("whoever says they read more than they did is found out: they can't say what was in it", () => {
-  // The other end written by hand, as whoever holds a browser's keys could. It answers without reading.
   const mac = newKeys(), browser = newKeys()
   const theirs = new Handshake(noble, "KK", "initiator", { prologue: new TextEncoder().encode(`pact/1 KK  ${say(meet)}`), staticKeypair: browser, remoteStaticPublicKey: mac.public })
   const out: Uint8Array[] = []
@@ -91,7 +87,6 @@ test("whoever says they read more than they did is found out: they can't say wha
   feed(theirs.writeMessage(new Uint8Array(0)).packet)
   const { send } = theirs.readMessage(out.shift()!).finished!
   line!.send(1, new Uint8Array(100_000))
-  // How far it has got is easy to guess. The end of the packet that got there isn't.
   const claim = new Uint8Array(1 + 8 + 16)
   claim[0] = 64
   new DataView(claim.buffer).setFloat64(1, 32_769)

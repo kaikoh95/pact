@@ -5,7 +5,6 @@ import { hash, sign, signed } from "../src/crypto.ts"
 import type { Entry, Kept } from "../src/types.ts"
 import { action, device, gate, gatekeeper, job, Log, mac, opened, other, pact, passport, person } from "./fixtures.test.ts"
 
-/** A short job with a checkpoint in the middle. */
 function sample(): Log {
   const log = job()
   log.add(pact, { kind: "action.asked", action: action("a1", "pay") })
@@ -14,7 +13,6 @@ function sample(): Log {
   return log
 }
 const copy = (entries: Entry[]): Entry[] => structuredClone(entries)
-/** Chains and signs again from the start, as whoever holds the gate's key could. */
 function again(entries: Entry[], gateSecret = gate.secret): Entry[] {
   const out: Entry[] = []
   for (const { event, at } of entries) out.push(append(out.at(-1), event, at, gateSecret))
@@ -92,7 +90,6 @@ test("a record rewritten and signed again by the gate is kept, against a kept ch
   const entries = copy(log.entries)
   entries[1]!.at = 99
   const rewritten = again(entries)
-  // the person's own checkpoint still names the old entry, and the gate can't sign it again for them
   assert.deepEqual(check(rewritten), { ok: false, n: 5, problem: "rule", why: "A checkpoint has to name the newest entry." })
   assert.deepEqual(check(rewritten, log.kept()), { ok: false, n: 4, problem: "kept" })
 })
@@ -107,7 +104,6 @@ test("rewritten with other keys it is ok by itself, and gate or author at entry 
   theirs.add(person, { ...opened(), gate: other.key, devices: [{ ...device, key: other.key }] }, other.secret)
   assert.deepEqual(check(theirs.entries), { ok: true, upTo: 0 })
   assert.deepEqual(check(theirs.entries, kept), { ok: false, n: 1, problem: "gate" })
-  // the same, by someone who also holds the gate's key
   const forged = new Log("job1")
   forged.add(person, { ...opened(), devices: [{ ...device, key: other.key }] }, other.secret)
   assert.deepEqual(check(forged.entries), { ok: true, upTo: 0 })
@@ -143,7 +139,6 @@ test("it never throws, whatever the file holds", () => {
   for (const file of [null, undefined, 5, "entries", {}]) assert.equal(check(file as never).ok, false)
   const garbage = [null, 5, {}, "x", { gate: 1, devices: null, checkpoints: null }, { gate: gate.key, devices: [null], checkpoints: [null] }]
   for (const kept of garbage) assert.equal(typeof check(good, kept as unknown as Kept).ok, "boolean")
-  // signed properly, with a body that makes no sense
   const bodies: unknown[] = [{ kind: "pact.opened" }, { kind: "pact.opened", terms: null, devices: 5, gate: gate.key }, { kind: "passport.added", passport: null }, 7]
   for (const body of bodies) {
     const log = new Log()
@@ -167,7 +162,6 @@ test("a person's own log is checked the same way, and a removed device can no lo
   assert.deepEqual(check(log.entries), { ok: false, n: 6, problem: "author" })
 })
 
-/** Signed properly all the way, by someone who holds every key, and against the rules. */
 function cheat(yes: boolean | undefined): Log {
   const log = job()
   log.add(pact, { kind: "action.asked", action: action("a1", "pay") })

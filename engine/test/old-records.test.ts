@@ -7,7 +7,6 @@ import { check } from "../src/record.ts"
 import { action, fingerprint, gatekeeper, job, keys, pact, person } from "./fixtures.test.ts"
 import { room } from "./rooms.fixtures.test.ts"
 
-// 0.1: a job with a payment asked, said yes to, done and closed
 const alone = job()
 alone.add(pact, { kind: "action.asked", action: action("a1", "pay", { money: { cents: 2400, currency: "USD" }, what: fingerprint }) })
 alone.checkpoint()
@@ -18,7 +17,6 @@ alone.add(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", 
 alone.add(gatekeeper, { kind: "action.done", action: "a1", result: "done", evidence: fingerprint })
 alone.add(gatekeeper, { kind: "pact.closed", outcome: "done", result: fingerprint })
 
-// 0.2: a friend who takes control and touches
 const visited = job()
 const eve = { as: "guest", id: "eve" } as const, k = keys(9)
 visited.add(person, { kind: "guest.added", guest: { id: "eve", key: k.key, may: "control", until: 500 } })
@@ -28,7 +26,6 @@ visited.add(eve, { kind: "touch.made", touch: "t1", what: fingerprint }, k.secre
 visited.add(gatekeeper, { kind: "action.asked", action: action("a1", "harmless", { grant: "g2", touch: "t1" }) })
 visited.add(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "ok" })
 
-// 0.3: a room of three, under "most", that asked, said yes, did, checked and closed
 const shared = room(["ana", "ben", "chi"], { by: "most" })
 const s = shared.ask("ana")
 for (const n of ["ana", "ben"]) shared.answer(n, s, true)

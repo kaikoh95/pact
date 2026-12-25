@@ -1,6 +1,3 @@
-// pnpm deploy:portal: builds the landing site and the portal's pages, and deploys them with the meeting point as one
-// Worker, with the settings in relay/.env. The landing site is at "/" and the portal at /portal.
-// With --dry-run nothing is deployed: it shows what would be.
 import { buildServed, run } from "./build.ts"
 import { envFile, readSettings } from "./env.ts"
 

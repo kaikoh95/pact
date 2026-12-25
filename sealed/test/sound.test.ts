@@ -1,4 +1,3 @@
-// Sound is kind 4. A short piece of it may come in the middle of a long message, so that a picture doesn't hold it up.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Handshake, noble } from "../src/noise.ts"
@@ -7,7 +6,6 @@ import { meet, two } from "./two.ts"
 
 const MORE = 128
 
-/** The other end written by hand, so that any packet at all can be sent, in any order. */
 function byHand() {
   const mac = newKeys(), browser = newKeys()
   const theirs = new Handshake(noble, "KK", "initiator", { prologue: new TextEncoder().encode(`pact/1 KK  ${say(meet)}`), staticKeypair: browser, remoteStaticPublicKey: mac.public })
@@ -105,7 +103,7 @@ test("a sound that was waiting when the pieces got smaller doesn't end the line"
   t.carry()
   const line = t.A.line!, got: [number, number][] = []
   t.B.line!.onmessage = (kind, data) => got.push([kind, data.length])
-  line.send(2, new Uint8Array(WINDOW + 200_000)) // the window is full, and half a picture waits
+  line.send(2, new Uint8Array(WINDOW + 200_000))
   line.send(4, new Uint8Array(20_000))
   line.piece = SMALLEST
   t.carry()
@@ -124,9 +122,6 @@ test("sound no bigger than the smallest piece goes ahead, whatever the pieces ar
   assert.deepEqual(got, [4, 2])
 })
 
-// ---------- While a call is on, what isn't sound is spread out ----------
-
-/** Two ends on a clock that the test moves, a millisecond at a time. */
 function clocked() {
   let at = 0
   const timers = new Set<{ at: number; done(): void }>()
@@ -170,7 +165,7 @@ test("with a pace set, less is let on its way when nothing is read, and sound st
   const before = c2.t.A.out.length
   const sizes = () => c2.t.A.out.slice(before).reduce((n, packet) => n + packet.length, 0)
   c2.line.send(2, new Uint8Array(WINDOW))
-  c2.t.queue.length = 0 // nothing arrives, so nothing is read
+  c2.t.queue.length = 0
   assert.ok(sizes() <= 140_000, `${sizes()} bytes on their way`)
   const had = c2.t.A.out.length
   c2.line.send(4, new Uint8Array(200))

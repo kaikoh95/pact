@@ -65,7 +65,6 @@ test("a total that is there and can't be read is never replaced by some other am
   assert.equal(pay("Pay now", ["Delivery $4.00", "Total: 500.00"]), undefined)
   assert.equal(pay("Pay now", ["Delivery $4.00", "Amount due"]), undefined)
   assert.equal(pay("Pay $4.00", ["Order total", "500.00"]), undefined)
-  // a heading that only says Total is none
   assert.equal(pay("Pay now", ["Total", "Lamps", "$24.00"]), undefined)
   assert.deepEqual(atLeast(["Total", "Lamps", "$24.00"], "USD"), of(2400, "USD"))
 })
@@ -90,8 +89,6 @@ test("what is written is read back as the same amount, whatever the person's own
   assert.deepEqual(wrong, [])
 })
 
-// ---------- What a person types ----------
-
 const typed: [string, number, string?][] = [
   ["30", 3000], ["12.50", 1250], ["12,50", 1250], ["12.5", 1250], ["30,00", 3000], [".5", 50], ["0", 0], ["1.250,00", 125000], ["1,250", 125000], ["1.500", 150000],
   ["1 250", 125000], [" €30 ", 3000, "EUR"], ["30 €", 3000, "EUR"], ["$30", 3000], ["$30", 3000, "NZD"], ["30 USD", 3000], ["30 usd", 3000], ["USD 1,250.00", 125000], ["３０", 3000],
@@ -103,8 +100,6 @@ for (const [words, cents, mine] of typed) {
 for (const words of ["", "abc", "about 30", "30 or 40", "1.2.3", "1,2,3", "12,345.678", "1.2k", "-5", "30 %", "12.", "$30 €", "€30"]) {
   test(`${JSON.stringify(words)} typed is no amount for one who pays in dollars`, () => assert.equal(typedCents(words, "USD"), undefined))
 }
-
-// ---------- A price in pieces ----------
 
 test("an amount that goes on in the next piece after a separator is read as one", () => {
   for (const page of [["Order total: $1", ",299.00"], ["Order total", "$1", ",299.00"], ["Order total", "$1", ",299", ".00"]]) {
@@ -127,8 +122,6 @@ test("a whole price before ordinary words stays what it is", () => {
   assert.deepEqual(pay("Pay now", ["Order total", "$24.00", "2"]), of(2400, "USD"))
   assert.deepEqual(atLeast(["Lamp 2", "99", "$24"], "USD"), of(2400, "USD"))
 })
-
-// ---------- Sign, code and figure, each in a piece of its own ----------
 
 const totalled: [string[], ReturnType<typeof of> | undefined, string?][] = [
   [["Total", "USD", "$24.00"], of(2400, "USD")], [["Total USD $24.00"], of(2400, "USD")],
@@ -165,7 +158,7 @@ test("a sign after its figure is never given to a count that follows", () => {
 
 test("prices cut at every place, with words and counts around them, are never read as something else", () => {
   let seed = 4417
-  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n // the same lists every time
+  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n
   const prices: [string[], number, string][] = [
     [["$", "24"], 2400, "USD"], [["$", "24", ".", "00"], 2400, "USD"], [["$", "1", ",", "299", ".", "00"], 129900, "USD"], [["$", "1", ",", "299"], 129900, "USD"],
     [["USD", "$", "24", ".", "05"], 2405, "USD"], [["$", "18", ".", "50", "CAD"], 1850, "CAD"], [["24", ",", "00", "€"], 2400, "EUR"], [["1", ".", "299", ",", "00", "€"], 129900, "EUR"],
@@ -176,7 +169,6 @@ test("prices cut at every place, with words and counts around them, are never re
   let certain = 0
   for (let round = 0; round < 200; round++) {
     const [parts, cents, currency] = prices[next(prices.length)]!
-    // every place a price can be cut: between its parts, and inside a run of digits
     const pieces = [""]
     for (const [i, part] of parts.entries()) {
       for (const [j, letter] of [...part].entries()) {

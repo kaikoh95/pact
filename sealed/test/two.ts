@@ -1,4 +1,3 @@
-// Two ends of a sealed line with a queue between them that the test carries by hand.
 import { newKeys, seal, type Keys, type Sealed } from "../src/seal.ts"
 
 export const meet = new Uint8Array(16).fill(3)

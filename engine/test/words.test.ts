@@ -10,10 +10,8 @@ const read = (name: string) => meaningOf({ act: "press", app: "a", control: { ro
 for (const [language, block] of Object.entries(languages)) {
   test(`every phrase in the ${language} block is read as what its list says`, () => {
     for (const kind of ["pay", "book", "delete", "send", "share", "sign_in"] as const) {
-      // "submit" alone agrees to whatever is there, so it is only weighty inside a longer name
       for (const phrase of block[kind].filter(p => !block.confirm.includes(p))) {
         const got = read(phrase)
-        // a phrase that two languages use differently may only ever come out weightier
         assert.ok(got === kind || ["pay", "delete", "book", "send", "share", "sign_in"].indexOf(got) >= 0, `${phrase} is ${got}, not ${kind}`)
       }
     }

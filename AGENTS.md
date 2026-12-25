@@ -15,3 +15,8 @@ For people and coding agents who change this repository.
 - A fork sets its own values in `limits.json` and rebuilds the pages, the app and the portal.
 - Sizes that a protocol or a cipher fixes, layout, animation and how long a key is held are not platform bounds. They
   stay where they are used.
+
+## Comments
+
+- Write no comment that restates what the code does. Keep only one that records a decision or a fragile rule the code
+  cannot show.

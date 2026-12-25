@@ -1,4 +1,3 @@
-// The own record's part of a room's step: what the gate and the rules say about an action that waits for the room.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
@@ -30,7 +29,6 @@ function asked(a: Action = paying()): Log {
 type Mine = { limits?: Partial<Limits>; spentCents?: number | null }
 const judged = (log: Log, mine: Mine = {}, id = "a1") =>
   decide(read(log.entries), id, { limits: { ...limits, ...mine.limits }, spentCents: mine.spentCents === undefined ? 0 : mine.spentCents }, 10)
-/** As the service does it: seal, ask the gate, write down what it said. The rules have to agree with the gate. */
 function settle(log: Log, outcome: Outcome, reason: Reason, mine: Mine = {}, id = "a1", also?: "month_unknown") {
   log.checkpoint()
   const said = { outcome, reason, ...(also && { also }) }
@@ -38,8 +36,6 @@ function settle(log: Log, outcome: Outcome, reason: Reason, mine: Mine = {}, id 
   put(log, gatekeeper, { kind: "action.decided", action: id, ...said })
 }
 const allow = (reason: "ok" | "allowed_ahead"): Body => ({ kind: "action.decided", action: "a1", outcome: "allow", reason })
-
-// ---------- The gate's new line ----------
 
 test("needs_group comes before any limit", () => {
   for (const [what, money, mine] of [
@@ -106,8 +102,6 @@ test("check refuses an allow for an action with a step and no yes from the room"
   assert.deepEqual(check(log.entries), { ok: false, n: log.entries.length, problem: "rule", why: "It was allowed without the group's yes." })
 })
 
-// ---------- Taking it back ----------
-
 test("the owner's no ends it at any time before it begins", () => {
   for (const [when, before] of [
     ["before anything", []],
@@ -118,7 +112,6 @@ test("the owner's no ends it at any time before it begins", () => {
     const log = asked()
     settle(log, "ask", "needs_group")
     for (const body of before) put(log, body.kind === "step.heard" ? gatekeeper : person, body)
-    // the gate has asked them after hearing, if they hadn't answered
     if (when === "after the room's yes, before theirs") settle(log, "ask", "needs_yes")
     put(log, person, answered(false))
     assert.deepEqual(judged(log), { outcome: "refuse", reason: "declined" }, when)
@@ -142,8 +135,6 @@ test("once it is allowed it can't be taken back, and without a step an answer is
   put(plain, person, answered(true))
   refused(plain, person, answered(false), /already answered/)
 })
-
-// ---------- A limit that changed while the room was asked ----------
 
 test("a limit that changed since their yes asks them again, and they can then say yes to going over it", () => {
   for (const [mine, reason] of [[{ limits: { oneCents: 400 } }, "over_limit"], [{ spentCents: 50_000 }, "over_month"]] as const) {
@@ -172,8 +163,6 @@ test("a yes to going over, given when they asked the room, still counts", () => 
   put(log, gatekeeper, heard(true))
   settle(log, "allow", "ok", { limits: { oneCents: 400 } })
 })
-
-// ---------- step.heard, and what a step belongs to ----------
 
 test("step.heard comes once, from the gate, for the action's own step", () => {
   const log = asked()
@@ -205,8 +194,6 @@ test("a yes counts for exactly the action it was given to", () => {
   assert.deepEqual(judged(log), { outcome: "ask", reason: "needs_group" })
 })
 
-// ---------- A month's total that isn't known ----------
-
 test("month_unknown: what would be allowed ahead asks when the total isn't known", () => {
   const log = asked(action("a1", "pay", { money: price }))
   const free = { limits: { freeCents: 1000 } }
@@ -225,15 +212,12 @@ test("month_unknown comes after the limits that need no total", () => {
   assert.equal(judged(asked(action("a1", "delete")), { spentCents: null }).reason, "needs_yes")
 })
 
-// ---------- A guest's Pact ----------
-
 const benKeys = keys(11), bensPact = keys(15), otherPact = keys(16)
 const ben = { as: "guest", id: "ben" } as const
 const theirPact = { as: "guest", id: "ben", pact: true } as const
 const guest = (more: Partial<Guest> = {}): Guest => ({ id: "ben", key: benKeys.key, may: "control", until: 900_000, pact: bensPact.key, ...more })
 const touched = (touch: string): Body => ({ kind: "touch.made", touch, what: fingerprint })
 
-/** A job with Ben in it, who has control unless told otherwise. */
 function visited(g = guest(), inControl = true): Log {
   const log = job()
   put(log, person, { kind: "guest.added", guest: g })
@@ -282,8 +266,6 @@ test("with watch there is no Pact, and its key is nobody else's", () => {
   refused(log, person, { kind: "device.added", device: { id: "d2", name: "Phone", key: bensPact.key } }, /key/)
 })
 
-// ---------- Why ----------
-
 const words = { deed: () => ({ does: "Next" }), said: () => undefined, guest: () => "Ben" }
 
 test("why: what the room said, with the count if the owner's own store has it", () => {
@@ -320,8 +302,6 @@ test("why: Pact couldn't reach your main Mac", () => {
   assert.equal(why(log.entries, words).find(l => l.words === "Pact asked you first")?.note, "Pact couldn't reach your main Mac")
 })
 
-// ---------- What the question said about the month's total ----------
-
 const price9000 = { cents: 9000, currency: "USD" }
 
 test("M: a yes asked while the total was known doesn't pay once it isn't, and they are asked that", () => {
@@ -329,7 +309,6 @@ test("M: a yes asked while the total was known doesn't pay once it isn't, and th
   settle(log, "ask", "needs_yes")
   put(log, person, answered(true))
   settle(log, "ask", "month_unknown", { spentCents: null })
-  // deciding again doesn't turn the old yes into one to this
   settle(log, "ask", "month_unknown", { spentCents: null })
   refused(log, person, answered(true, true), /already answered/)
   put(log, person, answered(true))
@@ -355,11 +334,9 @@ test("M: needs_group says when the total isn't known, and then the yes given wit
   settle(log, "allow", "ok", { spentCents: null })
   assert.equal(check(log.entries).ok, true)
 
-  // the question they answered didn't say it
   const known = asked()
   settle(known, "ask", "needs_group")
   put(known, person, answered(true))
-  // said only afterwards, it was not what they said yes to
   settle(known, "ask", "needs_group", { spentCents: null }, "a1", "month_unknown")
   put(known, gatekeeper, heard(true))
   settle(known, "ask", "month_unknown", { spentCents: null })

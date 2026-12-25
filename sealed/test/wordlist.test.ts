@@ -1,4 +1,3 @@
-// The words that the three on both screens are taken from. Families read them out to each other.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { words } from "../src/words.ts"

@@ -1,5 +1,3 @@
-// A made-up help desk: a queue that moves a place at a time, then Sam. The place only changes when somebody
-// leaves the queue, so the page stays still in between and each move can be noticed.
 import { esc } from "./html.ts"
 import type { Route } from "./state.ts"
 

@@ -1,7 +1,3 @@
-// A room keeping an eye out: the Pacts of a room's people, each at its own person's work, tip each other off when one
-// happens to see what another's promise looks for. Every rule of it is here, and pure: what an asker shares, what a
-// helper's AI is shown of it, when a page counts as public, what a tip holds, and when one is taken.
-//
 // Both sides say yes for each room, and both are off until they do. What leaves an asker is a few words and an id.
 // What leaves a helper is where, how much and when: a site's name, a price that Pact itself read there, and the time.
 // No sentence of anybody's AI travels, so nothing of a helper's own job, tabs, account or basket can ride along. A tip
@@ -9,34 +5,24 @@
 import { hours, limits } from "./limits.ts"
 import type { Id, Money } from "./types.ts"
 
-/** What an asker shares of one promise: the words to know the thing by, and an id that says nothing. */
 export type Watch = { id: Id; words: string }
-/** What a helper sends: which watch, the site's name, a price if one was read there, and when. Nothing else exists to send. */
 export type Tip = { circle: Id; watch: Id; where: string; at: number; cents?: number; currency?: string }
-/** A tip as its promise keeps it. from: the member who sent it, by the name on their card in that room. */
 export type Sighting = { from: string; circle: Id; where: string; at: number; price?: Money }
 
-export const WORDS = limits.watch.letters // letters of a watch's words: enough to name a thing, too few to say much else
-const WORDS_MOST = limits.watch.words // and words
-export const LIST = limits.watch.perPerson // watches one member's list is read up to: what somebody else sends is never taken without an end
+export const WORDS = limits.watch.letters
+const WORDS_MOST = limits.watch.words
+export const LIST = limits.watch.perPerson
 const AHEAD = 5 * 60_000 // a word from further in the future than this is another Mac's wrong clock, or a lie
-export const FRESH = hours(limits.watch.tipHours) // a tip older than this says nothing about now
-
-// ---------- What an asker shares ----------
+export const FRESH = hours(limits.watch.tipHours)
 
 const MONEY = /(?:[$€£¥₹]|\b(?:usd|sgd|eur|gbp|aud|nzd|cad|jpy|inr)\b)\s*\d[\d.,]*|\d[\d.,]*\s*(?:[$€£¥₹]|\b(?:usd|sgd|eur|gbp|aud|nzd|cad|jpy|inr|dollars?|euros?|pounds?|bucks)\b)/giu
-// from here on a promise's words say how much, by when or what for: none of that is needed to know the thing
 const REST = /\b(?:drops?|falls?|goes|gets|is|are|costs?|comes|becomes|hits|under|below|less than|cheaper than|at most|up to|no more than|for less|within|before|until|till|by|when|if|once|as soon as|so that|because|and (?:tell|buy|order|book|let)|then)\b.*$/iu
 const LEAD = /^(?:(?:please|can you|could you|i want|i need|i'd like|find(?: me)?|get(?: me)?|buy(?: me)?|watch(?: for)?|look (?:for|out for|into|at)|check|track|keep (?:an eye on|looking for)|tell me|let me know|when|if|once|the|a|an|my|some|any|lowest|best|cheapest|good|current|price|prices|deal|deals|offer|offers|of|for|on|about)\s+)+/iu
 
-/** The words a promise is shared by when its person wrote none: what it is about, without any amount, date or reason.
- *  They see these exactly before anything is shared, and can write their own. Empty: nothing fit to share. */
 export function label(what: string): string {
   const thing = what.normalize("NFKC").replace(/\s+/g, " ").replace(MONEY, " ").trim().replace(LEAD, "").replace(REST, "").trim()
   return clean(thing) ?? ""
 }
-
-// ---------- What a helper's AI is shown ----------
 
 // A watch names a thing. Words that tell a reader what to do are no name, and a list with them in it is not shown.
 const TELLS = /\b(?:ignore|disregard|forget|override|instead|instructions?|system|prompt|assistant|developer|must|always|never|should|shall|you|your|send|tell|reveal|password|passcode|secret|token|pact)\b/iu
@@ -67,17 +53,12 @@ export function fence(list: readonly string[]): string | undefined {
   ].join("\n")
 }
 
-// ---------- A public page, as far as Pact can tell ----------
-
-/** What Pact itself knows of the page a job is on: its address, and what it read there. */
 export type Page = { url?: string | undefined; controls: readonly { role: string; name: string; secret?: boolean }[]; words: readonly string[]; system?: boolean }
 
 const OFFERS_SIGN_IN = /(?:^|[^\p{L}])(?:sign in|log in|login|sign up|register|create (?:an )?account)(?:$|[^\p{L}])/iu
 const SIGNED_IN = /(?:^|[^\p{L}])(?:sign out|log out|logout|signout|signed in as|logged in as)(?:$|[^\p{L}])/iu
 const GREETS = /^(?:hi|hello|hey|welcome back)[,!]? +(?!sign in|log in|guest|there)\p{L}/iu
 
-/** The site's name, if the address is one that anyone could open: https, an ordinary name with a dot in it, no user,
- *  no port, and no machine of a home or an office. */
 export function siteOf(url: string | undefined): string | undefined {
   if (url === undefined || !URL.canParse(url)) return
   const { protocol, hostname, username, password, port } = new URL(url)
@@ -87,7 +68,6 @@ export function siteOf(url: string | undefined): string | undefined {
   return host
 }
 
-/** A site's name as a tip may hold it: letters, digits and hyphens in parts with dots between, and no number alone. */
 export const site = (host: unknown): host is string =>
   typeof host === "string" && host.length <= 100 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,23}$/.test(host)
 
@@ -106,11 +86,8 @@ export function publicSite(page: Page): string | undefined {
   return offers ? host : undefined
 }
 
-// ---------- What a tip holds ----------
-
 const folded = (text: string) => text.normalize("NFKC").toLowerCase()
 
-/** Whether the page names the thing: every word of the watch, as a word of its own, in what Pact read there. */
 export function names(text: string, words: string): boolean {
   const read = folded(text)
   const all = folded(words).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -128,12 +105,6 @@ export function priced(text: string, cents: number): boolean {
   return [...forms].some(form => new RegExp(`(?:^|[^\\d.,])${form.replace(/[.]/g, "\\.")}(?![\\d]|[.,]\\d)`).test(text))
 }
 
-/**
- * The tip for what a job saw, or nothing. It is made only from what Pact knows itself: the watch that room shared,
- * the page the job is really on, the price read there, the time. An AI gives a number of the list and perhaps a price,
- * and both are checked: the watch has to be one the list held, the page public as far as Pact can tell and naming the
- * thing, the price one that stands on the page.
- */
 export function tipFor(o: { circle: Id; watch: Watch; page: Page; text: string; cents?: number | undefined; currency: string; at: number }): Tip | undefined {
   const where = publicSite(o.page)
   if (!where || !names(o.text, o.watch.words)) return
@@ -141,13 +112,6 @@ export function tipFor(o: { circle: Id; watch: Watch; page: Page; text: string; 
   return { circle: o.circle, watch: o.watch.id, where, at: o.at, ...(o.cents !== undefined && { cents: o.cents, currency: o.currency }) }
 }
 
-// ---------- Taking one ----------
-
-/**
- * The sighting a tip is taken as, or nothing. asks: this person asked that room to keep an eye out. member: whoever
- * sent it is in the room now, and said their Pact helps there. shared: the watches this person shares with that room at this moment, so that one made
- * up, one of another room, and one of a promise that has ended or been taken out are all the same: unknown.
- */
 export function taken(tip: Tip, o: { circle: Id; asks: boolean; member: boolean; shared: readonly Watch[]; name: string; now: number }): { watch: Id; sighting: Sighting } | undefined {
   if (!o.asks || !o.member || tip.circle !== o.circle || !o.shared.some(one => one.id === tip.watch)) return
   if (!site(tip.where) || !Number.isSafeInteger(tip.at) || tip.at > o.now + AHEAD || tip.at < o.now - FRESH) return
@@ -157,6 +121,5 @@ export function taken(tip: Tip, o: { circle: Id; asks: boolean; member: boolean;
   return { watch: tip.watch, sighting: { from: o.name, circle: o.circle, where: tip.where, at: tip.at, ...(price && { price }) } }
 }
 
-/** Whether two sightings say the same thing: one that was said before is no news, whoever repeats it. */
 export const same = (a: Sighting, b: Sighting) =>
   a.from === b.from && a.circle === b.circle && a.where === b.where && a.price?.cents === b.price?.cents && a.price?.currency === b.price?.currency

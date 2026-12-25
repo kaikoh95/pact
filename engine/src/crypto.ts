@@ -1,4 +1,3 @@
-// Ed25519 and SHA-256, from noble, so the same code runs in Node and in a browser.
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { canon } from "./canon.ts"

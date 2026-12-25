@@ -13,36 +13,32 @@ export type OnePart = {
   done?: Done
   checks: Record<Id, { how: How; found: "right" | "wrong" }>
   used: boolean
-  wrong: Id[] // who has got it wrong, and may not take it again
-  had: Record<Id, number> // how often each has taken it
-  spoiled?: { done: Done; checks: OnePart["checks"] }[] // what was said to be wrong, the newest last, which the asker may still use
+  wrong: Id[]
+  had: Record<Id, number>
+  spoiled?: { done: Done; checks: OnePart["checks"] }[]
 }
 export type ListState = {
   id: Id; v: number; asker: Id; order: Id[]; parts: Record<Id, OnePart>
-  helpers: Id[] // in the order they offered
-  offered: Record<Id, number> // how often each has
+  helpers: Id[]
+  offered: Record<Id, number>
   ended?: "done" | "stopped"; from: Hex[]
 }
 type Lists = Record<Id, ListState>
 
-// no record grows without end, whatever one member's Mac sends. The numbers are in limits.json
-const parts = limits.list.parts // in one list
+const parts = limits.list.parts
 const versions = limits.list.versions
-const offers = limits.list.offers // of one person for one list
-const takings = limits.list.takings // of one part by one person
-const places = limits.list.places // that an own part names
-const inAll = limits.list.perPerson // lists or new versions of one person, and takings of theirs: as many as they may ask questions today
+const offers = limits.list.offers
+const takings = limits.list.takings
+const places = limits.list.places
+const inAll = limits.list.perPerson
 
-/** A record's own entry, never something every object has. */
 const find = <T>(record: Record<Id, T>, key: Id): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined)
-
-// ---------- Shapes ----------
 
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
 const print = hex(64)
 // a place is a bundle id or a host name, so that no sentence gets in
 const place: Check = v => typeof v === "string" && /^[\w.-]{1,255}$/.test(v)
-const ai = one("claude", "codex", "local", "other") // the ids of the AIs Pact knows, so that no words get in
+const ai = one("claude", "codex", "local", "other")
 const part = fields({
   id: short, title: print, ask: print, after: few(parts, short), from: maybe(whole), minutes: whole, for: maybe(few(people, short)), own: maybe(few(places, place)),
 })
@@ -59,13 +55,11 @@ export const listShapes: Record<ListBody["kind"], Record<string, Check>> = {
   "list.ended": { list: short, outcome: one("done", "stopped"), from: few(parts, print), result: print },
 }
 
-/** Why these can't be a list, or null. */
 function unfit(all: Part[]): string | null {
   if (all.length < 1 || all.length > parts) return `A list has 1 to ${shown(parts)} parts.`
   const before = new Set<Id>()
   for (const one of all) {
     if (before.has(one.id)) return "A part is named twice."
-    // only after earlier ones, so that there are no rings
     if (one.after.some(a => !before.has(a))) return "A part can only come after earlier ones."
     if (new Set(one.after).size !== one.after.length) return "A part waits for another once."
     if (one.minutes < 1) return "A part takes at least 1 minute."
@@ -78,8 +72,6 @@ function unfit(all: Part[]): string | null {
   }
   return null
 }
-
-// ---------- Where a part stands ----------
 
 const settled = (one: OnePart): boolean => {
   if (!one.done) return false
@@ -95,14 +87,12 @@ export function whereIs(list: ListState, part: Id, now: number): "waiting" | "op
   return one.part.after.every(a => settled(list.parts[a]!)) && now >= (one.part.from ?? 0) ? "open" : "waiting"
 }
 
-/** Whether this person may take it: the asker or a helper, one it is for, who hasn't got it wrong before. */
 export function mayDo(list: ListState, part: Id, who: Id): boolean {
   const one = list.parts[part]!
   return (who === list.asker || list.helpers.includes(who)) && !one.wrong.includes(who) && (!one.part.for || one.part.for.includes(who)) &&
     (find(one.had, who) ?? 0) < takings
 }
 
-/** Who checks it, in this order: whoever helps and has checked least, then who offered first. Last the asker. Never who did it. */
 export function checkers(list: ListState, part: Id): Id[] {
   const doer = list.parts[part]!.done?.by
   // a check that found it wrong was thrown out with the result, and was still a check
@@ -112,19 +102,14 @@ export function checkers(list: ListState, part: Id): Id[] {
   return list.asker === doer ? helpers : [...helpers, list.asker]
 }
 
-// ---------- What may be written ----------
-
-/** How often this person has taken a part, in any list. */
 const takenBy = (lists: Lists, who: Id): number =>
   Object.values(lists).flatMap(l => Object.values(l.parts)).reduce((sum, one) => sum + (find(one.had, who) ?? 0), 0)
 
-/** Why it can't be written, or null. who: the member who signed, themselves or with their Pact. */
 export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: ListBody, at: number): string | null {
   const list = find(lists, body.list)
   if (body.kind === "list.made") {
     const bad = unfit(body.parts)
     if (bad) return bad
-    // or one person fills the record that everyone shares
     const made = Object.values(lists).reduce((sum, l) => sum + (l.asker === who ? l.v : 0), 0)
     if (made >= inAll) return "They have made as many lists as one person can here."
     if (!list) {
@@ -135,12 +120,10 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
     if (list.ended) return "The list has ended."
     if (body.v !== list.v + 1) return "That isn't the next version."
     if (body.v > versions) return "A list can be changed no more."
-    // so that nobody ever works on words that changed under them
     const changed = body.parts.some(p => find(list.parts, p.id) && canon(list.parts[p.id]!.part) !== canon(p))
     return changed ? "A changed part needs a new id." : null
   }
   if (!list) return "There is no such list."
-  // anyone can still say that a result is right or wrong, long after
   if (list.ended && body.kind !== "part.checked") return "The list has ended."
   switch (body.kind) {
     case "help.offered":
@@ -179,7 +162,6 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
       return (body.how === "person") === (as === "person") ? null : "It isn't signed by who checked it."
     case "part.used": {
       if (who !== list.asker) return "That list isn't theirs."
-      // in spite of a no: what was said to be wrong is still there while nobody has taken the part again
       if (!one.done && !one.taken && one.spoiled?.at(-1)!.done.hash === body.done) return as === "person" ? null : "Only the person can use what was said to be wrong."
       if (one.done?.hash !== body.done) return "There is nothing to use."
       if (one.used) return "It is used already."
@@ -189,15 +171,11 @@ export function acceptsList(lists: Lists, who: Id, as: "person" | "pact", body: 
   }
 }
 
-// ---------- What it amounts to ----------
-
-/** A helper is gone, and what they had is open again. What they finished stays. */
 function free(list: ListState, who: Id): void {
   list.helpers = list.helpers.filter(h => h !== who)
   for (const one of Object.values(list.parts)) if (one.taken?.by === who) delete one.taken
 }
 
-/** Someone left the room: what they had is open again, and a list they asked for is over. */
 export function leftList(lists: Lists, who: Id): void {
   for (const list of Object.values(lists)) {
     free(list, who)
@@ -207,7 +185,6 @@ export function leftList(lists: Lists, who: Id): void {
 
 const saidWrong = (checks: OnePart["checks"]): boolean => Object.values(checks).some(c => c.found === "wrong")
 
-/** A wrong one goes back on the list, unless somebody said right, or it is in use, or the list is over. */
 function reopen(list: ListState, one: OnePart): void {
   if (!one.done || one.used || list.ended || !saidWrong(one.checks) || Object.values(one.checks).some(c => c.found === "right")) return
   one.wrong.push(one.done.by)
@@ -216,7 +193,6 @@ function reopen(list: ListState, one: OnePart): void {
   one.checks = {}
 }
 
-/** Puts a thrown out result back, in place of whoever has only taken the part since. */
 function restore(one: OnePart, at: number): void {
   const [back] = one.spoiled!.splice(at, 1)
   one.done = back!.done
@@ -225,16 +201,12 @@ function restore(one: OnePart, at: number): void {
   if (!one.spoiled!.length) delete one.spoiled
 }
 
-/** One of their Macs was taken out, and it had their Pact's key. Their parts are open again, as if it had gone quiet, and
- *  their checks of what isn't settled are gone. What they handed in stays, to be checked by somebody else. */
 export function takenOut(lists: Lists, who: Id): void {
   for (const list of Object.values(lists)) {
-    // settled as it was before any of these checks went
     const unsettled = Object.values(list.parts).filter(one => !settled(one))
     for (const one of Object.values(list.parts)) if (one.taken?.by === who) delete one.taken
     for (const one of unsettled) {
       delete one.checks[who]
-      // what their "wrong" alone threw out is there again, and who did it isn't barred
       for (const thrown of one.spoiled ?? []) {
         if (!Object.hasOwn(thrown.checks, who)) continue
         delete thrown.checks[who]
@@ -242,13 +214,11 @@ export function takenOut(lists: Lists, who: Id): void {
       }
       const back = one.done ? -1 : (one.spoiled?.findLastIndex(thrown => !saidWrong(thrown.checks)) ?? -1)
       if (back >= 0) restore(one, back)
-      // and where their "right" was all that stood against a "wrong", that one holds now
       reopen(list, one)
     }
   }
 }
 
-/** Takes an entry that acceptsList() allowed. */
 export function applyList(lists: Lists, who: Id, entry: Entry<any>): void {
   const body = entry.event.body as ListBody
   if (body.kind === "list.made") {

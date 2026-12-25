@@ -1,4 +1,3 @@
-// Buying together: a step with shares, how its yes is counted, and what a room may spend in all.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { check } from "../src/record.ts"
@@ -8,7 +7,6 @@ import { HOUR, Room, room, step, terms } from "./rooms.fixtures.test.ts"
 
 const FIVE = ["ana", "ben", "chi", "dee", "eli"]
 const usd = (cents: number): Money => ({ cents, currency: "USD" })
-/** Ana pays $31.00 unless said otherwise, for these. */
 const split = (cents: Record<string, number>, pays = "ana"): Partial<Step> => ({ shares: { pays, cents } })
 const three = split({ ana: 1034, ben: 1033, chi: 1033 })
 const refused = (r: Room, more: Partial<Step>, why: RegExp, name = "ana") =>
@@ -16,9 +14,9 @@ const refused = (r: Room, more: Partial<Step>, why: RegExp, name = "ana") =>
 
 test("shares have to add up to the price exactly, and each is a whole number over nothing", () => {
   const r = room()
-  refused(r, split({ ana: 1033, ben: 1033, chi: 1033 }), /add up/) // 3,099
+  refused(r, split({ ana: 1033, ben: 1033, chi: 1033 }), /add up/)
   refused(r, split({ ana: 1550, ben: 1550, chi: 0 }), /doesn't make sense/)
-  refused(r, split({ ana: 1035, ben: 1033, chi: 1033 }), /add up/) // 3,101
+  refused(r, split({ ana: 1035, ben: 1033, chi: 1033 }), /add up/)
   refused(r, split({ ana: 4100, ben: -1000 }), /doesn't make sense/)
   const { money: _, ...unpriced } = step("s9", { until: r.now + HOUR, ...three })
   r.refused("pact", "ana", r.asking(unpriced), /price/)
@@ -33,7 +31,6 @@ test("everyone with a share is in the room, and who pays is who asks", () => {
   refused(r, three, /isn't in/)
 })
 
-/** Five people, "most" or another rule, and Ana asking for $31.00 in shares. */
 function asked(rule: Rule, cents = { ana: 1034, ben: 1033, chi: 1033 }) {
   const r = room(FIVE, rule)
   return { r, id: r.ask("ana", split(cents)) }
@@ -43,7 +40,7 @@ const count = (r: Room, id: string) => tally(r.state, id, r.now)
 test("under “most”, 3 of 5 yes with one sharer silent is still waiting", () => {
   const { r, id } = asked({ by: "most" })
   for (const n of ["ana", "ben", "dee"]) r.answer(n, id, true)
-  assert.deepEqual(count(r, id), { is: "waiting", yes: 2, need: 3, of: 5 }) // one more is missing: Chi's
+  assert.deepEqual(count(r, id), { is: "waiting", yes: 2, need: 3, of: 5 })
   r.refused("pact", "ana", { kind: "step.begun", step: id }, /hasn't said yes/)
   r.answer("chi", id, true)
   assert.deepEqual(count(r, id), { is: "yes", yes: 3, need: 3, of: 5 })
@@ -85,9 +82,6 @@ test("a whole record with shares passes check, up to who was paid back", () => {
   assert.deepEqual(check(r.entries), { ok: true, upTo: 0 })
 })
 
-// ---------- The room's most ----------
-
-/** A room that may spend $100.00 together, in which $60.00 has come to this. */
 function sixty(result: "done" | "failed" | "unknown" | "begun") {
   const r = room(["ana", "ben"], undefined, { most: usd(10_000) })
   const id = pay(r, 6000)

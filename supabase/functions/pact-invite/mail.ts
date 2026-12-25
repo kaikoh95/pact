@@ -4,7 +4,6 @@
 // its own. (In code a room is still a "circle".)
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** "$100.00", or "NZ$100.00": cents are hundredths of any currency, as in Pact. */
 export function amount(cents: number, currency: string) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -13,7 +12,6 @@ export function amount(cents: number, currency: string) {
   }).format(cents / 100)
 }
 
-/** A name as a person may read it: no control or direction characters, 60 at most. */
 export function shown(name: unknown) {
   if (typeof name !== "string") return ""
   return [
@@ -24,11 +22,9 @@ export function shown(name: unknown) {
   ].slice(0, 60).join("").trim()
 }
 
-/** What Pact is, under every invitation, above the portal's own address. */
 const about = "Pact is an app that does things on a Mac and asks before it pays."
 
 
-/** The words of the mail. {name} is the sender's account name. Each tile is a line over what the mail shows large. */
 export const words = {
   subject: "{name} adds you to their Circle in Pact",
   heading: "{name} adds you to their Circle",
@@ -52,14 +48,12 @@ export const avatars = {
 export type Avatar = keyof typeof avatars
 export const isAvatar = (avatar: unknown): avatar is Avatar => typeof avatar === "string" && Object.hasOwn(avatars, avatar)
 
-/** The logo, as the portal serves it at its root: the P of the word, 192 pixels square. */
 const LOGO = "/icon-192.png"
 const FONT = "Figtree,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 export function invitation(
   o: { name: string; portal: string; token: string; avatar?: Avatar; circle?: string; second?: { cents: number; currency: string } },
 ) {
-  // What the mail shows large: the circle's name as a person may read it, and the amount.
   const circle = o.circle === undefined ? "" : shown(o.circle), sum = o.second ? amount(o.second.cents, o.second.currency) : ""
   const tiles = [...circle ? [{ line: words.circle, large: circle, size: 24 }] : [], ...sum ? [{ line: words.second, large: sum, size: 30 }] : []]
   const link = `${o.portal}/portal/#invite=${o.token}`

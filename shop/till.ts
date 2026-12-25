@@ -1,4 +1,3 @@
-// The basket, signing in, checkout and the page that says the order is placed. All of it works without scripts.
 import { esc, price } from "./html.ts"
 import { lamp } from "./lamps.ts"
 import { order, type Ask, type Line, type Route } from "./state.ts"

@@ -1,9 +1,6 @@
-// A browser's side: pairing with a code, and a sealed line that comes back by itself when there is a reason to.
-// While the page is hidden it sends nothing of its own. It looks again when the page is shown or the network is back.
 import { newSigning, type Signing } from "./sign.ts"
 import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
-/** What a browser keeps for one Mac. It has keys of its own for each. as and of: it is there to say a second yes, for this person. */
 export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string; account?: true; known?: true; tie?: string; claimed?: true } // account: it came in by signing in, with no code. known: a friend's, who confirmed an invitation. tie: it came by this browser's account, under that link with the Mac's person. claimed: made before there were such links, and its account has been told: these are the keys it is let into a job with, and outside a visit that Mac turns it away
 
 export type Socket = {
@@ -30,7 +27,6 @@ const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 const browserSocket: Dial = (url, protocols) => new WebSocket(url, protocols)
 const lineTo = (at: string, meet: string) => `${at.replace(/^http/, "ws")}/line/${meet}`
 
-/** me: keys made beforehand, for a code whose Mac is told the key some other way and then compares no words. */
 export function pair(at: string, code: string, about: { name: string }, o: { words(three: number[]): void; socket?: Dial; me?: Keys }): Promise<Paired> {
   return new Promise((done, fail) => {
     const c = readCode(code)
@@ -48,7 +44,7 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
     ws.onmessage = event => {
       if (over) return
       if (typeof event.data !== "string") return feed?.(new Uint8Array(event.data))
-      if (feed) return stop(DROPPED) // the Mac went, or came back with new keys: it has forgotten the code
+      if (feed) return stop(DROPPED)
       if (event.data === "away") return stop(AWAY)
       if (event.data !== "here") return
       feed = seal({
@@ -76,8 +72,6 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
   })
 }
 
-/** Whether that Mac has this browser on its list just now and is there: for a friend, that they are let into a job.
- *  Only the meeting point is asked, and the line is closed before anything is said on it. */
 export function listed(p: Pick<Paired, "at" | "meet" | "pass">, o: { socket?: Dial; later?: Later } = {}): Promise<boolean> {
   return new Promise(done => {
     const later: Later = o.later ?? ((ms, end) => { const timer = setTimeout(end, ms); return () => clearTimeout(timer) })
@@ -117,7 +111,7 @@ export function open(p: Omit<Paired, "sign">, o: {
   const page = o.page ?? thePage()
   const later: Later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   let ws: Socket | undefined, line: Sealed | undefined, feed: ((packet: Uint8Array) => void) | undefined
-  let era = 0, tries = 0, over = false, unanswered = 0 // questions this socket has yet to answer. It answers them in turn
+  let era = 0, tries = 0, over = false, unanswered = 0
   let retry: (() => void) | undefined, patience: (() => void) | undefined
 
   function drop() {
@@ -176,7 +170,6 @@ export function open(p: Omit<Paired, "sign">, o: {
     socket.onclose = event => { if (socket === ws) lost(event.code) }
   }
 
-  /** The line is over. The next one is dialled from here, without waiting to hear that this one has closed. */
   function lost(code?: number) {
     const old = ws
     ws = undefined
@@ -203,7 +196,6 @@ export function open(p: Omit<Paired, "sign">, o: {
     old?.close()
   }
 
-  /** Asked only when there is a reason to doubt. The meeting point answers a question mark without waking. */
   function check() {
     if (over || page.hidden()) return
     if (!ws) return dial()

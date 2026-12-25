@@ -1,5 +1,3 @@
-// A pretend shop, clinic, mailbox and help desk for trying Pact without touching anything real.
-// It listens on this computer only and loads nothing from anywhere else.
 import { randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
@@ -82,7 +80,6 @@ export async function openShop(port = 4190) {
       form: method === "POST" ? await formOf(req) : new URLSearchParams(),
       page: (o, status = 200) => { res.writeHead(status, { "content-type": "text/html; charset=utf-8" }); res.end(layout(o)) },
       to: (path) => { res.writeHead(303, { location: path }); res.end() },
-      // Ends early, and never goes on, if the line is cut or the shop closes.
       wait: (ms) => new Promise<void>((done) => {
         const timer = setTimeout(() => { res.off("close", gone); done() }, ms)
         const gone = () => clearTimeout(timer)

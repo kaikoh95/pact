@@ -13,27 +13,22 @@ export type Words = Record<string, string>
 let language = "en"
 let words: Words = {}
 
-/** The language everything is said in from here on, and its list. English needs none. */
 export function speak(to: string, list: Words = {}): void {
   language = to
   words = list
 }
 
-/** The language that is spoken now, as a page's `lang` wants it. */
 export const spoken = (): string => language
 
-/** The key of a sentence: its English, with {0}, {1} where the blanks are. */
 export const keyOf = (strings: readonly string[]): string => strings.reduce((all, part, i) => `${all}{${i - 1}}${part}`)
 
 const fill = (sentence: string, blanks: readonly unknown[]): string => sentence.replace(/\{(\d+)\}/g, (whole, n: string) => (Number(n) < blanks.length ? String(blanks[Number(n)]) : whole))
 
-/** One sentence, in the language that is spoken. A blank is put in as it is: it is the person's, a name or an amount. */
 export function say(strings: TemplateStringsArray, ...blanks: unknown[]): string {
   const key = keyOf(strings)
   return fill(Object.hasOwn(words, key) ? words[key]! : key, blanks)
 }
 
-/** A count with its thing, "1 step" or "3 steps". Which of a language's forms it takes is that language's own rule. */
 export function many(count: number, one: string, other: string): string {
   const form = new Intl.PluralRules(language).select(count)
   const key = `{0} ${count === 1 ? one : other}`
@@ -42,7 +37,6 @@ export function many(count: number, one: string, other: string): string {
   return fill(theirs, [new Intl.NumberFormat(language).format(count)])
 }
 
-/** What is wrong with a language's list, held against the sentences the code says: missing, too many, or other blanks. */
 export function check(list: Words, sentences: readonly string[]): string[] {
   const blanks = (sentence: string) => [...sentence.matchAll(/\{\d+\}/g)].map(found => found[0]).sort().join()
   const plain = (key: string) => key.replace(/\|[a-z]+$/, "")

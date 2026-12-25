@@ -14,8 +14,8 @@ import { invitation, isAvatar, shown } from "./mail.ts"
 type Environment = (name: string) => string | undefined
 type Fetch = typeof fetch
 
-const MAX_BODY = 32_768 // ten invitations, each with its token and its sealed card
-const TOKEN = /^[\w-]{86}$/ // what a link carries: nothing but chance
+const MAX_BODY = 32_768
+const TOKEN = /^[\w-]{86}$/
 const KEY = /^[\w-]{43}$/
 const HEX = /^[a-f0-9]{64}$/
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
@@ -23,7 +23,7 @@ const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/
 const SEALED = /^[\w-]{24,2048}$/
 const USES = ["friend", "second", "circle"]
-const MOST = 10 // invitations in one call
+const MOST = 10
 const PAUSE = 550 // ms between two mails of one call, for the provider's own limit
 
 const reply = (status: number, body?: unknown) =>
@@ -66,12 +66,9 @@ async function sha(said: string) {
   const digest = await crypto.subtle.digest("SHA-256", text.encode(said))
   return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("")
 }
-/** The token with the one address that may confirm it. Neither can be read back. */
 const bind = (token: string, address: string) => sha(token + "\n" + address.trim().toLowerCase())
-/** An account, as the rows name it. */
 export const accountHash = (id: string) => sha("pact/1 account\n" + id)
 
-/** Sealed so that only the holder of that key reads it: a key pair made for this once, and the two together give the key. */
 export async function sealFor(to: string, said: string): Promise<string> {
   const pair = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]) as CryptoKeyPair
   const theirs = await crypto.subtle.importKey("raw", unb64(to), { name: "X25519" }, false, [])
@@ -132,7 +129,6 @@ export async function handle(
   }
 
   try {
-    // Whose token this is: the sign-in server is asked, so one taken back counts for nothing.
     const token = (request.headers.get("authorization") ?? "").replace(
       /^Bearer /,
       "",
@@ -163,13 +159,10 @@ export async function handle(
     const name = shown(about.display_name ?? about.full_name ?? about.name) || shown(user.email.split("@")[0])
     const them = await accountHash(user.id)
     const sign = await signer(env("PACT_INVITE_SIGNING"))
-    /** Who the caller is, for one owner's Mac alone: their address and name, with this place's word for it. */
     const who = async (owner: string, seal: string) =>
       sealFor(seal, JSON.stringify({ address: mine, name, sig: await sign("pact/1 tie", owner, them, mine, name) }))
 
     const { action } = said
-
-    // ---------- The owner's Mac ----------
 
     if (action === "invite") {
       const invites = said.invites, seal = said.seal
@@ -182,9 +175,7 @@ export async function handle(
         new Set(all.filter((one) => one.to !== undefined).map((one) => one.to)).size !== all.filter((one) => one.to !== undefined).length
       ) return reply(400)
       const each = all as { to?: string; token: string; card: string }[]
-      // An invitation is for someone else.
       if (each.some((one) => one.to === mine)) return reply(400, { why: "self" })
-      // The roles, and what the mail says of them: the circle's name, cut and escaped as a name is, and an amount.
       const circle = said.circle === undefined ? undefined : shown(said.circle)
       const asks = said.second === undefined ? undefined : Object(said.second) as { cents?: unknown; currency?: unknown }
       if (circle === "" || (asks && (!Number.isSafeInteger(asks.cents) || (asks.cents as number) < 0 || typeof asks.currency !== "string" || !/^[A-Z]{3}$/.test(asks.currency)))) return reply(400)
@@ -198,7 +189,7 @@ export async function handle(
       try {
         mails = each.map((one) => one.to === undefined ? undefined : invitation({ name, portal: portal!, token: one.token, avatar, circle, second }))
       } catch {
-        return reply(400) // no such currency
+        return reply(400)
       }
       const hashes = await Promise.all(each.map((one) => sha(one.token)))
       const stood = await rpc("invitation_send", {
@@ -215,7 +206,7 @@ export async function handle(
       let posted = 0
       for (const [i, one] of each.entries()) {
         if (one.to === undefined) {
-          sent.push(true) // a link: the owner passes it on themselves
+          sent.push(true)
           continue
         }
         if (posted++) await pause(PAUSE)
@@ -228,7 +219,6 @@ export async function handle(
         }).catch(() => null)
         await went?.body?.cancel().catch(() => {})
         sent.push(!!went?.ok)
-        // Nothing went out, so nothing waits to be confirmed.
         if (!went?.ok) await rpc("invitation_cancel", { p_owner: user.id, p_code: hashes[i] }).catch(() => {})
       }
       return reply(200, { sent })
@@ -253,22 +243,18 @@ export async function handle(
       return reply(200, {})
     }
 
-    // What the owner's Mac sealed to one of the account's keys: where it is, and what that key is let in for.
     if (action === "way") {
       const { key, way } = said
       if (typeof said.them !== "string" || !HEX.test(said.them) || typeof key !== "string" || !KEY.test(key) || (way !== null && (typeof way !== "string" || !SEALED.test(way)))) return reply(400)
       return await rpc("device_way", { p_owner: user.id, p_them: said.them, p_key: key, p_way: way }) ? reply(200, {}) : reply(404)
     }
 
-    // The browsers the owner's Mac knew before there were ties, by the keys they sign with.
     if (action === "adopt") {
       const lists = [said.friends, said.seconds].map((list) => Array.isArray(list) ? list : [])
       if (typeof said.seal !== "string" || !KEY.test(said.seal) || lists.flat().length > 100 || !lists.flat().every((one) => typeof one === "string" && HEX.test(one))) return reply(400)
       await rpc("adopt_put", { p_owner: user.id, p_friends: lists[0], p_seconds: lists[1], p_seal: said.seal })
       return reply(200, {})
     }
-
-    // ---------- The invited person ----------
 
     if (action === "see" || action === "confirm" || action === "decline") {
       if (typeof said.token !== "string" || !TOKEN.test(said.token)) return reply(400)
@@ -283,7 +269,6 @@ export async function handle(
         const { state, card, circle, second, link, fits, self, tie } = row
         return reply(200, { state, card, circle, second, link, fits, self, ...typeof tie === "string" && { tie } })
       }
-      // Nothing at all is written about who it is before this.
       if (row.self === true) return reply(400, { why: "self" })
       if (row.fits !== true) return reply(403, { why: "other" })
       const done = Object(await rpc("invitation_confirm", {
@@ -306,7 +291,6 @@ export async function handle(
       return reply(200, { ties: (await ties()).map(({ tie, devices }) => ({ tie, devices })) })
     }
 
-    // This browser's own public keys, for one use, under a tie of the caller's account.
     if (action === "register") {
       const devices = said.devices
       if (typeof said.tie !== "string" || !UUID.test(said.tie) || !Array.isArray(devices) || devices.length < 1 || devices.length > 3) return reply(400)
@@ -342,8 +326,6 @@ export async function handle(
       return reply(200, {})
     }
 
-    // A browser that an owner's Mac knew before there were ties proves that it holds the key it signs with, and is
-    // tied to the account it is signed in to. The Mac is told the address, and checks it against the one it invited.
     if (action === "claim") {
       const { sign: theirs, proof, key, print } = said
       if (

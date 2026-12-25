@@ -2,7 +2,6 @@
 import { written } from "./money.ts"
 import type { Limits, Weighty } from "./types.ts"
 
-/** words: "Paying more than $50.00". will: the same after "I'll ask before I". */
 export type Asked = { what: Weighty; words: string; will: string }
 
 const DOES: [Weighty, string, string][] = [["pay", "Paying", "pay"], ["book", "Booking", "book"], ["send", "Sending", "send"], ["delete", "Deleting", "delete"], ["share", "Sharing", "share"], ["sign_in", "Signing in", "sign in"]]
@@ -12,11 +11,9 @@ export function asks(limits: Limits, now: number): Asked[] {
   return DOES.flatMap(([what, doing, does]) => {
     let but = ""
     if (what === "pay") {
-      // nothing is paid unasked above any of the limits
       const most = Math.min(limits.freeCents, limits.oneCents, limits.monthCents, limits.second?.cents ?? Infinity)
       if (most > 0) but = ` more than ${written({ cents: most, currency: limits.currency }, limits.currency)}`
     } else {
-      // Pact sends nothing then, so there is nothing to ask
       if (what === "send" && (limits.messages === "draft" || limits.messages === "never")) return []
       const ahead = limits.free.filter(rule => rule.what === what && now < rule.until)
       if (ahead.some(rule => rule.where === undefined)) return []

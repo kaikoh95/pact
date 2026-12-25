@@ -1,4 +1,3 @@
-// The record: who signed each thing, and the gate's chain over all of it.
 import { hash, sign, signed } from "./crypto.ts"
 // state.ts and room.ts take who may sign from here, and the checker takes the rules from there. None uses another while loading.
 import { acceptsRoom, applyRoom, readRoom } from "./room.ts"
@@ -13,7 +12,6 @@ export function write<B extends Body | RoomBody>(log: Id, nonce: Id, by: Signer,
 
 const start = "0".repeat(64)
 
-/** The step or list of a room's record that an event belongs to, or null. */
 export function stepOf(event: Event<Body | RoomBody>): Id | null {
   const body = event?.body as { kind?: unknown; step?: unknown } | undefined
   if (typeof body?.kind !== "string") return null
@@ -39,14 +37,11 @@ export function append<B extends Body | RoomBody = Body>(last: Entry<B> | undefi
   return { ...next, hash: hash(chained), sig: sign(chained, gateSecret) }
 }
 
-// ---------- Who may write what, and with which key ----------
-
 type As = Signer["as"]
 const ofLists: Record<Exclude<ListBody["kind"], "help.offered" | "help.ended">, readonly As[]> = {
   "list.made": ["person"], "part.taken": ["pact"], "part.back": ["pact"], "part.done": ["pact"],
   "part.checked": ["person", "pact"], "part.used": ["person", "pact"], "list.ended": ["person", "pact"],
 }
-/** Each kind of thing, and who may sign it. A kind that isn't here can't be written. */
 export const signers: Record<Body["kind"], readonly As[]> = {
   "pact.opened": ["person"], "passport.added": ["person"], "grant.given": ["person"], "grant.ended": ["person"],
   "action.asked": ["pact", "gate"], "action.answered": ["person"], "action.decided": ["gate"], "action.done": ["gate"],
@@ -62,7 +57,6 @@ export const signers: Record<Body["kind"], readonly As[]> = {
   "promise.made": ["person"], "promise.changed": ["person"], "promise.looked": ["pact"], "promise.seen": ["pact"], "promise.ended": ["person", "gate"],
   ...ofLists,
 }
-/** The same for a room's record. */
 export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
   "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
@@ -70,10 +64,8 @@ export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
   ...ofLists, "help.offered": ["person"], "help.ended": ["person"], "share.paid": ["person"],
 }
 
-/** The keys a log has vouched for so far. of: in a room each member has devices of their own, and `devices` is empty. */
 export type Keys = { members: Id[]; devices: Device[]; of?: Record<Id, Device[]>; pacts?: Record<Id, Id>; passports: Record<Id, { key: Hex }>; guests?: Record<Id, { key: Hex; pact?: Hex }>; gate?: Hex }
 
-/** The keys the first thing in a log brings with it, or nothing if it can't start one. */
 export function openingKeys(body: Body | RoomBody): Keys | undefined {
   if (body?.kind === "room.opened" && Array.isArray(body.terms?.members) && typeof body.gate === "string") {
     const of = Object.fromEntries(body.terms.members.map(m => [m.id, m.devices]))
@@ -92,7 +84,6 @@ export function openingKeys(body: Body | RoomBody): Keys | undefined {
 function keyOf(keys: Keys, by: Signer): Hex | undefined {
   if (by.as === "gate") return keys.gate
   if (by.as === "pact") return Object.hasOwn(keys.passports, by.id) ? keys.passports[by.id]?.key : undefined
-  // ended or not: whether they may still do anything is the rules' question, not the signature's
   if (by.as === "guest") {
     const guest = keys.guests && Object.hasOwn(keys.guests, by.id) ? keys.guests[by.id] : undefined
     return by.pact ? guest?.pact : guest?.key
@@ -102,7 +93,6 @@ function keyOf(keys: Keys, by: Signer): Hex | undefined {
   return theirs?.find(d => d?.id === by.device)?.key
 }
 
-/** Signed by the one it names, who is someone that may write this kind of thing. Never throws. */
 export function authentic(keys: Keys, event: Event<Body | RoomBody>): boolean {
   try {
     const { sig, ...unsigned } = event
@@ -120,7 +110,6 @@ export function authentic(keys: Keys, event: Event<Body | RoomBody>): boolean {
   }
 }
 
-/** Takes up whatever keys an authentic body adds or removes. */
 export function learn(keys: Keys, body: Body | RoomBody, by?: Signer): void {
   if (body.kind === "passport.added") keys.passports = { ...keys.passports, [body.passport.pact]: body.passport }
   if (body.kind === "guest.added") keys.guests = { ...keys.guests, [body.guest.id]: body.guest }
@@ -139,12 +128,9 @@ export function learn(keys: Keys, body: Body | RoomBody, by?: Signer): void {
   }
 }
 
-// ---------- Checking ----------
-
 export type Problem = "hash" | "link" | "gate" | "author" | "repeated" | "kept" | "missing" | "rule"
-type Checked = { ok: true; upTo: number } | { ok: false; n: number; problem: Problem; why?: string } // why: which rule
+type Checked = { ok: true; upTo: number } | { ok: false; n: number; problem: Problem; why?: string }
 
-/** Reads one entry after another by the rules of its kind of record, and says which rule it breaks. */
 function follower<S, B extends Body | RoomBody>(state: S, may: (state: S, event: Event<B>, at: number, vouched: boolean) => string | null, take: (state: S, entry: Entry<B>) => void) {
   return (entry: Entry<Body | RoomBody>): string | null => {
     const broken = may(state, entry.event as Event<B>, entry.at, true)
@@ -153,13 +139,10 @@ function follower<S, B extends Body | RoomBody>(state: S, may: (state: S, event:
   }
 }
 
-/** What an entry holds, all of it under its hash and signature but those two. Anything more was put there by someone. */
 const parts = "at,event,hash,n,prev,sig"
 const whole = (entry: Entry<Body | RoomBody>): boolean =>
   Object.keys(entry ?? {}).sort().join() === parts && entryShape(entry) && typeof entry.event.log === "string" && typeof entry.event.nonce === "string" && typeof entry.event.body?.kind === "string"
 
-/** The gate's key is in the first entry, and its kind says which rules hold.
- *  A kept copy of one's own has the last word on the key, on devices and on checkpoints. */
 export function check(entries: Entry<Body | RoomBody>[], kept?: Kept): Checked {
   if (!Array.isArray(entries)) return { ok: false, n: 1, problem: "hash" }
   const log = entries[0]?.event?.log

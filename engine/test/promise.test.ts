@@ -1,5 +1,3 @@
-// The rules of a promise: who may give, change and release one, what kept and broken mean, when it looks, how it
-// catches up after sleep, and that it has no caps of its own. Every time is passed in: nothing here reads a clock.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
@@ -10,7 +8,7 @@ import type { Body, Signer } from "../src/types.ts"
 import { action, fingerprint, gatekeeper as gate, job, limits, type Log, pact, person } from "./fixtures.test.ts"
 
 const HOUR = 3_600_000, DAY = 24 * HOUR
-const T = new Date(2026, 11, 1, 9, 0).getTime() // a Tuesday, 9:00, by this Mac's own calendar
+const T = new Date(2026, 11, 1, 9, 0).getTime()
 const words = fingerprint
 
 const why = (log: Log, by: Signer, body: Body, now = 10) => accepts(read(log.entries), log.event(by, body), now)
@@ -23,8 +21,6 @@ const ended = (outcome: "kept" | "broken" | "released") => ({ kind: "promise.end
 
 const look = (at: number, more: Partial<Look> = {}): Look => ({ n: 1, at, due: at, found: "$162.00, unchanged", ...more })
 const held = (more: Partial<Held> = {}): Held => ({ what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, made: T, used: 0, looks: [], next: { at: T, why: "The first look" }, ...more })
-
-// ---------- Who may make, change and release ----------
 
 test("only the job's own person gives a promise, once", () => {
   const log = job()
@@ -77,8 +73,6 @@ test("how it ended can still be written after the job's time ran out, and the wh
   assert.deepEqual(check(log.entries), { ok: true, upTo: 0 })
 })
 
-// ---------- Kept, broken ----------
-
 test("looking the whole time while the price never fell is kept: the promise is about what Pact does", () => {
   const p = held({ tell: "under $150", looks: [look(T), look(T + 7 * DAY), look(T + 14 * DAY, { last: true })] })
   assert.equal(settle(p, T + 14 * DAY)?.outcome, "kept")
@@ -108,8 +102,6 @@ test("a routine has no end of its own, and one that is paused isn't broken by wa
   assert.equal(settle(held({ paused: true }), T + 30 * DAY), undefined)
 })
 
-// ---------- Due, and catching up ----------
-
 test("a sleeping promise is due at its time, and never while paused or ended", () => {
   assert.equal(due(held(), T - 1), false)
   assert.equal(due(held(), T), true)
@@ -136,17 +128,13 @@ test("a routine counts the Mondays that passed, and its next look is the next Mo
   assert.equal(nextLook({ ...p, looks: [look(monday)] }, monday)?.at, slot(every, monday))
 })
 
-// ---------- No caps of its own ----------
-
 const bare = held
 
 test("Pact has no cap on how often a promise looks, nor on what its AI uses", () => {
   const many = Array.from({ length: 40 }, (_, i) => look(T + i * 10 * 60_000))
   const soon = { at: many.at(-1)!.at + 5 * 60_000, why: "Sale starts soon" }
-  // forty looks today, the next in five minutes, and a look a month away: all as chosen
   assert.deepEqual(nextLook(bare({ looks: many }), many.at(-1)!.at, soon), soon)
   assert.deepEqual(nextLook(bare({ by: T + 90 * DAY }), T, { at: T + 30 * DAY, why: "Nothing moves before the sale" }), { at: T + 30 * DAY, why: "Nothing moves before the sale" })
-  // what its AI has used is counted and shown, and stops nothing
   assert.equal(due(bare({ used: 500_000_000 }), T), true)
   assert.equal(settle(bare({ used: 500_000_000, looks: [look(T + 14 * DAY, { last: true })] }), T + 14 * DAY)?.outcome, "kept")
 })
@@ -156,19 +144,15 @@ test("rhythms finer than a day are held: every hour, every 10 minutes, twice a d
   for (const every of [ten, hourly, twice, { each: "minute" } as const]) assert.equal(wrong({ what: "watch the queue", every }, T), null)
   assert.equal(slot(ten, T), T + 10 * 60_000)
   assert.equal(slot(twice, T), T + 12 * HOUR)
-  // it looks at once, and then at its rhythm, however many that is in a day
   assert.equal(firstLook({ what: "x", every: ten }, T), T)
   const p = bare({ by: undefined, every: ten, looks: Array.from({ length: 30 }, (_, i) => look(T + i * 10 * 60_000)) })
   assert.deepEqual(nextLook(p, T + 5 * HOUR), { at: T + 5 * HOUR + 10 * 60_000, why: "It is due every 10 minutes" })
-  // Pact may look sooner than the rhythm, never later
   assert.equal(nextLook(bare({ by: undefined, every: hourly }), T, { at: T + 5 * HOUR, why: "Later" })!.at, T + HOUR)
   assert.equal(nextLook(bare({ by: undefined, every: hourly }), T, { at: T + 20 * 60_000, why: "Sooner" })!.at, T + 20 * 60_000)
-  // a rhythm with a date keeps on until the date, where its last look is
   assert.equal(wrong({ what: "x", by: T + 2 * DAY, every: hourly }, T), null)
   assert.deepEqual(nextLook(bare({ by: T + 90 * 60_000, every: hourly }), T + 45 * 60_000), { at: T + 90 * 60_000, why: "The last look, at the date" })
   assert.match(sentence({ what: "the lowest price", by: T + 2 * DAY, every: hourly }, T), /^Every hour until .+ I’ll look into this/)
   assert.match(sentence({ what: "the queue", every: ten }, T), /^Every 10 minutes I’ll do this/)
-  // what isn't a rhythm is turned down
   assert.match(wrong({ what: "x", every: { each: "hour", n: 0 } }, T)!, /rhythm/)
   assert.match(wrong({ what: "x", every: { each: "week", n: 2 } }, T)!, /rhythm/)
   assert.match(wrong({ what: "x", every: { each: "second" as "minute" } }, T)!, /rhythm|repeat/)

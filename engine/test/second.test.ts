@@ -1,4 +1,3 @@
-// What a second review found, turned round: each of these worked against the record, and doesn't any more.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { limits } from "../src/limits.ts"
@@ -13,7 +12,6 @@ const FIVE = ["ana", "ben", "chi", "dee", "eli"]
 const phoneOf = (name: string, i = 70) => ({ id: `${name}-phone`, name: "Phone", key: keys(i).key })
 const macOf = (name: string, i = 71) => ({ id: `${name}-mac2`, name: "Mac", key: keys(i).key })
 const by = (name: string, device: string, i: number) => ({ by: { as: "person", id: name, device } as Signer, secret: keys(i).secret })
-/** An opening in which one person's card has more on it. */
 function withDevices(names: string[], member: string, devices: ReturnType<typeof phoneOf>[], more: Partial<RoomTerms> = {}): RoomTerms {
   const t = terms(names, undefined, more)
   t.members.find(m => m.id === member)!.devices.push(...devices)
@@ -21,7 +19,6 @@ function withDevices(names: string[], member: string, devices: ReturnType<typeof
 }
 const open = (t: RoomTerms, key = gate.key): RoomBody => ({ kind: "room.opened", terms: t, gate: key })
 const answering = (r: Room, id: string, yes: boolean): RoomBody => ({ kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes })
-/** A room that all have joined, in which this person has these devices too. */
 function withMore(names: string[], member: string, devices: ReturnType<typeof phoneOf>[], rule?: RoomTerms["rule"]): Room {
   const r = new Room()
   const t = withDevices(names, member, devices, rule && { rule })
@@ -37,7 +34,6 @@ test("1 to 3: a first entry gives a card's number and exactly what is on it, so 
   r.put("person", "ana", open(t))
   const table = tableOf(["ana", "ben", "chi"])
   const now = START
-  // Ben's card 2 isn't known here yet: it is asked for, and then what is on it counts
   assert.deepEqual(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom(table) }), { card: "ben" })
   const cards = (devices: NonNullable<typeof table.ben>["devices"]) => (member: string, card: number) => member === "ben" ? card === 2 ? { ...table.ben!, devices } : undefined : table[member]
   assert.equal(take(readRoom([]), r.entries[0]!, { now, cards: cards(table.ben!.devices) }), null)
@@ -50,14 +46,12 @@ test("1 to 3: a first entry gives a card's number and exactly what is on it, so 
   phoneOnly.members[2]!.devices = [phoneOf("chi")]
   new Room().refused("person", "ana", open(phoneOnly), /needs a Mac/)
 
-  // Ben's Mac called a Phone, and his lost phone a Mac
   const swapped = terms(["ana", "ben", "chi"])
   swapped.members[1]!.devices = [{ ...deviceOf("ben"), name: "Phone" }, { ...phoneOf("ben"), name: "Mac" }]
   const q = new Room()
   q.put("person", "ana", open(swapped))
   const real = { ...table, ben: { ...table.ben!, devices: [deviceOf("ben"), phoneOf("ben")] } }
   assert.deepEqual(take(readRoom([]), q.entries[0]!, { now, cards: cardsFrom(real) }), { stranger: "ben" })
-  // one missing before one that differs: what differs is what is said
   assert.deepEqual(take(readRoom([]), r.entries[0]!, { now, cards: cardsFrom({ ...tableOf(["chi"]), chi: { ...table.chi!, devices: [] } }) }), { stranger: "chi" })
 })
 
@@ -67,7 +61,6 @@ test("4: a Mac that is taken out takes the Pact's old key with it", () => {
   const lost = (pact?: string, device = "ben-mac2"): RoomBody => ({ kind: "device.removed", device, ...pact !== undefined && { pact } })
   r.refused("person", "ben", lost(), /new key/)
   r.refused("person", "ben", lost(next.key, "ben-phone"), /keeps its key/)
-  // their own and the gate's are in the way. Another's isn't: they could take the key first, and the lost Mac would stay
   for (const taken of [pactOf("ben").key, gate.key, deviceOf("ben").key]) r.refused("person", "ben", lost(taken), /same key/)
   r.put("person", "ben", lost(next.key))
   const s1 = "s1"
@@ -79,7 +72,6 @@ test("4: a Mac that is taken out takes the Pact's old key with it", () => {
   r.refused("pact", "ben", { kind: "step.ended", step: s1, why: "withdrawn" }, /signed/)
   r.refused("pact", "ben", { kind: "step.begun", step: s1 }, /signed/)
   r.put("pact", "ben", { kind: "step.begun", step: s1 }, fresh)
-  // the record says so itself, to whoever checks it, and to a Mac that takes it entry by entry
   assert.deepEqual(check(r.entries), { ok: true, upTo: 0 })
   const state = readRoom([])
   const cards = cardsFrom({ ...tableOf(["ana", "ben", "chi"]), ben: { devices: [deviceOf("ben"), macOf("ben"), phoneOf("ben")], pact: pactOf("ben") } })
@@ -106,11 +98,9 @@ test("5: the answers of a device that is taken out go with it, except a no, and 
   assert.equal(r.is(begun), "begun")
   assert.equal(r.is(refused), "no")
   assert.equal(r.is(mac), "yes")
-  // what has begun, or has its no, keeps the answers it had
   assert.equal(r.state.steps[begun]!.answers.ben, true)
   r.answer("ben", waits, false)
   assert.equal(r.is(waits), "no")
-  // a yes may be taken back before the step begins
   r.answer("ben", mac, false)
   assert.equal(r.is(mac), "no")
 })
@@ -125,7 +115,6 @@ test("5: a no given by a device that is taken out stays, also while the step sti
   assert.equal(r.state.steps[id]!.answers.ben, false)
   r.now = START + 2 * MIN
   r.refused("person", "ben", answering(r, id, true), /already/)
-  // and a question that ran out keeps what it was told
   assert.equal(r.state.steps[late]!.answers.ben, true)
 })
 
@@ -145,19 +134,15 @@ test("6 to 8: going on only from the newest comings and goings, by the same rule
   const rest = FIVE.slice(1)
   const old = room(FIVE, { by: "most" })
   assert.equal(follows(old.entries, next(old, { by: "most" }, rest)), true)
-  // 6: an entry from before those who joined after it
   assert.equal(follows(old.entries, next(old, { by: "most" }, ["ben", "chi"], 3)), false)
   old.leave("eli")
   assert.equal(follows(old.entries, next(old, { by: "most" }, rest, old.state.n - 1)), false)
   assert.equal(follows(old.entries, next(old, { by: "most" }, ["ben", "chi", "dee"])), true)
-  // 7: another rule
   for (const rule of [{ by: "all" }, { by: "leader", leader: "ben" }] as const) assert.equal(follows(old.entries, next(old, rule, ["ben", "chi", "dee"])), false, rule.by)
-  // the leader stays the leader while they count
   const led = room(FIVE, { by: "leader", leader: "ben" })
   assert.equal(follows(led.entries, next(led, { by: "leader", leader: "ben" }, rest)), true)
   assert.equal(follows(led.entries, next(led, { by: "leader", leader: "chi" }, rest)), false)
   assert.equal(follows(led.entries, next(led, { by: "all" }, rest)), false)
-  // 8: the one whose Mac kept the order led it, so two may not each name a leader
   const hers = room(FIVE, { by: "leader", leader: "ana" })
   assert.equal(follows(hers.entries, next(hers, { by: "all" }, rest)), true)
   for (const rule of [{ by: "most" }, { by: "leader", leader: "ben" }, { by: "leader", leader: "chi" }] as const) {
@@ -222,7 +207,6 @@ test("11: two openings from two devices of one person prove it, when each names 
   const a = opened("mac", gate), b = opened("phone", second)
   assert.equal(forked(a, b), true)
   assert.equal(forked(b, a), true)
-  // or anyone who knows Ana's key could name it beside one of their own, and say she told two stories
   const evil = keys(70)
   const framed = terms(["ana", "ben", "chi"])
   framed.members[0]!.devices.push({ id: "ana-phone", name: "Phone", key: evil.key })
@@ -261,21 +245,18 @@ test("13: one step's part of a record can be checked alone, and leaving somethin
   assert.equal(tally(got.state, id, r.now).yes, 3)
   const whole = checkStep(r.entries, [id, "s1"])
   assert.ok(typeof whole === "object" && whole.missing === 0)
-  // a yes left out of the middle breaks the chain, and cut off with all after it, it isn't a yes
   const without = (e: (typeof part)[number]) => !("event" in e && e.event.body.kind === "step.answered" && e.event.by.id === "chi")
   assert.equal(checkStep(part.filter(without), [id]), "link")
   const short = checkStep(part.slice(0, part.findIndex(e => !without(e))), [id])
   assert.ok(typeof short === "object")
   assert.equal(tally(short.state, id, r.now).is, "waiting")
 
-  // Dee's joining and Dee's no left out
   const d = room(["ana", "ben", "chi", "dee"])
   const s = d.ask("ana")
   for (const name of ["ana", "ben", "chi"]) d.answer(name, s, true)
   d.answer("dee", s, false)
   assert.equal(checkStep(d.entries.filter(e => e.event.by.id !== "dee"), [s]), "link")
 
-  // what a part can't be
   const changed = structuredClone(part) as Entry<RoomBody>[]
   const whole0 = part as Entry<RoomBody>[]
   changed[1]!.at += 1

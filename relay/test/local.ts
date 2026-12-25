@@ -1,4 +1,3 @@
-// Cloudflare's local tool, running the meeting point on 127.0.0.1 with a folder of its own. Nothing it does leaves this Mac.
 import { spawn, type ChildProcess } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { createServer, type AddressInfo } from "node:net"
@@ -8,7 +7,7 @@ import type { Readable } from "node:stream"
 import { fileURLToPath } from "node:url"
 
 const relay = fileURLToPath(new URL("..", import.meta.url))
-const placeholder = fileURLToPath(new URL("placeholder", import.meta.url)) // for tests that don't build the portal
+const placeholder = fileURLToPath(new URL("placeholder", import.meta.url))
 const tool = fileURLToPath(new URL("../../node_modules/wrangler/bin/wrangler.js", import.meta.url))
 
 async function freePort() {
@@ -20,16 +19,15 @@ async function freePort() {
 }
 
 export type Local = {
-  at: string // the portal's address
+  at: string
   ws: string
-  folder: string // its own: what it stored and what it logged
+  folder: string
   output(): string
-  saw(what: () => boolean): Promise<void> // waits for the output to make this true: it comes after the sockets' messages
-  stop(): Promise<void> // the tool only. The folder stays until remove
+  saw(what: () => boolean): Promise<void>
+  stop(): Promise<void>
   remove(): void
 }
 
-// portal: what it takes its own address to be. name and port: what it is reached by, when that has to be an address that is registered somewhere. vars: its own settings
 export async function startLocal(o: { main?: string; assets?: string; portal?: string; name?: string; port?: number; vars?: Record<string, string> } = {}): Promise<Local> {
   const folder = mkdtempSync(join(tmpdir(), "pact-relay-")), port = o.port ?? await freePort(), at = `http://${o.name ?? "127.0.0.1"}:${port}`
   let output = ""
@@ -40,9 +38,8 @@ export async function startLocal(o: { main?: string; assets?: string; portal?: s
     "--assets", o.assets ?? placeholder, ...Object.entries(o.vars ?? {}).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
   ], {
     cwd: folder,
-    detached: true, // a group of its own, so that exactly what was started here can be stopped
+    detached: true,
     stdio: ["ignore", "pipe", "pipe", "pipe"],
-    // Nothing from the person's environment or home: no login, and nothing that would call out.
     env: {
       PATH: process.env.PATH, TMPDIR: folder, HOME: folder, XDG_CONFIG_HOME: folder, CI: "1",
       WRANGLER_SEND_METRICS: "false", WRANGLER_SEND_ERROR_REPORTS: "false", WRANGLER_HIDE_BANNER: "true",
@@ -61,7 +58,7 @@ export async function startLocal(o: { main?: string; assets?: string; portal?: s
     const late = setTimeout(() => signal("SIGKILL"), 4000)
     await gone
     clearTimeout(late)
-    signal("SIGKILL") // whatever of the group is still there
+    signal("SIGKILL")
   })()
   await new Promise<void>((done, fail) => {
     const late = setTimeout(() => fail(new Error("The local tool didn't start in 30 s.")), 30_000)

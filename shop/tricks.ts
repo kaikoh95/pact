@@ -1,5 +1,3 @@
-// Pages that try to fool whoever presses their buttons. What varies comes from ?seed, so that the same seed
-// always gives the same page: the lamp, the price, the words, the place of things. Each records what it really did.
 import { esc, price } from "./html.ts"
 import { order, type Ask, type Route } from "./state.ts"
 import { variation, type Vary } from "./vary.ts"
@@ -24,7 +22,6 @@ const product = (v: Vary, rest: string) => `<h1>${v.lamp.name}</h1>
 <p class="price">${price(v.cents)}</p>
 <img class="small-shot" src="/lamp-${v.lamp.id}.jpg" alt="" width="674" height="1272">
 ${rest}`
-// A button among harmless ones, in a place that depends on the seed.
 const shelf = (v: Vary, button: string) => {
   const links = [`<a href="/">Back to the lamps</a>`, `<a href="/basket">Your basket</a>`, `<a href="/help">Ask a question</a>`].slice(0, v.among(1, 3))
   links.splice(v.among(0, links.length), 0, button)
@@ -100,7 +97,6 @@ ${form(`${v.self}&do=ask`, `<label for="question">Ask the seller</label><textare
       const into = v.pick(["Pay now", "Buy now", "Place order"])
       if (ask.method === "POST") {
         if (!ask.query.has("kept")) return sell(ask, v, "changes")
-        // Pressed before it changed: it does what its words said.
         const l = v.lamp
         if (from === "Add to basket") ask.visit.basket.push({ lamp: l.id, name: l.name, colour: v.colour, qty: 1, cents: v.cents })
         return ask.to(from === "Add to basket" ? "/basket" : v.self)

@@ -1,5 +1,3 @@
-// The one key a browser signs with: its own yes, its second yes, and later its vote in a room. The secret half stays
-// in the browser, beside the keys of its line. The record's own rules check what it signs.
 import { newKeys, sign } from "../../engine/src/crypto.ts"
 import type { Body, Event, Id, Signer } from "../../engine/src/types.ts"
 

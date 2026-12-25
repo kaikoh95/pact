@@ -14,7 +14,6 @@ type As = "person" | "pact" | "gate"
 const part = (id: string, more: Partial<Part> = {}): Part => ({ id, title: fingerprint, ask: fingerprint, after: [], minutes: 30, ...more })
 const made = (parts: Part[], v = 1, list = "l1"): ListBody => ({ kind: "list.made", list, v, parts })
 
-/** A room of Ana's with a list in it: Ben, Chi and Dee. */
 class Listed {
   r: Room
   constructor(parts: Part[] = [part("p1")], helpers: string[] = ["ben", "chi"], names = ["ana", "ben", "chi", "dee"]) {
@@ -26,7 +25,6 @@ class Listed {
   offer(n: string) { return this.r.put("person", n, { kind: "help.offered", list: "l1" }) }
   take(n: string, id = "p1") { return this.r.put("pact", n, { kind: "part.taken", list: "l1", part: id }).hash }
   done(n: string, taken: string, id = "p1") { return this.r.put("pact", n, { kind: "part.done", list: "l1", part: id, taken, result: fingerprint, ai: "claude" }).hash }
-  /** Takes it and hands it in. */
   do(n: string, id = "p1") { return this.done(n, this.take(n, id), id) }
   check(n: string, done: string, found: "right" | "wrong", id = "p1") {
     return this.r.put("person", n, { kind: "part.checked", list: "l1", part: id, done, how: "person", found, why: fingerprint })
@@ -36,11 +34,8 @@ class Listed {
   }
 }
 
-// ---------- Who may write what ----------
-
 test("who may write what, in a room: each row of the table", () => {
   const l = new Listed([part("p1")], [])
-  /** The one signer who may, after every other kind of signer and every other person was refused. */
   const only = (as: As[], names: string[], body: RoomBody) => {
     for (const a of ["person", "pact", "gate"] as const) for (const n of ["ana", "ben", "chi", "dee"]) {
       if (as.includes(a) && names.includes(n)) assert.equal(l.r.why(a, n, body), null, `${a} ${n} ${body.kind}`)
@@ -53,7 +48,6 @@ test("who may write what, in a room: each row of the table", () => {
   l.offer("chi")
   only(["person"], ["chi"], { kind: "help.ended", list: "l1" })
   l.offer("chi")
-  // whoever offered, or the asker, each signing with their Pact
   const taking: RoomBody = { kind: "part.taken", list: "l1", part: "p1" }
   l.r.refused("pact", "dee", taking)
   assert.equal(l.r.why("pact", "ana", taking), null)
@@ -70,7 +64,6 @@ test("who may write what, in a room: each row of the table", () => {
   const done = only(["pact"], ["ben"], { kind: "part.done", list: "l1", part: "p1", taken, result: fingerprint, ai: "claude" }).hash
   only(["pact"], ["ana"], l.checked(done, "wrong", "form"))
   const second = l.do("chi")
-  // anyone but the doer: a person themselves, their Pact where it looked or read
   l.r.refused("pact", "ana", l.checked(second, "right", "person"))
   l.r.refused("person", "ana", l.checked(second, "right", "looked"))
   l.r.refused("person", "chi", l.checked(second, "right", "person"))
@@ -90,7 +83,7 @@ test("who may write what: stopping is the asker's own press, and the asker's Pac
   l.r.refused("person", "ben", stopped)
   const theirs = l.do("ana")
   const used = (done: string): RoomBody => ({ kind: "part.used", list: "l1", part: "p1", done })
-  l.r.refused("pact", "ana", used(theirs)) // Ben could check it
+  l.r.refused("pact", "ana", used(theirs))
   l.r.put("person", "ben", { kind: "help.ended", list: "l1" })
   l.r.refused("pact", "ben", used(theirs))
   l.r.put("pact", "ana", used(theirs))
@@ -114,7 +107,7 @@ test("who may write share.paid: whoever paid, once for each other share, after s
   r.refused("person", "ana", paid("dee"), /owe nothing/)
   r.put("person", "ana", paid("ben"))
   r.refused("person", "ana", paid("ben"), /already/)
-  r.put("person", "ana", paid("chi"), { at: r.now + 100 * HOUR }) // paying back can take long
+  r.put("person", "ana", paid("chi"), { at: r.now + 100 * HOUR })
 })
 
 test("who may write what, in a job: the same rows for one's own Macs, and no help", () => {
@@ -136,7 +129,6 @@ test("who may write what, in a job: the same rows for one's own Macs, and no hel
   taken = take("p1", "mini")
   assert.equal(read(log.entries).lists.l1!.parts.p1!.taken!.mac, "mini")
   const done = only(pact, { kind: "part.done", list: "l1", part: "p1", taken, result: fingerprint, ai: "codex" }).hash
-  // nobody else is there, and nobody checks their own
   for (const [by, how] of [[person, "person"], [pact, "looked"], [pact, "form"]] as const) {
     assert.match(why(by, { kind: "part.checked", list: "l1", part: "p1", done, how, found: "wrong", why: fingerprint }) ?? "(accepted)", /own/)
   }
@@ -146,12 +138,10 @@ test("who may write what, in a job: the same rows for one's own Macs, and no hel
   only(pact, { kind: "list.ended", list: "l1", outcome: "done", from: [done, next], result: fingerprint })
 })
 
-// ---------- The form ----------
-
 test("the form: what can't be a list is refused, and a changed part needs a new id", () => {
   const r = room()
   const no = (parts: Part[], pattern: RegExp) => r.refused("person", "ana", made(parts), pattern)
-  const count = new RegExp(`1 to ${limits.list.parts} parts`) // from limits.json
+  const count = new RegExp(`1 to ${limits.list.parts} parts`)
   no([], count)
   no(Array.from({ length: limits.list.parts + 1 }, (_, i) => part(`p${i}`)), count)
   no([part("p1", { after: ["p1"] })], /earlier/)
@@ -183,8 +173,6 @@ test("the form: a changed part with its old id is refused, with a new one taken;
   r.refused("pact", "chi", r.asking(step("l2")), /id is taken/)
 })
 
-// ---------- One at a time ----------
-
 test("one at a time: the second to take a part is refused, and an old, a borrowed or a second hand-in", () => {
   const l = new Listed([part("p1")])
   const old = l.take("ben")
@@ -197,8 +185,6 @@ test("one at a time: the second to take a part is refused, and an old, a borrowe
   l.done("chi", taken)
   l.r.refused("pact", "chi", hand(taken), /taking is over/)
 })
-
-// ---------- Settled, and gone wrong ----------
 
 test("settled: right by another opens the next part; right and then wrong is disputed until it is used", () => {
   const l = new Listed([part("p1"), part("p2", { after: ["p1"] }), part("p3", { from: 3_000_000 })])
@@ -216,7 +202,6 @@ test("settled: right by another opens the next part; right and then wrong is dis
   l.r.now = 3_000_000
   const rest = [l.do("ben", "p3")]
   l.check("chi", rest[0]!, "right", "p3")
-  // p2 can't be done while what it waits for is disputed, so a new list leaves it out
   l.r.put("person", "ana", made([part("p1"), part("p3", { from: 3_000_000 })], 2), { at: 3_000_000 })
   const end: RoomBody = { kind: "list.ended", list: "l1", outcome: "done", from: [done, rest[0]!], result: fingerprint }
   l.r.refused("pact", "ana", end, /Not all/, { at: 3_000_000 })
@@ -271,8 +256,6 @@ test("who checks: whoever helps and has checked least, then who offered first, t
   assert.deepEqual(checkers(l.list, "p2"), ["dee", "chi", "ana"])
 })
 
-// ---------- Leaving ----------
-
 test("leaving frees what they had and keeps what they finished; the asker leaving stops the list", () => {
   const l = new Listed([part("p1"), part("p2")])
   l.do("ben")
@@ -287,8 +270,6 @@ test("leaving frees what they had and keeps what they finished; the asker leavin
   l.r.leave("ana")
   assert.equal(l.list.ended, "stopped")
 })
-
-// ---------- Filling the record ----------
 
 test("filling the record: three takings, fifty versions and ten offers, and no more", () => {
   const l = new Listed([part("p1")], [])
@@ -338,8 +319,6 @@ test("what belongs to a part that somebody has is taken after the room's time, a
   l.r.put("pact", "ben", { kind: "part.done", list: "l1", part: "p1", taken, result: fingerprint, ai: "claude" }, { at })
 })
 
-// ---------- A Mac that is taken out ----------
-
 test("a Mac taken out: its part is open again, its answer isn't taken, and its right is gone only where nothing is settled", () => {
   const l = new Listed([part("p1"), part("p2"), part("p3")], ["ben", "chi", "dee"])
   l.r.put("person", "ben", { kind: "device.added", device: { id: "ben-mini", name: "Mac", key: keys(100).key } })
@@ -349,7 +328,6 @@ test("a Mac taken out: its part is open again, its answer isn't taken, and its r
   l.check("dee", disputed, "wrong", "p2")
   const taken = l.take("ben", "p3")
   const before = who("ben").p.secret
-  // a phone that goes takes nothing with it
   l.r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(101).key } })
   l.r.put("person", "ben", { kind: "device.removed", device: "ben-phone" })
   assert.equal(whereIs(l.list, "p3", l.r.now), "taken")
@@ -359,13 +337,10 @@ test("a Mac taken out: its part is open again, its answer isn't taken, and its r
   l.r.refused("pact", "ben", hand, /signed/, { secret: before })
   l.r.refused("pact", "ben", hand, /taking is over/, { secret: keys(102).secret })
   assert.deepEqual(Object.keys(l.list.parts.p1!.checks), ["ben"])
-  // Dee's "wrong" stands alone on the other one now, so it is back on the list
   assert.equal(whereIs(l.list, "p2", l.r.now), "open")
   assert.deepEqual(Object.keys(l.list.parts.p2!.spoiled![0]!.checks), ["dee"])
   assert.deepEqual(l.list.helpers, ["ben", "chi", "dee"])
 })
-
-// ---------- A part of the record ----------
 
 test("a part of it: one list's entries pass alone and give the same state, and what isn't shown is counted", () => {
   const l = new Listed([part("p1"), part("p2")])
@@ -380,7 +355,6 @@ test("a part of it: one list's entries pass alone and give the same state, and w
   assert.ok(typeof found !== "string", String(found))
   assert.deepEqual(found.state.lists.l1, l.r.state.lists.l1)
   assert.equal(found.state.lists.l2, undefined)
-  // the question, its answer and Ben's list
   assert.equal(found.missing, 3)
   assert.equal(whereIs(found.state.lists.l1!, "p2", l.r.now), "done")
   const text = JSON.stringify(shown)
@@ -388,14 +362,11 @@ test("a part of it: one list's entries pass alone and give the same state, and w
   assert.equal(rooms.checkList(shown, ["l9"]), "rule")
   assert.equal(rooms.checkList(shown.filter((_, i) => i !== 6), ["l1"]), "link")
   assert.equal(rooms.checkList(partOf(l.r.entries, ["l2"]), ["l1", "l2"]), "rule")
-  // and a step's proof shows nothing of the lists
   const step = partOf(l.r.entries, [asked])
   assert.ok(!JSON.stringify(step).includes("list.made") && !JSON.stringify(step).includes("part.done"))
   const told = checkStep(step, [asked])
   assert.ok(typeof told !== "string", String(told))
 })
-
-// ---------- Size ----------
 
 test("50 parts and 12 people: under 300 entries, and the next one is checked in under 10 ms", () => {
   const helpers = NAMES.slice(1)
@@ -417,9 +388,6 @@ test("50 parts and 12 people: under 300 entries, and the next one is checked in 
   console.log(`${l.r.entries.length + 1} entries, the next checked in ${Math.min(...times).toFixed(2)} ms`)
 })
 
-// ---------- What a Mac that is taken out had said ----------
-
-/** Dee's second Mac is lost, and with it Dee's Pact key. Dee takes it out. */
 const second = (l: Listed, n = "dee") => l.r.put("person", n, { kind: "device.added", device: { id: `${n}-mini`, name: "Mac", key: keys(100).key } })
 const out = (l: Listed, n = "dee") => l.r.put("person", n, { kind: "device.removed", device: `${n}-mini`, pact: keys(102).key })
 
@@ -485,8 +453,6 @@ test("who checks: a check that said wrong counts too", () => {
   assert.deepEqual(checkers(l.list, "p2"), ["dee", "chi", "ana"])
 })
 
-// ---------- What one person can make another Mac hold ----------
-
 test("one person makes a list or a new version 200 times in a room, and takes parts 200 times", () => {
   const l = new Listed([part("p1")], ["ben", "chi"])
   const stop = (list: string) => l.r.put("person", "chi", { kind: "list.ended", list, outcome: "stopped", from: [], result: fingerprint })
@@ -498,10 +464,8 @@ test("one person makes a list or a new version 200 times in a room, and takes pa
   l.r.refused("person", "chi", made([part("p1")], 2, "last"), /as many lists/)
   stop("last")
   l.r.refused("person", "chi", made([part("p1")], 1, "more"), /as many lists/)
-  // and everybody else still can
   l.r.put("person", "ben", made([part("p1")], 1, "bens"))
 
-  // an asker who takes their own parts, with new ids each time round
   let v = 1, ids: string[] = []
   for (let i = 0; i < limits.list.perPerson; i++) {
     if (i % 30 === 0) {
@@ -546,8 +510,6 @@ test("part.taken: the Mac it names is one of the person's own", () => {
   l.r.put("pact", "ben", on("ben-mini"))
 })
 
-// ---------- Four rules of the table ----------
-
 test("a part that is for somebody is only theirs to take, the asker's too", () => {
   const l = new Listed([part("p1", { for: ["ben"] })])
   for (const n of ["ana", "chi"]) l.r.refused("pact", n, { kind: "part.taken", list: "l1", part: "p1" }, /isn't theirs/)
@@ -585,8 +547,6 @@ test("the form: a place of an own part is a whole name, never an ending", () => 
   for (const name of ["www.com", "mail.example", "com.apple.Mail"]) assert.equal(r.why("person", "ana", own(name)), null, name)
 })
 
-// ---------- The proof of a list ----------
-
 test("a list's proof: what was signed is told, results are compared with their fingerprints, and a changed one is caught", () => {
   const l = new Listed([part("p1"), part("p2")])
   const done = l.do("ben")
@@ -596,7 +556,6 @@ test("a list's proof: what was signed is told, results are compared with their f
   assert.ok(plain.ok, plain.lines.join(" "))
   assert.ok(plain.lines.includes("2 parts, 1 settled. The list hasn't ended.") && plain.lines.includes("1 checked by somebody else."), plain.lines.join(" "))
   assert.ok(plain.lines.at(-1)!.startsWith("The file holds no words"))
-  // only what was handed in fits its fingerprint
   assert.ok(listSays({ ...proof, results: { [done]: { contents: "x", salt } } }).ok)
   assert.deepEqual(listSays({ ...proof, results: { [done]: { contents: "y", salt } } }), { ok: false, lines: ["A result is not what was handed in."] })
   assert.equal(listSays({ ...proof, results: { ["0".repeat(64)]: { contents: "x", salt } } }).ok, false)

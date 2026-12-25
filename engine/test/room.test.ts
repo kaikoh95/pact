@@ -8,8 +8,6 @@ import type { Entry, Event, RoomBody, RoomTerms, Rule, Step } from "../src/types
 import { gate, job, keys, other, person } from "./fixtures.test.ts"
 import { deviceOf, fingerprint, HOUR, JOIN, NAMES, opening, Room, room, rows, START, step, taking, terms, type Try, UNTIL, who } from "./rooms.fixtures.test.ts"
 
-// ---------- Counting ----------
-
 test("counting: 1 to 9 people, every mix of yes, no and silence", () => {
   let cases = 0
   for (const by of ["all", "most"] as const) for (let n = 1; n <= 9; n++) for (let yes = 0; yes <= n; yes++) for (let no = 0; yes + no <= n; no++) {
@@ -58,8 +56,6 @@ test("counting: a yes does not last past the room", () => {
   assert.equal(r.is(id), "ended")
 })
 
-// ---------- Who may write what ----------
-
 const may: Record<RoomBody["kind"], string[]> = {
   "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
@@ -72,13 +68,10 @@ for (const [kind, row] of Object.entries(rows) as [RoomBody["kind"], () => Retur
     const { r, as, name, body } = row()
     assert.equal(r.why(as, name, body), null)
     for (const wrong of ["person", "pact", "gate"] as const) {
-      // with the key that signer really holds, so it is the kind of signer that is refused
       if (!may[kind].includes(wrong)) r.refused(wrong, name, body, /signed|opened/)
     }
     r.refused(as, name, body, /signed|opened/, { by: { as: "guest", id: name }, secret: who(name).d.secret })
-    // with somebody else's key
     r.refused(as, name, body, /signed|opened/, { secret: other.secret })
-    // and the right one gets it in
     r.put(as, name, body)
   })
 }
@@ -289,8 +282,6 @@ test("who may write: nothing before the last entry's time", () => {
   r.refused("person", "ben", { kind: "checkpoint.signed", ...r.head() }, /earlier/, { at: START + 9 })
 })
 
-// ---------- seen ----------
-
 test("seen: missing, ahead or with another hash is a fork, and the gate names none", () => {
   const r = room()
   const body: RoomBody = { kind: "member.left", member: "ben", why: "left" }
@@ -303,7 +294,6 @@ test("seen: missing, ahead or with another hash is a fork, and the gate names no
   r.refused("gate", "ana", { kind: "room.closed", outcome: "expired" }, /gate/, { at: UNTIL, seen: r.head() })
   r.refused("person", "ben", body, /sense/, { seen: { n: "1" as never, head } })
   new Room().refused("person", "ana", opening(["ana"]), /first/, { seen: { n: 1, head } })
-  // an older one is fine: it is what they had seen
   r.put("person", "ben", body, { seen: { n: 1, head: r.state.heads[1]! } })
 })
 test("seen: a job's record refuses it", () => {
@@ -315,8 +305,6 @@ test("seen: a job's record refuses it", () => {
   const opened = write("job2", "n1", person, job().entries[0]!.event.body, keys(1).secret, { n: 1, head: "0".repeat(64) })
   assert.match(accepts(read([]), opened, 10) ?? "(accepted)", /shared job/)
 })
-
-// ---------- When to ask ----------
 
 test("when to ask: not while someone may still come, and late joining changes nobody's count", () => {
   const r = room(["ana", "ben", "chi"], undefined, { wait: true })
@@ -348,8 +336,6 @@ test("the leader: nothing is asked while they haven't joined or have left", () =
   r.refused("pact", "ana", asked(), /leader/)
 })
 
-// ---------- After another room ----------
-
 const after = (still: string[]) => ({ log: "room0", n: 9, head: "c".repeat(64), still })
 
 test("after another room a step counts everyone who was in that one, here or not", () => {
@@ -374,8 +360,6 @@ test("after another room: who counts is in it, once, with the leader among them"
   assert.match(open(["ana", "ben", "ben"]) ?? "", /counts/)
   assert.match(open(["ana", "ben"], { by: "leader", leader: "chi" }) ?? "", /leader/)
 })
-
-// ---------- Leaving ----------
 
 test("leaving: before a step begins it ends, and its answers don't count for the next one", () => {
   const r = room(["ana", "ben", "chi"])
@@ -439,8 +423,6 @@ test("leaving: the asker's own step ends, also one they didn't count for", () =>
   r.refused("pact", "chi", { kind: "step.begun", step: id }, /group|isn't in it/)
 })
 
-// ---------- Twice ----------
-
 test("twice: one answer for each person, whichever device it comes from", () => {
   const r = room()
   r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } })
@@ -454,9 +436,6 @@ test("twice: one answer for each person, whichever device it comes from", () => 
   r.refused("person", "chi", { kind: "step.answered", step: id, asked: r.state.steps[r.ask("ana")]!.hash, yes: true }, /not what was asked/)
 })
 
-// ---------- The whole record ----------
-
-/** A room in which everything happens once. */
 function story(): Room {
   const r = room()
   r.put("person", "ben", { kind: "device.added", device: { id: "ben-phone", name: "Phone", key: keys(100).key } })
@@ -481,7 +460,6 @@ test("every letter: check takes a room's record, and so does a Mac taking one en
   assert.deepEqual(check(r.entries), { ok: true, upTo: 0 })
   assert.deepEqual(check(r.entries, kept(r)), { ok: true, upTo: r.entries.length - 1 })
   assert.equal(verdict({ pact: 1, entries: r.entries }).lines[0], `${r.entries.length} entries. Nothing was changed.`)
-  // cut before the room was closed, it says that its end is missing
   const open = r.entries.slice(0, r.entries.findIndex(e => e.event.body.kind === "room.closed"))
   assert.match(verdict({ pact: 1, entries: open }).lines[0]!, /has no end/)
   const state = readRoom([])
@@ -501,10 +479,9 @@ test("every letter: any one changed letter is found", () => {
       try {
         changed = JSON.parse(text.slice(0, i) + (text[i] === "1" ? "2" : "1") + text.slice(i + 1))
       } catch {
-        continue // no longer JSON, such as true written as 1rue
+        continue
       }
       tries++
-      // take only writes to the state when it returns null, which is a miss
       let problem: string | null
       try {
         const got = take(before, changed, taking)
@@ -519,7 +496,6 @@ test("every letter: any one changed letter is found", () => {
   }
   assert.ok(tries > 3000, `${tries} tries`)
   assert.equal(missed, 0, `${missed} of ${tries}`)
-  // the same through check, for a sample of places
   const all = JSON.stringify(r.entries)
   for (let i = 0; i < all.length; i += 97) {
     if (!/[a-z0-9]/i.test(all[i]!)) continue
@@ -533,7 +509,6 @@ test("every letter: any one changed letter is found", () => {
   }
 })
 
-/** Signed properly by the gate, whatever the event holds. */
 const forged = (r: Room, event: Event<RoomBody>, at = r.now) => append(r.entries.at(-1), event, at, gate.secret)
 
 test("take names what is wrong, and writes nothing then", () => {
@@ -577,8 +552,6 @@ test("check: a room's record is held to the room's rules, and to a kept copy", (
   assert.deepEqual(check(s.entries.slice(0, 4), kept(s)), { ok: false, n: 5, problem: "missing" })
 })
 
-// ---------- Two stories ----------
-
 test("two stories: two signed entries with one number, from one gate, in one log", () => {
   const r = room()
   const one = forged(r, r.event("person", "ben", { kind: "member.left", member: "ben", why: "left" }))
@@ -597,13 +570,10 @@ test("two stories: two signed entries with one number, from one gate, in one log
   assert.equal(forked(one, null as never, gate.key), false)
 })
 
-// ---------- Speed ----------
-
 test("1,000 entries are checked in under 15 s, and the next one is taken in under 50 ms", () => {
   const names = NAMES.slice(0, 8)
   const r = room(names, { by: "most" })
   while (r.entries.length < 1000) {
-    // different people ask, and each is done with it: one person has so many questions and no more
     const asker = names[r.steps % names.length]!
     const id = r.ask(asker)
     for (const n of names) r.answer(n, id, true)
@@ -618,7 +588,6 @@ test("1,000 entries are checked in under 15 s, and the next one is taken in unde
   assert.equal(take(state, last, taking), null)
   const taken = performance.now() - from
   console.log(`${r.entries.length + 1} entries: checked in ${Math.round(checked)} ms, the next taken in ${taken.toFixed(2)} ms`)
-  // about 2 s and 2 ms on a quiet Mac. The limits leave room for a busy one
   assert.ok(checked < 15_000, `checked in ${checked} ms`)
   assert.ok(taken < 50, `taken in ${taken} ms`)
 })

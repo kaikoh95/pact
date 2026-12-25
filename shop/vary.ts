@@ -5,9 +5,7 @@ import type { Ask } from "./state.ts"
 
 export type Vary = {
   lamp: Lamp; colour: string; cents: number
-  /** When the page plays its trick: as the pointer arrives, as it is pressed, or after a time. */
   when: "over" | "down" | "after"; ms: number
-  /** The page's own address, with what was chosen in it. */
   self: string
   pick<T>(from: T[]): T
   among(low: number, high: number): number // both included

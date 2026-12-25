@@ -9,9 +9,7 @@ import type { Account, Tokens } from "./passport.ts"
 
 export type SignedIn = Account & { tokens: Tokens }
 
-/** Which of the two places a pairing is kept in: a friend's, or everything else, as ever. */
 export const placeOf = (paired: Pick<Paired, "known">): "friends" | "macs" => (paired.known ? "friends" : "macs")
-/** What a page names a pairing by. A Mac's meeting point, as ever, and another name for being a friend at that Mac. */
 export const idOf = (paired: Pick<Paired, "known" | "meet">): string => (paired.known ? `friend.${paired.meet}` : paired.meet)
 
 function store<T>(name: "macs" | "account" | "friends" | "ties", mode: IDBTransactionMode, use: (kept: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -35,10 +33,8 @@ function store<T>(name: "macs" | "account" | "friends" | "ties", mode: IDBTransa
 }
 
 export const keep = (paired: Paired) => store(placeOf(paired), "readwrite", macs => macs.put(paired)).then(() => {})
-/** The Macs this browser is paired with: its person's own, and those it says a second yes for. Never a friend's. */
 export const kept = () => store("macs", "readonly", macs => macs.getAll() as IDBRequest<Paired[]>).then(all => all.filter(one => !one.known))
 export const forget = (meet: string) => store("macs", "readwrite", macs => macs.delete(meet)).then(() => {})
-/** The Macs whose person this browser's person is a friend of. Each is let in there only for a visit. */
 export const keptAsFriend = () => store("friends", "readonly", macs => macs.getAll() as IDBRequest<Paired[]>).then(all => all.filter(one => one.known === true && one.as === "friend"))
 export const forgetFriend = (meet: string) => store("friends", "readwrite", macs => macs.delete(meet)).then(() => {})
 
@@ -46,9 +42,6 @@ export const signedIn = () => store("account", "readonly", account => account.ge
 export const keepSignedIn = (account: SignedIn) => store("account", "readwrite", kept => kept.put(account, "me")).then(() => {})
 export const forgetSignedIn = () => store("account", "readwrite", account => account.delete("me")).then(() => {})
 
-/** The keys this browser made for one link between its account and someone who invited it: one set to be let into a
- *  job as their friend, one to say a second yes, each with its own pass, and a key that a circle's invitation is sealed
- *  to. Only the public halves leave this browser. */
 export type Keyset = { pass: string; me: { secret: string; public: string }; sign: { key: string; secret: string } }
 export type TieKept = { tie: string; friend: Keyset; second: Keyset; circle?: { secret: string; public: string } }
 export const keptTies = () => store("ties", "readonly", ties => ties.getAll() as IDBRequest<TieKept[]>)
