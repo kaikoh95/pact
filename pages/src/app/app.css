@@ -32,7 +32,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
    Both sides of the first row are measured from there, not from the page. */
 @media (min-width: 62em) {
   #root > .home { left: calc(50% + var(--rail) / 2); max-width: calc(100vw - var(--rail) - 24px) }
-  .page-head { --clear: 6.5rem; --middle: calc(50vw - var(--rail) / 2 - clamp(16px, 3vw, 40px)); display: grid; grid-template-columns: calc(var(--middle) - var(--clear)) calc(2 * var(--clear)) minmax(0, 1fr); align-items: start; gap: 0; min-height: 104px }
+  .page-head { --clear: 6.5rem; --middle: calc(50vw - var(--rail) / 2 - clamp(16px, 3vw, 40px)); display: grid; grid-template-columns: calc(var(--middle) - var(--clear)) calc(2 * var(--clear)) minmax(0, 1fr); align-items: start; gap: 0; min-height: 140px }
   .page-title { grid-column: 1 }
   .page-side { grid-column: 3; justify-self: end; width: 100% }
   #root .circle-line { max-width: min(12rem, 100%) }

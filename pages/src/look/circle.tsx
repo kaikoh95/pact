@@ -19,7 +19,8 @@ type Props = {
   needs?: boolean
   mood: Mood
   small?: boolean // resting
-  quiet?: boolean // nothing to say: the line shows only while the circle is pointed at, has the keyboard, or its list is open
+  quiet?: boolean // nothing to say: the line shows only while its list is open
+  large?: boolean // in the app's own pages it is twice the size it has over another app's window
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
@@ -28,7 +29,7 @@ type Props = {
   children?: ReactNode // the list
 }
 
-export function Circle({ kind, name, line, needs, mood, small, quiet, presence = "solid", open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, needs, mood, small, quiet, large, presence = "solid", open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -51,9 +52,9 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, presence =
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
+    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} data-large={large || undefined}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press}>
-        <Face kind={kind} mood={mood} size={small ? 52 : 68} />
+        <Face kind={kind} mood={mood} size={large ? 104 : small ? 52 : 68} />
       </button>
       <button type="button" className="circle-line gel" data-needs={needs || undefined} aria-expanded={open} onClick={press}>
         <span>{line}</span>

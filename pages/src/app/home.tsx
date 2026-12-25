@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import type { Room, RoomLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { useNarrow } from "../look/narrow.ts"
 import { Circle, TaskList, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
 import { ended } from "../look/words.ts"
@@ -120,22 +121,17 @@ export function useSaying(): { line: string; needs: boolean; mood: Mood; small: 
 export function Home() {
   const me = useView("me")
   const now = useView("now")
-  const settings = useView("settings")
   const [open, setOpen] = useState(false)
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
   const said = useSaying()
+  const narrow = useNarrow() // on a phone the title is right under it, so it keeps its size there
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
-  // Until they have opened the list once, the resting line says what the circle is for.
-  const known = settings?.askedOnce === true
-  useEffect(() => {
-    if (open && settings && !known) void send("settings", { askedOnce: true }).catch(() => {})
-  }, [open, settings, known])
   if (!me || !said || shownLarge) return null
   return (
-    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle && (known || !settings)} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} large={!narrow} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

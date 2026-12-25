@@ -192,7 +192,7 @@ export type Settings = {
   readAloud: boolean
   record: boolean
   offerRecipes: boolean
-  askedOnce?: boolean // they have opened the circle's list once, so its resting line needn't say "Ask Pact" any more
+  askedOnce?: boolean // kept from 0.1.7, where the resting line showed until the list had been opened once; nothing reads it now
 }
 
 export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true } // who: "you", "pact", or a member's id
