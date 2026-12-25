@@ -18,7 +18,6 @@ import { FromOthers, ShareRecipe } from "./share-recipe.tsx"
 const needs = ({ needs }: RecipeLine) => `Needs ${needs.macs} ${needs.macs === 1 ? "Mac" : "Macs"}`
 const kind = (kind: RecipeLine["kind"]) => (kind === "exact" ? "Exact" : "Steps only")
 const RECIPES = "/records/recipes"
-/** What is filled in each time, or a gap where it isn't known. */
 export const told = (words: string, filled: Record<string, string> = {}) => words.replace(/\{([^{}]*)\}/g, (_, blank: string) => (Object.hasOwn(filled, blank) && filled[blank]!.trim()) || "…")
 
 export function RecipeSteps({ steps, filled }: { steps: Recipe["steps"]; filled?: Record<string, string> }) {
@@ -127,7 +126,6 @@ function Remove({ recipe }: { recipe: RecipeLine }) {
   )
 }
 
-/** How its runs went, and on a press each of them. Read from the jobs that are kept, so a forgotten job isn't among them. */
 function Runs({ recipe }: { recipe: Shown }) {
   const [open, setOpen] = useState(false)
   const [many, more] = useShown(recipe.id)

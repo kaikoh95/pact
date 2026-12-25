@@ -1,4 +1,3 @@
-// What a recipe says about its runs, from the counts alone. No browser and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { failingWords, ranWords } from "../src/app/recipe-words.ts"

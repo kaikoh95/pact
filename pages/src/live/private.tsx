@@ -1,5 +1,4 @@
-// The phone's own field for what is private, with dots. No form around it, so that nothing offers to keep it. What is in
-// it goes to the field the caret is in on the Mac, and then it is emptied.
+// No form around it, so that nothing offers to keep what is typed.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Private } from "../../../engine/src/types.ts"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
@@ -7,8 +6,6 @@ import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem } from "../look/button.tsx"
 
-// Which job's field was asked for, and for what. Kept only while the page is open.
-// A question's card names its field, and the keyboard goes there once it is drawn.
 let wanted: { job: string; what: Private; title?: string | undefined; go?: boolean } | undefined
 const listeners = new Set<() => void>()
 export function typeHere(job: string | undefined, what: Private = "password", title?: string) {
@@ -23,7 +20,6 @@ export function PrivateField({ job, what }: { job: string; what: Private }) {
   const [typed, setTyped] = useState(false)
   const { busy, why, run } = useAction()
   const group = useRef<HTMLDivElement>(null)
-  // To the group, not into the field: a phone's keyboard would cover the picture they first have to tap.
   useLayoutEffect(() => {
     if (!wanted?.go) return
     wanted.go = false

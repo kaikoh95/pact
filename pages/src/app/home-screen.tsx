@@ -1,6 +1,4 @@
-// An iPhone gives notices only to a page on its Home Screen, and that copy may not share what Safari stored. So this
-// page asks its Mac for a fresh code over the sealed line and puts it in its own address, which the copy opens with:
-// it comes in paired, without words to compare. Both stay paired, and each can be removed.
+// An iPhone gives notices only to a page on its Home Screen, and that copy may not share what Safari stored.
 import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useState } from "react"
 import { send } from "../line.ts"
@@ -12,7 +10,6 @@ export function AddToHome() {
   const { busy, why, run } = useAction()
   useEffect(() => {
     if (until === undefined) return
-    // Once the code is over it is of no use in the address either.
     const over = setTimeout(() => {
       history.replaceState(history.state, "", location.pathname + location.search)
       setUntil(undefined)

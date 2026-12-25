@@ -3,10 +3,6 @@ import { MOUTH_AT, mouth } from "../app/call-words.ts"
 
 const still = import.meta.glob<string>("../../../site/public/assets/{fire,water,grass}.webp", { eager: true, query: "?url", import: "default" })
 
-/**
- * The avatar while it talks on a call. Its mouth follows the loudness of the sound this page plays, so it can't run
- * ahead of the voice. The picture stands still, so that the mouth stays where the face is. quiet: reduced motion.
- */
 export function Talking({ kind, size, level, quiet }: { kind: Kind; size: number; level: number; quiet: boolean }) {
   const at = MOUTH_AT[kind], open = mouth(level, quiet)
   return (

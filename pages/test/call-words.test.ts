@@ -1,4 +1,3 @@
-// What a call's screen says and shows, from its view alone. No browser, no sound and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, NEEDS_26, movedWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
@@ -25,7 +24,6 @@ test("the rings follow the sound, and with reduced motion they stand still: one 
   assert.ok(rings("speaking", 0.1, false).scale > 1)
   assert.equal(rings("speaking", 5, false).scale, 1.35, "never larger than this")
   assert.deepEqual(rings("thinking", 0.3, false), { count: 0, scale: 1 })
-  // In 5 seconds of speech nothing moves: whatever the loudness, the rings are the same.
   const seen = new Set(Array.from({ length: 250 }, (_, i) => JSON.stringify(rings("speaking", Math.abs(Math.sin(i)), true))))
   assert.equal(seen.size, 1)
 })

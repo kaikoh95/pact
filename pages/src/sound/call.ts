@@ -1,5 +1,3 @@
-// The page's microphone and loudspeaker, on the Mac's own window and on a phone alike. Sound goes out and comes in as the
-// packets of service/src/sound.ts. The loudspeaker works also without a microphone, for someone who types.
 import { eachOnce, readPacket, writePacket } from "../../../service/src/sound.ts"
 
 export const troubles = {
@@ -18,7 +16,6 @@ export function openSound(o: {
   send(packet: Uint8Array): void
   loud(voice: number, level: number): void
   trouble?(words: string): void
-  /** The phone took the microphone, as when a call comes in. false: it is back. */
   taken?(on: boolean): void
 }) {
   let context: AudioContext | undefined
@@ -45,7 +42,6 @@ export function openSound(o: {
     hears()
     const track = microphone.getAudioTracks()[0]!
     track.addEventListener("ended", () => o.trouble?.(troubles.ended))
-    // A phone call coming in silences the microphone without ending it, and stops the sound.
     track.addEventListener("mute", () => { if (!stopped) o.taken?.(true) })
     track.addEventListener("unmute", () => { if (!stopped) o.taken?.(false) })
     context.addEventListener("statechange", () => { if (!stopped && (context.state as string) === "interrupted") o.taken?.(true) })
@@ -75,7 +71,7 @@ export function openSound(o: {
     let voice = voices.get(id)
     if (voice) return voice
     const decoder = new AudioDecoder({
-      error: () => void voices.delete(id), // the next packet makes a new one
+      error: () => void voices.delete(id),
       output(sound) {
         const samples = new Float32Array(sound.numberOfFrames)
         sound.copyTo(samples, { planeIndex: 0, format: "f32-planar" })
@@ -94,7 +90,6 @@ export function openSound(o: {
     voice.decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: number * LASTS, duration: LASTS, data: packet.slice() }))
   }
 
-  /** Drops what is held of a voice, up to the newest that has come. */
   function hush(id: number, upTo?: number) {
     const voice = voices.get(id)
     if (!voice) return
@@ -112,7 +107,7 @@ export function openSound(o: {
       } catch (error) {
         if (!stopped) throw error
       }
-      if (stopped) return // hung up while they loaded: what they would be put into is closed
+      if (stopped) return
       mouth = new AudioWorkletNode(context, "pact-mouth", { outputChannelCount: [1] })
       mouth.port.onmessage = ({ data }: MessageEvent<{ voice: number; level: number }>) => o.loud(data.voice, data.level)
       mouth.connect(context.destination)
@@ -128,7 +123,6 @@ export function openSound(o: {
     },
 
     hush: (voice: number) => hush(voice),
-    /** From a tap, after the phone took the sound away. False: the microphone has ended, and only a new start brings it back. */
     async resume(): Promise<boolean> {
       await context?.resume().catch(() => {})
       return !!context && context.state === "running" && (!microphone || microphone.getAudioTracks().some(track => track.readyState === "live" && !track.muted))

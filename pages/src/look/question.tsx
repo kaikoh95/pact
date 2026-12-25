@@ -1,4 +1,3 @@
-// Pact's question, the same on a page and on the layer over other apps.
 import { useState, type FormEvent } from "react"
 import type { Question as Asked } from "../../../service/src/contract.ts"
 import type { Private } from "../../../engine/src/types.ts"
@@ -21,22 +20,17 @@ const KEPT: Record<Private, string> = {
   check: "This check is for a person. Pact covers its eyes until you hand back.",
 }
 
-/** `inJob`: on the job's own page, whose heading is its title already. */
 export function Question({ question, open, level = 3, inJob }: { question: Asked; open?: () => void; level?: 2 | 3; inJob?: true }) {
   const { busy, why, run } = useAction()
   const [answered, setAnswered] = useState(false)
   const [ahead, setAhead] = useState(false)
   const [words, setWords] = useState("")
-  // What the room would read: the last line can be changed before it goes.
   const theirs = question.kind === "room" ? question.lines.at(-1) : undefined
   const [line, setLine] = useState(theirs ?? "")
-  // Exactly what would leave this Mac, to be read and changed before it goes.
   const [leaving, setLeaving] = useState(question.shows ?? "")
-  // Whether the price is shared, and how: nothing means they pay it, undefined means it doesn't add up yet.
   const [shares, setShares] = useState<Shares | null | undefined>(null)
   const Title = `h${level}` as const
   const stuck = busy || answered
-  // Away from the Mac, a yes or a no is signed here, with a key this browser never gives away.
   const signer = useView("browsers")?.signer
   const decide = (yes: boolean, more: { ahead?: true; words?: string; shares?: Shares } = {}) => {
     const about = question.kind === "yes" ? question.sign : undefined
@@ -44,16 +38,13 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
       { kind: "action.answered", action: about.action, yes, ...(yes && about.over && { over: true }) })
     return send("answer", { question: question.id, yes, ...more, ...(signed && { signed }) })
   }
-  // Once it goes: to Hand back if they took over, or else the next question or the heading.
   const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
 
   const answer = (work: () => Promise<unknown>) =>
     void run(async () => {
       await work()
-      // The card goes when the view says so. Until then a second press must not answer again.
       setAnswered(true)
     })
-  // A paired browser can type a private thing itself. A check is for eyes and fingers, not for a field.
   const here = away() && !!question.private && question.private !== "check"
   const yes = () =>
     here
@@ -132,13 +123,11 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
         </label>
       )}
       <div className="ask-buttons">
-        {/* What has nothing to say no to has no such button. */}
         {question.no && (
           <Button busy={stuck} onClick={() => answer(() => decide(false))}>
             {question.no}
           </Button>
         )}
-        {/* Where a yes is one of several, each of them is a button above. */}
         {question.kind !== "open" && question.kind !== "second" && !(question.kind === "yes" && question.choices) && (
           <Button look="go" busy={stuck} disabled={shares === undefined} onClick={yes}>
             {here ? "Type it here" : question.yes}
@@ -150,7 +139,6 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
   )
 }
 
-/** A file of this Mac to go with a part. */
 function AddFile({ job }: { job: string }) {
   const part = usePart(useView(`job/${job}`)?.part)
   if (!offered("addFile") || !part.list || !part.line) return null

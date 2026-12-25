@@ -1,4 +1,3 @@
-// What a room's page says and offers, from its view alone. No browser, no service and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { starterAsked, waitingToBring, wouldBring, aboutRoom, askedFirst, bringFrom, bringing, introduced, missingMac, starterLost, roomRuleLine, ruleAtFirst, ruleIsTheirs, ruleToRead, ruleWithout, troubleButton } from "../src/app/room-words.ts"

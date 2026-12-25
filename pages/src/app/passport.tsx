@@ -10,7 +10,6 @@ import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
 
-/** A name shown with a way to change it. */
 export function Named({ value, label, button, most, onSave }: { value: string; label: string; button: string; most: number; onSave: (value: string) => Promise<unknown> }) {
   const [editing, setEditing] = useState<string>()
   const { busy, why, run } = useAction()
@@ -38,7 +37,6 @@ export function Named({ value, label, button, most, onSave }: { value: string; l
   )
 }
 
-/** The passport's number: dots until they ask to see it, and a way to copy it. It is no secret, only long. */
 function Print({ print }: { print: string }) {
   const [shown, setShown] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -73,7 +71,6 @@ function Print({ print }: { print: string }) {
   )
 }
 
-/** What a reset does, before it is done. Cancel is where the keyboard starts. */
 function Reset({ onClose }: { onClose: () => void }) {
   const { busy, why, run } = useAction()
   return (
@@ -100,7 +97,6 @@ function Reset({ onClose }: { onClose: () => void }) {
 const CHECK = (name: string) => [`It’s acting for ${name}`, "What it’s allowed to do", "Nothing was changed"]
 const PRIVATE = ["What’s on your screen", "The most you’d pay", "Your passwords"]
 
-/** Pausing stops every job at once, so it is asked first. Cancel is where the keyboard starts. Resuming isn't asked. */
 function Pausing({ onClose }: { onClose: () => void }) {
   const { busy, why, run } = useAction()
   return (
@@ -162,7 +158,6 @@ function PassportSkeleton() {
   )
 }
 
-/** The passport itself: whose it is, its number and whether it holds. The page lets the name be changed on it. */
 function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
   const id = useId()
   return (
@@ -183,7 +178,6 @@ function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
 
 export const PASSPORT = "/settings/passport"
 
-/** The passport shown over whatever page they are on. Pausing, resetting and the name are on its own page, one link away. */
 export function PassportDialog({ onClose }: { onClose: () => void }) {
   const me = useView("me")
   return (

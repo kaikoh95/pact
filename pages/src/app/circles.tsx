@@ -1,4 +1,3 @@
-// Circles: the people someone does things with. The list, one circle, and what can be done with it.
 import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useState, type FormEvent } from "react"
 import type { Circle, Person, RoomLine } from "../../../service/src/contract.ts"
@@ -29,14 +28,13 @@ import { go, Link } from "./router.tsx"
 import { TryRoom } from "./practice.tsx"
 import { Tabs } from "./tabs.tsx"
 
-// What a room says to someone who was removed from it. A room kept by Pact 0.1.12 says it in that version's words.
+// A room kept by Pact 0.1.12 says it in that version's words.
 const REMOVED = "You are no longer in this room."
 const WAS_REMOVED = "You are no longer in this circle."
 const isOut = (note: string | undefined) => note === REMOVED || note === WAS_REMOVED
 const count = (n: number) => (n === 1 ? "1 person" : `${n} people`)
 const open = (circle: Circle) => circle.rooms.filter((room) => room.state !== "over")
 
-/** The circles, the same at the Mac and in a browser paired with it. */
 export function useCircles() {
   return useView("circles")
 }
@@ -52,7 +50,6 @@ function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
   )
 }
 
-/** The panel beside a circle: its name with a button, then two more parts. */
 function SideSkeleton() {
   return (
     <aside className="panel gel circle-side">
@@ -91,23 +88,19 @@ function CirclesSkeleton({ wide }: { wide: boolean }) {
   )
 }
 
-/** Two parts: the Pacts of everyone added, and the rooms. Where Pact was given no portal there are no Pacts to list, so only the rooms. */
 export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
   const circles = useView("circles")
   const known = useView("known")
   const invites = useView("invites")
-  // An invitation that was accepted by email comes here already filled in.
   const [accepted] = useState(takeJoin)
   const [dialog, setDialog] = useState<"new" | "join" | undefined>(accepted ? "join" : undefined)
-  // which is asked on the rooms' part, where what comes of it is shown
   useEffect(() => {
     if (accepted && tab !== "rooms") go("/rooms", true)
-  }, []) // once, as the page opens
+  }, [])
   const at = known === null ? "rooms" : tab
   const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
   const none = circles?.length === 0 && !joining?.length
-  // On a wide window the chosen circle's panel lies beside the list: the first one, until another is pressed.
   const wide = useWide()
   const [picked, setPicked] = useState<string>()
   const [inviting, setInviting] = useState(false)
@@ -121,7 +114,6 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
           label="Circles"
           at={at}
           tabs={[
-            // someone who confirmed waits for a yes there
             { id: "pacts", to: "/circles", name: "Pacts", mark: <Unseen count={(invites?.list ?? []).filter((invite) => invite.state === "asks").length} label="waiting for your yes" /> },
             { id: "rooms", to: "/rooms", name: "Rooms", mark: <Unseen count={unseenIn(circles).lines} /> },
           ]}
@@ -355,12 +347,10 @@ export function CirclePage({ id }: { id: string }) {
   )
 }
 
-/** What can be done with one circle: on its own page, and beside the list of circles on a wide window. */
 function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boolean; inviting?: (on: boolean) => void }) {
   const id = circle.id
-  const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0 // somebody could be brought from another circle
+  const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0
   const [dialog, setDialogOnly] = useState<"room" | "invite" | "rename" | "me" | "leave" | "again" | "bring">()
-  // A room is added to from the one window. Its own code is in there too, and its three words are compared there.
   const setDialog = (next: typeof dialog) => (setDialogOnly(next), inviting?.(next === "invite"))
   const close = () => setDialog(undefined)
   const me = circle.people.find((person) => person.you)!
@@ -496,7 +486,6 @@ function Rename({ circle, onClose }: { circle: Circle; onClose: () => void }) {
   )
 }
 
-/** What the others of this circle see of you. It is this circle's alone. */
 function Me({ circle, me, onClose }: { circle: Circle; me: Person; onClose: () => void }) {
   const [name, setName] = useState(me.name)
   const [avatar, setAvatar] = useState(me.avatar)

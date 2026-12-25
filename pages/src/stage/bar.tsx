@@ -1,4 +1,3 @@
-// The one bar along the bottom: what Pact is doing and why, a box to tell it something, Take over and Stop.
 import { useState } from "react"
 import type { Stage } from "../../../service/src/contract.ts"
 import { usePart } from "../app/help.tsx"
@@ -30,7 +29,7 @@ export function Bar({ stage, place, why, onSteer, onTake, onBack }: Props) {
             const started = await send("say", { job: stage.job, words: said })
             setWords("")
             onSteer(from)
-            if (started) tell({ go: `/job/${started.job}` }) // the job had just ended
+            if (started) tell({ go: `/job/${started.job}` })
           })
         }}>
           <input className="field" aria-label="Tell Pact something" placeholder="Tell Pact something" value={words} onChange={(event) => setWords(event.target.value)} />

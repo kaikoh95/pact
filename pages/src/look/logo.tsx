@@ -1,13 +1,12 @@
-// The P with a face and a gold full stop, then "act". To a screen reader it says Pact.
 import full from "../../../site/public/assets/dot.webp"
 import shut from "../../../site/public/assets/logo-shut.webp"
 import letter from "../../../site/public/assets/logo.webp"
 
 // The word is text and the P a picture, which WebKit would leave out of a frame rather than wait for.
-const picture = new Image() // held on to, so that the one on the page needn't be fetched or read again
+const picture = new Image()
 export function ready(): Promise<void> {
   picture.src = letter
-  return picture.decode().catch(() => {}) // a picture that can't be had holds nothing up
+  return picture.decode().catch(() => {})
 }
 
 export function Logo() {

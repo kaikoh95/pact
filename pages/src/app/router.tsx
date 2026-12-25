@@ -1,4 +1,3 @@
-// Addresses, over the History API, so that each page can be opened directly and Back works.
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react"
 
 // The portal's pages are under /portal, the Mac's own are at "/". Every address the pages name leaves that out.

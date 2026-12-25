@@ -1,5 +1,4 @@
-// A list in its room: who did what, as one table, and the streams from the helpers to the Mac that asked. Titles,
-// reasons and names of Macs may be somebody else's: they are only ever shown as text.
+// Titles, reasons and names of Macs may be somebody else's: they are only ever shown as text.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import type { PartLine, Room, WorkList } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -17,7 +16,6 @@ const NEWS = 10_000
 export const back = (list: WorkList) => `${list.parts.filter((part) => BACK.includes(part.state)).length} of ${list.parts.length} back`
 const resultsOf = (list: WorkList, who: string) => list.parts.filter((part) => part.who === who && BACK.includes(part.state)).length
 
-/** How far somebody is with a list, for under their avatar. */
 export function farAlong(list: WorkList, who: string): string | undefined {
   const theirs = list.parts.filter((part) => part.who === who)
   const working = theirs.find((part) => part.state === "working")
@@ -26,7 +24,6 @@ export function farAlong(list: WorkList, who: string): string | undefined {
   return list.helpers.includes(who) ? "Helping" : undefined
 }
 
-/** What changed, told at most once in ten seconds. */
 function useNews(words: string) {
   const [said, setSaid] = useState("")
   const last = useRef(0)
@@ -37,7 +34,6 @@ function useNews(words: string) {
   return said
 }
 
-/** Who has just sent something: their stream moves for a moment, and only then. */
 function useFlowing(list: WorkList) {
   const [flowing, setFlowing] = useState<string[]>([])
   const had = useRef(new Map<string, number>())
@@ -52,7 +48,6 @@ function useFlowing(list: WorkList) {
   return flowing
 }
 
-/** The people, and under them the Mac that asked, with a stream from each helper to it. */
 export function Streams({ list, people, row, children }: { list: WorkList; people: Room["people"]; row: RefObject<HTMLUListElement | null>; children: ReactNode }) {
   const whole = useRef<HTMLDivElement>(null)
   const hub = useRef<HTMLDivElement>(null)

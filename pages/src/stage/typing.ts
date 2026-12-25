@@ -1,6 +1,4 @@
-// The app gives the layer the keyboard only while it is in one of its boxes, and takes it back by itself when the
-// layer goes away. So the page says when it wants it: on every press in a box, and when the box that had it loses it
-// or is taken away, of which WebKit says nothing.
+// WebKit says nothing when the box that had the keyboard loses it or is taken away, so the page tells the app.
 const BOX = "input:not([type=checkbox]), textarea"
 
 export function watchTyping(tell: (typing: boolean) => void) {

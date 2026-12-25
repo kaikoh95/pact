@@ -1,11 +1,9 @@
-// Tells the Mac app where a click belongs to the layer: whenever a piece comes, goes, moves or changes size.
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { tell } from "../bridge.ts"
 import { clickable, type Pieces, type Presence } from "./presence.ts"
 
 const PIECES: [keyof Pieces, string][] = [["circle", ".circle"], ["line", ".circle-line"], ["card", ".asked"], ["list", ".circle-list"], ["bar", ".bar"], ["guests", ".guests"]]
 
-/** "away" are pieces that have turned see-through over the target, and give their clicks up. */
 export function useAreas(state: Presence, away: (keyof Pieces)[]) {
   const sent = useRef("")
   const report = useRef(() => {})

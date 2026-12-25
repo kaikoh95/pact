@@ -1,5 +1,3 @@
-// A room's chat: what its people write to each other, job or no job. The lines are kept on each one's own Mac, and
-// this page only shows them. Also the mark that says something new came, and the strip that says so on every page.
 import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ChatLine, Circle, CircleChat as Chat } from "../../../service/src/contract.ts"
@@ -16,13 +14,11 @@ import { Link } from "./router.tsx"
 
 const when = (at: number) => (day(at) === "Today" ? time(at) : `${day(at)}, ${time(at)}`)
 
-/** How many rooms have something new that isn't muted, and how many lines that is. */
 export function unseenIn(circles: Circle[] | null | undefined) {
   const loud = (circles ?? []).filter((circle) => circle.chat && circle.chat.unseen > 0 && !circle.chat.mute)
   return { rooms: loud, lines: loud.reduce((sum, circle) => sum + circle.chat!.unseen, 0) }
 }
 
-/** A dot with a number, beside a room or the Circle place. Nothing while all is seen. */
 export function Unseen({ count, quiet, label }: { count: number; quiet?: boolean; label?: string }) {
   if (count <= 0) return null
   return (
@@ -40,10 +36,9 @@ const names = (by: string[] | undefined) => {
   return `${all[0]} and ${all.length - 1} others`
 }
 
-/** On every page but the room's own: somebody wrote, or started a job. It goes once the room is looked at. */
 export function ChatStrip({ path }: { path: string }) {
   const { rooms, lines } = unseenIn(useView("circles"))
-  const [hidden, setHidden] = useState(0) // how many lines there were when it was put away
+  const [hidden, setHidden] = useState(0)
   const here = rooms.filter((circle) => path !== `/circles/${circle.id}`)
   if (!here.length || lines <= hidden) return null
   const one = here.length === 1 ? here[0]! : undefined
@@ -82,7 +77,6 @@ export function ChatSkeleton() {
   )
 }
 
-/** The room's chat, for whoever is in it. It tells the Mac when it is looked at, so no notice comes for what is read. */
 export function CircleChat({ circle }: { circle: Circle }) {
   const chat = useView(`chat/${circle.id}`)
   if (chat === undefined) return <ChatSkeleton />
@@ -99,12 +93,10 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
   const id = circle.id
   const offers = useOffers({ circle: id })
   const who = (member?: string) => circle.people.find((person) => person.id === member)
-  // what was fetched before the view's own, without a line twice
   const seen = new Set(chat.lines.map((line) => line.id))
   const lines = [...(older?.lines ?? []).filter((line) => !seen.has(line.id)), ...chat.lines]
   const more = older ? older.more : chat.more
 
-  // It opens at the newest, and stays there as more is written, unless they have scrolled up to read.
   const box = useRef<HTMLDivElement>(null)
   const newest = useRef(true)
   const last = chat.lines.at(-1)?.id
@@ -112,7 +104,6 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
     if (newest.current && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [last, chat.answering])
 
-  // Looked at: the page can be seen. Said again whenever something new came while it is.
   useEffect(() => {
     const look = () => {
       if (chat.unseen > 0 && document.visibilityState === "visible") void send("chat", { circle: id, seen: true }).catch(() => {})
@@ -137,7 +128,6 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
       if (!got) return
       const at = box.current, from = at ? at.scrollHeight - at.scrollTop : 0
       setOlder({ lines: [...got.lines, ...(older?.lines ?? [])], more: got.more })
-      // what they were reading stays where it was
       requestAnimationFrame(() => at && (at.scrollTop = at.scrollHeight - from))
     })
 

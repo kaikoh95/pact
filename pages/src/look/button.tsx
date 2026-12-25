@@ -7,7 +7,6 @@ export type ButtonLook = "plain" | "go" | "quiet" | "danger"
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { look?: ButtonLook; icon?: IconName; busy?: boolean; submit?: boolean }
 
-/** A busy button stays where the keyboard is, and takes no second press. */
 export function Button({ look = "plain", icon, busy, submit, className = "", onClick, children, ...rest }: Props) {
   return (
     <button {...rest} type={submit ? "submit" : "button"} className={`btn ${look} ${className}`} aria-busy={busy || undefined} aria-disabled={busy || rest["aria-disabled"]} onClick={(event) => (busy ? event.preventDefault() : onClick?.(event))}>
@@ -26,7 +25,6 @@ export function Problem({ why }: { why: string | undefined }) {
   ) : null
 }
 
-/** A button that asks the service for one thing, with what went wrong under it. next: where the keyboard goes if this goes. */
 export function Act({ onPress, next, children, ...rest }: Omit<Props, "onClick" | "busy"> & { onPress: () => unknown; next?: string }) {
   const { busy, why, run } = useAction()
   const place = useKeepPlace<HTMLSpanElement>(next)
@@ -56,7 +54,6 @@ export function Chip({ tone = "soft", children }: { tone?: "soft" | "warm" | "go
   return <span className={`chip ${tone}`}>{children}</span>
 }
 
-/** For a view that has not arrived. It shows itself only if that takes a moment. */
 export function Loading() {
   return (
     <div className="loading" role="status">

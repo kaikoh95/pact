@@ -1,28 +1,23 @@
-// A long list, a few at a time: the first ones, then more at each press. Once many are shown, only the rows near the
-// window are drawn, and the room of the others is kept empty. The page itself is what scrolls.
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react"
 import { Button } from "./button.tsx"
 
-export const FIRST = 5 // shown at first
-export const MORE = 20 // brought by each "Show more"
-const LONG = 40 // from here on, only what is near the window is drawn
+export const FIRST = 5
+export const MORE = 20
+const LONG = 40
 
-/** How many to show. It starts over when `from` changes, such as a search. */
 export function useShown(from = "") {
   const [shown, setShown] = useState({ from, many: FIRST })
   const many = shown.from === from ? shown.many : FIRST
   return [many, () => setShown({ from, many: many + MORE })] as const
 }
 
-type Drawn = { from: number; to: number; columns: number; gap: number; measured: number } // from and to: lines of the list
+type Drawn = { from: number; to: number; columns: number; gap: number; measured: number }
 
-/** items: what is shown. total: how many there are. tall: about how high a row is, until it has been measured.
- *  scroll: more are brought when the end of the list comes near the window. "Show more" stays, for the keyboard. */
 export function Rows<T extends { id: string }>({ items, total, more, label, className, tall, scroll, children }: { items: T[]; total: number; more: () => void; label: string; className: string; tall: number; scroll?: boolean; children: (item: T) => ReactNode }) {
   const list = useRef<HTMLUListElement>(null)
-  const heights = useRef<number[]>([]) // of each line, once it has been drawn
+  const heights = useRef<number[]>([])
   const [drawn, setDrawn] = useState<Drawn>({ from: 0, to: LONG, columns: 1, gap: 0, measured: 0 })
-  const [held, setHeld] = useState<number>() // the row the keyboard is in stays, wherever the window is
+  const [held, setHeld] = useState<number>()
   const long = items.length > LONG
 
   const lines = Math.ceil(items.length / drawn.columns)
@@ -47,7 +42,6 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
         measured++
       }
     }
-    // A window's height above and below is drawn too, so that Tab and a quick scroll find rows there.
     const guess = usual(), all = Math.ceil(items.length / columns)
     const top = -ul.getBoundingClientRect().top - innerHeight, bottom = top + 3 * innerHeight
     let from = 0, to = all, at = 0
@@ -79,7 +73,6 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
     }
   }, [long])
 
-  // Looked at again each time more have arrived: while the end is still near the window, the next ones are brought.
   const end = useRef<HTMLSpanElement>(null)
   const bring = useRef(more)
   bring.current = more
@@ -107,7 +100,6 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
   else {
     const guess = usual()
     const show = [...new Set([...Array.from({ length: Math.max(0, Math.min(drawn.to, lines) - drawn.from) }, (_, i) => drawn.from + i), ...(held !== undefined && held < lines ? [held] : [])])].sort((a, b) => a - b)
-    /** The room of the lines from `a` up to `b`, which aren't drawn. */
     const room = (a: number, b: number) => {
       if (b <= a) return
       let height = (b - a - 1) * drawn.gap

@@ -1,12 +1,4 @@
-// The one page that an invitation opens, whether it came as a mail, a link or a code that was scanned. Its person
-// signs in, or makes an account, and is then shown a short card: who invites them, and to what. Every invitation
-// adds them to the inviter's Circle. Some add them to a room or ask for a second yes as well. (In code a room is
-// still a "circle", and someone in a Circle a "friend".) Nothing is theirs, and nothing is written down
-// about them, before they press Confirm. Decline ends the invitation, and their account stays theirs.
-//
-// After Confirm this browser leaves its own public keys under their account, and so does any other browser they sign
-// in on: the inviting Mac lets those keys in for what the invitation was for. A circle is Pacts working together, so
-// for that their own Mac joins, with the circle's own invitation, its three words and its starter's yes.
+// In code a room is a "circle", and someone in a Circle a "friend".
 import { limits, shown } from "../../../engine/src/limits.ts"
 import { useEffect, useState } from "react"
 import { written } from "../../../engine/src/money.ts"
@@ -24,7 +16,6 @@ import "./invite.css"
 const HOME = import.meta.env.BASE_URL
 const ABOUT = "Pact is an app that does things on a Mac and asks before it pays."
 
-/** A link of the three kinds of invitation that an older Pact mailed. They are no more. */
 export function OldInvite() {
   return (
     <Alone title="This invitation has ended">
@@ -49,7 +40,6 @@ function Waits() {
   )
 }
 
-/** Who invites, and to what: one line for each thing the invitation asks. */
 function Asks({ card }: { card: Asked }) {
   const { name } = card
   return (
@@ -81,14 +71,13 @@ function Asks({ card }: { card: Asked }) {
 }
 
 export function Invite({ token, back }: { token: string; back?: Returned }) {
-  // undefined: not known yet. null: signed out.
   const [account, setAccount] = useState<{ name: string } | null>()
   const [can, setCan] = useState<boolean>()
-  const [at, setAt] = useState("") // what the sign-in is called, if the portal says
+  const [at, setAt] = useState("")
   const [seen, setSeen] = useState<Seen | "over">()
   const [declined, setDeclined] = useState(false)
-  const [linked, setLinked] = useState(false) // their Mac has let this browser's keys in
-  const [macs, setMacs] = useState<number>() // the Macs of theirs that have Pact and that this browser reaches or finds
+  const [linked, setLinked] = useState(false)
+  const [macs, setMacs] = useState<number>()
   const [offer, setOffer] = useState(false)
   const { busy, why, run, say } = useAction()
   const good = TOKEN.test(token)
@@ -111,7 +100,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
       setAt(project?.name ?? "")
       setCan(there)
       setAccount(who ?? null)
-      // Signed in, they are shown the card. Nothing is confirmed by coming back from signing in.
+      // Nothing is confirmed by coming back from signing in.
       if (who && there) await see().catch((error: Error) => say(error.message))
     })()
     return () => void (over = true)
@@ -122,8 +111,6 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
   const tie = seen !== undefined && seen !== "over" ? seen.tie : undefined
   const circle = card?.circle
 
-  // Confirmed: this browser's keys are with whoever invited, and their Mac lets them in when it next looks. Asked
-  // often at first, then less. For a circle, the circle's own invitation comes the same way, to this browser alone.
   useEffect(() => {
     if (step !== "done" || tie === undefined) return
     let over = false, next: ReturnType<typeof setTimeout> | undefined, n = 0
@@ -138,7 +125,6 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
         if (over) return
         if (here === undefined) return setAccount(null)
         setMacs(mine + here.length)
-        // Without Pact on a Mac of theirs nothing is asked for: there is nobody to come into the circle yet.
         const got = mine + here.length ? await circleInvitation(tie).catch(() => undefined) : undefined
         if (over) return
         if (got === "signed out") return setAccount(null)
@@ -148,7 +134,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
           invited(null)
           await circleDone(tie)
           joinLater(`${location.origin}${HOME}#join=${got.code}`)
-          return location.assign(`${HOME}circles`) // in Pact on their own Mac, where "I have an invitation" opens with it
+          return location.assign(`${HOME}circles`)
         }
       }
       if (!friend || (circle !== undefined && !handed)) next = setTimeout(look, n++ < 40 ? 3000 : 15_000)
@@ -273,7 +259,6 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
     )
   }
   if (!card) return <Waits />
-  // Confirmed.
   const joining = circle === undefined ? undefined : circleStep({ macs, offer })
   return (
     <Alone title={linked ? `You’re in ${card.name}’s Circle` : "You confirmed"}>

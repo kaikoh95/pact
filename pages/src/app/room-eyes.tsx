@@ -1,6 +1,3 @@
-// A room keeping an eye out. Two switches on the room's page, each off until the person says so, with exactly what
-// would be shared written beside the one that shares; the plain log of every tip their own Pact sent to that room;
-// and on a promise, which rooms look out for it, the words they are told, and the way to keep that one to oneself.
 import { limits } from "../../../engine/src/limits.ts"
 import { useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
@@ -18,7 +15,6 @@ const HELP = "My Pact may tip this room off when it happens to see what they are
 const quoted = (words: string[]) => words.map((one) => `“${one}”`).join(", ")
 const pacts = (n: number, where = "here") => (n === 1 ? `1 Pact ${where} helps` : `${n} Pacts ${where} help`)
 
-/** The two switches, as two more lines of the room's own. Nothing until the Mac has said how they stand. */
 export function EyesSwitches({ circle }: { circle: Circle }) {
   const eyes = useView(`eyes/${circle.id}`)
   const { busy, why, run } = useAction()
@@ -61,7 +57,6 @@ export function EyesSwitches({ circle }: { circle: Circle }) {
   )
 }
 
-/** Every tip this person's Pact sent to the room, the newest first: to whom, for which of their words, and what went. */
 export function TipsSent({ circle }: { circle: Circle }) {
   const eyes = useView(`eyes/${circle.id}`)
   const currency = useView("me")?.currency ?? "USD"
@@ -98,7 +93,6 @@ export function TipsSent({ circle }: { circle: Circle }) {
   )
 }
 
-/** On a promise that is looking: which rooms keep an eye out for it, the words they are told, and how to keep it out. */
 export function PromiseEyes({ id }: { id: string }) {
   const eyes = useView("eyes")
   const { busy, why, run } = useAction()

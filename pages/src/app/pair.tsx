@@ -1,5 +1,3 @@
-// Pairing a phone, a browser or another Mac, on the Mac: the code to scan or the link to copy, then the three words
-// that both screens have to show.
 import { useEffect, useState } from "react"
 import { encode } from "uqr"
 import { send } from "../line.ts"
@@ -10,7 +8,6 @@ import { Dialog } from "./dialog.tsx"
 
 export type Asking = { id: string; name: string; words: string[] }
 
-/** A browser that waits for a yes. answered: told what was chosen. */
 export function Ask({ ask, answered }: { ask: Asking; answered?: (yes: boolean) => void }) {
   const { busy, why, run } = useAction()
   const answer = (yes: boolean) =>
@@ -41,7 +38,7 @@ export function Ask({ ask, answered }: { ask: Asking; answered?: (yes: boolean) 
   )
 }
 
-/** The code as a picture for a camera: dark on white in both themes, so that it can be read. */
+/** Dark on white in both themes, so that a camera can read it. */
 export function Code({ text, label = "Code to scan with your phone’s camera" }: { text: string; label?: string }) {
   const { data, size } = encode(text, { border: 2 })
   const squares = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("")
@@ -53,7 +50,6 @@ export function Code({ text, label = "Code to scan with your phone’s camera" }
   )
 }
 
-/** A code that is being made: the square, how long it works, and the link under it. */
 export function CodeSkeleton({ words }: { words?: boolean }) {
   return (
     <>
@@ -74,7 +70,6 @@ export function CodeSkeleton({ words }: { words?: boolean }) {
   )
 }
 
-/** For a computer, which has no camera to point at the code. The link is the code: once, briefly, and the three words. */
 export function CopyLink({ link, about }: { link: string; about?: string }) {
   const [copied, setCopied] = useState(false)
   const { why, run } = useAction()
@@ -99,7 +94,6 @@ export function CopyLink({ link, about }: { link: string; about?: string }) {
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
 
-/** mac: for another Mac of the person's own, which takes the same code as a phone, as a link to paste. */
 export function Pair({ asks, mac, onClose }: { asks: Asking[]; mac?: true; onClose: () => void }) {
   const [code, setCode] = useState<{ code: string; until: number }>()
   const [time, setTime] = useState(Date.now)

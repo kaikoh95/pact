@@ -1,5 +1,3 @@
-// The call this page is on: its microphone and loudspeaker, started by the tap on Call and kept while the person moves
-// from page to page. The call itself is the service's. This is only the sound of it here.
 import { useSyncExternalStore } from "react"
 import type { Commands } from "../../../service/src/contract.ts"
 import { onSound, send, sendSound } from "../line.ts"
@@ -11,7 +9,7 @@ let sound: ReturnType<typeof openSound> | undefined
 let off: (() => void) | undefined
 let trouble: string | undefined
 let awake: { release(): Promise<void> } | undefined
-let phone = phoneStart // what a phone's call screen has to say about its own sound
+let phone = phoneStart
 let unwatch: (() => void) | undefined
 const levels = new Map<number, number>()
 const listeners = new Set<() => void>()
@@ -19,7 +17,6 @@ let version = 0, frame = 0
 
 function changed() {
   if (frame) return
-  // once for each picture drawn, however many voices there are
   frame = requestAnimationFrame(() => {
     frame = 0
     version++
@@ -28,13 +25,11 @@ function changed() {
 }
 const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener))
 
-/** Whether the call's sound is on this page, what went wrong with the microphone, and how loud each voice is now. */
 export function useCalling() {
   useSyncExternalStore(subscribe, () => version)
   return { here: !!sound, trouble, level: (voice: number) => levels.get(voice) ?? 0, keepOpen: phone.keepOpen, taken: phone.taken }
 }
 
-/** The sound here ends. The call is the service's to end. */
 export function stopSound() {
   off?.()
   sound?.stop()
@@ -55,7 +50,6 @@ export async function startCall(details: Commands["call"][0]): Promise<void> {
     trouble: (words) => ((trouble = words), changed()),
     taken: (on) => ((phone = phoneSound(phone, on ? "taken" : "on")), changed()),
   }))
-  // Away from the Mac the page may be put aside, as when a phone is locked. When it is back it goes on, and says once to keep Pact open.
   if (away()) {
     const seen = () => {
       phone = phoneSound(phone, document.hidden ? "hidden" : "shown")
@@ -68,7 +62,6 @@ export async function startCall(details: Commands["call"][0]): Promise<void> {
   off = onSound((packet) => mine.take(packet))
   changed()
   const started = mine.start()
-  // The screen stays on while they talk. They can still lock it.
   void (navigator as { wakeLock?: { request(what: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen").then((lock) => (sound === mine ? (awake = lock) : void lock.release()), () => {})
   try {
     await send("call", details)
@@ -79,7 +72,6 @@ export async function startCall(details: Commands["call"][0]): Promise<void> {
   }
 }
 
-/** Go on, from the tap: the sound and the microphone come back, by a new start if the phone ended them. */
 export async function goOnCall(): Promise<void> {
   const mine = sound
   if (mine && await mine.resume()) {
@@ -89,7 +81,6 @@ export async function goOnCall(): Promise<void> {
   await startCall({})
 }
 
-/** The sentence about keeping Pact open has been read. */
 export function readKeepOpen() {
   phone = phoneSound(phone, "read")
   changed()
@@ -105,5 +96,4 @@ export function muteCall(on: boolean) {
   return send("onCall", { muted: on })
 }
 
-/** The soft tone that says "I heard you". */
 export const heardTone = () => sound?.tone()

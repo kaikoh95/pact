@@ -1,4 +1,3 @@
-// Records: what was done (History), what is kept to do again (Recipes) and what was learned, as three parts of one page.
 import { History } from "./history.tsx"
 import { Learnings } from "./learnings.tsx"
 import { Page } from "./page.tsx"

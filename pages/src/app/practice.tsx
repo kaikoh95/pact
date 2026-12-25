@@ -1,4 +1,3 @@
-// Try an example: a circle named Practice with made-up people on this Mac. Nothing leaves the Mac and nothing real is bought.
 import { send } from "../line.ts"
 import { Act } from "../look/button.tsx"
 import { go } from "./router.tsx"

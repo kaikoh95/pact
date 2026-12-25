@@ -16,7 +16,6 @@ test("a receipt says who asked, who did it with which AI on whose Mac, who check
     receiptLines(part({ state: "right", who: "ben", ai: "claude", times: { taken: 1, done: 2 }, checks: [{ by: "chi", how: "looked", right: true, at: 3 }] }), "Ana", name, mac, at),
     ["Asked by Ana", "Done by Ben, on Ben’s Mac, t2", "With Claude, as their Pact says", "Its pages were opened again by Chi: right, t3"],
   )
-  // used with nobody else's check: it says so
   assert.deepEqual(
     receiptLines(part({ state: "used", who: "ben", ai: "codex", times: { done: 2, used: 4 } }), "you", name, mac, at),
     ["Asked by you", "Done by Ben, on Ben’s Mac, t2", "With Codex, as their Pact says", "Nobody else has checked this", "Used by you, t4"],

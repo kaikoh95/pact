@@ -1,4 +1,3 @@
-// One Mac: how it is doing, what Pact keeps there and a way to clean up. It is measured only while this is open.
 import { useState, type FormEvent } from "react"
 import type { Machine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"

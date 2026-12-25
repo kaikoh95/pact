@@ -1,5 +1,3 @@
-// The avatar's home: one small round window at the top centre, its short line and its list.
-// The window says whether it is solid, see-through or behind the page. The layer over other apps uses the same piece.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { JobLine, RoomLine } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
@@ -18,16 +16,15 @@ type Props = {
   line: string
   needs?: boolean
   mood: Mood
-  small?: boolean // resting
-  quiet?: boolean // nothing to say: the line shows only while its list is open
-  size?: number // the circle's width in pixels, where it isn't the usual one: the app's own pages show it larger
+  small?: boolean
+  quiet?: boolean
+  size?: number
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
-  aside?: boolean // the page was scrolled under it: it is not shown, and takes no press
-  /** Its line or circle pressed while it is behind the page. */
+  aside?: boolean
   onFront?: () => void
-  children?: ReactNode // the list
+  children?: ReactNode
 }
 
 export function Circle({ kind, name, line, needs, mood, small, quiet, size, presence = "solid", aside, open, onOpen, onFront, children }: Props) {
@@ -89,7 +86,6 @@ function Steps({ id }: { id: string }) {
   )
 }
 
-/** Every task and its steps, and a box to ask for something new. */
 export function TaskList({ jobs, rooms = [], onJob, onRoom, onAsk }: { jobs: JobLine[]; rooms?: RoomLine[]; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()

@@ -1,4 +1,3 @@
-// Coming into a circle and starting one: the forms, the three words, waiting for the other Mac, and an invitation to send.
 import { limits } from "../../../engine/src/limits.ts"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Circle, Joining } from "../../../service/src/contract.ts"
@@ -35,7 +34,6 @@ export function AvatarPick({ picked, onPick }: { picked: Kind; onPick: (kind: Ki
   )
 }
 
-/** Nothing is filled in: the name is one press away, and the avatar offered is one they don't use elsewhere yet. */
 function useMine() {
   const me = useView("me")
   const circles = useView("circles")
@@ -106,14 +104,11 @@ export function NewCircle({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** A new circle with the people of this one, for when its starter's only Mac is lost and its list can't change any more.
- *  Each of them is brought in over the line they already share, so no words are compared. */
 export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () => void }) {
   const [title, setTitle] = useState("")
   const mine = useMine()
   const { busy, why, run, say } = useAction()
   const others = circle.people.filter((person) => !person.you)
-  // Pressed again after something went wrong, it goes on where it was: one circle, and nobody is invited twice.
   const made = useRef<string>(undefined)
   const sent = useRef(new Set<string>())
   function start(event: FormEvent) {
@@ -146,7 +141,6 @@ export function NewWithThese({ circle, onClose }: { circle: Circle; onClose: () 
   )
 }
 
-/** On the starter's Mac, beside the people who would like to join. */
 export function Wishes({ circle }: { circle: Circle }) {
   const answer = (id: string, yes: boolean) => send("circle", { id: circle.id, wish: { id, yes } })
   return circle.wishes?.map((wish) => {
@@ -166,13 +160,11 @@ export function Wishes({ circle }: { circle: Circle }) {
   })
 }
 
-/** Bringing one person in from another circle: the invitation goes over the line they already share, so no words are
- *  compared. Only whoever brings them knows that it is the same person in both. */
 export function Bring({ circle, onClose }: { circle: Circle; onClose: () => void }) {
   const from = bringFrom(useView("circles") ?? [], circle.id)
   const [picked, setPicked] = useState<string>()
   const [who, setWho] = useState<string>()
-  const [asked, setAsked] = useState<string>() // what to say once the starter was asked instead
+  const [asked, setAsked] = useState<string>()
   const { busy, why, run, say } = useAction()
   const other = from.find((one) => one.id === picked) ?? from[0]
   const people = other?.people.filter((person) => !person.you && !person.practice) ?? []
@@ -249,7 +241,7 @@ export function Join({ code = "", onClose }: { code?: string; onClose: () => voi
     void run(async () => {
       await send("joinCircle", { code: link.trim(), me: { name: mine.name.trim(), avatar: mine.avatar } })
       onClose()
-      go("/rooms") // the words, and what comes of it, are there
+      go("/rooms")
     })
   }
   return (
@@ -267,7 +259,6 @@ export function Join({ code = "", onClose }: { code?: string; onClose: () => voi
   )
 }
 
-/** The invitations opened here that aren't through yet. */
 export function Waiting() {
   const joining = useView("joining")
   return joining?.map((one) => <One key={one.id} one={one} />)
@@ -306,8 +297,6 @@ function One({ one }: { one: Joining }) {
   )
 }
 
-/** Somebody came with an invitation. The words on both screens have to be the same. comparing: in the dialog that
- *  made the invitation, where the buttons speak of the words. Elsewhere they say what pressing does. */
 export function Ask({ circle, ask, comparing }: { circle: Circle; ask: NonNullable<Circle["asks"]>[number]; comparing?: boolean }) {
   const title = `${cut(ask.name)} would like to join ${cut(circle.name)}`
   const answer = (yes: boolean) => send("letIn", { circle: circle.id, id: ask.id, yes })
@@ -365,14 +354,12 @@ function ByPact({ link }: { link: string }) {
   )
 }
 
-const JOIN = "pact.join" // only for this tab: an invitation that was accepted by email, on its way to "I have an invitation"
-/** An invitation to open in "I have an invitation" as soon as the circles are shown. */
+const JOIN = "pact.join"
 export function joinLater(link: string) {
   try {
     sessionStorage.setItem(JOIN, link)
-  } catch { /* they paste it themselves */ }
+  } catch {}
 }
-/** Read once. */
 export function takeJoin(): string | undefined {
   try {
     const link = sessionStorage.getItem(JOIN) ?? undefined
@@ -383,7 +370,6 @@ export function takeJoin(): string | undefined {
   }
 }
 
-/** Seconds until someone can be invited again, counted down while it shows. */
 export function useWait(after: number | undefined) {
   const [, tick] = useState(0)
   const left = after === undefined ? 0 : Math.max(0, Math.ceil((after - Date.now()) / 1000))
@@ -395,8 +381,6 @@ export function useWait(after: number | undefined) {
   return left
 }
 
-/** A room's own code, inside the one window that adds people: for someone who is there in person, and where no email
- *  is set up. They scan it or open it as a link, and three words are compared. */
 export function RoomCode({ circle }: { circle: Circle }) {
   const [made, setMade] = useState<{ code: string; until: number }>()
   const { busy, why, run } = useAction()

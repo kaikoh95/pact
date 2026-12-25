@@ -1,6 +1,3 @@
-// Their Mac's whole screen from a browser of their own, with no job running: to look, and to use it as at the Mac. The
-// picture and what is under it are the live picture's own (live.tsx), asked for as the job YOUR_MAC. This is them at
-// their Mac, not Pact: nothing of it is written down.
 import { useState } from "react"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
 import { useView } from "../line.ts"
@@ -12,7 +9,6 @@ import { away } from "../wire.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { Link } from "./router.tsx"
 
-/** On Now, in a browser away from the Mac. At the Mac its screen is the one they are looking at, so nothing is offered. */
 export function YourMacRow() {
   const me = useView("me")
   if (!away() || (me && me.you !== "mine")) return null

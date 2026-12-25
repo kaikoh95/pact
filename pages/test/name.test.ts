@@ -1,5 +1,3 @@
-// What a paired browser is called on the Mac. An iPhone's Home Screen copy keeps its own keys, so it is a line of
-// its own beside Safari's, and the two have to be told apart.
 import assert from "node:assert/strict"
 import test from "node:test"
 import { nameOfThis } from "../src/portal/name.ts"
@@ -10,7 +8,6 @@ const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.
 test("an iPhone's Safari and its Home Screen copy are two names", () => {
   assert.equal(nameOfThis(iphone, false, 5), "iPhone, Safari")
   assert.equal(nameOfThis(iphone, true, 5), "iPhone, Home Screen")
-  // The copy's name for itself has no "Safari" in it.
   assert.equal(nameOfThis(iphone.replace(/ Version.*/, " Mobile/15E148"), true, 5), "iPhone, Home Screen")
 })
 

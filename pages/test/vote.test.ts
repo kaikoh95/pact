@@ -1,4 +1,3 @@
-// What a paired browser signs for the group's question: put together from the view, and signed as the engine signs.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { newKeys, signed } from "../../engine/src/crypto.ts"
@@ -20,7 +19,6 @@ test("a yes names the entry that asked, the person in this circle and this brows
 })
 
 test("without the record's newest entry or the member's id nothing is signed, and a check needs the entry that says done", () => {
-  // A Mac with an older Pact sends neither.
   assert.equal(votes({ ...sign, seen: undefined } as unknown as PhoneSign, "step-1", "phone-1", false), undefined)
   assert.equal(votes({ ...sign, me: undefined } as unknown as PhoneSign, "step-1", "phone-1", false), undefined)
   assert.equal(checks(sign, "step-1", "phone-1", true), undefined)

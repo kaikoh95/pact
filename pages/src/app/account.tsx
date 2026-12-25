@@ -1,5 +1,3 @@
-// Signing this Mac in to the person's account, the same in Pact's window and in a paired browser. Signed in,
-// any browser they sign in on at the portal reaches this Mac without a code.
 import { useState } from "react"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
@@ -7,20 +5,16 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 
-/** On the Mac the default browser opens by itself. A browser elsewhere goes there itself, and comes back to the portal. */
 async function signIn() {
   const { link } = await send("account", { in: true })
   if (away() && link) location.assign(link)
 }
 
-/** What is true of the sign-in just now, in a line. */
 function state(account: { asked?: true; why?: string }) {
   if (account.asked) return "Finish signing in in your browser, then press “Link this Mac” there."
   return account.why ?? "Use Pact from any browser you sign in on, without pairing."
 }
 
-/** The other way in, begun at the portal: a signed-in page there shows a code under "Add a Mac". Typed here, this
- *  Mac's sign-in is finished on that page, for the same account. */
 function Code() {
   const [code, setCode] = useState("")
   const { busy, why, run } = useAction()
@@ -45,7 +39,7 @@ function Code() {
 
 export function Account() {
   const account = useView("account")
-  if (!account) return null // there is no signing in here
+  if (!account) return null
   return (
     <Card as="section" className="data" aria-labelledby="account">
       <div className="account-who">
@@ -71,7 +65,6 @@ export function Account() {
   )
 }
 
-/** At first run: offered, and never in the way. */
 export function AccountOffer() {
   const account = useView("account")
   if (!account) return null

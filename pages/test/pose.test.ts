@@ -13,7 +13,6 @@ test("it holds still only when it is not seen, when stillness is asked for, or w
   assert.equal(moves("resting", 5, false, false), false)
   assert.equal(moves("resting", 5, true, true), false)
   assert.equal(moves("working", 5, false, true), false)
-  // moods that settle: a question can wait all afternoon
   assert.equal(moves("asking", 5, true, false), true)
   assert.equal(moves("asking", 7, true, false), false)
   assert.equal(moves("eyes shut", 3, true, false), false)

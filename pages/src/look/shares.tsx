@@ -1,5 +1,3 @@
-// Who pays for what is bought together. The shares are whole cents and add up to the price exactly; until they do,
-// the card can't ask.
 import { useEffect, useState } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import type { Money } from "../../../engine/src/types.ts"
@@ -21,7 +19,6 @@ export function WhoPays({ job, price, onShares }: { job: string; price: Money; o
   const people = [...inIt.filter((person) => person.you), ...inIt.filter((person) => !person.you)]
   const name = (person: (typeof people)[number]) => (person.you ? "You" : cut(person.name))
 
-  // Equal shares are whole cents, and what is left over goes to the first ones, a cent each.
   const equal = people.map((person, i) => [person.id, Math.floor(price.cents / people.length) + (i < price.cents % people.length ? 1 : 0)] as const)
   const chosen = people.map((person) => [person.id, typed[person.id]?.trim() ? typedCents(typed[person.id]!, price.currency) : 0] as const)
   const unread = chosen.some(([, cents]) => cents === undefined)

@@ -1,5 +1,3 @@
-/* The app's window and the portal: a list of places down the left, one page beside it.
-   On a narrow window the places move to the bottom edge. Nothing leaves room for the circle. */
 html { background: var(--sheet) }
 .stage { background: transparent }
 body { min-height: 100dvh }
@@ -10,7 +8,6 @@ body { min-height: 100dvh }
 .rail nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 500; text-decoration: none }
 .rail nav a:hover { background: var(--bubble) }
 .rail nav a[aria-current] { background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 55%, transparent)); font-weight: 650 }
-/* The theme's button, and right of it, flush with the edge, the one for which Mac. */
 .rail-end, .head-end { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .rail-end { margin-top: auto; padding-left: 8px }
 .rail .menu-list, .rail .theme > .problem { top: auto; bottom: calc(100% + 8px); left: 8px; right: auto }
@@ -18,24 +15,16 @@ body { min-height: 100dvh }
 
 main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 [data-app] main { padding-top: 34px }
-/* One measure for every page: each starts at the same left edge and is as wide as the next. A window up to about
-   1900 wide is filled to the page's own margins; a wider one leaves the rest free on the right. */
 .page { display: flex; flex-direction: column; gap: 26px; max-width: 96rem }
-/* The first row is as high as the circle with its line: the title on the left, the page's own controls on the right. */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
 .page-title, .page-side { min-width: 0 }
 .page-side { display: flex; justify-content: flex-end; margin-left: auto }
 .page-side .buttons { justify-content: flex-end }
-/* In the app's own pages the circle keeps a little air above it; over another app's window its top is the window's edge. */
 #root > .home { top: max(12px, env(safe-area-inset-top)) }
-/* Beside the list of places, the circle and its line lie at the centre of what is right of it, not of the window.
-   Both sides of the first row are measured from there, not from the page. */
 @media (min-width: 62em) {
   #root > .home { left: calc(50% + var(--rail) / 2); max-width: calc(100vw - var(--rail) - 24px) }
   main { --clear: 6.5rem; --middle: calc(50vw - var(--rail) / 2 - clamp(16px, 3vw, 40px)) }
-  /* The row keeps the circle's height free, and the title stands at its foot, on what it names: the air is above it, beside the circle. */
   .page-head { display: grid; grid-template-columns: calc(var(--middle) - var(--clear)) calc(2 * var(--clear)) minmax(0, 1fr); align-items: end; gap: 0; min-height: 124px }
-  /* A strip above the page lies left of the circle, never under it. It takes some of the height the first row kept free. */
   main > .call-strip, main > .lost { max-width: calc(var(--middle) - var(--clear)) }
   main:has(> .call-strip) .page-head { min-height: 48px }
   main:has(> .call-strip ~ .call-strip) .page-head { min-height: 0 }
@@ -43,12 +32,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .page-side { grid-column: 3; justify-self: end; width: 100% }
   #root .circle-line { max-width: min(12rem, 100%) }
 }
-/* Where the room beside the circle is tightest, the title is a size smaller and the facts under it are cut after three lines. */
 @media (min-width: 62em) and (max-width: 74.99em) { .page .page-head h1 { font-size: 1.5rem } }
 .job-sub > span:not(.chip) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100% }
 .page h1 { font-size: clamp(1.75rem, 1.4rem + 1vw, 2.125rem); font-weight: 720; letter-spacing: -.03em }
-.page h1:focus { outline: none } /* it is only read from here on, not pressed */
-/* A whole wish can be a title. It is cut with dots here and shown whole under "You asked". */
+.page h1:focus { outline: none }
 .page h1 { display: -webkit-box; width: 100%; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden }
 .page h2 { font-size: 1.25rem; font-weight: 700 }
 .page h3 { font-size: 1.0625rem; font-weight: 650 }
@@ -65,7 +52,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .notice p { flex: 1 1 16rem }
 
 .ask-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100% }
-/* The task box: the words, the accepted parts as tags, and under it the next part's three options. Each part has a colour. */
 .task { gap: 0; text-align: start }
 .task [data-part="when"] { --b: light-dark(#dcebff, #16304f); --f: light-dark(#0f4a94, #9cc8ff); --l: light-dark(#2f7be6, #2f8bff) }
 .task [data-part="often"] { --b: light-dark(#dff2d6, #1d3a1c); --f: light-dark(#2c6312, #b3e6a0); --l: #4f9d2c }
@@ -88,7 +74,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task-ask { width: 100% }
 .task-lab { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; margin: 14px 2px 8px; font-size: .8125rem; font-weight: 700; color: var(--f) }
 .task-hint { color: var(--soft); font-weight: 500 }
-@media (hover: none) { .task-hint { display: none } } /* no Tab key there */
+@media (hover: none) { .task-hint { display: none } }
 .task-dots { display: inline-flex; gap: 4px }
 .task-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--soft); animation: task-dot 1.2s ease-in-out infinite }
 @keyframes task-dot { 50% { opacity: .3 } }
@@ -99,7 +85,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task-chip { min-height: 40px; max-width: 100%; padding: 7px 14px; border: 1.5px solid color-mix(in srgb, var(--l) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--b) 55%, transparent); color: var(--f); font-size: .96875rem; font-weight: 650; text-align: start }
 .task-chip[data-first] { border-color: var(--l); background: var(--b) }
 .task-chip:not(:disabled):hover { border-color: var(--l) }
-/* Chips that are on their way, in the colour of their part. Nothing in the row can be pressed or takes the caret. */
 .task-chips .task-sk { height: 40px; border-radius: 999px; background: var(--b) }
 .task-skip { min-height: 40px; padding: 7px 8px; color: var(--soft); font-size: .96875rem; font-weight: 650 }
 .task-skip:not(:disabled):hover { color: var(--ink) }
@@ -112,7 +97,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task > .problem { margin-top: 10px }
 .learnings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: 18px }
 .learnings .lines li > span:first-child { flex: 1; display: grid }
-.learnings .panel > h2, .learnings .panel > .row:first-child { display: flex; align-items: center; min-height: 44px } /* the two headings stand on one line, with or without a button beside them */
+.learnings .panel > h2, .learnings .panel > .row:first-child { display: flex; align-items: center; min-height: 44px }
 .ask-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; width: 100%; padding: 4px 18px 8px }
 .ask-options label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600 }
 .ask-options .row { min-height: 44px; font-size: .9375rem; font-weight: 600 }
@@ -123,13 +108,12 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .still img { width: 100%; height: 100%; object-fit: cover }
 .row-words { flex: 1; min-width: 0 }
 .your-mac h2 { font-size: 1.0625rem; font-weight: 650 }
-.your-mac .row-words p { display: block } /* its one line says what it is: never cut short */
+.your-mac .row-words p { display: block }
 .hero .your-mac { width: 100%; margin-top: 18px; text-align: start }
 .row-words :is(h2, h3), .row-words p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .row-words p { color: var(--soft); font-size: .9375rem }
 
-/* Now with nothing going on: the avatar and the question in the middle, and under them the task box and the cards across the page's whole measure. */
-.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 76rem; min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center } /* in the middle, so it stops sooner than a page that starts at the left: a box to write in is not as wide as the widest window */
+.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 76rem; min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center }
 .hero-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 14px; width: 100% }
 .hero-notes:empty { display: none }
 @media (min-width: 48em) { .hero .task-box { min-height: clamp(112px, 18dvh, 216px) } }
@@ -139,7 +123,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .hero .notice, .hero .notice .buttons { justify-content: center }
 
 .away { position: fixed; z-index: 15; left: 50%; bottom: 14px; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); padding: 10px 20px; border-radius: 999px; font-weight: 600; font-size: .9375rem; text-align: center; animation: appear .3s }
-/* Asked on every page, so it stands over the page's lower edge and moves nothing. */
 .closing { position: fixed; z-index: 15; left: 50%; bottom: 14px; translate: -50% 0; width: min(36rem, calc(100vw - 24px)); animation: appear .3s }
 .alone { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 24px; text-align: center }
 .alone h1 { font-size: 1.75rem; max-width: 18em }
@@ -153,7 +136,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .rail nav { position: fixed; z-index: 12; inset: auto 0 0; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet) }
   .rail nav ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) }
   .rail nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 2px 0; font-size: .6875rem }
-  /* The window's three buttons have no list beside them here, so what scrolls stays off them. */
   [data-app] main::before { content: ""; position: fixed; z-index: 9; inset: 0 0 auto; height: 34px; background: linear-gradient(var(--sheet) 80%, transparent) }
   main { padding: 62px 16px calc(84px + env(safe-area-inset-bottom)) }
   .away, .closing { bottom: calc(72px + env(safe-area-inset-bottom)) }
@@ -166,7 +148,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .panel { padding: 18px }
 }
 
-/* ---------- One job ---------- */
 .job-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px }
 .job-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); align-items: start; gap: 24px }
 .job-main, .job-side { display: flex; flex-direction: column; gap: 24px; min-width: 0 }
@@ -186,18 +167,14 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hue) }
 .who[data-who="you"]::before { background: #f3a81a }
 .seen { display: grid; gap: 10px; justify-items: start }
-/* As large as the picture shows: a finger is placed by it. */
 .live-screen { position: relative; width: min(100%, calc(70vh * var(--shape, 1.5))); margin-inline: auto }
 .live-screen[data-press] { cursor: pointer }
-/* Only the picture itself: the avatar on it has canvases of its own. */
 .live-screen > img, .live-screen > canvas { display: block; width: 100%; height: auto; border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
 .live-screen[data-fingers] { overflow: hidden; border-radius: 20px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 .live-screen[data-fingers] > canvas { transform-origin: 0 0 }
 .live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .live > .buttons > .btn[aria-pressed="true"] { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
 .live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
-/* Pact's own keyboard. A key is its whole place, so that no tap falls between two, and its face lies inside it.
-   On a phone it is as wide as the window, as the phone's own keys are. */
 .board-fit { justify-self: stretch; min-width: 0; scroll-margin-block: 12px calc(76px + env(safe-area-inset-bottom)) }
 .board { display: flex; flex-direction: column; max-width: 32rem; margin-inline: auto; padding: 3px 2px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 .board-row { display: flex }
@@ -206,7 +183,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .board-key[data-letter] .board-cap { font-size: 1.3125rem; font-weight: 500; color: var(--ink) }
 .board-key[data-lean="right"] .board-cap { left: calc(100% / 3 + 2px) }
 .board-key[data-lean="left"] .board-cap { right: calc(100% / 3 + 2px) }
-/* The other keys, in one row that goes sideways where the window is too narrow for them. */
 .board-row[data-bar] { overflow-x: auto; scrollbar-width: none }
 .board-row[data-bar] .board-key { flex-basis: 34px; flex-shrink: 0; height: 46px; touch-action: pan-x }
 .board-key[data-down] .board-cap { background: var(--tint); color: var(--ink) }
@@ -214,7 +190,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .board-key[data-locked] .board-cap { box-shadow: inset 0 0 0 2px #2b2524 }
 .board-key:focus-visible { outline: 0 }
 .board-key:focus-visible .board-cap { outline: 3px solid var(--ink); outline-offset: -3px }
-/* Under a finger the letter can't be seen: it rises above it. */
 @media (pointer: coarse) { .board-key[data-letter][data-down] .board-cap { z-index: 1; translate: 0 -50px; scale: 1.25; background: var(--warm); color: var(--on-warm); box-shadow: 0 0 0 1px var(--line), 0 8px 18px -6px light-dark(rgba(90, 60, 50, .5), rgba(0, 0, 0, .8)) } }
 @media (max-width: 32em) { .board { margin-inline: calc(50% - 50vw); border-radius: 14px } }
 .board[data-desk] { max-width: 46rem; padding: 6px }
@@ -225,11 +200,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .live-private .field { flex: 1; min-width: 0 }
 .live-old { position: absolute; inset: auto 12px 12px; padding: 6px 14px; border-radius: 999px; text-align: center; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: .875rem }
 .live-bar { display: flex; align-items: center; gap: 10px; width: 100%; font-size: .9375rem }
-/* What was said, in a box of its own that scrolls, with the box to say more under it. */
 .said { display: flex; flex-direction: column }
 .said-lines { display: flex; flex-direction: column; height: min(22rem, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px 8px; border-radius: 20px 20px 0 0 }
 .said-lines:focus-visible { outline-offset: -3px }
-.said-lines .chat { margin-top: auto } /* a few lines lie at the bottom, by the box */
+.said-lines .chat { margin-top: auto }
 .said-lines > .note { margin: auto; text-align: center }
 .said .say { margin: 4px 8px 8px }
 .chat { display: flex; flex-direction: column; gap: 8px }
@@ -239,7 +213,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .chat li[data-from="you"] p { border-radius: 18px 18px 6px; background: var(--warm); color: var(--on-warm) }
 .chat time { padding: 0 6px; font-size: .75rem; color: var(--soft) }
 .say { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px }
-/* What their own Pact offers them, under a chat's lines and above its box, where it is seen on a phone with its keys up: one small line that only their windows show */
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 8px 0; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--bubble); font-size: .9375rem }
 .offer-words { display: flex; flex-direction: column; flex: 1 1 14em; min-width: 0; font-weight: 600 }
 .offer-words > .note { font-size: .8125rem; font-weight: 400 }
@@ -288,20 +261,19 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .numbered li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: .8125rem; font-weight: 700; background: var(--warm); color: var(--on-warm) }
 .buttons.end { justify-content: flex-end }
 .address { overflow-wrap: anywhere }
-.mailed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px } /* addresses or friends, each with its state */
+.mailed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
 .mailed .row { flex-wrap: nowrap; align-items: start }
 .mailed .btn { flex: none; white-space: nowrap }
 .friends-list { gap: 0 }
 .friends-list li { padding-block: 12px; border-bottom: 1px solid var(--line) }
 .friends-list li:last-child { border-bottom: 0 }
-.let-in { background: var(--warm); color: var(--on-warm) } /* a friend let them into a job: over their own pages */
+.let-in { background: var(--warm); color: var(--on-warm) }
 .let-in .link { color: inherit; font-weight: 700 }
-.friends-list .labels { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px } /* what else a friend is */
+.friends-list .labels { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
 .draft { display: flex; flex-direction: column; gap: 10px; height: min(15rem, 32dvh); overflow: auto; padding: 12px 14px; border-radius: 16px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
 
 @media (max-width: 62em) { .job-columns { grid-template-columns: minmax(0, 1fr) } }
 
-/* ---------- History ---------- */
 .search { display: flex; align-items: center; gap: 8px; width: min(100%, 20rem); padding: 0 8px 0 16px; border-radius: 999px; color: var(--soft) }
 .search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--ink); border-radius: 999px; padding: 0 8px }
 .history-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 100% }
@@ -336,7 +308,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .history-why > .buttons .btn { width: 100% }
 .history > .empty { align-content: start }
 
-/* Promises: the list is History's, and an open one's row holds its last and next look */
 .promises .history-list > h2 { font-size: 1.25rem }
 .promises .history-list > h2:not(:first-child) { margin-top: 14px }
 .promises .history-rows { list-style: none }
@@ -355,7 +326,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .promise-one > h3 { margin-top: 8px }
 .promise-one > .link { align-self: flex-start }
 .promise-word { font-size: 1.0625rem }
-.promise-ask > p { flex: 1 1 100% }
 .promise-ended { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--mint); color: var(--on-mint) }
 .promise-ended .icon { flex: none; margin-top: 3px }
 .promise-ended[data-state="broken"] { background: var(--warm); color: var(--on-warm) }
@@ -374,7 +344,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .promise-found { overflow-wrap: anywhere }
 .promise-trail > li[data-note] .promise-found { color: var(--soft) }
 .promise-trail > li[data-note="you"] .promise-found, .promise-trail > li[data-note="room"] .promise-found { color: var(--ink); font-weight: 600 }
-/* A tip is somebody else's word, not Pact's own look: it stands apart, and is never set as a finding */
 .promise-trail > li[data-note="tip"] .promise-found { color: var(--ink) }
 .tips-sent { padding: 4px 16px }
 .tips-sent > li { grid-template-columns: 9.5em minmax(0, 1fr) }
@@ -398,10 +367,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .history-why { position: static; max-height: none }
 }
 
-/* ---------- Replay ---------- */
 /* The choice of what to play comes first on screen, and last in the markup so that it follows the player by keyboard. */
 .replay { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
-.replay > .sk { align-self: center; width: min(100%, 62dvh * 1.6); aspect-ratio: 1.6 } /* the recording, before its own shape is known */
+.replay > .sk { align-self: center; width: min(100%, 62dvh * 1.6); aspect-ratio: 1.6 }
 .segment { order: -1; align-self: flex-end; display: inline-flex; gap: 4px; padding: 5px; border-radius: 999px }
 .segment label { position: relative; display: grid; cursor: pointer }
 .segment input { position: absolute; opacity: 0; inset: 0; cursor: pointer }
@@ -411,8 +379,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .screen { position: relative; align-self: center; width: 100%; overflow: hidden; background: #fff }
 .screen video { display: block; width: 100%; height: 100%; object-fit: cover }
 .screen canvas.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-/* The avatar on a picture of the window, live or played back: its small home at the top centre, and the light when
-   it is out. Where the light can't be drawn, it stays at home and the spot has a plain ring. */
 .on-picture { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none }
 .live-screen .on-picture { border-radius: 20px }
 .on-picture .circle { position: absolute; z-index: 1 }
@@ -422,7 +388,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .transport { gap: 14px; padding: 14px 18px }
 .transport-top { display: flex; align-items: center; gap: 14px }
 .btn.round.big { width: 52px; height: 52px }
-/* Our own track: what has played in gold, what is to come soft. */
 .transport input[type="range"] { flex: 1; min-width: 0; height: 32px; appearance: none; background: none; cursor: pointer; --track: linear-gradient(90deg, #eea01e var(--played), light-dark(#eadfda, #463a49) var(--played)) }
 .transport input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track) }
 .transport input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 3px solid #fff; border-radius: 50%; background: #e2920f; box-shadow: 0 1px 5px rgba(80, 50, 30, .45) }
@@ -438,7 +403,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .track .who { max-width: 100%; font-weight: 500 }
 .recording { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px }
 
-/* ---------- Recipes ---------- */
 .recipes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; gap: 16px }
 .recipes-list { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .recipes-list > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: 12px }
@@ -472,7 +436,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .use summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; min-height: 32px; color: var(--soft); font-size: .9375rem; cursor: pointer; list-style: none }
 .use summary::-webkit-details-marker { display: none }
 .use details .labelled { margin-top: 10px }
-/* One or two of them leave room beside them. */
 @media (min-width: 75em) {
   .recipes[data-few] { grid-template-columns: 13rem minmax(0, 1fr) }
   .recipes[data-few] .recipe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 16px 32px; padding: 26px 28px }
@@ -480,7 +443,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 }
 .inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100% }
 .inline .field { flex: 1 1 10rem; width: auto }
-/* A field with its name over it: the button stands beside the field, not beside the name. */
 .second-mac { align-items: flex-end }
 .second-mac > p { flex: 1 1 100% }
 .second-mac > .labelled { flex: 1 1 10rem; max-width: 36rem }
@@ -491,8 +453,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .recipes[data-picked] > .recipes-list, .recipes:not([data-picked]) > .panel { display: none }
 }
 
-/* ---------- Passport and Limits ---------- */
-/* The card keeps a card's width; the two lists take the rest of the page's measure. */
 .passport { display: grid; grid-template-columns: minmax(18rem, 30rem) minmax(0, 1fr); align-items: start; gap: 32px }
 .passport-side { display: flex; flex-direction: column; gap: 12px }
 .passport-side .act, .passport-side .act .btn, .passport-side > .btn { width: 100% }
@@ -512,8 +472,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--line) }
 .lines li:last-child { border-bottom: 0 }
 .lines li > span { min-width: 0 }
-.lines li > span:has(+ .switch) { flex: 1 } /* long words go onto a second line, and the switch stays beside them */
-.lines li > span > span:not(.chip) { display: block } /* a chip keeps its own shape, with its words in its middle */
+.lines li > span:has(+ .switch) { flex: 1 }
+.lines li > span > span:not(.chip) { display: block }
 .lines .tick { flex: 1; min-height: 44px; font-size: 1rem }
 .lines .tick .names { display: block; font-weight: 400 }
 .lines .tick:has(:checked) { font-weight: 650 }
@@ -526,11 +486,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .always .chip { justify-content: center; width: 100%; height: 100%; min-height: 44px; padding-block: 8px; border-radius: 22px; line-height: 1.3; text-align: center }
 .yours { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px }
 .yours > div { flex: 1 1 14rem; min-width: 0 }
-/* Without the side bar the card and the two lists still stand side by side while there is room. On a phone they are one column of one width. */
 @media (max-width: 62em) { .passport { grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr) } }
 @media (max-width: 44em) { .passport { grid-template-columns: minmax(0, 1fr) } .passport-side, .passport-lists { max-width: 24rem; width: 100%; justify-self: center } }
 
-/* ---------- Settings and This Mac ---------- */
 .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 14px }
 .ai-side { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto }
 .ai > span:first-child { flex: 1 1 9rem }
@@ -544,7 +502,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .avatar-face .face { max-width: 100% }
 .avatars input:checked ~ .avatar-face { background: var(--card); box-shadow: 0 0 0 2px #f7a01f, 0 10px 24px -12px rgba(240, 130, 60, .8) }
 .avatars input:checked ~ span { font-weight: 700 }
-/* The parts of one page, under its heading. */
 .tabs ul { display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 999px; background: var(--bubble) }
 .tabs li { min-width: 0 }
 .tabs a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border-radius: 999px; font-weight: 550; text-decoration: none; white-space: nowrap }
@@ -552,12 +509,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .tabs a[aria-current] { background: var(--card); font-weight: 700 }
 .tabs a .unseen { margin-left: 8px }
 @media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 } .tabs a { padding: 0 8px } .tabs-row > .tabs { flex: 1 1 100% } }
-/* As many across as fit, read left to right and then down. A row's cards are as high as its highest. */
 .setting-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 10px }
 .setting-cards > li { display: grid }
 @media (min-width: 48em) { .setting-cards { gap: 14px } }
 .version { margin-top: 20px; text-align: center }
-/* The side bar's foot says the version between its two buttons; without a side bar it is under Settings. */
 .rail-version { position: absolute; left: calc(50% + 4px); translate: -50%; color: var(--soft); text-decoration: none; white-space: nowrap }
 .rail-version i { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--on-warm); vertical-align: 1px }
 @media (min-width: 62em) { .version.no-rail, .version .no-rail { display: none } }
@@ -569,7 +524,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .rail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 2px }
 .rail-top .brand { align-self: center }
 .passport-door { flex: none; color: inherit }
-/* On a phone the avatar is in the middle of the top edge: the door is left of it, beside the name. */
 @media (max-width: 61.99em) { .rail-top { display: contents } .rail .passport-door { margin: 0 auto 0 -8px } }
 .tabs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
 .tabs-row > .history-tools { flex: 1 1 16rem; width: auto }
@@ -577,7 +531,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .dialog .passport-more { align-self: center }
 .this-mac { display: flex; align-items: center; gap: 16px; padding: 16px 20px; text-decoration: none }
 .this-mac > span { flex: 1; min-width: 0; display: grid }
-/* Words on the left with their note under them, the button on the right. On a phone the button comes last. */
 .page .data { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 16px; padding: 16px 20px }
 .data > :not(.buttons) { grid-column: 1 }
 .data > .buttons { grid-column: 2; grid-row: 1 }
@@ -606,7 +559,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .kept .btn { grid-column: 2 / -1; justify-self: start }
 }
 
-/* ---------- Set-up: one column, one thing to do ---------- */
 .setup { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; max-width: 27rem; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 28px; text-align: center }
 [data-app] .setup { padding-top: 40px }
 .setup-top { display: flex; align-items: center; justify-content: space-between; width: 100% }
@@ -619,7 +571,6 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .setup-body > .act { align-self: center; align-items: center }
 .setup > .btn { width: 100%; min-height: 52px; margin-top: auto; font-size: 1.0625rem }
 .setup .problem { justify-content: center }
-/* In a wide window the button follows what it goes on from, and the longest step stands in the middle. */
 @media (min-width: 40em) {
   .setup { padding-top: max(16px, (100dvh - 44rem) / 2) }
   [data-app] .setup { padding-top: max(40px, (100dvh - 44rem) / 2) }
@@ -638,20 +589,16 @@ label.choice { cursor: pointer }
 .choice:has(input:checked) > .icon { visibility: visible }
 .choice:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px }
 
-/* Phones and browsers, and pairing one */
 .kept.browser { grid-template-columns: auto minmax(0, 1fr) auto }
 @media (max-width: 40em) { .kept.browser .btn { grid-column: 2 / -1; justify-self: start } }
 .pair-ask { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; text-align: center }
 .qr { display: block; width: min(100%, 16rem); height: auto; margin: 0 auto; border-radius: 12px }
 
-/* Which Mac, in a browser paired with several. Its list is as wide as the row it is in, so that it stays inside the
-   list of places. */
 .rail .which-mac { position: static }
 @media (min-width: 62em) { .rail .which-mac .menu-list { left: 8px; right: 0; width: auto; min-width: 0 } }
 
 .copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }
 
-/* Someone who says a second yes: one column, and nothing else around it. */
 .second-page { grid-column: 1 / -1; width: 100%; min-width: 0 }
 .second-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 40rem; margin: 0 auto; padding: 18px 20px 0 }
 main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem; margin: 0 auto; padding: 20px 20px 80px }
@@ -660,7 +607,6 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .second-site { font-weight: 600; overflow-wrap: anywhere }
 .lost { margin: 0 0 14px; padding: 12px 20px; border-radius: 18px; font-weight: 600 }
 .stack { display: flex; flex-direction: column; gap: 8px }
-/* ---------- Circles ---------- */
 .rail-circles li a { min-height: 36px; margin-left: 32px; padding: 0 12px; font-size: .9375rem }
 .rail-circles li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0 }
 @media (max-width: 61.99em) { .rail nav .rail-circles { display: none } }
@@ -671,10 +617,8 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .cluster { display: flex; justify-content: center; min-height: 52px }
 .cluster .face + .face, .cluster .sk + .sk { margin-left: -10px }
 
-/* On a wide window the chosen circle's panel lies beside the list. */
 .circles-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-card[aria-current] { outline: 2px solid var(--ink); outline-offset: -2px }
-/* A room's rule: one line under its title, with who can change it */
 .room-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 }
 .circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
@@ -704,12 +648,10 @@ button.name { min-height: 24px }
 .circle-side > .buttons { flex-direction: row }
 .dialog fieldset.avatars { display: grid; gap: 8px }
 
-/* ---------- A room ---------- */
 .invited { flex-direction: column; align-items: flex-start }
 .invited > * { flex: none }
 .in-room { display: flex; flex-wrap: wrap; gap: 18px 12px }
 .in-room .someone { width: 5rem }
-/* Eight are one row where there is room, and two rows of four on a phone. */
 @media (max-width: 47.99em) { .in-room { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 8px } .in-room .someone { width: auto } }
 .group-ask { gap: 8px }
 .group-ask .ask-title { font-size: 1.125rem }
@@ -724,7 +666,6 @@ button.name { min-height: 24px }
 .invited > p { flex: none }
 .room-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100% }
 
-/* A job for several people */
 .parts { display: flex; flex-direction: column; border-radius: 22px; background: var(--card); padding: 4px 16px; list-style: none }
 .part { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 12px 0; min-width: 0 }
 .part + .part { border-top: 1px solid var(--bubble) }
@@ -786,12 +727,10 @@ button.name { min-height: 24px }
   .judge .btn { padding-inline: 8px }
 }
 
-/* Someone else in a job */
 .friend-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
 .friend-line p { margin: 0 }
 .friend h1 { display: flex; align-items: center; gap: 10px }
 label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
-/* 0.3: Watch and Control in a room, and the sign that a Mac is recording */
 .who-can, .their-mac { margin-top: 16px }
 .who-can { padding: 18px 20px 10px }
 .who-can > h2 { margin: 0 0 6px }
@@ -816,13 +755,12 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .their-mac > .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .share-recipe { margin-top: 12px }
 .try-room { margin-top: 12px }
-/* ---------- 0.5: a call ---------- */
 .call-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 8px 10px 8px 14px; border-radius: 999px }
 .call-strip-to { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; font-weight: 600; text-decoration: none; color: inherit }
 .call-strip-to .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .call { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center }
 .call > * { max-width: 100% }
-.page:has(> .call) { max-width: none } /* its middle is the window's middle, under the circle */
+.page:has(> .call) { max-width: none }
 .call-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600 }
 .call-said { margin: 0; font-size: clamp(1.375rem, 4.5vw, 2rem); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance }
 .call-job { display: flex; flex-direction: column; gap: 2px; margin: 0 }
@@ -854,29 +792,25 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .call-sound [aria-current] { font-weight: 700 }
 .room-call { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px 10px 20px; border-radius: 24px }
 
-/* Signing in */
 .account-who { display: flex; align-items: center; gap: 14px; min-width: 0 }
 .account-code { max-width: 24rem; margin-inline: auto }
 .add-code { letter-spacing: .12em; user-select: all }
 .account-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px }
 
-/* The one window that invites someone */
-.invite-roles > :is(.note, .labelled) { margin-left: 30px } /* under the tick it belongs to */
+.invite-roles > :is(.note, .labelled) { margin-left: 30px }
 .invite-roles .tick:has(:disabled) { cursor: default }
 .invite-link { display: grid; gap: 12px; padding: 16px; border-radius: 20px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
 .invite-list { list-style: none; margin: 0; padding: 0 }
 .invite-list li { display: grid; gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--line) }
 .invite-list li:last-child { border-bottom: 0 }
 .dialog h3 { font-size: 1.0625rem }
-.let-them { display: grid; gap: 10px; padding: 14px 18px; border-radius: 20px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .7) } /* a question for the owner, ringed as a notice is */
+.let-them { display: grid; gap: 10px; padding: 14px 18px; border-radius: 20px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .7) }
 .invite-list .let-them { padding: 12px 14px }
 
-/* The Circle page: one row for each Pact in it. */
 .pact-initial { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gold); color: #2b2524; font-weight: 800 }
 .friends-list .row { justify-content: flex-start; gap: 12px }
 .friends-list .pact-who { flex: 1; min-width: 0 }
 
-/* A room's chat, and the mark that something new came in one. */
 .room-chat .said-lines { height: auto; min-height: 9rem; max-height: min(26rem, 55dvh) }
 .chat li[data-pact] p { background: none; box-shadow: inset 0 0 0 1.5px var(--line) }
 .chat .chat-job { align-self: center; align-items: center; max-width: 100%; text-align: center; font-size: .875rem; color: var(--soft) }
@@ -888,11 +822,8 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .chat-strip { border-radius: 24px }
 .chat-strip .btn { flex: none; white-space: nowrap }
 @media (max-width: 61.99em) { .rail nav li { position: relative } .rail nav a .unseen { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0 } }
-/* A part of Settings on a page of its own is named by the page. Account's heading is the person's name, and stays */
 .setting-one:not([data-section="account"]) .panel h2 { display: none }
 .setting-one .panel > .row:first-child { justify-content: flex-end }
-/* A part's page is as wide as every other page. Several panels stand two across, and in a wide panel the rows do:
-   a name stays near its switch. The lines between rows are drawn above each, and the first row's falls outside. */
 .setting-one { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: 14px }
 @media (min-width: 62em) {
   .setting-one .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); column-gap: 48px; overflow: hidden }
@@ -904,4 +835,4 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
   .setting-one[data-section="look"] .panel > .inline { width: 20rem }
   .setting-one[data-section="look"] .panel > .problem { grid-column: 1 / -1 }
 }
-.page .data > p { max-width: 46rem } /* a sentence, not a line as long as the window */
+.page .data > p { max-width: 46rem }

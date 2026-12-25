@@ -1,6 +1,3 @@
-// This browser's sign-in to the person's account, and what it is for: finding the Macs that are signed in to
-// the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
-// The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
 import { limits, minutes } from "../../../engine/src/limits.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import type { Paired } from "../../../sealed/src/browser.ts"
@@ -12,17 +9,15 @@ import { newSigning } from "../../../sealed/src/sign.ts"
 import { nameOfThis } from "./name.ts"
 
 export type Mac = { meet: string; line: string; name: string }
-/** What came back in the address from signing in. mac: it was a Mac that asked, and this page hands it the answer. */
 export type Returned = { mac: { meet: string; state: string; code: string } } | { code: string; state: string } | { failed: true }
 
-const ASKED = "pact.signin" // only for this tab, until the answer is back
-const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
-const INVITED = "pact.invite" // only for this tab: the token of an invitation, while its person signs in
+const ASKED = "pact.signin"
+const ADDING = "pact.adding"
+const INVITED = "pact.invite"
 const LASTS = minutes(limits.relay.signInMinutes)
 const home = () => `${location.origin}/`
 
 let asking: Promise<Project | null> | undefined
-/** The sign-in server's public values. Nothing: there is no signing in here, and pairing with a code is the way. */
 export const config = () => asking ??= fetch("/account/config", { cache: "no-store" })
   .then(async (response) => {
     const said = response.ok ? ((await response.json()) as Partial<Project>) : undefined
@@ -30,7 +25,6 @@ export const config = () => asking ??= fetch("/account/config", { cache: "no-sto
   })
   .catch(() => null)
 
-/** Read once, as the page opens. It leaves the address at once, so it stays out of history. */
 export function returned(): Returned | undefined {
   const query = new URLSearchParams(location.search)
   if (!["code", "state", "error"].some((name) => query.has(name))) return
@@ -41,7 +35,6 @@ export function returned(): Returned | undefined {
   return mac ? { mac: { meet: mac[1]!, state, code } } : { code, state }
 }
 
-/** Off to the account's site to sign in or make an account. It comes back to this page. */
 export async function start(): Promise<void> {
   const project = await config()
   if (!project) throw new Error("Signing in isn’t available right now. Pair with a code instead.")
@@ -54,14 +47,13 @@ export async function start(): Promise<void> {
   location.assign(url)
 }
 
-/** The answer belongs to what this tab asked, or it counts for nothing. */
 export async function finish(back: { code: string; state: string }): Promise<SignedIn> {
   const failed = new Error("Signing in didn’t finish. Start again in this tab.")
   let asked: { state?: string; verifier?: string; until?: number } = {}
   try {
     asked = Object(JSON.parse(sessionStorage.getItem(ASKED) ?? "{}"))
     sessionStorage.removeItem(ASKED)
-  } catch { /* nothing was asked */ }
+  } catch {}
   const project = await config()
   if (!project || !asked.verifier || asked.state !== back.state || !(Date.now() <= (asked.until ?? 0))) throw failed
   const account = await tokens({ code: back.code, verifier: asked.verifier }).catch(() => null)
@@ -70,7 +62,6 @@ export async function finish(back: { code: string; state: string }): Promise<Sig
   return account
 }
 
-/** The portal asks the sign-in server: these pages talk to nobody else. Nothing: it says no. */
 async function tokens(body: { code: string; verifier: string } | { refresh: string }): Promise<SignedIn | null> {
   const response = await fetch("/account/token", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   if (response.status === 401) return null
@@ -78,14 +69,14 @@ async function tokens(body: { code: string; verifier: string } | { refresh: stri
   return (await response.json()) as SignedIn
 }
 
-/** A token that still counts, renewed when it is about to end. One tab at a time: the old one is used up by it. */
+/** One tab at a time: renewing uses the old token up. */
 async function token(): Promise<string | undefined> {
   const renewed = async () => {
     const account = await signedIn()
     if (!account) return
     if (account.tokens.until - Date.now() > 60_000) return account.tokens.access
     const next = await tokens({ refresh: account.tokens.refresh })
-    if (!next) return void (await forgetSignedIn()) // signed out at the account's site
+    if (!next) return void (await forgetSignedIn())
     await keepSignedIn(next)
     return next.tokens.access
   }
@@ -98,7 +89,6 @@ async function ask(what: "macs" | "enter" | "out" | "invite", body: unknown) {
   return fetch(`/account/${what}`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: JSON.stringify(body) })
 }
 
-/** The account's Macs that are here now. Nothing: this browser is no longer signed in. */
 export async function macs(): Promise<Mac[] | undefined> {
   const response = await ask("macs", {})
   if (!response) return
@@ -107,7 +97,6 @@ export async function macs(): Promise<Mac[] | undefined> {
   return ((await response.json()) as { macs: Mac[] }).macs
 }
 
-/** Let in to one Mac, with keys made here for it, and kept as a paired browser is. Nothing: the Mac didn't let it in. */
 export async function enterMac(mac: Mac): Promise<Paired | undefined> {
   const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32)))
   const response = await ask("enter", { meet: mac.meet, print: printOf(pass), key: b64(me.public), sign: sign.key, name: nameOfThis() })
@@ -117,29 +106,23 @@ export async function enterMac(mac: Mac): Promise<Paired | undefined> {
   return paired
 }
 
-/** Signed out in this browser: its sign-in goes, and so does its way to every Mac that it reached by signing in. */
 export async function signOut(): Promise<void> {
-  // The keys this browser left under its account go: no Mac lets it in for that account any more.
   const ties = await keptTies().catch(() => [])
   const keys = ties.flatMap((one) => [one.friend.me.public, one.second.me.public, ...(one.circle ? [one.circle.public] : [])])
   for (let i = 0; i < keys.length; i += 60) await ask("invite", { action: "forget", keys: keys.slice(i, i + 60) }).catch(() => {})
   for (const one of ties) await forgetTie(one.tie).catch(() => {})
   for (const mac of await kept().catch(() => [])) if (mac.tie !== undefined) await forget(mac.meet)
-  await ask("out", {}).catch(() => {}) // at the sign-in server too, tried once
+  await ask("out", {}).catch(() => {})
   await forgetSignedIn()
   for (const mac of await kept()) if (mac.account) await forget(mac.meet)
-  for (const mac of await keptAsFriend().catch(() => [])) await forgetFriend(mac.meet) // a friend's way in was made signed in, and goes with it
+  for (const mac of await keptAsFriend().catch(() => [])) await forgetFriend(mac.meet)
 }
 
-/** The answer to a Mac's own sign-in, handed to that Mac. Only it can use it. Whether the Mac was there to take it. */
 export async function link(mac: { meet: string; state: string; code: string }): Promise<boolean> {
   const response = await fetch("/account/link", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(mac) })
   return response.ok
 }
 
-/** "Add a Mac": a code for the person to type in Pact on that Mac. The Mac's own sign-in address comes back under it,
- *  once, and this tab goes there and returns to "Link this Mac?". show: the code, or nothing once it has ended or never
- *  came. What comes back ends the waiting. */
 export function addMac(show: (code: string | undefined) => void): () => void {
   let ws: WebSocket | undefined, over = false
   const end = () => {
@@ -150,7 +133,7 @@ export function addMac(show: (code: string | undefined) => void): () => void {
     ws?.close()
   }
   const late = setTimeout(end, LASTS)
-  const beat = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("?"), 30_000) // answered with "!", so the line isn't dropped as idle
+  const beat = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("?"), 30_000)
   void (async () => {
     const access = await token(), project = await config()
     if (over || !access || !project) return end()
@@ -165,7 +148,7 @@ export function addMac(show: (code: string | undefined) => void): () => void {
       over = true
       try {
         sessionStorage.setItem(ADDING, said.meet)
-      } catch { /* it still links, and the person looks for the Mac themselves */ }
+      } catch {}
       location.assign(said.url)
     }
   })().catch(end)
@@ -175,7 +158,6 @@ export function addMac(show: (code: string | undefined) => void): () => void {
   }
 }
 
-/** Whether this tab's "Add a Mac" is at that step: a Mac's meeting point while it is being linked, "linked" after. Read once. */
 export function adding(step: string): boolean {
   try {
     const is = sessionStorage.getItem(ADDING) === step
@@ -188,10 +170,9 @@ export function adding(step: string): boolean {
 export const addingDone = () => {
   try {
     sessionStorage.setItem(ADDING, "linked")
-  } catch { /* the person looks for the Mac themselves */ }
+  } catch {}
 }
 
-/** The token of an invitation, kept in this tab across signing in. Given one, it is kept; null forgets it. */
 export function invited(token?: string | null): string | undefined {
   try {
     if (token === null) sessionStorage.removeItem(INVITED)
@@ -202,10 +183,8 @@ export function invited(token?: string | null): string | undefined {
   }
 }
 
-/** Whether there are invitations at this portal at all. */
 export const mails = async () => !!mailsAt(await config())
 
-/** Asks the place that keeps invitations, through the portal, as whoever is signed in here. Nothing: signed out. */
 async function inviting(action: "see" | "confirm" | "decline" | "ties" | "register" | "forget" | "claim", body: Record<string, unknown> = {}): Promise<{ status: number; said: Record<string, unknown> } | undefined> {
   const response = await ask("invite", { action, ...body })
   if (!response) return
@@ -213,8 +192,6 @@ async function inviting(action: "see" | "confirm" | "decline" | "ties" | "regist
   return { status: response.status, said: response.ok ? (Object(await response.json().catch(() => undefined)) as Record<string, unknown>) : {} }
 }
 
-/** What an invitation is, for whoever holds its link and is signed in: its card, opened here with the link's token,
- *  and whether it is theirs to confirm. "signed out", or "over": used by someone else, taken back, or too old. */
 export async function seeInvitation(token: string): Promise<Seen | "signed out" | "over"> {
   const got = await inviting("see", { token })
   if (!got) return "signed out"
@@ -226,8 +203,6 @@ export async function seeInvitation(token: string): Promise<Seen | "signed out" 
   return { state, card: opened, circle: circle === true, second: second === true, link: link === true, fits: fits === true, self: self === true, ...(typeof tie === "string" && { tie }) }
 }
 
-/** Confirm, as whoever is signed in here. Only now is anything theirs. This browser then leaves its keys for whoever
- *  invited. "other": it was mailed to another address. "self": it is their own. */
 export async function confirmInvitation(token: string): Promise<{ tie: string } | "signed out" | "other" | "over" | "self"> {
   const got = await inviting("confirm", { token })
   if (!got) return "signed out"
@@ -239,7 +214,6 @@ export async function confirmInvitation(token: string): Promise<{ tie: string } 
   return { tie: got.said.tie }
 }
 
-/** Decline: the invitation is over, for everything it asked. The account stays as it is. */
 export async function declineInvitation(token: string): Promise<"ok" | "signed out" | "other" | "over"> {
   const got = await inviting("decline", { token })
   if (!got) return "signed out"
@@ -257,21 +231,12 @@ const left = (use: "friend" | "second", keys: Keyset) => ({ use, key: keys.me.pu
 const unhex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16))
 
 let syncing: Promise<{ friends: number }> | undefined
-/**
- * This browser and its person's account: for each person who invited the account, this browser has keys of its own
- * and leaves their public halves, so that the person's Mac can let it in. What that Mac sealed to them says where the
- * Mac is and what the keys are for: to come into a job as a friend when let in, or to say a second yes. It is kept
- * as a pairing is, and nothing else is needed on a new device than to sign in. No token goes to anybody's Mac.
- * circle: the tie whose circle invitation this browser asks for, with a key made for that.
- */
 export function sync(circle?: string): Promise<{ friends: number }> {
   return (syncing ??= run(circle).finally(() => (syncing = undefined)))
 }
 async function run(circle?: string): Promise<{ friends: number }> {
   const who = await signedIn().catch(() => undefined)
   if (!who || !(await mails())) return { friends: 0 }
-  // A pairing from before there were accounts here: this browser proves that it holds its key, once, and its person's
-  // account is linked with whoever invited them then.
   for (const old of [...(await keptAsFriend().catch(() => [])), ...(await kept().catch(() => [])).filter((one) => one.as === "second")]) {
     if (old.tie !== undefined || old.claimed) continue
     const print = printOf(old.pass), proof = b64(ed25519.sign(new TextEncoder().encode(`pact/1 claim\n${who.id}\n${old.me.public}\n${print}`), unhex(old.sign.secret)))
@@ -290,7 +255,6 @@ async function run(circle?: string): Promise<{ friends: number }> {
   if (!got || got.status !== 200 || !Array.isArray(got.said.ties)) return { friends: 0 }
   const theirs = got.said.ties.map((one) => Object(one) as { tie?: unknown; devices?: unknown }).filter((one): one is { tie: string; devices: unknown } => typeof one.tie === "string")
   const mine = await keptTies()
-  // Whoever ended the link ended what this browser kept for it.
   for (const gone of mine.filter((one) => !theirs.some((tie) => tie.tie === one.tie))) {
     await forgetTie(gone.tie)
     for (const mac of await keptAsFriend()) if (mac.tie === gone.tie) await forgetFriend(mac.meet)
@@ -313,7 +277,6 @@ async function run(circle?: string): Promise<{ friends: number }> {
       const way = typeof sealed === "string" ? readWay(set.me, tie, use, sealed) : undefined
       const before = use === "friend" ? (await keptAsFriend()).find((one) => one.tie === tie) : (await kept()).find((one) => one.tie === tie)
       if (!way) {
-        // Not let in as that, or no longer: a second yes that was taken away is forgotten here too.
         if (before && use === "second" && there.some((one) => one.key === set.me.public)) await forget(before.meet)
         continue
       }
@@ -327,8 +290,6 @@ async function run(circle?: string): Promise<{ friends: number }> {
   return { friends }
 }
 
-/** The circle's real invitation, once the inviting Mac has sealed it to this browser's key. Nothing yet: that Mac
- *  hasn't looked, or is away. This browser asks for it by leaving a key made for that. */
 export async function circleInvitation(tie: string): Promise<{ code: string; circle: string } | "signed out" | undefined> {
   await sync(tie)
   const keys = (await keptTies()).find((one) => one.tie === tie)
@@ -339,7 +300,6 @@ export async function circleInvitation(tie: string): Promise<{ code: string; cir
   const sealed = (Array.isArray(mine?.devices) ? mine.devices : []).map((one) => Object(one) as { key?: unknown; way?: unknown }).find((one) => one.key === keys.circle!.public)?.way
   return typeof sealed === "string" ? readCircleWay(keys.circle, tie, sealed) : undefined
 }
-/** The key that asked for a circle's invitation has done its work, and is taken back from the place in between. */
 export async function circleDone(tie: string): Promise<void> {
   const keys = (await keptTies()).find((one) => one.tie === tie)
   if (!keys?.circle) return

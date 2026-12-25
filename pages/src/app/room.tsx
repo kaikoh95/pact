@@ -1,4 +1,3 @@
-// A room: who is there, what it was asked, what people write, and the way out. And opening one.
 import { limits, shown } from "../../../engine/src/limits.ts"
 import { RoomCallBar } from "./call.tsx"
 import { Fragment, useRef, useState, type FormEvent } from "react"
@@ -42,18 +41,15 @@ function left(until: number) {
 
 const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
-/** What a person is doing, as far as the room knows, and how their avatar shows it. */
 function doing(person: Member, asked: GroupQuestion | undefined): { words?: string; mood: Mood } {
   if (person.state === "left") return { words: "Left", mood: "away" }
   if (person.state === "asked") return { words: "Hasn’t joined", mood: "resting" }
   if (!person.here) return { words: "Not here", mood: "resting" }
-  // Who said what is in the question's card; here only their face shows it.
   if (!asked || asked.without.includes(person.id)) return { mood: "resting" }
   const answer = asked.answers[person.id]
   return { mood: answer === undefined ? "asking" : answer ? "pleased" : "resting" }
 }
 
-/** Who is in the room, then what happens in it beside what people write. */
 function RoomSkeleton() {
   const face = useNarrow() ? 68 : 80
   return (
@@ -128,14 +124,12 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const alone = !over && inIt && others.length === 0
   const shown = alone ? [me] : room.people
   const row = useRef<HTMLUListElement>(null)
-  const signs = useSigns(room.id) // what each one's Pact shows of itself
-  // The streams are drawn once somebody helps.
+  const signs = useSigns(room.id)
   const going = over ? undefined : room.lists.find((list) => list.state === "going" && list.helpers.length > 0)
   const mark = marks(shown)
   const title = `${cut(opener.name)} started a shared job`
   const narrow = useNarrow()
   const mine = me.id === room.opener
-  // One button: beside the title, or on a phone on the line that says how long is left.
   const way = inIt && (
     <Button look="danger" onClick={() => setDialog(mine ? "close" : "leave")}>
       {mine ? "Close the job" : "Leave"}
@@ -255,8 +249,6 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   )
 }
 
-/** What happens in the room: what it is asked, and their own Pact's part in it. */
-/** While a list is going, the people stand over the streams to the Mac that asked. */
 function sharing(list: Room["lists"][number] | undefined, people: Member[], row: React.RefObject<HTMLUListElement | null>, members: React.ReactNode) {
   return list ? (
     <Streams list={list} people={people} row={row}>
@@ -292,7 +284,6 @@ function Happens({ room, mine }: { room: Room; mine: boolean }) {
   )
 }
 
-/** Their own Pact's work for this room: asking it, what it needs from them, and how far it is. */
 function YourPact({ room }: { room: Room }) {
   const now = useView("now")
   const [words, setWords] = useState("")
@@ -305,7 +296,6 @@ function YourPact({ room }: { room: Room }) {
     <section aria-labelledby="mine">
       <h2 id="mine">Your Pact</h2>
       {room.mine.jobs.length > 0 && (
-        // One place for each job: what it asks while it asks, else how far it is.
         <ul className="rows">
           {room.mine.jobs.map((job) => {
             const needs = now?.asks.filter((one) => one.job === job.id) ?? []
@@ -332,7 +322,6 @@ function YourPact({ room }: { room: Room }) {
   )
 }
 
-/** A new room that goes on from this one, without the Mac that keeps its order. */
 function GoOn({ room, without }: { room: Room; without: Member }) {
   return (
     <Act
@@ -406,19 +395,16 @@ function Sure({ title, go: label, onGo, onClose, children }: { title: string; go
   )
 }
 
-// The choices up to the longest a shared job lasts, which is in limits.json, and that one last.
 const LONGEST = limits.sharedJob.days * 1440
 const LASTS: [number, string][] = [
   ...([[30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [1440, "1 day"]] as [number, string][]).filter(([minutes]) => minutes < LONGEST),
   [LONGEST, `${shown(limits.sharedJob.days)} ${limits.sharedJob.days === 1 ? "day" : "days"}`],
 ]
 
-/** words: what it starts with, from a line of theirs their Pact offered to do. onOpened: it was started, and this is it. */
 export function OpenRoom({ circle, onClose, words: given = "", onOpened }: { circle: Circle; onClose: () => void; words?: string; onOpened?: (room: string) => unknown }) {
   const others = circle.people.filter((person) => !person.you)
   const [words, setWords] = useState(given)
-  const [asked, setAsked] = useState(() => new Set(others.map((person) => person.id))) // everyone in the room, to begin with
-  // The room's own rule to begin with. Another choice here is for this one job.
+  const [asked, setAsked] = useState(() => new Set(others.map((person) => person.id)))
   const first = ruleAtFirst(circle.rule, circle.people.map((person) => person.id))
   const [by, setBy] = useState<Rule["by"]>(first.by)
   const [leader, setLeader] = useState(first.by === "leader" ? first.leader : circle.people[0]!.id)

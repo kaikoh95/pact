@@ -1,4 +1,3 @@
-/* Pact's look, the same as the landing page's. Both pages use it. Settings put data-theme on the root, unless it is System. */
 @font-face { font-family: Figtree; src: url(../../../site/public/assets/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap }
 
 :root {
@@ -19,7 +18,6 @@
   --on-mint: light-dark(#1f5a2e, #a9e8b5);
   --good: light-dark(#1b7a2f, #7fd68f);
   --bad: light-dark(#b3261e, #ff9d92);
-  /* Gold is always the person. Red, blue and green belong to the avatars. */
   --gold: #ffc95c;
   --fire: #f4512f;
   --water: #2f8bff;
@@ -36,14 +34,12 @@ body { font: 1rem/1.5 Figtree, system-ui, sans-serif; color: var(--ink); -webkit
 button, input, textarea, select { font: inherit; color: inherit }
 button { background: none; border: 0; cursor: pointer }
 button:disabled { cursor: default }
-/* The avatar's own colour, on whatever names one. */
 [data-kind="fire"] { --hue: var(--fire) } [data-kind="water"] { --hue: var(--water) } [data-kind="grass"] { --hue: var(--grass) }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
 h1, h2, h3 { text-wrap: balance; line-height: 1.2; letter-spacing: -.02em }
 [hidden] { display: none !important }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
-/* Soft frosted gel, for what floats */
 .gel {
   background: linear-gradient(light-dark(rgba(255, 253, 252, .97), rgba(52, 42, 54, .94)), light-dark(rgba(255, 247, 243, .95), rgba(36, 29, 39, .94)));
   border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14));
@@ -53,7 +49,6 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; letter-spacing: -.02em }
 a { color: inherit }
 ul, ol { list-style: none }
 
-/* ---------- Buttons ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 44px; min-width: 44px; padding: .5em 1.25em; border-radius: 999px; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; touch-action: manipulation; transition: translate .2s, filter .2s }
 .btn.plain { background: linear-gradient(light-dark(#eee8e6, #4a3d4a), light-dark(#e3dbd9, #3d323e)); box-shadow: inset 0 1px 0 light-dark(rgba(255, 255, 255, .9), rgba(255, 255, 255, .1)), 0 1px 2px light-dark(rgba(90, 60, 50, .12), rgba(0, 0, 0, .4)) }
 .btn.go { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 18px -9px rgba(240, 160, 20, .75) }
@@ -70,7 +65,6 @@ ul, ol { list-style: none }
 .problem { display: flex; gap: 8px; align-items: flex-start; color: var(--bad); font-weight: 600; font-size: .9375rem; text-align: left }
 .problem .icon { margin-top: 2px }
 
-/* ---------- Fields, switches, ticks ---------- */
 .field { width: 100%; min-width: 0; min-height: 44px; padding: .5em 1em; border: 1.5px solid light-dark(#8d7a74, #8a7b88); border-radius: 14px; background: var(--card) }
 textarea.field { resize: vertical }
 .field + .btn { flex: none } /* words may break anywhere, so a button would shrink to a few letters */
@@ -86,7 +80,6 @@ textarea.field { resize: vertical }
 .tick { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: .9375rem; cursor: pointer }
 .tick input { flex: none; width: 20px; height: 20px; accent-color: #b87400 }
 
-/* ---------- Cards and chips ---------- */
 .card { border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
 .chip { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; min-height: 30px; padding: 2px 14px; border-radius: 999px; font-size: .875rem; font-weight: 650; background: var(--bubble) }
 .chip.warm { background: var(--warm); color: var(--on-warm) }
@@ -101,7 +94,6 @@ textarea.field { resize: vertical }
 .loading i:nth-of-type(3) { opacity: .4 }
 @keyframes appear { from { opacity: 0 } }
 @keyframes breathe { 50% { filter: brightness(1.06) } }
-/* A view's shapes while it has not arrived. The page's own containers hold them. */
 .skeleton, .skeleton-shapes { display: contents }
 .skeleton-shapes > * { animation: appear .3s .15s backwards }
 .skeleton-shapes > .sk { animation: appear .3s .15s backwards, breathe 1.6s ease-in-out infinite }
@@ -113,7 +105,6 @@ textarea.field { resize: vertical }
 .sk-row > span { flex: 1; min-width: 0 }
 .centre > .sk { margin-inline: auto }
 
-/* ---------- Pact's question ---------- */
 .ask { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 20px; border-radius: 26px; background: linear-gradient(light-dark(#fffefd, #2e242c), light-dark(#fff8f3, #261e27)); box-shadow: 0 0 0 2px rgba(247, 190, 80, .8), 0 22px 44px -24px light-dark(rgba(150, 92, 40, .55), rgba(0, 0, 0, .8)); text-align: left }
 .ask-job { align-self: flex-start; text-align: left; font-size: .875rem; color: var(--soft); max-width: 100% }
 .ask-title { font-size: 1.375rem; font-weight: 700 }
@@ -127,7 +118,6 @@ textarea.field { resize: vertical }
 .ask-buttons .btn { flex: 1 1 7.5rem; min-width: 0 }
 .ask .problem { margin-top: 10px }
 
-/* ---------- Menu, and the theme's round button ---------- */
 .menu { position: relative }
 .menu-button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--card) }
 .menu-button:is(:hover, [aria-expanded="true"]) { border-color: var(--soft) }
@@ -141,7 +131,6 @@ textarea.field { resize: vertical }
 .theme > .problem { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: max-content; max-width: 15rem; padding: 8px 12px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 24px -12px rgba(0, 0, 0, .4) }
 @keyframes pour { from { opacity: 0; translate: 0 -5px } }
 
-/* ---------- Logo ---------- */
 .logo { display: inline-block; font-size: 1.875rem; font-weight: 750; letter-spacing: -.045em; line-height: 1 }
 .logo .word { display: inline-flex; align-items: baseline; gap: .02em }
 /* Its size is set here in full. Left to the picture, one Safari version makes the logo as wide as the picture's file. */
@@ -159,8 +148,6 @@ textarea.field { resize: vertical }
   41%, 100% { translate: 0; scale: 1 }
 }
 
-/* ---------- The avatar's home, its line and its list ---------- */
-/* Its top is exactly the window's top edge. It lies over the page, and nothing moves for it. */
 .home { position: fixed; z-index: 10; top: 0; left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: calc(100vw - 24px); pointer-events: none }
 .home > * { pointer-events: auto }
 .circle { display: grid; place-items: center; width: 72px; height: 72px; flex: none; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); transition: opacity .25s, width .3s, height .3s; -webkit-tap-highlight-color: transparent }
@@ -170,13 +157,11 @@ textarea.field { resize: vertical }
 .circle-line { display: inline-flex; align-items: center; gap: 6px; max-width: min(19rem, 100%); min-height: 30px; margin-top: 3px; padding: 0 12px 0 14px; border-radius: 999px; font-size: .8125rem; font-weight: 650 }
 .circle-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .circle-line[data-needs] { color: var(--amber) }
-/* With nothing to say there is only the circle. Its line keeps its place, so nothing moves when it shows. */
 .home[data-quiet] .circle-line { opacity: 0; pointer-events: none; transition: opacity .15s }
 .home[data-presence="see"] .circle { opacity: .18 }
-@media (hover: none) { .home[data-presence="see"] .circle { opacity: .35 } } /* nothing points at it there to make it solid, so it stays easier to see */
+@media (hover: none) { .home[data-presence="see"] .circle { opacity: .35 } }
 .home[data-presence="behind"] .circle { opacity: .35; pointer-events: none }
 .home[data-presence="behind"] .circle-line { box-shadow: 0 0 0 1px var(--line) }
-/* Scrolled under it, the page's own words and buttons are where it was: it goes, and comes back at the page's top. */
 .home { transition: opacity .2s, visibility .2s }
 .home[data-aside] { opacity: 0; visibility: hidden }
 .home[data-aside] > * { pointer-events: none }
@@ -200,5 +185,4 @@ textarea.field { resize: vertical }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 :root[data-still] *, :root[data-still] ::before, :root[data-still] ::after { animation: none !important; transition: none !important }
 
-/* The three words that both screens show while a browser is paired: big enough to compare across a desk. */
 .words { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 1.75rem; font-weight: 800; line-height: 1.3 }

@@ -1,5 +1,3 @@
-// Who owes what after something was bought together. Pact moves no money between friends: paying back is an ordinary
-// job, and only whoever paid says that it came.
 import type { Room, Share } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -11,7 +9,6 @@ import { go } from "./router.tsx"
 
 export function Owed({ room }: { room: Room }) {
   const me = room.people.find((person) => person.you)?.id
-  // Nothing is owed before it has been bought, or while it isn't known whether it was.
   const owed = room.shares.filter((share) => ["done", "unknown"].includes(room.steps.find((step) => step.step === share.step)?.state ?? ""))
   if (!owed.length) return null
   return (

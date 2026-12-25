@@ -1,14 +1,12 @@
-// Shows live pictures on a canvas, whichever line their pieces come over. Each piece has u8 flags (1: the picture can be
-// shown by itself, 2: its last piece), u32 the picture's number and f64 ms in front of its H.264. Pictures are shown in
-// the order of their numbers, so that moving from one line to another neither repeats nor loses one.
+// Each piece: u8 flags (1: the picture can be shown by itself, 2: its last piece), u32 the picture's number and f64 ms in front of its H.264.
 const HEAD = 13
-const EARLY = 12 // this many later pictures and the missing one isn't coming: a whole one is asked for
+const EARLY = 12
 
 export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: string): void; lost(): void; drawn(n: number): void }) {
   const context = canvas.getContext("2d", { alpha: false })!
   const parts: Record<string, { n: number; all: Uint8Array[] }> = {}, early = new Map<number, [boolean, number, Uint8Array]>()
   let decoder: VideoDecoder | undefined, next = 0, closed = false
-  const decoding: number[] = [] // the numbers of what the decoder has, in the order they come out
+  const decoding: number[] = []
 
   function broken() {
     decoder = undefined
@@ -48,7 +46,7 @@ export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: 
       if (bytes.length <= HEAD) return
       const view = new DataView(bytes.buffer, bytes.byteOffset), flags = bytes[0]!, n = view.getUint32(1), ms = view.getFloat64(5)
       let held = parts[over]
-      if (held?.n !== n) held = parts[over] = { n, all: [] } // what was left of another is no use
+      if (held?.n !== n) held = parts[over] = { n, all: [] }
       held.all.push(bytes.slice(HEAD))
       if (!(flags & 2)) return
       delete parts[over]
@@ -56,7 +54,6 @@ export function screen(canvas: HTMLCanvasElement, o: { arrived(n: number, over: 
       let at = 0
       for (const part of held.all) (data.set(part, at), (at += part.length))
       o.arrived(n, over)
-      // A whole one needs nothing before it.
       if (flags & 1 && n >= next) {
         for (const earlier of early.keys()) if (earlier < n) early.delete(earlier)
         next = n
