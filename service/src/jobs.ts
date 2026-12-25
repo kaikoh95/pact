@@ -1055,7 +1055,10 @@ function openFloor(o: Deps) {
     job.you = state.control === "person"
     job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
     // a promise goes on by itself: a look that was cut off is done again when its heartbeat finds it due
-    if (job.kept.promise) job.asleep = job.kept.line
+    if (job.kept.promise) {
+      job.asleep = job.kept.promise.asleep ? job.kept.line : "Waiting for its look"
+      job.kept.promise = { ...job.kept.promise, asleep: true }
+    }
     else job.ai = { line: "Pact was restarted. Carry on when you're ready", carry: true }
     if (job.kept.follows) job.kept.follows.alone = false // from here on it is an AI's
     for (const step of store.list("step", job.id)) {
