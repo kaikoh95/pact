@@ -120,7 +120,7 @@ export function Pair({ asks, mac, onClose }: { asks: Asking[]; mac?: true; onClo
         <Ask ask={ask} answered={(yes) => setOutcome(yes ? `${ask.name} is paired.` : "Nothing was let in.")} />
       ) : code && left && mac ? (
         <>
-          <CopyLink key={code.code} link={code.code} about="Copy this link. In Pact on the other Mac, open Settings, then Pairings, and paste it under “Your Machines”." />
+          <CopyLink key={code.code} link={code.code} about="Copy this link. In Pact on the other Mac, open Settings, then Pairings, and paste it under “Machines”." />
           <p className="note centre">Works once, for {clock(left)} more.</p>
         </>
       ) : code && left ? (

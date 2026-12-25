@@ -234,13 +234,13 @@ function Machines() {
     <>
       <section aria-labelledby="machines">
         <div className="row">
-          <h2 id="machines">Your Machines</h2>
+          <h2 id="machines">Machines</h2>
           {macs?.role === "main" && <PairButton mac />}
         </div>
         {(browsers?.asks ?? []).map((ask) => (
           <Ask key={ask.id} ask={ask} />
         ))}
-        <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Your Machines" className="rows" tall={84}>
+        <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Machines" className="rows" tall={84}>
           {(row) => (row.browser ? <Paired browser={row.browser} /> : <ThisMac name={name} state={state || undefined} />)}
         </Rows>
       </section>
@@ -256,7 +256,7 @@ export function Pairings({ tab }: { tab: "machines" | "browsers" }) {
         label="Pairings"
         at={tab}
         tabs={[
-          { id: "machines", to: "/settings/mac", name: "Your Machines" },
+          { id: "machines", to: "/settings/mac", name: "Machines" },
           { id: "browsers", to: "/settings/mac/browsers", name: "Browsers" },
         ]}
       />
