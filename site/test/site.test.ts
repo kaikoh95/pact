@@ -260,7 +260,7 @@ test("the note says what happens to an email", async () => {
     /email address and the day/,
     /Supabase/,
     /Cloudflare/,
-    /tell you when Pact is out/,
+    /send you news of Pact/,
     /@kaikoh\.io/,
   ])
     assert.match(words, about)
