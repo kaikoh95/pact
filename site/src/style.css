@@ -204,7 +204,7 @@ header > * {
   pointer-events: auto;
 }
 /* With scripts it stays at the top of the whole page, tucks away on a scroll down and comes back on
-   a scroll up, as on kaikoh. Whatever in it has the keyboard, or an open menu, keeps it there. */
+   a scroll up. Whatever in it has the keyboard, or an open menu, keeps it there. */
 .js .held > header {
   position: fixed;
   inset: 0 0 auto;
@@ -368,7 +368,7 @@ header > * {
   animation-play-state: paused;
 }
 
-/* The header's right-hand end, laid out as on kaikoh: appearance, support, a thin line, then the way
+/* The header's right-hand end, laid out: appearance, support, a thin line, then the way
    into Pact itself. It keeps clear of the round window in the middle. */
 .header-actions {
   grid-column: 3;

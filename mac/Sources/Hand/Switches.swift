@@ -1,4 +1,4 @@
-// The three switches in System Settings. Looking never asks for anything. The checks follow Luma's Permissions.
+// The three switches in System Settings. Looking never asks for anything.
 import AVFoundation
 import AppKit
 import ApplicationServices

@@ -1,4 +1,4 @@
-// When the header is out of the way: tucked on a scroll down, back on a scroll up, as on kaikoh.
+// When the header is out of the way: tucked on a scroll down, back on a scroll up.
 // Nothing here touches the page, and nothing is kept on the device.
 
 export const NEAR_TOP = 80 // pixels from the top where it always shows

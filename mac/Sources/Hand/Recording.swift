@@ -1,5 +1,5 @@
 // One recording in one .mp4, over one window after another. It pauses when there is nothing to record and finishes
-// its file properly however it ends. The order of starting and stopping follows Luma's MeetingLifecycle.
+// its file properly however it ends.
 import CoreGraphics
 import Foundation
 import os

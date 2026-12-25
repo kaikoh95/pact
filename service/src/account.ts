@@ -1,4 +1,4 @@
-// This Mac's sign-in to the person's kaikoh.io account, the same one that kaikoh.io and Luma use. The Mac signs in for
+// This Mac's sign-in to the person's account. The Mac signs in for
 // itself, in the default browser, and keeps its own sign-in in account.json. While it is signed in it holds a line to
 // the portal, which is how a browser that is signed in to the same account finds it. Before such a browser is let in,
 // the Mac asks the sign-in server itself whose it is. Nothing here logs, and no email address is read or kept.
@@ -114,7 +114,7 @@ export function openAccount(o: {
       try {
         const tokens = await renew(with_, mine.tokens.refresh)
         if (kept !== mine) return
-        if (!tokens) return void out() // signed out at kaikoh.io, or taken back
+        if (!tokens) return void out() // signed out at the account's site, or taken back
         save({ ...mine, tokens })
         keepFresh()
         if (!ws) connect()

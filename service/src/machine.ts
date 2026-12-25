@@ -1,5 +1,4 @@
 // This Mac: how it is doing, what Pact keeps on it, and cleaning that up.
-// Processor, memory and storage are measured as Luma's hub/resources.js does it (MIT, Kai Koh).
 import { execFile } from "node:child_process"
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { statfs } from "node:fs/promises"

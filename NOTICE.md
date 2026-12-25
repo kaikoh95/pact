@@ -17,7 +17,6 @@
 | [React](https://react.dev) (`react`, `react-dom`, `scheduler`), in the pages | 19.3.1, 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
 | Icon shapes from [Lucide](https://lucide.dev), in the pages | | ISC | Lucide Contributors 2022; portions Cole Bemis 2013-2022 as part of Feather (MIT) |
 | [Figtree](https://github.com/erikdkennedy/figtree), the font in the pages | | SIL Open Font License 1.1, in [figtree-OFL.txt](site/public/assets/figtree-OFL.txt) | 2022 The Figtree Project Authors |
-| Code followed or adapted from [Luma](https://github.com/kaikoh95/luma) | | MIT, in full in [mac/THIRD-PARTY.md](mac/THIRD-PARTY.md) | see there |
 
 The app keeps this file, the Node.js licence, the font's licence and `mac/THIRD-PARTY.md` in
 `Contents/Resources/licences/`. Each package also keeps its own licence file there, beside its code.

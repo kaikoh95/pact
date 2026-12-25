@@ -24,7 +24,7 @@ export function reply({ key, open, active, names, modified }: Press): Reply {
   return index < 0 ? { do: "nothing" } : { do: "focus", index }
 }
 
-// A button that opens a small menu, answering the keyboard the way the one on kaikoh does.
+// A button that opens a small menu, answering the keyboard as a menu should.
 export function menu(picker: HTMLElement, selected: () => number) {
   const trigger = picker.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
   const list = picker.querySelector<HTMLElement>('[role="menu"]')!

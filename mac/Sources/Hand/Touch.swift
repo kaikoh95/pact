@@ -113,7 +113,7 @@ enum Touch {
   }
 
   /// Parts of at most 20 UTF-16 units, which is what one event takes, never splitting a character. One that is longer
-  /// than that goes alone, split between its surrogate pairs. From Luma's Assist.swift.
+  /// than that goes alone, split between its surrogate pairs.
   static func chunks(_ words: String) -> [[UInt16]] {
     var all: [[UInt16]] = [], part: [UInt16] = []
     func end() {

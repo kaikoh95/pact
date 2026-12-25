@@ -1,4 +1,4 @@
-// Signing in with the shared kaikoh.io account ("Passport"): the same sign-in that kaikoh.io and Luma use. A browser, the
+// Signing in with the shared account ("Passport"). A browser, the
 // Mac and the meeting point each use this file, and none of them keeps a list of accounts: the account is whoever the
 // sign-in server says a token belongs to. Nothing here logs, and no email address is read or kept.
 
@@ -6,7 +6,7 @@
 export type Project = { url: string; key: string; client: string; name?: string; invite?: string; inviteKey?: string } // name: what the pages call it, if anything. invite: see mailsAt. inviteKey: see signsAs
 /** What one signed-in place holds. until: when the short one ends. The long one gets a new pair, and is then used up. */
 export type Tokens = { access: string; refresh: string; until: number }
-export type Account = { id: string; name: string } // name: as the person wrote it at kaikoh.io, or empty
+export type Account = { id: string; name: string } // name: as the person wrote it at the account's site, or empty
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const WAIT = 12_000

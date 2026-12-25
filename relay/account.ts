@@ -1,4 +1,4 @@
-// Signing in at the portal. The account is the shared kaikoh.io one: the sign-in server says whose a token is, and
+// Signing in at the portal. The sign-in server says whose a token is, and
 // nothing about any account is stored here. Each signed-in Mac holds a line open here, and those lines, grouped by the
 // account they were checked for, are all there is: a signed-in browser asks which of its Macs are here now and is
 // put through to one. That Mac checks the account itself before it lets the browser in. Nothing here logs.

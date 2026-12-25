@@ -1,4 +1,4 @@
-// Signing this Mac in to the person's kaikoh.io account, the same in Pact's window and in a paired browser. Signed in,
+// Signing this Mac in to the person's account, the same in Pact's window and in a paired browser. Signed in,
 // any browser they sign in on at the portal reaches this Mac without a code.
 import { useState } from "react"
 import { send, useView } from "../line.ts"

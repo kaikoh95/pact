@@ -12,13 +12,14 @@ import { build } from "../build.ts"
 import { STAND_IN } from "../serve.ts"
 import { ART } from "../src/journey/light.ts"
 
-const HOME = "https://pact-landing.kaikoh.io/"
+// A made-up address for the built pages: the real one is the deployment's PORTAL setting.
+const HOME = "https://pact.example/"
 const PAGES = ["index.html", "privacy.html", "404.html"]
 let out: string
 
 before(async () => {
   out = await mkdtemp(join(tmpdir(), "pact-site-"))
-  await build(out, undefined, STAND_IN)
+  await build(out, undefined, STAND_IN, HOME.slice(0, -1))
 })
 
 after(() => rm(out, { recursive: true, force: true }))
@@ -66,7 +67,7 @@ test("every file the pages name is there", async () => {
   // An address on another site, such as the portal's, has no file here.
   const looked = named.filter(
     address =>
-      !/^(mailto:|#)/.test(address) && (address.startsWith(HOME) || !/^https?:/.test(address)),
+      !/^(mailto:|#)/.test(address) && address !== "/portal" && (address.startsWith(HOME) || !/^https?:/.test(address)),
   )
   const missing = looked.filter(address => !existsSync(join(out, file(address))))
   assert.deepEqual(missing, [])
@@ -146,7 +147,7 @@ test("a shared link shows a title, a sentence and a picture", async () => {
   const words = tag(html, "description") ?? ""
   assert.ok(/^Pact\b/.test(title) && title.length <= 60, title)
   assert.ok(words.length >= 70 && words.length <= 160, `the sentence has ${words.length} letters`)
-  assert.match(words, /coming soon/i, "it doesn't pretend to be out")
+  assert.match(words, /early preview/i, "it says how far along it is")
   for (const kind of ["og", "twitter"]) {
     assert.equal(tag(html, `${kind}:title`), title, kind)
     assert.equal(tag(html, `${kind}:description`), words, kind)

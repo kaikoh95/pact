@@ -325,7 +325,7 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
   )
 }
 
-/** The first thing a browser with no Mac sees: sign in, or pair with a code instead. The same step as at Luma. */
+/** The first thing a browser with no Mac sees: sign in, or pair with a code instead. */
 function SignIn({ why: first }: { why?: string }) {
   const [can, setCan] = useState<boolean>()
   const [at, setAt] = useState("")

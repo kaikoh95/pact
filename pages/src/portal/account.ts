@@ -1,4 +1,4 @@
-// This browser's sign-in to the person's kaikoh.io account, and what it is for: finding the Macs that are signed in to
+// This browser's sign-in to the person's account, and what it is for: finding the Macs that are signed in to
 // the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
 // The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
 import { ed25519 } from "@noble/curves/ed25519.js"
@@ -40,7 +40,7 @@ export function returned(): Returned | undefined {
   return mac ? { mac: { meet: mac[1]!, state, code } } : { code, state }
 }
 
-/** Off to kaikoh.io to sign in or make an account. It comes back to this page. */
+/** Off to the account's site to sign in or make an account. It comes back to this page. */
 export async function start(): Promise<void> {
   const project = await config()
   if (!project) throw new Error("Signing in isn’t available right now. Pair with a code instead.")
@@ -84,7 +84,7 @@ async function token(): Promise<string | undefined> {
     if (!account) return
     if (account.tokens.until - Date.now() > 60_000) return account.tokens.access
     const next = await tokens({ refresh: account.tokens.refresh })
-    if (!next) return void (await forgetSignedIn()) // signed out at kaikoh.io
+    if (!next) return void (await forgetSignedIn()) // signed out at the account's site
     await keepSignedIn(next)
     return next.tokens.access
   }
