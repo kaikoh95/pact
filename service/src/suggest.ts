@@ -166,7 +166,6 @@ function clock(at: number): string {
 export function openSuggest(o: {
   ais: Pick<Ais, "pick">; private: Private; views: Views; now(): number
   later?: (ms: number, done: () => void) => () => void
-  asked?(sent: string): void
 }): { handlers: Pick<Handlers, "suggest" | "learn">; close(): void } {
   const store = o.private
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
@@ -216,7 +215,6 @@ export function openSuggest(o: {
     const known = all() // none with learning off: then nothing of the person goes but what is in the box
     const habitsNow = summary(known)
     const sent = JSON.stringify({ text, tags: tags.map(({ part, say }) => ({ part, say })), skipped, ...(habitsNow && { habits: habitsNow }), now: clock(o.now()) })
-    o.asked?.(sent)
     shown = { id: id ?? "", parts: [] }
     const read = reading({
       have: [...tags.map(tag => tag.part), ...skipped], quiet: known.flatMap(one => one.quiet ?? []),

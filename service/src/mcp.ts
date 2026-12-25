@@ -18,7 +18,7 @@ const content = ({ words, window, picture }: Got) => [
   ...(picture === undefined ? [] : [{ type: "image", data: picture, mimeType: "image/jpeg" }]),
 ]
 
-export function openMcp(o: { every?: number } = {}) {
+export function openMcp() {
   const runs = new Map<string, Run>()
   let server: Promise<Server> | undefined
 
@@ -26,7 +26,7 @@ export function openMcp(o: { every?: number } = {}) {
     const cut = new AbortController()
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }).flushHeaders()
     // a question can wait overnight, and a quiet line would be given up
-    const still = setInterval(() => response.write(": still waiting\n\n"), o.every ?? 15_000)
+    const still = setInterval(() => response.write(": still waiting\n\n"), 15_000)
     const end = () => { cut.abort(); response.destroy() }
     run.open.add(end)
     response.on("close", () => {

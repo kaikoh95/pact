@@ -23,10 +23,8 @@ const SAID = 0, PACKET = 1, SAMPLES = 2
 export const CANT_HEAR = "Pact can't hear right now. You can type."
 
 export type Voice = {
-  readonly pid: number | undefined
   say(message: ToVoice): void
   packet(voice: number, number: number, opus: Uint8Array): void
-  hear(samples: Int16Array): void
   close(): Promise<void>
 }
 
@@ -104,7 +102,6 @@ export function openVoice(o: Listener): Voice {
 
   start()
   return {
-    get pid() { return child?.pid },
     say(message) {
       if (off || closed) return
       if ("hear" in message) language = message.hear
@@ -121,9 +118,6 @@ export function openVoice(o: Listener): Voice {
       head[0] = voice
       head.writeUInt32BE(number >>> 0, 1)
       frame(PACKET, head, opus)
-    },
-    hear(samples) {
-      frame(SAMPLES, new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength))
     },
     close() {
       closed = true

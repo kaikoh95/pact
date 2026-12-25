@@ -216,7 +216,6 @@ export function openPartJobs(o: {
   return {
     start,
     found: (job: Id): { found: number; of?: number } => { const one = going.get(job); return { found: one?.rows.length ?? 0, ...(one?.of !== undefined && { of: one.of }) } },
-    stop: (job: Id): boolean => { const one = going.get(job); if (one) end(one, null); return !!one },
     busy: () => going.size > 0,
     spentUp,
     async addFile(job: Id): Promise<boolean> {

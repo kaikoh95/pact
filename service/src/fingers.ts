@@ -31,8 +31,8 @@ const spot = (value: unknown, least = 0): [number, number] => {
   return [share(value[0], least), share(value[1], least)]
 }
 
-export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking" | "whole" | "note">>; mac?: { locked(): boolean }; queues?: Map<string, Promise<unknown>> }) {
-  const queues = o.queues ?? new Map<string, Promise<unknown>>()
+export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking" | "whole" | "note">>; mac?: { locked(): boolean } }) {
+  const queues = new Map<string, Promise<unknown>>()
   const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
   function inTurn<T>(job: unknown, work: (window: number) => Promise<T>): Promise<T> {
     if (typeof job !== "string" || job.length > 100) throw bad()

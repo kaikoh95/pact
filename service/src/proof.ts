@@ -9,7 +9,7 @@ import { stillsOf } from "./jobs.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Kinds, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
-import { asRead, day, freeFile, inside, roomIn, roomNeeded, safeName, type Room } from "./recordings.ts"
+import { asRead, day, freeFile, inside, roomIn, roomNeeded, safeName } from "./recordings.ts"
 
 const copied: (keyof Kinds)[] = ["me", "settings", "limits", "ai", "like", "job", "step", "message", "question", "recipe"]
 
@@ -31,12 +31,10 @@ export function openProof(o: {
   settled?: (job: Id) => Promise<unknown>
   roomPart?: (job: Id) => Proof["room"]
   twoStories?: (room: Id) => string | undefined
-  room?: Room; clone?: (from: string, to: string) => Promise<void>
   calls?(job: string): string[]
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
-  const room = o.room ?? roomIn
-  const clone = o.clone ?? ((from: string, to: string) => copyFile(from, to, constants.COPYFILE_FICLONE_FORCE))
+  const clone = (from: string, to: string) => copyFile(from, to, constants.COPYFILE_FICLONE_FORCE)
 
   function job(id: unknown): JobKept {
     const kept = store.get("job", text(id))
@@ -99,7 +97,7 @@ export function openProof(o: {
             left -= size
             return
           } catch {
-            const { free, total } = await room(o.folder)
+            const { free, total } = await roomIn(o.folder)
             how = free - left >= roomNeeded(total) ? "copy" : "none"
           }
         }

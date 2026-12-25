@@ -14,11 +14,9 @@ const LEFT_OPEN = 2 * 60_000
 // Apple's, Google's, Mozilla's and Microsoft's. The Mac calls no other address, whatever a browser says is its own.
 const SERVICES = [/^web\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/]
 
-// pretend: for tests. Only code can give it: no setting or variable does.
-export function pushAllowed(endpoint: string, pretend?: string): boolean {
+export function pushAllowed(endpoint: string): boolean {
   if (endpoint.length > 1000 || !URL.canParse(endpoint)) return false
   const url = new URL(endpoint)
-  if (pretend && url.origin === pretend) return true
   return url.protocol === "https:" && !url.port && !url.username && !url.password && SERVICES.some(one => one.test(url.hostname))
 }
 
@@ -72,9 +70,8 @@ export function openNotices(o: {
   contact: string
   now(): number
   later(ms: number, done: () => void): () => void
-  send?(endpoint: string, keys: PushKeys): Promise<Said>
 }) {
-  const send = o.send ?? ((endpoint: string, keys: PushKeys) => wake(endpoint, keys, { contact: o.contact, now: o.now() }))
+  const send = (endpoint: string, keys: PushKeys) => wake(endpoint, keys, { contact: o.contact, now: o.now() })
   const showing = new Map<object, boolean>()
   const told = new Map<string, { off?: () => void }>()
   const unknown = new Set<string>()

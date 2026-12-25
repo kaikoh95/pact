@@ -83,12 +83,8 @@ export function turns(most: number) {
 
 export type Doorway = { port: number; close(): void }
 
-export async function openDoorway(o: {
-  lookup?(name: string): Promise<string[]>
-  dial?(address: string, port: number): { host: string; port: number }
-} = {}): Promise<Doorway> {
-  const look = o.lookup ?? (async (name: string) => (await lookup(name, { all: true })).map(one => one.address))
-  const dial = o.dial ?? ((host: string, port: number) => ({ host, port }))
+export async function openDoorway(): Promise<Doorway> {
+  const look = async (name: string) => (await lookup(name, { all: true })).map(one => one.address)
   const turn = turns(LIMITS.lookups)
   const open = new Set<Duplex>()
   let closed = false
@@ -116,7 +112,7 @@ export async function openDoorway(o: {
     for (const address of all) {
       if (client.destroyed) return
       const out = await new Promise<Socket | undefined>(done => {
-        const socket = connect(dial(address, port))
+        const socket = connect({ host: address, port })
         keep(socket)
         socket.on("timeout", () => socket.destroy())
         socket.setTimeout(10_000)

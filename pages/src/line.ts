@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import type { Commands, Patch, Tell, Views } from "../../service/src/contract.ts"
+import type { Commands, Patch, Tell, Views, Welcome } from "../../service/src/contract.ts"
 import { away, hello as given, openWire, type Over, type Wire } from "./wire.ts"
 
 export type Line = "open" | "coming back" | "shut out"
@@ -66,7 +66,7 @@ function connect() {
   line.onopen = () => line.send(JSON.stringify({ hello }))
   line.onmessage = (text) => {
     if (socket !== line) return
-    const message = JSON.parse(text) as Tell | { welcome: { key: string } }
+    const message = JSON.parse(text) as Tell | Welcome
     if ("welcome" in message) {
       try {
         if (message.welcome.key) localStorage.setItem(KEY, message.welcome.key)

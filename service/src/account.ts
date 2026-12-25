@@ -36,7 +36,6 @@ export function openAccount(o: {
   portal: Portal
   changed(): void
   added(browser: string): void
-  show?(address: string): void
 }): {
   seen(): Seen["account"]
   ask(details: Commands["account"][0], here: boolean): Promise<Commands["account"][1]>
@@ -48,7 +47,7 @@ export function openAccount(o: {
   close(): void
 } {
   const path = join(o.home, "account.json"), back = `${o.at}/`
-  const show = o.show ?? (address => void execFile("/usr/bin/open", [address], () => {}))
+  const show = (address: string) => void execFile("/usr/bin/open", [address], () => {})
   let project: Project | undefined, asking: Promise<Project | undefined> | undefined
   let kept: Kept | undefined
   let asked: { state: string; verifier: string; until: number; account?: string } | undefined

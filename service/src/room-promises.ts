@@ -87,7 +87,6 @@ export function openRoomPromises(o: {
         theirs: kept(circle).filter(one => c.members.includes(one.member)).sort((a, b) => (a.member < b.member ? -1 : 1)).map(({ member, at, list }) => ({ member, at, list })),
       }
     },
-    heard,
     close() {
       closed = true
       stop()

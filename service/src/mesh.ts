@@ -64,7 +64,6 @@ export function openMesh(o: {
   got(from: From, what: string): void
   refused?(from: From): void
   met?(from: From): void
-  heard?(text: string): void
   changed?(): void
 }) {
   type Line = { sealed: Sealed }
@@ -168,7 +167,6 @@ export function openMesh(o: {
       if (kind === 4 && !going) { for (const listen of [...sounding]) listen(from, data) }
       if (kind !== 0) return
       const text = say(data)
-      o.heard?.(text)
       const message = readBetween(text, peer.own)
       if (!message) return sealed.close()
       if (message === "unknown") return

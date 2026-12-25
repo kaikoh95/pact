@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync } from "node:fs"
 import { callName } from "./call-files.ts"
 import { ringsOf } from "./call-rings.ts"
-import { freeFile, roomNeeded, type Room } from "./recordings.ts"
+import { freeFile, roomIn, roomNeeded } from "./recordings.ts"
 import { answerTo, openAloud, reading, type Line } from "./aloud.ts"
 import type { Call, Caption, Commands, Job, Question } from "./contract.ts"
 import type { RoomCalls } from "./room-call.ts"
@@ -59,14 +59,11 @@ export function openCalls(o: {
   model: string
   now(): number
   later(ms: number, done: () => void): () => void
-  language?(): string
-  record?: { on(): boolean; folder: string; room: Room; first?(): boolean; title?(job: string): string | undefined }
-  timing?(what: string): void
+  record?: { on(): boolean; folder: string; first?(): boolean; title?(job: string): string | undefined }
   speed?(): number
   spoken?: { covers(question: Question): boolean; yes(question: string): Promise<void>; pick?(below: number): number }
   rooms?: Pick<RoomCalls, "join">
   recorded?(file: { file: string; started: number; seconds: number; bytes: number; jobs: string[] }): void
-  turns?: typeof openTurns
 }) {
   type One = ReturnType<typeof begin>
   let one: One | undefined
@@ -74,7 +71,7 @@ export function openCalls(o: {
   o.views.provide("call", () => (one ? one.view() : null))
 
   function begin(who: string, ear: Ear, job: string | undefined, hold: boolean, room?: string, asked?: string) {
-    const language = asked ?? o.language?.() ?? "en"
+    const language = asked ?? "en"
     const words = wordsFor(language) ?? en, say = words.call
     const id = newId(), since = o.now()
     const captions: Caption[] = []
@@ -128,7 +125,7 @@ export function openCalls(o: {
     let recording = false
     async function keepRoom() {
       if (!o.record?.on()) return
-      const { free, total } = await o.record.room(o.record.folder)
+      const { free, total } = await roomIn(o.record.folder)
       if (over) return
       if (free < roomNeeded(total)) {
         if (recording) voice.say({ recordEnd: true })
@@ -188,7 +185,6 @@ export function openCalls(o: {
       for (let times = 0; times < 3; times++) ear.speak(quiet)
       leg?.pact(number, new Uint8Array(0))
       saying = undefined
-      o.timing?.("hushed")
     }
 
     function next() {
@@ -211,7 +207,7 @@ export function openCalls(o: {
     function sounds(body: Uint8Array) {
       if (!saying || over) return
       const opus = body.slice(5)
-      if (!saying.packets) { saying.first = o.now(); o.timing?.("sound") }
+      if (!saying.packets) saying.first = o.now()
       saying.packets++
       leg?.pact(number, opus)
       ear.speak(writePacket({ voice: 0, number: number++, opus, ...(saying.before && { before: saying.before }) }))
@@ -280,7 +276,6 @@ export function openCalls(o: {
       if (over) return
       if ("began" in t) {
         someone = true
-        o.timing?.("voice")
         during = part()
         if (during && barge) {
           interrupted = saying!.line
@@ -366,7 +361,6 @@ export function openCalls(o: {
       if (own && ownWords(heard, own)) return echo()
       echoes = 0
       interrupted = undefined
-      o.timing?.("understood")
       const mine = caption("you", hideText(heard))
       leg?.said(mine, hideText(heard), false)
       void act(what, hideText(heard)).catch(error => answer(error instanceof Sorry ? error.message : say.failed))
@@ -417,7 +411,6 @@ export function openCalls(o: {
         const made = await o.jobs.spoke(view?.id, heard)
         if (made) follow(made.job)
         show("thinking")
-        o.timing?.("given")
         answer(say.oneMoment)
         after("still", ASKS_AGAIN, () => { if (seen && !playing() && !someone) speak({ words: answerTo("doing", seen, language)!, why: "asked" }) })
       } finally {
@@ -512,7 +505,7 @@ export function openCalls(o: {
     }, false)
     if (room !== undefined && !leg) throw new Sorry("Join that shared job first.")
 
-    const turns = (o.turns ?? openTurns)({ model: o.model, turn: turned })
+    const turns = openTurns({ model: o.model, turn: turned })
     const voice = o.voice({ heard: heardFrom, samples: (from, _, samples) => { if (from === 0 && !over) turns.hear(samples) }, packet: sounds })
 
     function end() {

@@ -2,10 +2,9 @@ import { decide } from "../../engine/src/gate.ts"
 import { written } from "../../engine/src/money.ts"
 import { tally } from "../../engine/src/room.ts"
 import type { Device, Event, Id, Limits, Reason, RoomBody } from "../../engine/src/types.ts"
-import type { Share } from "./contract.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
-import { heldCents, shareFinding, sharesOf, type ShareHeld } from "./owe.ts"
+import { heldCents, shareFinding, type ShareHeld } from "./owe.ts"
 import type { Private } from "./private.ts"
 import type { Questions } from "./questions.ts"
 import type { Ledger } from "./record.ts"
@@ -245,9 +244,7 @@ export function openOwe(o: {
   }
 
   return {
-    ask,
     limitsChanged: () => void limitsChanged().catch(() => {}),
-    shares: (room: Id): Share[] => { const rec = record(room); return rec ? sharesOf(rec.state()) : [] },
     owes(room: Id, step: Id): boolean {
       const shares = record(room)?.state().steps[step]?.step.shares, me = meIn(room)
       return !!shares && me !== undefined && shares.pays !== me && Object.hasOwn(shares.cents, me)

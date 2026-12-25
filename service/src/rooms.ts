@@ -71,13 +71,8 @@ export function openRooms(o: {
   circles: Under
   private: Private
   now(): number
-  later?(ms: number, done: () => void): () => void
   jobs?(room: Id): JobLine[]
-  wait?(): number
   currency?(): string
-  lie?(to: Id, m: Between): Between | undefined
-  drops?(event: Event<RoomBody>): boolean
-  holds?(event: Event<RoomBody>): Promise<void> | undefined
   keeps?(copy: { log: Id; gate: Hex; devices: Device[]; n: number; head: Hex }): void
 }) {
   type Live = {
@@ -88,8 +83,8 @@ export function openRooms(o: {
     since?: number
     confirming?: () => void
   }
-  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
-  const wait = o.wait ?? (() => 1000 + Math.random() * 4000)
+  const later = (ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) }
+  const wait = () => 1000 + Math.random() * 4000
   const mostIn = () => o.currency?.() ?? "USD"
   const live = new Map<Id, Live>()
   const listeners = new Set<(room: Id) => void>()
@@ -151,8 +146,7 @@ export function openRooms(o: {
     const c = circle(r), there = reached(r)
     for (const member of to === "all" ? there : [to]) {
       if (!c || !there.includes(member)) continue
-      const said = o.lie ? o.lie(member, m) : m
-      if (said) c.mesh?.send(member, said)
+      c.mesh?.send(member, m)
     }
   }
 
@@ -236,9 +230,7 @@ export function openRooms(o: {
   }
 
   function order(r: Live, event: Event<RoomBody>, from?: Id) {
-    if (Object.hasOwn(r.state.nonces, event.nonce) || o.drops?.(event)) return
-    const held = o.holds?.(event)
-    if (held) return void held.then(() => order(r, event, from))
+    if (Object.hasOwn(r.state.nonces, event.nonce)) return
     const at = Math.max(o.now(), r.state.at)
     const why = acceptsRoom(r.state, event, at)
     if (why !== null) {
@@ -801,7 +793,6 @@ export function openRooms(o: {
       const r = live.get(room)
       return !r || me(r) === undefined || !inIt(r, r.kept.me) ? "Join that shared job first." : over(r) ? "That shared job is over." : undefined
     },
-    heard,
     list: (): Room[] => [...live.values()].map(view),
     record(room: Id) {
       const r = live_(room)

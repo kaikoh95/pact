@@ -79,7 +79,6 @@ export function openPortal(o: {
   home: string
   at: string
   now(): number
-  later?(ms: number, done: () => void): () => void
   owner?(): string
   paired?(browser: { id: string; key: string; name: string }, visit: Visit): void
   leaving?(id: string): (() => void) | void
@@ -89,7 +88,7 @@ export function openPortal(o: {
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
-  const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  const later = (ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) }
   const me: Keys = { secret: unb64(saved.me.secret), public: unb64(saved.me.public) }
   const sign = unb64(saved.meet), signer = ed25519.getPublicKey(sign), meet = meetOf(signer)
 
@@ -198,7 +197,7 @@ export function openPortal(o: {
     const line: Line = { print, browser: browser?.id, member: member?.id, ...circle && { code: print }, feed: () => {} }
     lines.set(n, line)
     const shared = {
-      me, meet, role: "responder" as const, most: MOST_SAID, later: o.later,
+      me, meet, role: "responder" as const, most: MOST_SAID,
       put: (packet: Uint8Array) => put(n, packet),
       broken: () => { if (lines.get(n) === line) shut(n) },
     }
@@ -594,7 +593,6 @@ export function openPortal(o: {
       browser.account = account
       note()
     },
-    uses: (them: Omit<Theirs, "name">): boolean => sharesKeys(saved.browsers, them),
     byPrint: (print: string): string | undefined => saved.browsers.find(b => b.print === print || b.also?.some(one => one.print === print))?.id,
     proof(): { meet: string; line: string; authorization: string } {
       const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)
@@ -627,7 +625,6 @@ export function openPortal(o: {
       changes.add(listen)
       return () => changes.delete(listen)
     },
-    reached,
     check,
     close(): void {
       if (closed) return

@@ -185,7 +185,6 @@ export type Settings = {
   record: boolean
   offerRecipes: boolean
   wholeScreen?: boolean
-  askedOnce?: boolean // kept for settings stored by 0.1.7; nothing reads it
 }
 
 export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true }

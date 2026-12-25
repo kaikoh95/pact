@@ -29,7 +29,6 @@ export function openPracticeCall(o: {
   sounded(from: string, message: Uint8Array): void
   now(): number
   later(ms: number, done: () => void): () => void
-  language?(): string
 }) {
   let on: { room: string; timers: Set<() => void>; voice?: Speaker; queue: Turn[]; speaking?: { turn: Turn; packets: Uint8Array[]; number: number; whole: boolean }; answered: number; numbers: Map<string, number>; spoken: number } | undefined
 
@@ -55,7 +54,7 @@ export function openPracticeCall(o: {
     call.queue.shift()
     call.speaking = { turn, packets: [], number: call.numbers.get(turn.who.id) ?? 0, whole: false }
     call.voice ??= o.voice({ heard, samples: () => {}, packet: body => { call.speaking?.packets.push(body.slice(5)); } })
-    call.voice.say({ speak: ++call.spoken, words: turn.words, language: o.language?.() ?? "en", speed: 1, voice: turn.who.place })
+    call.voice.say({ speak: ++call.spoken, words: turn.words, language: "en", speed: 1, voice: turn.who.place })
     o.heard(turn.who.id, { callSaid: { room: call.room, id: newId(), words: turn.words, at: o.now() } })
     after(15_000, () => { if (call.speaking?.turn === turn) call.speaking.whole = true })
     after(PACKET, play)
