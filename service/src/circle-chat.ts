@@ -184,10 +184,11 @@ export function openChat(o: {
 
   // ---------- Writing ----------
 
+  /** It comes after everything that is here already, also when another Mac's clock is ahead of this one's. */
   function write(circle: Id, c: Circle, words: string, pact?: true): Wrote {
-    const what: Wrote = { circle, id: newId(), member: c.me, at: o.now(), words, ...pact && { pact } }
-    const s: Signed<Wrote> = { what, key: c.keys.person.key, sig: sign(["pact/1 wrote", what], c.keys.person.secret) }
     const chat = kept(circle)
+    const what: Wrote = { circle, id: newId(), member: c.me, at: Math.max(o.now(), (chat.lines.at(-1)?.at ?? 0) + 1), words, ...pact && { pact } }
+    const s: Signed<Wrote> = { what, key: c.keys.person.key, sig: sign(["pact/1 wrote", what], c.keys.person.secret) }
     put(chat, { id: what.id, at: what.at, signed: s })
     save(chat)
     c.mesh?.send("all", { wrote: s })

@@ -39,7 +39,10 @@ const LEFT_OUT = "…"
 /** own: the person's name on this Mac, their user name, home folder, the Mac's name. */
 export function fit(words: string, ask: PactAsk, own: string[] = []): string {
   const known = [...ask.lines.map(line => line.words), ask.asked.words, ask.room, ask.owner, ask.pact, ...ask.people].join("\n").toLowerCase()
-  let safe = words.replace(ADDRESS, address => known.includes(address.toLowerCase()) ? address : LEFT_OUT)
+  let safe = words.replace(ADDRESS, address => {
+    const end = /[.!?]+$/.exec(address)?.[0] ?? "" // the sentence's, not the address's
+    return known.includes(address.slice(0, address.length - end.length).toLowerCase()) ? address : LEFT_OUT + end
+  })
   for (const name of [...new Set(own.map(name => name.trim()).filter(name => name.length >= 3 && !known.includes(name.toLowerCase())))].sort((a, b) => b.length - a.length)) {
     safe = safe.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), LEFT_OUT)
   }
