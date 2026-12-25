@@ -1,4 +1,5 @@
 import { menu } from "./menu.ts"
+import { tuck } from "./header.ts"
 import { KINDS, another, arrives, atTop, rests, starts } from "./pact.ts"
 import type { Mine, State } from "./pact.ts"
 import { createPlaces } from "./places.ts"
@@ -80,6 +81,9 @@ function nameRound() {
 function show(state: State) {
   if (state === "plain") startOver()
   stage.dataset.state = state
+  // The way into Pact is in their Pact's colour: Ember's until they have one.
+  if (mine.kind) root.dataset.mine = mine.kind
+  else delete root.dataset.mine
   // At rest only their own Pact stands there. Before fit(), so that the drawing measures what is there.
   for (const button of document.querySelectorAll<HTMLElement>("#picks button"))
     button.hidden = state === "chosen" && button.dataset.kind !== mine.kind
@@ -751,6 +755,40 @@ $("header .brand").addEventListener("click", (event: MouseEvent) => {
 menu(round, () => 0)
 for (const place of document.querySelectorAll<HTMLElement>("#places button"))
   place.addEventListener("click", places[place.dataset.to!]!)
+
+// ---------- The header tucks away on a scroll down and comes back on a scroll up ----------
+
+let headed = { tucked: false, anchor: Math.max(0, scrollY) }
+let navigating = !!location.hash
+let measuring = 0
+
+function measure() {
+  measuring = 0
+  // Kept within the page, so a rubber-band scroll at either end isn't a scroll.
+  const y = Math.max(0, Math.min(scrollY, root.scrollHeight - innerHeight))
+  headed = tuck(headed, y, navigating)
+  root.classList.toggle("tucked", headed.tucked)
+  // Past the first screen it lies over the page's words, and needs its own ground.
+  root.classList.toggle("raised", stage.getBoundingClientRect().bottom < header.offsetHeight)
+}
+function navigate() {
+  navigating = true
+  root.classList.remove("tucked")
+}
+const letGo = () => (navigating = false)
+addEventListener(
+  "scroll",
+  () => {
+    measuring ||= requestAnimationFrame(measure)
+  },
+  { passive: true },
+)
+addEventListener("wheel", letGo, { passive: true })
+addEventListener("pointerdown", letGo, { passive: true })
+addEventListener("keydown", event => (event.key === "Tab" ? navigate() : letGo()))
+addEventListener("hashchange", navigate)
+header.addEventListener("focusin", navigate)
+measure()
 
 // ---------- Theme, kept for this visit only ----------
 

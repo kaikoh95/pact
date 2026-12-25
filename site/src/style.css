@@ -13,6 +13,10 @@
   --top: light-dark(#fbf2ee, #141016);
   --bottom: light-dark(#f8ece8, #141016);
   --glow: light-dark(#fffaf7, #241b26);
+  /* The three Pacts' colours: Ember, Dew and Fern. */
+  --fire: 255 92 56;
+  --water: 41 148 255;
+  --grass: 115 199 51;
   /* The page's side edges, and how large the avatar's round window is. */
   --edge: clamp(16px, 3vw, 36px);
   --ring: clamp(60px, min(4vw + 60px, 11svh), 100px);
@@ -199,6 +203,24 @@ header {
 header > * {
   pointer-events: auto;
 }
+/* With scripts it stays at the top of the whole page, tucks away on a scroll down and comes back on
+   a scroll up, as on kaikoh. Whatever in it has the keyboard, or an open menu, keeps it there. */
+.js .held > header {
+  position: fixed;
+  inset: 0 0 auto;
+}
+:root.raised header {
+  background: var(--bottom);
+  box-shadow: 0 1px 0 var(--line);
+}
+:root.tucked header:not(:has(:focus-visible, [aria-expanded="true"])) {
+  transform: translateY(-100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  header:not(:has(:focus-visible)) {
+    transition: transform 200ms ease;
+  }
+}
 .brand {
   justify-self: start;
   padding-block: 7px;
@@ -365,10 +387,13 @@ header > * {
   padding-inline: 0.875rem;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(#ffe2a6, #ffc95c);
+  /* In the colour of the Pact they picked, which main.js names, and Ember's until then. The dark
+     words keep 4.5 to 1 on all three. */
+  --fill: var(--fire);
+  background: linear-gradient(color-mix(in srgb, rgb(var(--fill)) 78%, #fff), rgb(var(--fill)));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 8px 18px -9px rgba(240, 160, 20, 0.75);
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 8px 18px -9px rgb(var(--fill) / 0.75);
   color: #2b2524;
   font-size: 0.875rem;
   font-weight: 650;
@@ -377,6 +402,12 @@ header > * {
   text-decoration: none;
   white-space: nowrap;
   touch-action: manipulation;
+}
+:root[data-mine="water"] .open {
+  --fill: var(--water);
+}
+:root[data-mine="grass"] .open {
+  --fill: var(--grass);
 }
 .open svg {
   flex: none;
@@ -405,10 +436,13 @@ header > * {
   gap: 0.4375rem;
   height: 2.75rem;
   padding-inline: 0.8125rem;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 999px;
-  background: var(--glow);
-  color: inherit;
+  background: linear-gradient(#ffe2a6, #ffc95c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 8px 18px -9px rgba(240, 160, 20, 0.75);
+  color: #2b2524;
   font-size: 0.875rem;
   font-weight: 650;
   text-decoration: none;
@@ -421,7 +455,7 @@ header > * {
   height: 1.0625rem;
 }
 .support:hover {
-  border-color: var(--soft);
+  filter: brightness(1.04);
 }
 .support:focus-visible {
   outline-width: 2px;
@@ -446,35 +480,6 @@ header > * {
   .open {
     padding-inline: 0.5625rem;
     font-size: 0.8125rem;
-  }
-}
-/* On a phone the round window, once it has arrived, needs the room: the support button gives way
-   to it, and on the narrowest the rest draws in. */
-@media (max-width: 35em) {
-  body:has(> #round:not([hidden])) .support {
-    display: none;
-  }
-}
-@media (max-width: 30em) {
-  body:has(> #round:not([hidden])) .header-actions {
-    gap: 5px;
-  }
-  body:has(> #round:not([hidden])) .appearance-trigger {
-    width: 2.375rem;
-    height: 2.375rem;
-  }
-  body:has(> #round:not([hidden])) .open {
-    margin-left: 0.3125rem;
-  }
-  body:has(> #round:not([hidden])) .open::before {
-    left: -0.3125rem;
-  }
-}
-/* A very narrow phone: its two words stand under each other. */
-@media (max-width: 23.4em) {
-  .open {
-    width: min-content;
-    white-space: normal;
   }
 }
 /* One round button, and a small menu under it. */
@@ -584,6 +589,28 @@ html:not(.js) .appearance {
 #round > * {
   pointer-events: auto;
 }
+/* Where the header would be in its way, the round window hangs under it, and goes back up when the
+   header tucks away: on a phone, where the header's right-hand end reaches the middle, and past the
+   first screen, where the header has its own ground. */
+#round {
+  translate: 0 var(--drop, 0px);
+}
+@media (max-width: 35em) {
+  #round {
+    --drop: 4rem;
+  }
+}
+:root.raised #round {
+  --drop: 4rem;
+}
+:root.tucked:not(:has(header :is(:focus-visible, [aria-expanded="true"]))) #round {
+  --drop: 0px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #round {
+    transition: translate 200ms ease;
+  }
+}
 #circle {
   position: relative;
   width: var(--ring);
@@ -626,7 +653,7 @@ html:not(.js) .appearance {
 /* Its list, as in the app. */
 #places {
   width: min(100%, 22rem);
-  max-height: calc(100dvh - var(--ring) - 38px);
+  max-height: calc(100dvh - var(--ring) - 38px - var(--drop, 0px));
   overflow: auto;
   margin-top: 10px;
   padding: 8px;
@@ -1530,15 +1557,15 @@ html:not(.js) #interest {
 /* Outlined as the app outlines what its avatar is working on, in the Pact's colour, which main.js names.
    On the pale page the outline's hue is darkened until it reaches 3 to 1 against --bottom; the glow keeps the colour. */
 :root[data-pact="fire"] {
-  --pact: 255 92 56;
+  --pact: var(--fire);
   --outline: light-dark(#ec5534, #ff5c38);
 }
 :root[data-pact="water"] {
-  --pact: 41 148 255;
+  --pact: var(--water);
   --outline: light-dark(#268aed, #2994ff);
 }
 :root[data-pact="grass"] {
-  --pact: 115 199 51;
+  --pact: var(--grass);
   --outline: light-dark(#589827, #73c733);
 }
 .lit {
