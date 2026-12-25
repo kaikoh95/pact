@@ -53,7 +53,14 @@ test("another main Mac is picked by hand, and the page names the one that is mis
 test("a phone's key goes on the card once, and off it when the phone is removed", () => {
   const phone = { id: "phone1", key: "c".repeat(64) }, on = withPhone(card, phone)!
   assert.deepEqual([on.v, on.phones], [4, [phone]])
-  assert.equal(withPhone(on, { id: "phone1", key: "d".repeat(64) }), on)
+  assert.equal(withPhone(on, phone), on)
+  // the phone lost its key: the new one takes the old one's place, under the id it had
+  const again = withPhone(on, { id: "phone1", key: "d".repeat(64) })!
+  assert.deepEqual([again.v, again.phones], [5, [{ id: "phone1", key: "d".repeat(64) }]])
+  // never a key that is someone else's on the card, nor the id of a Mac
+  const two = withPhone(on, { id: "phone2", key: "e".repeat(64) })!
+  for (const taken of [phone.key, card.pact.key, mac(1).key]) assert.equal(withPhone(two, { id: "phone2", key: taken }), undefined)
+  assert.equal(withPhone(on, { id: mac(1).id, key: "f".repeat(64) }), undefined)
   assert.deepEqual([withoutPhones(on, ["phone1"]).v, withoutPhones(on, ["phone1"]).phones], [5, []])
   assert.equal(withoutPhones(on, ["phone2"]), on)
 })

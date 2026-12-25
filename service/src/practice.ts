@@ -316,7 +316,8 @@ export function openPractice(o: {
         people: all().map(({ id, card }) => ({ id, name: card.name, avatar: card.avatar, pact: card.pact.name, ...id === me && { you: true as const }, here: true, practice: true as const, macs: 1 })),
       }
     },
-    /** A paired browser's signing key for Practice goes on the person's card, once, as in any circle. */
+    /** A paired browser's signing key for Practice goes on the person's card, as in any circle: a new one takes the
+     *  place of the one it lost. reach.ts lets only that browser name its id. */
     phone(given: unknown) {
       const { id, key } = Object(given) as Record<string, unknown>
       const next = you && typeof id === "string" && /^[\w-]{1,64}$/.test(id) && typeof key === "string" && /^[0-9a-f]{64}$/.test(key) ? withPhone(you.card, { id, key }) : undefined

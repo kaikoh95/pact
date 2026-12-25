@@ -71,3 +71,13 @@ test("your own browser is shown the words another one is waiting with, as the Ma
 test("a window on the Mac may do all of it", () => {
   for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(everything.may(command, {}), command)
 })
+
+test("a browser's signing key for a circle is only ever given by that browser, under its own id", () => {
+  const key = "c".repeat(64), mine = reachOf(browser("mine"))
+  assert.ok(mine.may("circle", { id: "family", phone: { id: "b", key } }), "its own")
+  for (const phone of [{ id: "another", key }, { key }, { id: ["b"], key }, null, "b"]) assert.ok(!mine.may("circle", { id: "family", phone }), JSON.stringify(phone))
+  assert.ok(mine.may("circle", { id: "family", name: "Family" }), "the rest of the command is as before")
+  // nobody else: not who says a second yes, not a friend, and not a window on the Mac, which has no browser's key
+  for (const who of [reachOf(browser("second")), reachOf(browser("friend")), reachOf("mine"), everything]) assert.ok(!who.may("circle", { id: "family", phone: { id: "b", key } }))
+  assert.ok(everything.may("circle", { id: "family", lostMac: "mac2" }))
+})

@@ -1353,7 +1353,7 @@ export function openCircles(o: {
       }
       if (details.lostMac !== undefined) lose(c, String(details.lostMac))
       if (details.phone !== undefined) {
-        // a paired browser's signing key for this circle goes on the card, once
+        // a paired browser's signing key for this circle goes on the card. reach.ts lets only that browser name its id
         const given = Object(details.phone) as Record<string, unknown>, now = cardOf(c.kept, meOf(c))!
         const next = withPhone(now, { id: String(given.id), key: String(given.key) })
         if (!next) throw new Sorry(NOT_UNDERSTOOD)

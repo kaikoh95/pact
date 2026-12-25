@@ -46,7 +46,15 @@ export const COMMANDS: Record<keyof Commands, May> = {
   account: true,
 }
 
-export const everything: Reach = { view: () => true, show: (_, value) => value, may: () => true }
+/** Whether a `circle` command names no signing key, or names it for this very browser. A key goes on the person's card
+ *  under the id the Mac knows the browser by that sent it, and under no other: one browser never sets another's key. */
+export function ownPhone(details: unknown, id: string | undefined): boolean {
+  const phone = (Object(details) as Record<string, unknown>).phone
+  return phone === undefined || (id !== undefined && typeof phone === "object" && phone !== null && (phone as Record<string, unknown>).id === id)
+}
+
+/** A window on the Mac. It signs with the Mac's own key, so it has no browser's key to give a card. */
+export const everything: Reach = { view: () => true, show: (_, value) => value, may: (command, details) => command !== "circle" || ownPhone(details, undefined) }
 
 const nothing: Reach = { view: () => false, show: (_, value) => value, may: () => false }
 
@@ -73,4 +81,8 @@ const second = (id: string): Reach => ({
 })
 
 /** A friend's own reach is made in friends.ts, for the one job they were let into. Without that, nothing is theirs. */
-export const reachOf = (who: "mine" | Browser): Reach => who === "mine" || who.what === "mine" ? mine : who.what === "second" ? second(who.id) : nothing
+export const reachOf = (who: "mine" | Browser): Reach => {
+  if (who !== "mine" && who.what !== "mine") return who.what === "second" ? second(who.id) : nothing
+  const id = who === "mine" ? undefined : who.id
+  return { ...mine, may: (command, details) => mine.may(command, details) && (command !== "circle" || ownPhone(details, id)) }
+}

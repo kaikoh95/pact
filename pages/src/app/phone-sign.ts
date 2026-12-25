@@ -9,13 +9,14 @@ import { phones } from "../wire.ts"
 type Signer = NonNullable<Views["browsers"]>["signer"]
 
 /** Signed with this browser's own key for the room's circle, the only key of a browser that a room's record takes. The
- *  Mac hears of that key first, and again where the room doesn't know it. Nothing: at the Mac, where the service signs,
- *  or where this can't be signed yet. */
+ *  Mac hears of that key first, and again where the room doesn't know it: neither this browser, nor, where the Mac says
+ *  which keys the room has, this key, as after the browser lost the one it had. Nothing: at the Mac, where the service
+ *  signs, or where this can't be signed yet. */
 export async function signed<B extends RoomBody>(room: Pick<Room, "circle" | "sign">, parts: Parts<B> | undefined) {
   const phone = phones()
   if (!phone || !parts || parts.by.as !== "person") return undefined
   const mine = await phone(room.circle), device = parts.by.device
-  if (!mine.told || !room.sign?.devices.includes(device)) {
+  if (!mine.told || !room.sign?.devices.includes(device) || room.sign.keys?.includes(mine.key) === false) {
     await send("circle", { id: room.circle, phone: { id: device, key: mine.key } })
     await mine.heard()
   }

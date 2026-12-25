@@ -588,7 +588,8 @@ export function openRooms(o: {
     // a key that the card has only just got is in the room's record before what it signed is looked at
     const c = circle(r)
     if (c) bringIn(r, c)
-    await adding.get(`${r.kept.id} ${event.by.device}`)
+    // a new key under the id the browser had comes in two entries: the old key out, then the new one in
+    for (let coming = adding.get(`${r.kept.id} ${event.by.device}`); coming; coming = adding.get(`${r.kept.id} ${event.by.device}`)) await coming
     return event
   }
   const stepIn = (r: Live, step: unknown) => {
@@ -719,7 +720,7 @@ export function openRooms(o: {
     })
     const why = trouble(r)
     const own = { jobs: o.jobs?.(r.kept.id) ?? [], shares: {} }
-    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, sign: { seen: { n: r.state.n, head: r.state.heads[r.state.n]! }, devices: (r.state.members[mine]?.devices ?? []).map(d => d.id) }, ...why && { trouble: why } }
+    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, sign: { seen: { n: r.state.n, head: r.state.heads[r.state.n]! }, devices: (r.state.members[mine]?.devices ?? []).map(d => d.id), keys: (r.state.members[mine]?.devices ?? []).map(d => d.key) }, ...why && { trouble: why } }
   }
 
   // ---------- Following the circles ----------
@@ -765,14 +766,24 @@ export function openRooms(o: {
     }
   }
 
-  /** A device of one's own that the newest card no longer has is taken out of the room, from a Mac. */
+  /** A device of one's own that the newest card no longer has is taken out of the room, from a Mac. A browser that the
+   *  card has under the same id with a new key lost its old one: the old key goes out, and then the new one comes in,
+   *  because the engine has one device for an id. */
   function takeOut(r: Live, c: ReturnType<Under["of"]>) {
     if (over(r) || !inIt(r, c.me)) return
     for (const x of lost(r)) {
       if (x.member !== c.me || x.device === c.keys.person.device) continue
       const device = r.state.members[c.me]!.devices.find(d => d.id === x.device)!
       const body = removal(device, r.state.members[c.me]!.pact.key, c.cards[c.me]?.pact.key)
-      if (body) put(r, "person", body).catch(() => {})
+      if (!body) continue
+      const key = `${r.kept.id} ${device.id}`
+      if (!c.cards[c.me]?.phones.some(phone => phone.id === device.id)) put(r, "person", body).catch(() => {})
+      // once: what the browser signs with its new key waits for both entries
+      else if (!adding.has(key)) adding.set(key, put(r, "person", body).then(() => {}, () => {}).finally(() => {
+        adding.delete(key)
+        const now = circle(r)
+        if (now) bringIn(r, now)
+      }))
     }
   }
 

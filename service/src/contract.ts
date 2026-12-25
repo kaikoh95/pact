@@ -276,8 +276,9 @@ export type Room = Omit<RoomLine, "people"> & { // a line counts the people, a r
   mine: { jobs: JobLine[]; shares: Record<string, { may: "watch" | "control"; until: number }>; hand?: string } // this person's own, for this room
   lists: WorkList[]; shares: Share[]; most?: Money; usedCents: number
   /** What a paired browser needs to sign here as this person: the record's newest entry, and which devices of theirs the room knows.
-   *  A Mac with an older Pact sends none. */
-  sign?: { seen: { n: number; head: string }; devices: string[] }
+   *  A Mac with an older Pact sends none. keys: the public keys the room has for those devices, so that a browser
+   *  with a new key sees that the room doesn't have it yet. An older Pact sends none of these. */
+  sign?: { seen: { n: number; head: string }; devices: string[]; keys?: string[] }
 }
 
 /** This Mac among the person's own. role: the main one keeps the limits and the month's total. here: whether the main Mac

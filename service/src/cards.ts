@@ -22,12 +22,17 @@ export function withoutMac(card: Card, mac: Id, pact: Hex): Card | undefined {
   return { ...card, v: card.v + 1, macs: card.macs.filter(one => one.id !== mac), pact: { ...card.pact, key: pact } }
 }
 
-/** The next card with a phone's signing key for this circle, once: the card itself if a phone with that id is on it.
- *  Nothing if there are ten, or if the key is on the card already. */
+/** The next card with a phone's signing key for this circle: the card itself if that phone is on it with that key.
+ *  A phone that is on it with another key has lost that one, and the new key takes its place. Whose phone says so is
+ *  for the caller to know: only that phone itself may. Nothing if there are ten, if the key is on the card already
+ *  as someone else's, or if a Mac has that id. */
 export function withPhone(card: Card, phone: { id: Id; key: Hex }): Card | undefined {
-  if (card.phones.some(one => one.id === phone.id)) return card
+  const there = card.phones.find(one => one.id === phone.id)
+  if (there?.key === phone.key) return card
   const keys = [card.pact.key, ...card.macs.map(one => one.key), ...card.phones.map(one => one.key)]
-  if (card.phones.length >= MACS || keys.includes(phone.key)) return
+  if (keys.includes(phone.key) || card.macs.some(one => one.id === phone.id)) return
+  if (there) return { ...card, v: card.v + 1, phones: card.phones.map(one => one === there ? { id: phone.id, key: phone.key } : one) }
+  if (card.phones.length >= MACS) return
   return { ...card, v: card.v + 1, phones: [...card.phones, { id: phone.id, key: phone.key }] }
 }
 
