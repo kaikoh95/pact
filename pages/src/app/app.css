@@ -633,6 +633,8 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 /* On a wide window the chosen circle's panel lies beside the list. */
 .circles-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-card[aria-current] { outline: 2px solid var(--ink); outline-offset: -2px }
+/* A room's rule: one line under its title, with who can change it */
+.room-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 }
 .circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
 .circle-side { gap: 22px }
