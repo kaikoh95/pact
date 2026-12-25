@@ -55,6 +55,10 @@ test("who says a second yes may see what waits for them, say it, and leave, and 
   for (const name of namesIn("Views")) assert.equal(theirs.view(name.endsWith("/") ? `${name}abc` : name), name === "second", name)
   for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(theirs.may(command, {}), command === "second" || command === "notices", command)
   assert.ok(theirs.may("browser", { id: "b", end: true }), "itself")
+  for (const details of [{ email: "sam@example.com", cents: 100 }, { again: true }, { cancel: true }]) {
+    assert.ok(!theirs.may("inviteSecond", details) && !reachOf(browser("friend")).may("inviteSecond", details), "neither they nor a friend invites anybody")
+    assert.ok(reachOf("mine").may("inviteSecond", details))
+  }
   assert.ok(!theirs.may("browser", { id: "c", end: true }) && !theirs.may("browser", null), "nobody else")
 })
 

@@ -35,3 +35,7 @@ enabled = false
 
 [analytics]
 enabled = false
+
+# Both callers send a sign-in token, which the function checks with the project's Auth itself.
+[functions.pact-invite]
+verify_jwt = false

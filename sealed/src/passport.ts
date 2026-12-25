@@ -3,7 +3,7 @@
 // sign-in server says a token belongs to. Nothing here logs, and no email address is read or kept.
 
 /** The sign-in server, by its public values. client: this app's own registration there. */
-export type Project = { url: string; key: string; client: string; name?: string } // name: what the pages call it, if anything
+export type Project = { url: string; key: string; client: string; name?: string; invite?: string } // name: what the pages call it, if anything. invite: see mailsAt
 /** What one signed-in place holds. until: when the short one ends. The long one gets a new pair, and is then used up. */
 export type Tokens = { access: string; refresh: string; until: number }
 export type Account = { id: string; name: string } // name: as the person wrote it at kaikoh.io, or empty
@@ -16,6 +16,11 @@ export const random = () => b64(crypto.getRandomValues(new Uint8Array(32)))
 /** Whether these are a sign-in server's values at all. Without a registration there is no signing in. */
 export const usable = (p: Partial<Project> | undefined): p is Project =>
   !!p && /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(p.url ?? "") && /^sb_publishable_[\w-]{8,128}$/.test(p.key ?? "") && UUID.test(p.client ?? "")
+
+/** Where an invitation to say a second yes is mailed from, if this portal has such a place: an address that takes
+ *  a signed-in person's token. Without one, that invitation is a link the person passes on themselves. */
+export const mailsAt = (p: Partial<Project> | null | undefined): string | undefined =>
+  typeof p?.invite === "string" && p.invite.length <= 300 && /^https:\/\/[\w.-]+\/[\w./-]*$/.test(p.invite) ? p.invite : undefined
 
 /** The address to sign in at, and the secret that only whoever asked can finish with. back: where the answer comes to. */
 export async function begin(project: Project, back: string, state: string): Promise<{ url: string; verifier: string }> {

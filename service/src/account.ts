@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { WebSocket } from "ws"
-import { accountOf, begin, end, exchange, random, renew, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
+import { accountOf, begin, end, exchange, mailsAt, random, renew, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
 import { writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -29,6 +29,12 @@ const WRONG_CODE = "That code isn't right, or its time is over. Check the code o
 const TOO_MANY = "Too many wrong codes. Get a new code at the portal in ten minutes."
 const OTHER_ACCOUNT = "That was a different account from the one that showed the code, so this Mac wasn't linked. Sign in with the same account there, then get a new code."
 
+/** Whether the invited address accepted a mailed invitation with exactly this key, as whoever sent the mail says, and its time isn't over. */
+export function approved(row: unknown, them: string, now: number): boolean {
+  const { key, until } = Object(row) as { key?: unknown; until?: unknown }
+  return typeof key === "string" && key.length === 43 && key === them && typeof until === "number" && now <= until
+}
+
 export function openAccount(o: {
   home: string
   at: string // the portal's address
@@ -44,6 +50,10 @@ export function openAccount(o: {
   /** here: asked at the Mac itself, where the default browser opens. Elsewhere the asking browser gets the address. */
   ask(details: Commands["account"][0], here: boolean): Promise<Commands["account"][1]>
   linked(said: { state?: unknown; code?: unknown }): void
+  /** Whether an invitation can be mailed from here: this Mac is signed in, and the portal has a place that sends it. */
+  mails(): boolean
+  /** Asks that place, as this Mac's account. status 0: it couldn't be asked. Nothing of the answer is kept here. */
+  invite(action: "send" | "state" | "cancel", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
   close(): void
 } {
   const path = join(o.home, "account.json"), back = `${o.at}/`
@@ -265,6 +275,17 @@ export function openAccount(o: {
       if (!mine || said.state !== mine.state || o.now() > mine.until || typeof said.code !== "string") return
       asked = undefined
       void finish(said.code, mine.verifier, mine.account)
+    },
+    mails: () => !!kept && !!mailsAt(project),
+    async invite(action, details) {
+      const to = mailsAt(await config()), mine = kept
+      if (!to || !mine) return { status: 0, said: {} }
+      const response = await fetch(to, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+        headers: { apikey: project!.key, authorization: `Bearer ${mine.tokens.access}`, "content-type": "application/json" },
+        body: JSON.stringify({ action, ...details }),
+      }).catch(() => undefined)
+      return { status: response?.status ?? 0, said: response ? Object(await response.json().catch(() => undefined)) as Record<string, unknown> : {} }
     },
     close() {
       closed = true

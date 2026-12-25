@@ -1,9 +1,9 @@
 // This browser's sign-in to the person's kaikoh.io account, and what it is for: finding the Macs that are signed in to
 // the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
 // The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
-import { type Paired } from "../../../sealed/src/browser.ts"
+import { pair, type Paired } from "../../../sealed/src/browser.ts"
 import { forget, forgetSignedIn, keep, kept, keepSignedIn, signedIn, type SignedIn } from "../../../sealed/src/keep.ts"
-import { begin, random, usable, type Project } from "../../../sealed/src/passport.ts"
+import { begin, mailsAt, random, usable, type Project } from "../../../sealed/src/passport.ts"
 import { b64, newKeys, printOf } from "../../../sealed/src/seal.ts"
 import { newSigning } from "../../../sealed/src/sign.ts"
 import { nameOfThis } from "./name.ts"
@@ -14,6 +14,7 @@ export type Returned = { mac: { meet: string; state: string; code: string } } | 
 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
 const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
+const INVITED = "pact.second" // only for this tab: the code of a mailed invitation, while its person signs in
 const LASTS = 600_000
 const home = () => `${location.origin}/`
 
@@ -88,7 +89,7 @@ async function token(): Promise<string | undefined> {
   return navigator.locks ? navigator.locks.request("pact.account", renewed) : renewed()
 }
 
-async function ask(what: "macs" | "enter" | "out", body: unknown) {
+async function ask(what: "macs" | "enter" | "out" | "second", body: unknown) {
   const access = await token()
   if (!access) return
   return fetch(`/account/${what}`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: JSON.stringify(body) })
@@ -178,4 +179,37 @@ export const addingDone = () => {
   try {
     sessionStorage.setItem(ADDING, "linked")
   } catch { /* the person looks for the Mac themselves */ }
+}
+
+/** The code of a mailed invitation to say a second yes, kept in this tab across signing in. Given one, it is kept; null forgets it. */
+export function invited(code?: string | null): string | undefined {
+  try {
+    if (code === null) sessionStorage.removeItem(INVITED)
+    else if (code !== undefined) sessionStorage.setItem(INVITED, code)
+    return sessionStorage.getItem(INVITED) ?? undefined
+  } catch {
+    return code ?? undefined
+  }
+}
+
+/** Whether invitations are mailed at this portal at all. */
+export const mails = async () => !!mailsAt(await config())
+
+/** Accepts a mailed invitation as whoever is signed in here, with keys made for it, and then pairs with those keys: the
+ *  Mac lets in only the browser that the invited address accepted with, so nobody compares words.
+ *  "signed out", "other" (it was sent to another address), "over" (cancelled, used or too old), or the Mac it now reaches. */
+export async function acceptSecond(code: string): Promise<Paired | "signed out" | "other" | "over"> {
+  const me = newKeys()
+  const response = await ask("second", { code, key: b64(me.public) })
+  if (!response) return "signed out"
+  if (response.status === 401) {
+    await forgetSignedIn()
+    return "signed out"
+  }
+  if (response.status === 403) return "other"
+  if (response.status === 404 || response.status === 400) return "over"
+  if (response.status !== 204) throw new Error("Pact couldn’t accept just now. Check that you are online, then try again.")
+  const paired = await pair(location.origin, code, { name: nameOfThis() }, { words: () => {}, me })
+  await keep(paired)
+  return paired
 }

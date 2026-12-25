@@ -184,6 +184,7 @@ export async function start(o: {
       record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
       second: () => browsers?.second.who(),
+      invite: () => browsers?.invite(),
       resetKey: () => resetPact(home, keys),
     })
 
@@ -280,6 +281,7 @@ export async function start(o: {
       mine: {
         person: keys.person.id,
         name: () => store.get("me", "me")!.name,
+        currency: () => store.get("limits", "limits")!.currency,
         macName,
         limits: settings.limits,
         // what widens power, asked from a paired browser, is written into the person's own record with that browser

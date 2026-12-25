@@ -30,11 +30,12 @@ const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 const browserSocket: Dial = (url, protocols) => new WebSocket(url, protocols)
 const lineTo = (at: string, meet: string) => `${at.replace(/^http/, "ws")}/line/${meet}`
 
-export function pair(at: string, code: string, about: { name: string }, o: { words(three: number[]): void; socket?: Dial }): Promise<Paired> {
+/** me: keys made beforehand, for a code whose Mac is told the key some other way and then compares no words. */
+export function pair(at: string, code: string, about: { name: string }, o: { words(three: number[]): void; socket?: Dial; me?: Keys }): Promise<Paired> {
   return new Promise((done, fail) => {
     const c = readCode(code)
     if (!c) return fail(new Error("That isn’t a code from Pact."))
-    const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), meet = b64(c.meet)
+    const me = o.me ?? newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), meet = b64(c.meet)
     const ws = (o.socket ?? browserSocket)(lineTo(at, meet), ["pact.1", passOf(c.secret)])
     ws.binaryType = "arraybuffer"
     let feed: ((packet: Uint8Array) => void) | undefined, over = false
