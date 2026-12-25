@@ -327,7 +327,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
-    { to: "/settings/mac", icon: "laptop", name: "Devices", about: `${me?.mac.name ?? "This Mac"}, and the phones and browsers paired with it` },
+    { to: "/settings/mac", icon: "laptop", name: "Pairings", about: "Your machines and browsers" },
     account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
     { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },
   ]

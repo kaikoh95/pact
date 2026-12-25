@@ -14,7 +14,7 @@ import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
 import { LEARNINGS } from "./learnings.tsx"
 import { Limits } from "./limits.tsx"
-import { Mac } from "./mac.tsx"
+import { Pairings } from "./mac.tsx"
 import { Now } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { Passport, PASSPORT, PassportDialog } from "./passport.tsx"
@@ -143,7 +143,7 @@ function route(path: string) {
   if (first === "settings") {
     if (second === "passport") return <Passport />
     if (second === "limits") return <Limits />
-    if (second === "mac") return <Mac picked={third} />
+    if (second === "mac") return <Pairings tab={third === "browsers" ? "browsers" : "machines"} />
     if (second === "update") return <Settings update />
     if (second === "remembers" || second === "learnings") return <Moved to={LEARNINGS} />
     return isSection(second) ? <Settings section={second} /> : <Nowhere />

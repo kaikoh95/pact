@@ -6,6 +6,7 @@ import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Pair } from "./pair.tsx"
@@ -44,22 +45,22 @@ export function Remove({ browser, onClose }: { browser: Browser; onClose: () => 
   )
 }
 
-export function Pairing() {
+export function PairButton({ mac }: { mac?: true }) {
   const asks = useView("browsers")?.asks ?? []
   const [pairing, setPairing] = useState(false)
   return (
     <>
-      <Button onClick={() => setPairing(true)}>Pair a phone or browser</Button>
-      {pairing && <Pair asks={asks} onClose={() => setPairing(false)} />}
+      <Button onClick={() => setPairing(true)}>{mac ? "Pair a Machine" : "Pair a Browser"}</Button>
+      {pairing && <Pair {...(mac && { mac })} asks={asks} onClose={() => setPairing(false)} />}
     </>
   )
 }
 
-export function Device({ browser }: { browser: Browser }) {
+export function Paired({ browser }: { browser: Browser }) {
   const [removing, setRemoving] = useState(false)
   return (
-    <Card as="section" className="kept browser" aria-label={browser.name}>
-      <Icon name="laptop" size={22} />
+    <Card className="kept browser">
+      <Icon name={browser.mac ? "laptop" : "monitor"} size={22} />
       <span>
         <b>{browser.name}</b>
         {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
@@ -71,6 +72,28 @@ export function Device({ browser }: { browser: Browser }) {
       </Button>
       {removing && <Remove browser={browser} onClose={() => setRemoving(false)} />}
     </Card>
+  )
+}
+
+export function Browsers() {
+  const view = useView("browsers")
+  const [many, more] = useShown()
+  if (!view) return null
+  const list = view.list.filter((one) => !one.mac)
+  return (
+    <section aria-labelledby="browsers">
+      <div className="row">
+        <h2 id="browsers">Browsers</h2>
+        <PairButton />
+      </div>
+      {(view.asks ?? []).map((ask) => (
+        <Ask key={ask.id} ask={ask} />
+      ))}
+      {list.length === 0 && <p className="note">None yet. A paired browser, on a phone too, can use Pact from anywhere.</p>}
+      <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Browsers" className="rows" tall={84}>
+        {(browser) => <Paired browser={browser} />}
+      </Rows>
+    </section>
   )
 }
 

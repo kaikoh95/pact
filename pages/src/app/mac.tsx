@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react"
-import type { Machine } from "../../../service/src/contract.ts"
+import type { Browser, Machine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
 import { day, percent, size } from "../look/words.ts"
-import { Device, Pairing } from "./browsers.tsx"
+import { Browsers, PairButton, Paired } from "./browsers.tsx"
 import { Quit } from "./closing.tsx"
 import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
@@ -143,29 +144,27 @@ function MacSkeleton() {
   )
 }
 
-export function Mac({ picked }: { picked?: string | undefined }) {
-  const me = useView("me")
-  const browsers = useView("browsers")
-  const device = browsers?.list.find((one) => one.id === picked)
+type MachineRow = { id: string; browser?: Browser }
+
+function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
+  const [open, setOpen] = useState(false)
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
   const [done, setDone] = useState("")
   const kept = machine?.kept.find((kept) => kept.what === cleaning)
   const { memory, storage } = machine ?? {}
-  const name = machine?.name || me?.mac.name || "This Mac"
   return (
-    <Page title="Devices" sub={me && `${name}: ${!me.mac.awake ? "asleep or locked" : me.mac.hands ? "on and awake" : "on, the Pact app isn’t open"}`} back={{ to: "/settings", words: "Settings" }}>
-      <div className="tabs-row">
-        <Tabs label="Devices" at={device?.id ?? "mac"} tabs={[{ id: "mac", to: "/settings/mac", name }, ...(browsers?.list ?? []).map((one) => ({ id: one.id, to: `/settings/mac/${one.id}`, name: one.name }))]} />
-        <Pairing />
-      </div>
-      {(browsers?.asks ?? []).map((ask) => (
-        <Ask key={ask.id} ask={ask} />
-      ))}
-      {device ? (
-        <Device key={device.id} browser={device} />
-      ) : (
-        <>
+    <Card className="machine">
+      <button type="button" className="machine-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="laptop" size={22} />
+        <span>
+          <b>{name}</b>
+          <span className="note">This Mac{state ? `. ${state}` : ""}</span>
+        </span>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={20} />
+      </button>
+      {open && (
+        <div className="machine-more">
           {!machine && (
             <Skeleton>
               <MacSkeleton />
@@ -214,11 +213,54 @@ export function Mac({ picked }: { picked?: string | undefined }) {
               </section>
             </>
           )}
-          <YourMacs />
           <Quit mac={name} />
-        </>
+        </div>
       )}
       {kept && <CleanUp kept={kept} onClose={() => setCleaning(null)} onDone={setDone} />}
+    </Card>
+  )
+}
+
+function Machines() {
+  const me = useView("me")
+  const machine = useView("machine")
+  const macs = useView("macs")
+  const browsers = useView("browsers")
+  const [many, more] = useShown()
+  const name = machine?.name || me?.mac.name || "This Mac"
+  const state = me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")
+  const list: MachineRow[] = [{ id: "this" }, ...(browsers?.list ?? []).filter((one) => one.mac).map((browser) => ({ id: browser.id, browser }))]
+  return (
+    <>
+      <section aria-labelledby="machines">
+        <div className="row">
+          <h2 id="machines">Your Machines</h2>
+          {macs?.role === "main" && <PairButton mac />}
+        </div>
+        {(browsers?.asks ?? []).map((ask) => (
+          <Ask key={ask.id} ask={ask} />
+        ))}
+        <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Your Machines" className="rows" tall={84}>
+          {(row) => (row.browser ? <Paired browser={row.browser} /> : <ThisMac name={name} state={state || undefined} />)}
+        </Rows>
+      </section>
+      <YourMacs />
+    </>
+  )
+}
+
+export function Pairings({ tab }: { tab: "machines" | "browsers" }) {
+  return (
+    <Page title="Pairings" back={{ to: "/settings", words: "Settings" }}>
+      <Tabs
+        label="Pairings"
+        at={tab}
+        tabs={[
+          { id: "machines", to: "/settings/mac", name: "Your Machines" },
+          { id: "browsers", to: "/settings/mac/browsers", name: "Browsers" },
+        ]}
+      />
+      {tab === "machines" ? <Machines /> : <Browsers />}
     </Page>
   )
 }

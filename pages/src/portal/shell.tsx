@@ -322,7 +322,7 @@ function SignIn({ why: first }: { why?: string }) {
   const { busy, why, run } = useAction()
   useEffect(() => void config().then((project) => (setAt(project?.name ?? ""), setCan(!!project))), [])
   if (can === undefined) return <Loading />
-  const pairing = <p>On your Mac, open Pact and press “Pair a phone or browser”. Scan the code with this phone, or copy its link and open it here.</p>
+  const pairing = <p>On your Mac, open Pact, go to Settings, then Pairings, then Browsers, and press “Pair a Browser”. Scan the code with this phone, or copy its link and open it here.</p>
   if (!can) {
     return (
       <Alone title="No Mac is paired with this browser">

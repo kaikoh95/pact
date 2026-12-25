@@ -113,14 +113,14 @@ export function Pair({ asks, mac, onClose }: { asks: Asking[]; mac?: true; onClo
   const left = code ? Math.max(0, code.until - time) : 0
   const ask = asks[0]
   return (
-    <Dialog title={mac ? "Add another Mac" : "Pair a phone or browser"} onClose={onClose}>
+    <Dialog title={mac ? "Pair a Machine" : "Pair a Browser"} onClose={onClose}>
       {outcome ? (
         <p role="status">{outcome}</p>
       ) : ask ? (
         <Ask ask={ask} answered={(yes) => setOutcome(yes ? `${ask.name} is paired.` : "Nothing was let in.")} />
       ) : code && left && mac ? (
         <>
-          <CopyLink key={code.code} link={code.code} about="Copy this link. In Pact on the other Mac, open Settings, then that Mac’s name, and paste it under “Your Macs”." />
+          <CopyLink key={code.code} link={code.code} about="Copy this link. In Pact on the other Mac, open Settings, then Pairings, and paste it under “Your Machines”." />
           <p className="note centre">Works once, for {clock(left)} more.</p>
         </>
       ) : code && left ? (
