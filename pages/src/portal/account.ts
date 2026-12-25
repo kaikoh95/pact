@@ -1,10 +1,12 @@
 // This browser's sign-in to the person's kaikoh.io account, and what it is for: finding the Macs that are signed in to
 // the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
 // The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
-import { pair, type Paired } from "../../../sealed/src/browser.ts"
-import { forget, forgetFriend, forgetSignedIn, keep, kept, keptAsFriend, keepSignedIn, signedIn, type SignedIn } from "../../../sealed/src/keep.ts"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import type { Paired } from "../../../sealed/src/browser.ts"
+import { openCard, readCircleWay, readWay, type Seen } from "../../../sealed/src/invite.ts"
+import { forget, forgetFriend, forgetSignedIn, forgetTie, keep, keepTie, kept, keptAsFriend, keptTies, keepSignedIn, signedIn, type Keyset, type SignedIn } from "../../../sealed/src/keep.ts"
 import { begin, mailsAt, random, usable, type Project } from "../../../sealed/src/passport.ts"
-import { b64, newKeys, printOf, unb64 } from "../../../sealed/src/seal.ts"
+import { b64, newKeys, printOf } from "../../../sealed/src/seal.ts"
 import { newSigning } from "../../../sealed/src/sign.ts"
 import { nameOfThis } from "./name.ts"
 
@@ -14,8 +16,7 @@ export type Returned = { mac: { meet: string; state: string; code: string } } | 
 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
 const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
-const INVITED = { second: "pact.second", circle: "pact.circle", friend: "pact.friend" } // only for this tab: the code of a mailed invitation, while its person signs in
-const SEALED_TO = "pact.circle.key" // only for this tab: the key a circle's invitation is sealed to, with the token it is for
+const INVITED = "pact.invite" // only for this tab: the token of an invitation, while its person signs in
 const LASTS = 600_000
 const home = () => `${location.origin}/`
 
@@ -90,7 +91,7 @@ async function token(): Promise<string | undefined> {
   return navigator.locks ? navigator.locks.request("pact.account", renewed) : renewed()
 }
 
-async function ask(what: "macs" | "enter" | "out" | "second" | "circle", body: unknown) {
+async function ask(what: "macs" | "enter" | "out" | "invite", body: unknown) {
   const access = await token()
   if (!access) return
   return fetch(`/account/${what}`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: JSON.stringify(body) })
@@ -117,6 +118,12 @@ export async function enterMac(mac: Mac): Promise<Paired | undefined> {
 
 /** Signed out in this browser: its sign-in goes, and so does its way to every Mac that it reached by signing in. */
 export async function signOut(): Promise<void> {
+  // The keys this browser left under its account go: no Mac lets it in for that account any more.
+  const ties = await keptTies().catch(() => [])
+  const keys = ties.flatMap((one) => [one.friend.me.public, one.second.me.public, ...(one.circle ? [one.circle.public] : [])])
+  for (let i = 0; i < keys.length; i += 60) await ask("invite", { action: "forget", keys: keys.slice(i, i + 60) }).catch(() => {})
+  for (const one of ties) await forgetTie(one.tie).catch(() => {})
+  for (const mac of await kept().catch(() => [])) if (mac.tie !== undefined) await forget(mac.meet)
   await ask("out", {}).catch(() => {}) // at the sign-in server too, tried once
   await forgetSignedIn()
   for (const mac of await kept()) if (mac.account) await forget(mac.meet)
@@ -183,103 +190,159 @@ export const addingDone = () => {
   } catch { /* the person looks for the Mac themselves */ }
 }
 
-/** The code of a mailed invitation, kept in this tab across signing in. Given one, it is kept; null forgets it. */
-export function invited(code?: string | null, kind: keyof typeof INVITED = "second"): string | undefined {
+/** The token of an invitation, kept in this tab across signing in. Given one, it is kept; null forgets it. */
+export function invited(token?: string | null): string | undefined {
   try {
-    if (code === null) sessionStorage.removeItem(INVITED[kind])
-    else if (code !== undefined) sessionStorage.setItem(INVITED[kind], code)
-    return sessionStorage.getItem(INVITED[kind]) ?? undefined
+    if (token === null) sessionStorage.removeItem(INVITED)
+    else if (token !== undefined) sessionStorage.setItem(INVITED, token)
+    return sessionStorage.getItem(INVITED) ?? undefined
   } catch {
-    return code ?? undefined
+    return token ?? undefined
   }
 }
 
-/** The keys that a circle's invitation is sealed to, made here for this one token and kept while the tab lives.
- *  before: they were there already, which means that this tab has accepted before. */
-export function sealedTo(token: string): { me: { secret: string; public: string }; before: boolean } {
-  try {
-    const had = Object(JSON.parse(sessionStorage.getItem(SEALED_TO) ?? "{}")) as { token?: string; secret?: string; public?: string }
-    if (had.token === token && had.secret && had.public) return { me: { secret: had.secret, public: had.public }, before: true }
-  } catch { /* made anew */ }
-  const made = newKeys(), me = { secret: b64(made.secret), public: b64(made.public) }
-  try {
-    sessionStorage.setItem(SEALED_TO, JSON.stringify({ token, ...me }))
-  } catch { /* it lasts as long as this page */ }
-  return { me, before: false }
-}
-export const forgetSealedTo = () => {
-  try {
-    sessionStorage.removeItem(SEALED_TO)
-  } catch { /* nothing was kept */ }
+/** Whether there are invitations at this portal at all. */
+export const mails = async () => !!mailsAt(await config())
+
+/** Asks the place that keeps invitations, through the portal, as whoever is signed in here. Nothing: signed out. */
+async function inviting(action: "see" | "confirm" | "decline" | "ties" | "register" | "forget" | "claim", body: Record<string, unknown> = {}): Promise<{ status: number; said: Record<string, unknown> } | undefined> {
+  const response = await ask("invite", { action, ...body })
+  if (!response) return
+  if (response.status === 401) return void (await forgetSignedIn())
+  return { status: response.status, said: response.ok ? (Object(await response.json().catch(() => undefined)) as Record<string, unknown>) : {} }
 }
 
-/** Accepts a mailed invitation to a circle as whoever is signed in here, with the key that the inviting Mac is to seal
- *  the real invitation to. "signed out", "other" (it was sent to another address), "over", or "ok". */
-export async function acceptCircle(token: string, key: string): Promise<"ok" | "signed out" | "other" | "over"> {
-  const response = await ask("circle", { code: token, key })
-  if (!response) return "signed out"
-  if (response.status === 401) {
-    await forgetSignedIn()
-    return "signed out"
-  }
-  if (response.status === 403) return "other"
-  if (response.status === 404 || response.status === 400) return "over"
-  if (response.status !== 204) throw new Error("Pact couldn’t accept just now. Check that you are online, then try again.")
+/** What an invitation is, for whoever holds its link and is signed in: its card, opened here with the link's token,
+ *  and whether it is theirs to confirm. "signed out", or "over": used by someone else, taken back, or too old. */
+export async function seeInvitation(token: string): Promise<Seen | "signed out" | "over"> {
+  const got = await inviting("see", { token })
+  if (!got) return "signed out"
+  if (got.status === 404 || got.status === 400) return "over"
+  if (got.status !== 200) throw new Error("Pact couldn’t open the invitation just now. Check that you are online, then try again.")
+  const { state, card, circle, second, link, fits, self, tie } = got.said
+  const opened = typeof card === "string" ? openCard(token, card) : undefined
+  if ((state !== "open" && state !== "confirmed" && state !== "declined") || !opened) return "over"
+  return { state, card: opened, circle: circle === true, second: second === true, link: link === true, fits: fits === true, self: self === true, ...(typeof tie === "string" && { tie }) }
+}
+
+/** Confirm, as whoever is signed in here. Only now is anything theirs. This browser then leaves its keys for whoever
+ *  invited. "other": it was mailed to another address. "self": it is their own. */
+export async function confirmInvitation(token: string): Promise<{ tie: string } | "signed out" | "other" | "over" | "self"> {
+  const got = await inviting("confirm", { token })
+  if (!got) return "signed out"
+  if (got.status === 403) return "other"
+  if (got.status === 404) return "over"
+  if (got.status === 400) return got.said.why === "self" ? "self" : "over"
+  if (got.status !== 200 || typeof got.said.tie !== "string") throw new Error("Pact couldn’t confirm just now. Check that you are online, then try again.")
+  await sync().catch(() => {})
+  return { tie: got.said.tie }
+}
+
+/** Decline: the invitation is over, for everything it asked. The account stays as it is. */
+export async function declineInvitation(token: string): Promise<"ok" | "signed out" | "other" | "over"> {
+  const got = await inviting("decline", { token })
+  if (!got) return "signed out"
+  if (got.status === 403) return "other"
+  if (got.status === 404 || got.status === 400) return "over"
+  if (got.status !== 200) throw new Error("Pact couldn’t decline just now. Check that you are online, then try again.")
   return "ok"
 }
 
-/** What the inviting Mac sealed for this browser, once it has. Nothing yet: its Mac hasn't looked, or is away. */
-export async function takeCircle(token: string): Promise<{ key: string; offer: string } | "signed out" | "other" | "over" | undefined> {
-  const response = await ask("circle", { code: token, take: true })
-  if (!response) return "signed out"
-  if (response.status === 401) {
-    await forgetSignedIn()
-    return "signed out"
-  }
-  if (response.status === 403) return "other"
-  if (response.status === 404 || response.status === 400) return "over"
-  if (!response.ok) return undefined // tried again
-  const { key, offer } = Object(await response.json().catch(() => undefined)) as { key?: unknown; offer?: unknown }
-  return typeof key === "string" && typeof offer === "string" ? { key, offer } : undefined
-}
-
-/** With the code that came sealed beside a circle's invitation: the inviting Mac remembers this browser as a friend's,
- *  by the key it accepted with. It opens nothing there. A Mac that is away is not waited for long, and joining goes on. */
-export async function befriendWith(code: string, me: { secret: string; public: string }): Promise<void> {
-  const pairing = pair(location.origin, code, { name: nameOfThis() }, { words: () => {}, me: { secret: unb64(me.secret), public: unb64(me.public) } }).then(keep)
-  await Promise.race([pairing, new Promise((wait) => setTimeout(wait, 8000))]).catch(() => {})
-  pairing.catch(() => {})
-}
-
-/** For whoever says a second yes at that Mac and was invited by email: keys of this browser's own for being let into a
- *  job there as a friend, made here and told to the Mac over the line it has as the second yes. They are kept apart
- *  from that pairing and share nothing with it. tell: says them on that line. Nothing happens if there are some already. */
-export async function alsoFriend(second: Paired, tell: (keys: { print: string; key: string; sign: string }) => Promise<unknown>): Promise<void> {
-  if ((await keptAsFriend()).some((one) => one.meet === second.meet)) return
-  const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32)))
-  await tell({ print: printOf(pass), key: b64(me.public), sign: sign.key })
-  await keep({ at: second.at, meet: second.meet, mac: second.mac, pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign, as: "friend", of: second.of ?? "", known: true })
-}
-
-/** Whether invitations are mailed at this portal at all. */
-export const mails = async () => !!mailsAt(await config())
-
-/** Accepts a mailed invitation as whoever is signed in here, with keys made for it, and then pairs with those keys: the
- *  Mac lets in only the browser that the invited address accepted with, so nobody compares words. A plain invitation,
- *  which makes a friend, is accepted in the same way: its Mac then knows these keys, and lets them in nowhere yet.
- *  "signed out", "other" (it was sent to another address), "over" (cancelled, used or too old), or the Mac it now reaches. */
-export async function acceptSecond(code: string): Promise<Paired | "signed out" | "other" | "over"> {
+const newKeyset = (): Keyset => {
   const me = newKeys()
-  const response = await ask("second", { code, key: b64(me.public) })
-  if (!response) return "signed out"
-  if (response.status === 401) {
-    await forgetSignedIn()
-    return "signed out"
+  return { pass: b64(crypto.getRandomValues(new Uint8Array(32))), me: { secret: b64(me.secret), public: b64(me.public) }, sign: newSigning() }
+}
+const left = (use: "friend" | "second", keys: Keyset) => ({ use, key: keys.me.public, print: printOf(keys.pass), sign: keys.sign.key })
+const unhex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16))
+
+let syncing: Promise<{ friends: number }> | undefined
+/**
+ * This browser and its person's account: for each person who invited the account, this browser has keys of its own
+ * and leaves their public halves, so that the person's Mac can let it in. What that Mac sealed to them says where the
+ * Mac is and what the keys are for: to come into a job as a friend when let in, or to say a second yes. It is kept
+ * as a pairing is, and nothing else is needed on a new device than to sign in. No token goes to anybody's Mac.
+ * circle: the tie whose circle invitation this browser asks for, with a key made for that.
+ */
+export function sync(circle?: string): Promise<{ friends: number }> {
+  return (syncing ??= run(circle).finally(() => (syncing = undefined)))
+}
+async function run(circle?: string): Promise<{ friends: number }> {
+  const who = await signedIn().catch(() => undefined)
+  if (!who || !(await mails())) return { friends: 0 }
+  // A pairing from before there were accounts here: this browser proves that it holds its key, once, and its person's
+  // account is linked with whoever invited them then.
+  for (const old of [...(await keptAsFriend().catch(() => [])), ...(await kept().catch(() => [])).filter((one) => one.as === "second")]) {
+    if (old.tie !== undefined || old.claimed) continue
+    const print = printOf(old.pass), proof = b64(ed25519.sign(new TextEncoder().encode(`pact/1 claim\n${who.id}\n${old.me.public}\n${print}`), unhex(old.sign.secret)))
+    const got = await inviting("claim", { sign: old.sign.key, proof, key: old.me.public, print, name: nameOfThis() })
+    if (!got) return { friends: 0 }
+    if (got.status !== 200) continue
+    const ties = Array.isArray(got.said.ties) ? got.said.ties.filter((tie): tie is string => typeof tie === "string") : []
+    const keys: Keyset = { pass: old.pass, me: old.me, sign: old.sign }
+    for (const tie of ties) {
+      const before = (await keptTies()).find((one) => one.tie === tie)
+      await keepTie({ ...(before ?? { tie, friend: newKeyset(), second: newKeyset() }), ...(old.as === "second" ? { second: keys } : { friend: keys }) })
+    }
+    await keep({ ...old, claimed: true, ...(ties[0] !== undefined && { tie: ties[0] }) })
   }
-  if (response.status === 403) return "other"
-  if (response.status === 404 || response.status === 400) return "over"
-  if (response.status !== 204) throw new Error("Pact couldn’t accept just now. Check that you are online, then try again.")
-  const paired = await pair(location.origin, code, { name: nameOfThis() }, { words: () => {}, me })
-  await keep(paired)
-  return paired
+  const got = await inviting("ties")
+  if (!got || got.status !== 200 || !Array.isArray(got.said.ties)) return { friends: 0 }
+  const theirs = got.said.ties.map((one) => Object(one) as { tie?: unknown; devices?: unknown }).filter((one): one is { tie: string; devices: unknown } => typeof one.tie === "string")
+  const mine = await keptTies()
+  // Whoever ended the link ended what this browser kept for it.
+  for (const gone of mine.filter((one) => !theirs.some((tie) => tie.tie === one.tie))) {
+    await forgetTie(gone.tie)
+    for (const mac of await keptAsFriend()) if (mac.tie === gone.tie) await forgetFriend(mac.meet)
+    for (const mac of await kept()) if (mac.tie === gone.tie) await forget(mac.meet)
+  }
+  let friends = 0
+  for (const { tie, devices } of theirs) {
+    let keys = mine.find((one) => one.tie === tie)
+    const there = (Array.isArray(devices) ? devices : []).map((one) => Object(one) as { use?: unknown; key?: unknown; way?: unknown })
+    const has = (key: string) => there.some((one) => one.key === key)
+    if (!keys) await keepTie((keys = { tie, friend: newKeyset(), second: newKeyset() }))
+    if (circle === tie && !keys.circle) {
+      const made = newKeys()
+      await keepTie((keys = { ...keys, circle: { secret: b64(made.secret), public: b64(made.public) } }))
+    }
+    const missing = [...(has(keys.friend.me.public) ? [] : [left("friend", keys.friend)]), ...(has(keys.second.me.public) ? [] : [left("second", keys.second)]), ...(keys.circle && circle === tie && !has(keys.circle.public) ? [{ use: "circle", key: keys.circle.public }] : [])]
+    if (missing.length) await inviting("register", { tie, devices: missing, name: nameOfThis() })
+    for (const use of ["friend", "second"] as const) {
+      const set = keys[use], sealed = there.find((one) => one.key === set.me.public && one.use === use)?.way
+      const way = typeof sealed === "string" ? readWay(set.me, tie, use, sealed) : undefined
+      const before = use === "friend" ? (await keptAsFriend()).find((one) => one.tie === tie) : (await kept()).find((one) => one.tie === tie)
+      if (!way) {
+        // Not let in as that, or no longer: a second yes that was taken away is forgotten here too.
+        if (before && use === "second" && there.some((one) => one.key === set.me.public)) await forget(before.meet)
+        continue
+      }
+      if (use === "friend") friends++
+      if (before && before.meet === way.meet && before.mac === way.mac && before.of === way.name) continue
+      // Never in the place of this browser's pairing with a Mac of its person's own.
+      if (use === "second" && (await kept()).some((one) => one.meet === way.meet && !one.as)) continue
+      await keep({ at: location.origin, meet: way.meet, mac: way.mac, pass: set.pass, me: set.me, sign: set.sign, as: use, of: way.name, tie, ...(use === "friend" && { known: true as const }) })
+    }
+  }
+  return { friends }
+}
+
+/** The circle's real invitation, once the inviting Mac has sealed it to this browser's key. Nothing yet: that Mac
+ *  hasn't looked, or is away. This browser asks for it by leaving a key made for that. */
+export async function circleInvitation(tie: string): Promise<{ code: string; circle: string } | "signed out" | undefined> {
+  await sync(tie)
+  const keys = (await keptTies()).find((one) => one.tie === tie)
+  if (!keys?.circle) return
+  const got = await inviting("ties")
+  if (!got) return "signed out"
+  const mine = (Array.isArray(got.said.ties) ? got.said.ties : []).map((one) => Object(one) as { tie?: unknown; devices?: unknown }).find((one) => one.tie === tie)
+  const sealed = (Array.isArray(mine?.devices) ? mine.devices : []).map((one) => Object(one) as { key?: unknown; way?: unknown }).find((one) => one.key === keys.circle!.public)?.way
+  return typeof sealed === "string" ? readCircleWay(keys.circle, tie, sealed) : undefined
+}
+/** The key that asked for a circle's invitation has done its work, and is taken back from the place in between. */
+export async function circleDone(tie: string): Promise<void> {
+  const keys = (await keptTies()).find((one) => one.tie === tie)
+  if (!keys?.circle) return
+  await inviting("forget", { keys: [keys.circle.public] }).catch(() => {})
+  const { circle: _, ...rest } = keys
+  await keepTie(rest)
 }

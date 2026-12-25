@@ -227,10 +227,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .numbered li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: .8125rem; font-weight: 700; background: var(--warm); color: var(--on-warm) }
 .buttons.end { justify-content: flex-end }
 .address { overflow-wrap: anywhere }
-.mailed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px } /* the invitations that were mailed, each with its state */
+.mailed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px } /* addresses or friends, each with its state */
 .mailed .row { flex-wrap: nowrap; align-items: start }
 .mailed .btn { flex: none; white-space: nowrap }
-.mailed.invited { margin-top: 16px }
 .friends-list { gap: 0 }
 .friends-list li { padding-block: 12px; border-bottom: 1px solid var(--line) }
 .friends-list li:last-child { border-bottom: 0 }
@@ -696,3 +695,14 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .account-code { max-width: 24rem; margin-inline: auto }
 .add-code { letter-spacing: .12em; user-select: all }
 .account-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px }
+
+/* The one window that invites someone */
+.invite-roles > :is(.note, .labelled) { margin-left: 30px } /* under the tick it belongs to */
+.invite-roles .tick:has(:disabled) { cursor: default }
+.invite-link { display: grid; gap: 12px; padding: 16px; border-radius: 20px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
+.invite-list { list-style: none; margin: 0; padding: 0 }
+.invite-list li { display: grid; gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--line) }
+.invite-list li:last-child { border-bottom: 0 }
+.dialog h3 { font-size: 1.0625rem }
+.let-them { display: grid; gap: 10px; padding: 14px 18px; border-radius: 20px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .7) } /* a question for the owner, ringed as a notice is */
+.invite-list .let-them { padding: 12px 14px }

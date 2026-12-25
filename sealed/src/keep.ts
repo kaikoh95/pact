@@ -14,12 +14,13 @@ export const placeOf = (paired: Pick<Paired, "known">): "friends" | "macs" => (p
 /** What a page names a pairing by. A Mac's meeting point, as ever, and another name for being a friend at that Mac. */
 export const idOf = (paired: Pick<Paired, "known" | "meet">): string => (paired.known ? `friend.${paired.meet}` : paired.meet)
 
-function store<T>(name: "macs" | "account" | "friends", mode: IDBTransactionMode, use: (kept: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function store<T>(name: "macs" | "account" | "friends" | "ties", mode: IDBTransactionMode, use: (kept: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((done, fail) => {
     const friends = name === "friends"
-    const opening = friends ? indexedDB.open("pact.friends", 1) : indexedDB.open("pact", 2)
+    const opening = name === "ties" ? indexedDB.open("pact.ties", 1) : friends ? indexedDB.open("pact.friends", 1) : indexedDB.open("pact", 2)
     opening.onupgradeneeded = () => {
       const db = opening.result
+      if (name === "ties") return void db.createObjectStore("ties", { keyPath: "tie" })
       if (friends) return void db.createObjectStore("friends", { keyPath: "meet" })
       if (!db.objectStoreNames.contains("macs")) db.createObjectStore("macs", { keyPath: "meet" })
       if (!db.objectStoreNames.contains("account")) db.createObjectStore("account")
@@ -44,3 +45,12 @@ export const forgetFriend = (meet: string) => store("friends", "readwrite", macs
 export const signedIn = () => store("account", "readonly", account => account.get("me") as IDBRequest<SignedIn | undefined>)
 export const keepSignedIn = (account: SignedIn) => store("account", "readwrite", kept => kept.put(account, "me")).then(() => {})
 export const forgetSignedIn = () => store("account", "readwrite", account => account.delete("me")).then(() => {})
+
+/** The keys this browser made for one link between its account and someone who invited it: one set to be let into a
+ *  job as their friend, one to say a second yes, each with its own pass, and a key that a circle's invitation is sealed
+ *  to. Only the public halves leave this browser. */
+export type Keyset = { pass: string; me: { secret: string; public: string }; sign: { key: string; secret: string } }
+export type TieKept = { tie: string; friend: Keyset; second: Keyset; circle?: { secret: string; public: string } }
+export const keptTies = () => store("ties", "readonly", ties => ties.getAll() as IDBRequest<TieKept[]>)
+export const keepTie = (tie: TieKept) => store("ties", "readwrite", ties => ties.put(tie)).then(() => {})
+export const forgetTie = (tie: string) => store("ties", "readwrite", ties => ties.delete(tie)).then(() => {})

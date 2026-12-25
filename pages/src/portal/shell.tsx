@@ -12,7 +12,7 @@ import { Button, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { Menu, type MenuItem } from "../look/menu.tsx"
-import { addMac, adding, alsoFriend, addingDone, config, enterMac, finish, link, macs as findMacs, signOut, start, type Returned } from "./account.ts"
+import { addMac, adding, addingDone, config, enterMac, finish, link, macs as findMacs, signOut, start, sync, type Returned } from "./account.ts"
 import { nameOfThis } from "./name.ts"
 import { Second } from "./second.tsx"
 import { Friend } from "./friend.tsx"
@@ -219,10 +219,6 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
   useEffect(() => {
     // A friend who accepted an invitation keeps their keys: that Mac turns them away between visits, and that is no removal.
     if (there === "removed" && !mac.known) void forget(mac.meet).then(removed)
-  }, [there])
-  // Invited by email to say a second yes, they are a friend as well: this browser makes its friend's keys, once.
-  useEffect(() => {
-    if (there === "here" && mac.as === "second") void alsoFriend(mac, (keys) => send("knowMe", keys)).catch(() => {}) // not on their list: nothing is kept
   }, [there])
   if (there === "removed" && mac.known) {
     const mine = macs.find((one) => !one.as) ?? macs.find((one) => !one.known) // their own Mac, or the one they say a second yes for
@@ -468,6 +464,9 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     setLooked(false)
     setWhy(undefined)
     void (async () => {
+      // Whoever invited this account: this browser leaves its keys for their Macs, and keeps the way to those that let it in.
+      await sync().catch(() => {})
+      setMacs(await all())
       for (let n = 0; n < times; n++) {
         if (n) await new Promise((wait) => setTimeout(wait, 2000))
         const here = await bring()
