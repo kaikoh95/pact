@@ -61,6 +61,6 @@ export function readAgain(o: { brain: Brain; model?: string; window: CleanWindow
       }
       return { words: "Only open and checked can be used here." }
     }
-    const run = o.brain.run({ job: "check", brief: checkBrief, wish, ...(o.model && { model: o.model }), use: (tool, details) => use(tool, details).catch((): Got => ({ words: "That didn't work." })), news: n => { if (n.is !== "used" && n.is !== "plan") end(null) } })
+    const run = o.brain.run({ job: "check", brief: checkBrief, wish, ...(o.model && { model: o.model }), use: (tool, details) => use(tool, details).catch((): Got => ({ words: "That didn't work." })), news: n => { if (n.is !== "used" && n.is !== "plan" && n.is !== "alive") end(null) } })
   })
 }

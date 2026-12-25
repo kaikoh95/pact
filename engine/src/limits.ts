@@ -18,7 +18,7 @@ const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends nu
   sharedJob: ["devicesAdded", "questionsOpen", "questionsPerKey", "questionsEver", "joinMinutes", "questionMinutes", "days", "chatLines", "entriesAhead", "signedWaiting"],
   list: ["parts", "versions", "offers", "takings", "places", "perPerson", "partLetters", "files", "megabytes"],
   watch: ["letters", "words", "perPerson", "tipHours"],
-  promise: ["whatLetters", "beatSeconds", "daysAfter", "routineDays"],
+  promise: ["whatLetters", "beatSeconds", "daysAfter"],
   job: ["visitMinutes", "recipeSteps"],
   app: ["codeSeconds", "codes", "windows", "commandsAtOnce", "saidBytes", "unreadBytes"],
   portal: ["browsers", "visitors", "codes", "codeSeconds", "homeCodeMinutes", "askSeconds"],

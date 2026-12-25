@@ -82,7 +82,7 @@ export function openChatPact(o: {
           job: "chat", brief: chatBrief, folder: partFolder(), // not the usual folder, which has the person's name in it
           wish: chatWish(ask), ...chosen.model !== undefined && { model: chosen.model }, use,
           news: news => {
-            if (news.is === "used") return
+            if (news.is === "used" || news.is === "alive") return
             if (news.is === "plan" || news.is === "limit" || news.is === "signed out") o.heard?.(chosen.brain.id, news)
             if (news.is === "plan") return
             end(news.is === "quiet" ? news.words : undefined)

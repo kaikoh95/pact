@@ -196,6 +196,7 @@ export function claude(o: {
           spoke()
         } else if (one.type === "rate_limit_event") filled(one.rate_limit_info)
         if (over) return
+        news({ is: "alive" })
         if (one.type === "system" && one.subtype === "init") {
           const listed: string[] = one.tools ?? [], servers: { name: string; status: string }[] = one.mcp_servers ?? []
           if (listed.some(name => !own.has(name)) || servers.some(server => server.name !== "pact")) return fail(FOREIGN, true)

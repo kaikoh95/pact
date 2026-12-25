@@ -128,6 +128,12 @@ export type Going = {
   nudged: boolean // told once to go on or finish
   run?: Run
   generation: number // of its AI's run: an older one is no longer heard
+  /** Of the run it has now. signs: how often it showed that it is alive, by anything its AI said, used or asked for.
+   *  calls: tools of Pact it waits in, where the wait is Pact's or the person's. lively: its AI's program says things
+   *  while it works: one on this Mac answers all at once, and its silence tells nothing. */
+  signs: number
+  calls: number
+  lively: boolean
   starting: boolean
   cut: AbortController // cuts short what only reads or waits, never an act
   queue: Promise<unknown>
@@ -676,6 +682,8 @@ function openFloor(o: Deps) {
       const generation = ++job.generation
       const current = () => job.generation === generation && !job.end
       const tools = use(job.id)
+      job.signs = job.calls = 0
+      job.lively = !brain.local
       // it has seen nothing yet
       delete job.sight
       delete job.knows
@@ -688,11 +696,19 @@ function openFloor(o: Deps) {
         job: job.id, wish: part?.wish ?? job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
         brief: told,
         ...(part ? part.folder !== undefined && { folder: part.folder } : { person: store.get("me", "me")!.name }),
-        use: (tool, details, signal) => current() ? tools(tool, details, signal) : Promise.resolve({ words: answers.ended, ended: true }),
+        use: async (tool, details, signal) => {
+          if (!current()) return { words: answers.ended, ended: true }
+          // while it waits in a tool, it is Pact or the person that takes the time
+          job.calls++
+          job.signs++
+          try { return await tools(tool, details, signal) } finally { if (current()) { job.calls--; job.signs++ } }
+        },
         news: news => {
+          if (current()) job.signs++ // whatever it says, it is alive
           // counts are taken whenever they come
           if (news.is === "used") return count(job.id, news)
           if (news.is === "plan") return o.ais.heard(brain.id, news)
+          if (news.is === "alive") return
           if (current()) heard(job, brain, news)
         },
       })
@@ -1002,7 +1018,7 @@ function openFloor(o: Deps) {
     const job: Going = {
       id, grant, kept, until, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
       declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
-      generation: 0, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
+      generation: 0, signs: 0, calls: 0, lively: false, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
     return job
@@ -1403,6 +1419,13 @@ function openFloor(o: Deps) {
     },
     /** Whether a promise is between looks, is at one, or has no job that goes. */
     resting: (id: Id): boolean | undefined => { const job = jobs.get(id); return job && !job.end ? job.asleep !== undefined : undefined },
+    /** How often its AI's run has shown that it is alive: a number that stands still only while the AI neither says,
+     *  uses nor asks anything. Nothing: silence tells nothing just now. No AI runs for it, it waits in one of Pact's
+     *  own tools (for a window, the person, a room), the Mac is asleep, or its AI answers all at once. */
+    signs: (id: Id): number | undefined => {
+      const job = jobs.get(id)
+      return job && !job.end && job.run && job.lively && job.calls === 0 && world.awake ? job.signs : undefined
+    },
     /** Its line while it sleeps, such as when it looks next. */
     sleepLine(id: Id, line: string, next?: number) {
       const job = jobs.get(id)

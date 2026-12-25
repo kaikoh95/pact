@@ -334,7 +334,7 @@ export type Sharing = {
 /** Asked of the person alone before Pact closes under a job that runs. why: an update waits, or Pact was told to quit.
  *  sheet: the Mac shows it in a window of its own too. go: they said yes, the jobs are stopped and the app closes. null: nothing is asked. */
 /** One look of a promise, as its trail shows it. trouble: why it couldn't read, and then it names no price. */
-export type PromiseLook = { n: number; at: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true; told?: true; missed?: number } // limit: its AI's provider was at its own limit, so nothing was tried
+export type PromiseLook = { n: number; at: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true; told?: true; missed?: number } // limit: the look couldn't be done at all: its AI's provider was at its own limit, or its AI stopped answering
 /**
  * A promise: Pact's word on something that can't be finished now, and how it stands. It is the job of the same id.
  * sentence: the promise as Pact gave it, which is only about what Pact will do. rhythm: "every Monday", for a routine.

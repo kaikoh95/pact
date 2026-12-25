@@ -166,8 +166,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `watch.tipHours` | 24 | Hours after which a tip says nothing about now. |
 | `promise.whatLetters` | 500 | Letters of what a promise is about that the others in its room are sent. The promise itself has no such bound. |
 | `promise.beatSeconds` | 60 | Seconds between two times Pact checks whether a look is due. |
-| `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. |
-| `promise.routineDays` | 1825 | Days a routine's record takes entries. |
+| `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. A promise without a date has no end: it runs until its person releases it. |
 | `job.visitMinutes` | 240 | Minutes a visit to a job can be asked for. |
 | `job.recipeSteps` | 200 | Steps of a recipe that someone else shared. |
 | `app.codeSeconds` | 120 | Seconds a code for one of the Mac's own windows works. |

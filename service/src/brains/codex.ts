@@ -263,6 +263,7 @@ export function codex(o: Options): Brain {
       function told(method: string, params: any) {
         counts(method, params)
         if (over) return
+        news({ is: "alive" })
         if (method === "item/started" || method === "item/completed") {
           const item = params?.item
           if (!ALLOWED.has(item?.type) || (item.type === "dynamicToolCall" && !own.has(item.tool))) return fail(FOREIGN)

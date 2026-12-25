@@ -6,6 +6,7 @@
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
 import { days, limits, seconds } from "../../engine/src/limits.ts"
+import { NO_END } from "../../engine/src/state.ts"
 import { written } from "../../engine/src/money.ts"
 import { dated, due, firstLook, GRACE, lowest, meets, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
@@ -32,8 +33,7 @@ declare module "./private.ts" {
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
 export const BEAT = seconds(limits.promise.beatSeconds) // the heartbeat
-const ROUTINE_LASTS = days(limits.promise.routineDays) // how long a routine's record takes entries. It is released long before
-const AFTER = days(limits.promise.daysAfter) // and one with a date, after it
+const AFTER = days(limits.promise.daysAfter) // how long after its date the record of a promise with one takes entries
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
 const flat = (words: unknown, most = Infinity) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
@@ -46,7 +46,7 @@ export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =
 export type Promises = ReturnType<typeof openPromises>
 
 export function openPromises(o: {
-  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "promiseSaid" | "inRoom">
+  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "signs" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "promiseSaid" | "inRoom">
   record: Ledger; private: Private; views: Views
   now(): number
   later(ms: number, done: () => void): () => void
@@ -70,7 +70,8 @@ export function openPromises(o: {
   sightings?: { brief(id: Id): string | undefined; looked(id: Id, n: number): void; notes(id: Id, lookAt: (n: number) => number | undefined): PromiseNote[] }
 }) {
   const { jobs, record, private: store, views, now } = o
-  let looking: { id: Id; due: number; missed: number } | undefined
+  /** The look under way. signs, still: what its AI's run had shown of itself at the last beat, and how long nothing has been added since. */
+  let looking: { id: Id; due: number; missed: number; signs?: number; still: number; seen: number } | undefined
   let closed = false, off: (() => void) | undefined
   const stops: (() => void)[] = []
   const currency = () => store.get("limits", "limits")!.currency
@@ -139,7 +140,9 @@ export function openPromises(o: {
     return made
   }
 
-  /** The job that carries it, its first entries, and its word in the record. It sleeps until its first look. */
+  /** The job that carries it, its first entries, and its word in the record. It sleeps until its first look.
+   *  Its record ends by its person's own date and never by one of Pact's: without a date it names no end, as their own
+   *  jobs do, and runs until they release it. One signed before that keeps the end it was signed with. */
   function make(made: Parts, more: { recipe?: string; blanks?: Record<string, string>; room?: Id; after?: Id } = {}): PromiseKept {
     const at = now(), first = Math.max(at, firstLook(made, at))
     const said = sentence(made, at), title = shortTitle(made.what.charAt(0).toUpperCase() + made.what.slice(1), 40)
@@ -148,7 +151,7 @@ export function openPromises(o: {
     const id = jobs.startPromise({
       words: wish, ...(made.budget && { mostCents: made.budget.cents }), ...(more.recipe !== undefined && { recipe: more.recipe, ...(more.blanks && { blanks: more.blanks }) }),
       ...(more.after !== undefined && { after: more.after }),
-    }, { what: made.what, until: made.by !== undefined ? made.by + AFTER : at + ROUTINE_LASTS, asleep: waiting(held, at), ...(more.room !== undefined && { circle: more.room }) })
+    }, { what: made.what, until: made.by !== undefined ? made.by + AFTER : NO_END, asleep: waiting(held, at), ...(more.room !== undefined && { circle: more.room }) })
     const p: PromiseKept = { ...held, id, title, ...(more.room !== undefined && { room: more.room }) }
     try {
       record.write(id, "person", { kind: "promise.made", terms: terms(p), ...(made.by !== undefined && { by: made.by }) })
@@ -198,7 +201,7 @@ export function openPromises(o: {
   function start(p: PromiseKept) {
     const at = now()
     if (!jobs.look(p.id)) return
-    looking = { id: p.id, due: p.next!.at, missed: missed(p, at) }
+    looking = { id: p.id, due: p.next!.at, missed: missed(p, at), still: 0, seen: at }
     views.changed("promises")
     views.changed(`promise/${p.id}`)
     if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
@@ -206,12 +209,13 @@ export function openPromises(o: {
 
   type Done = { found: string; where?: string; cents?: number; trouble?: string; tell?: boolean; next_minutes?: number; why?: string; done?: boolean }
   let limited = false // set only by Pact itself, for the look it is writing down: never by what an AI sends
+  let hung = false // the same, for a look whose AI stopped answering
 
   /** The look is over: what it found is signed and added to the trail, Pact's own choice of the next look is held to
    *  what the promise says, and the promise sleeps again or ends. */
   function looked(id: Id, d: Done): string {
     const p = get(id), at = now()
-    const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0 }
+    const mine: { due: number; missed: number } = looking?.id === id ? looking : { due: p.next?.at ?? at, missed: 0 }
     looking = undefined
     const trouble = d.trouble !== undefined && flat(d.trouble, 300) ? flat(d.trouble, 300) : undefined
     const where = d.where !== undefined && flat(d.where, 100) ? flat(d.where, 100) : undefined
@@ -220,7 +224,7 @@ export function openPromises(o: {
       n: p.looks.length + 1, at, due: mine.due, found: flat(d.found, 400) || (trouble ?? "Nothing to say"), ...(where && { where }),
       // a price only where the look could read: one it couldn't is never guessed
       ...(d.cents !== undefined && trouble === undefined && { price: { cents: d.cents, currency: currency() } }),
-      ...(trouble !== undefined && { trouble, ...(limited && { limit: true as const }) }), ...(mine.missed > 0 && { missed: mine.missed }),
+      ...(trouble !== undefined && { trouble, ...((limited || hung) && { limit: true as const }) }), ...(mine.missed > 0 && { missed: mine.missed }),
       ...(p.by !== undefined && (mine.due >= p.by || at >= p.by) && { last: true as const }),
       ...(d.tell === true && trouble === undefined && { told: true as const }), used: Math.max(0, used - p.used),
     }
@@ -238,8 +242,9 @@ export function openPromises(o: {
     // its own look that could read is what checks a tip. One that couldn't leaves it waiting for the next
     if (trouble === undefined) try { o.sightings?.looked(id, look.n) } catch { /* it is checked by the next look */ }
     const fell = look.missed ? `Missed ${look.missed} ${look.missed === 1 ? "look" : "looks"} while this Mac was asleep or off. ` : ""
-    const said = look.limit ? `I couldn’t look this time: ${look.trouble}. I’ll try again.` : look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
-    const then = next ? ` Next look ${when(next.at, at)}: ${next.why}.` : ""
+    const said = hung ? `I couldn’t finish this look: the AI stopped answering.${next ? ` I’ll look again ${when(next.at, at)}.` : ""}`
+      : look.limit ? `I couldn’t look this time: ${look.trouble}. I’ll try again.` : look.trouble !== undefined ? `I couldn’t read it this time: ${look.trouble}. I’ll try another way next time.` : look.found
+    const then = next && !hung ? ` Next look ${when(next.at, at)}: ${next.why}.` : ""
     jobs.tell(id, `${fell}Look ${look.n}: ${said}${then}`)
     inRoom(p, `${fell}Look ${look.n}: ${said}${then}`)
     const ending = d.done ? { outcome: "kept" as const, why: `I finished what I promised after ${p.looks.length} ${p.looks.length === 1 ? "look" : "looks"}.` } : settle(p, at)
@@ -378,6 +383,39 @@ export function openPromises(o: {
     },
   })
 
+  // ---------- A look that has hung ----------
+
+  // How long a look's AI may show nothing at all of itself before the look is taken to have hung. It is no bound on
+  // a look: one that works for hours says or uses something every few minutes, and every sign starts this again. Only
+  // silence counts, and only the AI's own: not a wait in one of Pact's tools, for a window, the person or a room, not
+  // the Mac's sleep, and not an AI on this Mac, which answers all at once. Between two signs the longest quiet a
+  // working AI has is one answer from its provider, and the programs give up on one themselves: Claude's after ten
+  // minutes, Codex's after five without a word. Three times the longer of those is no slow answer any more. It is
+  // a way to tell, not a platform bound, so it is here and not in limits.json.
+  const SILENT = 30 * MINUTE
+
+  /** Counts the silence of the look under way, by what its job shows at each beat. True: it has hung. */
+  function silent(at: number): boolean {
+    if (!looking) return false
+    const signs = jobs.signs(looking.id), since = Math.min(Math.max(0, at - looking.seen), BEAT) // a Mac that slept counts as one beat
+    looking.still = signs !== undefined && signs === looking.signs ? looking.still + since : 0
+    looking.signs = signs
+    looking.seen = at
+    return looking.still >= SILENT
+  }
+  /** The look is put down as one that couldn't, its AI's run is ended with it, and the next look comes at its usual time. */
+  function stalled(id: Id) {
+    hung = true
+    try {
+      looked(id, { found: "", trouble: "The AI stopped answering" })
+    } catch {
+      // it couldn't be written down: the look is put down all the same, is due still, and is done again
+      looking = undefined
+      const p = store.get("promise", id)
+      if (p && !p.ended) jobs.sleep(id, waiting(p, now()), p.next?.at)
+    } finally { hung = false }
+  }
+
   // ---------- The heartbeat ----------
 
   /** Is any sleeping promise due? Nothing here uses an AI. After sleep or a restart it is the same question, and what
@@ -388,6 +426,8 @@ export function openPromises(o: {
     // a look takes as long as it takes. It is over when its job says so, and it is given up here only by what its job
     // is: one that ended, or was put to sleep by something else, is at no look any more
     if (looking && jobs.resting(looking.id) !== false) looking = undefined
+    // nor is it given up for the time it takes: only when its AI has shown nothing of itself for so long that it has hung
+    if (silent(at)) stalled(looking!.id)
     for (const p of all().filter(one => !one.ended).sort((a, b) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity))) {
       try {
         if (jobs.resting(p.id) === undefined) { gone(p, "The job that carried it had ended."); continue }

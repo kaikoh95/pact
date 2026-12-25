@@ -54,8 +54,7 @@
   "promise": {
     "whatLetters": 500,
     "beatSeconds": 60,
-    "daysAfter": 7,
-    "routineDays": 1825
+    "daysAfter": 7
   },
   "job": {
     "visitMinutes": 240,

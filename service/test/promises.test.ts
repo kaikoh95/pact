@@ -65,6 +65,7 @@ function world(t: TestContext, real = false) {
       sleep: id => { if (state.get(id) !== "ended") state.set(id, "asleep") },
       look: id => state.get(id) === "asleep" && (state.set(id, "looking"), true),
       resting: id => state.get(id) === undefined || state.get(id) === "ended" ? undefined : state.get(id) === "asleep",
+      signs: () => undefined, // no AI runs here, so silence tells nothing
       sleepLine() {}, endPromise: (id, outcome) => end(id, outcome),
       onEnded: listen => { ends.push(listen); return () => {} },
       desk: { questions, paid: () => 0 },
