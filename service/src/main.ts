@@ -58,6 +58,9 @@ import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
 import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
+import pack from "../../package.json" with { type: "json" }
+import { repositoryOf } from "./newer.ts"
+import { get as askRelease, openNewer, type Get } from "./newer-ask.ts"
 import { openSuggest } from "./suggest.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 import { openLive } from "./live.ts"
@@ -139,6 +142,7 @@ export async function start(o: {
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   voice?: string // 0.5: the program that is the Mac's ears and mouth, or one that stands in for it when all the pieces are tried together
+  newer?: Get // asks for the newest release. Without it nothing is asked: tests give none, or one of their own
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = o.now ?? Date.now
@@ -192,11 +196,13 @@ export async function start(o: {
     closing.push(() => hands.close())
     const door = openDoor(home, { secret: o.secret, now })
     let browsers: ReturnType<typeof openBrowsers> | undefined
+    let newer: ReturnType<typeof openNewer> | undefined // once the Mac's notices are open
     const settings = openSettings({
       record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
       second: () => browsers?.second.who(),
       resetKey: () => resetPact(home, keys),
+      newer: () => newer?.newer(),
     })
 
     let runs = (): number[] => [] // the AIs' own processes, once there are jobs
@@ -287,6 +293,15 @@ export async function start(o: {
     // The Mac's own notices, which the app shows while its window is closed, hidden or on another page.
     const macNews = openMacNews({ now, changed: () => views.changed("macNews") })
     views.provide("macNews", macNews.view)
+    // Whether a newer Pact is out: the version spots say so, and the Mac's person has one notice of each.
+    if (o.newer) {
+      const asks = newer = openNewer({
+        version: pack.version, repository: repositoryOf((pack as { repository?: unknown }).repository), get: o.newer, now, later,
+        told: { get: () => store.get("newer", "newer")?.told, put: told => store.put("newer", "newer", { told }) },
+        changed: () => views.changed("me"), notify: macNews.newer,
+      })
+      closing.push(() => asks.close())
+    }
     closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
@@ -682,6 +697,7 @@ export async function start(o: {
         ...promises.handlers,
         ...offers.handlers,
         ...eyes.handlers,
+        async newer() { newer?.opened() },
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }
@@ -813,7 +829,7 @@ if (import.meta.main) {
     // A test that starts Pact as a program must not reach for the person's own AIs. Node's test runner sets this.
     const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
     // PACT_PORTAL is for trying it with a meeting point on this Mac
-    const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
+    const service = await start({ home, secret, ...(!process.env.NODE_TEST_CONTEXT && { newer: askRelease }), app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
     // For the installer, which opens Pact again after an update and looks whether it is well.
     const running = withApp ? join(home, RUNNING) : undefined
     const stop = () => {

@@ -18,10 +18,10 @@ import { Button, Card, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { circleDone, circleInvitation, config, confirmInvitation, declineInvitation, finish, invited, macs as findMacs, mails, seeInvitation, signOut, start, sync, type Returned } from "./account.ts"
 import { Alone, takeBack } from "./shell.tsx"
+import { RELEASE } from "../app/version.tsx"
 import "./invite.css"
 
 const HOME = import.meta.env.BASE_URL
-const RELEASE = "https://github.com/kaikoh95/pact/releases/latest"
 const ABOUT = "Pact is an app that does things on a Mac and asks before it pays."
 
 /** A link of the three kinds of invitation that an older Pact mailed. They are no more. */

@@ -25,6 +25,9 @@ export function askNotice(ask: { job: string }): Omit<MacNotice, "id"> {
   return { title: "Pact needs you", thread: "needs", go, here: ["/", go] }
 }
 
+/** A newer Pact is out. Settings says where to get it. */
+export const newerNotice = (version: string): Omit<MacNotice, "id"> => ({ title: `A newer Pact is out: ${version}`, thread: "newer", go: "/settings", here: [] })
+
 export function openMacNews(o: { now(): number; changed(): void }) {
   let list: (MacNotice & { at: number })[] = [], n = 0, waiting = new Set<string>()
   const fresh = () => list = list.filter(one => o.now() - one.at < KEPT)
@@ -37,6 +40,7 @@ export function openMacNews(o: { now(): number; changed(): void }) {
     view: (): { list: MacNotice[] } => ({ list: fresh().map(({ at: _, ...notice }) => notice) }),
     room: (notice: Parameters<typeof chatPush>[0]) => add(roomNotice(notice)),
     promise: (notice: Parameters<typeof promisePush>[0]) => add(promiseNotice(notice)),
+    newer: (version: string) => add(newerNotice(version)),
     /** The questions that wait now: each is told of once, when it comes. */
     asks(asks: { id: string; job: string }[]) {
       for (const ask of asks) if (!waiting.has(ask.id)) add(askNotice(ask))

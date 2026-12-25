@@ -62,6 +62,12 @@ screen.
 Pact keeps what it needs in `~/Library/Application Support/Pact`, and recordings and proofs in `~/Movies/Pact`.
 `PACT_HOME` names another folder to keep everything in.
 
+Pact's version is `version` in `package.json`, and nowhere else: the pages, the service and the app's `Info.plist`
+take it from there when they are built. `repository` in the same file names where Pact is released. The service on the
+Mac asks GitHub for that repository's newest release soon after it starts and then once a day, and says so in the app
+when a newer Pact is out. The question carries nothing about the person, their Mac or their Pact, and nothing is
+downloaded or installed by itself. A fork names its own repository there.
+
 `pnpm shop` starts the pretend shop.
 
 `pnpm portal` is `pnpm start` with the portal beside it, all on this Mac: it builds the Mac's pages, the landing site and the portal's pages, runs the

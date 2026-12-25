@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "repository": "github:kaikoh95/pact",
   "author": "Kai Koh (https://kaikoh.io)",
   "packageManager": "pnpm@10.33.0",
   "engines": {

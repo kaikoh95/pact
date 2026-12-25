@@ -87,6 +87,7 @@ export interface Kinds {
   entry: EntryKept
   pick: PickKept
   learn: LearnKept
+  newer: { told: string } // the newer Pact its person had a notice of, so that there is one notice for each
 }
 
 export type Private = {

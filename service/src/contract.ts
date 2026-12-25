@@ -175,7 +175,7 @@ export type Me = {
   paused: boolean
   print: string // the passport's number, such as "7F3A 91C2 04BE"
   currency: string // the one they pay in
-  mac: { id: string; name: string; awake: boolean; hands: boolean; version?: string } // hands: the app that sees and clicks is connected. version: this Mac's Pact; one from before 0.1.15 doesn't say
+  mac: { id: string; name: string; awake: boolean; hands: boolean; version?: string; newer?: string } // hands: the app that sees and clicks is connected. version: this Mac's Pact; one from before 0.1.15 doesn't say. newer: a newer Pact that is out, which this Mac found by asking
   you: "mine" | "friend" | "second" // what this window may do
   lost?: string // who said a second yes and has left: what is above the amount waits until this is changed on the Mac
 }
@@ -488,6 +488,7 @@ export type Commands = {
   ai: [{ id: string; use: boolean; model?: string | null }, void]
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
+  newer: [Record<string, never>, void] // Settings was opened: the Mac asks whether a newer Pact is out, unless it did within the hour. What it finds comes in "me"
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   /** The task box on Now asks the person's own AI which parts of a task are still open, all at once. A later one, or stop,
    *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready.
