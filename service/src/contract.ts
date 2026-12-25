@@ -158,7 +158,8 @@ export type Me = {
   lost?: string
 }
 
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; here: boolean; seen: number; by?: "account";
+// mac: another Mac of the person, said by that Mac when it was paired and never changed afterwards
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; mac?: true; here: boolean; seen: number; by?: "account";
   called?: string; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }

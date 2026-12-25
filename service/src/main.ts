@@ -71,7 +71,7 @@ import { openMemberHands } from "./member-hands.ts"
 import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
-import { openOwnMacs } from "./own-macs.ts"
+import { NOT_A_MAC, openOwnMacs } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
 import { openTill } from "./till.ts"
 import { openSharedRecipes } from "./shared-recipes.ts"
@@ -342,8 +342,10 @@ export async function start(o: {
         ...(update && { update: (details, from) => update.handler(details, from) }),
         mac: details => macs.handlers.mac!(details),
         async ownMac(details, from) {
-          const got = await ownCircleHandler(details)
-          if ("circle" in details && got.start) ownMacs?.came(details.circle, details.mac.id, from)
+          if (!ownMacs) throw new Sorry("Pact is still starting. Try again.")
+          ownMacs.asks(from)
+          const got = await circles.handlers.ownMac!(details)
+          if ("circle" in details && got.start) ownMacs.came(details.circle, details.mac.id, from.id)
           return got
         },
         voice: details => voices.handlers.voice(details),
@@ -364,18 +366,17 @@ export async function start(o: {
       },
     })
     closing.push(() => opened.close())
-    let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
     const circles = openCircles({ home, at: o.portal, private: store, now, befriended: opened.befriend })
     closing.push(() => circles.close())
     circleOf = circles.memberIn
     circles.onChange(() => { views.changed("known"); views.changed("invites") })
     opened.circling(circles.invited)
-    ownCircleHandler = circles.handlers.ownMac!
     ownMacs = openOwnMacs({
       kept: { put: (id, value) => store.put("cameBy", id, value), remove: id => store.remove("cameBy", id), list: () => store.list("cameBy") },
       end: browser => void opened.handlers.browser!({ id: browser, end: true }).catch(() => {}),
       lose: (circle, mac) => void circles.handlers.circle!({ id: circle, lostMac: mac }).catch(() => {}),
+      onCard: circles.ownMacOn,
     })
     ownCircles = () => circles.fromMain(macs.ask)
     ownCircles()
@@ -672,6 +673,7 @@ export async function start(o: {
         ...promises.handlers,
         ...offers.handlers,
         ...eyes.handlers,
+        async ownMac() { throw new Sorry(NOT_A_MAC) },
         async newer() { newer?.opened() },
         ...(update && { update: details => update.handler(details) }),
         async tryRoom() {

@@ -21,7 +21,7 @@ export type Member = { id: string; print: string; key: string }
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string }
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; mac?: true; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
 type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: string; note?: string }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: (Omit<Code, "secret"> & { secret: string })[] }
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
@@ -70,9 +70,9 @@ function load(path: string): Saved {
 export const plain = (name: string): string => [...name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, limits.room.nameLetters).join("").trim()
 
 function aboutOf(hello: Uint8Array) {
-  const { print, name, sign } = JSON.parse(say(hello)) as { print?: unknown; name?: unknown; sign?: unknown }
+  const { print, name, sign, mac } = JSON.parse(say(hello)) as { print?: unknown; name?: unknown; sign?: unknown; mac?: unknown }
   if (typeof print !== "string" || !/^[\w-]{43}$/.test(print) || typeof name !== "string" || typeof sign !== "string" || !/^[0-9a-f]{64}$/.test(sign)) throw new Error("not a browser")
-  return { print, sign, name: plain(name) || "A browser" }
+  return { print, sign, name: plain(name) || "A browser", mac: mac === true }
 }
 
 export function openPortal(o: {
@@ -126,6 +126,7 @@ export function openPortal(o: {
   const shown = (b: Kept): Browser => ({
     id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen,
     ...b.by && { by: b.by },
+    ...b.what === "mine" && b.mac === true && { mac: true as const },
     ...b.what === "second" && { called: b.called },
     ...b.what === "friend" && { job: b.job, may: b.may, until: b.until },
   })
@@ -323,12 +324,13 @@ export function openPortal(o: {
         letIn()
       }
     } else {
-      const said = aboutOf(about.hello)
+      const { mac, ...said } = aboutOf(about.hello)
       if (saved.browsers.some(b => b.print === said.print)) throw new Error("a pass that another browser has")
       name = said.name
       const pairAs = (visit: Exclude<Visit, { what: "circle" }>) => {
         const browser: Kept = {
           id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
+          ...visit.what === "mine" && mac && { mac: true as const },
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
         }
         try {

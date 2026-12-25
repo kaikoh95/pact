@@ -27,7 +27,7 @@ const DROPPED = "The line to your Mac dropped. Ask your Mac for a new code."
 const browserSocket: Dial = (url, protocols) => new WebSocket(url, protocols)
 const lineTo = (at: string, meet: string) => `${at.replace(/^http/, "ws")}/line/${meet}`
 
-export function pair(at: string, code: string, about: { name: string }, o: { words(three: number[]): void; socket?: Dial; me?: Keys }): Promise<Paired> {
+export function pair(at: string, code: string, about: { name: string; mac?: true }, o: { words(three: number[]): void; socket?: Dial; me?: Keys }): Promise<Paired> {
   return new Promise((done, fail) => {
     const c = readCode(code)
     if (!c) return fail(new Error("That isn’t a code from Pact."))
@@ -49,7 +49,7 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
       if (event.data !== "here") return
       feed = seal({
         pattern: "XKpsk3", role: "initiator", me, them: c.mac, secret: c.secret, meet: c.meet,
-        hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: sign.key })),
+        hello: new TextEncoder().encode(JSON.stringify({ print: printOf(pass), name: about.name, sign: sign.key, ...about.mac && { mac: true } })),
         put: packet => { if (!over) ws.send(packet as Uint8Array<ArrayBuffer>) },
         broken: () => stop(DROPPED),
         ready(line, { words }) {

@@ -1487,6 +1487,10 @@ export function openCircles(o: {
       return c && !c.kept.gone && inList(c.kept, member) ? listOf(c.kept).name : undefined
     },
     fromMain: (ask: AskMain): void => void fromMain(ask),
+    ownMacOn(circle: Id, mac: Id): boolean | undefined {
+      const c = live.get(circle)
+      return c?.keys && shown(c) ? cardOf(c.kept, meOf(c))?.macs.some(one => one.id === mac) : undefined
+    },
     unphone(phones: Id[]): void {
       for (const c of live.values()) {
         const now = c.keys && shown(c) ? cardOf(c.kept, meOf(c)) : undefined
