@@ -368,6 +368,15 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .promise-found { overflow-wrap: anywhere }
 .promise-trail > li[data-note] .promise-found { color: var(--soft) }
 .promise-trail > li[data-note="you"] .promise-found, .promise-trail > li[data-note="room"] .promise-found { color: var(--ink); font-weight: 600 }
+/* A tip is somebody else's word, not Pact's own look: it stands apart, and is never set as a finding */
+.promise-trail > li[data-note="tip"] .promise-found { color: var(--ink) }
+.tips-sent { padding: 4px 16px }
+.tips-sent > li { grid-template-columns: 9.5em minmax(0, 1fr) }
+.promise-eyes { display: grid; gap: 6px; margin-top: 6px }
+.promise-eyes .lines li > .note { text-align: right }
+.eyes-words { display: flex; gap: 8px; align-items: center }
+.eyes-words input { flex: 1; min-width: 0 }
+@media (max-width: 40em) { .tips-sent > li { grid-template-columns: minmax(0, 1fr) } .tips-sent > li > .promise-when { display: flex; gap: 8px; align-items: baseline } }
 .room-promises { list-style: none; padding: 0 }
 .promise-steer { display: grid; gap: 8px }
 .promise-steer > .say { border: 1px solid var(--line) }

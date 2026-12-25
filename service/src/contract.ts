@@ -352,7 +352,7 @@ export type PromiseLine = {
 }
 /** One line of a promise's trail that is no look. by: who it is from. you: a part they changed, or words they gave the
  *  next look. room: what the room said to something it would buy. pact: Pact's own, such as that it asked the room. */
-export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" }
+export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" | "tip" } // tip: somebody else's Pact saw something, which is no fact until a look of its own checked it
 /** What another job of the same person saw of what a promise watches, along the way: no look, and no AI call of its
  *  own. job, title: the job that saw it. told: it met what they asked to be told at once, and they were told. */
 export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
@@ -377,6 +377,22 @@ export type Offer = {
   id: string; line: string; words: string; ask: string; is: "job" | "promise"; for: "me" | "room" | "either"
   state: "open" | "started"; started?: { for: "me" | "room"; job?: string; room?: string; promise?: string }
 }
+/** One tip this person's Pact sent, as their own log shows it: to whom, for which of their words, and exactly what went:
+ *  the site's name, the price if one was read there, and when. */
+export type TipSent = { at: number; to: string; name: string; watch: string; words: string; where: string; price?: Money }
+/** A room keeping an eye out, as this person has it on this Mac. ask: they ask this room's Pacts to look out for their
+ *  promises. help: their Pact may tip this room off. shares: exactly what is, or would be, shared: these words and
+ *  nothing else. kept: what stays here, and why: they took it out, or no words fit to share. helpers: the members whose
+ *  Pacts help here. asking: who asks this person's Pact, and for what. sent: the newest tips their Pact sent here. */
+export type RoomEyes = {
+  circle: string; ask: boolean; help: boolean
+  shares: { promise: string; title: string; words: string }[]; kept: { promise: string; title: string; why: "off" | "words" }[]
+  helpers: string[]; asking: { member: string; words: string[] }[]; sent: TipSent[]; total: number
+}
+/** For the Promises page. rooms: the rooms this person asks, and how many Pacts help in each. promises: by id, of those
+ *  looking now: the words it is shared by, whether they wrote them (own), whether it is taken out (off), and the words
+ *  Pact works out by itself. */
+export type EyesOfPromises = { rooms: { circle: string; name: string; helpers: number }[]; promises: Record<string, { words: string; own?: true; off?: true; worked: string }> }
 /** What a promise is made from. See the command "promise". */
 export type PromiseParts = { what: string; by?: number; every?: Every; tell?: string; budgetCents?: number; first?: number }
 
@@ -423,11 +439,14 @@ export type Views = {
   macs: Macs // 0.3: one person, several Macs
   /** The promises that haven't ended, the soonest look first. done: how many have. news: how many have told something unseen. */
   promises: { open: PromiseLine[]; done: number; news: number }
+  /** Which rooms keep an eye out for this person's promises, and by which words each is shared. */
+  eyes: EyesOfPromises
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } } // last: what stood in its blanks the last time. ran: its runs, the newest first. No part of the recipe
   & { [promise: `promise/${string}`]: PromiseWhole } // by its id, with its trail
   & { [room: `roomPromises/${string}`]: RoomPromises } // by circle: the promises that were started in that room
   & { [offer: `offer/${string}`]: Offer | null } // by the room's id (a circle's) or the job's: what their Pact offers them there now
+  & { [eyes: `eyes/${string}`]: RoomEyes | null } // by circle: its two switches, what is shared and the tips sent
   & { [done: `promises/${string}`]: { list: PromiseLine[]; total: number } } // promises/<how many>: the newest that many that have ended
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
@@ -518,6 +537,10 @@ export type Commands = {
    *  before: the lines older than the one of this id are wanted, and come back. */
   chat: [{ circle: string; say?: string; seen?: true; mute?: boolean; pact?: boolean; before?: string }, { lines: ChatLine[]; more: boolean } | void]
   // keys: what the browser's own push service gave it to seal a notice to. With them a notice can name a room
+  /** A room keeping an eye out. With circle: its two switches, each off until the person says so. ask: this room's
+   *  Pacts are asked to look out for their promises. help: their Pact may tip this room off. With promise: off takes
+   *  that one out of every room, words are what it is shared by, and null goes back to the words Pact works out. */
+  eyes: [{ circle: string; ask?: boolean; help?: boolean } | { promise: string; off?: boolean; words?: string | null }, void]
   /** Gives a promise from its parts, which the person has seen filled in and said yes to. by: the date it is for, or
    *  every: a routine without an end. Exactly one of the two. tell: when to say so at once, in their words. budgetCents:
    *  the task's own money, in their currency. first: when to look first; without it now, or at a routine's next time.

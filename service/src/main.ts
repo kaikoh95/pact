@@ -50,6 +50,7 @@ import { PURCHASE_MINUTES, ruleFor } from "./promise-room.ts"
 import { openReader } from "./promise-steer.ts"
 import { habits } from "./habits.ts"
 import { openOffers, SYSTEM as OFFER_SYSTEM } from "./offers.ts"
+import { openEyes } from "./eyes.ts"
 import { openPromises } from "./promises.ts"
 import { openRoomPromises } from "./room-promises.ts"
 import { openProof } from "./proof.ts"
@@ -410,6 +411,7 @@ export async function start(o: {
     // Promises: jobs that sleep and come back. One heartbeat asks whether any is due, and catches up when the Mac wakes.
     const steerReader = openReader({ pick: () => ais.pick(), later })
     let roomPromises: ReturnType<typeof openRoomPromises> | undefined
+    let eyesOf: ReturnType<typeof openEyes> | undefined // once the rooms' eyes are open
     const promises = openPromises({
       jobs, record, private: store, views, now, later,
       notify: notice => { opened.promiseNotice(notice); macNews.promise(notice) },
@@ -428,7 +430,28 @@ export async function start(o: {
         },
       },
       roomChanged: circle => roomPromises?.tell(circle),
+      // what somebody else's Pact saw for a promise: its own file keeps it, and only the promise's own look checks it
+      sightings: {
+        brief: id => eyesOf?.sightings.brief(id), looked: (id, n) => eyesOf?.sightings.looked(id, n),
+        notes: (id, lookAt) => eyesOf?.sightings.notes(id, lookAt) ?? [],
+      },
     })
+    // A room keeping an eye out: its people's Pacts tip each other off, by each one's own say for each room
+    const eyes = eyesOf = openEyes({
+      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      promises: { watching: () => promises.watching(), sooner: (id, why) => promises.sooner(id, why) },
+      private: store, now,
+      changed: what => {
+        views.changed("eyes")
+        if (what.circle !== undefined) views.changed(`eyes/${what.circle}`)
+        else views.changed("eyes/")
+        if (what.promise !== undefined) views.changed(`promise/${what.promise}`)
+      },
+    })
+    jobs.eyes({ brief: id => eyes.job.brief(id), tool: (id, d, saw) => eyes.job.tool(id, d, saw) })
+    closing.push(jobs.onEnded(id => eyes.job.ended(id)), () => eyes.close())
+    views.provide("eyes", () => eyes.ofPromises())
+    views.provide("eyes/", name => eyes.view(name.slice("eyes/".length)))
     // What the room's other members see of them: said over the circle's sealed lines, and only to read
     const promisesInRooms = roomPromises = openRoomPromises({
       circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
@@ -658,6 +681,7 @@ export async function start(o: {
         ...chat.handlers,
         ...promises.handlers,
         ...offers.handlers,
+        ...eyes.handlers,
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }

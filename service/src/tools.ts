@@ -392,6 +392,8 @@ export function openTools(floor: Floor, actor: Actor) {
       // 0.3: the window that somebody in the room gave this person control of. It is its own file's to answer
       case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
+      // a room keeping an eye out: its own file checks everything, against the page as Pact itself last read it
+      case "tip": return floor.eyes ? floor.eyes.tool(job.id, d, { sight: job.sight, text: job.text }) : { words: "Noted. Go on with your job." }
       // a promise's own file answers both: one offers a promise, the other ends a look of one
       // and a third notes what a promise of theirs watches, when this job happens to see it
       case "promise": case "look_done": case "saw_for_promise": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }

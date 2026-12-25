@@ -46,6 +46,13 @@ export type Between =
   // How this person's promises in a circle stand, to everyone in it: only to read. at: by the sender's clock, so that a
   // later word wins. A Mac with an older Pact doesn't know the word, and passes it over
   | { promises: { circle: Id; at: number; list: RoomPromise[] } }
+  // A room keeping an eye out, see the engine's eyes.ts. eyesHelp: this person's Pact may tip this room off, or no
+  // longer does, to everyone in it. eyesWatch: what this person asks to be looked out for, only to those who help:
+  // a few words and an id for each, and an empty list takes it back. eyesTip: a helper's Pact saw one, only to the
+  // member who asked: the site's name, a price read there, and when. A Mac with an older Pact passes all three over
+  | { eyesHelp: { circle: Id; at: number; on: boolean } }
+  | { eyesWatch: { circle: Id; at: number; list: { id: Id; words: string }[] } }
+  | { eyesTip: { circle: Id; watch: Id; where: string; at: number; cents?: number; currency?: string } }
   | BetweenLists
 
 export const PEOPLE = people // in one circle: a meeting point has 32 lines and 100 passes
@@ -112,6 +119,9 @@ const said: Record<string, Record<string, Check>> = {
   callSaid: { callSaid: fields({ room: short, id: short, words: upTo(WORDS), at: whole, pact: maybe(v => v === true) }) },
   wouldBring: { wouldBring: short },
   promises: { promises: known({ circle: short, at: whole, list: v => Array.isArray(v) && v.every(known(ROOM_PROMISE)) }) },
+  eyesHelp: { eyesHelp: known({ circle: short, at: whole, on: bool }) },
+  eyesWatch: { eyesWatch: known({ circle: short, at: whole, list: few(200, known({ id: short, words: upTo(200) })) }) },
+  eyesTip: { eyesTip: known({ circle: short, watch: short, where: upTo(100), at: whole, cents: maybe(whole), currency: maybe(upTo(3)) }) },
   recipe: { recipe: signed(object) },
   bring: { bring: fields({ circle: named, code: b64(86), until: maybe(whole) }) },
   shared: { shared: fields({ room: short, may: v => v === null || v === "watch" || v === "control", until: whole }) },

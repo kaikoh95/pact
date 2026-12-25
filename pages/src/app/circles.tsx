@@ -21,6 +21,7 @@ import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
+import { TipsSent } from "./room-eyes.tsx"
 import { RoomPromises } from "./room-promises.tsx"
 import { RoomRule } from "./room-rule.tsx"
 import { go, Link } from "./router.tsx"
@@ -303,6 +304,7 @@ export function CirclePage({ id }: { id: string }) {
         <div className="job-main">
           {!out && <CircleChat circle={circle} />}
           {!out && <RoomPromises circle={circle} />}
+          {!out && <TipsSent circle={circle} />}
           {rooms.length > 0 && (
             <section aria-labelledby="rooms">
               <h2 id="rooms">Shared jobs</h2>
