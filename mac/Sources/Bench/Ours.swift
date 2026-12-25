@@ -1,4 +1,3 @@
-// Our own windows: a WKWebView behind everything, or a grey cover in front.
 import AppKit
 import WebKit
 
@@ -43,7 +42,6 @@ import WebKit
         window.setFrame(new, display: true)
       case "js":
         web?.evaluateJavaScript(parts[1]) { value, error in report(["js": "\(value ?? "-")", "failed": error != nil]) }
-      // Another window of the same app, behind: second <url> <x> <y>
       case "second":
         let asked = parts[1].split(separator: " ").map(String.init)
         start(url: asked[0], at: CGRect(x: Double(asked[1])!, y: Double(asked[2])!, width: place.width, height: place.height), second: true)

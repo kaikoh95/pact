@@ -1,4 +1,3 @@
-// The file of a call: everything Mix adds up, written as it gets old enough. The kind of file is the one its name says.
 import AVFoundation
 
 public final class Recording: @unchecked Sendable {
@@ -13,7 +12,6 @@ public final class Recording: @unchecked Sendable {
   private let failed: () -> Void
   private let make: (URL) -> SoundFile?
 
-  /// `failed` is told once, if the file stops taking sound. What is in it stays.
   public convenience init(failed: @escaping @Sendable () -> Void = {}) {
     self.init(failed: failed, make: { url -> SoundFile? in url.pathExtension == "wav" ? Plain(url) : InPieces(url) })
   }
@@ -52,7 +50,6 @@ public final class Recording: @unchecked Sendable {
     }
   }
 
-  /// Writes what is old enough. A quiet time is written too, so that the file runs as long as the call.
   private func keep() {
     let stopped = lock.withLock {
       guard !broken, var one = open else { return false }
@@ -60,7 +57,7 @@ public final class Recording: @unchecked Sendable {
       if !samples.isEmpty {
         if one.file.write(samples) { one.written += samples.count } else { broken = true }
       }
-      if broken { one.mix = Mix() } // nothing waits for a file that takes nothing
+      if broken { one.mix = Mix() }
       open = one
       return broken
     }
@@ -95,7 +92,6 @@ protocol SoundFile {
   func close()
 }
 
-/// Samples as they are, for a .wav.
 private final class Plain: SoundFile {
   private let file: AVAudioFile
 
@@ -115,8 +111,6 @@ private final class Plain: SoundFile {
   func close() { file.close() }
 }
 
-/// The file's own rate: three samples for each one that is mixed. Each lies on the line between its neighbours, so
-/// nothing is added to the sound but the rate. `last`: the sample before these, which the first ones lean on.
 func upsampled(_ samples: [Int16], last: Int16) -> [Int16] {
   var out = [Int16](repeating: 0, count: samples.count * 3)
   var before = Int32(last)
@@ -130,8 +124,7 @@ func upsampled(_ samples: [Int16], last: Int16) -> [Int16] {
   return out
 }
 
-/// AAC, one channel, 48,000 a second, 64 kbit, in pieces of half a second, each readable by itself once it is there:
-/// the file of a call that was cut off opens like any other, up to its last pieces. Refuses a file that is there already.
+/// AAC, one channel, 48,000 a second, 64 kbit, in pieces of half a second, each readable by itself once it is there.
 private final class InPieces: SoundFile {
   private static let rate: Int32 = 48_000
   private var last: Int16 = 0
@@ -163,7 +156,6 @@ private final class InPieces: SoundFile {
     self.format = format
   }
 
-  /// What the writer can't take yet goes with the next.
   func write(_ samples: [Int16]) -> Bool {
     guard writer.status == .writing else {
       waiting = []
@@ -193,7 +185,6 @@ private final class InPieces: SoundFile {
     return true
   }
 
-  /// Waits for the writer: whoever ends a recording is on a queue of its own.
   func close() {
     // A writer that has failed is left as it is: what it wrote can be read, and finishing it would be an error.
     guard writer.status == .writing else { return }

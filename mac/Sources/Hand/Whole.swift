@@ -1,13 +1,10 @@
-// The whole screen, while the Mac is unlocked. For its person alone, from their own paired browser: its picture, and
-// their finger and keys on it, which go the way they go on the locked screen (Lock.swift), as events for the whole
-// system. And one picture of it for Pact, to see what is in the way outside its window. Pact presses nothing here.
+// For its person alone. Pact presses nothing here.
 import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
 
 enum Whole {
-  /// The main display as what is watched, while the Mac is unlocked.
   static func seen() throws -> Seen {
     guard !Lock.locked else { throw Windows.gone }
     return Seen(id: 0, pid: 0, bundle: "", frame: CGDisplayBounds(CGMainDisplayID()))
@@ -25,7 +22,7 @@ enum Whole {
     try await Task.sleep(for: .milliseconds(16))
   }
 
-  /// One tap, drag, scroll, key or some words, wherever on the screen they land. Places are shares of the screen.
+  /// Places are shares of the screen.
   /// Nothing is said, kept or written about what was typed.
   static func act(_ ask: Ask.Screen) async throws -> Did {
     guard !Lock.locked else { return .not(.locked) }
@@ -70,16 +67,12 @@ enum Whole {
     return .did(.keys)
   }
 
-  /// One picture of the whole screen and what is on it, front to back. `black`: windows that are not shown, such as
-  /// those of an app the person has switched off for Pact. Pact's own windows never are. `fields`: more to black, on
-  /// the screen, such as the private fields of the job's own window.
   static func look(_ ask: Ask.ScreenLook) async throws -> ScreenSight {
     guard !Lock.locked else { throw Sorry("Your Mac is locked.") }
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
     var fields: [CGRect] = []
     if let window = ask.window, let seen = try? Windows.find(window) {
       let hidden = try Private(ask.blank)
-      // Unread, and nothing of that window is shown.
       if let nodes = try? await Tree.read(seen, all: false) {
         fields = Naming.controls(nodes, in: seen.frame, all: false).filter(hidden.hides).map {
           CGRect(x: seen.frame.minX + $0.control.at.x, y: seen.frame.minY + $0.control.at.y, width: $0.control.at.w, height: $0.control.at.h).insetBy(dx: -4, dy: -4)
@@ -107,8 +100,7 @@ enum Whole {
   }
 }
 
-/// The Mac's clipboard, as text, for its person: what they copied there, or what they bring to paste. Nothing of it
-/// is kept, logged or said anywhere here.
+/// Nothing of the clipboard is kept, logged or said anywhere here.
 enum Clip {
   static func get() -> String { NSPasteboard.general.string(forType: .string) ?? "" }
 

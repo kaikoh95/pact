@@ -1,4 +1,3 @@
-// Apps, icons, the Trash and the Finder.
 import AppKit
 
 enum Opening {
@@ -18,7 +17,6 @@ enum Opening {
     NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!).flatMap { Bundle(url: $0)?.bundleIdentifier } ?? ""
   }
 
-  /// Regular apps in these folders and one folder further in, such as Utilities, by name.
   static func installed(in folders: [URL], running: Set<String>) -> [App] {
     var found: [App] = [], seen: Set<String> = [Windows.pact]
     for folder in folders {
@@ -40,7 +38,6 @@ enum Opening {
     (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
   }
 
-  /// One with a place in the Dock.
   private static func regular(_ info: [String: Any]) -> Bool {
     !["LSUIElement", "LSBackgroundOnly"].contains { key in
       (info[key] as? NSNumber)?.boolValue ?? (info[key] as? NSString)?.boolValue ?? false
@@ -52,7 +49,6 @@ enum Opening {
     return try icon(NSWorkspace.shared.icon(forFile: url.path))
   }
 
-  /// 128 pixels square, as PNG.
   static func icon(_ image: NSImage) throws -> Data {
     let side = 128
     guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
@@ -67,7 +63,6 @@ enum Opening {
     return data
   }
 
-  /// Moves files and folders to the Trash and says how much they held. What isn't there is left out.
   static func trash(_ files: [String], move: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws -> Int {
     let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
     // All are looked at first, so that nothing has gone when one can't.

@@ -1,6 +1,4 @@
-// pack.mjs <repository> <Resources>: copies what the service needs at run time, and nothing else: its code and the
-// engine's, the built pages, and the packages that code imports. No tests, no maps, no types, no development packages.
-// It also writes the app's Info.plist, with package.json's version.
+// pack.mjs <repository> <Resources>: copies what the service needs at run time, and nothing else.
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
 import { isBuiltin } from "node:module"
 import { basename, dirname, join } from "node:path"
@@ -22,13 +20,10 @@ function prune(folder) {
 }
 
 mkdirSync(out, { recursive: true })
-// The version goes along: the service says it to the pages, which show it under Settings. So does the repository,
-// which is where the service asks whether a newer Pact is out.
 const release = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"))
 if (!/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error(`package.json's version has to be three numbers, such as 0.1.15. It is ${JSON.stringify(release.version)}.`)
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module", version: release.version, repository: release.repository }))
-// package.json's version is the only one a release changes. In an app (Contents/Resources) the Info.plist beside
-// Resources gets it here, before the app is signed. Then both are read again: an app that says two numbers is not built.
+// package.json's version is the only one a release changes.
 if (basename(out) === "Resources" && basename(dirname(out)) === "Contents") {
   const plist = join(dirname(out), "Info.plist"), key = /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*(<\/string>)/g
   const written = readFileSync(join(repository, "mac/Info.plist"), "utf8")
@@ -43,8 +38,6 @@ const models = existsSync(join(repository, "service/models")) ? ["service/models
 for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))
 // The platform's limits, which the engine reads from two folders above its own.
 cpSync(join(repository, "limits.json"), join(out, "limits.json"))
-// What an update of the owner's own needs, since nothing of mac/ is on their Mac: the installer a release install
-// runs, the check that a newer Pact has the same signer, and what starts the two apart from Pact (service/src/update-mac.ts).
 mkdirSync(join(out, "update"), { recursive: true })
 for (const script of ["install.sh", "meets.sh", "update.sh"]) {
   cpSync(join(repository, "mac", script), join(out, "update", script))
@@ -56,7 +49,6 @@ const portal = existsSync(settings) ? /^[ \t]*PORTAL[ \t]*=[ \t]*["']?(https?:\/
 if (portal) writeFileSync(join(out, "portal.json"), JSON.stringify({ portal }))
 else console.error("No PORTAL in relay/.env: this app is built without a portal, so no phone can reach it.")
 
-/** The packages a file imports. Imports of types only are gone when it runs. */
 function imports(source) {
   const found = [
     ...source.matchAll(/^[ \t]*(?:import|export)\s+(?!type\b)(?:[^"'`();=]*?\bfrom\s*)?["']([^"'\n]+)["']/gm),
@@ -68,7 +60,6 @@ function imports(source) {
     .map(name => name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/"))
 }
 
-/** Where a package is, looked for as Node does it: beside the one that asks, then further up. */
 function find(name, from) {
   for (let folder = from; ; folder = dirname(folder)) {
     const at = join(folder, "node_modules", name)
@@ -87,14 +78,12 @@ for (const one of code) {
 
 // .ts never runs from node_modules, so none of it is needed there.
 const unneeded = /(\.[cm]?ts|\/tsconfig\.json)$|\/(node_modules|test|tests|__tests__|example|examples|docs)(\/|$)/
-/** What nothing here asks for, in packages that bring along far more than they run with. */
 const spare = {
   mediabunny: /^\/(src|dist\/bundles)(\/|$)/,
   "node-datachannel": /^\/(src|CMakeLists\.txt|rollup\.config\.mjs|dist\/(cjs|esm\/index\.mjs|esm\/polyfill))(\/|$)/,
 }
 
-const packed = new Map() // where a package was put -> where it came from
-/** What Node would find from a folder of the packed app. */
+const packed = new Map()
 function packedFor(name, to) {
   for (let folder = to; ; folder = dirname(folder)) {
     const from = packed.get(join(folder, "node_modules", name))
@@ -104,7 +93,7 @@ function packedFor(name, to) {
 
 while (wanted.length) {
   const { name, from, to, needed } = wanted.shift()
-  if (name.startsWith("@types/")) continue // types only: nothing of them runs
+  if (name.startsWith("@types/")) continue
   const at = find(name, from)
   if (!at) {
     if (needed) throw new Error(`The package ${name} isn't installed.`)

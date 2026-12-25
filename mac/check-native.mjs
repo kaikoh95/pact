@@ -1,6 +1,4 @@
-// check-native.mjs <Resources>: run by the packed Node as it is signed. Each package with compiled parts that was
-// packed is loaded from the app and does one small real thing, or the build stops: what macOS refuses to load, or a
-// part left behind, would only show when somebody first needs it.
+// check-native.mjs <Resources>: run by the packed Node as it is signed.
 import { existsSync, readdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
@@ -16,7 +14,6 @@ const done = []
 
 if (packed("node-datachannel")) {
   const { PeerConnection, cleanup } = await load("node-datachannel")
-  // An offer of a line, from this Mac to nobody: it takes a key and a certificate of its own to write one.
   const peer = new PeerConnection("check", { iceServers: [], bindAddress: "127.0.0.1" })
   const offer = new Promise(done => peer.onLocalDescription(done))
   peer.createDataChannel("check")

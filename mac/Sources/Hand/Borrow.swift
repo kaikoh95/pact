@@ -1,15 +1,12 @@
-// Keys can't name a window. They go to the app's focused one, so for another window of the app the focus is borrowed:
-// that window is made the main one, the keys go, and the one before gets it back. Never while the person is using the
-// app, unless they said so or nobody has touched the Mac for a minute. Measured: in WebKit and in Chromium, making a
-// window main changes no app's place but its own and keeps the front app. In Chromium, giving it back would lift that
-// window over other apps', so it isn't given back while the app is behind.
+// Keys can't name a window. They go to the app's focused one, so for another window of the app the focus is borrowed.
+// Measured: in WebKit and in Chromium, making a window main keeps the front app. In Chromium, giving it back would
+// lift that window over other apps', so it isn't given back while the app is behind.
 import AppKit
 import ApplicationServices
 
 enum Borrow {
-  /// What kind of app it is, by what its page's tree says.
   enum App: Sendable, Equatable {
-    case webkit, chromium, other // other: nothing is known about it, so it is never borrowed from by itself
+    case webkit, chromium, other
     init(pageSays names: [String]?) {
       self = names?.contains("ChromeAXNodeId") == true ? .chromium : names?.contains("AXCaretBrowsingEnabled") == true ? .webkit : .other
     }
@@ -30,10 +27,9 @@ enum Borrow {
 
   enum Way: Equatable { case direct, borrow, busy }
 
-  /// Nobody there for this long, in seconds.
+  /// Seconds.
   static let away = 60.0
 
-  /// `focused`: the window already has its app's keyboard. `active`: the person is in the app. `asked`: they said yes.
   static func way(focused: Bool, active: Bool, asked: Bool, idle: Double, app: App) -> Way {
     if focused { return .direct }
     if asked { return .borrow }
@@ -41,17 +37,14 @@ enum Borrow {
     return !active || idle >= away ? .borrow : .busy
   }
 
-  /// Whether a borrowing has to end now, because the person has come to the app.
   static func stop(active: Bool, startedActive: Bool, asked: Bool, idle: Double) -> Bool {
     !asked && active && (!startedActive || idle < away)
   }
 
-  /// `stillOurs`: the person hasn't focused another window meanwhile.
   static func givesBack(app: App, interrupted: Bool, stillOurs: Bool, previousThere: Bool) -> Bool {
     stillOurs && previousThere && (app != .chromium || interrupted)
   }
 
-  /// Seconds since anybody touched the Mac. The kind of each event only, and what Pact posts to a process isn't counted.
   static func idle() -> Double { idleSince() }
   /// The bench stands in for a person who is at the app, since it only runs while nobody is at the Mac.
   @TaskLocal static var idleSince: @Sendable () -> Double = { untouched() }
@@ -63,7 +56,6 @@ enum Borrow {
     }.min() ?? 0
   }
 
-  /// Seconds since the last key. Never which one.
   static func sinceKey() -> Double {
     [CGEventSourceStateID.hidSystemState, .combinedSessionState].map { CGEventSource.secondsSinceLastEventType($0, eventType: .keyDown) }.min() ?? 0
   }
@@ -71,7 +63,7 @@ enum Borrow {
   /// By who is in front, not by what the app says of itself: a Chromium that never came forward can say it did.
   static func isActive(_ pid: pid_t) -> Bool { front() == pid }
 
-  /// The front app's process, asked afresh: the workspace's answer is only as new as the last turn of the run loop.
+  /// Asked afresh: the workspace's answer is only as new as the last turn of the run loop.
   static func front() -> pid_t {
     let app: Element? = Element(AXUIElementCreateSystemWide()).element(kAXFocusedApplicationAttribute)
     var pid: pid_t = 0
@@ -79,14 +71,12 @@ enum Borrow {
     return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
   }
 
-  /// Puts the app that was in front back there, after ours took the front.
   static func bringBack(_ pid: pid_t) async {
     Running.app(pid)?.activate()
     for _ in 0..<50 where front() != pid { try? await Task.sleep(for: .milliseconds(20)) }
   }
 }
 
-/// A window's hold on its app's keyboard.
 struct Borrowed: Sendable {
   private let window: Seen
   private var from: (previous: Element?, app: Borrow.App, startedActive: Bool, asked: Bool)?
@@ -102,7 +92,6 @@ struct Borrowed: Sendable {
     element.set(kAXMainAttribute, kCFBooleanTrue)
     let held = Borrowed(window: window, from: (previous, app, active, asked))
     for _ in 0..<10 where !Acts.isFocused(window) { try await Task.sleep(for: .milliseconds(20)) }
-    // An app that comes to the front by this gives the front back at once.
     if front != window.pid {
       try await Task.sleep(for: .milliseconds(40))
       if Borrow.front() == window.pid { await Borrow.bringBack(front) }
@@ -119,7 +108,6 @@ struct Borrowed: Sendable {
     return Borrow.stop(active: Borrow.isActive(window.pid), startedActive: from.startedActive, asked: from.asked, idle: Borrow.idle())
   }
 
-  /// Whether the next key still goes where it should, and may.
   var open: Bool { Acts.isFocused(window) && !interrupted }
 
   func giveBack() async {
@@ -134,10 +122,8 @@ struct Borrowed: Sendable {
 }
 
 extension Acts {
-  /// One at a time, so that two jobs never take the keyboard from each other.
   private static let keyboard = Turns()
 
-  /// Does `work` while the window has its app's keyboard. Refuses `busy` where the person is using the app.
   static func withKeys<T: Sendable>(_ window: Seen, asked: Bool, _ work: @escaping @Sendable (inout Gate) async throws -> T) async throws -> T {
     try await keyboard.take {
       let held = try await Borrowed.take(window, asked: asked)
@@ -154,7 +140,6 @@ extension Acts {
   }
 }
 
-/// Work that goes one at a time, in the order it came.
 actor Turns {
   private var last: Task<Void, Never>?
   func take<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
@@ -168,15 +153,12 @@ actor Turns {
   }
 }
 
-/// After `busy`: says once that a window can have keys now. It hears of a change of app or window, and sets one timer
-/// for when nobody will have touched the Mac for a minute.
 actor Usable {
   typealias Look = @Sendable () -> (focused: Bool, active: Bool, idle: Double)
   private struct One { let app: Borrow.App; let look: Look; let deaf: @Sendable () -> Void; var timer: Task<Void, Never>? }
   private var waiting: [Int: One] = [:]
   private let say: @Sendable (Told) -> Void
   private let sleep: @Sendable (Double) async throws -> Void
-  /// Calls `again` when the app or its focused window changes, until what it returns is called.
   private let listen: @Sendable (_ window: Int, _ again: @escaping @Sendable () -> Void) -> @Sendable () -> Void
 
   init(say: @escaping @Sendable (Told) -> Void,
@@ -192,7 +174,6 @@ actor Usable {
     waiting[window]?.timer = Task { await self.time(window) }
   }
 
-  /// After `away`: says it when the window is on the screen again.
   func waitForReturn(_ window: Int, there: @escaping @Sendable () -> Bool) {
     forget(window)
     let deaf = listen(window) { [weak self] in Task { await self?.something(window) } }

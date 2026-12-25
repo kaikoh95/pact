@@ -14,5 +14,4 @@ const server = createServer((q, r) => {
   r.setHeader("content-type", "text/html"); r.end(html)
 })
 server.listen(0, "127.0.0.1", () => { port = server.address().port; console.log(JSON.stringify({ port })) })
-// It ends with whoever started it.
 process.stdin.on("end", () => process.exit(0)).resume()

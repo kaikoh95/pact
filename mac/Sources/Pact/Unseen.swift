@@ -1,4 +1,3 @@
-// Whether anybody could see the screen. The pages are hidden while nobody can, so that they draw nothing.
 import AppKit
 
 @MainActor final class Unseen {

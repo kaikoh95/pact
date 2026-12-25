@@ -1,4 +1,4 @@
-// An app's menu commands, pressed by their ⌘ letter: its shortcuts don't arrive while it is behind.
+// An app's shortcuts don't arrive while it is behind, so its menu command is pressed.
 import ApplicationServices
 
 enum Menu {
@@ -7,7 +7,6 @@ enum Menu {
     char.lowercased() == String(letter) && modifiers == (shift ? 1 : 0)
   }
 
-  /// Presses it if it is there and on. It acts on the app's own focused window.
   static func press(_ pid: pid_t, _ letter: Character, shift: Bool) -> Did {
     guard let item = find(pid, letter, shift: shift), item.get(kAXEnabledAttribute, as: Bool.self) != false else { return .not(.off) }
     let error = item.perform(kAXPressAction)

@@ -1,13 +1,9 @@
-// press, point, choose, type, keys, scroll and front. Every act checks first and happens once: what may have
-// happened is `unsure`, never tried again.
+// Every act happens once: what may have happened is `unsure`, never tried again.
 import AppKit
 import ApplicationServices
 
 enum Acts {
-  // MARK: - Pure
 
-  /// The option's first letter again and again until the value is exactly the option. Coming round to a value a second
-  /// time means it isn't there.
   static func choose(_ option: String, value: () -> String, press: (Character) async throws -> Void, pause: () async throws -> Void) async throws -> Did {
     var seen = [value()]
     var times = [seen[0]: 1]
@@ -26,7 +22,6 @@ enum Acts {
     return .not(.gone, options: seen)
   }
 
-  /// Whether what was typed is in the field. `before` is empty where the field was cleared first.
   static func arrived(_ words: String, now: String, before: String) -> Bool {
     func plain(_ text: String) -> String {
       text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")

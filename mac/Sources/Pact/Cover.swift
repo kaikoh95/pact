@@ -1,5 +1,3 @@
-// What the window shows until the page is there: Pact's mark on the page's background, and if Pact can't start,
-// a plain sentence with a button.
 import AppKit
 
 final class Cover: NSView {

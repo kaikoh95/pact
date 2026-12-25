@@ -1,4 +1,3 @@
-// Wakes an app's accessibility tree and reads one window of it: what shows, or all of it.
 import AppKit
 import ApplicationServices
 import os
@@ -8,11 +7,11 @@ struct Node: Sendable {
   static let unread = "?"
 
   var role, subrole, title, about, value, placeholder, id, link: String?
-  var frame = CGRect.zero // on the screen
+  var frame = CGRect.zero
   var enabled = true, focused = false
   var selected, expanded: Bool?
   var pops: String?
-  var presses = false // only asked of what has words and no role of its own
+  var presses = false
   var parent: Int?
   var depth = 0
   let element: Element
@@ -22,7 +21,6 @@ enum Tree {
   static let most = 20_000, deepest = 200, longest = Duration.seconds(8)
   private static let woken = OSAllocatedUnfairLock(initialState: Set<pid_t>())
 
-  /// Gets a browser or an Electron app to build its tree. At most 3 s, once for each process, and never set on other apps.
   static func wake(_ window: Seen) async -> AXUIElement? {
     guard let element = Windows.element(window).map(Element.init) else { return nil }
     if woken.withLock({ $0.contains(window.pid) }) { return element.ref }
@@ -46,7 +44,6 @@ enum Tree {
     return FileManager.default.fileExists(atPath: bundle.appending(path: "Contents/Frameworks/Electron Framework.framework").path)
   }
 
-  /// What an element calls itself now.
   static func title(_ element: Element) -> String? { element.get(kAXTitleAttribute) }
 
   static func read(_ window: Seen, all: Bool) async throws -> [Node] {
@@ -62,7 +59,6 @@ enum Tree {
   }
 }
 
-/// One read, within the limits.
 private struct Reading {
   let all: Bool
   var nodes: [Node] = []
@@ -84,15 +80,13 @@ private struct Reading {
 
   private mutating func walk(_ element: Element, parent: Int?, depth: Int) throws {
     try check(depth: depth)
-    guard let (node, children) = Self.node(element, parent: parent, depth: depth) else { return } // it went while we read
+    guard let (node, children) = Self.node(element, parent: parent, depth: depth) else { return }
     let index = nodes.count
     nodes.append(node)
     if !all, node.role == "AXWebArea", try shown(element, at: index, depth: depth) { return }
     for child in children { try walk(child, parent: index, depth: depth + 1) }
   }
 
-  /// Only what shows of a page. The answer comes flat, so each one's parents are asked for, to know what is beside what.
-  /// False if the page can't be searched: it is then walked.
   private mutating func shown(_ page: Element, at root: Int, depth: Int) throws -> Bool {
     let query: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXDirection": "AXDirectionNext", "AXResultsLimit": Tree.most,
                                 "AXImmediateDescendantsOnly": false, "AXVisibleOnly": true]
@@ -108,7 +102,7 @@ private struct Reading {
         chain.append(element)
         next = element.element(kAXParentAttribute)
       }
-      guard var parent = next, known.contains(parent) else { continue } // not of this page any more
+      guard var parent = next, known.contains(parent) else { continue }
       for element in chain.reversed() {
         below[parent, default: []].append(element)
         known.insert(element)
@@ -129,8 +123,6 @@ private struct Reading {
       nodes.append(node)
       if below[child] != nil {
         try add(below, under: child, at: at, depth: depth + 1)
-        // What is beside a control can be just out of view. In a small group it is read all the same, so that the
-        // control is beside the same words however far the page is scrolled.
         if children.count <= 12 {
           let found = Set(below[child]!)
           for other in children where !found.contains(other) { try walk(other, parent: at, depth: depth + 2) }
@@ -141,8 +133,7 @@ private struct Reading {
     }
   }
 
-  /// Chromium leaves out what is scrolled away, or squeezes it to a line at the top or bottom edge. The first and last
-  /// things in the page say whether there is more that way.
+  /// Chromium leaves out what is scrolled away, or squeezes it to a line at the top or bottom edge.
   private mutating func edges(of page: Element, at root: Int, depth: Int, known: Set<Element>) throws {
     var left = 80
     var queue = [page]

@@ -114,7 +114,6 @@ struct ContractTests {
     }
   }
 
-  /// And every field of every request: one that the service sends and the hands don't name is dropped without a word.
   @Test func sameFields() throws {
     let file = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../service/src/hand.ts").standardized
     let text = try String(contentsOf: file, encoding: .utf8)
@@ -137,7 +136,6 @@ struct ContractTests {
     }
   }
 
-  /// A change in the contract fails here.
   @Test func sameKeys() throws {
     let file = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../service/src/hand.ts").standardized
     let text = try String(contentsOf: file, encoding: .utf8)

@@ -3,12 +3,10 @@
 import AppKit
 
 enum Running {
-  /// Asked again while the process is there, for up to 25 ms.
   static func app(_ pid: pid_t) -> NSRunningApplication? {
     steady({ once(pid) }, alive: { kill(pid, 0) == 0 || errno == EPERM }, pause: { usleep(5_000) })
   }
 
-  /// Asked once, for going through every process with a window: some of those are no apps at all.
   static func once(_ pid: pid_t) -> NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
 
   static func steady<App>(_ ask: () -> App?, alive: () -> Bool, pause: () -> Void) -> App? {

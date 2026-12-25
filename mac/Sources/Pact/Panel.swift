@@ -1,5 +1,3 @@
-// The see-through panel the layer lives in. It is at the normal level, never activates Pact, and has the keyboard
-// only while the person is typing in it.
 import AppKit
 
 final class Panel: NSPanel {
@@ -10,7 +8,6 @@ final class Panel: NSPanel {
   override func resignKey() { super.resignKey(); hasKeyboard = false; keyboardChanged() }
   override var canBecomeKey: Bool { takesKeys }
   override var canBecomeMain: Bool { false }
-  /// Where the window is, the layer is, also partly off the screen.
   override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 
   static func make() -> Panel {

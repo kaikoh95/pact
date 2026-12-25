@@ -1,5 +1,5 @@
-// Finds the same control again. An element alone proves nothing, and neither does a name: a mark is the kept element
-// and what it was, and both must agree.
+// An element alone proves nothing, and neither does a name: a mark is the kept element and what it was, and both
+// must agree.
 import CoreGraphics
 
 struct Was: Hashable, Sendable {
@@ -15,28 +15,22 @@ struct Was: Hashable, Sendable {
 
 enum Found: Equatable { case kept, other(Int), gone }
 
-/// `kept`: what the kept element is now. `then`: how many were like it when it was kept.
 func same(_ was: Was, kept: Was?, now: [Was], then: Int) -> Found {
   if kept == was { return .kept }
   let like = now.indices.filter { now[$0] == was }
   return like.count == 1 && then == 1 ? .other(like[0]) : .gone
 }
 
-/// A mark is a plain number: the one the AI reads, types and sees in the picture.
 actor Marks {
   struct Kept: Sendable { let element: Element, was: Was, then: Int, all: Bool; var seen = 0 }
-  private var known: [Int: [String: Kept]] = [:] // of each window, as the newest look that had each says
+  private var known: [Int: [String: Kept]] = [:]
   private var last = 0, looks = 0
-  private let most: Int // of one window; the ones seen longest ago are forgotten first
+  private let most: Int
 
   init(most: Int = 2000) { self.most = most }
 
-  /// Numbers start at 1 again, so that they stay short. Only when no window is watched: nobody is using one then.
   func reset() { (known, last, looks) = ([:], 0, 0) }
 
-  /// The same control keeps its mark for as long as it is there: the service looks again right before anything that
-  /// counts, and finds the control by its mark there. It keeps it by the rule by which `find` works, and anything else
-  /// gets a mark never used before.
   func keep(_ named: [Named], nodes: [Node], window: Int, all: Bool = false, alive: @Sendable (Element) -> Bool = { $0.isAlive }) -> [String] {
     let earlier = known[window, default: [:]]
     looks += 1
@@ -52,7 +46,6 @@ actor Marks {
       let still = byElement[elements[index]]?.filter { earlier[$0]!.was == was[index] && !taken.contains($0) }
       if let mark = still?.max(by: Self.older) { names[index] = mark; taken.insert(mark) }
     }
-    // Made anew: the one kept is dead, and there is one like it now as there was one then.
     var remade: [Was: [String]] = [:]
     for (mark, kept) in earlier where !taken.contains(mark) && kept.then == 1 { remade[kept.was, default: []].append(mark) }
     for index in named.indices where names[index] == nil && like[was[index]] == 1 {
@@ -81,10 +74,8 @@ actor Marks {
     known[window]?[mark]
   }
 
-  /// The node that is this mark's control now, or nil. Never a second best.
   func find(_ mark: String, window: Seen) async throws -> Node? {
     guard let kept = kept(mark, window: Int(window.id)) else { return nil }
-    // Quick: the kept element, still what it was, among what shows.
     if !kept.all {
       let (nodes, named, was) = try await look(window, all: false)
       if let at = named.firstIndex(where: { nodes[$0.node].element == kept.element }), same(kept.was, kept: was[at], now: [], then: kept.then) == .kept {
@@ -97,8 +88,6 @@ actor Marks {
     case .kept: return nodes[named[at!].node]
     case .other(let index):
       let node = nodes[named[index].node]
-      // A look at what showed counted only that, so another may only take its place where it shows: one further off
-      // may have been there all along.
       if !kept.all {
         let shown = try await look(window, all: false)
         guard shown.1.contains(where: { shown.0[$0.node].element == node.element }) else { return nil }

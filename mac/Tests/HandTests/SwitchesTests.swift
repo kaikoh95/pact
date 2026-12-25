@@ -1,4 +1,3 @@
-// The switches, with a Mac that is made up. Nothing is asked of macOS and no settings are opened.
 import Foundation
 import os
 import Testing

@@ -8,7 +8,6 @@ private let opus = AVAudioFormat(streamDescription: [AudioStreamBasicDescription
   mSampleRate: 48_000, mFormatID: kAudioFormatOpus, mFormatFlags: 0, mBytesPerPacket: 0, mFramesPerPacket: 960,
   mBytesPerFrame: 0, mChannelsPerFrame: 1, mBitsPerChannel: 0, mReserved: 0)])!
 
-/// Hands a converter one buffer, and then says that there is no more for now.
 func once(_ buffer: AVAudioBuffer) -> AVAudioConverterInputBlock {
   nonisolated(unsafe) var next: AVAudioBuffer? = buffer
   return { _, status in
@@ -24,7 +23,6 @@ public final class OpusEncoder {
 
   public init() { converter.bitRate = 24_000 }
 
-  /// The packets for these samples. What doesn't fill one waits for more.
   public func packets(_ samples: [Float]) -> [Data] {
     kept += samples
     var got: [Data] = []
@@ -40,7 +38,6 @@ public final class OpusEncoder {
     return got
   }
 
-  /// What is left, filled up with silence.
   public func finish() -> [Data] {
     kept.isEmpty ? [] : packets([Float](repeating: 0, count: 960 - kept.count))
   }
@@ -88,13 +85,11 @@ public final class OpusDecoder {
   }
 }
 
-/// The numbers of one voice's packets, which grow by one for every 20 ms.
 public struct Incoming {
   private var next: UInt32?
 
   public init() {}
 
-  /// How many packets are missing before this one. Nil: it came too late, or twice.
   public mutating func take(number: UInt32) -> Int? {
     let gap = next.map { Int(number) - Int($0) } ?? 0
     if gap < 0, gap > -500 { return nil }

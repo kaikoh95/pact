@@ -1,15 +1,6 @@
 #!/bin/bash
 # mac/install.sh [app]: moves a finished build to /Applications/Pact.app. The build is mac/dist/Pact.app when left
 # out, so run mac/build.sh first.
-# Nothing is changed before the build, the folder and what is already there have been looked at, and there is a whole
-# Pact.app at every moment if there was one before. What a cut-short run leaves behind, the next one puts right.
-#
-# With Pact open it is one command for the whole update, with nobody at the Mac: it waits for Pact to close by itself,
-# puts the new one in, opens it again and looks whether it is well. Pact closes at once when no job runs. With a job
-# running its person is asked, at the Mac and in their own paired browser: "Stop and update" stops the job and closes
-# Pact, "Later" leaves everything as it was. Nothing is ever made to quit. Should the new Pact not start well, the one
-# from before is put back and opened again. Nothing in Pact's own folder is touched but the notes named below.
-#
 # It ends with: 0 Pact is in, and open and well if it was open before. 1 nothing was changed, and why is said.
 # 3 they answered "Later": nothing was changed. 4 the new Pact didn't start well: the one from before is back and open.
 # 5 somebody has to look: the last line says what to do.
@@ -42,7 +33,6 @@ for one in "$installed" "$new" "$old"; do
   [[ ! "$app" -ef "$one" ]] || stop "That is the Pact already in $apps, not a new build."
 done
 
-# What a cut-short run left.
 remove() { /bin/rm -rf "$1" 2>/dev/null || stop "$1 couldn't be removed. Move it to the Trash, then run this again."; }
 remove "$new"
 if there "$old"; then
@@ -81,7 +71,6 @@ start() {
   if [[ -n "${PACT_APPS:-}" && -n "${PACT_OPEN:-}" ]]; then "$PACT_OPEN" "$installed" >/dev/null 2>&1
   else /usr/bin/open -g "$installed" 2>/dev/null; fi # behind whatever is in front, and without asking macOS for anything
 }
-# The service that is up says so in a note. It has to be a program of this app, and to answer.
 well() {
   local pid="" address=""
   read -r pid address < "$home/running" 2>/dev/null || return 1
@@ -92,7 +81,7 @@ well() {
 
 replaces=""
 was_open=""
-closed_it="" # Pact closed for this run, so whatever ends the run opens it again
+closed_it=""
 if there "$installed"; then
   replaces=yes
   [[ ! -L "$installed" && -d "$installed" && "$(identifier "$installed")" == io.kaikoh.pact ]] ||
@@ -105,8 +94,6 @@ if there "$installed"; then
   fi
 fi
 
-# Whatever ends the run from here on, the app that was there is back under its name, no copy is left, and Pact is
-# no longer waited for. If it closed for this run and nothing has opened it since, it is opened again.
 tidy() {
   no_wait
   if there "$old" && ! there "$installed"; then /bin/mv "$old" "$installed"; fi
@@ -126,7 +113,6 @@ if [[ -n "$was_open" ]]; then
   wait_for || stop "Pact is open. Quit it, then run this again."
   echo "Waiting for Pact to close by itself. If a job is running, its person is asked first, at the Mac and in their own paired browser."
   echo "Should it stay open, quit Pact at the Mac: this goes on by itself."
-  # For as long as it takes them to answer. A Pact from before it could close by itself closes when someone quits it.
   until closed; do
     if there "$home/update-later"; then stop "They answered Later, so nothing was changed. Pact is open as it was." 3; fi
     there "$home/update-waiting" || wait_for || true
@@ -162,7 +148,6 @@ fi
 if [[ -n "$was_open" ]]; then
   /bin/rm -f "$home/running" 2>/dev/null || true
   if ! { start && within 120 well; }; then
-    # The new one is asked to close as the old one was. It runs no job yet, so it closes by itself, if it can.
     if is_open; then
       wait_for || true
       within 60 closed || stop "The new Pact didn't start well and didn't close. Quit it. The Pact from before is at $old: to go back to it, move Pact.app to the Trash and rename that one to Pact.app." 5
@@ -172,7 +157,6 @@ if [[ -n "$was_open" ]]; then
   fi
 fi
 
-# Should the old one not go, the next run says so.
 /bin/rm -rf "$folder/.Pact-old.app" 2>/dev/null || true
 # Two apps with one name and one identifier, and macOS opens either.
 /bin/rm -rf "$app" 2>/dev/null || stop "Pact is in $apps, but the build is still at $app: move it to the Trash." 5

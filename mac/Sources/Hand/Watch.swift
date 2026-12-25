@@ -1,5 +1,3 @@
-// Everything in `Told` about windows: changed, gone, opened, in front, covered. Each comes from something that happens;
-// nothing is asked again and again.
 import AppKit
 import ApplicationServices
 import os
@@ -12,12 +10,10 @@ actor Watch {
   private let loop = Loop()
   private let changes = Changes()
   private let began = ContinuousClock.now
-  /// Read by the tap on its own thread.
   private let watched = OSAllocatedUnfairLock(initialState: Set<CGWindowID>())
 
   private var streams: [CGWindowID: any Frames] = [:]
   private var restarts: [CGWindowID: Int] = [:]
-  /// The windows whose pictures come from a recording.
   private var showingRecording: Set<CGWindowID> = []
   private var apps: [pid_t: App] = [:]
   private var front = FrontNews()
@@ -33,7 +29,7 @@ actor Watch {
   private struct App {
     var notices: Notices
     var exit: any DispatchSourceProcess
-    var windows: Set<CGWindowID> = [] // those watched or recorded, all gone if the app is
+    var windows: Set<CGWindowID> = []
     var listened: Set<CGWindowID> = []
     var known: Set<CGWindowID>
   }
@@ -44,7 +40,6 @@ actor Watch {
     self.make = frames
   }
 
-  /// Joins the recordings, and listens to the Mac. `person`: whether to listen for the person as well.
   func start(person: Bool) async {
     let changes = changes, began = began, say = say
     await recordings.whenSeen { window, sample in Self.look(window, sample, changes, began, say) }
@@ -57,7 +52,6 @@ actor Watch {
     self.person = made
   }
 
-  /// Takes the place of the last list.
   func watch(_ ids: [Int]) async {
     guard !ended else { return }
     var now: Set<CGWindowID> = []
@@ -67,7 +61,7 @@ actor Watch {
     let watching = now
     watched.withLock { $0 = watching }
     changes.watch(watching)
-    person?.start(on: loop) // the switch may have been turned on since
+    person?.start(on: loop)
     await reconcile()
     lookAtFront()
   }
@@ -76,9 +70,6 @@ actor Watch {
     now - max(newest, acted ?? newest) >= quiet
   }
 
-  /// Waits until a watched window showed nothing new for `quiet`, counted from its last change or Pact's last act in
-  /// it, or for `most`. False if it has no stream,
-  /// so that the caller has to look for itself.
   func settle(_ window: CGWindowID, quiet: Duration = .milliseconds(300), most: Duration) async -> Bool {
     let asked = ContinuousClock.now - began
     guard changes.newest(window) != nil else { return false }
@@ -108,8 +99,6 @@ actor Watch {
     loop.stop()
   }
 
-  // MARK: - Pictures
-
   static func look(_ window: CGWindowID, _ sample: Sample, _ changes: Changes, _ began: ContinuousClock.Instant,
                    _ say: @escaping @Sendable (Told) -> Void) {
     guard changes.wants(window) else { return }
@@ -128,9 +117,6 @@ actor Watch {
     }
   }
 
-  // MARK: - What should be running
-
-  /// One stream for each watched window that isn't recorded, and ears for each app with a watched or recorded one.
   private func reconcile() async {
     let before = turns
     let task = Task {
@@ -149,7 +135,6 @@ actor Watch {
       changes.restart(id)
       await within(.seconds(1)) { await stream.stop() }
     }
-    // A recording that ended leaves its window to a stream of its own.
     for id in showingRecording.subtracting(recorded) { changes.restart(id) }
     showingRecording = recorded
     for id in watching { if let window = Screen.window(id) { changes.shape(id, window.frame.size) } }
@@ -170,8 +155,6 @@ actor Watch {
     if restarts[id]! <= 3 { await reconcile() }
   }
 
-  // MARK: - Apps
-
   private func listen(to windows: Set<CGWindowID>) {
     var byApp: [pid_t: [Seen]] = [:]
     for id in windows { if let window = Screen.window(id) { byApp[window.pid, default: []].append(window) } }
@@ -181,7 +164,7 @@ actor Watch {
       app.windows = Set(windows.map(\.id))
       app.listened.formIntersection(app.windows)
       for window in windows where !app.listened.contains(window.id) {
-        guard let element = Windows.element(window) else { continue } // on another Space: next time
+        guard let element = Windows.element(window) else { continue }
         app.listened.insert(window.id)
         app.notices.listen([kAXUIElementDestroyedNotification, kAXWindowMovedNotification, kAXWindowResizedNotification],
                            to: Element(element), window: window.id)
@@ -214,7 +197,7 @@ actor Watch {
     case kAXUIElementDestroyedNotification: if let window { await gone(window) }
     case kAXWindowMovedNotification, kAXWindowResizedNotification:
       if let window { follow(window) }
-      lookSoon() // it may have come out from under another, or gone under one
+      lookSoon()
     default: break
     }
   }
@@ -241,21 +224,17 @@ actor Watch {
     lookSoon()
   }
 
-  /// Whether a new window is news: it follows from an act of Pact's, and where the app is in front the person has
-  /// touched no key and no button since. In a browser only a real window is one, not a bubble of its own.
   static func tells(sinceAct: Double?, front: Bool, sinceTheirs: Double, browser: Bool, subrole: String?) -> Bool {
     guard let sinceAct, sinceAct <= 5, !front || sinceTheirs >= sinceAct else { return false }
     return !browser || subrole == kAXStandardWindowSubrole
   }
 
-  /// Seconds since the person's last key or click. What Pact posts to a process isn't counted.
   private static func sinceTheirs() -> Double {
     [CGEventSourceStateID.hidSystemState, .combinedSessionState].flatMap { table in
       [CGEventType.keyDown, .leftMouseDown, .rightMouseDown].map { CGEventSource.secondsSinceLastEventType(table, eventType: $0) }
     }.min() ?? 0
   }
 
-  /// A new window may take a moment to reach its size.
   private func opened(_ pid: pid_t) async {
     for wait in [100, 400, 1000] {
       try? await Task.sleep(for: .milliseconds(wait))
@@ -265,10 +244,9 @@ actor Watch {
       let browser = Windows.isBrowser(pid)
       for id in new {
         if deeds.isOpening(pid) || deeds.wasMade(id) { continue }
-        guard let window = try? Windows.describe(Int(id)) else { continue } // not on the screen yet
+        guard let window = try? Windows.describe(Int(id)) else { continue }
         let subrole = Screen.window(id).flatMap(Windows.element).map(Element.init)?.get(kAXSubroleAttribute, as: String.self)
-        if browser, subrole == nil { continue } // not in the app's list yet
-        // Another notification may have told it while we waited.
+        if browser, subrole == nil { continue }
         guard apps[pid]?.known.insert(id).inserted == true else { continue }
         guard Self.tells(sinceAct: deeds.since(pid), front: Borrow.isActive(pid), sinceTheirs: Self.sinceTheirs(),
                          browser: browser, subrole: subrole) else { continue }
@@ -277,7 +255,6 @@ actor Watch {
       }
       if told { return }
     }
-    // What appeared while Pact was making a window stays no news.
     if deeds.isOpening(pid) { apps[pid]?.known.formUnion(Screen.windows(of: pid)) }
   }
 
@@ -297,8 +274,6 @@ actor Watch {
     await recordings.follow(window)
   }
 
-  // MARK: - In front
-
   /// The window server puts windows in their new order a moment after what said so.
   private func lookSoon() {
     guard !lookingSoon, !ended else { return }
@@ -315,11 +290,8 @@ actor Watch {
     covered.saw(covered: Set(Windows.covered(among: watched).map(Int.init)), watched: numbers).forEach(say)
     guard let news = front.saw(top: top, watched: numbers) else { return }
     say(news)
-    // The pointer goes into the picture of the window in front, and out of the others'.
     for id in watched { follow(id) }
   }
-
-  // MARK: - The Mac
 
   private static func lockedNow() -> Bool {
     (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false

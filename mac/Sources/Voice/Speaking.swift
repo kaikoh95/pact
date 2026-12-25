@@ -1,7 +1,5 @@
-// Words into speech with Apple's voices. Nothing is played: the samples go out as packets, and into the recording.
 import AVFoundation
 
-/// The voice a language is spoken with, and whether a larger one than the small kind is on this Mac.
 public struct Speaks: Codable, Equatable, Sendable {
   public var language: String
   public var voice: String?
@@ -16,15 +14,14 @@ public final class Speaking: @unchecked Sendable {
   public struct Heard: Sendable {
     public var packet: @Sendable (Data) -> Void
     public var samples: @Sendable ([Int16]) -> Void // the same sound at 16,000 a second, for the recording
-    public var began: @Sendable () -> Void // the first packet has left
-    public var done: @Sendable () -> Void // the last one has
+    public var began: @Sendable () -> Void
+    public var done: @Sendable () -> Void
     public init(packet: @escaping @Sendable (Data) -> Void, samples: @escaping @Sendable ([Int16]) -> Void = { _ in },
                 began: @escaping @Sendable () -> Void = {}, done: @escaping @Sendable () -> Void = {}) {
       (self.packet, self.samples, self.began, self.done) = (packet, samples, began, done)
     }
   }
 
-  /// One sentence on its way. Only the one that is current may send anything.
   private final class Sentence {
     let heard: Heard
     let encoder = OpusEncoder()
@@ -40,7 +37,6 @@ public final class Speaking: @unchecked Sendable {
 
   public init() {}
 
-  /// The Mac's best voice for a language. Of equally good ones, the one the Mac itself would take.
   public static func voice(for language: String) -> AVSpeechSynthesisVoice? {
     let mine = AVSpeechSynthesisVoice.currentLanguageCode()
     let usual = AVSpeechSynthesisVoice(language: mine.hasPrefix(language + "-") ? mine : language)
@@ -50,8 +46,6 @@ public final class Speaking: @unchecked Sendable {
     return all.first { $0.quality.rawValue == best && $0.language == usual?.language } ?? all.first { $0.quality.rawValue == best }
   }
 
-  /// Another of the Mac's voices for a language, for someone made up: counted from the best, and round again when
-  /// there are fewer. Nil: none speaks it.
   public static func voice(for language: String, nth: Int) -> AVSpeechSynthesisVoice? {
     guard nth > 0, let first = voice(for: language) else { return voice(for: language) }
     let rest = AVSpeechSynthesisVoice.speechVoices()
@@ -71,7 +65,6 @@ public final class Speaking: @unchecked Sendable {
     say(" .", in: language, speed: 1, Heard(packet: { _ in }))
   }
 
-  /// False: no voice here speaks the language.
   @discardableResult
   public func say(_ words: String, in language: String, speed: Double, voice nth: Int = 0, _ heard: Heard) -> Bool {
     guard let voice = Self.voice(for: language, nth: nth) else { return false }
@@ -95,7 +88,6 @@ public final class Speaking: @unchecked Sendable {
     return true
   }
 
-  /// After this returns, no more of what was being said goes out.
   public func hush() {
     lock.withLock { current = nil }
     DispatchQueue.main.async { [self] in _ = synthesizer.stopSpeaking(at: .immediate) }

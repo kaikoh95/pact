@@ -1,9 +1,7 @@
-// Speech into words with Apple's own: SpeechTranscriber, and DictationTranscriber for the languages only it has. Both
-// need no permission. The next listener is made ready before the last one is finished, so nothing waits for it.
+// SpeechTranscriber, and DictationTranscriber for the languages only it has. Both need no permission.
 import AVFoundation
 import Speech
 
-/// The languages this Mac can hear or could download, one for each language whatever its region.
 public struct Hears: Codable, Equatable, Sendable {
   public enum State: String, Codable, Sendable { case ready, download, downloading, none }
   public var language: String
@@ -14,7 +12,7 @@ public struct Hears: Codable, Equatable, Sendable {
 
 public struct CantHear: Error { public let why: String }
 
-/// An app may hold only so many languages. The one unused for longest gives way.
+/// An app may hold only so many languages.
 public func toLetGo(of held: [String], used: [String: Date], most: Int, for wanted: String) -> [String] {
   guard !held.contains(wanted), held.count >= most else { return [] }
   return Array(held.sorted { used[$0, default: .distantPast] < used[$1, default: .distantPast] }.prefix(held.count - most + 1))
@@ -32,8 +30,8 @@ public actor Hearing {
   private var module: (locale: Locale, dictation: Bool)?
   private var listener: Listener?
   private var spare: Listener?
-  private var waiting: [Int16] = [] // heard while there was no listener
-  private var sound: [Int16] = [] // the stretch being heard, to hear again with another
+  private var waiting: [Int16] = []
+  private var sound: [Int16] = []
   private var stretches: [(number: Int, sound: [Int16])] = []
 
   public init(draft: @escaping @Sendable (String) -> Void) { self.draft = draft }
@@ -46,10 +44,8 @@ public actor Hearing {
     return all.sorted().map { Hears(language: $0, state: ready.contains($0) ? .ready : .download) }
   }
 
-  /// As the person calls it, in the app's own language.
   private static func name(_ language: String) -> String { Locale(identifier: "en").localizedString(forLanguageCode: language) ?? language }
 
-  /// Which of Apple's two hears a language, and in which of its regions: the Mac's own, where it has files for that.
   private static func choose(_ language: String) async throws -> (locale: Locale, dictation: Bool) {
     let wanted = Locale(identifier: language)
     if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) { return (locale, false) }
@@ -117,7 +113,7 @@ public actor Hearing {
   public func take(_ samples: [Int16]) {
     guard module != nil else { return }
     sound += samples
-    if sound.count > 60 * 16_000 { sound.removeFirst(sound.count - 60 * 16_000) } // a stretch nobody ended
+    if sound.count > 60 * 16_000 { sound.removeFirst(sound.count - 60 * 16_000) }
     guard let listener else { return waiting += samples }
     feed(listener, samples)
   }
@@ -136,7 +132,6 @@ public actor Hearing {
     return await one.reader.value.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// Ends the stretch being heard and gives its words.
   public func end(_ number: Int) async -> String {
     guard let done = listener else { return "" }
     listener = spare
@@ -152,7 +147,6 @@ public actor Hearing {
     return got
   }
 
-  /// Hears stretches that were ended before as one. Nil: none of them is kept any more.
   public func again(_ numbers: [Int]) async -> String? {
     let all = stretches.filter { numbers.contains($0.number) }.flatMap(\.sound)
     guard !all.isEmpty, let one = try? await make() else { return nil }

@@ -2,7 +2,6 @@ import Testing
 @testable import Hand
 
 struct SettleTests {
-  /// Pictures that are each one shade, taken on a clock that only sleeping moves. Returns when it gave up waiting.
   func settled(_ limit: Int, _ shade: @escaping @Sendable (Int) -> UInt8) async throws -> Int {
     let clock = Box(0)
     try await See.settle(limit: .milliseconds(limit), now: { .milliseconds(clock.value) }, sleep: { clock.value += Int($0 / .milliseconds(1)) }) {
@@ -14,7 +13,7 @@ struct SettleTests {
 
   @Test func untilNothingNewForAThirdOfASecond() async throws {
     #expect(try await settled(5000) { _ in 10 } == 300)
-    #expect(try await settled(5000) { UInt8(min($0, 600) / 10) } == 900) // the last new one came at 600
+    #expect(try await settled(5000) { UInt8(min($0, 600) / 10) } == 900)
   }
 
   @Test func orTheTimeIsUp() async throws {
@@ -23,7 +22,6 @@ struct SettleTests {
   }
 }
 
-/// A watched window's own stream says when it is still; only without one are pictures taken.
 struct SettleStreamTests {
   final class Calls: @unchecked Sendable { var stream: [Duration] = [], pictures: [Duration] = [] }
 

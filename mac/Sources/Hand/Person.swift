@@ -1,17 +1,13 @@
-// Notices that the person clicked, typed or scrolled in a watched window. The tap only listens, and nothing about
-// which key it was is ever read. What Pact posts to a process never reaches it, so everything here is somebody else.
+// The tap only listens, and nothing about which key it was is ever read. What Pact posts to a process never reaches it.
 import AppKit
 import ApplicationServices
 import os
 
-/// Which of what was heard is worth telling. Pure.
 struct Noticing {
   enum Kind { case button, key, wheel }
-  /// Where Pact's layer takes clicks, on the screen, and whether it has the keyboard.
   struct Layer: Sendable { var areas: [CGRect] = []; var hasKeyboard = false }
   struct Around {
     var watched: Set<CGWindowID>
-    /// The topmost window at a place, and the focused window of the front app. Asked only when it matters.
     var under: (CGPoint) -> CGWindowID?
     var typingIn: () -> CGWindowID?
     var layer: Layer
@@ -24,7 +20,6 @@ struct Noticing {
     let how: Told.Touch = switch kind { case .button: .click; case .key: .type; case .wheel: .scroll }
     let told = told
     func recent(_ window: CGWindowID) -> Bool { told[Same(window: window, how: how)].map { time - $0 < .milliseconds(500) } ?? false }
-    // A wheel says a great deal. Nothing is looked up while there is nothing left to say.
     guard !around.watched.allSatisfy(recent) else { return nil }
     if kind == .wheel {
       if let last = wheelLookedUp, time - last < .milliseconds(250) { return nil }
@@ -42,10 +37,8 @@ struct Noticing {
   }
 }
 
-/// The listening tap. Its events come on the thread of the loop it was added to.
 public final class Person: @unchecked Sendable {
   private static let layer = OSAllocatedUnfairLock(initialState: Noticing.Layer())
-  /// The app says where its layer takes clicks, in the screen's coordinates from the top left, and whether it has the keyboard.
   public static func layer(areas: [CGRect], hasKeyboard: Bool) {
     layer.withLock { $0 = Noticing.Layer(areas: areas, hasKeyboard: hasKeyboard) }
   }
@@ -120,7 +113,6 @@ public final class Person: @unchecked Sendable {
     return order.first { frames[$0]?.contains(place) == true }
   }
 
-  /// The watched window that has the keyboard, if the front app's focused one is watched.
   private static func focused(among watched: Set<CGWindowID>) -> CGWindowID? {
     guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
           let focused = Element.app(front).element(kAXFocusedWindowAttribute) else { return nil }

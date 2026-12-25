@@ -1,5 +1,5 @@
-// Playwright's Chromium, started in the background. Every start has a profile folder of its own: a second start on a
-// profile in use goes to the first copy, which then comes to the front.
+// Every start has a profile folder of its own: a second start on a profile in use goes to the first copy,
+// which then comes to the front.
 import AppKit
 
 @MainActor enum Chromium {
@@ -50,7 +50,6 @@ import AppKit
     listen { line in if line == nil || line == "quit" { finish() } }
   }
 
-  /// Only the process we started, by its number.
   private static func stop(_ pid: pid_t) {
     guard pid > 1 else { return }
     kill(pid, SIGTERM)

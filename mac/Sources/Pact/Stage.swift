@@ -1,11 +1,10 @@
-// The layer over the window that Pact is using: where it lies, when it shows, and whose a click is.
 import AppKit
 import Hand
 
 @MainActor final class Stage {
   private let panel: Panel
   private let desk: Desk
-  private let quiet: Bool // never take the keyboard: the app is being tried
+  private let quiet: Bool
   private let say: (FromApp) -> Void
 
   private var target: Seen?
@@ -13,9 +12,9 @@ import Hand
   private var areas = Areas(frames: [])
   private var pointing = Pointing()
   private var unfollow: (() -> Void)?
-  private var unlisten: (() -> Void)? // set only while the layer shows
+  private var unlisten: (() -> Void)?
   private var again: Task<Void, Never>?
-  private(set) var page: Page? // held for as long as the layer is
+  private(set) var page: Page?
 
   init(panel: Panel, desk: Desk, quiet: Bool, say: @escaping (FromApp) -> Void) {
     (self.panel, self.desk, self.quiet, self.say) = (panel, desk, quiet, say)
@@ -32,7 +31,6 @@ import Hand
     look(order: false)
   }
 
-  /// The parts of the layer that take clicks, as the page says.
   func take(_ frames: [Frame]) {
     areas = Areas(frames: frames)
     tellHands()
@@ -43,18 +41,16 @@ import Hand
     panel.takesKeys = on
     guard !quiet, let target, unlisten != nil else { return }
     if on {
-      panel.makeKey() // Pact stays in the background
+      panel.makeKey()
     } else if panel.hasKeyboard {
-      desk.remove(panel) // which hands the keyboard back
+      desk.remove(panel)
       desk.order(panel, target.id)
     }
   }
 
-  /// `at` is where the pointer is, as AppKit counts.
   func pointer(_ at: NSPoint?) {
     guard unlisten != nil, let at else { return }
     let own = inside(at)
-    // While a button is down, what began with one window stays with it.
     if !desk.buttonDown() { panel.ignoresMouseEvents = !(own.map(areas.takes) ?? false) }
     tell(own)
   }
@@ -65,7 +61,6 @@ import Hand
     if let what = areas.clicked(own ?? .zero, inWindow: own != nil) { say(.clicked(what)) }
   }
 
-  /// The point as the window's own, if it is over the window and nothing lies over that place.
   private func inside(_ at: NSPoint) -> CGPoint? {
     guard let target, let own = Screen.inside(at, of: frame, tall: desk.tall()) else { return nil }
     let top = desk.top(at)
@@ -90,13 +85,12 @@ import Hand
     case .moved: look(order: false)
     case .changed: look(order: true)
     case .pointer:
-      if desk.buttonDown() { look(order: false) } // a window may be being dragged
+      if desk.buttonDown() { look(order: false) }
       pointer(desk.pointer())
     case .clicked(let at): clicked(at)
     }
   }
 
-  /// Puts the layer where its window is now, or takes it away if the window isn't on the screen.
   private func look(order: Bool) {
     guard let target else { return }
     guard let place = desk.place(target.id) else { return hide() }
@@ -123,7 +117,6 @@ import Hand
     tellHands()
   }
 
-  /// The hands watch for the person. A click on one of the layer's areas, and typing in it, is no touch of the window.
   private func tellHands() {
     let showing = unlisten != nil
     desk.layer(showing ? areas.frames.map { CGRect(x: frame.minX + $0.x, y: frame.minY + $0.y, width: $0.w, height: $0.h) } : [],
@@ -132,7 +125,6 @@ import Hand
 }
 
 extension Stage {
-  /// The layer's page in its panel, loaded once and then only hidden. The stage keeps the page: nothing else does.
   static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void,
                  waits: [Duration] = [.seconds(1), .seconds(2), .seconds(5)],
                  trouble: @escaping (String, @escaping () -> Void) -> Void = { _, _ in }) -> Stage {
@@ -150,7 +142,6 @@ extension Stage {
       case .at, .drag, .folder: break
       }
     }
-    // With its page gone, nothing of the layer takes clicks or has the keyboard.
     page.lost = { [weak stage] in
       stage?.take([])
       stage?.typing(false)

@@ -1,11 +1,10 @@
-// Turns a tree's nodes into the controls and words a person would see. Pure.
 import CoreGraphics
 import Foundation
 
 struct Named: Sendable {
-  var control: Control // its mark is given when it is kept
+  var control: Control
   let node: Int
-  let beside: String // the words near it, worked out for every control
+  let beside: String
 }
 
 enum Naming {
@@ -21,7 +20,6 @@ enum Naming {
   static func mightBePressed(_ node: Node) -> Bool {
     !notPressable.contains(node.role ?? "") && !Naming.join([node.title ?? "", node.about ?? ""]).isEmpty
   }
-  /// Whether the words under it are needed to name it or to read it.
   static func takesWordsFromInside(_ node: Node) -> Bool {
     let role = node.role.flatMap { roles[$0] }
     guard node.role == "AXHeading" || (role != nil && role != .field && role != .slider) else { return false }
@@ -30,10 +28,8 @@ enum Naming {
 
   static func controls(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [Named] { read(nodes, in: window, all: all).controls }
 
-  /// What can be read that isn't part of a control. What is typed in a field is part of it.
   static func words(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [String] { read(nodes, in: window, all: all).words }
 
-  /// The lines of `words` with a digit in them that show now, nearest the top first, 300 at most.
   static func figures(_ nodes: [Node], in window: CGRect, all: Bool = false) -> [Figure] {
     let tree = Read(nodes, window), found = read(nodes, in: window, all: all)
     let figures = zip(found.words, found.places).enumerated().compactMap { line, one -> Figure? in
@@ -45,14 +41,11 @@ enum Naming {
     return Array(figures.sorted { ($0.at.y, $0.at.x) < ($1.at.y, $1.at.x) }.prefix(300))
   }
 
-  /// The controls and the words as one is read after the other: each control says how many words come before it.
-  /// With `all`, also what has to be scrolled to.
   static func read(_ nodes: [Node], in window: CGRect, all: Bool = false) -> (controls: [Named], words: [String], places: [Int]) {
     let tree = Read(nodes, window)
     var found: [Named] = []
     for (index, node) in nodes.enumerated() {
       guard let role = tree.role[index], all || tree.shows(index), !windowButtons.contains(node.subrole ?? "") else { continue }
-      // A closed list's items have no words and nothing to press.
       if role == .item, Naming.join([node.title ?? "", node.about ?? ""]).isEmpty, tree.inside(index).isEmpty { continue }
       var name = Naming.join([node.title ?? ""])
       if name.isEmpty { name = Naming.join([node.about ?? ""]) }
@@ -74,7 +67,6 @@ enum Naming {
       if node.focused { control.focused = true }
       if node.role == "AXTextArea" { control.many = true }
       if ["AXComboBox", "AXPopUpButton", "AXMenuButton"].contains(node.role) { control.opens = true }
-      // The address bar is the field in a browser's toolbar, whatever the person's language calls it.
       if role == .field, node.subrole == "AXSearchField" || (tree.hasPage && !tree.inPage(index) && tree.isUnder(index, "AXToolbar")) { control.search = true }
       found.append(Named(control: control, node: index, beside: tree.beside(index)))
     }
@@ -97,8 +89,6 @@ enum Naming {
 
   private enum Listed { case control(Named), words(String, node: Int) }
 
-  /// What belongs together stays together: at each level of the tree, what is in it is put into reading order by the
-  /// boxes around what is listed of it. So a card is read whole, then the next one.
   private static func together<T>(_ listed: [(node: Int, item: T)], _ nodes: [Node], _ window: CGRect) -> [T] {
     var own: [Int: T] = [:], inside: [Int: [Int]] = [:], reached = Set<Int>(), box: [Int: (real: CGRect?, any: CGRect)] = [:]
     for (node, item) in listed.sorted(by: { $0.node < $1.node }) {
@@ -108,7 +98,6 @@ enum Naming {
       while let here = at {
         var known = box[here] ?? (nil, frame)
         known.any = known.any.union(frame)
-        // What is squeezed against an edge has lost its place, so it says nothing about where the rest is.
         if frame.height > 1 { known.real = known.real?.union(frame) ?? frame }
         box[here] = known
         if reached.insert(here).inserted { inside[nodes[here].parent ?? -1, default: []].append(here) }
@@ -141,8 +130,6 @@ enum Naming {
     return more
   }
 
-  // MARK: - The tree, worked out once
-
   private struct Read {
     struct Text { let node: Int; let words: String; let heading: Bool }
     let nodes: [Node], window: CGRect
@@ -150,8 +137,8 @@ enum Naming {
     var texts: [Text] = []
     var hasPage = false
     private var children: [[Int]]
-    private var page: [Int?] // the outermost page each node is in, itself included
-    private var under: [Int: [Int]] = [:] // which texts are under a node, in the page's order
+    private var page: [Int?]
+    private var under: [Int: [Int]] = [:]
 
     init(_ nodes: [Node], _ window: CGRect) {
       self.nodes = nodes
@@ -170,7 +157,7 @@ enum Naming {
         else if let known = Naming.roles[name] { role[index] = known }
         else if node.presses, !Naming.join([node.title ?? "", node.about ?? ""]).isEmpty { role[index] = .other }
       }
-      var taken = Array(repeating: false, count: nodes.count) // inside a control or a heading
+      var taken = Array(repeating: false, count: nodes.count)
       for (index, node) in nodes.enumerated() {
         let above = node.parent.map { taken[$0] || role[$0] != nil || nodes[$0].role == "AXHeading" } ?? false
         taken[index] = above
@@ -184,7 +171,7 @@ enum Naming {
         var up = node.parent
         while let ancestor = up {
           under[ancestor, default: []].append(texts.count - 1)
-          up = nodes[ancestor].role == "AXWebArea" ? nil : nodes[ancestor].parent // a page's words stay in the page
+          up = nodes[ancestor].role == "AXWebArea" ? nil : nodes[ancestor].parent
         }
       }
     }
@@ -200,7 +187,6 @@ enum Naming {
 
     func inPage(_ index: Int) -> Bool { page[index] != nil }
 
-    /// Where something can be seen: the window, and for what is in a page, the page's visible part.
     func view(_ index: Int) -> CGRect {
       guard let root = page[index] else { return window }
       var view = window.intersection(nodes[root].frame)
@@ -208,13 +194,11 @@ enum Naming {
       return view
     }
 
-    /// At least 2 points of it, both ways.
     func shows(_ index: Int) -> Bool {
       let seen = nodes[index].frame.intersection(view(index))
       return seen.width >= 2 && seen.height >= 2
     }
 
-    /// The words under a node: its text, or else the names of what is in it, such as a picture's.
     func inside(_ index: Int) -> String {
       var texts: [String] = [], names: [String] = []
       var queue = Array(children[index].reversed())
@@ -228,8 +212,6 @@ enum Naming {
       return words.isEmpty ? Naming.join(names) : words
     }
 
-    /// In the closest thing around it that has words: the nearest heading above it, else the nearest words above,
-    /// else the first after. The nearest is what stays in view with it.
     func beside(_ index: Int) -> String {
       var up = nodes[index].parent
       while let ancestor = up {
@@ -244,8 +226,6 @@ enum Naming {
     }
   }
 
-  /// Rows from the top, then left to right. A row is what overlaps its first by half its height. What Chromium has
-  /// squeezed against an edge has lost its place, so it keeps the page's own order, above or below the rest.
   private static func inReadingOrder<T>(_ items: [T], in window: CGRect, _ frame: (T) -> CGRect) -> [T] {
     let squeezed = items.filter { frame($0).height <= 1 }
     let sorted = items.filter { frame($0).height > 1 }.enumerated().sorted { a, b in

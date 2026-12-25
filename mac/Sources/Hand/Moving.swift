@@ -1,9 +1,7 @@
-// scroll and front.
 import AppKit
 import ApplicationServices
 
 extension Acts {
-  /// Where the things on the page are, to tell whether it moved.
   private static func places(_ window: Seen) async throws -> [CGRect] {
     try await Tree.read(window, all: false).map(\.frame)
   }
@@ -23,7 +21,6 @@ extension Acts {
     if let at = ask.at, at.count == 2 {
       point = CGPoint(x: seen.frame.minX + at[0], y: seen.frame.minY + at[1])
       guard seen.frame.contains(point) else { return .not(.covered) }
-      // A finger on what lies over the window scrolls that.
       if let above = over(seen, at: point) {
         guard let window = above else { return .not(.secret) }
         Touch.wheel(window, at: point, by: CGVector(dx: ask.by[0] * seen.frame.height, dy: ask.by[1] * seen.frame.height))
@@ -49,7 +46,6 @@ extension Acts {
     return try await moved(seen, from: before) ? .did(.scroll) : .not(.off)
   }
 
-  /// The scroll bar's own value, where there is one.
   private static func setBar(_ window: Seen, at point: CGPoint, by: Double) -> Bool {
     var queue = Windows.element(window).map { [Element($0)] } ?? [], next = 0
     while next < queue.count, next < 500 {
@@ -72,7 +68,6 @@ extension Acts {
       (seen, away) = (found, true)
     }
     let window = Windows.element(seen).map(Element.init)
-    // Out of the Dock. One on another Space isn't in the app's list: activating the app is what there is.
     if away { window?.set(kAXMinimizedAttribute, kCFBooleanFalse) }
     guard away && window == nil || window?.perform(kAXRaiseAction) == .success,
           activate(seen.pid) else { return .not(.unsure) }

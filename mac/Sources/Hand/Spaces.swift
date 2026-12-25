@@ -18,7 +18,6 @@ enum Spaces {
     return ask(connection(), 7, [window] as CFArray)?.takeRetainedValue() as? [Int] ?? []
   }
 
-  /// The one each display shows.
   static func shown() -> Set<Int> {
     guard let connection = symbol("CGSMainConnectionID", as: Connection.self),
           let ask = symbol("CGSCopyManagedDisplaySpaces", as: OfDisplays.self),

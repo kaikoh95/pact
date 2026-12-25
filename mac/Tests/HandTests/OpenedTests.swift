@@ -2,7 +2,6 @@ import CoreGraphics
 import Testing
 @testable import Hand
 
-/// Which new windows of a watched app the service hears of. A person's own must never become Pact's.
 struct OpenedTests {
   func tells(_ sinceAct: Double?, front: Bool = false, theirs: Double = 100, browser: Bool = true, subrole: String? = "AXStandardWindow") -> Bool {
     Watch.tells(sinceAct: sinceAct, front: front, sinceTheirs: theirs, browser: browser, subrole: subrole)
@@ -16,7 +15,7 @@ struct OpenedTests {
   @Test func inFrontNotOnceTheyHaveTouchedAKeyOrTheMouse() {
     #expect(tells(2, front: true, theirs: 3))
     #expect(!tells(2, front: true, theirs: 1.5))
-    #expect(tells(2, front: false, theirs: 0.1)) // behind, their keys go elsewhere
+    #expect(tells(2, front: false, theirs: 0.1))
   }
 
   @Test func inABrowserOnlyARealWindow() {

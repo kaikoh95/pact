@@ -1,4 +1,3 @@
-// Pact's window: the page at /, under the cover until it is there. Closing it stops nothing.
 import AppKit
 import Hand
 
@@ -9,21 +8,20 @@ import Hand
   private var cover: Cover!
   private(set) var page: Page?
   private var loaded = false
-  private var waiting: String? // an address for a page that isn't there yet
-  private var at: String? // the address the page shows now, as it last said
-  private var choosing = false // the window for choosing a folder is open
-  var shown: () -> Void = {} // the page is there
+  private var waiting: String?
+  private var at: String?
+  private var choosing = false
+  var shown: () -> Void = {}
   private var again: () -> Void = {}
   var cameForward: () -> Void = {}
   var showsChanged: (Bool) -> Void = { _ in }
   var titleDoubleClicked: () -> Void = {}
 
-  /// `quiet`: the app is being tried. The window opens behind everything and nothing is activated.
   init(quiet: Bool, mark: NSImage, again: @escaping () -> Void) {
     self.quiet = quiet
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                       backing: .buffered, defer: false)
-    window.title = "Pact" // never the page's
+    window.title = "Pact"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
@@ -59,14 +57,12 @@ import Hand
     if quiet { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
   }
 
-  /// From the Dock, the menu bar or the layer.
   func bringForward() {
     if window.isMiniaturized { window.deminiaturize(nil) }
     if !quiet { NSApp.activate() }
     show()
   }
 
-  /// The service is up: load the page under the cover.
   func up(_ page: Page) {
     self.page = page
     loaded = false
@@ -87,7 +83,6 @@ import Hand
     page.load()
   }
 
-  /// One plain line over the window, with a button that tries again.
   func trouble(_ words: String, again retry: @escaping () -> Void) {
     again = { [weak self] in
       self?.cover.show(nil)
@@ -98,7 +93,6 @@ import Hand
     cover.show((words: words, button: "Try again"))
   }
 
-  /// No service: the mark, or a sentence with a button.
   func down(_ sorry: (words: String, button: String)?, again: @escaping () -> Void) {
     page?.view.removeFromSuperview()
     page = nil
@@ -109,7 +103,6 @@ import Hand
     cover.show(sorry)
   }
 
-  /// The address the page shows, while this window is the one in front and can be seen. Nil: nobody is looking at it.
   var inFrontAt: String? {
     loaded && NSApp.isActive && window.isKeyWindow && window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible) ? at : nil
   }
@@ -136,8 +129,6 @@ import Hand
     }
   }
 
-  /// The Mac's own window for choosing, on this window and starting in Documents. The page is told the folder, or
-  /// that none was chosen. One at a time: a second ask while it is open is answered by the first.
   private func chooseFolder() async {
     guard !choosing else { return }
     choosing = true
@@ -154,14 +145,12 @@ import Hand
     page?.say(.folder(answer == .OK ? panel.url?.path : nil))
   }
 
-  /// An empty part of its top edge was pressed. The page lies under the title bar, so moving the window and the
-  /// double click are the app's to do.
+  /// The page lies under the title bar, so moving the window and the double click are the app's to do.
   func topPressed(_ press: NSEvent, held: Bool) {
     if press.clickCount == 2 { titleDoubleClicked() } else if held { window.performDrag(with: press) }
   }
 }
 
-/// What a double click on a title bar does, as System Settings has it.
 enum TitleBar {
   case zoom, miniaturize, nothing
   init(_ setting: String?) {

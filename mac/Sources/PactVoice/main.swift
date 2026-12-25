@@ -1,9 +1,8 @@
-// PactVoice: the Mac's ears and mouth. It decides nothing. It reads frames from the service and writes frames back
-// (see service/src/voice.ts). It opens no microphone and no loudspeaker: sound comes and goes as packets and samples.
+// Reads frames from the service and writes frames back (see service/src/voice.ts). It opens no microphone and no
+// loudspeaker: sound comes and goes as packets and samples.
 import AVFoundation
 import Voice
 
-/// Writes one frame whole, whoever calls.
 final class Out: @unchecked Sendable {
   private let lock = NSLock()
 
@@ -15,7 +14,6 @@ final class Out: @unchecked Sendable {
     encoder.outputFormatting = .withoutEscapingSlashes
     frame(Frame.said, try! encoder.encode(message))
   }
-  /// A packet or samples: whose voice, its number, the bytes.
   func voice(_ kind: UInt8, _ voice: UInt8, _ number: UInt32, _ body: Data) {
     var all = Data([voice])
     all.append(number: number)
@@ -50,7 +48,7 @@ actor Program {
 
   private var ears: Any? // Hearing, where the Mac is new enough for it
   private var decoders: [UInt8: (decoder: OpusDecoder, line: Incoming)] = [:]
-  private var spoken: UInt32 = 0 // the number of Pact's next packet
+  private var spoken: UInt32 = 0
   private var numbers = Counter()
 
   final class Counter: @unchecked Sendable {
@@ -76,7 +74,6 @@ actor Program {
     if voice == 0 { await hear(samples) } // only the person here is turned into words
   }
 
-  /// Samples as they are, to hear without any packets.
   func samples(_ body: Data) async { await hear(body.samples) }
 
   fileprivate func ask(_ asked: Asked) async {
@@ -163,7 +160,7 @@ Task {
       if let asked = try? JSONDecoder().decode(Asked.self, from: frame.body) { await program.ask(asked) }
     }
   }
-  await program.end() // the service is gone: what was recorded is kept
+  await program.end()
   exit(0)
 }
 dispatchMain()

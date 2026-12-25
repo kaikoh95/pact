@@ -1,5 +1,4 @@
-// Events to one process. They go to that process only, never to the whole system, so the pointer and the keyboard
-// stay the person's.
+// Events go to one process only, never to the whole system, so the pointer and the keyboard stay the person's.
 import CoreGraphics
 import Foundation
 
@@ -48,7 +47,6 @@ enum Touch {
     }
   }
 
-  /// Down at `from`, over to `to` in small steps, and up. Like a click, with ⌘ held.
   static func drag(_ window: Seen, from: CGPoint, to: CGPoint) async throws {
     let source = source()
     func one(_ type: CGEventType, _ at: CGPoint) {
@@ -61,7 +59,6 @@ enum Touch {
     one(.mouseMoved, from)
     try await Task.sleep(for: .milliseconds(20))
     one(.leftMouseDown, from)
-    // It comes up again whatever happens on the way.
     defer { one(.leftMouseUp, to) }
     for step in 1...12 {
       try await Task.sleep(for: .milliseconds(16))
@@ -90,7 +87,6 @@ enum Touch {
     }
   }
 
-  /// `check` is asked before every piece.
   static func type(_ words: String, to pid: pid_t, oneAtATime: Bool = false, check: () throws -> Void) async throws {
     try await each(parts(words, oneAtATime: oneAtATime), check: check) { try await key(pid, 0, words: $0) }
   }
@@ -112,8 +108,7 @@ enum Touch {
     }
   }
 
-  /// Parts of at most 20 UTF-16 units, which is what one event takes, never splitting a character. One that is longer
-  /// than that goes alone, split between its surrogate pairs.
+  /// Parts of at most 20 UTF-16 units, which is what one event takes, never splitting a character.
   static func chunks(_ words: String) -> [[UInt16]] {
     var all: [[UInt16]] = [], part: [UInt16] = []
     func end() {

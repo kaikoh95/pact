@@ -1,5 +1,3 @@
-// Starting, the menu bar and quitting. The app starts the service, shows its two pages and runs the hands.
-// It decides nothing about what is allowed.
 import AppKit
 import Hand
 
@@ -15,7 +13,7 @@ import Hand
 }
 
 @MainActor final class App: NSObject, NSApplicationDelegate {
-  let quiet: Bool // tried: never activates, never takes the keyboard, opens nothing outside
+  let quiet: Bool
   private let trial: Trial?
   private var keeper: Keeper!
   private(set) var main: MainWindow!
@@ -28,14 +26,13 @@ import Hand
   private lazy var quitting: Quitting = makeQuitting()
   private func makeQuitting() -> Quitting { Quitting(
     jobRuns: { [weak self] in
-      // Tried, Pact quits when told: it has nobody to ask.
       guard let self, !quiet, case .up(let address, let secret) = keeper.state else { return false }
       return await OwnLine(address: address, secret: secret, life: keeper.life).jobRuns() != false
     },
     ask: { [weak self] in self?.reallyQuit($0) },
     stop: { [weak self] in
       guard let self else { return }
-      await atMost(.seconds(5)) { [hands] in await hands.end() } // the recordings end first
+      await atMost(.seconds(5)) { [hands] in await hands.end() }
       link?.task.cancel()
       await keeper.end()
     },
@@ -50,8 +47,6 @@ import Hand
   private var newsOf: Task<Void, Never>?
   private var notices: Notices!
   private var updates: Task<Void, Never>?
-  // The question before Pact closes under a job: the answer macOS waits for, the sheet that asks at the Mac, and
-  // whether the service has it, so that the person's own browsers ask too.
   private var pending: Quitting.Answer?
   private var sheet: NSAlert?
   private var askedAway = false
@@ -94,7 +89,6 @@ import Hand
       self?.main.bringForward()
       self?.main.go(address)
     }
-    // An update that waits while the service isn't up: no job can run then, so Pact closes for it without asking.
     if !quiet {
       updates = Task { [weak self] in
         while !Task.isCancelled {
@@ -191,7 +185,6 @@ import Hand
 
   private func keep(over window: Seen?) { stage?.over(window) }
 
-  /// A hidden web view's page stops asking for frames.
   func hidePages(_ hidden: Bool) {
     main.page?.view.away(hidden)
     stage?.page?.view.away(hidden)
@@ -199,13 +192,11 @@ import Hand
 
   @objc func openPact() { main.bringForward() }
 
-  /// The menu bar says "On a call", with Mute and End. The call is the window's page's, so that is who is asked.
   private func onCall(_ muted: Bool?) {
     self.muted = muted
     showMenu()
   }
 
-  /// The menu bar also says who was let into a job, "Ben is watching" or "Ben is in control", with End.
   private func onGuests(_ guests: [OwnLine.Guest]) {
     guard guests != self.guests else { return }
     self.guests = guests
@@ -241,14 +232,13 @@ import Hand
     quitting.should()
   }
 
-  /// Asked at the Mac and, through the service, in the person's own paired browsers: whichever answers first counts,
-  /// so a quit that comes from outside never waits on a sheet that nobody can see.
+  /// Whichever answers first counts, so a quit that comes from outside never waits on a sheet that nobody can see.
   private func reallyQuit(_ answer: @escaping Quitting.Answer) {
     pending = answer
     askedAway = false
     Task {
       let update = await own?.askToClose() ?? false
-      guard pending != nil else { return } // answered while that was asked
+      guard pending != nil else { return }
       let ask = NSAlert()
       ask.messageText = update ? "A job is running. Stop it and update?" : "A job is running. Stop it and quit Pact?"
       ask.addButton(withTitle: "Later")
@@ -256,11 +246,10 @@ import Hand
       sheet = ask
       main.bringForward()
       ask.beginSheetModal(for: main.window) { [weak self] pressed in
-        guard let self, sheet === ask else { return } // answered away from the Mac
+        guard let self, sheet === ask else { return }
         sheet = nil
         let yes = pressed == .alertSecondButtonReturn
         Task {
-          // Before Pact closes: the service stops the job as the person's own Stop, and the record says so.
           _ = await self.own?.ask("closing", ["yes": yes])
           self.settle(yes)
         }
@@ -278,12 +267,11 @@ import Hand
     answer(yes)
   }
 
-  /// What the service says of the question: nil for none, false while it waits, true once the person said yes.
+  /// Nil for none, false while it waits, true once the person said yes.
   private func onClosing(_ go: Bool?) {
     switch go {
     case true?:
       if pending != nil { settle(true) } else {
-        // Nobody at this Mac was asked: they said yes in a browser of theirs, or an update waits and no job runs.
         // A moment first, so that every window of theirs has heard why Pact goes: "Updating Pact…".
         Task {
           try? await Task.sleep(for: .seconds(1))
@@ -292,7 +280,7 @@ import Hand
       }
     case false?: askedAway = true
     case nil:
-      if askedAway, sheet != nil { settle(false) } // "Later" in a browser of theirs
+      if askedAway, sheet != nil { settle(false) }
       askedAway = false
     }
   }

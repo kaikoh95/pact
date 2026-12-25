@@ -1,6 +1,5 @@
-// The live picture of one window: H.264 for the service, one picture each time one is asked for, no more than 15 a
-// second, with the private fields black. A picture goes out only when those fields are known to have been where they
-// are blacked at the moment it was drawn. When that isn't sure, nothing goes.
+// A picture goes out only when the private fields are known to have been where they are blacked at the moment it
+// was drawn. When that isn't sure, nothing goes.
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -8,15 +7,12 @@ import VideoToolbox
 import os
 
 actor Live {
-  /// Where the private fields are, in points from the window's top left.
   typealias Places = @Sendable (Seen, Private) async throws -> [Frame]
 
   private static let rate = 15, mostAsked = 6, kept = 120
-  /// Reading where the private fields are may take this long. Longer, and nothing goes for that picture.
   private static let readWithin = 0.25
   /// An app tells where its fields are a moment after it has drawn them there.
   private static let tells = 0.1
-  /// With nothing new for this long, the window is as it was drawn last.
   private static let still = 0.3
 
   private let make: MakeFrames
@@ -27,7 +23,6 @@ actor Live {
 
   private struct Watched {
     var window: Int, longest, rate: Int, hidden: Private
-    /// The whole screen, for its person while the Mac is unlocked. And whether what lies over the window is shown too.
     var whole = false, over = false
     var screen: Bool { window == Lock.window }
   }
@@ -35,18 +30,13 @@ actor Live {
   private var frames: (any Frames)?
   private var aimed = CGRect.zero, aimedOver: [CGWindowID] = []
   private var encoder: Encoder?
-  /// The last few pictures of the stream that is open. Each has its own, so that one closed can't put an old picture here.
   private var latest = OSAllocatedUnfairLock<[Latest]>(uncheckedState: [])
   private var asked = 0, fresh = true, sent = 0, numbers = 0
-  /// What was read last, and since when every reading has said the same.
   private var read: [Frame] = [], since = 0.0
-  /// When the next may go.
   private var due = 0.0
-  /// What the pictures sent lately looked like, by the time said of each, for a finger that was on one.
   private var shown: [(ms: Double, look: Look, window: CGSize)] = []
   private var wake: AsyncStream<Void>.Continuation?
   private var pump: Task<Void, Never>?
-  /// Which start or end is the last one. One that was overtaken goes no further.
   private var turn = 0
 
   init(make: @escaping MakeFrames = WindowStream.make, find: @escaping @Sendable (Int) throws -> Seen = { try Lock.seen($0) ?? Windows.find($0) },
@@ -66,8 +56,6 @@ actor Live {
 
   private static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
-  /// What is watched, as it is now. The whole screen only while the Mac is unlocked, its locked screen only while it
-  /// is locked. A window with what lies over it, where that was asked for.
   private func found(_ watched: Watched) throws -> Seen {
     if watched.screen, watched.whole { return try Whole.seen() }
     var seen = try find(watched.window)
@@ -75,7 +63,6 @@ actor Live {
     return seen
   }
 
-  /// No window ends it.
   func start(window: Int?, longest: Int, rate: Int, blank: [String], whole: Bool = false, over: Bool = false) async throws {
     turn += 1
     let mine = turn
@@ -126,13 +113,11 @@ actor Live {
     await was?.stop()
   }
 
-  /// The stream of the window as it is now, at its own shape.
   private func open() async throws {
     guard let watched else { return }
     let mine = turn
     let seen = try found(watched)
     let size = Self.size(of: seen.frame, longest: watched.longest)
-    // Read before the first picture is drawn, so that picture can be used.
     let fields = try await places(seen, watched.hidden), then = Self.now
     let encoder = try await aside { try Encoder(width: size.width, height: size.height, rate: watched.rate) }
     guard mine == turn else { return }
@@ -140,10 +125,8 @@ actor Live {
     self.encoder = encoder
     (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
-    // The locked screen is no window, and has a stream of its own.
     let made = (!watched.screen ? make : watched.whole ? LockStream.whole : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
-      // As many as are drawn while the last of them waits to be read.
       latest.withLockUnchecked { $0 = $0.suffix(2) + [Latest(buffer: buffer, at: at.seconds, number: ($0.last?.number ?? 0) + 1)] }
       poke.now()
     }, { [weak self] in Task { await self?.close() } })
@@ -152,38 +135,32 @@ actor Live {
     aimedOver = seen.over
     sent = 0
     try await made.start(seen)
-    if mine != turn { await made.stop() } // ended while it was only starting
+    if mine != turn { await made.stop() }
   }
 
   private func poked() { wake?.yield() }
 
-  /// Even, no more than `longest` on the long side, and no more than twice the window's points.
   static func size(of window: CGRect, longest: Int) -> (width: Int, height: Int) {
     let scale = min(2, Double(longest) / max(window.width, window.height, 1))
     return (max(2, Int(window.width * scale) & ~1), max(2, Int(window.height * scale) & ~1))
   }
 
-  /// One picture, if one is asked for and there is one that can be shown.
   private func go() async {
     while asked > 0, !Task.isCancelled, let watched {
       do {
         let early = due - Self.now
         if early > 0 { try await Task.sleep(for: .seconds(early)) }
         let seen = try found(watched)
-        // Moved or another size: the stream is cut to where it was, so it starts again.
         if frames == nil || seen.frame != aimed {
           await close()
-          try Task.checkCancellation() // ended, or another window, meanwhile
+          try Task.checkCancellation()
           try await open()
           continue
         }
-        // Something came to lie over it, or went: the same stream, at the same cut, with those windows in it.
         if seen.over != aimedOver {
           try await frames?.aim(seen)
           aimedOver = seen.over
         }
-        // The oldest picture not sent yet is the one to wait for. With private fields about, it waits until the app has
-        // had time to tell where they are, and a later one that has waited as long goes in its place.
         guard let oldest = latest.withLockUnchecked({ $0.first { $0.number > sent || fresh } }) else { return }
         let hold = read.isEmpty ? 0 : Self.tells
         let wait = oldest.at + hold - Self.now
@@ -202,7 +179,6 @@ actor Live {
           since = Self.now
         }
         guard try found(watched).frame == aimed else { continue }
-        // Drawn while the fields were already where they are now, or long still.
         let drawn = latest.withLockUnchecked { $0.last?.at ?? 0 }
         guard since <= one.at || (Self.now - since >= Self.still && Self.now - drawn >= Self.still) else { return later() }
         guard let encoder else { return }
@@ -210,25 +186,21 @@ actor Live {
         guard let h264 = await encoder.encode(one, fresh: fresh) else { return later() }
         guard self.watched?.window == watched.window, encoder === self.encoder else { return }
         sent = one.number
-        // Counted from when this one was begun, so that reading and encoding don't add to the time between two.
         due = max(due, began - 0.005) + 1 / Double(Self.rate)
         asked -= 1
         fresh = false
         let ms = Self.since1970(one.at)
-        // A finger on the locked screen names no picture, so none of its pictures is kept to compare.
         if !watched.screen { shown = shown.suffix(Self.kept - 1) + [(ms, Look(one.buffer), aimed.size)] }
         await send(message(h264, window: watched.window, ms: ms))
       } catch is CancellationError {
         return
       } catch {
-        // Unlocked: the screen is no longer watched, and nothing of it goes anywhere.
         if watched.screen, !watched.whole, !Lock.locked { await close() }
-        return later() // the window is gone for a moment, or its fields couldn't be read: nothing goes
+        return later()
       }
     }
   }
 
-  /// Looks again when the window has had time to settle, also if nothing new is drawn.
   private func later() {
     let wake = wake
     Task {
@@ -242,7 +214,6 @@ actor Live {
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-    // As the stream does it: the window as large as fits, from the top left.
     let scale = min(Double(width) / window.width, Double(height) / window.height), margin = 4.0
     for field in fields {
       let left = max(0, Int(((field.x - margin) * scale).rounded(.down))) & ~1
@@ -260,8 +231,6 @@ actor Live {
 
   private static func since1970(_ drawn: Double) -> Double { ((Date().timeIntervalSince1970 - (now - drawn)) * 1000).rounded() }
 
-  /// Whether the window still looks as it did around `at` (points from its top left) in the picture of that time. No,
-  /// if it isn't watched or that picture is too long ago. The private fields are black in what was sent, and are left out.
   func unchanged(window: Int, since ms: Double, at: CGPoint) -> Bool {
     guard watched?.window == window, let then = shown.last(where: { $0.ms == ms }), then.window == aimed.size,
           let now = latest.withLockUnchecked({ $0.last }) else { return false }
@@ -278,7 +247,6 @@ actor Live {
   }
 }
 
-/// A picture as the mean brightness of each square of 8 by 8 of its pixels.
 private struct Look {
   let width, height: Int, squares: [UInt8]
   private static let side = 8
@@ -300,7 +268,6 @@ private struct Look {
     (self.width, self.height, self.squares) = (width, height, squares)
   }
 
-  /// The 48 by 48 pixels around the place. A blinking caret changes a square or two, a changed button many.
   func same(as other: Look, around at: CGPoint, in window: CGSize, but hidden: [Frame]) -> Bool {
     guard width == other.width, height == other.height, window.width > 0 else { return false }
     let scale = min(Double(width * Self.side) / window.width, Double(height * Self.side) / window.height)
@@ -317,13 +284,10 @@ private struct Look {
   }
 }
 
-/// The stream's last picture.
 private struct Latest: @unchecked Sendable { var buffer: CVPixelBuffer, at: Double, number: Int }
 
-/// Tells of a new picture from the stream's own queue.
 private struct Poke: Sendable { let now: @Sendable () -> Void }
 
-/// This Mac's H.264 encoder, set for a picture that is watched as it is made.
 private final class Encoder: @unchecked Sendable {
   private let session: VTCompressionSession
   private var count: Int64 = 0
@@ -351,7 +315,6 @@ private final class Encoder: @unchecked Sendable {
 
   func set(rate: Int) { VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: rate as CFNumber) }
 
-  /// Nil if the encoder left it out to keep to its rate.
   func encode(_ picture: Latest, fresh: Bool) async -> (data: Data, fresh: Bool)? {
     count += 1
     let options = fresh ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
@@ -364,7 +327,6 @@ private final class Encoder: @unchecked Sendable {
     }
   }
 
-  /// Start codes in front of each unit, the two parameter sets in front of a whole picture, and no SEI.
   private static func annexB(_ sample: CMSampleBuffer) -> (data: Data, fresh: Bool)? {
     guard let block = CMSampleBufferGetDataBuffer(sample) else { return nil }
     let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]

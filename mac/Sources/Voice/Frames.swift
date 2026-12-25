@@ -25,7 +25,6 @@ public struct FrameReader {
 
   public init() {}
 
-  /// The frames that are whole now. Throws where a length can't be, after which nothing can be told apart.
   public mutating func take(_ bytes: Data) throws -> [Frame] {
     kept.append(bytes)
     var got: [Frame] = [], at = kept.startIndex

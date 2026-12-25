@@ -1,4 +1,3 @@
-// What `Hands` keeps for watching, recording and the switches, and what the app tells it.
 import CoreGraphics
 import Foundation
 
@@ -9,7 +8,6 @@ final class Watching: Sendable {
   private let ready: Task<Void, Never>
   private let accessibility: Heard
 
-  /// `person`: whether to listen for the person, which tests don't.
   init(frames: @escaping MakeFrames = WindowStream.make, person: Bool = true, say: @escaping @Sendable (Told) -> Void) {
     let recordings = Recordings(frames: frames, say: say)
     let watch = Watch(say: say, recordings: recordings, frames: frames)
@@ -25,7 +23,6 @@ final class Watching: Sendable {
     })
   }
 
-  /// Asked by the service when it finds the hands: the switches, and before them whether the Mac is locked.
   func state() async -> SwitchState {
     await ready.value
     await watch.tellIfLocked()
@@ -47,7 +44,6 @@ final class Watching: Sendable {
     await watch.settle(window, quiet: quiet, most: most)
   }
 
-  /// Finishes every recording and stops watching.
   func end() async {
     DistributedNotificationCenter.default().removeObserver(accessibility.token)
     async let files: Void = recordings.endAll()
@@ -56,7 +52,6 @@ final class Watching: Sendable {
   }
 }
 
-/// A notification's token, which may be handed back from anywhere.
 private final class Heard: @unchecked Sendable {
   let token: any NSObjectProtocol
   init(_ token: any NSObjectProtocol) { self.token = token }
@@ -68,7 +63,6 @@ struct Apps: Encodable, Sendable {
 }
 
 extension Hands {
-  /// macOS sends no news of the screen recording switch. The app looks when its window comes forward and,
-  /// only while set-up shows that switch, once a second.
+  /// macOS sends no news of the screen recording switch.
   public func lookAtSwitches() async { await watching.switches.look() }
 }

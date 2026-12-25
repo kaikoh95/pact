@@ -1,4 +1,3 @@
-// "cmd+f" to a key, and what to do with it. Pure.
 import CoreGraphics
 
 enum Shortcut: Equatable {
@@ -38,7 +37,6 @@ enum Shortcut: Equatable {
     else { self = .key(code, flags) }
   }
 
-  /// The key itself and what is held with it, for where it goes as a real key press: on the whole screen.
   static func pressed(_ words: String) throws -> (code: CGKeyCode, flags: CGEventFlags) {
     var parts = words.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
     let key = parts.popLast() ?? ""

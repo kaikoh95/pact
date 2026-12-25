@@ -1,5 +1,4 @@
-// A line of the app's own to the service, beside the pages'. "Stop everything" is native and goes this way, because
-// WebKit slows a page that is hidden. So does the question whether a job is running.
+// "Stop everything" goes by a line of the app's own, because WebKit slows a page that is hidden.
 import Foundation
 import Synchronization
 
@@ -24,28 +23,23 @@ struct OwnLine: Sendable {
     return configuration
   }
 
-  /// True once the service says that it has paused.
   func stopEverything() async -> Bool { await ask("pause", ["on": true]) }
 
-  /// Nil if the service doesn't say.
   func jobRuns() async -> Bool? {
     await view("now").map(Self.busy)
   }
 
-  /// What one of the service's views shows now, or nil if it doesn't say.
   func view(_ name: String) async -> (any Sendable)? {
     await talk(#"{"watch":{"\#(name)":0}}"#) { said in
       said["view"] as? String == name ? said["all"].map { $0 as AnyObject } : nil
     }
   }
 
-  /// A job runs from the moment it starts until it is done, stopped or failed.
   static func busy(_ now: Any) -> Bool {
     let jobs = (now as? [String: Any])?["jobs"] as? [[String: Any]] ?? []
     return jobs.contains { !["done", "stopped", "failed"].contains($0["state"] as? String ?? "") }
   }
 
-  /// Where set-up is, now and after every change, for as long as the line lasts.
   func steps() -> AsyncStream<String> {
     let (steps, tell) = AsyncStream<String>.makeStream()
     let task = Task {
@@ -59,7 +53,6 @@ struct OwnLine: Sendable {
     return steps
   }
 
-  /// The call that is on, now and after every change: whether it is muted, or nil for none.
   func calls() -> AsyncStream<Bool?> {
     let (calls, tell) = AsyncStream<Bool?>.makeStream()
     let task = Task {
@@ -79,7 +72,6 @@ struct OwnLine: Sendable {
     return calls
   }
 
-  /// Who the person has let into a job, now and after every change: each one's id and the line the pages show for them.
   func guests() -> AsyncStream<[Guest]> {
     let (guests, tell) = AsyncStream<[Guest]>.makeStream()
     let task = Task {
@@ -99,8 +91,7 @@ struct OwnLine: Sendable {
     return guests
   }
 
-  /// What is asked before Pact closes under a job that runs, now and after every change. Nil: nothing is asked.
-  /// False: it waits for the person's answer, here or in a browser of their own. True: they said yes, so Pact closes.
+  /// Nil: nothing is asked. False: it waits for the person's answer. True: they said yes, so Pact closes.
   func closings() -> AsyncStream<Bool?> {
     let (closings, tell) = AsyncStream<Bool?>.makeStream()
     let task = Task {
@@ -120,7 +111,6 @@ struct OwnLine: Sendable {
     return closings
   }
 
-  /// The Mac's own notices of the last minute, now and after every change.
   func news() -> AsyncStream<[Notice]> {
     let (news, tell) = AsyncStream<[Notice]>.makeStream()
     let task = Task {
@@ -144,12 +134,10 @@ struct OwnLine: Sendable {
     ((view as? [String: Any])?["list"] as? [Any] ?? []).compactMap(Notice.init)
   }
 
-  /// The view `closing`: nil for no question, else whether the person has said yes.
   static func closing(in view: Any?) -> Bool? {
     (view as? [String: Any]).map { $0["go"] as? Bool == true }
   }
 
-  /// Says that Pact was told to quit under a job that runs, so the person's own browsers ask too. True: an update waits.
   func askToClose() async -> Bool {
     await talk(#"{"id":1,"do":"closing","with":{"ask":"quit"}}"#) { said in
       said["id"] as? Int == 1 ? (said["got"] as? [String: Any])?["why"] as? String == "update" : nil
@@ -157,10 +145,8 @@ struct OwnLine: Sendable {
   }
 
   struct Guest: Sendable, Equatable { let id: String; let line: String }
-  /// A view as it was last told, which only its own lock ever touches.
   private struct Seen: @unchecked Sendable { let value: Any?; init(_ value: Any?) { self.value = value } }
 
-  /// The lines for the view `friends`: "Ben is watching" or "Ben is in control".
   static func guests(in view: Any?) -> [Guest] {
     let list = (view as? [String: Any])?["list"] as? [[String: Any]] ?? []
     return list.compactMap { one in
@@ -169,8 +155,8 @@ struct OwnLine: Sendable {
     }
   }
 
-  /// A view after a message that says it whole or says what changed, as contract.ts describes a Patch: with a value it is
-  /// set there, and the place after a list's last one adds to it. Without one it is taken away, and a list closes up.
+  /// A Patch as contract.ts describes it: with a value it is set there, and the place after a list's last one adds to
+  /// it. Without one it is taken away, and a list closes up.
   static func applied(_ said: [String: Any], to was: Any?) -> Any? {
     if said.keys.contains("all") { return said["all"] is NSNull ? nil : said["all"] }
     var now = was
@@ -200,7 +186,6 @@ struct OwnLine: Sendable {
     return list
   }
 
-  /// Whether the call is muted, after a message that says the view `call` whole or says what changed. Nil: no call is on.
   static func muted(in said: [String: Any], was: Bool?) -> Bool? {
     let of = { (call: Any?) -> Bool? in (call as? [String: Any]).map { $0["muted"] as? Bool == true } }
     if said.keys.contains("all") { return of(said["all"]) }
@@ -213,7 +198,6 @@ struct OwnLine: Sendable {
     return now
   }
 
-  /// True once the service says that it has done it.
   func ask(_ command: String, _ with: [String: any Sendable]) async -> Bool {
     guard let words = try? JSONSerialization.data(withJSONObject: ["id": 1, "do": command, "with": with]) else { return false }
     return await talk(String(decoding: words, as: UTF8.self)) { said in
@@ -221,7 +205,6 @@ struct OwnLine: Sendable {
     } == true
   }
 
-  /// `setUp` of the view `me`, from a message that says it whole or says what changed.
   static func step(in said: [String: Any]) -> String? {
     guard said["view"] as? String == "me" else { return nil }
     if let all = said["all"] as? [String: Any] { return all["setUp"] as? String }
@@ -234,7 +217,6 @@ struct OwnLine: Sendable {
     return step
   }
 
-  /// Says hello and then `words`, and reads until `answer` finds what it waits for. `within` nil: for as long as it takes.
   private func talk<T: Sendable>(_ words: String, within: Duration? = .seconds(1), answer: @escaping @Sendable ([String: Any]) -> T?) async -> T? {
     let session = URLSession(configuration: Self.configuration)
     defer { session.invalidateAndCancel() }

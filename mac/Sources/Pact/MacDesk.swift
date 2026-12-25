@@ -1,4 +1,3 @@
-// The stage's desk on the real Mac.
 import AppKit
 import ApplicationServices
 import Hand
@@ -21,7 +20,7 @@ extension Desk {
       now: { ContinuousClock.now - began },
       order: { panel, window in
         panel.order(.above, relativeTo: Int(window))
-        Windows.isLayer(CGWindowID(panel.windowNumber)) // it mustn't count as covering what it lies over
+        Windows.isLayer(CGWindowID(panel.windowNumber))
       },
       remove: { $0.orderOut(nil) },
       follow: { window, send in
@@ -35,7 +34,6 @@ extension Desk {
       layer: { Person.layer(areas: $0, hasKeyboard: $1) })
   }()
 
-  /// Hears these events, in other apps and in our own, until the returned closure is called.
   fileprivate static func watching(_ events: NSEvent.EventTypeMask, _ heard: @escaping () -> Void) -> () -> Void {
     let others = NSEvent.addGlobalMonitorForEvents(matching: events) { _ in heard() }
     let ours = NSEvent.addLocalMonitorForEvents(matching: events) { heard(); return $0 }
@@ -45,8 +43,6 @@ extension Desk {
 
 private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void { { a(); b() } }
 
-/// Follows one window: notifications say when to look, and while it moves a look at every refresh of the screen.
-/// Nothing looks when nothing happens.
 @MainActor private final class Following: NSObject {
   private let window: Seen
   private let send: (Seeing) -> Void
@@ -79,7 +75,6 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
     unlisten = Desk.watching([.leftMouseDown, .leftMouseUp]) { [weak self] in self?.settle() }
   }
 
-  /// False: the app didn't answer.
   private func listenToWindow() -> Bool {
     guard let element = Windows.element(window) else { return false }
     var made: AXObserver?
@@ -98,7 +93,7 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
     observer = made
-    send(.changed) // it may have moved before there was anybody to tell of it
+    send(.changed)
     return true
   }
 

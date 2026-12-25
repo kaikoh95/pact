@@ -22,12 +22,10 @@ struct AreasTests {
     #expect(areas.clicked(CGPoint(x: 150, y: 100), inWindow: true) == .page)
     #expect(areas.clicked(CGPoint(x: 150, y: 100), inWindow: false) == .outside)
     #expect(areas.clicked(CGPoint(x: 50, y: 30), inWindow: true) == nil)
-    // Another window lies over the layer there, so the click wasn't the layer's.
     #expect(areas.clicked(CGPoint(x: 50, y: 30), inWindow: false) == .outside)
   }
 
   @Test func pointsAreFromTheWindowsTopLeft() {
-    // A window 200 from the top of a screen 1000 high. AppKit counts from the bottom.
     let window = CGRect(x: 100, y: 200, width: 400, height: 300)
     #expect(Screen.cocoa(window, tall: 1000) == NSRect(x: 100, y: 500, width: 400, height: 300))
     #expect(Screen.inside(NSPoint(x: 110, y: 790), of: window, tall: 1000) == CGPoint(x: 10, y: 10))
@@ -49,11 +47,11 @@ struct PointingTests {
     #expect(pointing.saw(CGPoint(x: 1, y: 1), at: ms(0)) == .tell(CGPoint(x: 1, y: 1)))
     #expect(pointing.saw(CGPoint(x: 2, y: 2), at: ms(10)) == .later(Pointing.gap - ms(10)))
     #expect(pointing.saw(CGPoint(x: 2, y: 2), at: ms(40)) == .tell(CGPoint(x: 2, y: 2)))
-    #expect(pointing.saw(CGPoint(x: 2, y: 2), at: ms(90)) == .nothing) // it hasn't moved
+    #expect(pointing.saw(CGPoint(x: 2, y: 2), at: ms(90)) == .nothing)
   }
   @Test func leavingIsToldOnceAndAtOnce() {
     var pointing = Pointing()
-    #expect(pointing.saw(nil, at: ms(0)) == .nothing) // never said to be there
+    #expect(pointing.saw(nil, at: ms(0)) == .nothing)
     _ = pointing.saw(CGPoint(x: 1, y: 1), at: ms(5))
     #expect(pointing.saw(nil, at: ms(6)) == .tell(nil))
     #expect(pointing.saw(nil, at: ms(100)) == .nothing)
