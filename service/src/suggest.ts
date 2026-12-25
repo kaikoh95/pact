@@ -1,5 +1,6 @@
 // The task box on Now: which parts of a task are still open, asked of the person's own AI in one short question, and what
-// Pact has noticed about how they ask, which goes with it. All of it is on this Mac: the question goes to the AI their
+// Pact has noticed about how they ask, which goes with it. The AI answers one part a line, and each part is shown as soon
+// as its line is whole and was checked here. All of it is on this Mac: the question goes to the AI their
 // jobs already go to, and to nobody else.
 import type { Every } from "../../engine/src/promise.ts"
 import type { Quick } from "./brains/brain.ts"
@@ -45,8 +46,11 @@ Rules:
 - An option is a list: first its words, as a person says them, and for some a second thing, written exactly as here. "when": a later start has the local date and time, as 2027-01-15T09:00, and a day to keep at it until has the date, as 2027-01-15. "often": one that repeats has its rhythm, as "minute 10" (every 10 minutes), "hour" (every hour), "hour 12" (twice a day), "day", "day 08:30", "week monday" or "month 15" (a day from 1 to 28); once has none. Offer whatever rhythm suits the task, however often. "budget": a plain amount has its number, as "150". The others have only words.
 - Use the habits where they fit this task: lead with what they usually pick.
 
-Answer with JSON only, in this form, with only the parts you ask:
-{"when":{"label":"By when","options":[["by 15 January","2027-01-15"],["this week","2027-01-10"],["by end of January","2027-01-31"]]},"often":{"filled":true,"options":[["every day","day"],["twice a day","hour 12"],["every hour","hour"]]},"how":{"options":[["new, from NZ shops"],["new or refurbished"],["any shop that ships here"]]},"budget":{"options":[["under $150","150"],["under $200","200"],["no limit, just tell me"]]}}`
+Answer with JSON only: one line for each part you ask, in the order above, each line whole in itself, and nothing before, between or after them. In this form:
+{"when":{"label":"By when","options":[["by 15 January","2027-01-15"],["this week","2027-01-10"],["by end of January","2027-01-31"]]}}
+{"often":{"filled":true,"options":[["every day","day"],["twice a day","hour 12"],["every hour","hour"]]}}
+{"how":{"options":[["new, from NZ shops"],["new or refurbished"],["any shop that ships here"]]}}
+{"budget":{"options":[["under $150","150"],["under $200","200"],["no limit, just tell me"]]}}`
 
 const clean = (value: unknown, most: number) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -111,7 +115,8 @@ function option(value: unknown, part: TaskPart, now: number): TaskOption | undef
  * What the page is told, from what the AI said. Always three options a part, or the part is not there. Parts the person
  * has answered or skipped, or always skips, are left out. What they usually pick goes first when it is among the three.
  */
-export function shape(said: string, o: { have?: TaskPart[]; quiet?: TaskPart[]; lead?: Partial<Record<TaskPart, string>>; now?: number } = {}): TaskAsk[] {
+type Shaping = { have?: TaskPart[]; quiet?: TaskPart[]; lead?: Partial<Record<TaskPart, string>>; now?: number }
+export function shape(said: string, o: Shaping = {}): TaskAsk[] {
   let read: unknown
   try { read = JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1)) } catch { return [] }
   const given = Object(read) as Record<string, unknown>
@@ -139,6 +144,45 @@ export function shape(said: string, o: { have?: TaskPart[]; quiet?: TaskPart[]; 
     out.push({ part, label: until ? "By when" : LABELS[part], options: three as TaskAsk["options"], ...(one.filled === true && { filled: true as const }) })
   }
   return out
+}
+
+/**
+ * The answer as it comes, a line at a time. A part lands once its line is whole and shaped, and only if it follows the
+ * ones before it in order, so that the row a person is looking at is never pushed aside by an earlier part. end: the
+ * whole answer, which may be all there ever was, from an AI that doesn't say it as it goes. It gives every part, in order.
+ */
+export function reading(o: Shaping, landed: (ask: TaskAsk) => void = () => {}) {
+  const got = new Map<TaskPart, TaskAsk>()
+  let heard = "", rest = "", last = -1
+  function line(one: string) {
+    for (const ask of shape(one, o)) {
+      if (got.has(ask.part)) continue
+      got.set(ask.part, ask)
+      const at = PARTS.indexOf(ask.part)
+      if (at < last) continue // kept for the end
+      last = at
+      landed(ask)
+    }
+  }
+  function more(words: string) {
+    heard += words
+    const lines = (rest + words).split("\n")
+    rest = lines.pop()!
+    lines.forEach(line)
+  }
+  return {
+    more,
+    end(said: string): TaskAsk[] {
+      // what was not heard as it came is read now
+      if (said.startsWith(heard)) more(said.slice(heard.length))
+      else for (const one of said.split("\n")) line(one)
+      line(rest)
+      rest = ""
+      // not a part a line: all of it is one answer
+      if (!got.size) line(said)
+      return PARTS.flatMap(part => got.get(part) ?? [])
+    },
+  }
 }
 
 /** "2026-12-25T23:10, Friday": the person's own clock, which the AI needs for "tomorrow morning". */
@@ -182,6 +226,9 @@ export function openSuggest(o: {
   }
 
   let cut: AbortController | undefined // of the one question under way: there is never more than one
+  // The parts of the question under way that are whole so far, for the window that asked. id: that window's own name for it.
+  let shown: { id: string; parts: TaskAsk[] } = { id: "", parts: [] }
+  o.views.provide("suggestion", () => shown)
 
   const isPart = (value: unknown): value is TaskPart => PARTS.includes(value as TaskPart)
 
@@ -190,8 +237,8 @@ export function openSuggest(o: {
     cut?.abort()
     cut = undefined
     if (details.stop) return null
-    const { words, tags = [], skipped = [] } = details
-    if (typeof words !== "string" || words.length > MOST_WORDS || !Array.isArray(tags) || tags.length > PARTS.length || !Array.isArray(skipped) || skipped.length > PARTS.length ||
+    const { words, tags = [], skipped = [], id } = details
+    if ((id !== undefined && !(typeof id === "string" && id.length <= 60)) || typeof words !== "string" || words.length > MOST_WORDS || !Array.isArray(tags) || tags.length > PARTS.length || !Array.isArray(skipped) || skipped.length > PARTS.length ||
       !tags.every(tag => isPart(Object(tag).part) && typeof Object(tag).say === "string" && tag.say.length <= 100) || !skipped.every(isPart)) throw new Sorry("Pact didn't understand that.")
     const text = words.replace(/\s+/g, " ").trim()
     const asking = quick()
@@ -203,16 +250,20 @@ export function openSuggest(o: {
     const habitsNow = summary(known)
     const sent = JSON.stringify({ text, tags: tags.map(({ part, say }) => ({ part, say })), skipped, ...(habitsNow && { habits: habitsNow }), now: clock(o.now()) })
     o.asked?.(sent)
+    shown = { id: id ?? "", parts: [] }
+    const read = reading({
+      have: [...tags.map(tag => tag.part), ...skipped], quiet: known.flatMap(one => one.quiet ?? []),
+      lead: Object.fromEntries(known.flatMap(one => one.lead ? [[one.lead.part, one.lead.say]] : [])),
+      now: o.now(),
+    }, ask => {
+      if (cut !== mine || id === undefined) return // another question has taken its place
+      shown = { id, parts: [...shown.parts, ask] }
+      o.views.changed("suggestion")
+    })
     try {
-      const said = await asking.ask(sent, mine.signal)
+      const said = await asking.ask(sent, mine.signal, read.more)
       if (mine.signal.aborted) return null
-      return {
-        parts: shape(said, {
-          have: [...tags.map(tag => tag.part), ...skipped], quiet: known.flatMap(one => one.quiet ?? []),
-          lead: Object.fromEntries(known.flatMap(one => one.lead ? [[one.lead.part, one.lead.say]] : [])),
-          now: o.now(),
-        }),
-      }
+      return { parts: read.end(said) }
     } catch {
       // cut off by the next one, or its AI couldn't answer: the box goes on without suggestions
       return mine.signal.aborted ? null : { parts: [] }

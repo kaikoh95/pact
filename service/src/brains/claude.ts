@@ -12,6 +12,8 @@ const CHOICE = { model: "sonnet", effort: "low", models: ["fable", "opus", "sonn
 
 const QUICK = { model: "haiku", effort: "low" } // the smallest it has, at its lowest effort
 // At low effort it still thought for four seconds before a hundred tokens of answer. The quick question has nothing to think over.
+// These don't always hold: in three of four measured questions it thought all the same, for 2.4 to 3.8 seconds.
+// CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING beside them made it think every time, so it is not set.
 const UNTHINKING = { CLAUDE_CODE_DISABLE_THINKING: "1", MAX_THINKING_TOKENS: "0" }
 
 const WAIT = 46_800_000 // 13 hours: a question can wait overnight
@@ -70,14 +72,14 @@ export function claude(o: {
         const helper: Helper = {
           place,
           program: begin(file, [
-            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--model", QUICK.model, "--effort", QUICK.effort,
             "--tools", "", "--strict-mcp-config", "--setting-sources", "",
             "--disable-slash-commands", "--no-chrome", "--no-session-persistence", "--system-prompt-snapshot", "off",
             "--permission-mode", "dontAsk", "--system-prompt-file", place.brief,
           ], {
             env: { ...SET, ...UNTHINKING, ...o.env }, without: THEIRS, folder: place.work, ...(o.grace !== undefined && { grace: o.grace }),
-            line: one => helper.got?.(one),
+            line: one => { o.printed?.(one); helper.got?.(one) },
             ended: () => { helper.closed = true; helper.gone?.(); place.end() },
           }),
         }
@@ -90,7 +92,7 @@ export function claude(o: {
           resting = false
           try { if (!ready || ready.closed) ready = start() } catch { /* the question starts its own */ }
         },
-        ask(words, signal) {
+        ask(words, signal, heard) {
           return new Promise<string>((done, fail) => {
             if (signal.aborted) return fail(new Error("cut off"))
             const helper = ready && !ready.closed ? ready : start()
@@ -112,6 +114,8 @@ export function claude(o: {
               // it has no tools: one that uses any is not answered for
               if (one.type === "assistant" && (one.message?.content ?? []).some((part: any) => part.type === "tool_use")) over()
               else if (one.type === "result") over(one.is_error ? undefined : String(one.result ?? ""))
+              // its words as they come
+              else if (one.type === "stream_event" && one.event?.type === "content_block_delta" && one.event.delta?.type === "text_delta" && typeof one.event.delta.text === "string") heard?.(one.event.delta.text)
             }
             helper.program.send({ type: "user", message: { role: "user", content: words.startsWith("/") ? ` ${words}` : words } })
           })

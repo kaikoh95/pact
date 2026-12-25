@@ -16,7 +16,7 @@ const ALL = [
 
 /** A box with a clock and an AI that the test moves. */
 function open() {
-  const sent: { words: string; tags: { part: string; say: string }[]; skipped: string[]; answer(parts: TaskAsk[] | null): void }[] = []
+  const sent: { words: string; tags: { part: string; say: string }[]; skipped: string[]; id: string; answer(parts: TaskAsk[] | null): void }[] = []
   let timer: { at: number; done(): void } | undefined, now = 0, stops = 0
   const box = openTaskBox({
     ask: details => new Promise(done => sent.push({ ...details, answer: parts => done(parts && { parts }) })),
@@ -47,6 +47,37 @@ test("one question goes after the pause, for all the parts, and never for fewer 
   at.box.type("Find the cheapest Fitbit ")
   at.pass(PAUSE)
   assert.equal(at.sent.length, 1, "a space more asks nothing")
+})
+
+test("each part shows as it lands, placeholders stand for what is on its way, and typing on cancels all of it", async () => {
+  const at = open()
+  at.box.type("Find the cheapest Fitbit")
+  assert.equal(at.box.state().asking, null, "nothing is asked during the pause")
+  at.pass(PAUSE)
+  assert.equal(at.box.state().asking, "when", "placeholders for the first part, from the moment it is asked")
+  const first = at.sent[0]!.id
+  at.box.landed("another window's", [ALL[0]!])
+  assert.equal(current(at.box.state()), undefined)
+  at.box.landed(first, [ALL[0]!])
+  assert.equal(current(at.box.state())!.part, "when")
+  assert.equal(ghost(at.box.state()), "by 15 January", "the first row is ready to take while the rest is on its way")
+  assert.equal(at.box.state().asking, null)
+  at.box.take(0)
+  assert.equal(at.box.state().asking, "often", "taken before the next part is here: its placeholders show")
+  at.box.landed(first, [ALL[0]!, ALL[1]!])
+  assert.equal(current(at.box.state())!.part, "often")
+
+  at.box.type("Find the cheapest Fitbit Air")
+  assert.equal(at.stops(), 1, "the one under way is stopped")
+  assert.equal(at.box.state().asking, null, "and the placeholders go until the next pause")
+  at.box.landed(first, ALL)
+  await at.answer(ALL)
+  assert.deepEqual(at.box.state().open.map(one => one.part), ["often"], "nothing more of the old answer lands")
+  at.pass(PAUSE)
+  assert.equal(at.box.state().asking, "often")
+  assert.notEqual(at.sent[1]!.id, first)
+  await at.answer(ALL.slice(1))
+  assert.deepEqual([current(at.box.state())!.part, at.box.state().asking, at.box.state().waiting], ["often", null, false])
 })
 
 test("typing on cuts the question under way, and its answer is dropped", async () => {
@@ -137,7 +168,7 @@ test("with no answer the box goes on as it is, and Start needs none", async () =
   at.box.type("Find the cheapest Fitbit Air")
   at.pass(PAUSE)
   await at.answer(null)
-  assert.deepEqual({ ...at.box.state() }, { words: "Find the cheapest Fitbit Air", tags: [], open: [], waiting: false })
+  assert.deepEqual({ ...at.box.state() }, { words: "Find the cheapest Fitbit Air", tags: [], open: [], waiting: false, asking: null })
   assert.equal(sentence(at.box.state().words, []), "Find the cheapest Fitbit Air")
 })
 

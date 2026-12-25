@@ -367,6 +367,7 @@ export type Views = {
   likes: Like[]
   settings: Settings
   learnings: { on: boolean; lines: Learning[] } // on this Mac only. on: "Learn from my jobs"
+  suggestion: { id: string; parts: TaskAsk[] } // the task box's question under way: its parts that are whole so far. id: the asking window's name for it
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
   call: Call
@@ -435,8 +436,10 @@ export type Commands = {
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   /** The task box on Now asks the person's own AI which parts of a task are still open, all at once. A later one, or stop,
-   *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready. */
-  suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
+   *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready.
+   *  id: the window's own name for this question: with it, each part is put in the view "suggestion" as soon as it is whole,
+   *  ahead of the answer, which has them all. */
+  suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; id?: string; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
   /** What Pact learns from its person, on this Mac. on: the switch. remove: one line. clear: all of it. picks: what was
    *  chosen in the task box for a task that was started, and job: that task, so that forgetting it forgets them. */
   learn: [{ on?: boolean; remove?: string; clear?: true; picks?: TaskPick[]; job?: string }, void]
