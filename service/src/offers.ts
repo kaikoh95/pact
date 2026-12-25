@@ -50,7 +50,9 @@ const clean = (value: unknown, most: number) => typeof value === "string" ? visi
 
 /** What their AI's answer comes to, each value checked here. Nothing: no task, or an answer that can't be read. */
 export type Read = { ask: string; is: "job" } | { ask: string; is: "promise"; promise: PromiseParts }
-export function read(said: string, o: { now: number; room: boolean }): (Read & { for: Offer["for"] }) | undefined {
+/** Words of theirs that ask to be told. Without one in their own line, when to tell them is never taken from an AI. */
+const TELLS = /\b(tell|notify|alert|ping|message|text|email|let me know|warn|shout)\b/i
+export function read(said: string, o: { now: number; room: boolean; line?: string }): (Read & { for: Offer["for"] }) | undefined {
   let given: Record<string, unknown>
   try { given = Object(JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1))) as Record<string, unknown> } catch { return }
   if (given.task !== true) return
@@ -60,7 +62,7 @@ export function read(said: string, o: { now: number; room: boolean }): (Read & {
   const what = clean(given.what, 500)
   if (!what) return
   const by = day(clean(given.by, 12)), every: Every | undefined = rhythm(clean(given.often, 25).toLowerCase())
-  const tell = clean(given.tell, 300)
+  const tell = TELLS.test(o.line ?? "") ? clean(given.tell, 300) : ""
   const promise: PromiseParts = {
     what,
     // a date they named that is still to come. With none and no rhythm, a week, as a job's own offer of a promise has it
@@ -139,7 +141,7 @@ export function openOffers(o: {
     if (thinking.get(id) === mine) thinking.delete(id)
     if (closed || mine.signal.aborted || said === undefined) return
     asked.add(line.id)
-    const found = read(said, { now: o.now(), room: "circle" in place })
+    const found = read(said, { now: o.now(), room: "circle" in place, line: line.words })
     if (!found || !learning()) return
     const { promise, ...rest } = { promise: undefined, ...found }
     open.set(id, { id: newId(), line: line.id, words: line.words, ...rest, state: "open", place, ...(promise && { promise }) })

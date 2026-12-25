@@ -19,7 +19,7 @@ import { openViews } from "../src/views.ts"
 
 const CIRCLE = "circle-1", NAMES = ["Ana", "Ben"]
 const TASK = '{"task":true,"offer":"Want me to look for Saturday places?","kind":"job","for":"either"}'
-const WATCH = '{"task":true,"offer":"Watch this price until Friday","kind":"watch","what":"the price of the tent","by":"2027-01-08","tell":"under $90","for":"room"}'
+const WATCH = '{"task":true,"offer":"Watch this price until Friday","kind":"watch","what":"the price of the tent","by":"2027-01-08","tell":"under $90","for":"room"}' // tell: only taken when her own line asks to be told
 
 function world(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), "pact-offers-"))
@@ -138,7 +138,7 @@ test("nothing about an offer goes over the room's lines: not that it was made, n
 
   // a promise: its sentence first, and nothing is made until the second yes
   const after = w.sent.length
-  await w.ana.say("watch the tent price till friday for us")
+  await w.ana.say("watch the tent price till friday for us, tell me when it is under $90")
   await w.offer({ circle: CIRCLE })
   const watch = w.view()!
   assert.deepEqual({ ask: watch.ask, is: watch.is, for: watch.for }, { ask: "Watch this price until Friday?", is: "promise", for: "room" })
@@ -156,7 +156,7 @@ test("nothing about an offer goes over the room's lines: not that it was made, n
   await w.offer({ id: w.view()!.id, opened: "room-1", for: "room" })
   assert.deepEqual(w.view()!.started, { for: "room", room: "room-1" })
   // all that went over the room's lines meanwhile is her two lines themselves
-  assert.deepEqual(w.sent.slice(after).map(m => "wrote" in m ? m.wrote.what.words : "something else"), ["watch the tent price till friday for us", "find us a campsite"])
+  assert.deepEqual(w.sent.slice(after).map(m => "wrote" in m ? m.wrote.what.words : "something else"), ["watch the tent price till friday for us, tell me when it is under $90", "find us a campsite"])
   assert.equal(w.ben.chat.view(CIRCLE)!.lines.length, bens + 2)
 })
 
@@ -206,5 +206,9 @@ test("what their AI answers is checked: no task is no offer, a room is only name
   assert.equal(read('{"task":true,"offer":"Watch it?","kind":"watch"}', { now, room: true }), undefined, "a watch says what it watches")
   // no date and no rhythm: a week. A date that has passed is not taken
   assert.deepEqual(read('{"task":true,"offer":"Watch this price?","kind":"watch","what":"the price","by":"2026-12-01"}', { now, room: true })?.is === "promise" && read('{"task":true,"offer":"Watch this price?","kind":"watch","what":"the price","by":"2026-12-01"}', { now, room: true }), { ask: "Watch this price?", is: "promise", promise: { what: "the price", by: new Date(2027, 0, 11, 23, 59).getTime() }, for: "me" })
+  // when to tell them is taken only when their own line asks to be told
+  const told = '{"task":true,"offer":"Watch it?","kind":"watch","what":"the price","by":"2027-02-01","tell":"under $400"}'
+  assert.equal((read(told, { now, room: false, line: "keep an eye on that price" }) as { promise: { tell?: string } }).promise.tell, undefined)
+  assert.equal((read(told, { now, room: false, line: "watch it and tell me when it is under $400" }) as { promise: { tell?: string } }).promise.tell, "under $400")
   assert.deepEqual((read('{"task":true,"offer":"Check it every Monday?","kind":"watch","what":"the balance","often":"week monday"}', { now, room: true }) as { promise: object }).promise, { what: "the balance", every: { each: "week", day: 1 } })
 })
