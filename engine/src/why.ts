@@ -34,6 +34,15 @@ const clock = (at: number) => {
   const time = new Date(at)
   return [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":")
 }
+/** What was kept as a small list of named words, or nothing. */
+const kept = (text: string | undefined): Record<string, unknown> | undefined => {
+  try {
+    const read: unknown = text === undefined ? undefined : JSON.parse(text)
+    return typeof read === "object" && read !== null ? read as Record<string, unknown> : undefined
+  } catch {
+    return undefined
+  }
+}
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 const ended = { stopped: "The job was stopped", failed: "The job didn't work", expired: "The job ran out of time" }
 
@@ -180,6 +189,24 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       case "passport.resumed":
         line("you", "You let Pact go on")
+        break
+      // a promise: its word, each look and its ending, in the words that were kept with their prints
+      case "promise.made":
+      case "promise.changed": {
+        const said = kept(words.said(body.terms))?.sentence
+        if (body.kind === "promise.changed" && body.paused !== undefined) line("you", body.paused ? "You paused the promise" : "You let the promise go on")
+        else line(body.kind === "promise.made" ? "pact" : "you", body.kind === "promise.made" ? "Pact gave its word" : "You changed the promise", typeof said === "string" ? said : undefined)
+        break
+      }
+      case "promise.looked": {
+        const found = kept(words.said(body.found))
+        const text = typeof found?.trouble === "string" ? `couldn't read it: ${found.trouble}` : typeof found?.found === "string" ? found.found : undefined
+        line("pact", `Look ${body.n}${text === undefined ? "" : `: ${text}`}`, body.missed ? `Missed ${body.missed} ${body.missed === 1 ? "look" : "looks"} before it` : undefined)
+        break
+      }
+      case "promise.ended":
+        if (body.outcome === "released") line("you", "You released the promise")
+        else line("gate", body.outcome === "kept" ? "The promise was kept" : "The promise was broken", words.said(body.why))
         break
       case "pact.closed":
         for (const id of [...here.keys()]) visit(id, entry.at)

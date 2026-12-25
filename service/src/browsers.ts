@@ -10,7 +10,7 @@ import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
 import { portalPages } from "./portal-address.ts"
-import { chatPush, openNotices, pushAllowed, sealable, topicOf, wake } from "./push.ts"
+import { chatPush, promisePush, openNotices, pushAllowed, sealable, topicOf, wake } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Friends } from "./friends.ts"
 import { hkdf } from "@noble/hashes/hkdf.js"
@@ -108,6 +108,7 @@ export function openBrowsers(o: {
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   chatNotice(notice: Parameters<typeof chatPush>[0]): void
+  promiseNotice(notice: Parameters<typeof promisePush>[0]): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
   close(): void
 } {
@@ -116,7 +117,7 @@ export function openBrowsers(o: {
     o.views.provide("account", () => null)
     o.views.provide("known", () => null)
     o.views.provide("invites", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, chatNotice: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, chatNotice: () => {}, promiseNotice: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   let circles: Circling | undefined
@@ -629,6 +630,15 @@ export function openBrowsers(o: {
       for (const one of portal.subscribers()) {
         if (!one.to) continue
         void wake(one.endpoint, one.keys, { contact: at, now: o.now(), sealed: { to: one.to, words, topic } }).then(said => { if (said === "gone") portal.notices(one.id, null) }, () => {})
+      }
+    },
+    /** A promise has news: the person's own paired browsers are told its title, sealed to each, and nothing it found.
+     *  One that gave nothing to seal with is told nothing, rather than something else. */
+    promiseNotice(notice: Parameters<typeof promisePush>[0]): void {
+      const words = JSON.stringify(promisePush(notice))
+      for (const one of portal.subscribers()) {
+        if (!one.to) continue
+        void wake(one.endpoint, one.keys, { contact: at, now: o.now(), sealed: { to: one.to, words, topic: "pact-promise" } }).then(said => { if (said === "gone") portal.notices(one.id, null) }, () => {})
       }
     },
     join: line => void portal.onLine((who, sealed) => {

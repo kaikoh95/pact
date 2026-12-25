@@ -330,6 +330,16 @@ export function openChat(o: {
       const by = [...new Set(lines.flatMap(line => line.signed ? [line.signed.what.member] : line.job?.by ? [line.job.by] : []))].map(member => nameOf(c, member))
       return { unseen: chat.unseen.length, ...chat.mute && { mute: true }, ...by.length && { by }, ...lines.some(line => line.job) && { job: true } }
     },
+    /** This person's own Pact writes a line of its own accord: a look of a promise they started here, or how it ended.
+     *  False: this Mac isn't in that room. */
+    says(circle: Id, words: string): boolean {
+      const c = circleOf(circle), said = words.trim().slice(0, WORDS)
+      if (closed || !c || !said) return false
+      write(circle, c, said, true)
+      return true
+    },
+    /** Whether this Mac is in that room now. */
+    here: (circle: Id) => !closed && !!circleOf(circle),
     /** What another Mac of a circle said. Open so that a test can say what no honest Mac would. */
     heard,
     close() {

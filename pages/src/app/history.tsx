@@ -281,6 +281,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
                       <span className="row-words">
                         <b>{job.title || "Untitled"}</b>
                         <span>{when(job, me?.currency ?? "")}</span>
+                        {job.promise && <span>For your promise: {job.promise.what}</span>}
                         {job.from && <span className="note">{`${fromWords(job.from)}. ${HOW[job.from.how]}.`}</span>}
                       </span>
                     </>

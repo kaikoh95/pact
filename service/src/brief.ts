@@ -27,6 +27,7 @@ export type Briefing = {
   said?: string[] // and what the person said after the wish, in order
   onCall?: true
   asked?: string // what the AI before had said when it stopped talking
+  promise?: string // this job is a promise, and this run is one look of it: what was promised and found so far, in Pact's words
 }
 
 export const flat = (text: string) => text.replace(/\s+/g, " ").trim()
@@ -55,6 +56,7 @@ export function brief(o: Briefing): string {
     o.asked && `The AI before you stopped and told them: ${flat(o.asked)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,
     o.onCall && ON_CALL,
+    o.promise,
   ].filter(Boolean)
 
   return `You are ${flat(o.pact) || "Pact"}, ${name}'s own AI on their Mac. ${name} tells you what they want, and you do it for them in the apps and sites they already use, signed in as them, while they can watch.
@@ -87,6 +89,9 @@ export function brief(o: Briefing): string {
 
 # Waiting
 When something takes time, such as a queue, a reply or a download, use \`wait\` once, for as long as it may take, with words that show that it is over or still going on. Don't look again and again.
+
+# What can't be finished today
+If what they asked needs watching over days, or has to be done again and again, such as a price that may fall or something every Monday, don't wait and don't give up: use \`promise\` to offer to keep at it. Promise only what you will do yourself.
 
 # Finishing
 Always end with \`finish\`, also when it couldn't be done or a part is missing. The first line says what happened. After it, only what ${name} needs: what was bought, booked or found, the price, the date, the number. Use a small table to compare things. Keep it short.
@@ -195,6 +200,23 @@ export const tools = [
   }, ["done"]),
   tool("read", "In a part of somebody else's job: read a file that came with it.", { name: text("The file's name") }, ["name"]),
   tool("checked", "When you check somebody else's part: say what you found, once.", { right: { type: "boolean" }, why: text("One line") }, ["right"]),
+  // a promise: a job that sleeps and comes back. The first is for any job, the second for one look of a promise
+  tool("promise", "When what they asked can't be finished today, because it needs watching over days or has to be done again and again: offer to keep at it. They see what you would promise and say yes or no. Promise only what you will do yourself, such as looking and telling. Never what a price or a shop will do.", {
+    what: text('What you would keep at, in their words, such as "the lowest price for a desk lamp"'),
+    days: { type: "integer", minimum: 1, maximum: 365, description: "Until how many days from now. Leave it out for something that repeats" },
+    every: { type: "string", enum: ["day", "week", "month"], description: "For something that repeats, from now on" },
+    tell: text('When to tell them at once, if they said so, such as "under $150"'),
+  }, ["what"]),
+  tool("look_done", "In a promise: end this look, once. Say only what you saw. If you couldn't read what you needed, say so in trouble and give no price: never guess one.", {
+    found: text('What this look found, in one line for them to read, such as "$162.00 at shop.example, unchanged"'),
+    where: text("The site or shop it was read at"),
+    cents: { type: "integer", minimum: 0, description: "A price you read on the page, in cents: 16200 for $162.00. Leave it out if there is none, or you couldn't read it" },
+    trouble: text("Only if you couldn't read what you needed: why, in one line"),
+    tell: { type: "boolean", description: "What they asked to be told about at once is true now, by what you saw" },
+    next_minutes: { type: "integer", minimum: 15, maximum: 10080, description: "When to look next, in minutes from now. Choose by what you saw: sooner before a sale, later when nothing moves" },
+    why: text('One short reason for that time, such as "Sale starts Friday"'),
+    done: { type: "boolean", description: "Everything promised is finished, and there is nothing left to look for" },
+  }, ["found"]),
 ] as const satisfies readonly Tool[]
 
 // ---------- What Pact answers ----------

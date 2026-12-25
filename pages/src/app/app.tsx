@@ -133,7 +133,7 @@ function route(path: string) {
   const [, first = "", second, third] = read
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
-  if (first === "promises") return <Promises />
+  if (first === "promises") return <Promises picked={second} />
   if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles tab="pacts" />
   if (first === "rooms") return <Circles tab="rooms" />
   if (first === "room" && second) return <RoomPage key={second} id={second} />
