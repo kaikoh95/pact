@@ -203,7 +203,7 @@ export function openMacs(o: {
         joining = {}
         o.changed()
         const three = new Promise<string[]>((shown, fail) => {
-          pair(o.at!, code, { name: o.name() }, { words: places => shown(places.map(place => wordList[place]!)), ...o.socket && { socket: o.socket } }).then(({ sign: _, ...paired }) => {
+          pair(o.at!, code, { name: o.name(), mac: true }, { words: places => shown(places.map(place => wordList[place]!)), ...o.socket && { socket: o.socket } }).then(({ sign: _, ...paired }) => {
             o.kept.put({ id: "main", paired, since: o.now() })
             o.was?.remove()
             o.both?.remove()
