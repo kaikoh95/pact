@@ -22,7 +22,7 @@ import { enter } from "./way.ts"
 const CHOSEN = "pact.mac"
 const HOME = import.meta.env.BASE_URL // "/portal/": "/" is the landing page
 const OUT = "sign out", ADD = "add a mac" // in the menu of Macs, which no meeting point is called
-const RELEASE = "https://github.com/kaikoh95/pact/releases"
+const RELEASE = "https://github.com/kaikoh95/pact/releases/latest"
 
 /** Lets this signed-in browser in to each of its account's Macs that is here now and that it doesn't reach yet. Nothing: it isn't signed in any more. */
 async function bring(): Promise<Paired[] | undefined> {
