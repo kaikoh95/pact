@@ -3,6 +3,7 @@
 //
 // A promise is always about what Pact will do, never about what the world will do. "I'll look until the 15th and tell
 // you at once if it is under $150" is kept by looking and telling, whether or not the price ever fell.
+import { written } from "./money.ts"
 import type { Money } from "./types.ts"
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
@@ -117,7 +118,9 @@ const lead = (what: string) => what.trim().replace(/[.!?\s]+$/, "")
  */
 export function sentence(parts: Parts, now: number): string {
   const what = lead(parts.what)
-  const tell = parts.tell?.trim() ? ` I’ll tell you at once when I see this: ${lead(parts.tell)}.` : ""
+  // its budget is Pact's word too: what it won't do. It changes when the person changes the budget
+  const most = parts.budget ? ` I won’t spend more than ${written(parts.budget, parts.budget.currency).replace(/[.,]00$/, "")} on it.` : ""
+  const tell = `${parts.tell?.trim() ? ` I’ll tell you at once when I see this: ${lead(parts.tell)}.` : ""}${most}`
   // one look, at the time it was asked for: nothing is looked into until then
   if (parts.by !== undefined && parts.first === parts.by) return `On ${dated(parts.by, now)} at ${clock(parts.by)} I’ll do this and tell you how it went: ${what}.${tell} If I can’t, I’ll say so.`
   if (parts.every && parts.by !== undefined) {
