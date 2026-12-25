@@ -21,11 +21,13 @@ export function useNews(path: string, open: (path: string) => void): { list: Tol
   const circles = useView("circles")
   const friends = useView("friends")
   const me = useView("me")
+  const promises = useView("promises")
   const in_ = useSyncExternalStore(watch, () => letIn)
   const call = useCallNews(path, open)
   const [, first, id] = path.split("/")
   const fresh: Told[] = [
     ...(in_ ? [{ id: "let in", title: `${cut(in_.name)} let you into a job`, note: "Open it", open: in_.open }] : []),
+    ...(promises?.open ?? []).filter((one) => one.news && path !== `/promises/${one.id}`).map((one) => ({ id: `promise ${one.id}`, title: cut(one.title), note: one.news?.words, open: () => open(`/promises/${one.id}`) })),
     ...roomNews(circles, path).map((one) => ({ id: `room ${one.circle}`, title: one.words, note: newLines(one.lines), open: () => open(`/circles/${one.circle}`) })),
   ]
   const watching: Told[] = (friends?.list ?? [])
