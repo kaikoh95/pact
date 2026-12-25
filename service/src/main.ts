@@ -46,7 +46,10 @@ import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
 import { portalAddress } from "./portal-address.ts"
 import { openPrivate } from "./private.ts"
+import { ASKED_AT_FIRST, PURCHASE_MINUTES, ruleFor } from "./promise-room.ts"
+import { openReader } from "./promise-steer.ts"
 import { openPromises } from "./promises.ts"
+import { openRoomPromises } from "./room-promises.ts"
 import { openProof } from "./proof.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
@@ -403,12 +406,35 @@ export async function start(o: {
     })
     closing.push(() => { chatPact.close(); chat.close() })
     // Promises: jobs that sleep and come back. One heartbeat asks whether any is due, and catches up when the Mac wakes.
+    const steerReader = openReader({ pick: () => ais.pick(), later })
+    let roomPromises: ReturnType<typeof openRoomPromises> | undefined
     const promises = openPromises({
       jobs, record, private: store, views, now, later,
       notify: notice => { opened.promiseNotice(notice); macNews.promise(notice) },
       room: { says: (circle, words) => chat.says(circle, words), here: circle => circle !== PRACTICE && chat.here(circle) },
       onAwake: listen => hands.onTold(told => { if (told.told === "awake" && told.awake) listen() }),
+      // steering in words: their own AI reads which parts change, and promises.ts checks every value
+      read: question => (store.get("me", "me")?.paused ? Promise.resolve(undefined) : steerReader.ask(question)),
+      // what a room's promise would buy is asked in a shared job of that room, opened then, under the room's rule
+      shared: {
+        on: room => shared.mayWork(room) === undefined,
+        async open(circle, words) {
+          const c = circles.of(circle)
+          const people = c.members.filter(member => member !== c.me && c.cards[member]).slice(0, ASKED_AT_FIRST)
+          if (!people.length) throw new Sorry("Nobody else is in that room, so there is nobody to ask.")
+          return (await shared.handlers.openRoom({ circle, words, people, rule: ruleFor(shared.rulesOf(circle), [c.me, ...people]), minutes: PURCHASE_MINUTES })).room
+        },
+      },
+      roomChanged: circle => roomPromises?.tell(circle),
     })
+    // What the room's other members see of them: said over the circle's sealed lines, and only to read
+    const promisesInRooms = roomPromises = openRoomPromises({
+      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      mine: circle => promises.ofRoom(circle), private: store, now,
+      changed: circle => views.changed(`roomPromises/${circle}`),
+    })
+    views.provide("roomPromises/", name => promisesInRooms.view(name.slice("roomPromises/".length)))
+    closing.push(() => { steerReader.close(); promisesInRooms.close() })
     closing.push(() => promises.close())
     promiseOf = promises
     later(0, () => promises.beat()) // what fell due while Pact wasn't running

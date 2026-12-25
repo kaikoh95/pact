@@ -16,6 +16,7 @@ import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
 import { clean, hide, hideText, onlyTheirs, privateField, privateNames, visible } from "./private-fields.ts"
+import { roomPromisePays, waitsForRoom } from "./promise-room.ts"
 import type { Asking } from "./questions.ts"
 import { difference, shown } from "./tools.ts"
 
@@ -726,7 +727,8 @@ export function openAct(floor: Floor) {
       ...(wanted.touch && { touch: wanted.touch.id }),
       ...(reading.to && { to: reading.to }), what: floor.store.keep(reading.identity, job.id),
       // in a room, what is weighty or unsure waits for the group, except signing in
-      ...(job.kept.room !== undefined && reading.meaning !== "sign_in" && (weighty.has(reading.meaning) || reading.meaning === "unsure") && { step: newId() }),
+      // a promise that was started in a room never pays without it, see promise-room.ts
+      ...(waitsForRoom(job.kept, reading.meaning) && { step: newId() }),
     }
     floor.record.write(job.id, wanted.touch ? "gate" : "pact", { kind: "action.asked", action }) // a touch's action is the gate's to write
     return { id, reading, ...settle(job, id, reading) }
@@ -1092,6 +1094,10 @@ export function openAct(floor: Floor) {
     }
     const waited = floor.record.state(job.id).deeds[deed.id]?.action.step
     if (waited !== undefined) floor.group(job.kept.room!).done(waited, result, print(evidence, newId())).catch(() => {})
+    if (waited !== undefined && job.kept.promise) {
+      const money = deed.reading.money && written(deed.reading.money, floor.limits().currency)
+      try { floor.promise?.heard?.(job.id, { is: result, title: `${money ?? "It"} at ${deed.reading.where.site ?? deed.reading.place}` }) } catch { /* it is in the record */ }
+    }
     try {
       floor.record.write(job.id, "gate", { kind: "action.done", action: deed.id, result, evidence: floor.store.keep(evidence, job.id) })
     } catch (error) {
@@ -1192,6 +1198,15 @@ export function openAct(floor: Floor) {
       if (!fresh || fresh.identity !== reading.identity || fresh.window !== reading.window || moved(job, reading)) return notDone("gone", answers.changed, await look(job, signal))
     }
     for (let round = 0; ; round++) {
+      // a room's promise that has come to something that pays: the shared job that is asked is there first
+      if (roomPromisePays(job.kept, reading.meaning)) {
+        try {
+          if (!floor.promise?.room) throw new Sorry("This room can't be asked just now.")
+          await floor.promise.room(job)
+        } catch (error) {
+          return notDone("refused", `${error instanceof Sorry ? error.message : "The room couldn't be asked."} Nothing was done.`, await look(job, signal))
+        }
+      }
       while (!floor.free(job) && !blocked(job, taken) && !signal.aborted) {
         const fresh = await reread()
         if (fresh === "unread" && (blocked(job, taken) || signal.aborted)) break
@@ -1344,6 +1359,11 @@ export function openAct(floor: Floor) {
 
   /** What the room's answer means for this action: go on (nothing), ask it anew, or stop and say why. */
   function fromRoom(job: Going, wanted: Wanted, deed: Deed, reading: Reading, got: Asked): undefined | "again" | "interrupted" | { why: Why; words: string } {
+    // a promise writes down what its room said: it goes on looking whatever the answer
+    if (job.kept.promise && (got.is === "yes" || got.is === "no" || got.is === "late" || got.is === "back" || got.is === "cannot")) {
+      const mine = got.is === "no" && floor.record.state(job.id).deeds[deed.id]?.answer === "no"
+      try { floor.promise?.heard?.(job.id, { is: mine ? "back" : got.is, title: question(job, wanted, deed).title, ...(got.why !== undefined && { why: got.why }) }) } catch { /* the look goes on */ }
+    }
     if (got.is === "yes") return
     if (got.is === "gone") return "interrupted"
     if (got.is === "changed" || got.is === "left") {
@@ -1364,7 +1384,7 @@ export function openAct(floor: Floor) {
       return { why: "no", words: refused.declined }
     }
     drop(job, deed, "needs_yes")
-    if (got.why === OVER) {
+    if (got.why === OVER && !job.kept.promise) {
       // nothing in this room can say yes any more, so the job says so and offers to go on outside it
       step(job, deed.id, { reason: "The shared job is over" })
       floor.end(job, "stopped", "gate", OVER, { again: "Start this again outside the shared job" })

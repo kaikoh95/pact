@@ -871,6 +871,8 @@ export function openRooms(o: {
         for (const listen of [...listeners]) listen(r.kept.id)
       }
     },
+    /** The rules this circle's shared jobs were started with, the newest first: what a room's promise asks under. */
+    rulesOf: (circle: Id): Rule[] => [...live.values()].filter(r => r.kept.circle === circle && r.state.terms).sort((a, b) => b.state.terms!.opened - a.state.terms!.opened).map(r => r.state.terms!.rule),
     /** The circle of a room, which what is remembered in its jobs stays with. */
     circleOf: (room: Id): Id | undefined => live.get(room)?.kept.circle,
     /** Why a job can't be asked for in this room, if it can't. */

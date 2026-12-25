@@ -107,7 +107,8 @@ function Said({ job }: { job: Job }) {
         if (started) go(`/job/${started.job}`)
       })
   }
-  const box = open ? "Tell Pact something" : "Tell Pact more"
+  // a promise is steered in its parts: what they write changes its budget, date or rhythm, or goes to its next look
+  const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
   // It opens at the newest, and stays there as more is said, unless they have scrolled up to read.
   const lines = useRef<HTMLDivElement>(null)
   const newest = useRef(true)

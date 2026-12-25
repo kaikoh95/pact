@@ -349,7 +349,20 @@ export type PromiseLine = {
   used: number; looks: number; missed: number
   news?: { at: number; words: string }; ended?: { at: number; why: string }; room?: string // room: the circle it was started in
 }
-export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook }
+/** One line of a promise's trail that is no look. by: who it is from. you: a part they changed, or words they gave the
+ *  next look. room: what the room said to something it would buy. pact: Pact's own, such as that it asked the room. */
+export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" }
+/** notes: the newest first, as the trail is. asked: what Pact asked back when it couldn't read what they wrote into a
+ *  part, until they write again. asking: the shared job that is asked about something it would buy, while that is on. */
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string }
+/** A promise of somebody in a room, as the room's other members see it: what it is about, how it stands and what its
+ *  last look found. They can only read it. next: when it looks again. ended: when it was kept, broken or released. */
+export type RoomPromise = {
+  id: string; what: string; by?: number; rhythm?: string; state: PromiseLine["state"]
+  last?: { at: number; found: string }; next?: number; ended?: number
+}
+/** A room's promises: this person's own, which they open, and everyone else's by who gave them, as their Mac last said. */
+export type RoomPromises = { mine: RoomPromise[]; theirs: { member: string; at: number; list: RoomPromise[] }[] }
 /** What a promise is made from. See the command "promise". */
 export type PromiseParts = { what: string; by?: number; every?: Every; tell?: string; budgetCents?: number; first?: number }
 
@@ -399,6 +412,7 @@ export type Views = {
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } } // last: what stood in its blanks the last time. ran: its runs, the newest first. No part of the recipe
   & { [promise: `promise/${string}`]: PromiseWhole } // by its id, with its trail
+  & { [room: `roomPromises/${string}`]: RoomPromises } // by circle: the promises that were started in that room
   & { [done: `promises/${string}`]: { list: PromiseLine[]; total: number } } // promises/<how many>: the newest that many that have ended
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
@@ -498,7 +512,11 @@ export type Commands = {
   /** Changes one, pauses it, or releases it. Only what is named changes; null takes tell away. The budget is in the
    *  job's signed grant and stays as it was given. next: when
    *  it looks next. release: the person lets Pact off its word. seen: its news was read. */
-  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true }, void]
+  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; budgetCents?: number | null }, void] // budgetCents: its budget from now on, signed by the person as a fresh grant. null: none
+  /** Steers a promise in the person's own words, as a job is steered. What their words change of its parts is changed
+   *  and signed, and what is no part goes to the next look. changed: one line for each. ask: nothing changed, and this is
+   *  what Pact asks back. unread: no AI of theirs could read it, so all of it went to the next look. */
+  steerPromise: [{ id: string; words: string }, { changed: string[]; ask?: string; unread?: true }]
   notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }
