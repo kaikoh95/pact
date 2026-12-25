@@ -29,6 +29,7 @@ function bought(): Log {
 test("why a lamp was bought, in order", () => {
   assert.deepEqual(lines(bought()), [
     "you: Get me a desk lamp",
+    "pact: Open the shop",
     "ai: Buy Lamp B for $18.00 (It's the cheapest with next day delivery)",
     "pact: Pact asked you first (It always asks before paying)",
     "you: You said yes (On A MacBook)",
@@ -40,12 +41,13 @@ test("why a lamp was bought, in order", () => {
 test("each line has when it happened, and nothing changes the entries", () => {
   const log = bought()
   const before = structuredClone(log.entries)
-  assert.deepEqual(why(log.entries, store).map(l => l.at), [1, 7, 8, 9, 11, 12, 13])
+  assert.deepEqual(why(log.entries, store).map(l => l.at), [1, 6, 7, 8, 9, 11, 12, 13])
   assert.deepEqual(log.entries, before)
 })
 test("in someone else's proof there are no words, and it says less", () => {
   assert.deepEqual(lines(bought(), { deed: () => undefined, said: () => undefined } as never), [
     "you: A job was asked for",
+    "pact: Pact looked",
     "ai: Its AI chose to pay",
     "pact: Pact asked you first (It always asks before paying)",
     "you: You said yes (On A MacBook)",

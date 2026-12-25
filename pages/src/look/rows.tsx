@@ -8,9 +8,9 @@ export const MORE = 20 // brought by each "Show more"
 const LONG = 40 // from here on, only what is near the window is drawn
 
 /** How many to show. It starts over when `from` changes, such as a search. */
-export function useShown(from = "") {
-  const [shown, setShown] = useState({ from, many: FIRST })
-  const many = shown.from === from ? shown.many : FIRST
+export function useShown(from = "", first = FIRST) {
+  const [shown, setShown] = useState({ from, many: first })
+  const many = shown.from === from ? shown.many : first
   return [many, () => setShown({ from, many: many + MORE })] as const
 }
 

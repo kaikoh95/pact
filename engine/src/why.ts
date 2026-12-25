@@ -40,7 +40,8 @@ const ended = { stopped: "The job was stopped", failed: "The job didn't work", e
 export function why(entries: Entry[], words: Words): Why[] {
   const bodies = entries.map(e => e.event.body)
   const meanings = new Map(bodies.flatMap(b => (b.kind === "action.asked" ? [[b.action.id, b.action.meaning] as const] : [])))
-  // only what mattered: weighty or unsure things, anything asked about or refused, and anything chosen for a reason
+  // told in full: weighty or unsure things, anything asked about or refused, and anything chosen for a reason.
+  // The rest of what Pact did gets one line each once it is done
   const told = new Set(
     [...meanings].filter(([id, meaning]) => (meaning !== "look" && meaning !== "harmless") || words.deed(id)?.because !== undefined).map(([id]) => id),
   )
@@ -59,6 +60,7 @@ export function why(entries: Entry[], words: Words): Why[] {
   const devices = new Map<string, string>()
   const answered = new Map<string, boolean>()
   let acted = false
+  let looked = { line: -1, times: 0 } // Pact's last line of only looking, which the next look joins if nothing came between
   const visit = (id: string, to: number) => {
     const from = here.get(id)
     if (from !== undefined && friends.has(id)) lines.push({ words: `${name(id)} watched from ${clock(from)} to ${clock(to)}`, who: "other", at: to })
@@ -126,7 +128,15 @@ export function why(entries: Entry[], words: Words): Why[] {
           line("other", body.result === "done" ? pressed : `${pressed}, and ${body.result === "failed" ? "it didn't work" : "it may or may not have happened"}`)
           break
         }
-        if (!told.has(body.action)) break
+        if (!told.has(body.action) && body.result === "done") {
+          const look = meanings.get(body.action) === "look"
+          if (look && looked.line === lines.length - 1) lines[looked.line]!.words = `Pact looked ${++looked.times} times`
+          else {
+            line("pact", does ?? (look ? "Pact looked" : "Pact did something"))
+            if (look) looked = { line: lines.length - 1, times: 1 }
+          }
+          break
+        }
         if (body.result === "done") line("gate", does === undefined ? "It was done" : `Done: ${does}`)
         else line("gate", body.result === "failed" ? "It didn't work" : "It may or may not have happened", does)
         break
