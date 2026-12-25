@@ -2,11 +2,12 @@
 // runs the same rooms code as anyone. Its line is inside the Mac and a script answers instead of a person: no AI, no
 // meeting point, nothing real is bought. Their cards say practice, which no circle of real people takes, and Practice
 // has no invitations.
-import { mkdirSync, existsSync, rmSync } from "node:fs"
+import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Step } from "../../engine/src/types.ts"
 import type { Between, Card } from "./between.ts"
+import { withoutPhones, withPhone } from "./cards.ts"
 import type { Circles } from "./circles.ts"
 import type { Circle, RoomLine } from "./contract.ts"
 import { newId, openKeys, type Keyring } from "./keys.ts"
@@ -65,7 +66,8 @@ const BUTTON = "The button says “Buy now”"
 const WORDS = "“Lamp B, in the pretend shop. Nothing real is bought.”"
 
 type Hooks = Parameters<Circles["attach"]>[0]
-type Node = { id: Id; keys: Keyring; card: Card; under: Under; hooks?: Hooks; listeners: Set<(from: From, m: Between) => void> }
+// before: the cards this one had, oldest first. Only the person's own card changes, when a paired browser's key goes on or off it.
+type Node = { id: Id; keys: Keyring; card: Card; before: Card[]; under: Under; hooks?: Hooks; listeners: Set<(from: From, m: Between) => void> }
 type Friend = Node & { script: Script; rooms: Rooms; close(): void }
 
 export function openPractice(o: {
@@ -108,7 +110,7 @@ export function openPractice(o: {
   }
 
   function node(keys: Keyring, name: string, avatar: Kind): Node {
-    const me: Node = { id: keys.person.id, keys, card: card(keys, name, avatar), listeners: new Set(), under: undefined! }
+    const me: Node = { id: keys.person.id, keys, card: card(keys, name, avatar), before: [], listeners: new Set(), under: undefined! }
     const mesh: Mesh = {
       here: member => all().some(one => one.id === member),
       open: () => () => {},
@@ -122,14 +124,15 @@ export function openPractice(o: {
       onPictures: () => () => {},
     }
     const cards = () => Object.fromEntries(all().map(one => [one.id, one.card])) as Record<Id, Card>
+    const had = (member: Id): Card[] => all().filter(one => one.id === member).flatMap(one => [...one.before, one.card])
     me.under = {
       list: () => [{ id: PRACTICE }],
       of(circle) {
         if (circle !== PRACTICE) throw new Sorry("That circle isn't here.")
         return {
           me: me.id, keys: me.keys, mesh, cards: cards(),
-          history: (member: Id) => { const theirs = cards()[member]; return theirs ? [theirs] : [] },
-          card: (member: Id, v: number) => v === 1 ? cards()[member] : undefined,
+          history: (member: Id) => had(member),
+          card: (member: Id, v: number) => had(member).find(one => one.v === v),
         }
       },
       attach(given) { me.hooks = given },
@@ -243,6 +246,11 @@ export function openPractice(o: {
       const { keys } = keysIn("you")
       const { name, avatar } = o.me()
       you = node(keys, name, avatar)
+      // the keys of paired browsers that were on the card when Pact stopped are on it again
+      try {
+        const kept = (JSON.parse(readFileSync(cardsAt(), "utf8")) as Card[]).map(one => ({ ...you!.card, v: one.v, phones: one.phones }))
+        if (kept.length) [you.before, you.card] = [kept.slice(0, -1), kept.at(-1)!]
+      } catch { /* none was ever on it */ }
       you.hooks = hooks
       // every node's rooms listen as they open, so all of them are there before anything is said
       friends = people.map(friend)
@@ -256,6 +264,16 @@ export function openPractice(o: {
       })
     }
     return friends.map(one => one.id)
+  }
+
+  const cardsAt = () => join(folder, "you", "cards.json")
+  /** The person's next card in Practice, kept with those before it, as a card in any circle is. */
+  function recard(next: Card) {
+    if (!you || next === you.card) return
+    you.before = [...you.before, you.card]
+    you.card = next
+    writeFileSync(cardsAt(), JSON.stringify([...you.before, you.card]), { mode: 0o600 })
+    changed()
   }
 
   function close() {
@@ -298,6 +316,15 @@ export function openPractice(o: {
         people: all().map(({ id, card }) => ({ id, name: card.name, avatar: card.avatar, pact: card.pact.name, ...id === me && { you: true as const }, here: true, practice: true as const, macs: 1 })),
       }
     },
+    /** A paired browser's signing key for Practice goes on the person's card, once, as in any circle. */
+    phone(given: unknown) {
+      const { id, key } = Object(given) as Record<string, unknown>
+      const next = you && typeof id === "string" && /^[\w-]{1,64}$/.test(id) && typeof key === "string" && /^[0-9a-f]{64}$/.test(key) ? withPhone(you.card, { id, key }) : undefined
+      if (!next) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+      recard(next)
+    },
+    /** Paired browsers that were removed from this Mac: their keys go off the card. */
+    unphone(phones: Id[]) { if (you) recard(withoutPhones(you.card, phones)) },
     /** Takes Practice away, folder and all. The person's own rooms of it are theirs to forget. */
     remove() {
       close()

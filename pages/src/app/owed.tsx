@@ -52,7 +52,7 @@ function Owes({ share, room, me }: { share: Share; room: Room; me: string | unde
           Pay {name(share.to)} back
         </Button>
       )}
-      {!share.paid && share.to === me && <Act onPress={() => send("paid", { room: room.id, step: share.step, member: share.from, ...signedRoom(room, signer, { kind: "share.paid", step: share.step, member: share.from }) })}>I got it</Act>}
+      {!share.paid && share.to === me && <Act onPress={async () => send("paid", { room: room.id, step: share.step, member: share.from, ...(await signedRoom(room, signer, { kind: "share.paid", step: share.step, member: share.from })) })}>I got it</Act>}
       <Problem why={why} />
     </li>
   )

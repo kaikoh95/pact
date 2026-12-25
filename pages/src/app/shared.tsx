@@ -106,9 +106,9 @@ export function WhoDidWhat({ list, room }: { list: WorkList; room: Room }) {
   const news = useNews(back(list))
   const mine = list.asker === me.id
   const signer = useView("browsers")?.signer
-  const check = (part: PartLine, right: boolean, why?: string) => {
+  const check = async (part: PartLine, right: boolean, why?: string) => {
     const body = checkBody(list, part, right, why ?? "")
-    return send("checkPart", { room: room.id, list: list.id, part: part.id, right, ...(why && { why }), ...(body && signedIn(room, list, signer, body)) })
+    return send("checkPart", { room: room.id, list: list.id, part: part.id, right, ...(why && { why }), ...(body && (await signedIn(room, list, signer, body))) })
   }
   if (list.state === "draft") return null
   return (

@@ -75,7 +75,7 @@ export function Helping({ list, room }: { list: WorkList; room: Room }) {
       <p>
         You’re helping {asker} with {list.title}.
       </p>
-      <Act onPress={() => send("help", { room: room.id, list: list.id, yes: false, ...signedIn(room, list, signer, { kind: "help.ended", list: list.id }) })}>Stop helping</Act>
+      <Act onPress={async () => send("help", { room: room.id, list: list.id, yes: false, ...(await signedIn(room, list, signer, { kind: "help.ended", list: list.id })) })}>Stop helping</Act>
     </Card>
   )
 }
@@ -90,7 +90,7 @@ function Offer({ list, room, asker }: { list: WorkList; room: Room; asker: strin
   const title = `Help ${asker}?`
   const signer = useView("browsers")?.signer
   // a yes is written in the room's record as theirs; a "Not now" before any yes writes nothing there
-  const answer = (yes: boolean) => send("help", { room: room.id, list: list.id, yes, ...(yes && { minutes, keep, ...(next && { always: until }), ...signedIn(room, list, signer, { kind: "help.offered", list: list.id }) }) })
+  const answer = async (yes: boolean) => send("help", { room: room.id, list: list.id, yes, ...(yes && { minutes, keep, ...(next && { always: until }), ...(await signedIn(room, list, signer, { kind: "help.offered", list: list.id })) }) })
   return (
     <Card as="section" className="notice invited" role="group" aria-label={title}>
       <h2>{title}</h2>

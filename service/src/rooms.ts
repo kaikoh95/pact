@@ -106,6 +106,7 @@ export function openRooms(o: {
   const listeners = new Set<(room: Id) => void>()
   const waiting = new Map<Id, (entry: Entry<RoomBody>) => void>() // by nonce: who waits for what they signed
   const refusing = new Map<Id, (why: string) => void>() // by nonce: the same, for the keeper's "refused"
+  const adding = new Map<string, Promise<void>>() // by room and device: a device of one's own on its way into the record
   const doing = new Set<Id>(), gaveUp = new Set<Id>() // steps: being pressed now, and given up before anything was
   const told = new Set<Id>() // steps of one's own whose outcome has been said once
   const followed = new Map<Id, { mesh: unknown; off(): void }>() // by circle
@@ -578,12 +579,16 @@ export function openRooms(o: {
   }
 
   /** What a phone signed has to be this person's, and exactly what the command says. */
-  function fromPhone(r: Live, signed: unknown, body: RoomBody): Event<RoomBody> | undefined {
+  async function fromPhone(r: Live, signed: unknown, body: RoomBody): Promise<Event<RoomBody> | undefined> {
     if (signed === undefined) return
     const read = readBetween(JSON.stringify({ event: signed }), false)
     const event = read !== null && typeof read === "object" && "event" in read ? read.event as Event<RoomBody> : undefined
     const same = event && JSON.stringify(Object.entries(event.body).sort()) === JSON.stringify(Object.entries(body).sort())
     if (!same || event.log !== r.kept.id || event.by.as !== "person" || event.by.id !== r.kept.me) throw new Sorry(NOT_UNDERSTOOD)
+    // a key that the card has only just got is in the room's record before what it signed is looked at
+    const c = circle(r)
+    if (c) bringIn(r, c)
+    await adding.get(`${r.kept.id} ${event.by.device}`)
     return event
   }
   const stepIn = (r: Live, step: unknown) => {
@@ -596,7 +601,7 @@ export function openRooms(o: {
       const r = live_(room)
       if (typeof yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
       const body: RoomBody = { kind: "step.answered", step, asked: stepIn(r, step).hash, yes }
-      await put(r, "person", body, fromPhone(r, signed, body))
+      await put(r, "person", body, await fromPhone(r, signed, body))
     },
     async check({ room, step, right, signed }) {
       const r = live_(room)
@@ -605,7 +610,7 @@ export function openRooms(o: {
       const done = r.entries.find(e => e.event.body.kind === "step.done" && e.event.body.step === step)
       if (!done) throw new Sorry("That isn’t done yet.")
       const body: RoomBody = { kind: "step.checked", step, done: done.hash, found: right ? "right" : "wrong" }
-      await put(r, "person", body, fromPhone(r, signed, body))
+      await put(r, "person", body, await fromPhone(r, signed, body))
     },
 
     async openRoom(details) {
@@ -714,7 +719,7 @@ export function openRooms(o: {
     })
     const why = trouble(r)
     const own = { jobs: o.jobs?.(r.kept.id) ?? [], shares: {} }
-    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, ...why && { trouble: why } }
+    return { ...lineOf(r), rule, opener, until, people, steps, chat: r.kept.chat, mine: own, lists: [], shares: [], usedCents: 0, sign: { seen: { n: r.state.n, head: r.state.heads[r.state.n]! }, devices: (r.state.members[mine]?.devices ?? []).map(d => d.id) }, ...why && { trouble: why } }
   }
 
   // ---------- Following the circles ----------
@@ -755,7 +760,8 @@ export function openRooms(o: {
     for (const device of newDevices(mine.devices, devicesOf(card))) {
       // once: what is on its way to the record isn't signed again
       if (r.kept.outbox.some(({ body }) => body.kind === "device.added" && body.device.id === device.id)) continue
-      put(r, "person", { kind: "device.added", device }).catch(() => {})
+      const key = `${r.kept.id} ${device.id}`
+      adding.set(key, put(r, "person", { kind: "device.added", device }).then(() => {}, () => {}).finally(() => adding.delete(key)))
     }
   }
 
@@ -868,7 +874,7 @@ export function openRooms(o: {
       const r = live_(room)
       return {
         /** signed: what a phone of theirs signed, which has to be exactly this. */
-        sign: (as: "person" | "pact", body: RoomBody, signed?: unknown) => put(r, as, body, as === "person" ? fromPhone(r, signed, body) : undefined),
+        sign: async (as: "person" | "pact", body: RoomBody, signed?: unknown) => put(r, as, body, as === "person" ? await fromPhone(r, signed, body) : undefined),
         /** How much is waiting to be put in, for tests. */
         held: () => ({ ahead: r.ahead.size, heard: r.heard.size }),
         /** Asks the room as this person's Pact. The lines are what the room reads beside the title and the site. */

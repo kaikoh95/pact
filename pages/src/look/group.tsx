@@ -1,14 +1,14 @@
 // The group's question, the same in the room, on Now and on the layer: what was asked, who said what, and how it ended.
 import { useState } from "react"
-import type { RoomBody } from "../../../engine/src/types.ts"
 import type { GroupQuestion, Room } from "../../../service/src/contract.ts"
+import { signed } from "../app/phone-sign.ts"
 import { send, useView } from "../line.ts"
-import { away, phones } from "../wire.ts"
+import { away } from "../wire.ts"
 import { useAction } from "./action.ts"
 import { Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { cut } from "./people.tsx"
-import { checks, votes, type Parts } from "./vote.ts"
+import { checks, votes } from "./vote.ts"
 import { money, time } from "./words.ts"
 
 /** A late entry with both times, as the plan words it: "14:05, reached your Mac at 15:30". */
@@ -32,28 +32,15 @@ export const wantsAnswer = (step: GroupQuestion, room: Room) => {
   return step.state === "waiting" && !!step.you && !!me && step.answers[me.id] === undefined
 }
 
-/** Away from the Mac an answer is signed here, with this browser's own key for the circle. The Mac hears of that key
- *  before the first answer. Nothing: at the Mac, where the service signs, or where this can't be signed yet. */
-async function signed<B extends RoomBody>(circle: string, device: string | undefined, parts: Parts<B> | undefined) {
-  const phone = phones()
-  if (!phone || !device || !parts) return undefined
-  const mine = await phone(circle)
-  if (!mine.told) {
-    await send("circle", { id: circle, phone: { id: device, key: mine.key } })
-    await mine.heard()
-  }
-  return mine.write(parts.log, parts.by, parts.body, parts.seen)
-}
-
 export function Group({ step, room, open, level = 3 }: { step: GroupQuestion; room: Room; open?: () => void; level?: 2 | 3 }) {
   const me = room.people.find((person) => person.you)!
   const device = useView(away() ? "browsers" : undefined)?.signer?.device
   const vote = async (yes: boolean) => {
-    const event = await signed(step.sign.circle, device, device ? votes(step.sign, step.step, device, yes) : undefined)
+    const event = await signed(room, device ? votes(step.sign, step.step, device, yes) : undefined)
     return send("vote", { room: room.id, step: step.step, yes, ...(event && { signed: event }) })
   }
   const check = async (right: boolean) => {
-    const event = await signed(step.sign.circle, device, device ? checks(step.sign, step.step, device, right) : undefined)
+    const event = await signed(room, device ? checks(step.sign, step.step, device, right) : undefined)
     return send("check", { room: room.id, step: step.step, right, ...(event && { signed: event }) })
   }
   const name = (id: string) => {

@@ -333,7 +333,10 @@ export async function start(o: {
       const now = new Set(list.filter(one => one.what === "mine").map(one => one.id))
       const removed = [...paired ?? []].filter(id => !now.has(id))
       paired = now
-      if (removed.length) circles.unphone(removed)
+      if (removed.length) {
+        circles.unphone(removed)
+        practice.unphone(removed)
+      }
     }))
     const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => practice.close())
@@ -571,7 +574,7 @@ export async function start(o: {
             return
           }
           // an answer from a paired browser is signed there, and its key goes on the card first, as in any circle
-          if (details.phone !== undefined && !details.leave) return void await circles.handlers.circle!({ id: PRACTICE, phone: details.phone })
+          if (details.phone !== undefined && !details.leave) return practice.phone(details.phone)
           if (!details.leave) throw new Sorry("Practice can only be removed.")
           shared.forget(PRACTICE)
           practice.remove()

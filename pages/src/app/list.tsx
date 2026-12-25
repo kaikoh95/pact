@@ -184,7 +184,7 @@ export function YourList({ list }: { list: WorkList }) {
         {draft && (
           <>
             <Act onPress={() => send("list", { list: list.id, stop: true })}>Not now</Act>
-            <Act look="go" onPress={() => send("list", { list: list.id, send: true, ...(list.sign?.made && signedIn(room, list, signer, list.sign.made as ListBody)) })}>
+            <Act look="go" onPress={async () => send("list", { list: list.id, send: true, ...(list.sign?.made && (await signedIn(room, list, signer, list.sign.made as ListBody))) })}>
               Send
             </Act>
           </>
