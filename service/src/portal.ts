@@ -14,7 +14,7 @@ import type { Browser } from "./contract.ts"
 import { newId, writeSafe } from "./keys.ts"
 import { showOut } from "./leaving.ts"
 import { Sorry } from "./line.ts"
-import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
+import { newPushKeys, type PushKeys, type SealTo, type Subscriber } from "./push.ts"
 
 // home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
 export type Visit = { what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } // by: who was asked to bring them. mail: the address whose person confirmed an invitation, for whom this code was made
@@ -31,7 +31,7 @@ export type Guest = { name: string; note?: string; card: string; letIn(line: Sea
 
 // account: it says a second yes as one browser of that account, which is its person. also: the other browsers of a
 // friend who was let into a job. Whichever of them comes takes the visit.
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
 // A circle's code stays until it is answered or its time is over. theirs: the key that opened it first, and nobody else
 // comes in with it. shown: how often there were words for it. yes: the fingerprint of the card that was said yes to,
 // which isn't asked about again. Another card gets nowhere.
@@ -568,16 +568,19 @@ export function openPortal(o: {
       return browser.push.public
     },
     /** Where this browser's push service wakes it, or nothing: it wants no notices. */
-    notices(id: string, endpoint: string | null): void {
+    notices(id: string, endpoint: string | null, to?: SealTo): void {
       const browser = saved.browsers.find(b => b.id === id)
-      if (!browser || (browser.endpoint ?? null) === endpoint) return
+      if (!browser || ((browser.endpoint ?? null) === endpoint && browser.pushTo?.p256dh === to?.p256dh && browser.pushTo?.auth === to?.auth)) return
       if (endpoint === null) delete browser.endpoint
       else browser.endpoint = endpoint
+      // to: what a notice is sealed with for this browser. A browser from before 0.1.14 gives none
+      if (endpoint === null || !to) delete browser.pushTo
+      else browser.pushTo = to
       writeSafe(path, JSON.stringify(saved))
     },
     /** The key this browser signs with. */
     signsWith: (id: string) => saved.browsers.find(b => b.id === id)?.sign,
-    subscribers: (what: "mine" | "second" = "mine"): Subscriber[] => saved.browsers.flatMap(b => b.what === what && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push }] : []),
+    subscribers: (what: "mine" | "second" = "mine"): Subscriber[] => saved.browsers.flatMap(b => b.what === what && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push, ...b.pushTo && { to: b.pushTo } }] : []),
     list(): Browser[] {
       expire()
       return saved.browsers.map(shown)

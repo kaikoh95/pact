@@ -8,6 +8,7 @@ import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
+import { ChatStrip, Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { ClosingAsk } from "./closing.tsx"
 import { FriendStrip } from "./friends.tsx"
@@ -56,6 +57,7 @@ function Under({ path }: { path: string }) {
         <li key={circle.id}>
           <Link to={`/circles/${circle.id}`} aria-current={path === `/circles/${circle.id}` ? "page" : undefined}>
             <span>{circle.name}</span>
+            {circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}
           </Link>
         </li>
       ))}
@@ -65,6 +67,7 @@ function Under({ path }: { path: string }) {
 
 function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const now = useView("now")
+  const unseen = unseenIn(useView("circles")).lines // what came in the rooms' chats and isn't looked at
   const [, first, id] = path.split("/")
   // A job is found under Now while it goes on, and under History once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
@@ -82,6 +85,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
               <Link to={to} aria-current={section === to && !(to === "/circles" && id) ? "page" : undefined}>
                 <Icon name={icon} />
                 <span>{name}</span>
+                {to === "/circles" && <Unseen count={unseen} />}
               </Link>
               {to === "/circles" && <Under path={path} />}
             </li>
@@ -217,6 +221,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
         <ClosingAsk />
         <CallStrip />
         <FriendStrip path={path} />
+        <ChatStrip path={path} />
         {/* A page stands in its own shape from the start, while who they are is on its way. */}
         {route(path)}
       </main>

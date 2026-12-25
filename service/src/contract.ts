@@ -244,6 +244,13 @@ export type Stage = {
 
 export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number; beside?: string } // beside: what tells them from another of the same name
 export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
+/** One line of a circle's chat. who, words: what a member wrote. pact: their Pact wrote it for them. job: a shared job began
+ *  or ended, and who, if anyone, began it. */
+export type ChatLine = { id: string; at: number; who?: string; words?: string; pact?: true; job?: { room: string; title: string; is: "started" | "ended" } }
+/** A circle's chat as this person has it on this Mac. lines: the newest. more: there are older ones, see the command.
+ *  unseen: how many came that they haven't looked at. mute: no notice of it. pact: their Pact may answer here, and
+ *  pactName is what it is spoken to by. answering: it is writing an answer now. */
+export type CircleChat = { circle: string; lines: ChatLine[]; more: boolean; unseen: number; mute: boolean; pact: boolean; pactName: string; answering?: true }
 export type Circle = {
   id: string; name: string; people: Person[]; starter: string
   asks?: { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string }[] // mail: they accepted the invitation mailed to that address
@@ -252,6 +259,7 @@ export type Circle = {
   wishes?: { id: string; by: string }[] // on the starter's Mac: who would like to bring someone in. by: the member's id
   wished?: { person: string; from: string } // on the Mac of someone who asked the starter to bring a person from another circle in, while that waits
   myMacs?: { id: string; you?: true }[] // this person's own Macs on their card here, when there is more than one. you: this Mac
+  chat?: { unseen: number; mute?: true; by?: string[]; job?: true } // its chat: what came and isn't looked at, by whom, and whether a shared job began. Nothing: all is seen
   mailed?: { id: string; to: string; until: number; accepted?: true }[] // who confirmed an invitation into this circle and hasn't joined yet: their place is kept. accepted: the circle's own invitation is with them
 }
 
@@ -336,7 +344,7 @@ export type Views = {
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
-} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
+} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
@@ -413,7 +421,11 @@ export type Commands = {
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   // lostMac: the id of another Mac of one's own, from myMacs, which is taken off the card. phone: one's own paired browser, with the signing key it made for this circle
   circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; unmail?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void] // wish: the starter's answer to one of wishes
-  notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
+  /** A circle's chat. say: a line to everyone in it. seen: it is open and looked at now. mute, pact: its two switches.
+   *  before: the lines older than the one of this id are wanted, and come back. */
+  chat: [{ circle: string; say?: string; seen?: true; mute?: boolean; pact?: boolean; before?: string }, { lines: ChatLine[]; more: boolean } | void]
+  // keys: what the browser's own push service gave it to seal a notice to. With them a notice can name a room
+  notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }
     | { use: string } | { mine: string } | { drop: string } | { stop: true }), void] // parts: the whole list again, those with an id unchanged. mine: do it on my Mac

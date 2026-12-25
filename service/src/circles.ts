@@ -1544,6 +1544,8 @@ export function openCircles(o: {
       const c = live_(circle)
       return {
         me: meOf(c), keys: c.keys!, list: listOf(c.kept), mesh: c.mesh! as Mesh,
+        /** Who is in it now: on the newest list, and not one who has left since. */
+        members: membersOf(c.kept).map(m => m.id), name: listOf(c.kept).name,
         cards: Object.fromEntries(Object.keys(c.kept.cards).filter(m => inList(c.kept, m)).map(m => [m, cardOf(c.kept, m)!])) as Record<Id, Card>,
         /** Every card of theirs that this Mac has, the oldest first. */
         history: (member: Id): Card[] => (c.kept.cards[member] ?? []).map(s => s.what),
@@ -1554,6 +1556,11 @@ export function openCircles(o: {
       }
     },
     attach(hooks: NonNullable<typeof rooms>): void { rooms = hooks },
+    /** Whether this Mac is out of that circle, or it is no longer here. One that only can't be opened isn't gone. */
+    gone(circle: Id): boolean {
+      const c = live.get(circle)
+      return !c || !!c.kept.over || !!c.kept.gone
+    },
     /** The name of a circle that this member is in now. Nothing: the circle is gone here, or they aren't in it. */
     memberIn(circle: Id, member: Id): string | undefined {
       const c = live.get(circle)

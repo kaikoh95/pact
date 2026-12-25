@@ -1,11 +1,16 @@
 // "Pact needs you" on a locked phone. The Mac asks the phone's own push service to wake the page, and sends no contents
 // at all: what the phone then shows is written in the page's worker. The push service still sees this Mac's address,
 // which phone is meant, and when.
-import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto"
+//
+// A notice of a room's chat names the room and who wrote. Those few words are sealed to the browser's own keys before
+// they go (RFC 8291), so the push service sees how long they are and nothing of them. What was written never goes.
+import { createCipheriv, createECDH, createHmac, createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 
 /** One pair for each browser, so that two of them can't be linked. */
 export type PushKeys = { private: JsonWebKey; public: string }
-export type Subscriber = { id: string; endpoint: string; keys: PushKeys }
+/** What a browser's push service gave it, for sealing a notice to that browser: its public key and a secret. */
+export type SealTo = { p256dh: string; auth: string }
+export type Subscriber = { id: string; endpoint: string; keys: PushKeys; to?: SealTo }
 export type Said = "sent" | "gone" | "later"
 
 const AGAIN = 60_000
@@ -27,14 +32,41 @@ export function newPushKeys(): PushKeys {
   return { private: jwk, public: Buffer.concat([Buffer.of(4), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]).toString("base64url") }
 }
 
-/** contact: where the push service may complain. It is the portal's address, never the person's. */
-export async function wake(endpoint: string, keys: PushKeys, o: { contact: string; now: number }): Promise<Said> {
+const MOST = 3000 // bytes of a sealed notice: push services take about 4000
+
+export const sealable = (to: unknown): to is SealTo => {
+  const given = Object(to) as Record<string, unknown>, bytes = (value: unknown, length: number) => typeof value === "string" && /^[\w-]+$/.test(value) && Buffer.from(value, "base64url").length === length
+  return bytes(given.p256dh, 65) && bytes(given.auth, 16)
+}
+
+/** The words as only that browser can read them: one record of aes128gcm, as RFC 8291 has it. */
+export function sealFor(to: SealTo, words: string): Buffer {
+  const theirs = Buffer.from(to.p256dh, "base64url"), text = Buffer.from(words)
+  if (text.length > MOST) throw new Error("too long")
+  const mine = createECDH("prime256v1"), ours = mine.generateKeys(), salt = randomBytes(16)
+  const hmac = (key: Buffer, ...parts: (Buffer | string)[]) => { const made = createHmac("sha256", key); for (const part of parts) made.update(part); return made.digest() }
+  const first = hmac(Buffer.from(to.auth, "base64url"), mine.computeSecret(theirs))
+  const second = hmac(salt, hmac(first, "WebPush: info\0", theirs, ours, "\x01"))
+  const key = hmac(second, "Content-Encoding: aes128gcm\0\x01").subarray(0, 16), nonce = hmac(second, "Content-Encoding: nonce\0\x01").subarray(0, 12)
+  const cipher = createCipheriv("aes-128-gcm", key, nonce), sealed = Buffer.concat([cipher.update(Buffer.concat([text, Buffer.of(2)])), cipher.final(), cipher.getAuthTag()])
+  const size = Buffer.alloc(4)
+  size.writeUInt32BE(4096)
+  return Buffer.concat([salt, size, Buffer.of(ours.length), ours, sealed])
+}
+
+/** contact: where the push service may complain. It is the portal's address, never the person's.
+ *  sealed: a notice's few words, sealed to the browser. Without them the request is empty. */
+export async function wake(endpoint: string, keys: PushKeys, o: { contact: string; now: number; sealed?: { to: SealTo; words: string; topic: string } }): Promise<Said> {
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url")
   const said = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(o.now / 1000) + 3600, sub: o.contact })}`
   const signature = sign("sha256", Buffer.from(said), { key: createPrivateKey({ key: keys.private, format: "jwk" }), dsaEncoding: "ieee-p1363" })
   const answer = await fetch(endpoint, {
     method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000),
-    headers: { authorization: `vapid t=${said}.${signature.toString("base64url")}, k=${keys.public}`, ttl: "600", urgency: "high", topic: "pact" },
+    headers: {
+      authorization: `vapid t=${said}.${signature.toString("base64url")}, k=${keys.public}`, ttl: "600", urgency: "high", topic: o.sealed?.topic ?? "pact",
+      ...o.sealed && { "content-encoding": "aes128gcm", "content-type": "application/octet-stream" },
+    },
+    ...o.sealed && { body: new Uint8Array(sealFor(o.sealed.to, o.sealed.words)) },
   }).catch(() => undefined)
   if (answer?.ok) return "sent"
   return answer && (answer.status === 404 || answer.status === 410) ? "gone" : "later"
@@ -122,3 +154,13 @@ export function openNotices(o: {
     close: come,
   }
 }
+
+/** What a notice of a room's chat says on the phone: the room, who wrote, whether a shared job began, and the room's id
+ *  for the tap. It is made from these alone, so no word that anybody wrote can be in it. */
+export type ChatPush = { chat: { circle: string; room: string; by: string[]; job: boolean } }
+const short = (name: string) => [...name.replace(/\s+/g, " ").trim()].slice(0, 60).join("")
+export const chatPush = (o: { circle: string; room: string; by: string[]; job: boolean }): ChatPush =>
+  ({ chat: { circle: o.circle.slice(0, 64), room: short(o.room), by: o.by.slice(0, 3).map(short), job: o.job } })
+
+/** A push service's topic for one room, so that a newer notice takes the place of one that still waits: 32 signs at most. */
+export const topicOf = (circle: string) => `pact-${Buffer.from(circle).toString("base64url").replace(/[^\w-]/g, "").slice(0, 27)}`
