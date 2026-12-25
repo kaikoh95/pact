@@ -1,21 +1,18 @@
-// One stream of one window, for watching and recording: the display with only that window on it, cut to the window.
-// ScreenCaptureKit's filter for a single window stalls after about a second.
+// The display with only that window on it, cut to the window: ScreenCaptureKit's filter for a single window
+// stalls after about a second.
 import AppKit
 import CoreMedia
 import CoreVideo
 import ScreenCaptureKit
 import os
 
-/// What comes out of a window's stream.
 enum Sample: @unchecked Sendable {
   case picture(CVPixelBuffer, CMTime)
   case sound(CMSampleBuffer)
-  /// The stream says that there is nothing new. Time passed all the same.
   case nothing
 }
 typealias Sink = @Sendable (Sample) -> Void
 
-/// Watching alone is small and slow. A recording is bigger, with sound, and serves for watching as well.
 struct Profile: Equatable, Sendable {
   var width, height, rate: Int
   var sound: Bool
@@ -23,14 +20,11 @@ struct Profile: Equatable, Sendable {
   static let recording = Profile(width: 1280, height: 800, rate: 10, sound: true)
 }
 
-/// One window's pictures, and sound.
 protocol Frames: Sendable {
   func start(_ window: Seen) async throws
-  /// The same stream goes on with another window, or with this one where it is now.
   func aim(_ window: Seen) async throws
   func stop() async
 }
-/// `stopped` is called when the system ends the stream by itself.
 typealias MakeFrames = @Sendable (Profile, @escaping Sink, _ stopped: @escaping @Sendable () -> Void) -> any Frames
 
 final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
@@ -49,7 +43,6 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     self.stopped = stopped
   }
 
-  /// Where a window is on the display that has most of it, in that display's own points.
   static func cut(_ window: CGRect, displays: [CGRect]) -> (display: Int, source: CGRect)? {
     let areas = displays.map { display in
       let shared = display.intersection(window)
@@ -104,13 +97,11 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     configuration.queueDepth = 5
     configuration.includeChildWindows = false
     configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    // The person's pointer belongs in the picture only while they can be in this window.
     configuration.showsCursor = Windows.order().first == window.id
     configuration.capturesAudio = profile.sound
     configuration.sampleRate = 48000
     configuration.channelCount = 1
     configuration.excludesCurrentProcessAudio = true
-    // What lies over it and belongs with it, for whoever asked for that. The cut stays the window's own.
     let over = window.over.isEmpty ? [] : all.windows.filter { window.over.contains($0.windowID) }
     return (SCContentFilter(display: all.displays[cut.display], including: [now] + over), configuration)
   }

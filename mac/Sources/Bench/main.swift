@@ -1,4 +1,3 @@
-// The only thing that opens windows for the bench tests. Each is behind everything and never active.
 //   Bench window <url> <x> <y> <w> <h> <seconds>     our own WKWebView (x, y from the screen's top left)
 //   Bench cover <x> <y> <w> <h> <seconds>            an opaque window in front, to cover another
 //   Bench chromium <url> <x> <y> <w> <h> <seconds>   Playwright's Chromium with a new profile folder
@@ -20,7 +19,6 @@ app.setActivationPolicy(.accessory)
 func frontPid() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
 let frontAtStart = frontPid()
 
-/// Lines on the input, then nil when it ends, on the main actor.
 func listen(_ heard: @escaping @MainActor (String?) -> Void) {
   Thread.detachNewThread {
     while let line = readLine() { DispatchQueue.main.async { heard(line) } }
@@ -41,7 +39,6 @@ let signals = [SIGTERM, SIGINT].map { number in
   source.resume()
   return source
 }
-// Somebody who comes back gets their screen at once.
 let watch = DispatchSource.makeTimerSource(queue: .main)
 watch.schedule(deadline: .now() + 0.5, repeating: 0.5)
 watch.setEventHandler { MainActor.assumeIsolated { () -> Void in if !Presence.nobodyThere(Presence.readings()) { finish() } } }

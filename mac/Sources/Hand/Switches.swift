@@ -1,4 +1,3 @@
-// The three switches in System Settings. Looking never asks for anything.
 import AVFoundation
 import AppKit
 import ApplicationServices
@@ -10,7 +9,6 @@ struct SwitchState: Codable, Equatable, Sendable {
 actor Switches {
   struct Access: Sendable {
     var check: @Sendable () -> SwitchState
-    /// Has macOS ask once, so that Pact is in the list.
     var ask: @Sendable (Ask.OpenSwitch.Which) -> Void
     var show: @Sendable (URL) -> Void
 
@@ -48,7 +46,6 @@ actor Switches {
     return known
   }
 
-  /// Tells if one changed since last looked at.
   func look() {
     let now = access.check()
     guard now != known else { return }

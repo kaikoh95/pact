@@ -16,10 +16,8 @@ let package = Package(
     .executableTarget(name: "PactHand", dependencies: ["Hand"]),
     .executableTarget(name: "Pact", dependencies: ["Hand"]),
     .executableTarget(name: "Bench"),
-    // The Mac's ears and mouth: a program of its own, which decides nothing.
     .target(name: "Voice"),
     .executableTarget(name: "PactVoice", dependencies: ["Voice"]),
-    // The clean window, for a part of somebody else's job: a program of its own, with nothing of the person's.
     .executableTarget(name: "PactClean"),
     .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),

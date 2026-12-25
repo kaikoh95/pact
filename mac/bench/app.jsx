@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client"
-import { useState, useRef } from "react"
+import { useState } from "react"
 const p = new URLSearchParams(location.search), n = Number(p.get("n") ?? 300), me = p.get("me") ?? "?"
 export const log = (what) => fetch("/log?me=" + me, { method: "POST", keepalive: true, body: JSON.stringify({ t: Date.now(), focus: document.hasFocus(), seen: document.visibilityState, ...what }) })
 for (const type of ["pointerdown", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "keydown", "input", "change", "focusin", "submit", "paste", "beforeinput"])
@@ -39,7 +39,6 @@ function App() {
     <footer>Last line of the page</footer>
   </main>
 }
-// A menu that is open over lines of text, and buttons that something lies on. `late` opens its dialog after 800 ms.
 function Over() {
   const [late, setLate] = useState(false)
   const at = (left, top, width = 90) => ({ position: "absolute", left, top, width, height: 24, background: "#eee", zIndex: 5, display: "block", font: "13px sans-serif" })
@@ -64,7 +63,6 @@ function Over() {
     {Array.from({ length: 18 }, (_, i) => <p key={i} style={{ margin: 0 }}>Words of the page that lie under the open menu, line after line of them.</p>)}
   </main>
 }
-// Every everyday kind of field. Those with `-off` are disabled.
 function Kinds() {
   const row = { margin: "0 8px 6px 0", display: "inline-block", verticalAlign: "top" }
   const inputs = [["number", "Quantity", "2"], ["date", "Arrival", "2027-03-05"], ["time", "Pickup", "09:30"], ["month", "Card expiry", "2027-03"],

@@ -1,16 +1,12 @@
-// The .mp4 of one recording, written as it goes in pieces of two seconds, so that a crash loses at most the last one.
 import AVFoundation
 
-/// What `recordEnd` answers. `gaps`: each time that isn't in the file, from and to, in Unix milliseconds.
-/// `small`: a second file beside it, 640 wide, with fresh pictures at the same places.
+/// `gaps`: from and to, in Unix milliseconds.
 struct Recorded: Encodable, Equatable, Sendable {
   var seconds: Double, bytes: Int
   var gaps: [[Double]] = []
   var small: String?
 }
 
-/// The second, smaller file of a recording: pictures only, 640 wide, a fresh one every two seconds as the full one has.
-/// A browser draws a step's first picture from it. If it can't be written, the recording goes on without it.
 private final class Small {
   let file: URL
   private let writer: AVAssetWriter
@@ -18,14 +14,13 @@ private final class Small {
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor
   private var broken = false
 
-  /// "Lamp.mp4" has "Lamp small.mp4" beside it.
   static func beside(_ file: URL) -> URL {
     file.deletingLastPathComponent().appending(path: file.deletingPathExtension().lastPathComponent + " small.mp4")
   }
 
   init?(beside full: URL, like size: Profile) {
     file = Self.beside(full)
-    try? FileManager.default.removeItem(at: file) // an earlier one of this same recording
+    try? FileManager.default.removeItem(at: file)
     guard let writer = try? AVAssetWriter(outputURL: file, fileType: .mp4) else { return nil }
     self.writer = writer
     writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
@@ -57,7 +52,6 @@ private final class Small {
     try? FileManager.default.removeItem(at: file)
   }
 
-  /// The file's path, or nil if it came to nothing.
   func finish(_ done: @escaping @Sendable (String?) -> Void) {
     guard !broken, writer.status == .writing else {
       cancel()
@@ -81,7 +75,7 @@ final class Movie: @unchecked Sendable {
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor
   private let small: Small?
   private let failed: @Sendable () -> Void
-  /// The time of day in Unix milliseconds. The streams' clock stands still while the Mac sleeps; this one doesn't.
+  /// Unix milliseconds. The streams' clock stands still while the Mac sleeps; this one doesn't.
   private let wall: @Sendable () -> Double
 
   // Only on the queue.
@@ -89,13 +83,10 @@ final class Movie: @unchecked Sendable {
   private var lastAt = CMTime.zero
   private var began: CMTime?
   private var held = false, over = false
-  /// Time the Mac slept is left out of the file: since when it sleeps, and how much has been left out.
   private var sleptFrom: (host: CMTime, wall: Double)?
   private var left = CMTime.zero
   private var gaps: [[Double]] = []
-  /// When the two clocks were last compared, and how far apart they were.
   private var looked: (wall: Double, apart: Double)?
-  /// Where the sound in the file ends.
   private var soundEnds: CMTime?
   private var startedAt: Double?
   private var waiting: [CheckedContinuation<Double?, Never>] = []
@@ -103,7 +94,6 @@ final class Movie: @unchecked Sendable {
 
   private static func now() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
-  /// A time of day that went ahead of the streams' clock is a sleep nobody told us of.
   private func compareClocks() {
     guard began != nil, sleptFrom == nil, let before = looked else { return }
     let time = wall(), apart = time - Self.now().seconds * 1000
@@ -116,7 +106,6 @@ final class Movie: @unchecked Sendable {
     looked = (time, time - Self.now().seconds * 1000)
   }
 
-  /// Refuses a file that is there already.
   init(file: URL, wall: @escaping @Sendable () -> Double, failed: @escaping @Sendable () -> Void) throws {
     let folder = file.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -167,7 +156,6 @@ final class Movie: @unchecked Sendable {
     }
   }
 
-  /// The time of day of the first picture in Unix milliseconds, once there is one. Nil if the file ends without any.
   func begun() async -> Double? {
     await withCheckedContinuation { one in
       queue.async { [self] in
@@ -181,7 +169,6 @@ final class Movie: @unchecked Sendable {
     waiting = []
   }
 
-  /// Held, nothing goes in, not even the last picture again.
   func hold(_ on: Bool) { queue.async { [self] in held = on } }
 
   func sleeping(_ on: Bool) {
@@ -198,7 +185,6 @@ final class Movie: @unchecked Sendable {
     }
   }
 
-  /// The same picture again, so that a still page has its length and the pieces go on.
   private func repeatStill() {
     compareClocks()
     let now = Self.now() - left
@@ -206,7 +192,6 @@ final class Movie: @unchecked Sendable {
   }
 
   private func append(_ sound: CMSampleBuffer) {
-    // Sound from before the first picture has no place in the file.
     guard let began else { return }
     let at = CMSampleBufferGetPresentationTimeStamp(sound) - left
     guard at >= began, fillSilence(before: at, like: sound), audio.isReadyForMoreMediaData, let placed = Self.placed(sound, at: at) else { return }
@@ -214,8 +199,7 @@ final class Movie: @unchecked Sendable {
     soundEnds = at + CMSampleBufferGetDuration(sound)
   }
 
-  /// The writer closes a gap in the sound by moving what follows up, away from its pictures. So a gap, as while
-  /// there was no window, is filled. False while the writer can't take it all yet.
+  /// The writer closes a gap in the sound by moving what follows up, away from its pictures. So a gap is filled.
   private func fillSilence(before at: CMTime, like sound: CMSampleBuffer) -> Bool {
     var from = soundEnds ?? began!
     while (at - from).seconds > 0.05 {
@@ -239,7 +223,6 @@ final class Movie: @unchecked Sendable {
     return copy
   }
 
-  /// Silence in the same format as `sound`.
   private static func silence(seconds: Double, at: CMTime, like sound: CMSampleBuffer) -> CMSampleBuffer? {
     guard let format = CMSampleBufferGetFormatDescription(sound),
           let kind = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return nil }
@@ -262,7 +245,7 @@ final class Movie: @unchecked Sendable {
       began = at
       writer.startSession(atSourceTime: at)
       small?.begin(at: at)
-      startedAt = wall() - (Self.now() - at).seconds * 1000 // nothing left out yet
+      startedAt = wall() - (Self.now() - at).seconds * 1000
       clocksFromHere()
       answerWaiting()
     }
@@ -276,7 +259,6 @@ final class Movie: @unchecked Sendable {
     if writer.status == .failed { failed() }
   }
 
-  /// Finishes the file. `toNow`: the last picture holds until now.
   func finish(toNow: Bool) async -> Recorded {
     await withCheckedContinuation { (done: CheckedContinuation<Recorded, Never>) in
       queue.async { [self] in
@@ -290,7 +272,6 @@ final class Movie: @unchecked Sendable {
           small?.cancel()
           return done.resume(returning: Recorded(seconds: 0, bytes: 0))
         }
-        // What came after the end of the file, for a sleep or a window that never came back.
         if let from = sleptFrom {
           gaps.append([from.wall, wall()])
         } else if !toNow {
@@ -318,7 +299,6 @@ final class Movie: @unchecked Sendable {
     (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
   }
 
-  /// What an earlier writer of this same file left beside it.
   private static func clearLeftovers(of file: URL) {
     let folder = file.deletingLastPathComponent(), prefix = file.lastPathComponent + ".sb-"
     for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(prefix) {

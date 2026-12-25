@@ -1,6 +1,3 @@
-// The clean windows, as the hands keep them: one PactClean for each part of somebody else's job, started when the service
-// first asks for an address there, and gone with the part. It is told where to go by its input, never typed at, and its
-// windows are those of "pact.clean" whatever program they seem to belong to.
 import Foundation
 import os
 
@@ -15,7 +12,7 @@ public final class Cleans: @unchecked Sendable {
 
   private final class One: @unchecked Sendable {
     let process = Process(), input = Pipe(), output = Pipe()
-    var rest = Data() // only the reading queue touches it
+    var rest = Data()
 
     /// By its input: what a program was started with, anybody on the Mac can list.
     func go(_ url: String) throws {
@@ -31,14 +28,11 @@ public final class Cleans: @unchecked Sendable {
 
   init(program: URL = Cleans.beside, say: @escaping @Sendable (Told) -> Void) { (self.program, self.say) = (program, say) }
 
-  /// PactClean lies beside whatever program this is, in the app and in a build.
   static var beside: URL {
     (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent().appendingPathComponent("PactClean")
   }
 
-  /// What a program that has gone, however it went, left behind: downloads that never became whole, which PactClean
-  /// keeps under this name until they are (the same word is in its main.swift), and what AppKit kept of a program of
-  /// that name for its next start. In the app there is no such thing: there its preferences are the app's own.
+  /// PactClean keeps unfinished downloads under this name (the same word is in its main.swift).
   static func clear(_ folder: String) {
     for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(".pact-coming-") {
       try? FileManager.default.removeItem(atPath: "\(folder)/\(name)")
@@ -48,7 +42,6 @@ public final class Cleans: @unchecked Sendable {
 
   func part(of pid: pid_t) -> String? { parts.withLock { $0.first { $0.value.process.processIdentifier == pid }?.key } }
 
-  /// The part's program on its way to the address.
   func open(_ ask: Ask.Clean, url: String) throws -> pid_t {
     guard let address = URLComponents(string: url), ["http", "https"].contains(address.scheme?.lowercased() ?? ""), address.host?.isEmpty == false
     else { throw Sorry("Pact can only open web addresses.") }
@@ -90,7 +83,6 @@ public final class Cleans: @unchecked Sendable {
     }
   }
 
-  /// Back within a second, with the program gone: asked by ending its input, and made to after that.
   func end(part: String) async {
     guard let one = parts.withLock({ $0.removeValue(forKey: part) }) else { return }
     try? one.input.fileHandleForWriting.close()

@@ -64,7 +64,7 @@ struct VisitTests {
   }
   @Test func theSecretNeverLeavesForTheBrowser() {
     #expect(visit("https://example.com/#code=s3cret-s3cret-s3cret") == .refuse)
-    #expect(visit("http://localhost:4180/#code=x") == .refuse) // us by another name
+    #expect(visit("http://localhost:4180/#code=x") == .refuse)
     #expect(visit("http://127.0.0.1@example.com/") == .outside)
   }
 }

@@ -1,9 +1,6 @@
-// The three ways of looking: see (controls, words and a picture), still (a picture for a list) and glance (the words
-// drawn in one place).
 import CoreGraphics
 import Foundation
 
-/// What looking asks of the Mac, so that the looks can be tried on a window that moves, with none on the screen.
 struct Eye: Sendable {
   var find: @Sendable (_ window: Int) throws -> Seen
   var settle: @Sendable (Seen, Duration) async throws -> Void
@@ -11,7 +8,6 @@ struct Eye: Sendable {
   var take: @Sendable (Seen, _ longest: Int) async throws -> (image: CGImage, scale: Double)
   var words: @Sendable (Seen, Frame) async throws -> String
   var describe: @Sendable (_ window: Int) throws -> Window
-  /// What lies over the window and belongs with it, front to back.
   var over: @Sendable (Seen) -> [(entry: Windows.Entry, system: Bool)] = { _ in [] }
 
   static let this = Eye(
@@ -28,14 +24,11 @@ struct Eye: Sendable {
 }
 
 enum See {
-  /// Within a point, where it is and how large.
   private static func same(_ a: Seen, _ b: Seen) -> Bool {
     let (a, b) = (a.frame, b.frame)
     return max(abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.width - b.width), abs(a.height - b.height)) <= 1
   }
 
-  /// `stream` waits by the window's own stream, and says no if it has none. Every place in the answer is counted from
-  /// one frame of the window: the controls, the words, the picture and the window's own frame.
   static func sight(_ ask: Ask.See, marks: Marks, eye: Eye = .this,
                     stream: @Sendable (CGWindowID, Duration) async -> Bool = { _, _ in false }) async throws -> Sight {
     var seen = try eye.find(ask.window)
@@ -44,10 +37,9 @@ enum See {
     if ask.settle > 0 {
       let first = seen
       try await settle(limit: .milliseconds(ask.settle), stream: { await stream(first.id, $0) }, pictures: { try await eye.settle(first, $0) })
-      seen = try eye.find(ask.window) // it may have moved meanwhile
+      seen = try eye.find(ask.window)
     }
     let all = ask.all ?? false
-    // What lies over it is in the picture, and told beside the list. Found once, so that both say the same.
     let above = eye.over(seen)
     seen.over = above.map(\.entry.id)
 
@@ -57,7 +49,6 @@ enum See {
     if let taken {
       (nodes, controls) = taken.listed
     } else {
-      // No picture: the list alone, read again if the window moved under it.
       for _ in 0..<3 {
         (nodes, controls) = try await eye.look(seen, all)
         var now = try eye.find(ask.window)
@@ -69,7 +60,6 @@ enum See {
 
     let names = await marks.keep(controls, nodes: nodes, window: ask.window, all: all)
     var picture: String?
-    // the picture has the numbers of the list, so it is drawn once they are given
     if let taken, let wanted = ask.picture {
       let shown = Set(taken.shown.1.map { taken.shown.0[$0.node].element })
       let shows = controls.map { shown.contains(nodes[$0.node].element) }
@@ -104,7 +94,7 @@ enum See {
   /// Nothing for a place that touches a password field, and nothing of a window that moved while it was read.
   static func glance(_ ask: Ask.Glance, eye: Eye = .this) async throws -> [String: String] {
     var seen = try eye.find(ask.window)
-    seen.over = eye.over(seen).map(\.entry.id) // what is drawn there is what the picture of the window shows
+    seen.over = eye.over(seen).map(\.entry.id)
     let at = CGRect(x: ask.at.x, y: ask.at.y, width: ask.at.w, height: ask.at.h).insetBy(dx: -4, dy: -4)
     func secretThere() async throws -> Bool {
       try await eye.look(seen, false).1.contains {
@@ -122,16 +112,12 @@ enum See {
     return ["words": try secret || !same(eye.find(ask.window), seen) ? "" : words]
   }
 
-  /// `listed` is the list that was asked for, `shown` what shows.
   private struct Taken { let image: CGImage, scale: Double, black: [Frame], listed: ([Node], [Named]), shown: ([Node], [Named]) }
 
-  /// A frame of no size is not drawn.
   static func tags(_ places: [Frame], shows: [Bool]) -> [Frame] {
     zip(places, shows).map { $1 ? $0 : Frame(x: 0, y: 0, w: 0, h: 0) }
   }
 
-  /// A picture whose private fields were in the same place before and after it was taken, with the window where it
-  /// was throughout. `seen` is left as the frame of the last try. Nil after three tries.
   private static func blanked(_ seen: inout Seen, _ window: Int, hidden: Private, longest: Int, all: Bool, eye: Eye) async throws -> Taken? {
     func places(_ controls: [Named]) -> [Frame] { controls.filter(hidden.hides).map(\.control.at) }
     var before: [Frame]?
@@ -161,14 +147,10 @@ enum See {
     return nil
   }
 
-  // MARK: - Waiting for it to stop changing
-
-  /// By the watched window's stream, or else by pictures of its own.
   static func settle(limit: Duration, stream: (Duration) async -> Bool, pictures: (Duration) async throws -> Void) async throws {
     if await !stream(limit) { try await pictures(limit) }
   }
 
-  /// Until nothing new came for 300 ms, or the time is up.
   static func settle(limit: Duration, now: () -> Duration, sleep: (Duration) async throws -> Void, take: () async throws -> Patches) async throws {
     let quiet = Duration.milliseconds(300), every = Duration.milliseconds(150)
     var still = Stillness(quiet: quiet)
@@ -181,7 +163,6 @@ enum See {
     }
   }
 
-  /// With pictures of its own, 150 ms apart, for as long as it waits.
   fileprivate static func settle(_ seen: Seen, limit: Duration) async throws {
     let clock = ContinuousClock(), began = clock.now
     try await settle(limit: limit, now: { clock.now - began }, sleep: { try await Task.sleep(for: $0) }) {

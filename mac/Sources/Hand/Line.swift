@@ -1,19 +1,16 @@
-// The line to the service: says hello, answers each request once, sends news, and comes back after a gap.
 import Foundation
 import SystemConfiguration
 
 public actor Line {
-  /// The wait before each new try, the last one from then on.
   public static let usualDelays: [Duration] = [.zero, .seconds(1), .seconds(2), .seconds(5), .seconds(15)]
   private static let biggest = 32 * 1024 * 1024
-  /// A line that lasted this long, or was asked something, worked: the next gap starts from the beginning.
   private static let worked = Duration.seconds(5)
 
   private let url: URL
   private let secret: String
   private let hands: Hands
   private let delays: [Duration]
-  private var socket: URLSessionWebSocketTask? // set once hello is said
+  private var socket: URLSessionWebSocketTask?
   private var asked = Set<Int>()
   private let alive: @Sendable () -> Bool
 
@@ -42,7 +39,6 @@ public actor Line {
     return configuration
   }
 
-  /// Keeps the line up until the task is cancelled.
   public func run() async {
     let session = URLSession(configuration: Self.configuration())
     defer { session.invalidateAndCancel() }
@@ -64,7 +60,7 @@ public actor Line {
   }
 
   public func tell(_ news: Told) async {
-    guard let socket, let words = Self.text(news) else { return } // with no line there is nobody to tell
+    guard let socket, let words = Self.text(news) else { return }
     try? await socket.send(.string(words))
   }
 
@@ -72,7 +68,6 @@ public actor Line {
     try? await socket?.send(.data(picture))
   }
 
-  /// One life of one connection. True if the service asked anything, which it only does once it has let us in.
   private func talk(on task: URLSessionWebSocketTask) async -> Bool {
     var wasAsked = false
     await withTaskCancellationHandler {
@@ -103,7 +98,6 @@ public actor Line {
     do {
       let (id, request) = try Request.read(data)
       guard asked.insert(id).inserted else { return }
-      // Queued here, in the order heard. What was asked is finished even if this line goes.
       let work = await hands.start(request)
       Task {
         let answer: Answer

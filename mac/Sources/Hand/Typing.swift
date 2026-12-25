@@ -1,8 +1,6 @@
-// choose, type and keys. Typing sets the value in a plain field, and uses keys in rich text, without a mark, and where
-// the value doesn't read back. Always read back; never a second try.
+// Always read back; never a second try.
 import ApplicationServices
 
-/// When the last key went into each list: it keeps what was typed for about a second.
 private actor Lists {
   static let shared = Lists()
   private var last: [Element: ContinuousClock.Instant] = [:]
@@ -15,7 +13,6 @@ private actor Lists {
 extension Acts {
   private static func value(_ element: Element) -> String? { element.get(kAXValueAttribute) }
   private static func isSecret(_ element: Element) -> Bool { element.get(kAXSubroleAttribute, as: String.self) == "AXSecureTextField" }
-  /// Why words may not be written where the caret is: a password field, or one that can't be told from one.
   static func mayNotWrite(found: Bool, error: AXError, subrole: String?) -> Did? {
     if subrole == "AXSecureTextField" { return .not(.secret) }
     return found && [.success, .noValue, .attributeUnsupported].contains(error) ? nil : .not(.gone)
@@ -56,7 +53,6 @@ extension Acts {
     return (names as? [String])?.contains("ChromeAXNodeId") == true
   }
 
-  /// A field's value reaches the accessibility tree a little after the field, more so in a covered window.
   private static func readBack(_ words: String, in element: Element, before: String) async throws -> Bool {
     var pid: pid_t = 0
     AXUIElementGetPid(element.ref, &pid)
@@ -70,7 +66,7 @@ extension Acts {
     return false
   }
 
-  /// The element the caret is in. A WebKit app that is behind names none, so then it is looked for in the window.
+  /// A WebKit app that is behind names no focused element, so then it is looked for in the window.
   private static func focused(in window: Seen) async throws -> Element? {
     if let element = Element.app(window.pid).element(kAXFocusedUIElementAttribute) { return element }
     for all in [false, true] {
@@ -79,19 +75,16 @@ extension Acts {
     return nil
   }
 
-  /// Whether a key would write in, or change, the field it goes to.
   static func changes(_ shortcut: Shortcut) -> Bool {
     if case .key(let code, _) = shortcut { return ![36, 48, 53].contains(code) } // Return, Tab, Escape
     return true
   }
 
-  /// What the person typed into the phone's private field. It goes only into the field the caret is in, and only if
-  /// that is one of theirs: a password field, or one whose name says so. Nothing is read back and nothing is said.
+  /// Goes only into the field the caret is in, and only if that is a password field, or one whose name says so.
+  /// Nothing is read back and nothing is said.
   private static func typeSecret(_ ask: Ask.Type_) async throws -> Did {
     let hidden = try Private(ask.blank ?? [])
     let seen = try ready(ask.window)
-    // With one of the Mac's own prompts over the window, the field they mean is likely in that, where no window's
-    // keys go: `covered` says so, and the whole screen is where they type into it.
     let no: @Sendable () -> Did = { Windows.over(seen).contains(where: \.system) ? .not(.covered) : .not(.secret) }
     do {
       return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
@@ -119,13 +112,11 @@ extension Acts {
     let old = value(element) ?? ""
     let new = clear ? ask.words : old + ask.words
     let rich = isRich(element, role: target.node.role)
-    // A value names its element, so it can't land anywhere else, and the window needn't have the keyboard. WebKit
-    // only takes it in an element that has its page's focus.
+    // WebKit only takes a value in an element that has its page's focus.
     if !rich {
       element.set(kAXFocusedAttribute, kCFBooleanTrue)
       if element.set(kAXValueAttribute, new as CFString) == .success, try await readBack(new, in: element, before: "") { return .did(.value) }
     }
-    // Keys. A plain field gets all of it anew; a rich one keeps what it has unless it is to be cleared.
     let replace = clear || !rich
     let words = replace ? new : ask.words, before = replace ? "" : old
     do {
@@ -136,7 +127,6 @@ extension Acts {
         return try await readBack(words, in: element, before: before) ? .did(.keys) : .not(.unsure)
       }
     } catch Refused.no(.not(.unsure, _)) {
-      // Stopped half way, and the window before has its keyboard again. It may all have arrived.
       return try await readBack(words, in: element, before: before) ? .did(.keys) : .not(.unsure)
     }
   }
@@ -173,7 +163,6 @@ extension Acts {
     return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
       if changes(shortcut) {
         let element = try await focused(in: seen)
-        // With nothing named as having the caret, only what writes a character is held back.
         if element != nil || ask.keys.count == 1, let no = mayNotWrite(element) { return no }
       }
       switch shortcut {
@@ -182,7 +171,6 @@ extension Acts {
         try gate.pass()
         return Menu.press(seen.pid, letter, shift: shift)
       case .key(let code, let flags):
-        // A single character goes with its own words, so that it is right on any keyboard.
         try gate.pass()
         try await Touch.key(seen.pid, code, flags, words: ask.keys.count == 1 ? Array(ask.keys.utf16) : nil)
       }

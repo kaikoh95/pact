@@ -1,8 +1,6 @@
-// What apps say through accessibility, heard on a thread of its own, so that neither the line nor the app waits for it.
 import ApplicationServices
 import Foundation
 
-/// A thread with a run loop, for observers and the event tap.
 final class Loop: @unchecked Sendable {
   private let loop: CFRunLoop
 
@@ -31,7 +29,6 @@ final class Loop: @unchecked Sendable {
   func stop() { perform { CFRunLoopStop(CFRunLoopGetCurrent()) } }
 }
 
-/// What one app says. Each thing listened for carries the window it is about.
 final class Notices: @unchecked Sendable {
   typealias Heard = @Sendable (_ name: String, _ window: CGWindowID?) -> Void
   private final class About {
@@ -61,7 +58,6 @@ final class Notices: @unchecked Sendable {
     }
   }
 
-  /// Asked of the app, so it may take as long as the app does, and it does so on the loop's thread.
   func listen(_ names: [String], to element: Element, window: CGWindowID? = nil) {
     loop.perform { [self] in
       guard let observer else { return }

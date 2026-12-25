@@ -1,6 +1,4 @@
-// The Mac's locked screen, for its person alone. Its picture goes to their own paired browser, and their finger and
-// keys go to it, as events for the whole system: the locked screen belongs to no app that Pact could send them to.
-// Only while the Mac is locked, and only when they do it themselves. Pact never unlocks a Mac, and keeps nothing typed here.
+// Only while the Mac is locked, and only when its person does it themselves. Pact never unlocks a Mac, and keeps nothing typed here.
 import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
@@ -10,28 +8,24 @@ import IOKit.pwr_mgt
 import os
 
 enum Lock {
-  /// Stands for the locked screen where a live picture names a window. No window has this number.
+  /// Stands for the locked screen. No window has this number.
   static let window = 0
 
   static var locked: Bool {
     (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
   }
 
-  /// The main display as what is watched, while the Mac is locked. Nil for a window.
   static func seen(_ window: Int) throws -> Seen? {
     guard window == Self.window else { return nil }
     guard locked else { throw Windows.gone }
     return Seen(id: 0, pid: 0, bundle: "", frame: CGDisplayBounds(CGMainDisplayID()))
   }
 
-  /// Turns a sleeping display on, as a key pressed at the Mac would. Until then the locked screen shows no field.
   static func wake(why: String = "Pact: its person is unlocking the Mac") {
     var assertion = IOPMAssertionID(0)
     IOPMAssertionDeclareUserActivity(why as CFString, kIOPMUserActiveLocal, &assertion)
   }
 
-  /// For a job that would work but for a display that sleeps: turns it on, and says whether it came on within 2 s.
-  /// A Mac that turns out to be locked stays locked: the service asks its person, as ever.
   static func wakeForWork() async -> Bool {
     wake(why: "Pact: a job is carrying on")
     for _ in 0..<20 {
@@ -40,8 +34,6 @@ enum Lock {
     }
     return false
   }
-
-  // MARK: - Their finger and keys
 
   private static let shift: CGKeyCode = 56, backspace: CGKeyCode = 51, enter: CGKeyCode = 36
 
@@ -61,7 +53,6 @@ enum Lock {
     }
   }
 
-  /// Which key writes each character on the keyboard as it is set now, and whether with Shift.
   @MainActor private static func layout() -> [Character: (code: CGKeyCode, shift: Bool)] {
     guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
           let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return [:] }
@@ -69,7 +60,6 @@ enum Lock {
     var found: [Character: (code: CGKeyCode, shift: Bool)] = [:]
     data.withUnsafeBytes { bytes in
       guard let keyboard = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return }
-      // The number pad's keys are left out. The plain key wins over the one with Shift.
       for shift in [true, false] {
         for code in (0..<128).reversed() where !(65...92).contains(code) {
           var dead: UInt32 = 0, length = 0
@@ -85,8 +75,7 @@ enum Lock {
   }
 
   /// Each character as its own key, with Shift really pressed around a capital: the locked screen goes by the keys,
-  /// and takes no value that is only set. One that the keyboard doesn't have goes as the character itself.
-  /// `while`: asked before each character, and false ends it. On the locked screen that is "still locked".
+  /// and takes no value that is only set.
   static func type(_ words: String, while goes: () -> Bool = { locked }) async throws -> Bool {
     let keys = await layout()
     let source = CGEventSource(stateID: .hidSystemState)
@@ -107,7 +96,6 @@ enum Lock {
     return true
   }
 
-  /// `count` 2: the second click of a double click.
   static func press(at place: CGPoint, right: Bool = false, count: Int64 = 1) async throws {
     let source = CGEventSource(stateID: .hidSystemState)
     for type in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
@@ -118,8 +106,7 @@ enum Lock {
     }
   }
 
-  /// One tap, one key, some words, or their whole password on the locked screen. Nothing is said, kept or written
-  /// about what was typed.
+  /// Nothing is said, kept or written about what was typed.
   static func act(_ ask: Ask.Unlock) async throws -> Did {
     guard locked else { return .not(.gone) }
     guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else { return .not(.notAllowed) }
@@ -150,11 +137,9 @@ enum Lock {
   }
 }
 
-/// The locked screen's pictures, a few a second. ScreenCaptureKit can list no display while a Mac is locked, so each
-/// is the display as the older capture gives it, which shows the locked screen.
+/// ScreenCaptureKit can list no display while a Mac is locked, so each picture is the display as the older capture gives it.
 final class LockStream: Frames, @unchecked Sendable {
   static let make: MakeFrames = { profile, sink, stopped in LockStream(profile, sink: sink, stopped: stopped) }
-  /// The same pictures of the whole screen while the Mac is unlocked, for its person. Locked, it ends.
   static let whole: MakeFrames = { profile, sink, stopped in LockStream(profile, sink: sink, stopped: stopped, whole: true) }
 
   typealias Capture = @convention(c) (CGDirectDisplayID) -> Unmanaged<CGImage>?
@@ -187,7 +172,6 @@ final class LockStream: Frames, @unchecked Sendable {
         }
         try? await Task.sleep(for: .milliseconds(1000 / (whole ? Self.wholeRate : Self.rate)))
       }
-      // Unlocked, or locked while the whole screen was shown: nothing more of the screen is taken.
       if !Task.isCancelled { stopped() }
     }
     loop.withLockUnchecked { $0?.cancel(); $0 = task }
@@ -199,7 +183,6 @@ final class LockStream: Frames, @unchecked Sendable {
     loop.withLockUnchecked { $0?.cancel(); $0 = nil }
   }
 
-  /// The picture at the stream's size.
   private static func buffer(_ image: CGImage, _ profile: Profile) -> CVPixelBuffer? {
     var made: CVPixelBuffer?
     let attributes = [kCVPixelBufferCGBitmapContextCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary

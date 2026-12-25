@@ -1,5 +1,3 @@
-// One of the app's two pages in its web view: the window at /, or the layer at /stage. It keeps the page at our own
-// address, keeps the secret out of its history, and carries what the page and the app tell each other.
 import Hand
 import Network
 import WebKit
@@ -9,8 +7,8 @@ import WebKit
   var heard: (ToApp) -> Void = { _ in }
   var loaded: () -> Void = {}
   var failed: () -> Void = {}
-  var lost: () -> Void = {} // whatever it had told no longer holds
-  var gaveUp: () -> Void = {} // it keeps crashing, and isn't loaded again by itself
+  var lost: () -> Void = {}
+  var gaveUp: () -> Void = {}
   private var crashes: [ContinuousClock.Instant] = []
 
   private let kind: PageKind
@@ -18,7 +16,6 @@ import WebKit
   private let secret: String
   private let open: (URL) -> Void
 
-  /// `open` takes a link to the person's browser. `nowhere` is a port where nothing listens.
   init(_ kind: PageKind, address: URL, secret: String, nowhere: UInt16 = 9, open: @escaping (URL) -> Void) {
     (self.kind, self.address, self.secret, self.open) = (kind, address, secret, open)
     let configuration = WKWebViewConfiguration()
@@ -64,7 +61,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
     switch Visit.to(action.request.url, ours: address, secret: secret, clicked: action.navigationType == .linkActivated) {
     case .load:
       if action.targetFrame != nil { return .allow }
-      view.load(action.request) // there are no other windows
+      view.load(action.request)
     case .outside: open(action.request.url!)
     case .refuse: break
     }
@@ -85,17 +82,14 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { crashed() }
 
-  /// The microphone, for a call: only Pact's own window at Pact's own address. macOS still asks the person once.
   func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
     Self.mayHear(kind, host: origin.host, port: origin.port, mainFrame: frame.isMainFrame, microphone: type == .microphone, ours: address) ? .grant : .deny
   }
 
-  /// A page from another address or port, a frame inside a page, the layer over other apps and the camera are each refused.
   nonisolated static func mayHear(_ kind: PageKind, host: String, port: Int, mainFrame: Bool, microphone: Bool, ours: URL) -> Bool {
     kind == .window && mainFrame && microphone && host == ours.host() && port == ours.port
   }
 
-  /// Loaded again, at most three times in a minute.
   func crashed(at now: ContinuousClock.Instant = .now) {
     crashes = crashes.filter { now - $0 < .seconds(60) } + [now]
     lost()
@@ -103,13 +97,11 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
   }
 }
 
-/// A web view that takes the first click in a window that isn't active, and remembers where the last one began.
 final class PageView: WKWebView {
   private(set) var pressed: NSEvent?
   private var hadKeys = false
 
-  /// Hidden while nobody can see it, so that it draws nothing. AppKit takes the keyboard from a hidden view and
-  /// doesn't give it back by itself.
+  /// AppKit takes the keyboard from a hidden view and doesn't give it back by itself.
   func away(_ away: Bool) {
     guard away != isHidden else { return }
     if away {
@@ -121,7 +113,6 @@ final class PageView: WKWebView {
     }
   }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  /// Moves are heard also while Pact isn't active: the layer has to know when the pointer has left an area.
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     for one in trackingAreas where one.owner === self && one.userInfo?["pact"] != nil { removeTrackingArea(one) }

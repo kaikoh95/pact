@@ -1,4 +1,3 @@
-// Where a page may go: our own address inside, a link someone clicked in their browser, anything else nowhere.
 import Foundation
 
 enum Visit: Equatable {

@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import Pact
 
-/// A call in the Mac app: who may have the microphone, what the menu bar says, and what the app's own line reads.
 @MainActor struct CallTests {
   static let ours = URL(string: "http://127.0.0.1:4180")!
 

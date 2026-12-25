@@ -1,4 +1,3 @@
-// Builds the bench page into bench/dist/app.js with the repository's own React and Vite.
 import { createRequire } from "node:module"
 import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"

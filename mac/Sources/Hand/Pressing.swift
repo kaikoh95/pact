@@ -1,15 +1,13 @@
-// press and point. AXPress first: it needs no pointer and no focus. The pointer only where there is no other way.
+// AXPress first: it needs no pointer and no focus. The pointer only where there is no other way.
 import ApplicationServices
 
 extension Acts {
-  /// A list to choose from shows what is chosen; a button that opens a menu has no value. Pressing a list opens the
-  /// Mac's own menu, which brings the window up.
+  /// Pressing a list opens the Mac's own menu, which brings the window up.
   private static func isList(_ node: Node) -> Bool { node.role == "AXPopUpButton" && node.value?.isEmpty == false }
   private static func isLink(_ element: Element) -> Bool { chain(element).contains { $0.role == "AXLink" } }
   private static func isField(_ role: String?) -> Bool { role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" }
 
-  /// Whether a press should have opened a menu, so that one that opened nothing is worth a second try. Never for a
-  /// dialog or anything else: that may only be slow, and a second press could pay twice.
+  /// Only a menu that opened nothing is worth a second press. A dialog may only be slow, and a second press could pay twice.
   static func opensMenu(role: String?, pops: String?, expanded: Bool?) -> Bool {
     (["menu", "true", "listbox"].contains(pops ?? "") || role == "AXMenuButton") && expanded != true
   }
@@ -33,20 +31,16 @@ extension Acts {
     case .actionUnsupported:
       if isField(role) { return try await focus(element, of: window) ? .did(.press) : .not(.covered) }
       return isLink(element) ? .not(.off) : try await click(window, at: middle)
-    default: return .not(.unsure) // it may have happened
+    default: return .not(.unsure)
     }
   }
 
-  /// What lies over a window at a place and belongs with it, the nearest first: a sheet, a bubble or a dialog of the
-  /// same app, as a window to press in. `.some(nil)`: one of the Mac's own prompts, which only the person answers, at
-  /// the Mac or on the whole screen. Nil: nothing does, and the place is the window's own.
+  /// `.some(nil)`: one of the Mac's own prompts, which only the person answers. Nil: nothing lies over the place.
   static func over(_ seen: Seen, at: CGPoint) -> Seen?? {
     guard let above = Windows.over(seen).first(where: { $0.entry.frame.contains(at) }) else { return nil }
     return .some(above.system ? nil : Seen(id: above.entry.id, pid: above.entry.pid, bundle: seen.bundle, frame: above.entry.frame))
   }
 
-  /// A press in a window that lies over ours: its own control there if it names one, else the pointer, which goes to
-  /// that window's number.
   private static func press(in window: Seen, at: CGPoint, times: Int, right: Bool, again: Bool) async throws -> Did {
     if times > 1 || right || again { return try await click(window, at: at, times: times, right: right, again: again) }
     if let hit = try await element(at: at, of: window), let top = chain(hit).last, Windows.number(of: top) == window.id {
@@ -57,14 +51,13 @@ extension Acts {
         switch element.perform(kAXPressAction) {
         case .success: return .did(.press)
         case .actionUnsupported: return try await click(window, at: at)
-        default: return .not(.unsure) // it may have happened
+        default: return .not(.unsure)
         }
       }
     }
     return try await click(window, at: at)
   }
 
-  /// A finger held and moved. Both ends are in the window, and what lies at the start is this window's.
   static func drag(_ ask: Ask.Drag) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.from.count == 2, ask.to.count == 2 else { throw Sorry("That isn't a place in the window.") }
@@ -111,7 +104,6 @@ extension Acts {
     return false
   }
 
-  /// The deepest thing of the window at a place, the last of them in the page. None under an open dialog.
   private static func ownElement(at: CGPoint, of window: Seen) async throws -> Element? {
     let nodes = try await Tree.read(window, all: false)
     guard let found = nodes.filter({ $0.frame.contains(at) }).enumerated()
@@ -119,10 +111,6 @@ extension Acts {
     return hasDialog(nodes, without: chain(found), over: at) ? nil : found
   }
 
-  /// Whether what lies at a place is the thing meant: it, something inside it, or the words of its own label, which
-  /// may lie beside it (a tick box). `around`: what is there and everything around it. Where the thing names the element
-  /// that titles it, only words inside that one are its label. Else they must be its whole name, under the same parent:
-  /// a part of it may be a neighbour's label.
   static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, title: E?, group: E?, role: String?, words: String?) -> Bool {
     if around.contains(meant) { return true }
     guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return false }
@@ -131,12 +119,10 @@ extension Acts {
     return words.caseInsensitiveCompare(named.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
   }
 
-  /// Presses what is there.
   static func point(_ ask: Ask.Point, marks: Marks) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
-    // What lies over the window there is in its picture, so that is what was meant.
     if ask.mark == nil, let above = over(seen, at: at) {
       guard let window = above else { return .not(.secret) }
       return try await press(in: window, at: at, times: ask.times ?? 1, right: ask.right ?? false, again: ask.again ?? false)
@@ -155,7 +141,6 @@ extension Acts {
       hit = own
     }
     let around = chain(hit)
-    // Another window of the same app may lie over this one.
     guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
     if let meant, !isThere(around, meant.node.element, named: meant.name,
                            title: meant.node.element.element(kAXTitleUIElementAttribute), group: meant.node.element.element(kAXParentAttribute),
@@ -164,7 +149,6 @@ extension Acts {
     let link = within.contains { $0.role == "AXLink" }
     let times = ask.times ?? 1, right = ask.right ?? false, again = ask.again ?? false
     if times > 1 || right || again { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right, again: again) }
-    // The nearest control. Only a drawing or a map, which is none, gets the pointer at this very place.
     for element in within {
       guard let role = element.role, Naming.hasRole(role) else { continue }
       if element.get(kAXEnabledAttribute, as: Bool.self) == false { return .not(.off) }

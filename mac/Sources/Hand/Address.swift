@@ -1,8 +1,6 @@
-// A browser's address field, and going somewhere with it: no Apple events, and the window stays behind.
 import ApplicationServices
 
 enum Address {
-  /// The text field in the window's toolbar, whatever the person's language calls it.
   static func field(of window: Seen) -> Element? {
     var queue = Windows.element(window).map { [(Element($0), false)] } ?? [], next = 0
     while next < queue.count, next < 500 {
@@ -15,7 +13,6 @@ enum Address {
     return nil
   }
 
-  /// Sets the field to the address and presses Return.
   static func go(_ url: String, in window: Seen, asked: Bool = false) async throws -> Did {
     guard let field = field(of: window) else { return .not(.gone) }
     do {

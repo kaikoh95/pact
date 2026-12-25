@@ -1,12 +1,9 @@
-// Starts Pact's service with Node, gives it the secret through its input, reads where it listens, and ends it.
 import Foundation
 import Hand
 import os
 
 struct Waits: Sendable { var ready = Duration.seconds(15), grace = Duration.seconds(2) }
 
-/// Whether one start of the service is still running. Its end is told on whatever thread hears of it, so nothing
-/// that has to stop then waits for the main thread.
 final class Life: @unchecked Sendable {
   private let lock = NSLock()
   private var over = false
@@ -14,7 +11,6 @@ final class Life: @unchecked Sendable {
 
   var isOver: Bool { lock.withLock { over } }
 
-  /// `act` runs when it ends, or now if it has.
   func whenOver(_ act: @escaping @Sendable () -> Void) {
     let now = lock.withLock {
       if !over { then.append(act) }
@@ -43,19 +39,17 @@ actor Service {
   private let waits: Waits
   private var onEnd: (@Sendable () -> Void)?
 
-  private(set) var life: Life? // of the last start
+  private(set) var life: Life?
   private var process: Process?
   private var input: FileHandle?
   private var ready = false
   private var exitWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
   private var ending: Task<Void, Never>?
 
-  /// `folder` holds service/src/main.ts. `home` is PACT_HOME, when it isn't the usual folder.
   init(node: URL, folder: URL, home: URL?, waits: Waits = Waits()) {
     (self.node, self.folder, self.home, self.waits) = (node, folder, home, waits)
   }
 
-  /// Called when it ends by itself, after it was ready.
   func whenEnded(_ then: @escaping @Sendable () -> Void) { onEnd = then }
 
   func start() async throws -> (address: URL, secret: String) {
@@ -112,13 +106,11 @@ actor Service {
       case .ready(let address):
         guard let address else { break reading }
         ready = true
-        // It may be gone already, and its end heard of before this line was read.
         if life.isOver {
           ready = false
           onEnd?()
         }
         return (address, secret)
-      // Both streams end with the process: wait for both, so that its last words are here.
       case .sorry(let words): sorry = Sorry(words)
       case .over: over = true
       case .saidAll: saidAll = true
@@ -132,11 +124,10 @@ actor Service {
     throw sorry ?? failure
   }
 
-  /// Closes its input, which it takes as the end. One that stays is terminated, and then killed.
   func end() async {
     if let ending { return await ending.value }
     guard let process else { return }
-    life?.end() // nothing more is said to one that is being ended
+    life?.end()
     ready = false
     let ending = Task {
       try? input?.close()
@@ -174,14 +165,13 @@ actor Service {
 
   private enum Event: Sendable { case ready(URL?), sorry(String), over, saidAll, late }
 
-  /// The sentence in a `{"sorry":…}` line.
   private static func sorry(in line: String) -> String? {
     struct Said: Decodable { let sorry: String }
     let words = try? JSONDecoder().decode(Said.self, from: Data(line.utf8)).sorry
     return words.flatMap { $0.isEmpty || $0.count > 300 ? nil : $0 }
   }
 
-  /// The address in a `{"ready":…}` line. Nil inside: it named somewhere that isn't this Mac, so the secret mustn't go there.
+  /// Nil inside: it named somewhere that isn't this Mac, so the secret mustn't go there.
   private static func address(in line: String) -> URL?? {
     struct Ready: Decodable { struct Where: Decodable { let address: String }; let ready: Where }
     guard let said = try? JSONDecoder().decode(Ready.self, from: Data(line.utf8)) else { return nil }

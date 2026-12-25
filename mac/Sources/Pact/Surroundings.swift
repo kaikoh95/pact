@@ -1,5 +1,4 @@
-// What the service is started with. An app opened from the Finder doesn't get the terminal's PATH, and the service
-// has to find the person's own AI tools, which are often installed beside their own Node.
+// An app opened from the Finder doesn't get the terminal's PATH, and the service has to find the person's own AI tools.
 import Foundation
 
 enum Surroundings {
@@ -9,7 +8,6 @@ enum Surroundings {
     getpwuid(getuid()).map { URL(fileURLWithPath: String(cString: $0.pointee.pw_dir)) } ?? FileManager.default.homeDirectoryForCurrentUser
   }
 
-  /// Only what is needed: whatever else the app was started with stays here.
   static func of(_ mine: [String: String], home: URL, pactHome: URL?) -> [String: String] {
     var env = mine.filter { ["USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"].contains($0.key) }
     let path = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] + nodeFolders(home: home)
@@ -24,7 +22,6 @@ enum Surroundings {
     return env
   }
 
-  /// The newest Node a version manager of theirs holds, and the folders of those that pick for them.
   static func nodeFolders(home: URL) -> [String] {
     let files = FileManager.default
     func hasNode(_ folder: URL) -> Bool { files.isExecutableFile(atPath: folder.appending(path: "node").path) }

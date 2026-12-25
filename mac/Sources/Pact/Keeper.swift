@@ -1,12 +1,11 @@
-// Keeps the service up, and says what the window should show.
 import Foundation
 import Hand
 
 @MainActor final class Keeper {
   enum State: Equatable {
     case starting
-    case up(URL, String) // where it listens, and the secret
-    case sorry(String, button: String) // a plain sentence, and a button that tries again
+    case up(URL, String)
+    case sorry(String, button: String)
   }
   private(set) var state = State.starting { didSet { changed(state) } }
   var changed: (State) -> Void = { _ in }
@@ -14,15 +13,14 @@ import Hand
   private let service: Service
   private let fresh: Restarts
   private var restarts: Restarts
-  private(set) var life: Life? // of the service that is up
+  private(set) var life: Life?
   private var upSince = ContinuousClock.now
-  private var run = 0 // whatever an older run finds out no longer counts
+  private var run = 0
 
   init(service: Service, restarts: Restarts = Restarts()) {
     (self.service, fresh, self.restarts) = (service, restarts, restarts)
   }
 
-  /// The first start, and the button's.
   func start() {
     restarts = fresh
     start(after: nil)
@@ -57,14 +55,12 @@ import Hand
     if which == run, case .up = state { again(ranFor: .now - upSince) }
   }
 
-  /// `why` is what the last start said. A sentence for the person says more than that it keeps stopping.
   private func again(ranFor: Duration, why: Sorry? = nil) {
     if let wait = restarts.next(ranFor: ranFor) { return start(after: wait) }
     let words = why.map(\.words).flatMap { $0 == "Pact couldn't start." ? nil : $0 }
     state = .sorry(words ?? "Pact keeps stopping.", button: "Try again")
   }
 
-  /// Pauses Pact. A service that doesn't say within a second that it has is ended, and not started again by itself.
   func stopEverything() async {
     if case .up(let address, let secret) = state, await OwnLine(address: address, secret: secret, life: life).stopEverything() { return }
     if case .sorry = state { return }

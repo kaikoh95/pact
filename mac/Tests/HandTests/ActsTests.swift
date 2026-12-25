@@ -2,7 +2,6 @@ import Testing
 @testable import Hand
 
 struct ActsTests {
-  /// A list that goes to the next option with the same first letter at each press of it.
   final class List {
     var value: String
     let options: [String]
@@ -40,10 +39,10 @@ struct ActsTests {
     #expect(Acts.arrived("Kim Lee", now: "Kim Lee", before: ""))
     #expect(Acts.arrived("one\ntwo", now: "one\r\ntwo\n", before: ""))
     #expect(!Acts.arrived("Kim Lee", now: "Kim", before: ""))
-    #expect(!Acts.arrived("Kim", now: "Kim Lee", before: "")) // cleared first, so nothing else may be there
+    #expect(!Acts.arrived("Kim", now: "Kim Lee", before: ""))
     #expect(Acts.arrived(" Lee", now: "Kim Lee", before: "Kim"))
     #expect(!Acts.arrived(" Lee", now: "Kim", before: "Kim"))
-    #expect(!Acts.arrived("Kim", now: "Kim", before: "Kim")) // it was there already, and nothing was added
+    #expect(!Acts.arrived("Kim", now: "Kim", before: "Kim"))
   }
 
   @Test func drawnWordsThatAreTheName() {
@@ -72,7 +71,7 @@ struct ActsTests {
     #expect(Menu.matches(letter: "n", shift: false, char: "N", modifiers: 0))
     #expect(!Menu.matches(letter: "n", shift: false, char: "N", modifiers: 1))
     #expect(Menu.matches(letter: "n", shift: true, char: "N", modifiers: 1))
-    #expect(!Menu.matches(letter: "n", shift: false, char: "N", modifiers: 8)) // without ⌘
+    #expect(!Menu.matches(letter: "n", shift: false, char: "N", modifiers: 8))
     #expect(!Menu.matches(letter: "n", shift: false, char: "M", modifiers: 0))
   }
 }

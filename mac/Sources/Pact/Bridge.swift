@@ -1,4 +1,4 @@
-// What the pages and the app tell each other: ToApp and FromApp of pages/src/bridge.ts.
+// ToApp and FromApp of pages/src/bridge.ts.
 import Foundation
 import Hand
 
@@ -7,7 +7,6 @@ enum PageKind { case window, stage }
 enum ToApp: Equatable {
   case areas([Frame]), at(String), drag, folder, go(String), typing(Bool)
 
-  /// Nil for anything that isn't exactly one of these.
   init?(_ body: Any) {
     guard let message = body as? [String: Any], let (name, value) = message.first, message.count == 1 else { return nil }
     switch name {
@@ -47,8 +46,8 @@ enum CallAsk: String { case mute, end }
 
 enum FromApp {
   case pointer(CGPoint?), clicked(Clicked), go(String)
-  case call(CallAsk) // the window: what the menu bar asks of the call that is on in it
-  case folder(String?) // the window: the folder the person chose. Nil: none
+  case call(CallAsk)
+  case folder(String?)
 
   var detail: [String: Any] {
     switch self {

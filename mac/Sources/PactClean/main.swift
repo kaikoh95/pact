@@ -1,7 +1,3 @@
-// PactClean: the clean window. A stranger's page, driven by somebody else's words, on the helper's Mac, so it has nothing
-// of anybody's: a store of its own that is gone with the program, no way out but the service's doorway, nothing to open
-// but web addresses, and no answer to any question for a password or a certificate. It never comes to the front.
-//
 // PactClean --door <port> --folder <for downloads> [--url <address>] [--windowless]. The hands give no address at the start.
 // In: one line of {"open": address} at a time. It ends when that ends. Out: one line of JSON for each thing that happens.
 import AppKit
@@ -24,16 +20,12 @@ func say(_ line: [String: String]) {
   try? FileHandle.standardOutput.write(contentsOf: bytes)
 }
 
-// What a part may download: 10 files, 100 MB in all, those still coming counted with those saved.
 let mostBytes: Int64 = 100 * 1024 * 1024
 let mostFiles = 10
-/// A download that hasn't grown for this long is stopped: a server that goes silent would keep its file there for the whole part.
 let stalled: TimeInterval = 60
-/// What a download is called until it is whole. Whatever has this name in a part's folder is unfinished, also after a
-/// crash: this program clears them at its start, and the hands (Clean.swift) when it has gone. The same word is there.
+/// What a download is called until it is whole. The same word is in the hands' Clean.swift.
 let unfinished = ".pact-coming-"
 
-/// A page that hasn't started loading this long after it was asked for is stuck in the page before: that one is ended.
 let stuck: TimeInterval = 10
 
 // WebKit goes past a proxy to this Mac and to addresses written as numbers: these it may not load at all.
@@ -47,14 +39,13 @@ let blocked = near.flatMap { host in
 // No WebSocket at all, also from a worker, which no script of ours reaches. WebKit's WebSockets go past the doorway, and one
 // that a far site sends on (302) to this Mac or its network was followed there: the list sees only the first address.
 
-/// Whether a host is this Mac or written as a number, as the list above has it. For what the list is asked too late.
 func isNear(_ host: String) -> Bool {
   let name = host.lowercased()
   return name.range(of: #"^[0-9.]+$|^\[|:|^localhost\.?$|\.localhost\.?$|\.local\.?$|^[^.]+\.?$"#, options: .regularExpression) != nil
 }
 
-/// A store that is never saved and that connects to no server before a page really loads from it. Pressing a link to a
-/// near address made WebKit connect there ahead of the load, before the list refused it. Private to WebKit: without it,
+/// Pressing a link to a near address made WebKit connect there ahead of the load, before the list refused it.
+/// This store connects to no server before a page really loads from it. Private to WebKit: without it,
 /// the plain store, and the navigation is still refused below.
 @MainActor func cleanStore() -> WKWebsiteDataStore {
   let plain = WKWebsiteDataStore.nonPersistent()
@@ -100,7 +91,7 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   private var window: NSWindow?
   private struct Coming {
     let download: WKDownload
-    let path, name, from: String // where it is until it is whole, what it will be called, where it came from
+    let path, name, from: String
     let order: Int
     var size: Int64 = 0
     var grew = ProcessInfo.processInfo.systemUptime
@@ -110,9 +101,7 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   private var saved: (bytes: Int64, files: Int) = (0, 0)
   private var watch: Timer?
   private var ready = false, waiting: String?
-  /// What was asked for and hasn't started loading yet, and until when it may take.
   private var due: (url: URL, by: TimeInterval)?
-  /// The page's process was ended by this program: that it has gone is not told as a failure.
   private var ended = false
 
   init(folder: String) { self.folder = folder }
@@ -132,7 +121,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     return pid
   }
 
-  /// The page's process is ended, by WebKit where it can, and the window is empty until the next load.
   private func endPage() {
     ended = true
     let end = NSSelectorFromString("_killWebContentProcessAndResetState")
@@ -141,7 +129,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
 
   private func look() {
     if let asked = due, ProcessInfo.processInfo.systemUptime > asked.by {
-      // Once: the new page has a process of its own, and nothing of the old one's is in its way.
       due = nil
       endPage()
       view.load(URLRequest(url: asked.url))
@@ -158,8 +145,7 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     config.mediaTypesRequiringUserActionForPlayback = .all
     config.allowsAirPlayForMediaPlayback = false
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
-    config.preferences.isElementFullscreenEnabled = false // it would take the screen
-    // Covered or behind, as it mostly is, its pages still run at their usual pace.
+    config.preferences.isElementFullscreenEnabled = false
     config.preferences.inactiveSchedulingPolicy = .none
     // Private switches of WebKit. WebRTC goes past every proxy, so without that one there is no clean window.
     guard config.preferences.responds(to: NSSelectorFromString("_setPeerConnectionEnabled:")) else { stop("This Mac's WebKit can't keep a page in.") }
@@ -179,11 +165,9 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     if view.responds(to: NSSelectorFromString("_setPageMuted:")) { view.setValue(1, forKey: "pageMuted") }
     if view.responds(to: NSSelectorFromString("_setCanUseCredentialStorage:")) { view.setValue(false, forKey: "canUseCredentialStorage") }
     if !windowless { show() }
-    // What an earlier program for this part left unfinished, if it was killed.
     for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(unfinished) { try? FileManager.default.removeItem(atPath: "\(folder)/\(name)") }
     Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { self.look() } }
 
-    // What is asked for before the list is in waits for it.
     let go = { [self] in
       ready = true
       if let first = waiting ?? address { open(first) }
@@ -193,7 +177,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     if ProcessInfo.processInfo.environment["PACT_CLEAN_NO_LIST"] != nil { return go() }
     #endif
     let rules = "[" + blocked.map { #"{"trigger":{"url-filter":\#(quoted($0))},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
-    // The compiled list lives in a folder only until it is taken in.
     let place = FileManager.default.temporaryDirectory.appendingPathComponent("pact-clean-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
     guard let lists = WKContentRuleListStore(url: place) else { stop("The list of blocked addresses couldn't be made.") }
@@ -211,7 +194,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     String(decoding: (try? JSONSerialization.data(withJSONObject: words, options: .fragmentsAllowed)) ?? Data(), as: UTF8.self)
   }
 
-  /// A window the hands can use, behind every other, that never becomes the one typed in by itself.
   private func show() {
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.title = "Pact"
@@ -222,16 +204,13 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     self.window = window
   }
 
-  /// Unfinished downloads go with the program, and so does anything AppKit kept of it for the next time. Only where the
-  /// program stands alone: inside the app its preferences are the app's own, and those stay.
+  /// Only where the program stands alone: inside the app its preferences are the app's own, and those stay.
   func end() {
     for one in coming.values { try? FileManager.default.removeItem(atPath: one.path) }
     guard Bundle.main.bundleIdentifier == nil else { return }
     UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.processName)
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
-
-  // MARK: Where it may go
 
   func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     guard Self.web(action.request.url) else {
@@ -269,7 +248,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
   }
 
-  /// The page's process answers: what was asked for is on its way.
   func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { (due, ended) = (nil, false) }
 
   func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { say(["loaded": view.url?.absoluteString ?? ""]) }
@@ -283,9 +261,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     say(["failed": view.url?.absoluteString ?? ""])
   }
 
-  // MARK: What a page may ask of the person: nothing
-
-  /// A new window of the page's is this one.
   func webView(_ view: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if Self.web(action.request.url) { view.load(action.request) } else { say(["refused": action.request.url?.scheme ?? ""]) }
     return nil
@@ -297,13 +272,10 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
   func webView(_ view: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? { nil }
   func webView(_ view: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
 
-  // MARK: Downloads
-
   func webView(_ view: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
   func webView(_ view: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
   func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-    // What a page made itself (blob:, data:) came from that page. A data: address is the file itself.
     let made = ["blob", "data"].contains(response.url?.scheme?.lowercased() ?? "")
     let from = String(((made ? view.url : response.url)?.absoluteString ?? "").prefix(mostSigns))
     if response.expectedContentLength > mostBytes - held() || saved.files + coming.count >= mostFiles {
@@ -323,7 +295,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
 
   private static func size(_ path: String) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int64) ?? 0 }
 
-  /// The bytes of what is saved and of everything that is coming, together.
   private func held() -> Int64 { coming.values.reduce(saved.bytes) { $0 + $1.size } }
 
   private func drop(_ key: ObjectIdentifier, as word: String) {
@@ -332,8 +303,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
     say([word: one.from])
   }
 
-  /// A file that didn't say how big it is, or said less, is stopped on the way: the newest first, when all together are
-  /// over. So is one that has stopped growing.
   private func watching() {
     guard watch == nil else { return }
     watch = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
@@ -363,7 +332,6 @@ final class Clean: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDeleg
       try? FileManager.default.removeItem(atPath: one.path)
       return say(["tooBig": one.from])
     }
-    // Only now under its own name, beside what is already there.
     var path = "\(folder)/\(one.name)", n = 1
     while FileManager.default.fileExists(atPath: path) {
       n += 1

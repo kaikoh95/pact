@@ -1,4 +1,3 @@
-// The bench's rules, kept where its windows are opened: nobody at the Mac (Presence), and the person's front app stays in front.
 import AppKit
 
 enum Rules {

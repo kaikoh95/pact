@@ -1,12 +1,9 @@
-// A way to try the built app without it ever coming to the front, only in a build made for that
-// (build.sh --trial) and only when PACT_TRIAL=1. It says what happens as lines of JSON, and takes
-// stop, close, open, quit and report on its input. A released app has none of this, and so keeps its things in the
-// usual folder whoever starts it.
+// Only in a build made for it (build.sh --trial) and only when PACT_TRIAL=1. A released app has none of this.
 import AppKit
 
 @MainActor struct Trial {
-  let resources: URL? // PACT_TRIAL_FOLDER: a stand-in for the app's Resources
-  let home: URL? // PACT_HOME: a data folder of its own
+  let resources: URL?
+  let home: URL?
 
   static var current: Trial? { of(ProcessInfo.processInfo.environment) }
 
@@ -33,7 +30,6 @@ import AppKit
   }
 
   private func heard(_ line: String, _ app: App) {
-    // "word rest": what a picture or a measurement of the app needs, without anybody's hands on it.
     let word = String(line.prefix { $0 != " " }), rest = String(line.dropFirst(word.count + 1))
     let numbers = rest.split(separator: " ").compactMap { Double($0) }
     let window = app.main.window
@@ -42,19 +38,19 @@ import AppKit
     case "wide": if let screen = window.screen { window.setFrame(screen.visibleFrame, display: true) }
     case "light", "dark": NSApp.appearance = NSAppearance(named: word == "dark" ? .darkAqua : .aqua)
     case "go": app.main.go(rest)
-    case "unseen": app.hidePages(rest == "1") // as when the Mac is locked or its display sleeps
-    case "snap": // the window's page as WebKit draws it, written to a file
+    case "unseen": app.hidePages(rest == "1")
+    case "snap":
       app.main.page?.view.takeSnapshot(with: nil) { image, _ in
         let png = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
           .flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
         say(["snapped": (try? png?.write(to: URL(fileURLWithPath: rest))) != nil])
       }
-    case "listen": // say also what the pages tell the app from now on
+    case "listen":
       for page in [app.main.page, app.stage?.page].compactMap({ $0 }) {
         let heard = page.heard
         page.heard = { say(["heard": "\($0)"]); heard($0) }
       }
-    case "hit" where numbers.count == 2: // which view a press there would reach, x and y from the window's top left
+    case "hit" where numbers.count == 2:
       guard let frame = window.contentView?.superview else { return }
       let view = frame.hitTest(NSPoint(x: numbers[0], y: frame.bounds.height - numbers[1]))
       say(["hit": view.map { "\(type(of: $0))" } ?? "nothing", "moves": view?.mouseDownCanMoveWindow ?? false])

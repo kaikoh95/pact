@@ -25,7 +25,6 @@ public struct Window: Codable, Equatable, Sendable {
   public var url: String?
   public var frame: Frame
   public var front: Bool
-  /// Another window hides all of it, so its app may not be drawing it: what a picture shows may be old.
   public var covered: Bool?
   public init(id: Int, app: String, bundle: String, title: String, url: String? = nil, frame: Frame, front: Bool) {
     self.id = id; self.app = app; self.bundle = bundle; self.title = title; self.url = url; self.frame = frame; self.front = front
@@ -51,15 +50,11 @@ public struct More: Codable, Equatable, Sendable {
   public init(up: Bool, down: Bool) { self.up = up; self.down = down }
 }
 
-/// Where a line of `words` that has a digit in it stands in the window. `line`: its place in `words`, from 0.
 public struct Figure: Codable, Equatable, Sendable {
   public var line: Int, at: Frame
   public init(line: Int, at: Frame) { (self.line, self.at) = (line, at) }
 }
 
-/// A window that lies over the one looked at and belongs with it: a sheet or a bubble of the same app, or one of the
-/// Mac's own prompts. `at`: in points from the top left of the window under it. `system`: the Mac's own, which only
-/// the person answers.
 public struct Over: Codable, Equatable, Sendable {
   public var app, title: String
   public var system: Bool?
@@ -68,7 +63,6 @@ public struct Over: Codable, Equatable, Sendable {
   public init(app: String, title: String, at: Frame, words: [String]) { (self.app, self.title, self.at, self.words) = (app, title, at, words) }
 }
 
-/// The whole screen, looked at once. `front`: the windows on it, front to back.
 public struct ScreenSight: Codable, Sendable {
   public struct Front: Codable, Sendable { public var app, title: String }
   public var picture: String
@@ -91,7 +85,6 @@ public struct Sight: Codable, Sendable {
 
 public enum How: String, Codable, Sendable { case press, pointer, value, keys, scroll }
 public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure, busy, away }
-// busy: the person is using another window of this app. away: the window is minimised or on another Space.
 
 public enum Did: Codable, Equatable, Sendable {
   case did(How)
@@ -132,9 +125,9 @@ public enum Told: Codable, Equatable, Sendable {
   case opened(window: Window)
   case awake(awake: Bool, locked: Bool)
   case recordingEnded(file: String, why: Ended)
-  case downloaded(part: String, file: String, from: String) // by a clean window, once for each file
-  case usable(window: Int) // said once after busy: keys can go to this window now
-  case covered(window: Int, covered: Bool) // a watched window: another one hides all of it, or no longer does
+  case downloaded(part: String, file: String, from: String)
+  case usable(window: Int)
+  case covered(window: Int, covered: Bool)
 
   private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded, usable, downloaded, covered }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
@@ -180,12 +173,11 @@ public enum Told: Codable, Equatable, Sendable {
   }
 }
 
-/// What each request comes with.
 public enum Ask {
   public struct Windows: Decodable, Sendable { public var bundle: String? }
   public struct Nothing: Decodable, Sendable {}
-  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var borrow: Bool?; public var clean: Clean? } // borrow: the person has said yes to taking the keyboard of their app
-  public struct Clean: Decodable, Sendable { public var part: String; public var door: Int; public var folder: String } // the clean window of a part of somebody else's job
+  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var borrow: Bool?; public var clean: Clean? }
+  public struct Clean: Decodable, Sendable { public var part: String; public var door: Int; public var folder: String }
   public struct CleanEnd: Decodable, Sendable { public var part: String }
   public struct See: Decodable, Sendable {
     public struct Wanted: Decodable, Sendable { public var longest: Int; public var tags: Bool }
@@ -211,16 +203,15 @@ public enum Ask {
   public struct Still: Decodable, Sendable { public var window, longest: Int; public var blank: [String] }
   public struct Icon: Decodable, Sendable { public var bundle: String }
   public struct Trash: Decodable, Sendable { public var files: [String] }
-  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool? } // whole: window 0 is the whole screen, while the Mac is unlocked. over: with what lies over the window
-  public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String? } // on the whole screen, by the person themselves
+  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool? }
+  public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String? }
   public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var window: Int?; public var blank: [String] }
   public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
-  public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? } // on the locked screen, by the person themselves
-  public struct Stay: Decodable, Sendable { public var on: Bool } // keep the Mac from falling asleep by itself, while a room it opened is on
+  public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? }
+  public struct Stay: Decodable, Sendable { public var on: Bool }
 }
 
-/// A request that couldn't be read. With a number it can still be answered.
 public struct Unread: Error { public let id: Int? }
 
 public enum Request: Sendable {
@@ -265,7 +256,6 @@ public enum Request: Sendable {
 
   var kind: String { Mirror(reflecting: self).children.first?.label ?? "\(self)" }
 
-  /// The window a request works on. Those for one window are done one at a time, in the order they came.
   public var window: Int? {
     switch self {
     case .open(let a): a.window

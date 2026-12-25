@@ -1,4 +1,4 @@
-// All recordings, by their file. They run in one program: in two, ending one cut off the other.
+// All recordings run in one program: in two, ending one cut off the other.
 import CoreGraphics
 import Foundation
 import os
@@ -11,7 +11,6 @@ actor Recordings {
   private struct Listener { var told: @Sendable (CGWindowID, Sample) -> Void = { _, _ in } }
   private let seen = OSAllocatedUnfairLock(initialState: Listener())
   private var all: [String: Recording] = [:]
-  /// The window of each recording that has one now.
   private var windowOf: [String: CGWindowID] = [:]
   private var closed = false
   private var changed: @Sendable () async -> Void = {}
@@ -22,9 +21,7 @@ actor Recordings {
     self.say = say
   }
 
-  /// The pictures of recorded windows.
   func whenSeen(_ told: @escaping @Sendable (CGWindowID, Sample) -> Void) { seen.withLock { $0.told = told } }
-  /// Which windows are recorded has changed.
   func whenChanged(_ told: @escaping @Sendable () async -> Void) { changed = told }
 
   func windows() -> Set<CGWindowID> { Set(windowOf.values) }
@@ -81,7 +78,6 @@ actor Recordings {
   func pause() async { for one in all.values { await one.pause() } }
   func resume() async { for one in all.values { await one.resume() } }
 
-  /// Finishes every file, all at once, and starts no more.
   func endAll() async {
     closed = true
     windowOf = [:]
