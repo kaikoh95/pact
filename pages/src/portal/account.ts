@@ -14,7 +14,8 @@ export type Returned = { mac: { meet: string; state: string; code: string } } | 
 
 const ASKED = "pact.signin" // only for this tab, until the answer is back
 const ADDING = "pact.adding" // only for this tab: the Mac that "Add a Mac" is linking, then that it was handed its answer
-const INVITED = "pact.second" // only for this tab: the code of a mailed invitation, while its person signs in
+const INVITED = { second: "pact.second", circle: "pact.circle" } // only for this tab: the code of a mailed invitation, while its person signs in
+const SEALED_TO = "pact.circle.key" // only for this tab: the key a circle's invitation is sealed to, with the token it is for
 const LASTS = 600_000
 const home = () => `${location.origin}/`
 
@@ -89,7 +90,7 @@ async function token(): Promise<string | undefined> {
   return navigator.locks ? navigator.locks.request("pact.account", renewed) : renewed()
 }
 
-async function ask(what: "macs" | "enter" | "out" | "second", body: unknown) {
+async function ask(what: "macs" | "enter" | "out" | "second" | "circle", body: unknown) {
   const access = await token()
   if (!access) return
   return fetch(`/account/${what}`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: JSON.stringify(body) })
@@ -181,15 +182,64 @@ export const addingDone = () => {
   } catch { /* the person looks for the Mac themselves */ }
 }
 
-/** The code of a mailed invitation to say a second yes, kept in this tab across signing in. Given one, it is kept; null forgets it. */
-export function invited(code?: string | null): string | undefined {
+/** The code of a mailed invitation, kept in this tab across signing in. Given one, it is kept; null forgets it. */
+export function invited(code?: string | null, kind: keyof typeof INVITED = "second"): string | undefined {
   try {
-    if (code === null) sessionStorage.removeItem(INVITED)
-    else if (code !== undefined) sessionStorage.setItem(INVITED, code)
-    return sessionStorage.getItem(INVITED) ?? undefined
+    if (code === null) sessionStorage.removeItem(INVITED[kind])
+    else if (code !== undefined) sessionStorage.setItem(INVITED[kind], code)
+    return sessionStorage.getItem(INVITED[kind]) ?? undefined
   } catch {
     return code ?? undefined
   }
+}
+
+/** The keys that a circle's invitation is sealed to, made here for this one token and kept while the tab lives.
+ *  before: they were there already, which means that this tab has accepted before. */
+export function sealedTo(token: string): { me: { secret: string; public: string }; before: boolean } {
+  try {
+    const had = Object(JSON.parse(sessionStorage.getItem(SEALED_TO) ?? "{}")) as { token?: string; secret?: string; public?: string }
+    if (had.token === token && had.secret && had.public) return { me: { secret: had.secret, public: had.public }, before: true }
+  } catch { /* made anew */ }
+  const made = newKeys(), me = { secret: b64(made.secret), public: b64(made.public) }
+  try {
+    sessionStorage.setItem(SEALED_TO, JSON.stringify({ token, ...me }))
+  } catch { /* it lasts as long as this page */ }
+  return { me, before: false }
+}
+export const forgetSealedTo = () => {
+  try {
+    sessionStorage.removeItem(SEALED_TO)
+  } catch { /* nothing was kept */ }
+}
+
+/** Accepts a mailed invitation to a circle as whoever is signed in here, with the key that the inviting Mac is to seal
+ *  the real invitation to. "signed out", "other" (it was sent to another address), "over", or "ok". */
+export async function acceptCircle(token: string, key: string): Promise<"ok" | "signed out" | "other" | "over"> {
+  const response = await ask("circle", { code: token, key })
+  if (!response) return "signed out"
+  if (response.status === 401) {
+    await forgetSignedIn()
+    return "signed out"
+  }
+  if (response.status === 403) return "other"
+  if (response.status === 404 || response.status === 400) return "over"
+  if (response.status !== 204) throw new Error("Pact couldn’t accept just now. Check that you are online, then try again.")
+  return "ok"
+}
+
+/** What the inviting Mac sealed for this browser, once it has. Nothing yet: its Mac hasn't looked, or is away. */
+export async function takeCircle(token: string): Promise<{ key: string; offer: string } | "signed out" | "other" | "over" | undefined> {
+  const response = await ask("circle", { code: token, take: true })
+  if (!response) return "signed out"
+  if (response.status === 401) {
+    await forgetSignedIn()
+    return "signed out"
+  }
+  if (response.status === 403) return "other"
+  if (response.status === 404 || response.status === 400) return "over"
+  if (!response.ok) return undefined // tried again
+  const { key, offer } = Object(await response.json().catch(() => undefined)) as { key?: unknown; offer?: unknown }
+  return typeof key === "string" && typeof offer === "string" ? { key, offer } : undefined
 }
 
 /** Whether invitations are mailed at this portal at all. */

@@ -227,6 +227,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .numbered li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: .8125rem; font-weight: 700; background: var(--warm); color: var(--on-warm) }
 .buttons.end { justify-content: flex-end }
 .address { overflow-wrap: anywhere }
+.mailed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px } /* the invitations that were mailed, each with its state */
+.mailed .row { flex-wrap: nowrap; align-items: start }
+.mailed .btn { flex: none; white-space: nowrap }
 .draft { display: flex; flex-direction: column; gap: 10px; height: min(15rem, 32dvh); overflow: auto; padding: 12px 14px; border-radius: 16px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
 
 @media (max-width: 62em) { .job-columns { grid-template-columns: minmax(0, 1fr) } }

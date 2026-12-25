@@ -35,6 +35,18 @@ export function approved(row: unknown, them: string, now: number): boolean {
   return typeof key === "string" && key.length === 43 && key === them && typeof until === "number" && now <= until
 }
 
+/** Why a mail didn't go, in words for whoever asked. why: which limit stood in the way, as the place that sends says. */
+export function notSent(status: number, why: unknown, several = false): string {
+  if (status === 401) return "This Mac’s sign-in has ended. Sign in again in Settings, then invite them."
+  const known: Record<string, string> = {
+    soon: "An invitation just went out. You can send again in 30 seconds.",
+    day: "That is as many invitations as go out in a day. Try again tomorrow.",
+    busy: "Too many invitations are going out right now. Try again in an hour.",
+    self: several ? "One of those is your own address. A circle is for other people." : "That is your own address. A second yes comes from someone else.",
+  }
+  return known[String(why)] ?? (status === 400 ? `Pact couldn’t send to ${several ? "those addresses" : "that address"}. Check ${several ? "them" : "it"} and try again.` : "Pact couldn’t send the invitation. Check that this Mac is online, then try again.")
+}
+
 export function openAccount(o: {
   home: string
   at: string // the portal's address
@@ -53,7 +65,7 @@ export function openAccount(o: {
   /** Whether an invitation can be mailed from here: this Mac is signed in, and the portal has a place that sends it. */
   mails(): boolean
   /** Asks that place, as this Mac's account. status 0: it couldn't be asked. Nothing of the answer is kept here. */
-  invite(action: "send" | "state" | "cancel", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
+  invite(action: "send" | "state" | "cancel" | "waiting" | "offer", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
   close(): void
 } {
   const path = join(o.home, "account.json"), back = `${o.at}/`
@@ -281,7 +293,7 @@ export function openAccount(o: {
       const to = mailsAt(await config()), mine = kept
       if (!to || !mine) return { status: 0, said: {} }
       const response = await fetch(to, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(action === "send" ? 45_000 : 15_000), // several mails go one after the other
         headers: { apikey: project!.key, authorization: `Bearer ${mine.tokens.access}`, "content-type": "application/json" },
         body: JSON.stringify({ action, ...details }),
       }).catch(() => undefined)

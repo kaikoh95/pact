@@ -13,7 +13,7 @@ import { Rows, useShown } from "../look/rows.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, Waiting, Wishes } from "./join.tsx"
+import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, takeJoin, Waiting, Wishes } from "./join.tsx"
 import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
@@ -82,7 +82,9 @@ function CirclesSkeleton({ wide }: { wide: boolean }) {
 
 export function Circles() {
   const circles = useView("circles")
-  const [dialog, setDialog] = useState<"new" | "join">()
+  // An invitation that was accepted by email comes here already filled in.
+  const [accepted] = useState(takeJoin)
+  const [dialog, setDialog] = useState<"new" | "join" | undefined>(accepted ? "join" : undefined)
   const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
   const none = circles?.length === 0 && !joining?.length
@@ -158,7 +160,7 @@ export function Circles() {
         </div>
       )}
       {dialog === "new" && <NewCircle onClose={() => setDialog(undefined)} />}
-      {dialog === "join" && <Join onClose={() => setDialog(undefined)} />}
+      {dialog === "join" && <Join code={accepted} onClose={() => setDialog(undefined)} />}
     </Page>
   )
 }

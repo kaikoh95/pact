@@ -316,7 +316,7 @@ export async function start(o: {
     closing.push(() => opened.close())
     let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
-    const circles = openCircles({ home, at: o.portal, private: store, now })
+    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail })
     closing.push(() => circles.close())
     ownCircleHandler = circles.handlers.ownMac!
     ownMacs = openOwnMacs({
@@ -561,6 +561,10 @@ export async function start(o: {
         async invite(details) {
           if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
           return circles.handlers.invite!(details)
+        },
+        async inviteByMail(details) {
+          if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
+          return circles.handlers.inviteByMail!(details)
         },
         async circle(details) {
           if (details.id !== PRACTICE) {

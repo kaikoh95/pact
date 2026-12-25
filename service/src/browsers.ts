@@ -8,7 +8,7 @@ import type { Hands } from "./hands.ts"
 import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
-import { approved, openAccount } from "./account.ts"
+import { approved, notSent, openAccount } from "./account.ts"
 import { portalPages } from "./portal-address.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
@@ -48,6 +48,15 @@ export function wireOf(sealed: Sealed): Wire {
   return wire
 }
 
+/** Mailing invitations as this Mac's account, for whatever invites by email: whether it can be, until when no mail goes,
+ *  sending (the sender's avatar goes along, and the wait starts), and asking the place that sends about what was sent. */
+export type Mail = {
+  can(): boolean
+  after(): number | undefined
+  send(details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
+  ask(action: "state" | "cancel" | "waiting" | "offer", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
+}
+
 export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
@@ -79,6 +88,7 @@ export function openBrowsers(o: {
   second: Seconding
   /** A second yes by email, as the page of limits shows it: whether it can be, the open invitation, and until when no mail goes. */
   invite(): { byEmail?: true; invited?: { to: string; until: number }; mailAfter?: number }
+  mail: Mail
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
@@ -87,7 +97,7 @@ export function openBrowsers(o: {
   if (!o.at) {
     o.views.provide("browsers", () => null)
     o.views.provide("account", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), mail: { can: () => false, after: () => undefined, send: async () => ({ status: 0, said: {} }), ask: async () => ({ status: 0, said: {} }) }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   const portal = openPortal({
@@ -133,11 +143,13 @@ export function openBrowsers(o: {
     return { id: second.from, key: second.key, name: o.second.called.get(second.from) ?? "Someone", here: portal.list().some(one => one.id === second.from) }
   }
 
+  // Whether a mail can go, and until when none does, shows where a second yes and where a circle invites.
+  const mailChanged = () => { o.views.changed("limits"); o.views.changed("circles"); o.views.changed("circle/") }
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
   // Signing in to the person's account: a browser signed in to the same one is let in as a paired one of their own.
   const account = openAccount({
     home: o.home, at, now: o.now, later, portal, mac: () => o.mine.macName?.() ?? "Mac",
-    changed: () => { o.views.changed("account"); o.views.changed("limits") },
+    changed: () => { o.views.changed("account"); mailChanged() },
     added: id => o.mine.wider?.("signIn", id),
   })
   o.views.provide("account", account.seen)
@@ -247,22 +259,19 @@ export function openBrowsers(o: {
   // Whoever mails the invitation waits this long between two of one account's. The page says so and doesn't try.
   const MAIL_WAIT = 30_000
   let mailedAt = -Infinity
-  const NOT_SENT: Record<string, string> = {
-    soon: "An invitation just went out. You can send again in 30 seconds.",
-    day: "That is five invitations today. Try again tomorrow.",
-    busy: "Too many invitations are going out right now. Try again in an hour.",
-    self: "That is your own address. A second yes comes from someone else.",
+  const mailAfter = () => (o.now() < mailedAt + MAIL_WAIT ? mailedAt + MAIL_WAIT : undefined)
+  /** One send, of one mail or several. The wait after it is one account's, whatever the invitation is for. */
+  async function post(details: Record<string, unknown>) {
+    const got = await account.invite("send", { ...details, avatar: o.mine.avatar?.() })
+    // 429 soon: somewhere else of theirs sent one
+    if (got.status === 200 || (got.status === 429 && got.said.why === "soon")) mailedAt = o.now()
+    if (got.status === 200) later(MAIL_WAIT, mailChanged)
+    mailChanged()
+    return got
   }
   async function mail(to: string, cents: number, code: string) {
-    const { status, said } = await account.invite("send", { kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code, avatar: o.mine.avatar?.() })
-    if (status === 200) {
-      mailedAt = o.now()
-      later(MAIL_WAIT, () => o.views.changed("limits"))
-      return
-    }
-    if (status === 429 && said.why === "soon") mailedAt = o.now() // somewhere else of theirs sent one
-    throw new Sorry(status === 401 ? "This Mac’s sign-in has ended. Sign in again in Settings, then invite them."
-      : NOT_SENT[String(said.why)] ?? (status === 400 ? "Pact couldn’t send to that address. Check it and try again." : "Pact couldn’t send the invitation. Check that this Mac is online, then try again."))
+    const { status, said } = await post({ kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code })
+    if (status !== 200) throw new Sorry(notSent(status, said.why))
   }
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
@@ -283,7 +292,7 @@ export function openBrowsers(o: {
         if (typeof cents !== "number" || !Number.isSafeInteger(cents) || cents < 0) throw new Sorry(NOT_UNDERSTOOD)
         if (to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) throw new Sorry("Write their email address, such as sam@example.com.")
         if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
-        if (o.now() < mailedAt + MAIL_WAIT) throw new Sorry(NOT_SENT.soon!)
+        if (mailAfter()) throw new Sorry(notSent(429, "soon"))
         if (open) portal.drop(open.id) // one invitation at a time: the newest
         const { code } = await portal.code({ what: "second", cents, name: to, to })
         try { await mail(to, cents, code) } catch (error) {
@@ -334,9 +343,10 @@ export function openBrowsers(o: {
       return {
         ...account.mails() && { byEmail: true as const },
         ...open && { invited: { to: open.to, until: open.until } },
-        ...o.now() < mailedAt + MAIL_WAIT && { mailAfter: mailedAt + MAIL_WAIT },
+        ...mailAfter() && { mailAfter: mailAfter()! },
       }
     },
+    mail: { can: account.mails, after: mailAfter, send: post, ask: account.invite },
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)
       else macs.delete(window)

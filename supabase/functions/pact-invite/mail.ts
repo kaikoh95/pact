@@ -1,5 +1,6 @@
 // The email of a Pact invitation. One layout, and each kind's own fixed words: nothing a
-// caller writes reaches it but their own account name, an amount and the code in the link.
+// caller writes reaches it but their own account name, an amount or their circle's name, and
+// the code in the link.
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** "$100.00", or "NZ$100.00": cents are hundredths of any currency, as in Pact. */
@@ -26,8 +27,9 @@ export function shown(name: unknown) {
 const about = "Pact is an app that does things on a Mac and asks before it pays."
 
 /** Each kind of invitation: where its link lands in the portal, and its words.
- *  {name} is the sender's account name and {amount} the amount it is about.
- *  "figure" is the line over the amount, which the mail shows large on its own. */
+ *  {name} is the sender's account name, {amount} the amount a second yes is about and
+ *  {circle} the circle's name. "figure" is the line over the amount or the circle's name,
+ *  which the mail shows large on its own. "plain" is both in one line, for the text. */
 export const kinds = {
   second: {
     fragment: "second",
@@ -35,10 +37,23 @@ export const kinds = {
     heading: "{name} asks for your second yes",
     body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. For bigger purchases, {name} wants you to say yes as well, after they have.",
     figure: "Your yes is asked for purchases over",
+    plain: "Your yes is asked for purchases over {amount}.",
     preview: "For purchases over {amount}, {name} wants you to say yes as well.",
     button: "Accept",
     small:
       "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
+  },
+  circle: {
+    fragment: "circle",
+    subject: "{name} invites you to a circle on Pact",
+    heading: "{name} invites you to their circle",
+    body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. A circle is a group whose Pacts work on things together, and every action is accountable.",
+    figure: "The circle",
+    plain: "The circle: {circle}",
+    preview: "{name} invites you to their circle \u201c{circle}\u201d in Pact.",
+    button: "Join the circle",
+    small:
+      "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. To join you need Pact on a Mac, and {name} lets you in from theirs. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
   },
 } as const
 export type Kind = keyof typeof kinds
@@ -60,17 +75,15 @@ const LOGO = "/icon-192.png"
 const FONT = "Figtree,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 export function invitation(
-  o: {
-    kind: Kind
-    name: string
-    cents: number
-    currency: string
-    portal: string
-    code: string
-    avatar?: Avatar
-  },
+  o:
+    & { name: string; portal: string; code: string; avatar?: Avatar }
+    & ({ kind: "second"; cents: number; currency: string } | { kind: "circle"; circle: string }),
 ) {
-  const words = kinds[o.kind], sum = amount(o.cents, o.currency)
+  const words = kinds[o.kind]
+  // What the mail shows large: the amount, or the circle's name as a person may read it.
+  const sum = o.kind === "second" ? amount(o.cents, o.currency) : "", circle = o.kind === "circle" ? shown(o.circle) : ""
+  const large = sum || circle
+  const put = (what: string) => what === "name" ? o.name : what === "amount" ? sum : circle
   const link = `${o.portal}/portal/#${words.fragment}=${o.code}`
   const home = o.portal.replace(/^https?:\/\//, "")
   const initial = ([...o.name][0] ?? "").toLocaleUpperCase()
@@ -78,23 +91,15 @@ export function invitation(
   const button = theirs
     ? `background-color:${theirs.button};color:#ffffff;`
     : "background-color:#ffc95c;background-image:linear-gradient(#ffe2a6,#ffc95c);color:#2b2524;"
-  // Every word is escaped first, and a name or an amount again as it is put in.
-  const fill = (line: string) =>
-    escape(line).replace(
-      /\{(name|amount)\}/g,
-      (_, what) => escape(what === "name" ? o.name : sum),
-    )
-  const said = (line: string) =>
-    line.replace(
-      /\{(name|amount)\}/g,
-      (_, what) => what === "name" ? o.name : sum,
-    )
+  // Every word is escaped first, and a name, an amount or a circle's name again as it is put in.
+  const fill = (line: string) => escape(line).replace(/\{(name|amount|circle)\}/g, (_, what) => escape(put(what)))
+  const said = (line: string) => line.replace(/\{(name|amount|circle)\}/g, (_, what) => put(what))
   const subject = said(words.subject)
   const text = `${said(words.heading)}
 
 ${said(words.body)}
 
-${said(words.figure)} ${sum}.
+${said(words.plain)}
 
 ${words.button}: ${link}
 
@@ -167,7 +172,7 @@ ${home}
           <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:22px 0 0;">
             <tr><td align="center" class="warm" bgcolor="#ffeccb" style="padding:16px 18px 18px;border-radius:20px;background-color:#ffeccb;">
               <p class="on-warm" style="margin:0;color:#5a3a00;font-size:14px;line-height:20px;font-weight:600;">${fill(words.figure)}</p>
-              <p class="on-warm" style="margin:4px 0 0;color:#5a3a00;font-size:30px;line-height:36px;font-weight:800;letter-spacing:-.6px;">${escape(sum)}</p>
+              <p class="on-warm" style="margin:4px 0 0;color:#5a3a00;font-size:${sum ? 30 : 24}px;line-height:${sum ? 36 : 30}px;font-weight:800;letter-spacing:-.6px;word-break:break-word;">${escape(large)}</p>
             </td></tr>
           </table>
           <table role="presentation" class="action" align="center" border="0" cellspacing="0" cellpadding="0" style="margin:24px auto 0;">

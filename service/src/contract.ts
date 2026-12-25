@@ -246,12 +246,15 @@ export type Person = { id: string; name: string; avatar: Kind; pact: string; you
 export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
 export type Circle = {
   id: string; name: string; people: Person[]; starter: string
-  asks?: { id: string; name: string; words: string[]; by?: string; note?: string }[]
+  asks?: { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string }[] // mail: they accepted the invitation mailed to that address
   invites: { id: string; until: number; note?: string }[]; rooms: RoomLine[]; note?: string; shows: "plain" | "words"
   brought?: { circle: string; code: string; by: string } // an invitation that someone in this circle sent along
   wishes?: { id: string; by: string }[] // on the starter's Mac: who would like to bring someone in. by: the member's id
   wished?: { person: string; from: string } // on the Mac of someone who asked the starter to bring a person from another circle in, while that waits
   myMacs?: { id: string; you?: true }[] // this person's own Macs on their card here, when there is more than one. you: this Mac
+  byEmail?: true // on the starter's Mac: an invitation can be mailed from here, as for a second yes
+  mailAfter?: number // no invitation is mailed before this moment: a short wait after each send
+  mailed?: { id: string; to: string; until: number; accepted?: true }[] // the mailed invitations that are open. accepted: its person has accepted, and is on the way in
 }
 
 /** An invitation that was opened here and isn't through yet. words: to compare, once the other Mac is there.
@@ -385,6 +388,7 @@ export type Commands = {
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   inviteSecond: [{ email: string; cents: number } | { again: true } | { cancel: true }, void] // a second yes, invited by email. Only that address can accept. again: the same mail once more. cancel: the invitation is taken back
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }] // asked: the starter is asked first, and there is no code yet // person, from: an introduction. code: the whole link
+  inviteByMail: [{ circle: string; to: string }, { sent: { to: string; ok: boolean }[] }] // to: one address or several, separated by commas. Each gets a mail that only it can accept
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]
   tryRoom: [Record<string, never>, { circle: string; room: string }] // practice friends on this Mac, and a room with them
@@ -394,7 +398,7 @@ export type Commands = {
   check: [{ room: string; step: string; right: boolean; signed?: Event<RoomBody> }, void]
   letIn: [{ circle: string; id: string; yes: boolean }, void]
   // lostMac: the id of another Mac of one's own, from myMacs, which is taken off the card. phone: one's own paired browser, with the signing key it made for this circle
-  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void] // wish: the starter's answer to one of wishes
+  circle: [{ id: string; name?: string; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; unmail?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void] // wish: the starter's answer to one of wishes
   notices: [{ endpoint: string | null }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }

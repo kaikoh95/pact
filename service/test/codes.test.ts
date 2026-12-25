@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { approved } from "../src/account.ts"
-import { codeLasts, needsWords, worksAgain } from "../src/portal.ts"
+import { codeLasts, mailed, needsWords, worksAgain } from "../src/portal.ts"
 
 test("a code asked over a paired browser's own line works for ten minutes and needs no words; every other is as before", () => {
   assert.equal(codeLasts({ what: "mine", home: true }), 600_000)
@@ -29,4 +29,11 @@ test("a browser comes in by a mailed invitation only with the key the invited ad
   assert.equal(approved({ key: null, until: now + 1 }, key, now), false, "not accepted yet")
   assert.equal(approved({ until: now + 1 }, "", now), false)
   assert.equal(approved(undefined, key, now), false)
+})
+
+test("a circle's invitation made for whoever accepted a mail is as any other: a day, three words and the starter's yes", () => {
+  const visit = { what: "circle", mail: "sam@example.com" } as const
+  assert.equal(codeLasts(visit, 86_400_000), 86_400_000)
+  assert.equal(needsWords(visit), true)
+  assert.equal(mailed(visit), false, "nobody is let in on the word of whoever sent the mail")
 })

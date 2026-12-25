@@ -18,9 +18,9 @@ import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 // home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
 // to: the address a second yes was invited at by email. Its code is kept, and what the mail's sender says lets them in
-export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
+export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } // by: who was asked to bring them. mail: the address whose person accepted a mailed invitation, for whom this code was made
 export type { Browser }
-export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
+export type Asking = { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
 /** Someone who came with a circle's code. card: the fingerprint of what they showed. letIn: the person said yes to
  *  exactly that, and the line is theirs to go on with. open: whether the code is still good, to ask right before
@@ -292,7 +292,7 @@ export function openPortal(o: {
       shut(n)
     }
     // what each kind of visit is shown as, and what a yes does
-    let name: string, by: string | undefined, note: string | undefined, yes: () => void, until = o.now() + ASK_LASTS
+    let name: string, by: string | undefined, mail: string | undefined, note: string | undefined, yes: () => void, until = o.now() + ASK_LASTS
     if (visit.what === "circle") {
       const guest = o.guest!(about.hello, visit, about.them) // first: whoever isn't someone leaves no trace on the code
       line.sealed = sealed
@@ -324,6 +324,7 @@ export function openPortal(o: {
       name = guest.name
       note = guest.note
       by = visit.by
+      mail = visit.mail
       until = code.until
       yes = () => {
         code.yes = guest.card
@@ -381,7 +382,7 @@ export function openPortal(o: {
       done()
       shut(n)
     }
-    asks.set(id, { id, name, words: three, ...by !== undefined && { by }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
+    asks.set(id, { id, name, words: three, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
     changed()
   }
 
@@ -591,7 +592,7 @@ export function openPortal(o: {
       const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)
       return { meet: b64(meet), line: saved.me.public, authorization: `Pact ${b64(signer)}.${at}.${b64(signature)}` }
     },
-    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, note }) => ({ id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note } })),
+    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, mail, note }) => ({ id, name, words, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note } })),
     /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */
     codes: (): { id: string; until: number; note?: string }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until, ...c.note !== undefined && { note: c.note } })),
     /** The mailed invitation to say a second yes that is still open, with its code as it was sent. */

@@ -9,7 +9,7 @@ export type AccountEnv = {
   PORTAL: string
   SUPABASE_URL?: string; SUPABASE_KEY?: string; PASSPORT_CLIENT?: string // public values: the sign-in server, and this app's own registration there
   SIGN_IN_NAME?: string // what the pages call the sign-in, if anything
-  INVITE_URL?: string // where an invitation to say a second yes is mailed from, if anywhere: supabase/functions/pact-invite
+  INVITE_URL?: string // where an invitation to say a second yes, or to a circle, is mailed from, if anywhere: supabase/functions/pact-invite
   ACCOUNT: DurableObjectNamespace
   MEETING: DurableObjectNamespace
 }
@@ -207,6 +207,21 @@ export async function account(request: Request, env: AccountEnv, isMac: (request
       body: JSON.stringify({ action: "accept", code: body.code, key: body.key }),
     }).catch(() => undefined)
     return refuse(said?.ok ? 204 : [401, 403, 404].includes(said?.status ?? 0) ? said!.status : 503)
+  }
+  // Someone accepts a mailed invitation to a circle, with a key made in their browser, or asks for what the inviting
+  // Mac sealed to that key. Passed on in the same way. What comes back is sealed, and nothing here can open it.
+  if (what === "circle") {
+    const to = mailsAt(project), take = body.take === true
+    if (!to || !PAIR.test(String(body.code)) || (!take && !KEY.test(String(body.key)))) return refuse(to ? 400 : 404)
+    const said = await fetch(to, {
+      method: "POST", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(ANSWERED),
+      headers: { apikey: project.key, authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(take ? { action: "take", code: body.code } : { action: "accept", code: body.code, key: body.key }),
+    }).catch(() => undefined)
+    if (!said?.ok) return refuse([401, 403, 404].includes(said?.status ?? 0) ? said!.status : 503)
+    if (!take) return refuse(204)
+    const { key, offer } = Object(await said.json().catch(() => undefined)) as { key?: unknown; offer?: unknown }
+    return answer(short(key, 43) && short(offer, 1024) ? { key, offer } : {})
   }
   const who = await whose(token)
   if (!who) return refuse(who === null ? 401 : 503)

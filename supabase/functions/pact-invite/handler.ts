@@ -1,23 +1,27 @@
-// Pact's invitations by email, today for "A second yes". The owner's Mac asks for one
-// to be mailed to one address (send), the invited person accepts it signed in with that
-// very address (accept), and the Mac then sees which browser accepted (state) and
-// clears up (cancel). It sends for nobody but a signed-in caller, only its own words
-// with a link to the portal named in its own settings, within the limits. The address
-// is used once, to send the mail, and is neither stored nor logged: what is kept is a
-// hash of the code, and one of the code with the address. Nothing a caller sends is
-// trusted for the link, the name or the words of the mail. No provider message is
-// returned or logged.
-import { invitation, isAvatar, isKind, shown } from "./mail.ts"
+// Pact's invitations by email: "A second yes", and a circle's. The owner's Mac asks for one to be mailed (send), the
+// invited person accepts it signed in with that very address (accept), and the Mac then sees which browser accepted
+// (state, or waiting for a circle's) and clears up (cancel). It sends for nobody but a signed-in caller, only its own
+// words with a link to the portal named in its own settings, within the limits. An address is used once, to send the
+// mail, and is neither stored nor logged: what is kept is a hash of the code, and one of the code with the address.
+// Nothing a caller sends is trusted for the link or the words of the mail. No provider message is returned or logged.
+//
+// A circle's mail carries a token that opens nothing. The accepting browser gives a public key, the inviting Mac seals
+// the circle's real invitation to that key (offer), and the browser fetches the sealed words (take). They pass through
+// here and can't be opened here: no secret of a circle is ever sent to this function.
+import { invitation, isAvatar, shown } from "./mail.ts"
 
 type Environment = (name: string) => string | undefined
 type Fetch = typeof fetch
 
-const MAX_BODY = 2048
+const MAX_BODY = 8192 // ten addresses, each with its token
 const CODE = /^[\w-]{86}$/ // a Pact code: meeting point, the Mac's key and a secret
 const KEY = /^[\w-]{43}$/
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/
+const SEALED = /^[\w-]{48,1024}$/
+const MOST = 10 // mails in one call
+const PAUSE = 550 // ms between two mails of one call, for the provider's own limit
 
 const reply = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -67,6 +71,7 @@ export async function handleSecond(
   request: Request,
   env: Environment,
   send: Fetch = fetch,
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
 ): Promise<Response> {
   if (request.method !== "POST") return reply(405)
   const said = await bodyOf(request).catch(() => null)
@@ -133,25 +138,84 @@ export async function handleSecond(
       await rpc("invite_cancel", { p_owner: user.id, p_code: null })
       return reply(200, {})
     }
+    // The inviting Mac: which of its circle invitations were accepted, and with which key.
+    if (action === "waiting") {
+      return reply(200, { waiting: await rpc("invite_waiting", { p_owner: user.id }) })
+    }
+
+    /** One mail. Whether the provider took it. */
+    const post = async (to: string, mail: { subject: string; html: string; text: string }, key: string, from: string) => {
+      const sent = await send("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from, to, ...mail }),
+        signal: AbortSignal.timeout(10_000),
+        redirect: "error",
+      }).catch(() => null)
+      await sent?.body?.cancel().catch(() => {})
+      return !!sent?.ok
+    }
+    const mine = user.email.toLowerCase()
+    const name = shown(about.display_name ?? about.full_name ?? about.name) ||
+      shown(user.email.split("@")[0])
+    const good = (to: unknown): to is string =>
+      typeof to === "string" && to.length <= 254 && ADDRESS.test(to) && to === to.trim().toLowerCase()
+
+    // A circle's: one mail to each address, each with a token of its own. The circle's name is the only word of the
+    // caller's in it, cut and escaped as their own name is.
+    if (action === "send" && said.kind === "circle") {
+      const key = env("RESEND_API_KEY"), from = env("PACT_INVITE_FROM")
+      const portal = env("PACT_PORTAL")?.replace(/\/$/, "")
+      if (!key || !from || !portal || !ORIGIN.test(portal)) return reply(503)
+      const circle = shown(said.circle), invites = said.invites
+      if (!circle || !Array.isArray(invites) || invites.length < 1 || invites.length > MOST) return reply(400)
+      const all = invites.map((one) => Object(one) as { to?: unknown; code?: unknown })
+      if (
+        !all.every((one) => good(one.to) && typeof one.code === "string" && CODE.test(one.code)) ||
+        new Set(all.map((one) => one.to)).size !== all.length || new Set(all.map((one) => one.code)).size !== all.length
+      ) return reply(400)
+      const each = all as { to: string; code: string }[]
+      // A circle is for other people.
+      if (each.some((one) => one.to === mine)) return reply(400, { why: "self" })
+      const avatar = isAvatar(said.avatar) ? said.avatar : undefined
+      const hashes = await Promise.all(each.map((one) => sha(one.code)))
+      const stood = await rpc("invite_send_many", {
+        p_owner: user.id,
+        p_kind: "circle",
+        p_codes: hashes,
+        p_bounds: await Promise.all(each.map((one) => bind(one.code, one.to))),
+      })
+      if (stood !== "ok") return reply(429, { why: stood })
+      const sent: boolean[] = []
+      for (const [i, one] of each.entries()) {
+        if (i) await pause(PAUSE)
+        const went = await post(one.to, invitation({ kind: "circle", name, circle, portal, code: one.code, avatar }), key, from)
+        sent.push(went)
+        // Nothing went out, so nothing waits to be accepted.
+        if (!went) await rpc("invite_cancel", { p_owner: user.id, p_code: hashes[i] }).catch(() => {})
+      }
+      return reply(200, { sent })
+    }
+
     if (typeof code !== "string" || !CODE.test(code)) return reply(400)
     const hashed = await sha(code)
 
     if (action === "send") {
       const { to, cents, currency, kind } = said
-      if (!isKind(kind)) return reply(400)
+      if (kind !== "second") return reply(400)
       const key = env("RESEND_API_KEY"), from = env("PACT_INVITE_FROM")
       const portal = env("PACT_PORTAL")?.replace(/\/$/, "")
       if (!key || !from || !portal || !ORIGIN.test(portal)) return reply(503)
       if (
-        typeof to !== "string" || to.length > 254 || !ADDRESS.test(to) ||
-        to !== to.trim().toLowerCase() ||
+        !good(to) ||
         !Number.isSafeInteger(cents) || (cents as number) < 0 ||
         typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)
       ) return reply(400)
       // A second yes is someone else's.
-      if (to === user.email.toLowerCase()) return reply(400, { why: "self" })
-      const name = shown(about.display_name ?? about.full_name ?? about.name) ||
-        shown(user.email.split("@")[0])
+      if (to === mine) return reply(400, { why: "self" })
       let mail
       try {
         mail = invitation({
@@ -174,24 +238,32 @@ export async function handleSecond(
         p_bound: await bind(code, to),
       })
       if (stood !== "ok") return reply(429, { why: stood })
-      const sent = await send("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + key,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ from, to, ...mail }),
-        signal: AbortSignal.timeout(10_000),
-        redirect: "error",
-      }).catch(() => null)
-      await sent?.body?.cancel().catch(() => {})
-      if (!sent?.ok) {
+      if (!await post(to, mail, key, from)) {
         // Nothing went out, so nothing waits to be accepted.
         await rpc("invite_cancel", { p_owner: user.id, p_code: hashed })
           .catch(() => {})
         return reply(502)
       }
       return reply(200, {})
+    }
+
+    // The inviting Mac leaves what it sealed to the key that accepted, or says that what it left is over.
+    if (action === "offer") {
+      const { key, offer } = said
+      if (typeof key !== "string" || !KEY.test(key) || (offer !== null && (typeof offer !== "string" || !SEALED.test(offer)))) {
+        return reply(400)
+      }
+      const left = await rpc("invite_offer", { p_owner: user.id, p_code: hashed, p_key: key, p_offer: offer })
+      return left ? reply(200, {}) : reply(404)
+    }
+
+    // The invited person, signed in with the invited address, asks for what was sealed to their browser's key.
+    if (action === "take") {
+      const row = Object(await rpc("invite_take", { p_code: hashed, p_bound: await bind(code, user.email) }))
+      if (row.state === "ok") {
+        return reply(200, { ...typeof row.offer === "string" && typeof row.key === "string" && { key: row.key, offer: row.offer } })
+      }
+      return row.state === "other" ? reply(403, { why: "other" }) : reply(404)
     }
 
     if (action === "accept") {
