@@ -57,7 +57,7 @@ test("a chip's rhythm is what the promise will do, however often, and never free
   assert.deepEqual(calendar[0]!.options.map(option => option.every), [{ each: "week", day: 5, minute: 510 }, { each: "month", day: 15 }, { each: "day", minute: 480 }])
   // one that says it repeats but whose rhythm can't be read is not offered: the chip would say what the promise doesn't do
   const unread = shape(says({ often: { options: [
-    ["every hour", "1 hour"], ["hourly", { each: "hour" }], ["every 2 weeks", "2 weeks"], ["every 0 minutes", "minute 0"], ["on the 31st of every month", "month 31"], ["every day at 25:00", "day 25:00"], ["twice a day"], ["only once"],
+    ["every hour", "1 hour"], ["hourly", { each: "hour" }], ["every 2 weeks", "2 weeks"], ["every 0 minutes", "minute 0"], ["on the 31st of every month", "month 31"], ["every day at 25:00", "day 25:00"], ["twice a day"], ["week monday"], ["day 08:30"], ["only once"],
   ] } }), { now: NOW })
   assert.deepEqual(unread[0]!.options, [{ say: "only once" }, { say: "just once" }, { say: "every day", every: { each: "day" } }])
   // a date that isn't one, or has passed, and an amount that isn't one, stay words

@@ -370,16 +370,19 @@ function One({ section }: { section: Section }) {
           <PanelSkeleton rows={3} />
         </Skeleton>
       )}
-      {section === "ai" && <Ais />}
-      {section === "look" && <Look />}
-      {section === "easier" && settings && <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />}
-      {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"]]} />}
-      {section === "notices" && <NoticesSetting />}
-      {section === "voice" && <VoiceSettings />}
-      {section === "screen" && settings && <Screen settings={settings} />}
-      {section === "remembers" && <Likes />}
-      {section === "account" && <Account />}
-      {section === "data" && <Data />}
+      {/* the page is named above: a part's own heading would say it a second time */}
+      <div className="setting-one" data-section={section}>
+        {section === "ai" && <Ais />}
+        {section === "look" && <Look />}
+        {section === "easier" && settings && <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />}
+        {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"]]} />}
+        {section === "notices" && <NoticesSetting />}
+        {section === "voice" && <VoiceSettings />}
+        {section === "screen" && settings && <Screen settings={settings} />}
+        {section === "remembers" && <Likes />}
+        {section === "account" && <Account />}
+        {section === "data" && <Data />}
+      </div>
     </Page>
   )
 }

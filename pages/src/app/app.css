@@ -832,3 +832,6 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .chat-strip { border-radius: 24px }
 .chat-strip .btn { flex: none; white-space: nowrap }
 @media (max-width: 61.99em) { .rail nav li { position: relative } .rail nav a .unseen { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0 } }
+/* A part of Settings on a page of its own is named by the page. Account's heading is the person's name, and stays */
+.setting-one:not([data-section="account"]) .panel h2 { display: none }
+.setting-one .panel > .row:first-child { justify-content: flex-end }

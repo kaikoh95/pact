@@ -64,8 +64,8 @@ function Notices() {
       {ais && !ais.some((ai) => ai.state === "in use" || ai.state === "ready") && (
         <Card className="notice">
           <p>{ais.find((ai) => ai.note)?.note ?? "No AI is ready."}</p>
-          <Link className="btn go" to="/settings">
-            Open Settings
+          <Link className="btn go" to="/settings/ai">
+            Open AI settings
           </Link>
         </Card>
       )}

@@ -38,11 +38,11 @@ The parts, in this order:
 - "budget": the most money the task itself may spend (label "Budget"). Never about the cost of AI.
 
 Rules:
-- Ask only the parts worth asking for this task. Leave out a part that the text or a tag already answers, a skipped part, and a part that makes no sense here.
-- If the text makes a part's answer plain without saying it (for example "in 5 days" means it happens "just once"), give that part with "filled": true and the plain answer first.
+- Ask only the parts worth asking for this task. Leave out a part that a tag already answers, a skipped part, and a part that makes no sense here.
+- If the text itself answers a part, in its own words ("every 10 minutes", "tomorrow morning", "under $120") or plainly without saying it ("in 5 days" means it happens "just once"), give that part with "filled": true and that answer first, in their words, so that it is understood and not asked.
 - Every part has exactly 3 options, the likeliest first: short words that read on after the text, without a capital or a full stop, each different in kind.
 - For "when", "now" may be one of the three at most: always offer later times too, such as "tomorrow morning" or "in 3 days".
-- An option is a list: its words, and for some a second thing, written exactly as here. "when": a later start has the local date and time, as 2027-01-15T09:00, and a day to keep at it until has the date, as 2027-01-15. "often": one that repeats has its rhythm, as "minute 10" (every 10 minutes), "hour" (every hour), "hour 12" (twice a day), "day", "day 08:30", "week monday" or "month 15" (a day from 1 to 28); once has none. Offer whatever rhythm suits the task, however often. "budget": a plain amount has its number, as "150". The others have only words.
+- An option is a list: first its words, as a person says them, and for some a second thing, written exactly as here. "when": a later start has the local date and time, as 2027-01-15T09:00, and a day to keep at it until has the date, as 2027-01-15. "often": one that repeats has its rhythm, as "minute 10" (every 10 minutes), "hour" (every hour), "hour 12" (twice a day), "day", "day 08:30", "week monday" or "month 15" (a day from 1 to 28); once has none. Offer whatever rhythm suits the task, however often. "budget": a plain amount has its number, as "150". The others have only words.
 - Use the habits where they fit this task: lead with what they usually pick.
 
 Answer with JSON only, in this form, with only the parts you ask:
@@ -97,7 +97,8 @@ function option(value: unknown, part: TaskPart, now: number): TaskOption | undef
   }
   if (part === "often") {
     const every = rhythm(with_)
-    return every ? { say, every } : REPEATS.test(say) ? undefined : { say }
+    // the rhythm's own writing where the words belong ("week monday") is no chip to read
+    return every ? { say, every } : REPEATS.test(say) || rhythm(say.toLowerCase()) ? undefined : { say }
   }
   if (part === "budget") {
     const amount = /^\d{1,7}(\.\d\d?)?$/.test(with_) ? Math.round(Number(with_) * 100) : undefined

@@ -195,6 +195,12 @@ test("a promise is started with its one command, and says which job it is and wh
   assert.deepEqual(at.sent, [["promise", { what: "Find the cheapest Fitbit Air", by: JAN_15, every: { each: "hour" } }]])
 })
 
+test("a part the words already say is understood, and not said twice", async () => {
+  const typed = { what: "Check the passport office queue every 10 minutes today", tags: [tag("when", "today", { by: JAN_15 }), tag("often", "every 10 minutes", { every: { each: "minute", n: 10 } }), tag("how", "on the official website")] }
+  assert.deepEqual(promised(typed), { give: { what: "Check the passport office queue every 10 minutes today, on the official website", by: JAN_15, every: { each: "minute", n: 10 } } })
+  assert.equal(sentence(typed.what, typed.tags), "Check the passport office queue every 10 minutes today, on the official website")
+})
+
 test("tell comes from the words, and the task is what stands before it", () => {
   assert.deepEqual(told("Find the cheapest Fitbit Air and tell me when it is under $150."), { what: "Find the cheapest Fitbit Air", tell: "it is under $150" })
   assert.deepEqual(told("Watch the PS5 price, let me know as soon as it drops"), { what: "Watch the PS5 price", tell: "it drops" })

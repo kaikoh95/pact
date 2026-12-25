@@ -30,8 +30,8 @@ export function current(box: Box): TaskAsk | undefined {
 /** The text after the caret: the first option of the next open part. Nothing while the AI is asked. */
 export const ghost = (box: Box): string | undefined => (box.waiting || box.editing !== undefined || !flat(box.words) ? undefined : box.open[0]?.options[0].say)
 
-/** All of it as one sentence, as an ordinary job is asked. */
-export const sentence = (words: string, tags: Tag[]) => [flat(words).replace(/[.,;]+$/, ""), ...inOrder(tags).map(tag => tag.say)].filter(Boolean).join(", ")
+/** All of it as one sentence, as an ordinary job is asked. A part that the words already say is not said twice. */
+export const sentence = (words: string, tags: Tag[]) => [flat(words).replace(/[.,;]+$/, ""), ...inOrder(tags).map(tag => tag.say).filter(say => !flat(words).toLowerCase().includes(say.toLowerCase()))].filter(Boolean).join(", ")
 
 export function openTaskBox(o: {
   ask(details: Asked): Promise<{ parts: TaskAsk[] } | null> // null: it was cut off

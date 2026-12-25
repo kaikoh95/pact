@@ -58,6 +58,7 @@ function Under({ path }: { path: string }) {
 function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const now = useView("now")
   const unseen = unseenIn(useView("circles")).lines // what came in the rooms' chats and isn't looked at
+  const news = useView("promises")?.news ?? 0 // promises that told something nobody has read yet
   const [, first, id] = path.split("/")
   // A job is found under Now while it goes on, and under Records once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
@@ -81,6 +82,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
                 <Icon name={icon} />
                 <span>{name}</span>
                 {to === "/circles" && <Unseen count={unseen} />}
+                {to === "/promises" && <Unseen count={news} label="with news" />}
               </Link>
               {to === "/circles" && <Under path={path} />}
             </li>
