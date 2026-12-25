@@ -14,6 +14,7 @@ import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
+import { regrant } from "./regrant.ts"
 import type { JobKept, Private, Went } from "./private.ts"
 import { hideText, visible } from "./private-fields.ts"
 import { openQuestions, type Questions } from "./questions.ts"
@@ -43,7 +44,17 @@ export type PromiseHooks = {
   brief(job: Id): string | undefined
   limit?(job: Id, words: string, until?: number): void
   tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
+  /** What its person wrote on its job's page: read into the promise's parts, and what is no part goes to the next look. */
+  steer?(job: Id, words: string): Promise<unknown>
+  /** A look of a promise that was started in a room has come to something that pays: the shared job that is asked is
+   *  there after this, opened now if none is on. It rejects with words for the AI when the room can't be asked. */
+  room?(job: Going): Promise<void>
+  /** How that came out: what the room and its starter said, or what the press did. */
+  heard?(job: Id, how: RoomSaid): void
 }
+/** What became of something a room's promise asked its room about. is: the room's yes isn't a purchase yet; done, failed
+ *  and unknown are what the press did. */
+export type RoomSaid = { is: "yes" | "no" | "late" | "back" | "cannot" | "done" | "failed" | "unknown"; title: string; why?: string }
 /** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
  *  brain: the one it waits for. look: "Look again" is offered. */
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
@@ -1190,6 +1201,8 @@ function openFloor(o: Deps) {
       const job = live(id)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })
+      // a promise is steered in its parts: its own file reads the words, and passes on what is no part
+      if (job.kept.promise && floor.promise?.steer) return void await floor.promise.steer(job.id, said)
       steer(job, said)
       if (job.ai?.carry) void carryOn(job) // words to a job that waits for "Carry on" carry it on
     },
@@ -1382,6 +1395,34 @@ function openFloor(o: Deps) {
       if (!job || job.end || job.asleep === undefined) return
       job.asleep = line
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
+      save(job)
+    },
+    /** A promise's budget, changed by its person: the grant it had is ended and a fresh one given, both signed by them.
+     *  Everything it does from here on is under the new one. */
+    regrant(id: Id, most: Money | undefined): Id {
+      const job = jobs.get(id)
+      if (!job || job.end) throw new Sorry("That job has ended.")
+      const fresh = regrant({ record, person: keys.person.id, pact: keys.pact.id, limits: store.keep(JSON.stringify(store.get("limits", "limits")!), id), fresh: newId() }, job, most)
+      job.grant = fresh
+      job.kept.grant = fresh
+      if (most) job.most = most
+      else delete job.most
+      save(job)
+      return fresh
+    },
+    /** What its person wrote to a promise. toAi: it is for the next look's AI too, and signed as steering. */
+    promiseSaid(id: Id, words: string, toAi: boolean) {
+      const job = jobs.get(id)
+      if (!job || job.end) return
+      if (toAi) return steer(job, words)
+      say(job, words, "you")
+      save(job)
+    },
+    /** A promise that was started in a room asks a shared job of that room about a purchase: it is that room's job from here on. */
+    inRoom(id: Id, room: Id) {
+      const job = jobs.get(id)
+      if (!job || job.end) return
+      job.kept.room = room
       save(job)
     },
     /** How a promise ended is in its record already. This closes the job that carried it. */
