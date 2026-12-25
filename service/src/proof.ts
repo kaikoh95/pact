@@ -1,7 +1,7 @@
 // What a person can take away from Pact, and have it forget: a job's proof, a copy of everything, a job.
 import { constants, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { copyFile } from "node:fs/promises"
-import { basename, extname, join } from "node:path"
+import { copyFile, mkdir, stat } from "node:fs/promises"
+import { basename, extname, isAbsolute, join } from "node:path"
 import { setImmediate as breathe } from "node:timers/promises"
 import type { Id, Proof } from "../../engine/src/types.ts"
 import type { Commands } from "./contract.ts"
@@ -29,6 +29,7 @@ const write = (path: string, contents: string) => writeFileSync(path, contents, 
 
 export function openProof(o: {
   home: string; folder: string; private: Private; record: Ledger; hands: Hands; now: () => number
+  copies: string // where a copy goes when nobody was asked where: Documents › Pact copies
   settled?: (job: Id) => Promise<unknown> // whatever is still being written about an ended job
   roomPart?: (job: Id) => Proof["room"] // what the room of a job says about what it was asked for it
   twoStories?: (room: Id) => string | undefined // the proof that a room's keeper told two stories, as a file's text
@@ -145,17 +146,28 @@ export function openProof(o: {
     ].join("\n") + "\n")
   }
 
-  async function saveCopy() {
-    const at = now()
-    const root = freeFile(folderAt(join(o.folder, "Copies")), `Pact ${day(at)} ${clock(at).replace(":", ".")}`, "")
-    mkdirSync(root, { mode: 0o700 })
-    try {
-      await fill(root, at)
-    } catch (error) {
-      rmSync(root, { recursive: true, force: true })
-      console.error(`Pact couldn't save a copy: ${error instanceof Error ? error.name : "unknown"}`)
-      throw new Sorry("Pact couldn't save a copy. Check that there is room on your disk, then try again.")
+  /** into: the folder the person chose at the Mac. The copy is a new folder in it, and is shown in the Finder. */
+  async function saveCopy({ into }: Commands["saveCopy"][0]) {
+    if (into !== undefined && (typeof into !== "string" || !isAbsolute(into) || !(await stat(into).catch(() => undefined))?.isDirectory())) {
+      throw new Sorry("Pact couldn't find that folder. Choose another one.")
     }
+    const at = now()
+    let root: string | undefined
+    try {
+      // Not mkdirSync: the Mac may first ask whether Pact may use this folder, and everything else goes on meanwhile.
+      if (into === undefined) await mkdir(o.copies, { recursive: true, mode: 0o700 })
+      const made = freeFile(into ?? o.copies, `Pact ${day(at)} ${clock(at).replace(":", ".")}`, "")
+      await mkdir(made, { mode: 0o700 })
+      await fill(root = made, at)
+    } catch (error) {
+      if (root) rmSync(root, { recursive: true, force: true })
+      console.error(`Pact couldn't save a copy: ${error instanceof Error ? error.name : "unknown"}`)
+      const refused = ["EACCES", "EPERM"].includes((error as NodeJS.ErrnoException)?.code ?? "")
+      throw new Sorry(refused
+        ? "Pact isn't allowed to save there. Allow it on your Mac in System Settings, under Privacy & Security, Files and Folders, or choose another folder."
+        : "Pact couldn't save a copy. Check that there is room on your disk, then try again.")
+    }
+    if (into !== undefined) await hands.ask("reveal", { file: root }, { ms: 5000 }).catch(() => {}) // saved all the same
     return { file: asRead(root) }
   }
 

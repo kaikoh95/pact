@@ -55,7 +55,7 @@ export function Browsers() {
     <section aria-labelledby="browsers">
       <div className="row">
         <h2 id="browsers">Phones and browsers</h2>
-        <Button onClick={() => setPairing(true)}>Pair a phone</Button>
+        <Button onClick={() => setPairing(true)}>Pair a phone or browser</Button>
       </div>
       {!pairing && asks.map((ask) => <Ask key={ask.id} ask={ask} />)}
       {view.list.length === 0 && <p className="note">None yet. A paired phone can use Pact from anywhere.</p>}

@@ -5,7 +5,7 @@ import Hand
 enum PageKind { case window, stage }
 
 enum ToApp: Equatable {
-  case areas([Frame]), drag, go(String), typing(Bool)
+  case areas([Frame]), drag, folder, go(String), typing(Bool)
 
   /// Nil for anything that isn't exactly one of these.
   init?(_ body: Any) {
@@ -15,6 +15,7 @@ enum ToApp: Equatable {
       guard let list = value as? [[Double]], list.count <= 200, list.allSatisfy({ $0.count == 4 && $0.allSatisfy(\.isFinite) }) else { return nil }
       self = .areas(list.map { Frame(x: $0[0], y: $0[1], w: $0[2], h: $0[3]) })
     case "drag" where value as? Bool == true: self = .drag
+    case "folder" where value as? Bool == true: self = .folder
     case "go":
       guard let address = value as? String, Self.isOurs(address) else { return nil }
       self = .go(address)
@@ -33,7 +34,7 @@ enum ToApp: Equatable {
 
   func allowed(from page: PageKind) -> Bool {
     switch self {
-    case .drag: page == .window
+    case .drag, .folder: page == .window
     case .areas, .go, .typing: page == .stage
     }
   }
@@ -44,6 +45,7 @@ enum CallAsk: String { case mute, end }
 enum FromApp {
   case pointer(CGPoint?), clicked(Clicked), go(String)
   case call(CallAsk) // the window: what the menu bar asks of the call that is on in it
+  case folder(String?) // the window: the folder the person chose. Nil: none
 
   var detail: [String: Any] {
     switch self {
@@ -51,6 +53,7 @@ enum FromApp {
     case .clicked(let place): ["clicked": place.rawValue]
     case .go(let address): ["go": address]
     case .call(let ask): ["call": ask.rawValue]
+    case .folder(let path): ["folder": path as Any? ?? NSNull()]
     }
   }
 }

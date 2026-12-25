@@ -326,6 +326,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 }
 .inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100% }
 .inline .field { flex: 1 1 10rem; width: auto }
+/* A field with its name over it: the button stands beside the field, not beside the name. */
+.second-mac { align-items: flex-end }
+.second-mac > p { flex: 1 1 100% }
+.second-mac > .labelled { flex: 1 1 10rem }
 .row-links { display: flex; flex-wrap: wrap; gap: 4px 20px }
 .page .empty p { max-width: 28rem }
 @media (max-width: 62em) {
