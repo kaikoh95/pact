@@ -66,6 +66,17 @@ struct FrontNews {
   }
 }
 
+/// Which watched windows are covered, told when that changes. One that isn't watched any more is forgotten.
+struct CoveredNews {
+  private var told: Set<Int> = []
+  mutating func saw(covered: Set<Int>, watched: Set<Int>) -> [Told] {
+    let now = covered.intersection(watched), was = told.intersection(watched)
+    told = now
+    return now.subtracting(was).sorted().map { .covered(window: $0, covered: true) }
+      + was.subtracting(now).sorted().map { .covered(window: $0, covered: false) }
+  }
+}
+
 /// A window that is dragged says so all the time. Its stream follows at most every `gap`.
 struct Pace {
   let gap: Duration

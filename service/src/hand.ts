@@ -16,6 +16,7 @@ export type Window = {
   url?: string // in a browser
   frame: Frame // on the screen, in points
   front: boolean
+  covered?: true // another window hides all of it, so its app may not be drawing it: the picture and the list may be old
 }
 
 export type Control = {
@@ -106,6 +107,7 @@ export type Told =
   | { told: "front"; window: number | null } // which watched window came in front of every other one, or that none of them is any more
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window } // the app being used opened another window, such as a sign-in
+  | { told: "covered"; window: number; covered: boolean } // a watched window: another one hides all of it, or no longer does. A browser stops drawing such a window, so its pictures stand still
   | { told: "usable"; window: number } // once, after busy or away: keys can go to this window now, or it is on the screen again
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" } // gone: a minute after its window went, so that a job can go on in another

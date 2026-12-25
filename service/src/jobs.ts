@@ -180,6 +180,7 @@ function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
   const owners = new Map<number, Id>() // a window belongs to one job at a time
+  const covered = new Set<number>() // the windows another one hides all of, as the hands tell it
   const finishing = new Map<Id, Promise<unknown>>() // what ended jobs still have under way
   // a window that hasn't heard of the newest picture may still ask for one it replaced
   const replaced: { file: string; at: number }[] = [] // oldest first
@@ -272,6 +273,8 @@ function openFloor(o: Deps) {
     else delete job.kept.look
     if (unlocking(job)) job.kept.unlocking = true
     else delete job.kept.unlocking
+    if (!job.end && covered.has(job.windows.at(-1) ?? -1)) job.kept.covered = true
+    else delete job.kept.covered
     store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
     wake(job)
     stage.change()
@@ -382,6 +385,7 @@ function openFloor(o: Deps) {
     if (!job) return
     const current = job.windows.at(-1) === window
     owners.delete(window)
+    covered.delete(window)
     job.windows = job.windows.filter(id => id !== window)
     if (job.browser === window) delete job.browser
     if (current && job.windows.length) job.notices.push(answers.windowClosed)
@@ -879,6 +883,11 @@ function openFloor(o: Deps) {
         job.usable++
         wake(job)
       }
+    } else if (news.told === "covered") {
+      if (news.covered) covered.add(news.window)
+      else covered.delete(news.window)
+      const job = jobs.get(owners.get(news.window) ?? "")
+      if (job) save(job)
     } else if (news.told === "front") stage.front(news.window)
     else if (news.told === "gone") gone(news.window)
     else if (news.told === "opened") opened(news.window)
@@ -888,6 +897,7 @@ function openFloor(o: Deps) {
     Object.assign(world, { awake: true, see: true, click: true })
     setLocked(false)
     watched = ""
+    covered.clear() // new hands tell it again
     if (here) {
       hands.ask("switches", {}).then(({ see, click }) => told({ told: "switches", see, click, mic: false }), () => {})
       watch()

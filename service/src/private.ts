@@ -19,7 +19,7 @@ export interface LikeKept extends Like { job?: Id }
 /** Something that mattered and went out, or may have. A job that is stopped names it. */
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
 /** Pictures, icons and recordings are kept as files. A view turns each into an address. */
-export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "unlocking" | "plan" | "started" | "used"> {
+export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "covered" | "unlocking" | "plan" | "started" | "used"> {
   ended?: number
   carry?: boolean
   app?: { name: string; icon?: string } // icon: a file

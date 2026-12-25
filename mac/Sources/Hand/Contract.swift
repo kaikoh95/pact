@@ -25,6 +25,8 @@ public struct Window: Codable, Equatable, Sendable {
   public var url: String?
   public var frame: Frame
   public var front: Bool
+  /// Another window hides all of it, so its app may not be drawing it: what a picture shows may be old.
+  public var covered: Bool?
   public init(id: Int, app: String, bundle: String, title: String, url: String? = nil, frame: Frame, front: Bool) {
     self.id = id; self.app = app; self.bundle = bundle; self.title = title; self.url = url; self.frame = frame; self.front = front
   }
@@ -113,11 +115,12 @@ public enum Told: Codable, Equatable, Sendable {
   case recordingEnded(file: String, why: Ended)
   case downloaded(part: String, file: String, from: String) // by a clean window, once for each file
   case usable(window: Int) // said once after busy: keys can go to this window now
+  case covered(window: Int, covered: Bool) // a watched window: another one hides all of it, or no longer does
 
-  private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded, usable, downloaded }
+  private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded, usable, downloaded, covered }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
 
-  private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why, part, from }
+  private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why, part, from, covered }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: Key.self)
     func read<T: Decodable>(_ key: Key) throws -> T { try values.decode(T.self, forKey: key) }
@@ -131,6 +134,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .awake: self = .awake(awake: try read(.awake), locked: try read(.locked))
     case .recordingEnded: self = .recordingEnded(file: try read(.file), why: try read(.why))
     case .usable: self = .usable(window: try read(.window))
+    case .covered: self = .covered(window: try read(.window), covered: try read(.covered))
     case .downloaded: self = .downloaded(part: try read(.part), file: try read(.file), from: try read(.from))
     }
   }
@@ -147,6 +151,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .gone(let window): try write(.gone); try values.encode(window, forKey: .window)
     case .downloaded(let part, let file, let from): try write(.downloaded); try values.encode(part, forKey: .part); try values.encode(file, forKey: .file); try values.encode(from, forKey: .from)
     case .usable(let window): try write(.usable); try values.encode(window, forKey: .window)
+    case .covered(let window, let covered): try write(.covered); try values.encode(window, forKey: .window); try values.encode(covered, forKey: .covered)
     case .opened(let window): try write(.opened); try values.encode(window, forKey: .window)
     case .awake(let awake, let locked):
       try write(.awake); try values.encode(awake, forKey: .awake); try values.encode(locked, forKey: .locked)

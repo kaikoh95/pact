@@ -1,4 +1,4 @@
-// Everything in `Told` about windows: changed, gone, opened, in front. Each comes from something that happens;
+// Everything in `Told` about windows: changed, gone, opened, in front, covered. Each comes from something that happens;
 // nothing is asked again and again.
 import AppKit
 import ApplicationServices
@@ -21,6 +21,7 @@ actor Watch {
   private var showingRecording: Set<CGWindowID> = []
   private var apps: [pid_t: App] = [:]
   private var front = FrontNews()
+  private var covered = CoveredNews()
   private var pace = Pace(gap: .milliseconds(250))
   private var lookingSoon = false
   private var turns: Task<Void, Never>?
@@ -211,7 +212,9 @@ actor Watch {
     case kAXWindowCreatedNotification: await opened(pid)
     case kAXFocusedWindowChangedNotification: lookSoon()
     case kAXUIElementDestroyedNotification: if let window { await gone(window) }
-    case kAXWindowMovedNotification, kAXWindowResizedNotification: if let window { follow(window) }
+    case kAXWindowMovedNotification, kAXWindowResizedNotification:
+      if let window { follow(window) }
+      lookSoon() // it may have come out from under another, or gone under one
     default: break
     }
   }
@@ -308,11 +311,12 @@ actor Watch {
   }
 
   private func lookAtFront() {
-    let top = Windows.order().first.map(Int.init)
-    guard let news = front.saw(top: top, watched: Set(watched.withLock { $0 }.map(Int.init))) else { return }
+    let top = Windows.order().first.map(Int.init), watched = watched.withLock { $0 }, numbers = Set(watched.map(Int.init))
+    covered.saw(covered: Set(Windows.covered(among: watched).map(Int.init)), watched: numbers).forEach(say)
+    guard let news = front.saw(top: top, watched: numbers) else { return }
     say(news)
     // The pointer goes into the picture of the window in front, and out of the others'.
-    for id in watched.withLock({ $0 }) { follow(id) }
+    for id in watched { follow(id) }
   }
 
   // MARK: - The Mac

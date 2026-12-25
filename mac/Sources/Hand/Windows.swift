@@ -22,8 +22,10 @@ public enum Windows {
   /// Front to back.
   public static func list(bundle: String?) -> [Window] {
     let entries = onScreen(), apps = apps(of: entries)
-    let first = front(entries, apps: apps, own: getpid())
-    return listed(entries, apps: apps, own: getpid(), bundle: bundle).map { describe($0, apps[$0.pid]!, front: $0.id == first) }
+    let first = front(entries, apps: apps, own: getpid()), layers = layers.withLock { $0 }
+    return listed(entries, apps: apps, own: getpid(), bundle: bundle).map {
+      describe($0, apps[$0.pid]!, front: $0.id == first, covered: covered($0.id, in: entries, without: layers))
+    }
   }
 
   private static let clean = App(bundle: Cleans.bundle, name: Cleans.name, regular: true)
@@ -74,7 +76,38 @@ public enum Windows {
     let seen = try find(id)
     guard let entry = entry(seen.id), let app = app(seen.pid) else { throw gone }
     let entries = onScreen()
-    return describe(entry, app, front: front(entries, apps: apps(of: entries), own: getpid()) == entry.id)
+    return describe(entry, app, front: front(entries, apps: apps(of: entries), own: getpid()) == entry.id,
+                    covered: covered(entry.id, in: entries, without: layers.withLock { $0 }))
+  }
+
+  /// Which of these windows are covered now.
+  static func covered(among windows: Set<CGWindowID>) -> Set<CGWindowID> {
+    let entries = onScreen(), layers = layers.withLock { $0 }
+    return windows.filter { covered($0, in: entries, without: layers) }
+  }
+
+  /// Moves a window that Pact has just made so that no other window holds all of it, if one does. Only its place
+  /// changes: it stays behind, and its app isn't activated.
+  static func uncover(_ id: CGWindowID) {
+    let entries = onScreen()
+    guard let own = entries.first(where: { $0.id == id }) else { return }
+    let layers = layers.withLock { $0 }
+    let others = entries.filter { $0.id != id && covers($0, without: layers) }.map(\.frame)
+    guard var place = peeking(own.frame, from: others, on: display(of: own.frame))?.origin,
+          let value = AXValueCreate(.cgPoint, &place),
+          let window = element(Seen(id: id, pid: own.pid, bundle: "", frame: own.frame)) else { return }
+    Element(window).set(kAXPositionAttribute, value)
+  }
+
+  /// The display that has most of it, in the window server's points.
+  private static func display(of frame: CGRect) -> CGRect {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16), count: UInt32 = 0
+    CGGetActiveDisplayList(16, &ids, &count)
+    func shared(_ display: CGRect) -> CGFloat {
+      let both = display.intersection(frame)
+      return both.isNull ? 0 : both.width * both.height
+    }
+    return ids.prefix(Int(count)).map(CGDisplayBounds).max { shared($0) < shared($1) } ?? CGDisplayBounds(CGMainDisplayID())
   }
 
   /// Normal windows, front to back, without Pact's layer.
@@ -117,6 +150,33 @@ public enum Windows {
     listed(entries, apps: apps, own: own, bundle: nil).first?.id
   }
 
+  /// A window that hides what is behind it.
+  private static func covers(_ entry: Entry, without layers: Set<CGWindowID>) -> Bool {
+    entry.layer == 0 && entry.alpha >= 1 && !layers.contains(entry.id)
+  }
+
+  /// Whether one window in front holds all of this one. A Chromium stops drawing a window of its own in that state,
+  /// and macOS tells every app so when the window in front is opaque: the page isn't drawn again, and every picture
+  /// of it is the old one. Chromium's own check goes by the frame of one window, as this does (its
+  /// window_occlusion_checker_mac.mm). `entries` are front to back.
+  static func covered(_ id: CGWindowID, in entries: [Entry], without layers: Set<CGWindowID>) -> Bool {
+    guard let at = entries.firstIndex(where: { $0.id == id }) else { return false }
+    return entries[..<at].contains { covers($0, without: layers) && $0.frame.contains(entries[at].frame) }
+  }
+
+  /// Where a window can stand so that none of `others` holds all of it: `step` points out of them to the right, to
+  /// the left or below, on its display if that can be, or else over the display's right or bottom edge, where
+  /// Chromium's check still takes it for uncovered. Nil if it is in none of them now, or if no such place is found.
+  static func peeking(_ frame: CGRect, from others: [CGRect], on display: CGRect, by step: CGFloat = 8) -> CGRect? {
+    let around = others.filter { $0.contains(frame) }
+    guard let right = around.map(\.maxX).max(), let left = around.map(\.minX).min(), let bottom = around.map(\.maxY).max() else { return nil }
+    let places = [
+      frame.offsetBy(dx: right - frame.maxX + step, dy: 0), frame.offsetBy(dx: left - frame.minX - step, dy: 0),
+      frame.offsetBy(dx: 0, dy: bottom - frame.maxY + step),
+    ].filter { place in !others.contains { $0.contains(place) } }
+    return places.first(where: display.contains) ?? places.first { $0.minX >= display.minX }
+  }
+
   static func ordered(_ entries: [Entry], without layers: Set<CGWindowID>) -> [CGWindowID] {
     entries.filter { $0.layer == 0 && $0.alpha > 0 && !layers.contains($0.id) }.map(\.id)
   }
@@ -154,11 +214,12 @@ public enum Windows {
   /// Nil unless the window is on the screen now.
   private static func entry(_ id: CGWindowID) -> Entry? { onScreen().first { $0.id == id } }
 
-  private static func describe(_ entry: Entry, _ app: App, front: Bool) -> Window {
+  private static func describe(_ entry: Entry, _ app: App, front: Bool, covered: Bool) -> Window {
     let seen = Seen(id: entry.id, pid: entry.pid, bundle: app.bundle, frame: entry.frame)
     let element = element(seen).map(Element.init)
     var window = Window(id: Int(entry.id), app: app.name, bundle: app.bundle, title: element?.get(kAXTitleAttribute) ?? entry.title,
                         frame: Frame(x: entry.frame.minX, y: entry.frame.minY, w: entry.frame.width, h: entry.frame.height), front: front)
+    if covered { window.covered = true }
     if isBrowser(entry.pid), let page = element?.webAreas().first, let address: URL = page.get(kAXURLAttribute) {
       window.url = clean(address.absoluteString)
     }

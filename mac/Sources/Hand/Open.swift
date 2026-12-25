@@ -30,6 +30,8 @@ extension Opening {
     /// Says that Pact is making a window in an app, and which one it made.
     var opening: @Sendable (pid_t, Bool) -> Void
     var made: @Sendable (CGWindowID) -> Void
+    /// Moves a window Pact has just made out from inside any other, so that its app goes on drawing it.
+    var uncover: @Sendable (CGWindowID) -> Void
     /// The front app's process, and putting one back there.
     var front: @Sendable () -> pid_t
     var bringBack: @Sendable (pid_t) async -> Void
@@ -75,6 +77,9 @@ extension Opening {
           theirs = mac.mainWindow(pid).map { (pid, $0) }
         }
         window = try await windowForAnAddress(bundle, mac)
+        // A new window often gets the frame of the one in front of it, and a browser stops drawing a window that
+        // another holds all of. Never one the person already had.
+        mac.uncover(window)
       }
       // Their window is the main one again, whether or not the address arrived.
       let opened = window, was = theirs
@@ -248,6 +253,7 @@ extension Opening.Mac {
     describe: { try Windows.describe(Int($0)) },
     opening: { Deeds.shared.opening($0, $1) },
     made: { Deeds.shared.made($0) },
+    uncover: { Windows.uncover($0) },
     front: { Borrow.front() },
     bringBack: { await Borrow.bringBack($0) },
     mainWindow: { pid in
