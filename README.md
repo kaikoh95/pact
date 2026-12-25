@@ -151,6 +151,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `room.mailedAtOnce` | 10 | Addresses in one send of invitations. |
 | `room.mailedOpen` | 40 | Mailed invitations of one person that wait for an answer at once. |
 | `room.mailedDays` | 7 | Days a mailed invitation or its link works. |
+| `room.mailedBytes` | 32768 | Bytes one request to the function that mails invitations may hold. |
 | `room.placeDays` | 7 | Days a place is kept for someone who confirmed, until their Mac joins. |
 | `room.leftDays` | 30 | Days a room's last words are kept for a Mac that doesn't come. |
 | `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
@@ -219,13 +220,15 @@ Some numbers depend on each other, and a build stops with a plain line when one 
 - `sharedJob.joinMinutes` and `sharedJob.questionMinutes` are no longer than `sharedJob.days`.
 - `room.mailedAtOnce` is no more than `room.mailedOpen`.
 
-Two numbers can't be read from the file by what uses them, so they are written a second time:
+Some numbers can't be read from the file by what uses them, so they are written a second time:
 
 - The requests one address may make are counted by the meeting point's host, which reads them from `"ratelimits"`
   in [`relay/wrangler.jsonc`](relay/wrangler.jsonc). `pnpm deploy:portal` and `pnpm portal` stop if that line and
   `relay.requests`, `relay.requestsSeconds` differ.
-- Mailed invitations are kept by the function in `supabase/`, whose own code has the days they work and how many go
-  in one send. Nothing checks those against `room.mailedDays` and `room.mailedAtOnce`: change both places.
+- Mailed invitations are kept by the function in `supabase/`, whose own code has how many go in one send and how
+  large a request may be, and whose database has the days an invitation works and a place is kept. Change both
+  places: `pnpm test` fails while they differ from `room.mailedAtOnce`, `room.mailedBytes`, `room.mailedDays` and
+  `room.placeDays`. A changed number of days needs a new migration.
 
 Builds with different numbers don't fit together, and nothing here mends that. A Mac checks every shared job by its
 own numbers. One built with a smaller `people` can't read a room with more people in it, and takes no shared job that

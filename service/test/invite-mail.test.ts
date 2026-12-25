@@ -1,10 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { accountHash, handle } from "../../supabase/functions/pact-invite/handler.ts"
 import { hashOf, sealCard } from "../../sealed/src/invite.ts"
 import { b64, newKeys } from "../../sealed/src/seal.ts"
 import { became, leftFor, readLook } from "../src/invites.ts"
+import { limits } from "../../engine/src/limits.ts"
 
 const ME = "owner@example.com", OWNER = "00000000-0000-4000-8000-00000000000a", SAM = "00000000-0000-4000-8000-00000000000b"
 const TIE = "00000000-0000-4000-8000-0000000000aa"
@@ -234,4 +236,15 @@ test("a Mac that hasn't been updated is told that nothing went, and nothing of t
   const cleared = world()
   assert.equal((await cleared.ask({ action: "cancel", kind: "second" })).status, 200)
   assert.deepEqual(cleared.rpcs[0], { name: "invite_cancel", params: { p_owner: OWNER, p_code: null } })
+})
+
+test("the numbers the function and its database write a second time are those of limits.json", () => {
+  const handler = readFileSync(new URL("../../supabase/functions/pact-invite/handler.ts", import.meta.url), "utf8")
+  const written = (name: string) => Number(handler.match(new RegExp(`^const ${name} = ([\\d_]+)$`, "m"))?.[1]?.replaceAll("_", ""))
+  assert.equal(written("MOST"), limits.room.mailedAtOnce, "room.mailedAtOnce")
+  assert.equal(written("MAX_BODY"), limits.room.mailedBytes, "room.mailedBytes")
+  const folder = new URL("../../supabase/migrations/", import.meta.url)
+  const newest = readdirSync(folder).sort().map(name => readFileSync(new URL(name, folder), "utf8")).findLast(sql => sql.includes("function pact.invitation_send"))!
+  assert.equal(Number(newest.match(/p_seal, now\(\) \+ interval '(\d+) days'/)?.[1]), limits.room.mailedDays, "room.mailedDays")
+  assert.equal(Number(newest.match(/state = 'confirmed'.*greatest\(until, now\(\) \+ interval '(\d+) days'\)/)?.[1]), limits.room.placeDays, "room.placeDays")
 })

@@ -9,7 +9,7 @@ const NOISE = 65_535 // the longest message the sealed lines' protocol has
 
 const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends number ? null : (keyof PlatformLimits[Group])[] } = {
   people: null, devices: null, entries: null, lines: null,
-  room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "mailedDays", "placeDays", "leftDays"],
+  room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "mailedDays", "mailedBytes", "placeDays", "leftDays"],
   chat: ["lines", "letters"],
   sharedJob: ["devicesAdded", "questionsOpen", "questionsPerKey", "questionsEver", "joinMinutes", "questionMinutes", "days", "chatLines", "entriesAhead", "signedWaiting"],
   list: ["parts", "versions", "offers", "takings", "places", "perPerson", "partLetters", "files", "megabytes"],

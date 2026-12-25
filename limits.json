@@ -15,6 +15,7 @@
     "mailedAtOnce": 10,
     "mailedOpen": 40,
     "mailedDays": 7,
+    "mailedBytes": 32768,
     "placeDays": 7,
     "leftDays": 30
   },
