@@ -20,7 +20,7 @@ type Props = {
   mood: Mood
   small?: boolean // resting
   quiet?: boolean // nothing to say: the line shows only while its list is open
-  large?: boolean // in the app's own pages it is twice the size it has over another app's window
+  large?: boolean // in the app's own pages it is half as large again as over another app's window
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
@@ -54,7 +54,7 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, large, pre
   return (
     <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} data-large={large || undefined}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press}>
-        <Face kind={kind} mood={mood} size={large ? 104 : small ? 52 : 68} />
+        <Face kind={kind} mood={mood} size={large ? 78 : small ? 52 : 68} />
       </button>
       <button type="button" className="circle-line gel" data-needs={needs || undefined} aria-expanded={open} onClick={press}>
         <span>{line}</span>
