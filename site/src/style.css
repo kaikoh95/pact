@@ -346,13 +346,19 @@ header > * {
   animation-play-state: paused;
 }
 
-/* The way into Pact itself, beside the round button and made like it. It shares that button's column,
-   and keeps clear of it and of the round window in the middle. */
-.open {
+/* The header's right-hand end, laid out as on kaikoh: appearance, support, a thin line, then the way
+   into Pact itself. It keeps clear of the round window in the middle. */
+.header-actions {
   grid-column: 3;
-  grid-row: 1;
   justify-self: end;
   display: flex;
+  align-items: center;
+  gap: clamp(7px, 1.25vw, 15px);
+}
+.open {
+  position: relative;
+  display: flex;
+  margin-left: 0.625rem;
   align-items: center;
   gap: 0.4375rem;
   height: 2.75rem;
@@ -383,16 +389,85 @@ header > * {
 .open:focus-visible {
   outline-width: 2px;
 }
-.js .open {
-  margin-right: 3.25rem;
+/* The thin line before it. */
+.open::before {
+  content: "";
+  position: absolute;
+  left: -0.625rem;
+  width: 1px;
+  height: 1.125rem;
+  background: var(--line);
+}
+.support {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  height: 2.75rem;
+  padding-inline: 0.8125rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glow);
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.support svg {
+  flex: none;
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+.support:hover {
+  border-color: var(--soft);
+}
+.support:focus-visible {
+  outline-width: 2px;
+}
+/* Narrower, the support button is its cup alone. */
+@media (max-width: 46em) {
+  .support {
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+  .support span {
+    display: none;
+  }
+  .open {
+    margin-left: 0.4375rem;
+  }
+  .open::before {
+    left: -0.4375rem;
+  }
 }
 @media (max-width: 30em) {
   .open {
     padding-inline: 0.5625rem;
     font-size: 0.8125rem;
   }
-  .js .open {
-    margin-right: 3.125rem;
+}
+/* On a phone the round window, once it has arrived, needs the room: the support button gives way
+   to it, and on the narrowest the rest draws in. */
+@media (max-width: 35em) {
+  body:has(> #round:not([hidden])) .support {
+    display: none;
+  }
+}
+@media (max-width: 30em) {
+  body:has(> #round:not([hidden])) .header-actions {
+    gap: 5px;
+  }
+  body:has(> #round:not([hidden])) .appearance-trigger {
+    width: 2.375rem;
+    height: 2.375rem;
+  }
+  body:has(> #round:not([hidden])) .open {
+    margin-left: 0.3125rem;
+  }
+  body:has(> #round:not([hidden])) .open::before {
+    left: -0.3125rem;
   }
 }
 /* A very narrow phone: its two words stand under each other. */
@@ -402,11 +477,8 @@ header > * {
     white-space: normal;
   }
 }
-/* One round button at the edge of the page, and a small menu under it. */
+/* One round button, and a small menu under it. */
 .appearance {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
   position: relative;
 }
 .appearance button {
@@ -452,7 +524,8 @@ header > * {
 #appearance-menu {
   position: absolute;
   top: calc(100% + 0.5625rem);
-  right: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: min(9.875rem, 100vw - 20px);
   max-height: calc(100dvh - 90px);
   overflow: auto;
@@ -1132,6 +1205,9 @@ h1 {
   }
   #circle {
     border: 2px solid ButtonText;
+  }
+  .open::before {
+    background: CanvasText;
   }
   #appearance-menu [aria-checked="true"]:not(:focus-visible) {
     outline: 2px solid CanvasText;
