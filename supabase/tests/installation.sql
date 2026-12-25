@@ -345,3 +345,233 @@ begin
 end
 $$;
 rollback;
+
+-- One invitation with roles, tied to an account. Nothing is written about who it is before they confirm. A mailed
+-- one is confirmed by its address alone, a link by whoever holds it, once. The keys a browser leaves are its
+-- account's, under a tie of that account, and only the owner of the tie is told them.
+begin;
+do $$
+declare
+  a uuid := '00000000-0000-4000-8000-00000000000a';
+  b uuid := '00000000-0000-4000-8000-00000000000b';
+  c uuid := '00000000-0000-4000-8000-00000000000c';
+  mailed text := repeat('1', 64);
+  link text := repeat('2', 64);
+  bound text := repeat('b', 64);
+  sam text := repeat('5', 64);
+  alex text := repeat('6', 64);
+  card text := repeat('c', 80);
+  seal text := repeat('m', 43);
+  who text := repeat('w', 120);
+  sig text := repeat('s', 86);
+  phone text := repeat('k', 43);
+  laptop text := repeat('l', 43);
+  tie_ uuid;
+  got jsonb;
+begin
+  assert (select bool_and(relrowsecurity) from pg_class where oid in ('pact.invitation'::regclass, 'pact.tie'::regclass, 'pact.device'::regclass, 'pact.adopt'::regclass));
+  assert not exists (select 1 from unnest(array['pact.invitation', 'pact.tie', 'pact.device', 'pact.adopt']) as one (name), unnest(array['anon', 'authenticated', 'service_role']) as who_ (role)
+    where has_table_privilege(who_.role, one.name, 'select,insert,update,delete'));
+  assert not has_function_privilege('anon', 'pact.invitation_look(uuid)', 'execute');
+  assert not has_function_privilege('authenticated', 'pact.invitation_confirm(text, text, text, uuid, text, text)', 'execute');
+  assert not has_function_privilege('authenticated', 'pact.device_put(text, uuid, text, text, text, text, text, text)', 'execute');
+  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'pact' and (p.proname like 'invitation\_%' or p.proname like 'tie\_%' or p.proname like 'device\_%' or p.proname like 'adopt\_%')
+      and not (p.prosecdef and exists (select 1 from unnest(p.proconfig) as setting where setting like 'search_path=%')));
+
+  -- One to ten in a call, a link among them, each counted with the mails of the old kinds, and thirty seconds before the next.
+  set local role service_role;
+  assert pact.invitation_send(a, array[mailed, link], array[bound, null], array[card, card], true, true, seal) = 'ok';
+  assert pact.invitation_send(a, array[repeat('3', 64)], array[null]::text[], array[card], false, false, seal) = 'soon';
+  assert pact.invite_send_many(a, 'friend', array[repeat('3', 64)], array[bound]) = 'soon';
+  begin
+    perform pact.invitation_send(b, (select array_agg(md5(n::text) || md5(n::text)) from generate_series(1, 11) n),
+      (select array_agg(null::text) from generate_series(1, 11)), (select array_agg(repeat('c', 80)) from generate_series(1, 11)), false, false, repeat('m', 43));
+    assert false;
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform pact.invitation_send(b, array[repeat('7', 64)], array[bound], array[]::text[], false, false, seal);
+    assert false;
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform pact.invitation_send(b, array[repeat('7', 64)], array[bound], array['<not sealed>' || repeat('c', 40)], false, false, seal);
+    assert false;
+  exception when check_violation then null;
+  end;
+  reset role;
+  assert (select count(*) from pact.invitation where owner = a and circle and second and state = 'open') = 2;
+  assert (select count(*) from pact.invite_sent where owner = a) = 2;
+  assert not exists (select 1 from pact.invite_sent where owner = b);
+  assert not exists (select 1 from pact.tie);
+
+  -- Twenty a day for an owner, a link counted too, and fifty an hour for everyone together.
+  insert into pact.invite_sent (owner, at) select b, now() - interval '2 hours' from generate_series(1, 19);
+  set local role service_role;
+  assert pact.invitation_send(b, array[repeat('7', 64), repeat('8', 64)], array[null, null]::text[], array[card, card], false, false, seal) = 'day';
+  assert pact.invitation_send(b, array[repeat('7', 64)], array[null]::text[], array[card], false, false, seal) = 'ok';
+  reset role;
+  delete from pact.invite_sent where owner = b;
+  insert into pact.invite_sent (owner, at) select gen_random_uuid(), now() - interval '10 minutes' from generate_series(1, 48);
+  set local role service_role;
+  assert pact.invitation_send(c, array[repeat('8', 64)], array[null]::text[], array[card], false, false, seal) = 'busy';
+
+  -- Seeing writes nothing. Whoever holds the link is told whether it fits them, and never who confirmed.
+  got := pact.invitation_see(mailed, bound, sam, b);
+  assert got ->> 'state' = 'open' and (got ->> 'fits')::boolean and not (got ->> 'self')::boolean and not (got ->> 'link')::boolean and got ->> 'card' = card and got ->> 'tie' is null;
+  assert not (pact.invitation_see(mailed, repeat('d', 64), alex, c) ->> 'fits')::boolean;
+  assert (pact.invitation_see(mailed, bound, sam, a) ->> 'self')::boolean;
+  assert (pact.invitation_see(link, repeat('d', 64), alex, c) ->> 'fits')::boolean and (pact.invitation_see(link, bound, alex, c) ->> 'link')::boolean;
+  assert pact.invitation_see(repeat('f', 64), bound, sam, b) = jsonb_build_object('state', 'gone');
+  reset role;
+  assert not exists (select 1 from pact.tie) and not exists (select 1 from pact.invitation where state <> 'open');
+
+  -- A mailed one: only its address confirms, never its own sender. Confirmed, the account is tied to the owner.
+  set local role service_role;
+  assert pact.invitation_confirm(mailed, repeat('d', 64), alex, c, who, sig) = jsonb_build_object('state', 'other');
+  assert pact.invitation_confirm(mailed, bound, sam, a, who, sig) = jsonb_build_object('state', 'self');
+  reset role;
+  assert not exists (select 1 from pact.tie);
+  set local role service_role;
+  got := pact.invitation_confirm(mailed, bound, sam, b, who, sig);
+  assert got ->> 'state' = 'ok';
+  tie_ := (got ->> 'tie')::uuid;
+  assert pact.invitation_confirm(mailed, bound, sam, b, who, sig) = got; -- again, the same
+  assert pact.invitation_see(mailed, bound, sam, b) ->> 'tie' = tie_::text;
+  assert pact.invitation_decline(mailed, bound) = 'gone'; -- confirmed is confirmed
+  -- A link: whoever holds it confirms, once. For anybody else it is gone from then on.
+  assert pact.invitation_confirm(link, repeat('d', 64), alex, c, who, sig) ->> 'state' = 'ok';
+  assert pact.invitation_confirm(link, bound, sam, b, who, sig) = jsonb_build_object('state', 'gone');
+  assert pact.invitation_see(link, bound, sam, b) = jsonb_build_object('state', 'gone');
+  reset role;
+  assert (select count(*) from pact.tie where owner = a) = 2;
+  assert (select until > now() + interval '6 days 23 hours' from pact.invitation where code = mailed);
+
+  -- Two browsers of one account leave their keys under its tie. Another account can't leave any there.
+  set local role service_role;
+  assert pact.device_put(sam, tie_, 'friend', phone, repeat('p', 43), repeat('a', 64), 'Phone', sig) = 'ok';
+  assert pact.device_put(sam, tie_, 'friend', laptop, repeat('q', 43), repeat('b', 64), 'Laptop', sig) = 'ok';
+  assert pact.device_put(sam, tie_, 'second', repeat('n', 43), repeat('r', 43), repeat('c', 64), 'Laptop', sig) = 'ok';
+  assert pact.device_put(sam, tie_, 'circle', repeat('o', 43), null, null, 'Laptop', sig) = 'ok';
+  assert pact.device_put(alex, tie_, 'friend', repeat('x', 43), repeat('y', 43), repeat('d', 64), 'Theirs', sig) = 'gone';
+  begin
+    perform pact.device_put(sam, tie_, 'friend', repeat('z', 43), null, null, 'No keys', sig);
+    assert false;
+  exception when check_violation then null;
+  end;
+  -- Left again, it is the same row, and a key keeps the use it was left for.
+  assert pact.device_put(sam, tie_, 'friend', phone, repeat('p', 43), repeat('a', 64), 'Phone', sig) = 'ok';
+  assert pact.device_put(sam, tie_, 'second', phone, repeat('p', 43), repeat('a', 64), 'Phone', sig) = 'ok';
+  reset role;
+  assert (select count(*) from pact.device where tie = tie_) = 4;
+  assert (select use from pact.device where tie = tie_ and key = phone) = 'friend';
+
+  -- The owner's Mac is told its invitations and its ties with their keys. Nobody else's Mac is.
+  set local role service_role;
+  got := pact.invitation_look(a);
+  assert jsonb_array_length(got -> 'invitations') = 2 and jsonb_array_length(got -> 'ties') = 2;
+  assert (select count(*) from jsonb_array_elements(got -> 'invitations') as one where one ->> 'state' = 'confirmed' and one ->> 'them' in (sam, alex)) = 2;
+  assert (select jsonb_array_length(one -> 'devices') from jsonb_array_elements(got -> 'ties') as one where one ->> 'them' = sam) = 4;
+  assert pact.invitation_look(c) = jsonb_build_object('invitations', '[]'::jsonb, 'ties', '[]'::jsonb);
+  -- It leaves what it sealed for one key, which only that account's browsers are handed. Nobody else's Mac can.
+  assert not pact.device_way(c, sam, phone, repeat('s', 200));
+  assert not pact.device_way(a, alex, phone, repeat('s', 200));
+  assert pact.device_way(a, sam, phone, repeat('s', 200));
+  assert (select one ->> 'way' from jsonb_array_elements(pact.tie_mine(sam) -> 0 -> 'devices') as one where one ->> 'key' = phone) = repeat('s', 200);
+  assert jsonb_array_length(pact.tie_mine(sam)) = 1 and jsonb_array_length(pact.tie_mine(repeat('9', 64))) = 0;
+  assert pact.device_way(a, sam, phone, null);
+
+  -- Six of a use at most: the one seen longest ago makes room.
+  reset role;
+  update pact.device set seen = now() - interval '1 day' where tie = tie_ and key = phone;
+  set local role service_role;
+  for n in 1..5 loop
+    assert pact.device_put(sam, tie_, 'friend', repeat(n::text, 43), repeat(n::text, 43), repeat(n::text, 64), 'More', sig) = 'ok';
+  end loop;
+  reset role;
+  assert (select count(*) from pact.device where tie = tie_ and use = 'friend') = 6;
+  assert not exists (select 1 from pact.device where tie = tie_ and key = phone);
+
+  -- A browser that signs out takes its keys along, and only its own account's.
+  set local role service_role;
+  perform pact.device_forget(alex, array[laptop]);
+  perform pact.device_forget(sam, array[repeat('o', 43)]);
+  reset role;
+  assert exists (select 1 from pact.device where tie = tie_ and key = laptop);
+  assert not exists (select 1 from pact.device where tie = tie_ and use = 'circle');
+
+  -- Done with, the invitation goes and the tie stays. Ended, the tie takes its keys along. Only its owner ends it.
+  set local role service_role;
+  perform pact.invitation_cancel(c, mailed);
+  reset role;
+  assert exists (select 1 from pact.invitation where code = mailed);
+  set local role service_role;
+  perform pact.invitation_cancel(a, mailed);
+  perform pact.tie_end(c, sam);
+  reset role;
+  assert not exists (select 1 from pact.invitation where code = mailed) and exists (select 1 from pact.tie where id = tie_);
+  set local role service_role;
+  perform pact.tie_end(a, sam);
+  reset role;
+  assert not exists (select 1 from pact.tie where id = tie_) and not exists (select 1 from pact.device where tie = tie_);
+end
+$$;
+rollback;
+
+-- Declined, an invitation is over for everything it asked, and nothing is written about who declined. Someone who
+-- accepted under an older Pact is tied to their account once, by the browser the owner's Mac knew.
+begin;
+do $$
+declare
+  a uuid := '00000000-0000-4000-8000-00000000000a';
+  b uuid := '00000000-0000-4000-8000-00000000000b';
+  open_ text := repeat('1', 64);
+  bound text := repeat('b', 64);
+  sam text := repeat('5', 64);
+  card text := repeat('c', 80);
+  seal text := repeat('m', 43);
+  who text := repeat('w', 120);
+  sig text := repeat('s', 86);
+  old text := repeat('a', 64);
+  got jsonb;
+begin
+  set local role service_role;
+  assert pact.invitation_send(a, array[open_], array[bound], array[card], false, true, seal) = 'ok';
+  assert pact.invitation_decline(open_, repeat('d', 64)) = 'other';
+  assert pact.invitation_decline(open_, bound) = 'ok';
+  assert pact.invitation_decline(open_, bound) = 'ok';
+  assert pact.invitation_see(open_, bound, sam, b) ->> 'state' = 'declined';
+  assert pact.invitation_confirm(open_, bound, sam, b, who, sig) = jsonb_build_object('state', 'gone');
+  assert pact.invitation_look(a) -> 'invitations' -> 0 ->> 'state' = 'declined';
+  assert pact.invitation_look(a) -> 'invitations' -> 0 ->> 'them' is null;
+  reset role;
+  assert not exists (select 1 from pact.tie);
+  -- Over after seven days: nothing of it is seen or confirmed.
+  update pact.invitation set state = 'open', until = now() - interval '1 second' where code = open_;
+  set local role service_role;
+  assert pact.invitation_see(open_, bound, sam, b) = jsonb_build_object('state', 'gone');
+  assert pact.invitation_confirm(open_, bound, sam, b, who, sig) = jsonb_build_object('state', 'gone');
+
+  -- An older friend: the owner's Mac names the key their browser signs with, whole each time, a hundred at most.
+  perform pact.adopt_put(a, array[old, repeat('b', 64)], array[repeat('c', 64)], seal);
+  perform pact.adopt_put(a, array[old], array[repeat('c', 64)], seal);
+  begin
+    perform pact.adopt_put(a, (select array_agg(md5(n::text) || md5(n::text)) from generate_series(1, 101) n), null, seal);
+    assert false;
+  exception when invalid_parameter_value then null;
+  end;
+  assert pact.adopt_see(old) = jsonb_build_array(jsonb_build_object('owner', a, 'use', 'friend', 'seal', seal));
+  assert pact.adopt_see(repeat('b', 64)) = '[]'::jsonb;
+  -- Claimed once: the account is tied, with the keys the Mac knew, and the row is gone.
+  got := pact.adopt_claim(old, a, sam, who, repeat('k', 43), repeat('p', 43), 'Phone', sig);
+  assert got ->> 'state' = 'ok' and got ->> 'use' = 'friend';
+  assert pact.adopt_claim(old, a, sam, who, repeat('k', 43), repeat('p', 43), 'Phone', sig) = jsonb_build_object('state', 'gone');
+  assert pact.adopt_claim(repeat('c', 64), b, sam, who, repeat('k', 43), repeat('p', 43), 'Phone', sig) = jsonb_build_object('state', 'gone'); -- not that owner's
+  got := pact.invitation_look(a);
+  assert got -> 'ties' -> 0 ->> 'them' = sam and got -> 'ties' -> 0 -> 'devices' -> 0 ->> 'sign' = old and got -> 'ties' -> 0 -> 'devices' -> 0 ->> 'use' = 'friend';
+  reset role;
+  assert (select count(*) from pact.adopt where owner = a) = 1;
+end
+$$;
+rollback;
