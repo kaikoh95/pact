@@ -39,6 +39,12 @@ export function FriendLines({ list }: { list: Friend[] }) {
             <input type="checkbox" checked={one.keep} onChange={(event) => void send("keepShowing", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Keep showing
             <span className="note"> while you are in control</span>
           </label>
+          {/* Off until they turn it on, and for this visit only. */}
+          <label className="tick">
+            <input type="checkbox" checked={one.whole} onChange={(event) => void send("showScreen", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Show them my whole screen
+            <span className="note"> for this visit</span>
+          </label>
+          {one.whole && <p role="status">{one.name} sees your whole screen now, not only this window. They can’t use it.</p>}
         </Card>
       ))}
     </>
@@ -88,7 +94,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
         <p role="status">That code has run out.</p>
       ) : (
         <>
-          <p>They see only the window this job is working in, and nothing while you are in control. Everything they do is in the record under their name.</p>
+          <p>They see only the window this job is working in, nothing that lies over it, and nothing while you are in control. Everything they do is in the record under their name.</p>
           <label className="labelled">
             <span>Their name</span>
             <input className="field" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />

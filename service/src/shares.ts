@@ -32,6 +32,14 @@ export function signOf(job: JobLine | undefined, own: boolean, recording: boolea
 export const sentence = (name: string, ai: string) =>
   `${name} and ${name}’s Pact can click here. What this window shows then goes to ${name}’s AI${ai ? `, ${ai}` : ""}.`
 
+/** A window as it goes to somebody else's Pact: the window alone. What lies over it stays with its owner, both its
+ *  words and any picture it is in. */
+export function theirWindow(sight: Sight): Sight {
+  if (!sight.over?.length) return sight
+  const { over: _, picture: __, ...rest } = sight
+  return rest
+}
+
 type Grant = { watch: boolean; control: boolean; until: number; ai: string }
 type Stream = { arrived(n: number): void; fresh(): void; to(window: number): void; stop(): void }
 type Circle = { me: Id; mesh?: Mesh | undefined; cards: Record<Id, Card>; keys?: Keyring }
@@ -222,7 +230,7 @@ export function openShares(o: {
       const sight = await o.see(job.id).catch(() => undefined)
       if (!sight) return notDone("Pact couldn't read that window just now.")
       o.shown?.(job.id, sight)
-      return { how: "done", sight }
+      return { how: "done", sight: theirWindow(sight) }
     }
     if (!takes(ask.room, from, pact)) {
       const hand = hands.get(ask.room)!
@@ -260,7 +268,7 @@ export function openShares(o: {
       // what the window shows goes back only to a Pact, which has to read it to use it. A person has the picture
       // what the owner said to their own Pact meanwhile, or that they took over, is told in Pact's words: theirs stay here
       if (acted.why === "said" || acted.why === "taken") return notDone(`${r.people.find(p => p.you)?.name ?? "The owner"} is using it now.`)
-      return { how: acted.how, ...acted.words !== undefined && { words: acted.words }, ...acted.why && { why: acted.why }, ...pact && acted.sight && { sight: acted.sight } }
+      return { how: acted.how, ...acted.words !== undefined && { words: acted.words }, ...acted.why && { why: acted.why }, ...pact && acted.sight && { sight: theirWindow(acted.sight) } }
     } catch (error) {
       return notDone(error instanceof Sorry ? error.message : "The other Mac couldn't do that.")
     } finally {

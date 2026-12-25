@@ -7,6 +7,7 @@ export type Reach = {
   show<T>(name: string, value: T): T // the view as this window may see it: the same one if nothing is kept back
   may(command: keyof Commands, details: unknown): boolean
   no?(): string // what a refusal says, where it isn't that the Mac's own switches stay at the Mac
+  whole?(job: string): boolean // a friend's: whether the owner shows them the whole screen in that job. Without it, the whole screen is only its person's own
 }
 
 type May = boolean | ((details: Record<string, unknown>) => boolean)
@@ -39,7 +40,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   notices: true, limits: true, second: true,
   code: true, pair: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
-  give: true, keepShowing: true,
+  give: true, keepShowing: true, showScreen: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
   work: true, // 0.4
   account: true,

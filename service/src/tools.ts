@@ -61,6 +61,8 @@ function above(over: NonNullable<Sight["over"]>[number]): string {
   return `A smaller window of ${flat(over.app, 100)}${title} lies over this window.${says} Nothing in it has a number: get a picture with look, and point to what you need in it.`
 }
 
+const SCREEN_ONCE = "This once", SCREEN_JOB = "For this job", SCREEN_ALWAYS = "Always" // what they may answer when Pact asks to look at the whole screen
+
 type One = { control: Control } | { words: string }
 
 const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
@@ -314,6 +316,35 @@ export function openTools(floor: Floor, actor: Actor) {
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
 
+  /**
+   * Whether it may look at the whole screen. Their own to grant: always, which is a setting of theirs that they can take
+   * back; for this job, until it ends; or this once, when they are asked. The record says what they granted.
+   */
+  async function mayScreen(job: Going, signal: AbortSignal): Promise<boolean | "gone"> {
+    if (job.looks || floor.store.get("settings", "settings")?.wholeScreen === true) return true
+    const asked = floor.questions.ask(job.id, {
+      kind: "yes", title: "Let Pact look at your whole screen?", lines: ["It sees every window that is open, not only the one it works in. It can't click outside its window."],
+      yes: SCREEN_ONCE, no: "Not now", choices: [SCREEN_ONCE, SCREEN_JOB, SCREEN_ALWAYS],
+    }, {
+      heard: ({ yes, words }) => {
+        if (!yes) return
+        // a yes without one of the choices, as when it is said aloud, is the least of them
+        if (words === SCREEN_JOB) job.looks = true
+        else if (words === SCREEN_ALWAYS) floor.store.put("settings", "settings", { ...floor.store.get("settings", "settings")!, wholeScreen: true })
+        const id = newId(), how = words === SCREEN_JOB ? "for this job" : words === SCREEN_ALWAYS ? "always" : "this once"
+        floor.store.anyway("step", id, { id, words: `You let Pact look at your whole screen, ${how}`, who: "you", at: floor.now(), state: "done" }, job.id)
+      },
+    })
+    floor.save(job)
+    const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === asked.id)
+    signal.addEventListener("abort", cut)
+    const reply = await asked.reply
+    signal.removeEventListener("abort", cut)
+    if ("gone" in reply) return "gone"
+    floor.save(job)
+    return reply.yes
+  }
+
   async function run(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, knew, signal)
     const held = await actor.ready(job, signal)
@@ -337,6 +368,9 @@ export function openTools(floor: Floor, actor: Actor) {
         // what is on their screen stays with them: never for a part of somebody else's job, or a job that a room sees
         if (job.kept.part || job.kept.room !== undefined) return { words: answers.screenTheirs }
         const taken = job.taken.n
+        const may = await mayScreen(job, signal)
+        if (may === "gone") return answer(job, await actor.interrupted(job, taken, signal))
+        if (!may) return { words: answers.screenNo }
         const seen = await actor.screen(job, signal)
         if (seen === "taken") return answer(job, await actor.interrupted(job, taken, signal))
         if (seen === "failed") return { words: answers.noScreen }

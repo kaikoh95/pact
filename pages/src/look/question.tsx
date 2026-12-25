@@ -138,7 +138,8 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
             {question.no}
           </Button>
         )}
-        {question.kind !== "open" && question.kind !== "second" && (
+        {/* Where a yes is one of several, each of them is a button above. */}
+        {question.kind !== "open" && question.kind !== "second" && !(question.kind === "yes" && question.choices) && (
           <Button look="go" busy={stuck} disabled={shares === undefined} onClick={yes}>
             {here ? "Type it here" : question.yes}
           </Button>

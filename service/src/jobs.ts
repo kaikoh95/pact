@@ -69,6 +69,7 @@ export type Going = {
   unlock?: "asked" | "theirs"
   unlockAsk?: Id // the question that asked
   whole?: true // they switched to the whole screen, for as long as they have the window
+  looks?: true // they let Pact look at the whole screen until the job ends
   noted?: Set<string> // what was written down of what they did alone since they took over, each once
   typed?: string // the mark of the field typed into last
   windows: number[] // the ones it uses, the current one last
@@ -125,6 +126,7 @@ type Deps = {
   own?: (address: string) => boolean // whether it is Pact's own
   second?: Seconding // who says a second yes, if a browser can say one
   friend?: (job: Id) => string | undefined // the friend who has that job's window, by name
+  shown?: (job: Id) => boolean // whether a friend in that job is shown the whole screen
   till?: Pick<import("./till.ts").Till, "active" | "total" | "hold" | "end"> // one limit over the person's own Macs
   held?: () => number // 0.4: what their yes to shares holds in this month, which counts as paid until it is let go
   /** Recipes that came from someone else. firstRun: nothing allowed ahead holds yet. quoted: their steps, for the AI. */
@@ -278,16 +280,18 @@ function openFloor(o: Deps) {
     if (unlocking(job)) job.kept.unlocking = true
     else delete job.kept.unlocking
     // the whole screen is theirs only for as long as the window is, and never a friend's or a locked Mac's
-    const hadWhole = job.kept.whole === true
+    const hadWhole = job.kept.whole === true, hadShown = job.kept.shown === true
     if (job.whole && !whole(job)) delete job.whole
     if (job.whole) job.kept.whole = true
     else delete job.kept.whole
+    if (shown(job)) job.kept.shown = true
+    else delete job.kept.shown
     if (!job.end && covered.has(job.windows.at(-1) ?? -1)) job.kept.covered = true
     else delete job.kept.covered
     store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
     wake(job)
     stage.change()
-    if (hadWhole !== (job.kept.whole === true)) tellUnlocking(job) // their live picture is another one now
+    if (hadWhole !== (job.kept.whole === true) || hadShown !== (job.kept.shown === true)) tellUnlocking(job) // their live picture is another one now
   }
   const wake = (job: Going) => { for (const look of [...job.wake]) look() }
   const mine = () => store.get("limits", "limits")!.currency
@@ -421,6 +425,8 @@ function openFloor(o: Deps) {
 
   /** They have the window and switched to the whole screen: what they see and touch from their own browser is that. */
   const whole = (job: Going) => !job.end && job.you && job.whole === true && !world.locked && o.friend?.(job.id) === undefined
+  /** A friend in the job is shown the whole screen. Their own live picture is that too then, so that all see the same. Never a locked Mac's. */
+  const shown = (job: Going) => !job.end && !world.locked && o.shown?.(job.id) === true
 
   /** What they did alone, in one step, once for each time they take over. Never what was on the screen or in the clipboard. */
   function note(job: Going, words: string) {
@@ -471,8 +477,8 @@ function openFloor(o: Deps) {
     const was = world.locked
     world.locked = locked
     if (was && !locked) unlocked()
-    // locked: nobody has the whole screen any more
-    if (!was && locked) for (const job of jobs.values()) if (job.whole) save(job)
+    // locked: nobody has the whole screen any more. Unlocked: a friend who is shown it sees it again
+    if (was !== locked) for (const job of jobs.values()) if (job.whole || o.shown?.(job.id)) save(job)
   }
 
   // ---------- The person ----------
@@ -1316,10 +1322,12 @@ function openFloor(o: Deps) {
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
     /** Whether they took that job over to unlock the Mac, and it is still locked. */
     unlocking: (job: Id) => { const going = jobs.get(job); return !!going && unlocking(going) },
-    /** Whether they have switched that job to the whole screen, and still have it. */
-    whole: (job: Id) => { const going = jobs.get(job); return !!going && whole(going) },
+    /** Whether they have switched that job to the whole screen, and still have it, or show it to a friend there. */
+    whole: (job: Id) => { const going = jobs.get(job); return !!going && (whole(going) || shown(going)) },
     /** One step for what they did alone while they have the window, such as copying from their Mac. */
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },
+    /** What a window is shown of that job may be another picture now, as when a friend is shown the whole screen. */
+    showsAnew(job: Id) { const going = jobs.get(job); if (going) tellUnlocking(going) },
     /** That, or the whole screen, may have changed for a job. */
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
     /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */

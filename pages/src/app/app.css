@@ -359,6 +359,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--line) }
 .lines li:last-child { border-bottom: 0 }
 .lines li > span { min-width: 0 }
+.lines li > span:has(+ .switch) { flex: 1 } /* long words go onto a second line, and the switch stays beside them */
 .lines li > span > span:not(.chip) { display: block } /* a chip keeps its own shape, with its words in its middle */
 .lines .tick { flex: 1; min-height: 44px; font-size: 1rem }
 .lines .tick .names { display: block; font-weight: 400 }

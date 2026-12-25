@@ -81,7 +81,7 @@ async function toClipboard(text: Promise<string>) {
 }
 
 /** Fingers, the keyboard and the private field: for a phone, while they have the window. */
-function Hands({ job, box, canvas, shown, sign, old, whole }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean; whole: boolean }) {
+function Hands({ job, box, canvas, shown, sign, old, whole, toFriend }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean; whole: boolean; toFriend: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
@@ -135,7 +135,8 @@ function Hands({ job, box, canvas, shown, sign, old, whole }: { job: string; box
           </Button>
         )}
         {/* The whole screen and the clipboard are the owner's alone. */}
-        {!sign && (
+        {/* While they show it to a friend, the picture is the whole screen already. */}
+        {!sign && !toFriend && (
           <Button icon="monitor" aria-pressed={whole} onClick={() => tell(send("screen", { job, on: !whole }))}>
             Whole screen
           </Button>
@@ -158,7 +159,8 @@ function Hands({ job, box, canvas, shown, sign, old, whole }: { job: string; box
   )
 }
 
-export function Live({ job, line: words, still, onPress, control, sign, whole = false }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined }) {
+/** `shown`: the picture is the whole screen, because its person shows that to a friend. */
+export function Live({ job, line: words, still, onPress, control, sign, whole = false, shown: toFriend = false }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -209,7 +211,8 @@ export function Live({ job, line: words, still, onPress, control, sign, whole = 
         {/* For eyes only: a screen reader has the steps, which say what happens. */}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
         {/* Only on a picture that is going: on one that stands still it would be beside what is no longer there. */}
-        {drawn && !paused && <Avatar job={job} />}
+        {/* And only on the job's own window: its place there is no place on the whole screen. */}
+        {drawn && !paused && !toFriend && <Avatar job={job} />}
         {drawn && (old || line !== "open") && !paused && <p className="live-old" role="status">Seeing what was there a moment ago</p>}
       </div>
       {offer && control === "pact" && (
@@ -220,8 +223,9 @@ export function Live({ job, line: words, still, onPress, control, sign, whole = 
           </Act>
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} whole={whole} />}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} whole={whole} toFriend={toFriend} />}
       {fingering && what && <PrivateField job={job} what={what} />}
+      {toFriend && !sign && <p className="note" role="status">This is your whole screen, as your friend sees it.</p>}
       {drawn && (
         <>
           <Bar job={job} line={words} />

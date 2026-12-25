@@ -156,9 +156,11 @@ function Seen({ job }: { job: Job }) {
   // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
   // Their Mac's locked screen is there to see even for a job that has no window yet.
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
+  // Nor a picture of the whole screen on that screen itself, while they show it to a friend.
+  if (job.shown && !away()) return <p className="note" role="status">Your friend sees your whole screen, so there is no picture of it here.</p>
   return (
     <>
-      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} whole={job.whole} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} whole={job.whole} shown={job.shown} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       {job.covered && <p className="note">{away() ? "Another window covers this one on your Mac, so the picture may stand still." : "Another window covers this one, so the picture may stand still. Show window brings it forward."}</p>}
       <Problem why={why} />
     </>
