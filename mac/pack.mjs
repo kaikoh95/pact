@@ -21,7 +21,8 @@ function prune(folder) {
 }
 
 mkdirSync(out, { recursive: true })
-writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
+// The version goes along: the service says it to the pages, which show it under Settings.
+writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module", version: JSON.parse(readFileSync(join(repository, "package.json"), "utf8")).version }))
 const code = ["service/src", "engine/src", "sealed/src"]
 const models = existsSync(join(repository, "service/models")) ? ["service/models"] : []
 for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))

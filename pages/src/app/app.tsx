@@ -24,6 +24,7 @@ import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
 import { isSection, Settings } from "./settings.tsx"
+import { RailVersion } from "./version.tsx"
 import { YourMac } from "./your-mac.tsx"
 import { SetUp } from "./setup.tsx"
 
@@ -91,6 +92,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
       </nav>
       <div className="rail-end">
         <ThemeButton />
+        <RailVersion />
         {extra}
       </div>
     </header>

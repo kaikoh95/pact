@@ -1,6 +1,7 @@
 import { renameSync } from "node:fs"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
+import pack from "../package.json" with { type: "json" }
 import "../engine/src/limits.ts" // a limits.json that can't be is said here, before anything is built
 
 const here = new URL(".", import.meta.url).pathname
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: here,
     base: portal ? "/portal/" : "/", // the portal shares its address with the landing page, which has "/"
+    define: { __PACT_VERSION__: JSON.stringify(pack.version) }, // said under Settings and on the portal's own screens
     plugins: [react(), ...(portal ? [asIndex()] : [])],
     publicDir: portal ? "public" : false, // the portal's security headers
     // The avatars, the font and the logo come from the landing page. There is no dev server: the service only

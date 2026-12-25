@@ -7,6 +7,7 @@ import { forget, idOf, keep, kept, keptAsFriend, signedIn } from "../../../seale
 import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
 import { CopyLink } from "../app/pair.tsx"
+import { RELEASE, VersionLine } from "../app/version.tsx"
 import { send, useSlow, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Loading, Problem } from "../look/button.tsx"
@@ -22,7 +23,6 @@ import { enter } from "./way.ts"
 const CHOSEN = "pact.mac"
 const HOME = import.meta.env.BASE_URL // "/portal/": "/" is the landing page
 const OUT = "sign out", ADD = "add a mac" // in the menu of Macs, which no meeting point is called
-const RELEASE = "https://github.com/kaikoh95/pact/releases"
 
 /** Lets this signed-in browser in to each of its account's Macs that is here now and that it doesn't reach yet. Nothing: it isn't signed in any more. */
 async function bring(): Promise<Paired[] | undefined> {
@@ -348,6 +348,7 @@ function SignIn({ why: first }: { why?: string }) {
           Don’t have Pact on a Mac yet?{" "}
           <a href={RELEASE}>Download Pact for Mac</a>
         </p>
+        <VersionLine />
       </Alone>
     )
   }
@@ -369,6 +370,7 @@ function SignIn({ why: first }: { why?: string }) {
         Don’t have Pact on a Mac yet?{" "}
         <a href={RELEASE}>Download Pact for Mac</a>
       </p>
+      <VersionLine />
     </Alone>
   )
 }
@@ -407,6 +409,7 @@ function AddMac({ back }: { back: () => void }) {
       <Button look="quiet" onClick={back}>
         Back
       </Button>
+      <VersionLine />
     </Alone>
   )
 }

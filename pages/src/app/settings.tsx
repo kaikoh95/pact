@@ -19,6 +19,7 @@ import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
 import { LEARNINGS } from "./learnings.tsx"
+import { Versions } from "./version.tsx"
 
 export const AVATARS: [Kind, string][] = [
   ["water", "Dew"],
@@ -433,6 +434,7 @@ export function Settings({ section }: { section?: Section | undefined }) {
             ),
         )}
       </ul>
+      <Versions />
     </Page>
   )
 }

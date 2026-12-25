@@ -544,6 +544,12 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .tabs a .unseen { margin-left: 8px }
 @media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 } .tabs a { padding: 0 8px } .tabs-row > .tabs { flex: 1 1 100% } }
 .setting-cards { display: grid; gap: 10px }
+.version { margin-top: 20px; text-align: center }
+/* The side bar's foot says the version between its two buttons; without a side bar it is under Settings. */
+.rail-version { position: absolute; left: calc(50% + 4px); translate: -50%; color: var(--soft); text-decoration: none; white-space: nowrap }
+.rail-version i { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--on-warm); vertical-align: 1px }
+@media (min-width: 62em) { .version.no-rail { display: none } }
+@media (max-width: 61.99em) { .rail-version { display: none } }
 .rail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 2px }
 .rail-top .brand { align-self: center }
 .passport-door { flex: none; color: inherit }
