@@ -15,7 +15,7 @@ body { min-height: 100dvh }
 
 main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 [data-app] main { padding-top: 34px }
-.page { display: flex; flex-direction: column; gap: 26px; max-width: 96rem }
+.page { display: flex; flex-direction: column; gap: 26px }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
 .page-title, .page-side { min-width: 0 }
 .page-side { display: flex; justify-content: flex-end; margin-left: auto }
