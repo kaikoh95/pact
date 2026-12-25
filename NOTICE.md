@@ -1,3 +1,7 @@
+# Pact
+
+Copyright 2026 Kai Koh. Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE).
+
 # What comes from others
 
 ## In the app and its pages
