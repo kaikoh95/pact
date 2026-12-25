@@ -15,8 +15,6 @@ import { Missing } from "./job.tsx"
 import { Page } from "./page.tsx"
 
 type Timed = Step & { second: number }
-const BEFORE = 1
-const AFTER = 3
 const UNPLAYED = {
   gone: "The recording isn’t on your Mac any more. It may have been moved or deleted.",
   changed: "The recording changed on your Mac. Open this page again to play it.",
@@ -25,7 +23,7 @@ const UNPLAYED = {
 const WHY_EARLY = { disk: "It stopped early: the disk was nearly full.", sleep: "It stopped early: the Mac went to sleep.", "turned off": "It was turned off part way.", cut: "Pact was closed part way." }
 
 /** A job's films play as one. The next one waits, loaded and hidden, so that there is no gap. */
-function useFilms(films: Recording[], passing: (now: number) => number | undefined) {
+function useFilms(films: Recording[]) {
   const videos = useRef(new Map<number, HTMLVideoElement>())
   const [film, setFilm] = useState(0)
   const current = useRef(0)
@@ -70,15 +68,7 @@ function useFilms(films: Recording[], passing: (now: number) => number | undefin
 
   /** Only the film on show is listened to. */
   const mine = (run: () => void) => (event: { currentTarget: HTMLVideoElement }) => void (event.currentTarget === player() && !pending.current && run())
-  function passed() {
-    const second = now()
-    setAt(second)
-    if (player()!.paused) return
-    const skip = passing(second)
-    if (skip === undefined) return
-    if (skip === Infinity) player()!.pause()
-    else goTo(skip, true)
-  }
+  const passed = () => setAt(now())
   const videoFor = (index: number) => ({
     ref: (video: HTMLVideoElement | null) => void (video ? videos.current.set(index, video) : videos.current.delete(index)),
     onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) => void (event.currentTarget === player() && begin()),
@@ -126,7 +116,6 @@ function Film({ url, still, steps, failed, ref, ...rest }: Filmed & VideoHTMLAtt
 function Player({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
-  const [everything, setEverything] = useState(false)
   // Without a recording the steps are still there to walk through.
   const [chosen, setChosen] = useState(0)
   const [asking, setAsking] = useState(false)
@@ -136,17 +125,12 @@ function Player({ job }: { job: Job }) {
   const recorded = films.length > 0
   const last = films.at(-1)
   const steps = job.steps.filter((step): step is Timed => step.second !== undefined).sort((a, b) => a.second - b.second)
-
-  /** On just the steps, what lies between them is passed over: where to go from here, if anywhere. */
-  const passing = (now: number) => {
-    if (everything || !steps.length || steps.some((step) => now >= step.second - BEFORE - 0.05 && now < step.second + AFTER)) return
-    const next = steps.find((step) => step.second - BEFORE > now)
-    return next ? next.second - BEFORE : Infinity
-  }
-  const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films, passing)
+  const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films)
 
   const shown = recorded ? steps : job.steps.map((step, i): Timed => ({ ...step, second: i }))
-  const index = recorded ? Math.max(0, shown.findLastIndex((step) => step.second - BEFORE <= at)) : chosen
+  // The step it is at is the last one whose second has come. A film lands a hair before the second it was sent to.
+  const reached = recorded ? shown.findLastIndex((step) => step.second <= at + 0.05) : chosen
+  const index = Math.max(0, reached)
   const step = shown[index]
   const who = (step: Step) => (step.who === "you" ? "You" : step.who === "friend" ? "A friend" : (me?.pact ?? "Pact"))
   const spoken = step ? `${step.words}, by ${step.who === "you" ? "you" : step.who === "friend" ? "a friend" : (me?.pact ?? "Pact")}` : ""
@@ -160,9 +144,7 @@ function Player({ job }: { job: Job }) {
   const toggle = () => {
     if (!player()) return
     if (!player()!.paused) return player()!.pause()
-    const final = steps.at(-1)
-    if (!everything && final && now() >= final.second + AFTER - 0.1) goTo(Math.max(0, steps[0]!.second - BEFORE), true)
-    else if (now() >= total - 0.1) goTo(0, true)
+    if (now() >= total - 0.1) goTo(0, true)
     else play()
   }
 
@@ -175,9 +157,7 @@ function Player({ job }: { job: Job }) {
         toggle()
       } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !target.closest("input")) {
         event.preventDefault()
-        const way = event.key === "ArrowRight" ? 1 : -1
-        if (everything && recorded) goTo(now() + 5 * way)
-        else choose(index + way)
+        choose(reached + (event.key === "ArrowRight" ? 1 : -1))
       }
     }
     addEventListener("keydown", keys)
@@ -306,17 +286,6 @@ function Player({ job }: { job: Job }) {
             </Button>
           </div>
         </Dialog>
-      )}
-      {recorded && (
-        <fieldset className="segment gel">
-          <legend className="hidden">What to play</legend>
-          {[false, true].map((all) => (
-            <label key={String(all)}>
-              <input type="radio" name="play" checked={everything === all} onChange={() => setEverything(all)} />
-              <span>{all ? "Everything" : "Just the steps"}</span>
-            </label>
-          ))}
-        </fieldset>
       )}
     </>
   )

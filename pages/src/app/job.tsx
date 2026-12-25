@@ -1,7 +1,7 @@
 import { CallButton, CallSound } from "./call.tsx"
 import { ForWhom, usePart, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
-import { useState, type FormEvent } from "react"
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
 import { Live } from "../live/live.tsx"
@@ -105,26 +105,44 @@ function Said({ job }: { job: Job }) {
       })
   }
   const box = open ? "Tell Pact something" : "Tell Pact more"
+  // It opens at the newest, and stays there as more is said, unless they have scrolled up to read.
+  const lines = useRef<HTMLDivElement>(null)
+  const newest = useRef(true)
+  useLayoutEffect(() => {
+    if (newest.current && lines.current) lines.current.scrollTop = lines.current.scrollHeight
+  }, [job.chat.length])
+  const shown = open || job.chat.length > 0
+  const form = (
+    <form className="say gel" onSubmit={say}>
+      <input aria-label={box} placeholder={box} value={words} onChange={(event) => setWords(event.target.value)} />
+      <Button submit look="go" className="round" busy={busy} aria-label="Send">
+        <Icon name="arrow-up" />
+      </Button>
+      {open && <CallButton job={job.id} />}
+    </form>
+  )
   return (
-    <section aria-labelledby={open || job.chat.length > 0 ? "said" : undefined}>
-      {(open || job.chat.length > 0) && <h2 id="said">What was said</h2>}
-      {open && job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
-      <ol className="chat">
-        {job.chat.map((message: Message) => (
-          <li key={message.id} data-from={message.from}>
-            <span className="hidden">{message.from === "you" ? "You" : (me?.pact ?? "Pact")}: </span>
-            <p>{message.words}</p>
-            <time>{time(message.at)}</time>
-          </li>
-        ))}
-      </ol>
-      <form className="say gel" onSubmit={say}>
-        <input aria-label={box} placeholder={box} value={words} onChange={(event) => setWords(event.target.value)} />
-        <Button submit look="go" className="round" busy={busy} aria-label="Send">
-          <Icon name="arrow-up" />
-        </Button>
-        {open && <CallButton job={job.id} />}
-      </form>
+    <section aria-labelledby={shown ? "said" : undefined}>
+      {shown && <h2 id="said">What was said</h2>}
+      {shown ? (
+        <Card className="said">
+          <div ref={lines} className="said-lines" role="region" aria-labelledby="said" tabIndex={0} onScroll={({ currentTarget: at }) => (newest.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
+            {job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
+            <ol className="chat">
+              {job.chat.map((message: Message) => (
+                <li key={message.id} data-from={message.from}>
+                  <span className="hidden">{message.from === "you" ? "You" : (me?.pact ?? "Pact")}: </span>
+                  <p>{message.words}</p>
+                  <time>{time(message.at)}</time>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {form}
+        </Card>
+      ) : (
+        form
+      )}
       <Problem why={why} />
       <CallSound job={job} />
     </section>
@@ -258,6 +276,7 @@ function Forget({ job }: { job: Job }) {
 const STOPPED_EARLY = { disk: "The recording stopped early: the disk was nearly full.", sleep: "The recording stopped early: the Mac went to sleep.", "turned off": "The recording was turned off part way.", cut: "Pact was closed part way." }
 
 function Kept({ job }: { job: Job }) {
+  const me = useView("me")
   const last = job.recordings.at(-1)
   return (
     <section className="panel gel" aria-labelledby="kept">
@@ -279,7 +298,7 @@ function Kept({ job }: { job: Job }) {
       )}
       {job.used && (
         <p className="note">
-          {job.ai} used about {about(job.used.in + job.used.out)} tokens
+          {me?.pact ?? "Pact"} used about {about(job.used.in + job.used.out)} tokens{job.ai && ` via ${job.ai}`}
         </p>
       )}
       <Forget job={job} />
@@ -296,7 +315,6 @@ function Body({ job }: { job: Job }) {
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
       <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
-      {job.ai && <span>With {job.ai}</span>}
       {job.part && <ForWhom part={job.part} />}
     </div>
   )
@@ -331,7 +349,7 @@ function Body({ job }: { job: Job }) {
           {job.result && (
             <section aria-labelledby="result">
               {/* an AI's own words are shown as its words: it may say it bought something that it didn't */}
-              <h2 id="result">{job.state === "done" && job.ai && job.ai !== "the recipe" ? `What ${job.ai} says` : "Result"}</h2>
+              <h2 id="result">{job.state === "done" && job.ai && job.ai !== "the recipe" ? `What ${me?.pact ?? "Pact"} says` : "Result"}</h2>
               <Card className="result">
                 <Markdown text={job.result} theirs={!!job.list} />
               </Card>

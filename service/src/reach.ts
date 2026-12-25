@@ -14,7 +14,7 @@ type May = boolean | ((details: Record<string, unknown>) => boolean)
 /** Every view, and whether your own browser may see it. A name ending in "/" stands for all that start with it.
  *  The portal and the app are the same client: a person's own paired browser sees all that the Mac's window does. */
 export const VIEWS: Record<string, boolean> = {
-  me: true, now: true, history: true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
+  me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
   second: true, friends: true, visit: true,
   "sharing/": true, theirs: true, macs: true, // 0.3

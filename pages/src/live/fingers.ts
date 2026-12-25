@@ -146,7 +146,7 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
 
 /** The phone's keyboard: what changed in a hidden field is sent, so that corrections, dictation and other alphabets
  *  come out right. */
-export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: "Return" }) => void) {
+export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: string }) => void) {
   const pad = "\u200b".repeat(4) // something to delete
   let had = pad, composing = false
   // By whole signs: the Mac deletes a family or a flag with one backspace.

@@ -8,6 +8,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { useWide } from "../look/narrow.ts"
 import { Menu } from "../look/menu.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
@@ -49,6 +50,7 @@ export function Circles() {
   const wide = useWide()
   const [picked, setPicked] = useState<string>()
   const [inviting, setInviting] = useState(false)
+  const [many, more] = useShown()
   const chosen = wide ? circles?.find((circle) => circle.id === picked) ?? circles?.[0] : undefined
   const asks = circles?.flatMap((circle) => (inviting && circle.id === chosen?.id ? [] : (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)))
   return (
@@ -67,9 +69,9 @@ export function Circles() {
       )}
       {circles && circles.length > 0 && (
         <div className={chosen ? "circles-beside" : undefined}>
-        <ul className="circles" aria-label="Your circles">
-          {circles.map((circle) => (
-            <li key={circle.id}>
+        <div className="circles-list">
+        <Rows items={circles.slice(0, many)} total={circles.length} more={more} label="Your circles" className="circles" tall={150}>
+          {(circle) => (
               <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
                 <span className="cluster" aria-hidden="true">
                   {circle.people.slice(0, 5).map((person) => (
@@ -84,9 +86,9 @@ export function Circles() {
                   {circle.note === REMOVED && " · You’re out"}
                 </span>
               </Link>
-            </li>
-          ))}
-        </ul>
+          )}
+        </Rows>
+        </div>
         {chosen && (chosen.note === REMOVED ? (
           <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
             <h2>{cut(chosen.name)}</h2>

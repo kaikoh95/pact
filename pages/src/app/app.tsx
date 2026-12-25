@@ -74,7 +74,6 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
       <Link to="/" className="brand">
         <Logo />
       </Link>
-      {extra}
       <nav aria-label="Pages">
         <ul>
           {places.map(([to, name, icon]) => (
@@ -88,7 +87,10 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
           ))}
         </ul>
       </nav>
-      <ThemeButton />
+      <div className="rail-end">
+        <ThemeButton />
+        {extra}
+      </div>
     </header>
   )
 }

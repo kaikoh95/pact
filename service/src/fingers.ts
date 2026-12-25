@@ -11,6 +11,9 @@ const bad = () => new Sorry("Pact couldn't use that. Check what you entered and 
 const CHANGED = "The window has changed there since that picture. This is how it looks now."
 const PRIVATE = "Pact couldn't type into that private field. Tap it in the picture and try again."
 const LOCKED = "Your Mac's locked screen didn't take that. Try again, or unlock it at your Mac."
+const ONLY_TYPING = "Your Mac's locked screen takes only what you type, Delete and Return."
+// One key as the hands take it (mac/Sources/Hand/Shortcut.swift), with at most each of the four held.
+const KEY = /^((cmd|ctrl|alt|shift)\+){0,4}(return|tab|space|escape|backspace|forwarddelete|arrow(up|down|left|right)|pageup|pagedown|home|end|f([1-9]|1[0-2])|[a-z0-9]|[-=[\]\\;',./`])$/
 const share = (value: unknown, least = 0): number => {
   if (typeof value !== "number" || !(value >= least && value <= 1)) throw bad()
   return value
@@ -100,17 +103,20 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     },
 
     async keys({ job, back = 0, words = "", key }: Commands["keys"][0]) {
-      if (!Number.isSafeInteger(back) || back < 0 || back > 1000 || typeof words !== "string" || words.length > 10_000 || (key !== undefined && key !== "Return")) throw bad()
+      const pressed = key === "Return" ? "return" : key
+      if (!Number.isSafeInteger(back) || back < 0 || back > 1000 || typeof words !== "string" || words.length > 10_000 || (pressed !== undefined && (typeof pressed !== "string" || !KEY.test(pressed)))) throw bad()
       await inTurn(job, async (window) => {
         if (window === LOCK_SCREEN) {
+          const one = pressed === "return" || pressed === "backspace" ? pressed : undefined
+          if (pressed && !one) throw new Sorry(ONLY_TYPING)
           for (let i = 0; i < back; i++) await unlock({ keys: "backspace" })
           if (words) await unlock({ words })
-          if (key) await unlock({ keys: "return" })
+          if (one) await unlock({ keys: one })
           return
         }
         for (let i = 0; i < back; i++) did(await o.hands.ask("keys", { window, keys: "backspace" }))
         if (words) did(await o.hands.ask("type", { window, words }))
-        if (key) did(await o.hands.ask("keys", { window, keys: "return" }))
+        if (pressed) did(await o.hands.ask("keys", { window, keys: pressed }))
       })
     },
 

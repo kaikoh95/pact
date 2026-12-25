@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { useView } from "../line.ts"
 import { Loading } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
 import { day, STATES } from "../look/words.ts"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
@@ -46,12 +47,17 @@ function Picked({ id }: { id: string }) {
 }
 
 export function History({ picked }: { picked: string | undefined }) {
-  const history = useView("history")
   const me = useView("me")
   const [search, setSearch] = useState("")
   const wanted = search.trim().toLocaleLowerCase()
-  const found = history?.filter((job) => job.title.toLocaleLowerCase().includes(wanted))
-  const shown = picked ?? found?.[0]?.id
+  // Only what is shown is sent for. The search is done where all of them are, on the Mac.
+  const [many, more] = useShown(wanted)
+  const sent = useView(`history/${many}${wanted && `/${encodeURIComponent(wanted)}`}`)
+  // Until more of them or another search has arrived, the list stays as it was.
+  const last = useRef(sent)
+  if (sent) last.current = sent
+  const history = sent ?? last.current
+  const shown = picked ?? history?.jobs[0]?.id
 
   return (
     <Page
@@ -66,20 +72,20 @@ export function History({ picked }: { picked: string | undefined }) {
       }
     >
       {!history && <Loading />}
-      {history?.length === 0 && (
+      {history?.total === 0 && !wanted && (
         <div className="empty">
           <Icon name="list" size={32} />
           <p>Nothing has finished yet. What Pact does for you shows up here, with who did what.</p>
         </div>
       )}
-      {history && history.length > 0 && (
+      {history && (history.total > 0 || wanted) && (
         <div className="history" data-picked={picked ? true : undefined}>
-          {found!.length === 0 ? (
+          {history.total === 0 ? (
             <p className="empty">Nothing with that name.</p>
           ) : (
-            <ul className="history-list" aria-label="Finished">
-              {found!.map((job) => (
-                <li key={job.id}>
+            <div className="history-list">
+              <Rows items={history.jobs} total={history.total} more={more} label="Finished" className="history-rows" tall={74}>
+                {(job) => (
                   <Link className="card history-row" to={`/history/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
                     <span className="outcome" data-state={job.state}>
                       <Icon name={job.state === "done" ? "check" : job.state === "failed" ? "triangle-alert" : "square"} />
@@ -89,9 +95,9 @@ export function History({ picked }: { picked: string | undefined }) {
                       <span>{when(job, me?.currency ?? "")}</span>
                     </span>
                   </Link>
-                </li>
-              ))}
-            </ul>
+                )}
+              </Rows>
+            </div>
           )}
           {shown && <Picked key={shown} id={shown} />}
         </div>

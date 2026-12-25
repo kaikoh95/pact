@@ -11,7 +11,9 @@ body { min-height: 100dvh }
 .rail nav a:hover { background: var(--bubble) }
 .rail nav a[aria-current] { background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 55%, transparent)); font-weight: 650 }
 .rail li[data-group] { margin-top: 24px }
-.rail .theme { margin-top: auto; padding-left: 8px; align-self: flex-start }
+/* The theme's button, and right of it, flush with the edge, the one for which Mac. */
+.rail-end, .head-end { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.rail-end { margin-top: auto; padding-left: 8px }
 .rail .menu-list, .rail .theme > .problem { top: auto; bottom: calc(100% + 8px); left: 8px; right: auto }
 [data-app] .rail { padding-top: 44px }
 
@@ -74,7 +76,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .hero { align-items: center; justify-content: center; gap: 14px; min-height: calc(100dvh - 140px); margin: 0 auto; max-width: 36rem; padding-top: 80px; text-align: center }
 .hero h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); max-width: 10em }
 .hero > p { color: var(--soft); font-size: 1.0625rem }
-.hero .ask-box { margin-top: 26px }
+.hero .ask-box { margin-top: 26px; align-items: center }
+.hero .ask-box > .link { margin-left: 0 }
+.hero .ask-options, .hero .notice, .hero .notice .buttons { justify-content: center }
 .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px }
 .examples .btn { font-size: .875rem; font-weight: 500 }
 
@@ -86,7 +90,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 @media (max-width: 61.99em) {
   #root { grid-template-columns: minmax(0, 1fr); align-content: start }
   .rail { position: static; flex-direction: row; justify-content: space-between; align-items: center; height: auto; overflow: visible; padding: 14px 12px 0; border: 0 }
-  .rail .theme { margin: 0; padding: 0 }
+  .rail-end { margin: 0; padding: 0 }
   .rail .menu-list, .rail .theme > .problem { top: calc(100% + 8px); bottom: auto; left: auto; right: 0 }
   .rail nav { position: fixed; z-index: 12; inset: auto 0 0; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet) }
   .rail nav ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) }
@@ -134,10 +138,25 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .live-screen[data-fingers] > canvas { transform-origin: 0 0 }
 .live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
+/* Pact's own keyboard. A row of ten is as wide as a phone, as the phone's own keys are. */
+.board { justify-self: center; display: flex; flex-direction: column; gap: 5px; width: 100%; max-width: 36rem; padding: 8px 6px; border-radius: 18px; background: var(--bubble); user-select: none; -webkit-user-select: none }
+.board-row { display: flex; gap: 4px }
+.board-key { flex: 1 1 0; min-width: 0; min-height: 44px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 0 1px var(--line); font-size: 1.0625rem; font-weight: 500; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.board-key[data-named] { font-size: .8125rem; font-weight: 650; color: var(--soft) }
+.board-key:active { background: var(--tint) }
+.board-key[aria-pressed="true"] { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
+.board-key:focus-visible { outline-offset: -3px }
 .live-private { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100% }
 .live-private .field { flex: 1; min-width: 0 }
 .live-old { position: absolute; inset: auto 12px 12px; padding: 6px 14px; border-radius: 999px; text-align: center; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: .875rem }
 .live-bar { display: flex; align-items: center; gap: 10px; width: 100%; font-size: .9375rem }
+/* What was said, in a box of its own that scrolls, with the box to say more under it. */
+.said { display: flex; flex-direction: column }
+.said-lines { display: flex; flex-direction: column; height: min(22rem, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px 8px; border-radius: 20px 20px 0 0 }
+.said-lines:focus-visible { outline-offset: -3px }
+.said-lines .chat { margin-top: auto } /* a few lines lie at the bottom, by the box */
+.said-lines > .note { margin: auto; text-align: center }
+.said .say { margin: 4px 8px 8px }
 .chat { display: flex; flex-direction: column; gap: 8px }
 .chat li { display: flex; flex-direction: column; align-items: flex-start; max-width: 85% }
 .chat li p { padding: 8px 15px; border-radius: 18px 18px 18px 6px; background: var(--bubble) }
@@ -192,7 +211,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .search { display: flex; align-items: center; gap: 8px; width: min(100%, 20rem); padding: 0 8px 0 16px; border-radius: 999px; color: var(--soft) }
 .search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--ink); border-radius: 999px; padding: 0 8px }
 .history { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 16px }
-.history-list { display: flex; flex-direction: column; gap: 8px }
+.history-list, .history-rows { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.circles-list { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.show-more { align-self: center }
 /* On the card itself: on a wrapper, it would cut off the soft edge drawn outside the card. */
 .history-row { content-visibility: auto; contain-intrinsic-size: auto 74px; display: flex; align-items: center; gap: 14px; min-height: 74px; padding: 10px 16px; text-decoration: none }
 .history-row:focus-visible { outline-offset: -3px }
@@ -308,7 +329,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--line) }
 .lines li:last-child { border-bottom: 0 }
 .lines li > span { min-width: 0 }
-.lines li > span > span { display: block }
+.lines li > span > span:not(.chip) { display: block } /* a chip keeps its own shape, with its words in its middle */
 .lines .tick { flex: 1; min-height: 44px; font-size: 1rem }
 .lines .tick .names { display: block; font-weight: 400 }
 .lines .tick:has(:checked) { font-weight: 650 }
@@ -402,10 +423,10 @@ label.choice { cursor: pointer }
 .pair-ask { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; text-align: center }
 .qr { display: block; width: min(100%, 16rem); height: auto; margin: 0 auto; border-radius: 12px }
 
-/* Which Mac, in a browser paired with several. It stays at the left: the circle is over the top's middle. */
-.rail .which-mac { align-self: flex-start; margin-right: auto }
-.rail .which-mac .menu-list { top: calc(100% + 8px); bottom: auto; left: 0; right: auto }
-@media (max-width: 61.99em) { .rail .which-mac { margin-left: 8px } }
+/* Which Mac, in a browser paired with several. Its list is as wide as the row it is in, so that it stays inside the
+   list of places. */
+.rail .which-mac { position: static }
+@media (min-width: 62em) { .rail .which-mac .menu-list { left: 8px; right: 0; width: auto; min-width: 0 } }
 
 .copy-link { display: grid; justify-items: center; gap: 8px; text-align: center }
 

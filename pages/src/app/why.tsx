@@ -14,7 +14,7 @@ const sure = ({ allowed, happened }: Job["labels"]) => {
 
 export function WhyList({ job }: { job: Job }) {
   const me = useView("me")
-  const names: Record<string, string> = { you: "You", pact: me?.pact ?? "Pact", gate: "Your limits", ai: job.ai }
+  const names: Record<string, string> = { you: "You", pact: me?.pact ?? "Pact", gate: "Your limits", ai: job.ai && job.ai !== "the recipe" ? `${me?.pact ?? "Pact"} via ${job.ai}` : (me?.pact ?? "Pact") }
   return (
     <>
       {job.why.length === 0 && <p className="note">Nothing to explain yet.</p>}

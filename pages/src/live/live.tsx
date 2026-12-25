@@ -7,6 +7,7 @@ import { Face } from "../look/face.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
 import { away } from "../wire.ts"
 import { fingers, keyboard } from "./fingers.ts"
+import { FullKeyboard, type Struck } from "./keys.tsx"
 import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
 import { screen } from "./screen.ts"
 import type { Event } from "../../../engine/src/types.ts"
@@ -75,9 +76,14 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
   useEffect(() => { if (!old) setWhy((was) => (was === OLD_TAP ? undefined : was)) }, [old])
 
   useEffect(() => fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
-  useEffect(() => keyboard(field.current!, (keys) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))), [job])
+  // The phone's keyboard and Pact's own go the same way.
+  const type = (keys: Struck) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))
+  useEffect(() => keyboard(field.current!, type), [job])
   // Once they hand back, the private field goes.
   useEffect(() => () => typeHere(undefined), [job])
+  // Pact's own keyboard, and never beside the private field: what is private is typed there alone.
+  const [full, setFull] = useState(false)
+  useEffect(() => { if (what) setFull(false) }, [what])
 
   return (
     <>
@@ -87,6 +93,12 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
         <Button icon="keyboard" onClick={() => field.current!.focus()}>
           Keyboard
         </Button>
+        {/* Its keys are the owner's: a friend may only write, never press Return or a shortcut. */}
+        {!sign && (
+          <Button icon="keyboard" aria-pressed={full} onClick={() => (full || typeHere(undefined), setFull(!full))}>
+            Full keyboard
+          </Button>
+        )}
         {/* what is private is the owner's alone to type */}
         {!sign && (
           <Button icon="lock" aria-pressed={!!what} onClick={() => typeHere(what ? undefined : job)}>
@@ -94,6 +106,7 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
           </Button>
         )}
       </div>
+      {full && !what && <FullKeyboard say={type} />}
       <Problem why={why} />
     </>
   )

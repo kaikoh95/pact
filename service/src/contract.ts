@@ -294,7 +294,6 @@ export type Views = {
   joining: Joining[]
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
-  history: JobLine[]
   recipes: RecipeLine[]
   limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true }
   machine: Machine // measured only while somebody is looking at it
@@ -316,6 +315,7 @@ export type Views = {
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
+  & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
   & { [calls: `calls/${string}`]: CallFile[] } // the calls a job was part of
   & { [call: `roomCall/${string}`]: RoomCall }
@@ -331,7 +331,7 @@ export type Commands = {
   second: [{ ask: string; yes: boolean; signed: Event }, void] // the second yes, or no
   take: [{ job: string; signed?: Event }, void] // signed: from a friend, who signs what they do
   touch: [{ job: string; picture: number; finger: Finger; signed?: Event }, void] // on the live picture of that number, while they are in control
-  keys: [{ job: string; back?: number; words?: string; key?: "Return"; signed?: Event }, void] // what the phone's keyboard did
+  keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // what the phone's keyboard or Pact's own did. key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string; signed?: Event }, void]
   stop: [{ job: string }, void]

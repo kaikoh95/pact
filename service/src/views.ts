@@ -161,7 +161,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); return views.changed("job/") }
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
-    if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history") }
+    if (kind === "job" || kind === "question") { views.changed("now"); views.changed("history/") }
     if (kind === "job") {
       views.changed("recipe/")
       views.changed("likes")
@@ -227,7 +227,17 @@ export function storeViews(views: Views, o: {
     return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) } // only what needs them
   }
   views.provide("now", nowView)
-  views.provide("history", () => store.list("job").filter(over).sort(newest).map(line))
+  // history/<how many>/<what the title has to hold>: the newest of them, and how many there are in all, so that a
+  // phone is sent a few and asks for more.
+  views.provide("history/", name => {
+    const [count = "", search = ""] = rest(name).split("/")
+    const many = Number(count)
+    if (!Number.isSafeInteger(many) || many < 1 || many > 100_000) return null
+    let wanted: string
+    try { wanted = decodeURIComponent(search).toLocaleLowerCase() } catch { return null }
+    const found = store.list("job").filter(job => over(job) && job.title.toLocaleLowerCase().includes(wanted)).sort(newest)
+    return { jobs: found.slice(0, many).map(line), total: found.length }
+  })
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)
   views.provide("job/", name => one(rest(name)))
   views.provide("recipes", () => store.list("recipe").map(recipeLine))

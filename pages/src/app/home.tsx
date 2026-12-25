@@ -34,7 +34,8 @@ function inRoom(room: Room): { line: string; needs: boolean } {
   return { line: `Waiting for ${Math.max(1, asked.of - Object.keys(asked.answers).length)}`, needs: false }
 }
 
-/** Solid at first and when pointed at or reached by keyboard, see-through while the page is used, behind after a click into it. */
+/** Solid at first and when pointed at or reached by keyboard, see-through while the page is used, behind after a click into it.
+ *  A finger points at nothing before it presses, so after a touch on the page it is see-through, never behind: one tap opens the list. */
 function usePresence(): [Presence, () => void] {
   const [presence, setPresence] = useState<Presence>("solid")
   useEffect(() => {
@@ -43,7 +44,10 @@ function usePresence(): [Presence, () => void] {
     const move = (event: PointerEvent) => {
       if (event.pointerType !== "touch") setPresence((was) => (was === "behind" ? was : on(event) ? "solid" : "see"))
     }
-    const down = (event: PointerEvent) => setPresence((was) => (!on(event) ? "behind" : was === "behind" ? was : "solid"))
+    const down = (event: PointerEvent) => {
+      const touch = event.pointerType === "touch"
+      setPresence((was) => (!on(event) ? (touch ? "see" : "behind") : was === "behind" && !touch ? was : "solid"))
+    }
     const focus = (event: FocusEvent) => on(event) && (event.target as Element).matches(":focus-visible") && setPresence("solid")
     const front = () => setPresence("solid")
     document.addEventListener("pointermove", move)

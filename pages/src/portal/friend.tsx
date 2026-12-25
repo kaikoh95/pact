@@ -34,8 +34,10 @@ export function Friend({ of = "Someone", extra }: { of: string | undefined; extr
     <div className="second-page">
       <header className="second-head">
         <Logo />
-        {extra}
-        <ThemeButton />
+        <span className="head-end">
+          <ThemeButton />
+          {extra}
+        </span>
       </header>
       <main className="second friend">
         {!visit ? (

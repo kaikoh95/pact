@@ -62,8 +62,10 @@ export function Second({ of = "Someone", extra }: { of: string | undefined; extr
     <div className="second-page">
       <header className="second-head">
         <Logo />
-        {extra}
-        <ThemeButton />
+        <span className="head-end">
+          <ThemeButton />
+          {extra}
+        </span>
       </header>
       <main className="second">
         <h1>{view && !view.asks.length ? "Nothing is waiting for you" : `${of} is waiting for you`}</h1>
