@@ -71,6 +71,25 @@ function Picked({ id }: { id: string }) {
   )
 }
 
+/** What the Mac did to itself with its person's yes, which is no job: updating Pact. From their own signed record. */
+function MacLines() {
+  const update = useView("update")
+  if (!update?.lines.length) return null
+  return (
+    <section className="mac-lines" aria-labelledby="this-mac">
+      <h2 id="this-mac">This Mac</h2>
+      <ul>
+        {update.lines.map((line) => (
+          <li key={line.at + line.words}>
+            <span>{line.words}</span>
+            <span className="note small">{day(line.at)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 const HISTORY = "/records/history"
 const KINDS = [
   ["steps", "Steps only", "The AI follows these steps as its plan."],
@@ -305,6 +324,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
           {making && <MakeRecipes jobs={making} onClose={() => setMaking(undefined)} onDone={() => (setMaking(undefined), leave())} />}
         </div>
       )}
+      <MacLines />
     </Page>
   )
 }

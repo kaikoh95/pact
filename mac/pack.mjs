@@ -1,8 +1,9 @@
 // pack.mjs <repository> <Resources>: copies what the service needs at run time, and nothing else: its code and the
 // engine's, the built pages, and the packages that code imports. No tests, no maps, no types, no development packages.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
+// It also writes the app's Info.plist, with package.json's version.
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
 import { isBuiltin } from "node:module"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 
 const [repository, out] = process.argv.slice(2)
 if (!repository || !out) throw new Error("Usage: pack.mjs <repository> <Resources>")
@@ -21,12 +22,34 @@ function prune(folder) {
 }
 
 mkdirSync(out, { recursive: true })
-writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }))
+// The version goes along: the service says it to the pages, which show it under Settings. So does the repository,
+// which is where the service asks whether a newer Pact is out.
+const release = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"))
+if (!/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error(`package.json's version has to be three numbers, such as 0.1.15. It is ${JSON.stringify(release.version)}.`)
+writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module", version: release.version, repository: release.repository }))
+// package.json's version is the only one a release changes. In an app (Contents/Resources) the Info.plist beside
+// Resources gets it here, before the app is signed. Then both are read again: an app that says two numbers is not built.
+if (basename(out) === "Resources" && basename(dirname(out)) === "Contents") {
+  const plist = join(dirname(out), "Info.plist"), key = /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*(<\/string>)/g
+  const written = readFileSync(join(repository, "mac/Info.plist"), "utf8")
+  if (written.match(key)?.length !== 1) throw new Error("mac/Info.plist has to have CFBundleShortVersionString once.")
+  writeFileSync(plist, written.replace(key, `$1${release.version}$2`))
+  const inPlist = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/.exec(readFileSync(plist, "utf8"))?.[1]
+  const inPack = JSON.parse(readFileSync(join(out, "package.json"), "utf8")).version
+  if (inPlist !== release.version || inPack !== release.version) throw new Error(`The app would say two versions: Info.plist ${inPlist}, its package.json ${inPack}, the repository's package.json ${release.version}.`)
+}
 const code = ["service/src", "engine/src", "sealed/src"]
 const models = existsSync(join(repository, "service/models")) ? ["service/models"] : []
 for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))
 // The platform's limits, which the engine reads from two folders above its own.
 cpSync(join(repository, "limits.json"), join(out, "limits.json"))
+// What an update of the owner's own needs, since nothing of mac/ is on their Mac: the installer a release install
+// runs, the check that a newer Pact has the same signer, and what starts the two apart from Pact (service/src/update-mac.ts).
+mkdirSync(join(out, "update"), { recursive: true })
+for (const script of ["install.sh", "meets.sh", "update.sh"]) {
+  cpSync(join(repository, "mac", script), join(out, "update", script))
+  chmodSync(join(out, "update", script), 0o755)
+}
 // The portal this app is built for: PORTAL in relay/.env, which is this deployment's own and never committed. Without it the app has none.
 const settings = join(repository, "relay/.env")
 const portal = existsSync(settings) ? /^[ \t]*PORTAL[ \t]*=[ \t]*["']?(https?:\/\/[^\s"']+)/m.exec(readFileSync(settings, "utf8"))?.[1] : undefined

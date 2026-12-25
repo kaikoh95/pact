@@ -19,6 +19,7 @@ import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
 import { LEARNINGS } from "./learnings.tsx"
+import { Versions } from "./version.tsx"
 
 export const AVATARS: [Kind, string][] = [
   ["water", "Dew"],
@@ -390,7 +391,7 @@ function One({ section }: { section: Section }) {
 type CardLine = { to: string; icon: IconName; name: string; about: string }
 
 /** Settings: one card for each part, and each part on a page of its own. Passport is first: pausing it stops everything. */
-export function Settings({ section }: { section?: Section | undefined }) {
+export function Settings({ section, update }: { section?: Section | undefined; update?: boolean }) {
   const me = useView("me")
   const notices = useNotices()
   const voices = useView("voices")
@@ -433,6 +434,7 @@ export function Settings({ section }: { section?: Section | undefined }) {
             ),
         )}
       </ul>
+      <Versions open={update} />
     </Page>
   )
 }

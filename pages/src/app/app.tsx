@@ -24,6 +24,7 @@ import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
 import { isSection, Settings } from "./settings.tsx"
+import { RailVersion } from "./version.tsx"
 import { YourMac } from "./your-mac.tsx"
 import { SetUp } from "./setup.tsx"
 
@@ -91,6 +92,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
       </nav>
       <div className="rail-end">
         <ThemeButton />
+        <RailVersion />
         {extra}
       </div>
     </header>
@@ -148,6 +150,7 @@ function route(path: string) {
     if (second === "passport") return <Passport />
     if (second === "limits") return <Limits />
     if (second === "mac") return <Mac />
+    if (second === "update") return <Settings update /> // the card that asks whether to update this Mac, over Settings
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }
   if (first === "screen") return <YourMac />

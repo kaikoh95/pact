@@ -175,7 +175,7 @@ export type Me = {
   paused: boolean
   print: string // the passport's number, such as "7F3A 91C2 04BE"
   currency: string // the one they pay in
-  mac: { id: string; name: string; awake: boolean; hands: boolean } // hands: the app that sees and clicks is connected
+  mac: { id: string; name: string; awake: boolean; hands: boolean; version?: string; newer?: string; updates?: true } // hands: the app that sees and clicks is connected. version: this Mac's Pact; one from before 0.1.15 doesn't say. newer: a newer Pact that is out, which this Mac found by asking. updates: this Mac can put a newer Pact in by itself, with its person's yes (the command `update`); one that can't doesn't say, and its person downloads it
   you: "mine" | "friend" | "second" // what this window may do
   lost?: string // who said a second yes and has left: what is above the amount waits until this is changed on the Mac
 }
@@ -396,6 +396,8 @@ export type EyesOfPromises = { rooms: { circle: string; name: string; helpers: n
 /** What a promise is made from. See the command "promise". */
 export type PromiseParts = { what: string; by?: number; every?: Every; tell?: string; budgetCents?: number; first?: number }
 
+export type { UpdateView } from "./update.ts"
+import type { UpdateView } from "./update.ts"
 export type Closing = { why: "update" | "quit"; at: number; sheet?: true; go?: true } | null
 
 /** A notice the Mac app shows as one of the Mac's own while Pact's window is closed, hidden or on another page. It
@@ -425,6 +427,7 @@ export type Views = {
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   closing: Closing
+  update: UpdateView // the owner's alone: a newer Pact that this Mac can put in, what it is at, and what their record says of updates
   macNews: { list: MacNotice[] } // read by the app: the last minute's, so that none is missed between two looks
   visit: Visit | null // only for a friend's browser: all it is told
   /** Friends: who confirmed an invitation made here. null: Pact was given no portal. */
@@ -488,6 +491,8 @@ export type Commands = {
   ai: [{ id: string; use: boolean; model?: string | null }, void]
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
+  update: [{ to: string } | { later: true }, void] // to: the owner's yes to putting that version of Pact on this Mac, signed into their own record. later: called off while it downloads or is looked at. Only their own windows: never a visitor's, a second yes's or anyone's in a room
+  newer: [Record<string, never>, void] // Settings was opened: the Mac asks whether a newer Pact is out, unless it did within the hour. What it finds comes in "me"
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
   /** The task box on Now asks the person's own AI which parts of a task are still open, all at once. A later one, or stop,
    *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready.

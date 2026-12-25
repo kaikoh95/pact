@@ -41,7 +41,6 @@ for product in Pact PactVoice PactClean; do
   cp "$(swift build "${swift_flags[@]}" --show-bin-path)/$product" "$contents/MacOS/$product"
 done
 cp -X "$node" "$contents/MacOS/node"
-cp "$here/Info.plist" "$contents/Info.plist"
 
 for points in 16 32 128 256 512; do
   sips -z $points $points "$here/icon.png" --out "$stage/Pact.iconset/icon_${points}x$points.png" >/dev/null
@@ -49,6 +48,7 @@ for points in 16 32 128 256 512; do
 done
 iconutil -c icns "$stage/Pact.iconset" -o "$resources/Pact.icns"
 
+# pack.mjs also writes Contents/Info.plist, with package.json's version: the only one a release changes.
 "$node" "$here/pack.mjs" "$repository" "$resources"
 # codesign takes anything beside a binary for code, so the licences live here.
 cp "$(dirname "$node")/../LICENSE" "$resources/licences/Node-LICENSE.txt"
@@ -57,6 +57,11 @@ cp "$repository/NOTICE.md" "$resources/licences/NOTICE.md"
 cp "$repository/site/public/assets/figtree-OFL.txt" "$resources/licences/figtree-OFL.txt"
 
 "$here/sign.sh" "$app"
+
+# What macOS reads as the app's version is what the packed service says, or the build stops.
+plist_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$contents/Info.plist")"
+pack_version="$("$contents/MacOS/node" -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$resources/package.json")"
+[[ -n "$plist_version" && "$plist_version" == "$pack_version" ]] || { echo "The app says two versions: Info.plist $plist_version, package.json $pack_version." >&2; exit 1; }
 
 # The service starts from what was packed, with Node as it is now signed, or the build stops: a package or a
 # right left behind would only show later.
