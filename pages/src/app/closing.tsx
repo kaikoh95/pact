@@ -1,6 +1,10 @@
+import { useState } from "react"
 import { inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
-import { Act, Card } from "../look/button.tsx"
+import { useAction } from "../look/action.ts"
+import { Act, Button, Card, Problem } from "../look/button.tsx"
+import { away } from "../wire.ts"
+import { Dialog } from "./dialog.tsx"
 
 const CLOSING_WORDS = {
   update: { ask: "A job is running. Stop it and update?", yes: "Stop and update" },
@@ -34,5 +38,38 @@ export function ClosingAsk() {
         <Act onPress={() => send("closing", { yes: false })}>Later</Act>
       </div>
     </Card>
+  )
+}
+
+export function Quit({ mac }: { mac: string }) {
+  const [asking, setAsking] = useState(false)
+  const { busy, why, run } = useAction()
+  return (
+    <section className="quit">
+      <Button look="quiet" onClick={() => setAsking(true)}>
+        Quit Pact
+      </Button>
+      {asking && (
+        <Dialog title="Quit Pact?" onClose={() => setAsking(false)}>
+          <p>{away() ? `Pact will close on ${mac}. It has to be opened there again: nothing can start it from here.` : `Pact will close on ${mac}. Your phones and browsers can’t reach it until you open it again.`}</p>
+          <Problem why={why} />
+          <div className="buttons end">
+            <Button onClick={() => setAsking(false)}>Cancel</Button>
+            <Button
+              look="go"
+              busy={busy}
+              onClick={() =>
+                void run(async () => {
+                  await send("closing", { ask: "quit" })
+                  setAsking(false)
+                })
+              }
+            >
+              Quit Pact
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </section>
   )
 }
