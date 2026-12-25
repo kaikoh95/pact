@@ -2,7 +2,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { befriend, shownAs, type FriendKept } from "../src/known.ts"
-import { byMail, codeLasts, mailed, needsWords, worksAgain } from "../src/portal.ts"
+import { byMail, codeLasts, mailed, needsWords, sharesKeys, worksAgain } from "../src/portal.ts"
+import { idOf, placeOf } from "../../sealed/src/keep.ts"
+import { openInvitation, sealInvitation } from "../../sealed/src/invited.ts"
+import { b64, newKeys, writeCode } from "../../sealed/src/seal.ts"
 import { reachOf } from "../src/reach.ts"
 
 const browser = { print: "p".repeat(43), key: "k".repeat(43), sign: "a".repeat(64) }
@@ -58,4 +61,42 @@ test("a friend's browser sees the list of friends no more than anything else of 
   const mine = reachOf({ id: "b", name: "Phone", what: "mine", here: true, seen: 0 })
   assert.equal(mine.view("known"), true)
   assert.equal(mine.may("letFriendIn", {}), true)
+})
+
+test("the two roles of one browser at one Mac share nothing: its keys as a second yes are never a friend's, nor the reverse", () => {
+  const second = { print: "s".repeat(43), key: "t".repeat(43), sign: "b".repeat(64) }
+  assert.equal(sharesKeys([second], browser), false, "keys made for being a friend, and for nothing else")
+  for (const part of ["print", "key", "sign"] as const) assert.equal(sharesKeys([second], { ...browser, [part]: second[part] }), true, part)
+  // only the second yes's own line may say its friend's keys, and nothing else is added to what it may ask
+  const says = reachOf({ id: "b", name: "Sam", what: "second", here: true, seen: 0 })
+  assert.equal(says.may("knowMe", {}), true)
+  for (const command of ["letFriendIn", "inviteFriend", "friend", "take", "touch", "keys", "live", "code", "limits"] as const) assert.equal(says.may(command, { job: "j" }), false, command)
+  assert.equal(says.view("visit"), false)
+  assert.equal(reachOf({ id: "b", name: "Sam", what: "friend", here: true, seen: 0 }).may("knowMe", {}), false, "a friend in a job names no keys")
+})
+
+test("what a browser kept before there were friends is where it was, and a friend's pairing with the same Mac is beside it", () => {
+  // as 0.1.11 wrote them: a person's own by code, one by signing in, and a second yes's
+  const meet = "m".repeat(22), old: { meet: string; known?: true; account?: true; as?: "second"; of?: string }[] = [{ meet }, { meet, account: true }, { meet, as: "second", of: "Alex" }]
+  for (const one of old) assert.deepEqual([placeOf(one), idOf(one)], ["macs", meet])
+  const friend = { meet, as: "friend" as const, of: "Alex", known: true as const }
+  assert.deepEqual([placeOf(friend), idOf(friend)], ["friends", `friend.${meet}`])
+  assert.notEqual(idOf(friend), idOf(old[2]!))
+  // a friend who came with a code for one visit is kept as before: the visit is all of it
+  assert.equal(placeOf({ meet, as: "friend", of: "Alex" } as { known?: true }), "macs")
+})
+
+test("a circle's sealed invitation carries a friend's code only for the key it was sealed to, and opens as before without one", () => {
+  const me = newKeys(), mine = { secret: b64(me.secret), public: b64(me.public) }, token = "T".repeat(86)
+  const code = () => writeCode({ meet: crypto.getRandomValues(new Uint8Array(16)), mac: newKeys().public, secret: crypto.getRandomValues(new Uint8Array(16)) })
+  const circle = code(), friend = code()
+  assert.deepEqual(openInvitation(mine, token, sealInvitation(mine.public, token, { code: circle, circle: "Hikers" })), { code: circle, circle: "Hikers" })
+  assert.deepEqual(openInvitation(mine, token, sealInvitation(mine.public, token, { code: circle, circle: "Hikers", friend })), { code: circle, circle: "Hikers", friend })
+  assert.deepEqual(openInvitation(mine, token, sealInvitation(mine.public, token, { code: circle, circle: "Hikers", friend: "not a code" })), { code: circle, circle: "Hikers" })
+  const other = newKeys()
+  assert.equal(openInvitation({ secret: b64(other.secret), public: b64(other.public) }, token, sealInvitation(mine.public, token, { code: circle, circle: "Hikers", friend })), undefined)
+  // the longest name a circle has, with both codes, fits where the sealed words are kept
+  assert.ok(sealInvitation(mine.public, token, { code: circle, circle: "\u{1F9D7}".repeat(60), friend }).length <= 1024)
+  // made for the key that accepted, it needs no words and is no mail's
+  assert.equal(needsWords({ what: "known", to: "sam@example.com", key: mine.public }), false)
 })

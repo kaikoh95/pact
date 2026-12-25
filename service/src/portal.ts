@@ -20,7 +20,9 @@ import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 // to: the address a second yes was invited at by email. Its code is kept, and what the mail's sender says lets them in
 // known: a plain invitation by email, to that address. Whoever accepts it becomes a friend that this Mac remembers. Its
 // code pairs nobody: the browser that accepted shows its keys, and that is all. It is on no list of who may come.
-export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } | { what: "known"; to: string } // by: who was asked to bring them. mail: the address whose person accepted a mailed invitation, for whom this code was made
+// key: the code was made for whoever accepted a circle's mailed invitation with that key, and went to them sealed to
+// it. Only that key's browser is remembered, on what the mail's sender said when it named the key.
+export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } | { what: "known"; to: string; key?: string } // by: who was asked to bring them. mail: the address whose person accepted a mailed invitation, for whom this code was made
 /** What a friend's browser showed when its person accepted: the fingerprint of its pass, the key of its lines and the key it signs with. */
 export type Theirs = { print: string; key: string; sign: string; name: string }
 export type { Browser }
@@ -56,6 +58,9 @@ export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && 
 export const worksAgain = (visit: Visit): boolean => visit.what === "circle" || byMail(visit)
 const ASK_LASTS = 120_000
 const CODES = 5 // at once, of each kind
+/** Whether a paired browser has that pass or one of those keys. A friend's keys are a friend's alone: a browser that is
+ *  its person's own, or says a second yes, is never let into a job with the keys it has for that, nor the reverse. */
+export const sharesKeys = (paired: { print: string; key: string; sign: string }[], them: Omit<Theirs, "name">): boolean => paired.some(b => b.print === them.print || b.key === them.key || b.sign === them.sign)
 export const INVITED = 20 // plain invitations by email that are open at once: as many as go out in a day
 const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
 const LINES = 32
@@ -368,7 +373,9 @@ export function openPortal(o: {
         // No words: only the browser that the invited address accepted with is let in. Anyone else leaves the code as it was.
         line.sealed = sealed
         const whole = writeCode({ meet, mac: me.public, secret: code.secret })
-        const asked = o.approve?.(whole, b64(about.them)) ?? Promise.resolve(undefined)
+        const asked = visit.what === "known" && visit.key !== undefined
+          ? Promise.resolve(visit.key.length === 43 && visit.key === b64(about.them) ? { name: "" } : undefined)
+          : o.approve?.(whole, b64(about.them)) ?? Promise.resolve(undefined)
         return void asked.catch(() => undefined).then(who => {
           if (lines.get(n) !== line || codes.get(print) !== code) return
           if (!who) {
@@ -615,6 +622,8 @@ export function openPortal(o: {
       if (!reached()) throw new Sorry(UNREACHED)
       if (saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
       if (saved.browsers.some(b => b.print === them.print)) throw new Sorry("They are in a job already. End that visit first.")
+      // A friend's keys are a friend's alone: never the ones a browser is paired with as its person's own, or to say a second yes.
+      if (sharesKeys(saved.browsers, them)) throw new Sorry("Pact doesn't know their browser any more. Invite them again.")
       if (![them.print, them.key].every(one => /^[\w-]{43}$/.test(one)) || !/^[0-9a-f]{64}$/.test(them.sign)) throw new Sorry("Pact doesn't know their browser any more. Invite them again.")
       const browser: Kept = { id: newId(), print: them.print, key: them.key, sign: them.sign, name: plain(them.name) || "A friend", what: "friend", seen: o.now(), job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 }
       writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
@@ -625,11 +634,14 @@ export function openPortal(o: {
       changed()
       return browser.id
     },
+    /** Whether a paired browser has this pass or one of these keys already. A friend's are theirs alone, and no other role's. */
+    uses: (them: Omit<Theirs, "name">): boolean => sharesKeys(saved.browsers, them),
     /** The paired browser that has this pass, if one does: a friend who is in a job now. */
     byPrint: (print: string): string | undefined => saved.browsers.find(b => b.print === print)?.id,
-    /** The plain invitations by email that are still open, each with its code as it was sent. */
-    invitations(): { id: string; to: string; until: number; code: string }[] {
-      return [...codes].flatMap(([id, c]) => c.visit.what === "known" && o.now() <= c.until ? [{ id, to: c.visit.to, until: c.until, code: writeCode({ meet, mac: me.public, secret: c.secret }) }] : [])
+    /** The plain invitations by email that are still open, each with its code as it was sent. sealed: it was no mail's,
+     *  but made for the key that accepted a circle's invitation. */
+    invitations(): { id: string; to: string; until: number; code: string; sealed: boolean }[] {
+      return [...codes].flatMap(([id, c]) => c.visit.what === "known" && o.now() <= c.until ? [{ id, to: c.visit.to, until: c.until, code: writeCode({ meet, mac: me.public, secret: c.secret }), sealed: c.visit.key !== undefined }] : [])
     },
     /** What this Mac shows the portal to say which Mac it is, as at its meeting point. */
     proof(): { meet: string; line: string; authorization: string } {

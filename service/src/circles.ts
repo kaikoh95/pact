@@ -69,7 +69,7 @@ export type AskMain = <T>(what: string, details: unknown) => Promise<T>
 /** An invitation to a circle that was mailed and is still open. The mail carries only the token, which opens nothing.
  *  id: the token's hash, by which the place that sent the mail names it. to: the address, for the starter to see whom
  *  they are letting in. offered: its person accepted with that key, and a real invitation was made and sealed to it. */
-export type Mailed = { id: string; token: string; circle: Id; to: string; at: number; until: number; offered?: { key: string; print: string; until: number } }
+export type Mailed = { id: string; token: string; circle: Id; to: string; at: number; until: number; offered?: { key: string; print: string; until: number; friend?: string } } // friend: the code beside it that makes their browser a friend's
 declare module "./private.ts" {
   interface Kinds {
     ownMac: { id: Id; folder: string } // a circle of the main Mac that this Mac is coming into, with the folder its keys are in
@@ -257,6 +257,9 @@ export function openCircles(o: {
   mail?: Mail // invitations by email, as this Mac's account. Without it there are none
   /** Someone who accepted a mailed invitation was let into a circle: they are the person's friend as well. */
   befriended?(came: { to: string; name: string; circle: { circle: Id; member: Id } }): void
+  /** A code that makes the browser which accepted with that key a friend's. It goes to them in the same sealed words
+   *  as the circle's invitation, and lets nobody into the circle or anywhere else. */
+  befriending?: { code(to: string, key: string): Promise<{ code: string; id: string } | undefined>; drop(id: string): void }
 }) {
   // me: the keys of this Mac's lines. turned, met: the Macs that didn't and did let this one in, since Pact started
   type Live = { kept: CircleKept; written: Map<Id, number>; keys?: Keyring; me?: { secret: string; public: string }; portal?: ReturnType<typeof openPortal>; mesh?: ReturnType<typeof openMesh>; broken?: true; turned: Set<string>; met: Set<string> }
@@ -441,6 +444,7 @@ export function openCircles(o: {
     void o.mail?.ask("cancel", { code: one.token }).catch(() => {}) // without it, it ends by itself in a week
     const c = live.get(one.circle)
     if (code && c && one.offered) uninvite(c, one.offered.print)
+    if (one.offered?.friend !== undefined) o.befriending?.drop(one.offered.friend)
     changed(one.circle)
   }
 
@@ -474,6 +478,7 @@ export function openCircles(o: {
           if (o.now() < one.offered.until) unmail(one, false)
           else {
             await mail.ask("offer", { code: one.token, key: one.offered.key, offer: null })
+            if (one.offered.friend !== undefined) o.befriending?.drop(one.offered.friend)
             delete one.offered
             o.private.put("mailed", one.id, one)
             changed(one.circle)
@@ -488,6 +493,7 @@ export function openCircles(o: {
         const one = o.private.list("mailed").find(open => open.id === code), c = one && live.get(one.circle)
         if (!one || !invitesHere(c) || typeof key !== "string" || !/^[\w-]{43}$/.test(key)) continue
         if (one.offered) uninvite(c, one.offered.print) // accepted again with another key: what was sealed before is over
+        if (one.offered?.friend !== undefined) o.befriending?.drop(one.offered.friend)
         let made: { code: string; until: number }
         try { made = await c.portal!.code({ what: "circle", mail: one.to }) } catch { continue } // five are open, or the meeting point is away: the next look tries again
         const print = printOf(passOf(readCode(made.code)!.secret))
@@ -495,10 +501,13 @@ export function openCircles(o: {
           uninvite(c, print)
           continue
         }
-        o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until } }) // before it is left: a Pact that stops here still knows whose code it is
-        const left = await mail.ask("offer", { code: one.token, key, offer: sealInvitation(key, one.token, { code: made.code, circle: listOf(c.kept).name }) })
+        // Whoever accepted is a friend as well: a code of this Mac's own, for that key alone, goes in the same sealed words.
+        const friend = await o.befriending?.code(one.to, key).catch(() => undefined)
+        o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until, ...friend && { friend: friend.id } } }) // before it is left: a Pact that stops here still knows whose code it is
+        const left = await mail.ask("offer", { code: one.token, key, offer: sealInvitation(key, one.token, { code: made.code, circle: listOf(c.kept).name, ...friend && { friend: friend.code } }) })
         if (left.status !== 200) {
           uninvite(c, print)
+          if (friend) o.befriending?.drop(friend.id)
           if (o.private.get("mailed", one.id)) o.private.put("mailed", one.id, { ...one, offered: undefined })
         }
         changed(one.circle)

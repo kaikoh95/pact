@@ -95,6 +95,9 @@ export function openBrowsers(o: {
   mail: Mail
   /** Someone accepted an invitation to a circle that was mailed from here, and was let in: they are a friend as well. */
   befriend(came: Omit<Came, "at">): void
+  /** For whoever accepted a circle's mailed invitation with that key: a code that makes their browser a friend's,
+   *  to go to them sealed. Nothing: no friends are kept here. drop: it is over, unused. */
+  befriending: { code(to: string, key: string): Promise<{ code: string; id: string } | undefined>; drop(id: string): void }
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
@@ -104,7 +107,7 @@ export function openBrowsers(o: {
     o.views.provide("browsers", () => null)
     o.views.provide("account", () => null)
     o.views.provide("known", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), mail: { can: () => false, after: () => undefined, send: async () => ({ status: 0, said: {} }), ask: async () => ({ status: 0, said: {} }) }, befriend: () => {}, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), mail: { can: () => false, after: () => undefined, send: async () => ({ status: 0, said: {} }), ask: async () => ({ status: 0, said: {} }) }, befriend: () => {}, befriending: { code: async () => undefined, drop: () => {} }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   /** Someone accepted: they are on the list of friends once, with what they accepted now added. It lets nobody in anywhere. */
@@ -129,7 +132,7 @@ export function openBrowsers(o: {
     // A plain invitation was accepted with this browser. It is remembered, and the invitation has done its work.
     known({ name, ...browser }, visit, code) {
       remember({ to: visit.to, name, browser })
-      void account.invite("cancel", { code }).catch(() => {}) // without it, it ends by itself in a week
+      if (visit.key === undefined) void account.invite("cancel", { code }).catch(() => {}) // without it, it ends by itself in a week
     },
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
@@ -219,6 +222,20 @@ export function openBrowsers(o: {
       },
     }
     if (who.what === "second") {
+      // Invited by email, they are a friend as well. To be let into a job they come with other keys than these, made in
+      // their browser for that alone, and say so over this line, which only the browser the invited address accepted with has.
+      // It opens nothing: the keys are written beside their name, and are on no list until the owner lets them into a job.
+      own.knowMe = async details => {
+        const { print, key, sign } = Object(details) as Record<string, unknown>
+        const one = o.known?.list().find(friend => friend.second === who.id)
+        if (!one || o.second.now()?.from !== who.id) throw new Sorry("You aren’t on their list of friends.")
+        if (typeof print !== "string" || typeof key !== "string" || typeof sign !== "string" || !/^[\w-]{43}$/.test(print) || !/^[\w-]{43}$/.test(key) || !/^[0-9a-f]{64}$/.test(sign)) throw new Sorry(NOT_UNDERSTOOD)
+        // Never the keys of a browser that is paired: not this one's as the second yes, nor anybody else's.
+        if (portal.uses({ print, key, sign })) throw new Sorry(NOT_UNDERSTOOD)
+        if (one.browser && portal.byPrint(one.browser.print) !== undefined) throw new Sorry("You are in a job there now. Try again after the visit.")
+        o.known!.put({ ...one, browser: { print, key, sign } })
+        o.views.changed("known")
+      }
       own.second = async details => {
         if (o.second.now()?.from !== who.id) throw new Sorry("You don't say a second yes for this Mac any more.")
         o.second.answer(details, who.id)
@@ -308,7 +325,7 @@ export function openBrowsers(o: {
       circle: o.known!.circle,
       visiting: print => portal.list().find(browser => browser.id === portal.byPrint(print))?.job,
     })),
-    invited: portal.invitations().map(({ id, to, until }) => ({ id, to, until })),
+    invited: portal.invitations().filter(one => !one.sealed).map(({ id, to, until }) => ({ id, to, until })),
     ...account.mails() && !!o.known && { byEmail: true as const },
     ...mailAfter() && { mailAfter: mailAfter()! },
   }))
@@ -324,7 +341,7 @@ export function openBrowsers(o: {
       const said = Object(details) as { to?: unknown; cancel?: unknown }
       try {
         if (said.cancel !== undefined) {
-          const open = portal.invitations().find(one => one.id === said.cancel)
+          const open = portal.invitations().find(one => one.id === said.cancel && !one.sealed)
           if (open) takeBack(open)
           return { sent: [] }
         }
@@ -332,7 +349,7 @@ export function openBrowsers(o: {
         const read = addresses(typeof said.to === "string" ? said.to : ""), trouble = addressTrouble(read)
         if (trouble !== undefined || !("to" in read)) throw new Sorry(trouble ?? NOT_UNDERSTOOD)
         if (mailAfter()) throw new Sorry(notSent(429, "soon"))
-        const before = portal.invitations(), made: { to: string; code: string }[] = []
+        const before = portal.invitations().filter(one => !one.sealed), made: { to: string; code: string }[] = []
         const unmake = (codes: string[]) => { for (const open of portal.invitations()) if (codes.includes(open.code)) portal.drop(open.id) }
         try {
           for (const to of read.to) made.push({ to, code: (await portal.code({ what: "known", to })).code })
@@ -446,6 +463,14 @@ export function openBrowsers(o: {
     },
     mail: { can: account.mails, after: mailAfter, send: post, ask: account.invite },
     befriend,
+    befriending: {
+      async code(to, key) {
+        if (!o.known) return
+        const { code } = await portal.code({ what: "known", to, key })
+        return { code, id: portal.invitations().find(one => one.code === code)!.id }
+      },
+      drop: id => { if (portal.invitations().some(one => one.id === id && one.sealed)) portal.drop(id) },
+    },
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)
       else macs.delete(window)

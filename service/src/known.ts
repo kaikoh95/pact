@@ -14,8 +14,9 @@ import type { Id } from "../../engine/src/types.ts"
 import type { Known } from "./contract.ts"
 import type { Theirs } from "./portal.ts"
 
-/** browser: the keys their browser showed when they accepted a plain invitation. Without them they are listed, and
- *  let in with a link as anybody is. second: the paired browser they say a second yes from, if they were invited to.
+/** browser: the keys their browser has for being let into a job, and for nothing else. It showed them when its person
+ *  accepted a plain invitation, or with the code that came sealed beside a circle's, or over the line it has as the
+ *  second yes. They are never the keys of a pairing. Without them they are listed, and let in with a link as anybody is. second: the paired browser they say a second yes from, if they were invited to.
  *  circles: the circles they came into by a mailed invitation, and who they are there. */
 export interface FriendKept { id: Id; to: string; name: string; at: number; browser?: Omit<Theirs, "name">; second?: Id; circles?: { circle: Id; member: Id }[] }
 export type Came = { to: string; name: string; at: number; browser?: Omit<Theirs, "name">; second?: Id; circle?: { circle: Id; member: Id } }

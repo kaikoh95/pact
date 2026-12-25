@@ -319,7 +319,7 @@ export async function start(o: {
     closing.push(() => opened.close())
     let ownCircleHandler: Handlers["ownMac"] = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
-    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail, befriended: opened.befriend })
+    const circles = openCircles({ home, at: o.portal, private: store, now, mail: opened.mail, befriended: opened.befriend, befriending: opened.befriending })
     closing.push(() => circles.close())
     circleOf = circles.memberIn
     circles.onChange(() => views.changed("known"))

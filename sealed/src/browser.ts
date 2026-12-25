@@ -76,6 +76,26 @@ export function pair(at: string, code: string, about: { name: string }, o: { wor
   })
 }
 
+/** Whether that Mac has this browser on its list just now and is there: for a friend, that they are let into a job.
+ *  Only the meeting point is asked, and the line is closed before anything is said on it. */
+export function listed(p: Pick<Paired, "at" | "meet" | "pass">, o: { socket?: Dial; later?: Later } = {}): Promise<boolean> {
+  return new Promise(done => {
+    const later: Later = o.later ?? ((ms, end) => { const timer = setTimeout(end, ms); return () => clearTimeout(timer) })
+    let ws: Socket
+    try { ws = (o.socket ?? browserSocket)(lineTo(p.at, p.meet), ["pact.1", p.pass]) } catch { return done(false) }
+    const answer = (yes: boolean) => {
+      off()
+      ws.onmessage = ws.onclose = null
+      ws.close()
+      done(yes)
+    }
+    const off = later(5000, () => answer(false))
+    ws.onmessage = event => answer(event.data === "here")
+    ws.onerror = () => {}
+    ws.onclose = () => answer(false)
+  })
+}
+
 const thePage = (): Page => typeof document === "undefined" ? { hidden: () => false, watch: () => () => {} } : {
   hidden: () => document.visibilityState === "hidden",
   watch(look) {

@@ -2,9 +2,9 @@
 // the same account and are here now, and being let in to one as a paired browser of the person's own, with no code.
 // The portal keeps no account and no list. A Mac that is off or asleep just isn't found.
 import { pair, type Paired } from "../../../sealed/src/browser.ts"
-import { forget, forgetSignedIn, keep, kept, keepSignedIn, signedIn, type SignedIn } from "../../../sealed/src/keep.ts"
+import { forget, forgetFriend, forgetSignedIn, keep, kept, keptAsFriend, keepSignedIn, signedIn, type SignedIn } from "../../../sealed/src/keep.ts"
 import { begin, mailsAt, random, usable, type Project } from "../../../sealed/src/passport.ts"
-import { b64, newKeys, printOf } from "../../../sealed/src/seal.ts"
+import { b64, newKeys, printOf, unb64 } from "../../../sealed/src/seal.ts"
 import { newSigning } from "../../../sealed/src/sign.ts"
 import { nameOfThis } from "./name.ts"
 
@@ -119,7 +119,8 @@ export async function enterMac(mac: Mac): Promise<Paired | undefined> {
 export async function signOut(): Promise<void> {
   await ask("out", {}).catch(() => {}) // at the sign-in server too, tried once
   await forgetSignedIn()
-  for (const mac of await kept()) if (mac.account || mac.known) await forget(mac.meet) // a friend's way in was made signed in, and goes with it
+  for (const mac of await kept()) if (mac.account) await forget(mac.meet)
+  for (const mac of await keptAsFriend().catch(() => [])) await forgetFriend(mac.meet) // a friend's way in was made signed in, and goes with it
 }
 
 /** The answer to a Mac's own sign-in, handed to that Mac. Only it can use it. Whether the Mac was there to take it. */
@@ -240,6 +241,24 @@ export async function takeCircle(token: string): Promise<{ key: string; offer: s
   if (!response.ok) return undefined // tried again
   const { key, offer } = Object(await response.json().catch(() => undefined)) as { key?: unknown; offer?: unknown }
   return typeof key === "string" && typeof offer === "string" ? { key, offer } : undefined
+}
+
+/** With the code that came sealed beside a circle's invitation: the inviting Mac remembers this browser as a friend's,
+ *  by the key it accepted with. It opens nothing there. A Mac that is away is not waited for long, and joining goes on. */
+export async function befriendWith(code: string, me: { secret: string; public: string }): Promise<void> {
+  const pairing = pair(location.origin, code, { name: nameOfThis() }, { words: () => {}, me: { secret: unb64(me.secret), public: unb64(me.public) } }).then(keep)
+  await Promise.race([pairing, new Promise((wait) => setTimeout(wait, 8000))]).catch(() => {})
+  pairing.catch(() => {})
+}
+
+/** For whoever says a second yes at that Mac and was invited by email: keys of this browser's own for being let into a
+ *  job there as a friend, made here and told to the Mac over the line it has as the second yes. They are kept apart
+ *  from that pairing and share nothing with it. tell: says them on that line. Nothing happens if there are some already. */
+export async function alsoFriend(second: Paired, tell: (keys: { print: string; key: string; sign: string }) => Promise<unknown>): Promise<void> {
+  if ((await keptAsFriend()).some((one) => one.meet === second.meet)) return
+  const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32)))
+  await tell({ print: printOf(pass), key: b64(me.public), sign: sign.key })
+  await keep({ at: second.at, meet: second.meet, mac: second.mac, pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign, as: "friend", of: second.of ?? "", known: true })
 }
 
 /** Whether invitations are mailed at this portal at all. */

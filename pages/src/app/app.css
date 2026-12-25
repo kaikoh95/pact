@@ -234,6 +234,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .friends-list { gap: 0 }
 .friends-list li { padding-block: 12px; border-bottom: 1px solid var(--line) }
 .friends-list li:last-child { border-bottom: 0 }
+.let-in { background: var(--warm); color: var(--on-warm) } /* a friend let them into a job: over their own pages */
+.let-in .link { color: inherit; font-weight: 700 }
 .friends-list .labels { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px } /* what else a friend is */
 .draft { display: flex; flex-direction: column; gap: 10px; height: min(15rem, 32dvh); overflow: auto; padding: 12px 14px; border-radius: 16px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
 

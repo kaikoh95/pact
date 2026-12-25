@@ -39,6 +39,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
   code: true, pair: true, inviteSecond: true, inviteFriend: true, friend: true, letFriendIn: true,
+  knowMe: true, // answered only on the line of whoever says a second yes: nothing else has anything to do for it
   newCircle: true, invite: true, inviteByMail: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true, showScreen: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
@@ -84,7 +85,7 @@ const mine: Reach = {
 const second = (id: string): Reach => ({
   view: name => name === "second",
   show: (_, value) => value,
-  may: (command, details) => command === "second" || command === "notices" ||
+  may: (command, details) => command === "second" || command === "notices" || command === "knowMe" ||
     (command === "browser" && typeof details === "object" && details !== null && (details as Record<string, unknown>).id === id),
 })
 

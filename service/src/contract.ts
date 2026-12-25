@@ -394,6 +394,7 @@ export type Commands = {
   inviteFriend: [{ to: string } | { cancel: string }, { sent: { to: string; ok: boolean }[] }] // a plain invitation by email, to one address or several, separated by commas. Whoever accepts becomes a friend, and nothing else. cancel: one that is open is taken back
   friend: [{ id: string; remove: true }, void] // off the list of friends, and out of the job they are in. A second yes and a circle are ended where they are
   letFriendIn: [{ friend: string; job: string; may: "watch" | "control"; minutes: number; keep?: true }, void] // a friend from the list is let into one job for a while, as with a code: no link, and no words to compare
+  knowMe: [{ print: string; key: string; sign: string }, void] // only from the browser of someone who says a second yes and was invited by email: the keys, made there for this alone, that it is let into a job with as a friend. They open nothing
   inviteByMail: [{ circle: string; to: string }, { sent: { to: string; ok: boolean }[] }] // to: one address or several, separated by commas. Each gets a mail that only it can accept
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]

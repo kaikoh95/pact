@@ -42,20 +42,21 @@ const join = (...parts: Uint8Array[]) => {
 }
 const NONCE = new Uint8Array(12) // each key is used once: it comes from a key pair made for this one sealing
 
-/** A circle's real invitation, sealed so that only the holder of that key opens it, and only for this token. */
-export function sealInvitation(to: string, token: string, what: { code: string; circle: string }): string {
+/** A circle's real invitation, sealed so that only the holder of that key opens it, and only for this token.
+ *  friend: a code of the inviting Mac's own, beside it, with which that key's browser is remembered as a friend's. */
+export function sealInvitation(to: string, token: string, what: { code: string; circle: string; friend?: string }): string {
   const theirs = unb64(to), secret = x25519.utils.randomSecretKey(), once = x25519.getPublicKey(secret)
   const key = keyOf(x25519.getSharedSecret(secret, theirs), once, theirs, token)
   return b64(join(once, chacha20poly1305(key, NONCE).encrypt(text.encode(JSON.stringify(what)))))
 }
 
 /** Opened with the key it was sealed to. Nothing: it wasn't for this key and token, or isn't an invitation. */
-export function openInvitation(me: { secret: string; public: string }, token: string, sealed: string): { code: string; circle: string } | undefined {
+export function openInvitation(me: { secret: string; public: string }, token: string, sealed: string): { code: string; circle: string; friend?: string } | undefined {
   try {
     const all = unb64(sealed), once = all.slice(0, 32), mine = unb64(me.public)
     const key = keyOf(x25519.getSharedSecret(unb64(me.secret), once), once, mine, token)
-    const { code, circle } = Object(JSON.parse(say(chacha20poly1305(key, NONCE).decrypt(all.slice(32))))) as { code?: unknown; circle?: unknown }
-    return typeof code === "string" && readCode(code) && typeof circle === "string" ? { code, circle: circle.slice(0, 200) } : undefined
+    const { code, circle, friend } = Object(JSON.parse(say(chacha20poly1305(key, NONCE).decrypt(all.slice(32))))) as { code?: unknown; circle?: unknown; friend?: unknown }
+    return typeof code === "string" && readCode(code) && typeof circle === "string" ? { code, circle: circle.slice(0, 200), ...typeof friend === "string" && readCode(friend) && { friend } } : undefined
   } catch {
     return undefined
   }

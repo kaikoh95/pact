@@ -5,12 +5,12 @@
 // on the person's own Mac as any invitation is: with the three words, and the other side's yes.
 import { useEffect, useState } from "react"
 import { readCode } from "../../../sealed/src/seal.ts"
-import { kept, signedIn } from "../../../sealed/src/keep.ts"
+import { idOf, kept, signedIn } from "../../../sealed/src/keep.ts"
 import { openInvitation, stepOf, TOKEN } from "../../../sealed/src/invited.ts"
 import { joinLater } from "../app/join.tsx"
 import { useAction } from "../look/action.ts"
 import { Button, Loading, Problem } from "../look/button.tsx"
-import { acceptCircle, acceptSecond, config, finish, forgetSealedTo, invited, macs as findMacs, mails, sealedTo, signOut, start, takeCircle, type Returned } from "./account.ts"
+import { acceptCircle, acceptSecond, befriendWith, config, finish, forgetSealedTo, invited, macs as findMacs, mails, sealedTo, signOut, start, takeCircle, type Returned } from "./account.ts"
 import { Alone, choose, takeBack } from "./shell.tsx"
 
 const HOME = import.meta.env.BASE_URL
@@ -152,7 +152,7 @@ export function FriendInvite({ code, back }: { code: string; back?: Returned }) 
       if (got === "other" || got === "over" || got === "away") return setEnd(got)
       invited(null, "friend")
       setEnd(undefined)
-      setMeet(got.meet)
+      setMeet(idOf(got))
       setOf(got.of || "Their")
     })
 
@@ -328,6 +328,9 @@ export function CircleInvite({ code, back }: { code: string; back?: Returned }) 
       const { me } = sealedTo(code), opened = got && got.key === me.public ? openInvitation(me, code, got.offer) : undefined
       if (!opened) return void (next = setTimeout(ask, n++ < 40 ? 3000 : 15_000))
       setOffer(true)
+      // Whoever accepts is the inviter's friend as well, whatever comes of joining: their Mac remembers this browser.
+      if (opened.friend !== undefined) await befriendWith(opened.friend, me)
+      if (over) return
       invited(null, "circle")
       forgetSealedTo()
       joinLater(`${location.origin}${HOME}#join=${opened.code}`)

@@ -43,7 +43,7 @@ test("something new is never open by accident", () => {
 test("a friend's and a second yes's browser are still refused everything outside their own", () => {
   const hers = reachOf(browser("second"))
   for (const name of namesIn("Views")) assert.equal(hers.view(name.endsWith("/") ? `${name}abc` : name), name === "second", name)
-  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(hers.may(command, {}), command === "second" || command === "notices", command)
+  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(hers.may(command, {}), command === "second" || command === "notices" || command === "knowMe", command)
   const theirs = reachOf(browser("friend"))
   for (const name of namesIn("Views")) assert.ok(!theirs.view(name.endsWith("/") ? `${name}abc` : name), name)
   for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(!theirs.may(command, {}), command)
@@ -53,7 +53,7 @@ test("a friend's and a second yes's browser are still refused everything outside
 test("who says a second yes may see what waits for them, say it, and leave, and nothing else", () => {
   const theirs = reachOf(browser("second"))
   for (const name of namesIn("Views")) assert.equal(theirs.view(name.endsWith("/") ? `${name}abc` : name), name === "second", name)
-  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(theirs.may(command, {}), command === "second" || command === "notices", command)
+  for (const command of namesIn("Commands") as (keyof Commands)[]) assert.equal(theirs.may(command, {}), command === "second" || command === "notices" || command === "knowMe", command) // knowMe: the keys they come with as a friend, which open nothing
   assert.ok(theirs.may("browser", { id: "b", end: true }), "itself")
   for (const details of [{ email: "sam@example.com", cents: 100 }, { again: true }, { cancel: true }]) {
     assert.ok(!theirs.may("inviteSecond", details) && !reachOf(browser("friend")).may("inviteSecond", details), "neither they nor a friend invites anybody")

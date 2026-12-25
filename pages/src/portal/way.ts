@@ -213,6 +213,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   const circles: CircleKeys = { ...(mac as Kept).circles }
   /** Written beside this Mac's other keys, onto what is kept now. Without storage the key lasts as long as the page. */
   async function keepCircles() {
+    if (mac.known) return // a friend has no part in a circle here, and what is kept for the same Mac in another role is not theirs
     try {
       const now = (await kept()).find((one) => one.meet === mac.meet) as Kept | undefined
       if (now) await keep({ ...now, circles: { ...now.circles, ...circles } } as Kept)
