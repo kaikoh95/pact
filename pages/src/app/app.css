@@ -15,7 +15,12 @@ body { min-height: 100dvh }
 
 main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 [data-app] main { padding-top: 34px }
+/* --read: the longest a field, a task box or a chat grows, however wide the window is. A column that holds one stops there with it. */
+main { --read: 56rem }
 .page { display: flex; flex-direction: column; gap: 26px; max-width: 96rem }
+.page:has(> .ask-box) { width: 100%; max-width: var(--read); margin-inline: auto }
+.page:has(.job-columns) { max-width: calc(var(--read) + 20rem + 24px) }
+.page:has(.circle-columns) { max-width: calc(var(--read) + 18rem + 24px) }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
 .page-title, .page-side { min-width: 0 }
 .page-side { display: flex; justify-content: flex-end; margin-left: auto }
@@ -30,6 +35,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   main:has(> .call-strip ~ .call-strip) .page-head { min-height: 0 }
   .page-title { grid-column: 1 }
   .page-side { grid-column: 3; justify-self: end; width: 100% }
+  .page:has(> .ask-box) .page-head { display: flex }
   #root .circle-line { max-width: min(12rem, 100%) }
 }
 @media (min-width: 62em) and (max-width: 74.99em) { .page .page-head h1 { font-size: 1.5rem } }
@@ -113,7 +119,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .row-words :is(h2, h3), .row-words p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .row-words p { color: var(--soft); font-size: .9375rem }
 
-.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 76rem; min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center }
+.hero { align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: var(--read); min-height: calc(100dvh - 140px); margin: 0 auto; padding-top: 80px; text-align: center }
 .hero-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 14px; width: 100% }
 .hero-notes:empty { display: none }
 @media (min-width: 48em) { .hero .task-box { min-height: clamp(112px, 18dvh, 216px) } }
@@ -149,7 +155,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 }
 
 .job-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px }
-.job-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); align-items: start; gap: 24px }
+.job-columns { display: grid; grid-template-columns: minmax(0, var(--read)) minmax(0, 20rem); align-items: start; gap: 24px }
 .job-main, .job-side { display: flex; flex-direction: column; gap: 24px; min-width: 0 }
 .wish { padding: 14px 20px; background: linear-gradient(90deg, var(--warm), color-mix(in srgb, var(--warm) 45%, var(--card))) }
 .wish p + p { font-size: 1.125rem; font-weight: 600 }
@@ -212,7 +218,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .chat li[data-from="you"] { align-self: flex-end; align-items: flex-end }
 .chat li[data-from="you"] p { border-radius: 18px 18px 6px; background: var(--warm); color: var(--on-warm) }
 .chat time { padding: 0 6px; font-size: .75rem; color: var(--soft) }
-.say { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px }
+.say { display: flex; align-items: center; gap: 8px; max-width: var(--read); padding: 6px; border-radius: 999px }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 8px 0; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--bubble); font-size: .9375rem }
 .offer-words { display: flex; flex-direction: column; flex: 1 1 14em; min-width: 0; font-weight: 600 }
 .offer-words > .note { font-size: .8125rem; font-weight: 400 }
@@ -621,8 +627,8 @@ main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem
 .circles-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
 .circle-card[aria-current] { outline: 2px solid var(--ink); outline-offset: -2px }
 .room-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 }
-.circle-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); align-items: start; gap: 24px }
-.circle-columns.alone-column { grid-template-columns: minmax(0, 1fr) }
+.circle-columns { display: grid; grid-template-columns: minmax(0, var(--read)) minmax(0, 18rem); align-items: start; gap: 24px }
+.circle-columns.alone-column { grid-template-columns: minmax(0, var(--read)) }
 .circle-side { gap: 22px }
 .circle-side > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0 }
 .circle-side p { max-width: 100% }
