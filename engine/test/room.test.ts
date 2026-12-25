@@ -309,11 +309,11 @@ test("seen: missing, ahead or with another hash is a fork, and the gate names no
 test("seen: a job's record refuses it", () => {
   const log = job()
   const event = write("job1", "n9", person, { kind: "control.taken", why: "chose" }, keys(1).secret, { n: 1, head: log.entries[0]!.hash })
-  assert.match(accepts(read(log.entries), event, 10) ?? "(accepted)", /room/)
+  assert.match(accepts(read(log.entries), event, 10) ?? "(accepted)", /shared job/)
   log.entries.push(append(log.entries.at(-1), event, 10, gate.secret))
   assert.deepEqual(check(log.entries), { ok: false, n: 4, problem: "rule", why: "Only a shared job's record names what was seen." })
   const opened = write("job2", "n1", person, job().entries[0]!.event.body, keys(1).secret, { n: 1, head: "0".repeat(64) })
-  assert.match(accepts(read([]), opened, 10) ?? "(accepted)", /room/)
+  assert.match(accepts(read([]), opened, 10) ?? "(accepted)", /shared job/)
 })
 
 // ---------- When to ask ----------
