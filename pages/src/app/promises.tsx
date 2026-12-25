@@ -14,6 +14,7 @@ import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { about, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
+import { PromiseEyes } from "./room-eyes.tsx"
 import { Link, usePath } from "./router.tsx"
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -253,7 +254,7 @@ function TrailNote({ note }: { note: PromiseNote }) {
   return (
     <li data-note={note.by}>
       <span className="promise-when">
-        <b>{note.by === "you" ? "You" : note.by === "room" ? "Room" : "Pact"}</b>
+        <b>{note.by === "you" ? "You" : note.by === "room" ? "Room" : note.by === "tip" ? "Tip" : "Pact"}</b>
         <span>{was(note.at)}</span>
       </span>
       <span className="promise-found">
@@ -446,6 +447,7 @@ function Picked({ id, currency }: { id: string; currency: string }) {
               </span>
             </p>
           )}
+          {!over(p) && p.state !== "paused" && <PromiseEyes id={p.id} />}
           <h3>Its trail</h3>
           {p.trail.length === 0 && <p className="note">{over(p) ? "It never looked." : "It hasn’t looked yet."}</p>}
           {trailOf(p).length > 0 && (

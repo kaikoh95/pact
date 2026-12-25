@@ -9,6 +9,7 @@ import { Icon } from "../look/icon.tsx"
 import { cut } from "../look/people.tsx"
 import { Block, Pill, Skeleton } from "../look/skeleton.tsx"
 import { day, time } from "../look/words.ts"
+import { EyesSwitches } from "./room-eyes.tsx"
 import { Link } from "./router.tsx"
 
 const when = (at: number) => (day(at) === "Today" ? time(at) : `${day(at)}, ${time(at)}`)
@@ -206,6 +207,7 @@ function Lines({ circle, chat }: { circle: Circle; chat: Chat }) {
           </span>
           <Switch label="My Pact may answer here" on={chat.pact} busy={switches.busy} onChange={(on) => void switches.run(() => send("chat", { circle: id, pact: on }))} />
         </li>
+        <EyesSwitches circle={circle} />
       </ul>
     </section>
   )
