@@ -529,7 +529,7 @@ test("the form: after, for and own have a most, and a part waits for another onc
   const no = (parts: Part[], pattern: RegExp) => r.refused("person", "ana", made(parts), pattern)
   no([part("p1"), part("p2", { after: ["p1", "p1"] })], /once/)
   no([part("p1"), part("p2", { after: Array(51).fill("p1") })], /sense/)
-  no([part("p1", { for: Array.from({ length: 13 }, (_, i) => `x${i}`) })], /sense/)
+  no([part("p1", { for: Array.from({ length: 31 }, (_, i) => `x${i}`) })], /sense/)
   no([part("p1", { own: Array(13).fill("mail.example"), for: ["ben"] })], /sense/)
   r.put("person", "ana", made([part("p1", { own: Array.from({ length: 12 }, (_, i) => `s${i}.example`), for: ["ben"] }), part("p2", { for: NAMES })]))
 })

@@ -262,11 +262,11 @@ test("E: a room is opened when it says, waits ten minutes for the others, and en
   assert.match(opens(two, { until: START + 10 * MIN }), /after that/)
   assert.equal(opens(two, { until: START + 10 * MIN + 1 }), "(accepted)")
 })
-test("E: a room is for two to twelve people", () => {
+test("E: a room is for two people up to as many as a circle holds, which is thirty", () => {
   assert.match(opens(["ana"]), /two/)
   assert.equal(opens(NAMES.slice(0, 12)), "(accepted)")
   const t = terms(NAMES.slice(0, 12))
-  t.members.push({ id: "mo", card: 1, devices: [], pact: { id: "mo-pact", key: keys(110).key } })
+  for (let i = 0; i < 19; i++) t.members.push({ id: `mo${i}`, card: 1, devices: [], pact: { id: `mo${i}-pact`, key: keys(110 + i).key } }) // 31
   const r = new Room()
   assert.match(acceptsRoom(r.state, r.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START) ?? "(accepted)", /sense/)
 })
