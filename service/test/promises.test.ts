@@ -9,21 +9,25 @@ import { TOKENS } from "../../engine/src/promise.ts"
 import type { Body } from "../../engine/src/types.ts"
 import type { Got } from "../src/brains/brain.ts"
 import type { Going, PromiseHooks } from "../src/jobs.ts"
+import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
 import { BEAT, openPromises, when } from "../src/promises.ts"
 import { openQuestions } from "../src/questions.ts"
-import type { Ledger } from "../src/record.ts"
+import { openRecord, type Ledger } from "../src/record.ts"
 import { openViews } from "../src/views.ts"
 
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const T = new Date(2026, 11, 1, 9, 0).getTime()
 
-function world(t: TestContext) {
+/** real: the signed record itself takes every entry, with this Mac's own kind of keys, as the service's does. */
+function world(t: TestContext, real = false) {
   const home = mkdtempSync(join(tmpdir(), "pact-promises-"))
   const store = openPrivate(home), views = openViews()
   t.after(() => { views.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   store.put("limits", "limits", { currency: "USD", freeCents: 0, oneCents: 10_000, monthCents: 50_000, messages: "ask", people: [], off: [], free: [] })
   let now = T, ids = 0
+  const keys = real ? openKeys(home, "Mac") : undefined, ledger = keys && openRecord(home, keys, () => now)
+  if (ledger) t.after(() => ledger.close())
   const timers: { at: number; done: () => void }[] = []
   const written: { log: string; as: string; body: Body }[] = [], said: { job: string; words: string }[] = [], noticed: string[] = [], room: string[] = []
   const state = new Map<string, "asleep" | "looking" | "ended">(), ends: ((job: string, outcome: "done" | "stopped" | "failed") => void)[] = []
@@ -40,6 +44,12 @@ function world(t: TestContext) {
       promises: given => { hooks = given },
       startPromise(ask, promise) {
         const id = `job-${++ids}`
+        if (ledger && keys) {
+          // a job's first entries, as the jobs write them
+          ledger.write(id, "person", { kind: "pact.opened", terms: { goal: store.keep(ask.words, id), members: [keys.person.id], opened: now, until: promise.until }, devices: [{ id: keys.person.device, name: "Mac", key: keys.person.key }], gate: keys.gate.key })
+          ledger.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: "fire", ai: "" } })
+          ledger.write(id, "person", { kind: "grant.given", grant: { id: "grant", from: keys.person.id, to: keys.pact.id, limits: store.keep("{}", id), until: promise.until } })
+        }
         store.put("job", id, { id, title: promise.what, line: "", state: "waiting", wish: ask.words, ai: "", control: "pact", plan: [], started: now, promise: { what: promise.what } }, id)
         state.set(id, promise.asleep !== undefined ? "asleep" : "looking")
         return id
@@ -53,7 +63,7 @@ function world(t: TestContext) {
       tell: (job, words) => void said.push({ job, words }),
       keep() {},
     },
-    record: { write: (log: string, as: string, body: Body) => { written.push({ log, as, body }); return {} } } as unknown as Ledger,
+    record: { write: (log: string, as: "person" | "pact" | "gate", body: Body) => { written.push({ log, as, body }); return ledger ? ledger.write(log, as, body) : {} } } as unknown as Ledger,
     private: store, views, now: () => now,
     later: (ms, done) => { const timer = { at: now + ms, done }; timers.push(timer); return () => void timers.splice(timers.indexOf(timer), 1) },
     notify: notice => void noticed.push(notice.title),
@@ -77,7 +87,7 @@ function world(t: TestContext) {
   const lookDone = (id: string, details: Record<string, unknown>): Promise<Got> => hooks.tool({ id, kept: store.get("job", id)! } as unknown as Going, "look_done", details)
   const kinds = () => written.map(one => `${one.as} ${one.body.kind}`)
   const used = (id: string, tokens: number) => store.put("job", id, { ...store.get("job", id)!, used: { in: tokens, out: 0, cached: 0 } }, id)
-  return { promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id) }
+  return { ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id) }
 }
 
 const fitbit = { what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, tell: "under $150" }
@@ -230,6 +240,23 @@ test("one look at a time, and in a room each look and the ending leave a line", 
   assert.match(w.room[0]!, /My looks are done on this Mac, so they pause while it is off\.$/)
   assert.match(w.room[1]!, /^the lowest price for a Fitbit Air: Look 1: \$162\.00/)
   await assert.rejects(w.promises.handlers.promise({ ...fitbit, room: "elsewhere" }), /isn’t here/)
+})
+
+test("the whole story is in the job's own signed record, which verifies, and the person's change and release are theirs", async t => {
+  const w = world(t, true)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  await w.lookDone(id!, { found: "$162.00", cents: 16200 })
+  await w.promises.handlers.changePromise({ id: id!, tell: "under $140", perDay: 5 })
+  w.asleep(DAY)
+  await w.lookDone(id!, { found: "$158.00", cents: 15800 })
+  await w.promises.handlers.changePromise({ id: id!, release: true })
+  const entries = w.ledger!.entries(id!)
+  assert.deepEqual(entries.slice(3).map(entry => `${entry.event.by.as} ${entry.event.body.kind}`),
+    ["person promise.made", "pact promise.looked", "person promise.changed", "pact promise.looked", "person promise.ended"])
+  assert.deepEqual(w.ledger!.checked(id!), { entries: 8, ok: true })
+  assert.deepEqual(w.ledger!.state(id!).promise, { by: fitbit.by, looks: 2, paused: false, ended: "released" })
+  // what was promised and found stays in words on this Mac: the record holds only their prints
+  assert.ok(!JSON.stringify(entries).includes("Fitbit") && !JSON.stringify(entries).includes("$158"))
 })
 
 test("when a look is next reads as a person says it", () => {
