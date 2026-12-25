@@ -1,7 +1,7 @@
 // Phones and other computers that are paired with this Mac: what a window can do about them, and the window that each
 // of them is. Without a portal's address there is no meeting point, and nothing is asked of any.
 import { PIECE, say, SMALLEST, type Sealed } from "../../sealed/src/seal.ts"
-import type { Device, Limits } from "../../engine/src/types.ts"
+import type { Device, Kind, Limits } from "../../engine/src/types.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
 import type { Seconding } from "./jobs.ts"
 import type { Hands } from "./hands.ts"
@@ -56,6 +56,7 @@ export function openBrowsers(o: {
     person: string // the id a paired browser of the person's own signs as
     name(): string
     currency?(): string // what their amounts are in, for an invitation that names one
+    avatar?(): Kind | undefined // their own avatar, whose colour a mailed invitation takes
     limits(details: Commands["limits"][0], from?: string): Promise<void>
     macName?(): string // this Mac's, as a signed-in browser is shown it
     wider?(what: "device" | "mac" | "second" | "spoken" | "signIn", from: string): void // writes down what a paired browser asked that widens power
@@ -253,7 +254,7 @@ export function openBrowsers(o: {
     self: "That is your own address. A second yes comes from someone else.",
   }
   async function mail(to: string, cents: number, code: string) {
-    const { status, said } = await account.invite("send", { kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code })
+    const { status, said } = await account.invite("send", { kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code, avatar: o.mine.avatar?.() })
     if (status === 200) {
       mailedAt = o.now()
       later(MAIL_WAIT, () => o.views.changed("limits"))
