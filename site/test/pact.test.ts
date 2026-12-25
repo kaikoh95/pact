@@ -6,7 +6,6 @@ import type { Avatar } from "../src/journey/light.ts"
 
 const pacts = (kind: Avatar | null = null, had: Avatar | null = null): Mine => ({ kind, had })
 
-// The row's number, or a failure where the answer mustn't depend on chance.
 const chance = (roll: number | null) => () => {
   if (roll === null) throw new Error("chance was asked for")
   return roll

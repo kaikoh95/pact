@@ -1,4 +1,3 @@
-// When each step comes, where everything stands and what the view looks at. No drawing here.
 import { clamp, curve, mix, soft } from "./path.ts"
 
 export interface Story {
@@ -14,7 +13,6 @@ export interface Size {
   w: number
   h: number
 }
-// How much of the canvas the words cover, from each side.
 export interface Safe {
   top: number
   right: number
@@ -40,7 +38,6 @@ const STILL = [2.9, 5.7, 8.9, 13.9, 18.3, 22.8, HOLD, HOLD + 3.9, HOLD + 7.2, EN
 const stop = (s: Story) => (s.yes ? END : HOLD)
 export const fresh = (): Story => ({ t: 0, yes: false })
 export const tick = (s: Story, dt: number): Story => ({ ...s, t: Math.min(s.t + dt, stop(s)) })
-// A step past the question counts as the yes. The question's step, or an earlier one, takes it back.
 export const jump = (s: Story, i: number): Story => ({ t: STEPS[i]!, yes: i > ASK })
 export const asking = (s: Story) => !s.yes && s.t >= HOLD
 export const outcome = (s: Story) => (s.t >= END ? "done" : null)
@@ -50,16 +47,13 @@ export const progress = (t: number) => {
   return clamp((t - STEPS[i]!) / ((STEPS[i + 1] ?? END) - STEPS[i]!))
 }
 
-// The same story counted in steps, for someone who scrolls through it. Every step is then equally long.
 const place = (t: number) => stepAt(t) + progress(t)
 const timeAt = (p: number) => {
   const i = Math.min(Math.floor(p), STEPS.length - 1)
   return mix(STEPS[i]!, STEPS[i + 1] ?? END, p - i)
 }
-// How many steps are behind it, and how many are left before it stops.
 export const gone = (s: Story) => place(s.t)
 export const left = (s: Story) => place(stop(s)) - gone(s)
-// On or back by a number of steps. Going back past the question takes the yes back, so that it asks again.
 export function move(s: Story, by: number): Story {
   const to = gone(s) + by,
     t = to >= place(stop(s)) ? stop(s) : timeAt(Math.max(0, to))
@@ -81,7 +75,6 @@ export const BOX = {
   step: [3090, 790, 210, 140],
 }
 
-// The light that comes back to the person: when it sets off, how long it takes and the way it goes.
 export const RETURN = {
   t: HOLD + 8.3,
   T: 3.2,
@@ -100,8 +93,6 @@ export const RETURN = {
   ),
 }
 
-// What the view holds in each step, for wide and tall screens, and when it moves there.
-// In the last one it pulls back first, so the light has room above the words. A tall screen then travels along with the light.
 const FRAMES: Frame[] = [
   { move: [0, 0], wide: [0, 440, 960, 640], tall: [10, 540, 470, 520] },
   { move: [2.9, 4.6], wide: [130, 430, 1060, 640], tall: [430, 440, 540, 610] },
@@ -127,7 +118,6 @@ const between = (a: Rect, b: Rect, k: number, along = k): Rect => [
   a[3] * (b[3] / a[3]) ** k,
 ]
 
-// The view: the world point in the middle of the canvas, and pixels per unit.
 export function camera(t: number, size: Size, safe: Safe): View {
   const w = size.w - safe.left - safe.right,
     h = size.h - safe.top - safe.bottom,

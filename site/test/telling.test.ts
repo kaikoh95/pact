@@ -5,7 +5,6 @@ import { createTelling } from "../src/journey/telling.ts"
 
 type Call = [name: "step" | "progress" | "ask" | "end", value: number | boolean | string | null]
 
-// A telling that writes down everything it says.
 function recorded(still = false) {
   const calls: Call[] = []
   const telling = createTelling(
@@ -23,7 +22,6 @@ function recorded(still = false) {
       telling.report()
     }
   }
-  // What was said since the last look, without the progress.
   const said = () => calls.splice(0).filter(([name]) => name !== "progress")
   return { telling, calls, run, said }
 }

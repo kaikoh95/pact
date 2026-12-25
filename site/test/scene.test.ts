@@ -20,7 +20,6 @@ type Bead = [what: string, x: number, y: number, size: number, tint: number[]]
 type Body = [what: string, kind: Avatar, x: number, y: number, size: number, o: AvatarOptions]
 type Label = [what: string, words: string, x: number, y: number, h: number, o: LabelOptions]
 
-// Writes down what is drawn, without a graphics chip. Each frame has a list of its own.
 function recorder() {
   let calls: Call[] = []
   const light = new Proxy({} as Light, {
@@ -118,9 +117,7 @@ test("your Pact goes by its own name", () => {
   }
 })
 
-// Where one Pact waits to be picked, with nobody beside it.
 const place = (): Place => Object.assign([700, 1000] as [number, number], { size: 540 })
-// Everything drawn that is one of the Pacts: its body, or the stream it travels as.
 const whose = (calls: Call[]) =>
   calls.flatMap(([what, ...args]) =>
     what === "avatar" ? [args[0]] : what === "ribbon" ? [args[3]] : [],
@@ -131,7 +128,6 @@ test("with a place for one Pact only, the first view draws that one and no other
     const { light, frame } = recorder(),
       cast = createCast(light),
       look = { water: 0, fire: 0, grass: 0 }
-    // On its way in, and once it stands there.
     for (const s of [0.5, 5]) {
       const calls = frame(() => cast.draw({ [own]: place() }, s, s, false, look))
       assert.deepEqual([...new Set(whose(calls))], [own], `${own} at ${s}`)

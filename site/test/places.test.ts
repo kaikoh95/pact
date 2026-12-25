@@ -5,7 +5,6 @@ import { currentPlace, decide, moved } from "../src/places.ts"
 import type { Avatar } from "../src/journey/light.ts"
 import type { Box, Boxed, Choice, Now, Spot, View } from "../src/places.ts"
 
-// A box as where its top is in the window and how high it is; null: not shown.
 type At = [top: number, height: number] | null
 type Stand = {
   h: number
@@ -79,8 +78,6 @@ test("where no box is enough in view", () => {
   ])
 })
 
-// Whole pages in page coordinates, built from the sizes in style.css. C to E are like enlarged text on a low window.
-// free is how much of the window's top the circle takes, circle where its sides are, size what the flying avatar's canvas measures, and across where the boxes stand sideways.
 type Page = {
   name: string
   h: number
@@ -106,7 +103,6 @@ const PAGES: Page[] = [
   { name: "F like A, its film under the circle", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, circle: [670.5, 769.5], size: 72, across: [700, 1280] },
 ]
 
-// tall is the window at its largest, when the browser's bars are away.
 function scrolledTo(page: Page, y: number, tall = page.h): View {
   const at = ([top, height]: [number, number]): At => [top - y, height]
   return view({
@@ -121,7 +117,6 @@ function scrolledTo(page: Page, y: number, tall = page.h): View {
   })
 }
 
-// Down by ten from the offset to the end of the page, and back up over the same positions to the top.
 function walk(page: Page, offset: number) {
   const end = page.length - page.h
   const grid: number[] = []
@@ -218,7 +213,6 @@ test("a choice from the menu holds until the visitor moves the page", () => {
 })
 
 test("the field being typed in is the current place while it is in view", () => {
-  // The answers are nearest to the line. The email field is in the window too, far below it.
   const stand: Stand = { h: 900, bottom: -500, faqs: [300, 132], signup: [700, 48] }
   const still: Now = { gliding: false, moved: false, gone: false, typed: "signup" }
   const rows: {
@@ -257,7 +251,6 @@ test("a page that got shorter isn't the visitor moving it", () => {
   for (const row of rows) assert.equal(moved(row.from, row.to, row.furthest), row.moved, row.name)
 })
 
-// A box of a page as it stands in the window at y, with its words above it, and the seat on it.
 function sitting(page: Page, place: Boxed, kind: Avatar, y: number) {
   const [at, height] = page[place]!
   const [left, right] = page.across
@@ -285,11 +278,9 @@ test("the avatar's seat is in the window at every place", () => {
           const { box, room, x, middle, size } = sitting(page, place, kind, y)
           const was = on
           on = onBox(box, room, [x, middle, size, 1], was, false)
-          // What is free for an avatar there: below the circle if it would pass under it, the whole window beside it.
           const under = x - size / 2 < room.right && x + size / 2 > room.left
           const free = under ? page.free : 0
           const shows = Math.min(box.bottom, page.h) - Math.max(box.top, free)
-          // Across the left side of the outline, which stands 6 px around the box, and nowhere past it at either end.
           const onOutline =
             x - size / 2 <= box.left &&
             x + size / 2 >= box.left &&
@@ -316,8 +307,6 @@ test("the seat moves no faster than the page where it starts to slide", () => {
   }
 })
 
-// Safari's bars come back as the page goes up, so the window is lower that way than on the way down. The page itself is
-// sized by its largest and smallest window, and doesn't move. Turning back brings the other height with it.
 test("Safari's bars coming and going never make the place flicker", () => {
   const BARS = 80
   const flickered = new Map<string, string>()

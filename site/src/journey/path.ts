@@ -1,6 +1,4 @@
-// Curves and easing, shared by the story and the scene.
 export type Point = [number, number]
-// Where a curve is at some distance along it, and which way it is heading there.
 export type Sample = [x: number, y: number, dx: number, dy: number]
 export interface Curve {
   length: number
@@ -13,20 +11,15 @@ export const smooth = (x: number) => {
   x = clamp(x)
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
-// 0 before a, 1 after b, and smooth in between.
 export const soft = (t: number, a: number, b: number) => smooth((t - a) / (b - a))
-// 0 to 1 and back to 0: up between a and b, down between c and d.
 export const swell = (t: number, a: number, b: number, c: number, d: number) =>
   soft(t, a, b) * (1 - soft(t, c, d))
-// Arrives with a small overshoot.
 export const pop = (s: number) => (s <= 0 ? 0 : 1 - Math.exp(-9 * s) * Math.cos(6.2832 * 1.9 * s))
 export const random = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return x - Math.floor(x)
 }
 
-// A smooth curve through the points. at(u) gives x, y and the direction at distance u along it.
-// Each piece allows for the distance between its points, so uneven spacing never leaves a kink.
 export function curve(...points: Point[]): Curve {
   const beyond = (a: Point, b: Point): Point => [2 * a[0] - b[0], 2 * a[1] - b[1]],
     gap = (a: Point, b: Point) => Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])) || 1
@@ -58,7 +51,6 @@ export function curve(...points: Point[]): Curve {
     }
   }
   dots.push(points.at(-1)!)
-  // Averaged with its neighbours a few times, so a stream can bend tightly but never turns a corner. The ends stay put.
   for (let pass = 0; pass < 3; pass++)
     dots = dots.map((_, i) => {
       const n = Math.min(9, i, dots.length - 1 - i)
@@ -108,7 +100,6 @@ export interface Strand {
   every?: number
 }
 
-// Points that swing from side to side along a path, so several streams can braid. Both ends stay on it.
 export function strand(
   path: Curve,
   { from = 0, to = path.length, swing, turns, phase, every = 60 }: Strand,

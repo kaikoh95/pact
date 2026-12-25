@@ -6,13 +6,10 @@ import { readEnv } from "../relay/env.ts"
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-/** Where the email form sends to: a Supabase project's address and its publishable key. */
 export type List = { url: string; key: string }
 
-/** A deployment setting: from the environment, or else from relay/.env. */
 export const setting = (name: string): string | undefined => process.env[name] || readEnv()?.[name]
 
-/** The list this deployment is set up with, if it has one. */
 export function list(): List | undefined {
   const url = setting("SUPABASE_URL"),
     key = setting("SUPABASE_KEY")
@@ -22,7 +19,6 @@ export function list(): List | undefined {
 const FORM = /<form id="interest".*?<\/form>\s*<p id="thanks".*?<\/p>\s*/s
 const CONNECT = "connect-src 'self'"
 
-/** Points the form at the list and lets the page connect to it and nowhere else new. With no list the form is left out. */
 async function wire(out: string, to: List | undefined): Promise<void> {
   const page = join(out, "index.html")
   const html = await readFile(page, "utf8")
@@ -37,7 +33,6 @@ async function wire(out: string, to: List | undefined): Promise<void> {
       `<form id="interest" data-url="${to.url}/rest/v1/rpc/register_interest" data-key="${to.key}"`,
     ),
   )
-  // An empty address is this same server, which the policy already allows.
   if (!to.url) return
   const headers = join(out, "_headers")
   const rules = await readFile(headers, "utf8")
@@ -45,7 +40,6 @@ async function wire(out: string, to: List | undefined): Promise<void> {
   await writeFile(headers, rules.replace(CONNECT, `${CONNECT} ${to.url}`))
 }
 
-/** This site's own address, which is the portal's: PORTAL. Without it the addresses in the pages have no host, which is enough for a preview. */
 export function home(): string {
   const portal = setting("PORTAL")
   return portal ? new URL(portal).origin : ""
@@ -53,7 +47,6 @@ export function home(): string {
 
 const NAMES_ITSELF = ["index.html", "privacy.html", "sitemap.xml", "robots.txt"]
 
-/** Writes the site's own address where a page, the sitemap or robots.txt names it in full. */
 async function address(out: string, at: string): Promise<void> {
   for (const name of NAMES_ITSELF) {
     const file = join(out, name)
@@ -61,7 +54,6 @@ async function address(out: string, at: string): Promise<void> {
   }
 }
 
-/** Writes the site into an empty folder: the static files as they are, the styles and the scripts made small. */
 async function make(out: string, from: string, to: List | undefined, at: string): Promise<void> {
   const source = (path: string) => join(from, path)
   // A picture or a film that hasn't changed keeps its time, and with it its ETag.
@@ -78,8 +70,6 @@ async function make(out: string, from: string, to: List | undefined, at: string)
   } as const
   // All are waited for, so that nothing is still writing when a failed build is cleared away.
   const parts = await Promise.allSettled([
-    // A part that is fetched later has a name that changes with what is in it. A page left open
-    // across a build can't fetch its later parts until it is reloaded, and that is accepted.
     bundle({
       ...shared,
       entryPoints: [source("src/main.ts")],
@@ -100,10 +90,6 @@ async function make(out: string, from: string, to: List | undefined, at: string)
   if (failed) throw failed.reason
 }
 
-/**
- * Leaves exactly the site in `out`. It is made in a fresh folder beside `out` and put in place only
- * when it is whole, so a build that fails changes nothing. Without a list the page has no email form.
- */
 export async function build(
   out = here("dist"),
   from = here("."),
@@ -113,7 +99,6 @@ export async function build(
   const to = resolve(out)
   await mkdir(dirname(to), { recursive: true })
   const beside = await mkdtemp(`${to}.build-`)
-  // Set when the old site is in there and couldn't be put back, so that it isn't cleared away.
   let stranded = false
   try {
     const next = join(beside, "next"),

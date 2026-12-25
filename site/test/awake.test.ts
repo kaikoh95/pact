@@ -3,7 +3,6 @@ import { test } from "node:test"
 import { due, framesPerSecond } from "../src/journey/awake.ts"
 import type { Sight } from "../src/journey/awake.ts"
 
-// The first screen is in view, with no avatar in the round window yet.
 const PLAYING: Sight = {
   paused: false,
   still: false,

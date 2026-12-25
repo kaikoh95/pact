@@ -20,7 +20,6 @@ import {
 import type { Act, Told, Track, World } from "../src/scroll.ts"
 import type { State } from "../src/pact.ts"
 
-// One step is 360 px; a slip is 28.8 px.
 const told = (row: Partial<Told> = {}): Told => ({
   state: "telling",
   index: 2,
@@ -52,14 +51,12 @@ const step = (to: number | null, leave = false, end = false): Act => ({
 const near = (actual: number, expected: number, name: string) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, `${name}: ${actual}, not ${expected}`)
 
-// The act, with the steps of a push to within a millionth.
 function same(actual: Act, expected: Act, name: string) {
   if (actual.do !== "push" || expected.do !== "push")
     return assert.deepEqual(actual, expected, name)
   near(actual.by, expected.by, name)
 }
 
-// Only what the row names is compared.
 type Want = Partial<Track> & { settle?: boolean; up?: boolean }
 function holds(got: ReturnType<typeof scrolled>, { settle, up, ...want }: Want, name: string) {
   if (settle !== undefined) assert.equal(got.settle, settle, `${name}: settle`)
@@ -93,7 +90,6 @@ function check(rows: Scroll[]) {
 test("how much further the first screen stays", () => {
   assert.equal(COUNT, STEPS.length, "as many steps as the story has")
   assert.equal(ASK, ASKS, "the story asks at the same step")
-  // The page's list is what the buttons go by, so it has to agree too.
   const page = readFileSync(new URL("../public/index.html", import.meta.url), "utf8")
   const items = page.match(/<ol id="steps"[^]*?<\/ol>/)![0].match(/<li[^>]*>/g)!
   assert.equal(items.length, COUNT, "as many steps as the page lists")
@@ -250,7 +246,6 @@ test("paused or with reduced motion it goes one still picture at a time", () => 
     )
     same(got.act, row.act, row.name)
     assert.equal(got.up, row.px < 0, `${row.name}: up`)
-    // The owed steps above are written to nine places.
     near(got.track.owed, row.after, row.name)
   }
 })
@@ -315,7 +310,6 @@ test("there is as much page above as there is story behind, and one step more", 
   assert.deepEqual([gliding.at, gliding.run], [1000, 1000], "a glide gets no more room")
   const middle = rested(track(2400, { run: 5000 }), told(), world())
   assert.deepEqual([middle.at, middle.run], [1080, 4860], "in mid-story it moves up too")
-  // Where it doesn't move the page, whatever else would.
   const low = track(0, { run: 5000 })
   // prettier-ignore
   const left: { name: string; told?: Partial<Told>; world?: Partial<World>; track: Track }[] = [
@@ -367,7 +361,6 @@ test("a press that begins a story puts the first screen where it is held", () =>
     track: Track
     want: [at: number, run: number]
   }
-  // The page is told of the story once it has begun: on its first step, six steps before the question, room 4140.
   const begun: Partial<Told> = { index: 0, left: 6 }
   const tall: Partial<Told> = { ...begun, tall: true }
   const gliding: Partial<World> = { gliding: true }
@@ -395,7 +388,6 @@ test("a press that begins a story puts the first screen where it is held", () =>
 })
 
 test("a press that moves the story forgets the rest that was waiting", () => {
-  // Each right after a scroll up to within a slip of the top. The page is told of the press first, then of the step it led to.
   const up = track(20, { run: 4140, moving: true, rising: true, landed: 9900 })
   type Row = {
     name: string
@@ -535,7 +527,6 @@ test("the top is home: within a slip of it the resting screen sits there, held o
     if (stands.join() !== row.want.join()) wrong[row.name] = stands
   }
   assert.deepEqual(wrong, {}, "where these rows left the page instead: at, run, unseated")
-  // Where the page isn't held, a rest still leaves no seat owed.
   const below = rested(track(700, { run: 360, unseated: true }), told(), world())
   assert.equal(below.unseated, false, "nothing is owed further down")
 })

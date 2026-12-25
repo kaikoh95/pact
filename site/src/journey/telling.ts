@@ -1,4 +1,3 @@
-// The story's own progress, without a drawing: where it is, what moves it on and what the page is told.
 import { clamp } from "./path.ts"
 import {
   ASK,
@@ -35,7 +34,6 @@ export function createTelling(says: Says, still: boolean) {
     ended = false,
     paused = false
 
-  // Tells the page what changed. A still picture belongs to the step that was asked for. A moving one says how far it has got.
   function report() {
     if (!telling) return
     const there = stepAt(story.t),
@@ -65,7 +63,6 @@ export function createTelling(says: Says, still: boolean) {
     }
   }
 
-  // The story follows a scroll within a moment, so even a hard swipe looks like one fast, smooth stretch of it.
   function follow(dt: number) {
     if (!pushed) return
     const most = FASTEST * dt,
@@ -88,7 +85,6 @@ export function createTelling(says: Says, still: boolean) {
     get story() {
       return story
     },
-    // From the start.
     begin() {
       telling = true
       story = { ...fresh(), t: still ? stillAt(0) : 0 }
@@ -97,7 +93,6 @@ export function createTelling(says: Says, still: boolean) {
       open = ended = false
       report()
     },
-    // Back to the three: nothing is reported any more.
     leave() {
       paused = false
       telling = false
@@ -112,12 +107,10 @@ export function createTelling(says: Says, still: boolean) {
       if (still || paused) goTo(ASK + 1)
       else report()
     },
-    // Moves it on or back by a number of steps. It gets there as it moves.
     push(steps: number) {
       if (!telling) return
       pushed = clamp(pushed + steps, -gone(story), left(story))
     },
-    // How many steps are left before it stops.
     left: () => Math.max(0, left(story) - pushed),
     move(dt: number) {
       if (paused || still || !telling) return

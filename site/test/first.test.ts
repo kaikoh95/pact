@@ -3,7 +3,6 @@ import test from "node:test"
 import { firstView } from "../src/journey/first.ts"
 import { SHARE } from "../src/journey/scene.ts"
 
-// Name, the middle of its feet, the height of its picture and the width of its pick box, on a canvas of 1200 by 800.
 type Box = Parameters<typeof firstView>[0][number]
 const WATER: Box = ["water", 300, 600, 280, 250],
   FIRE: Box = ["fire", 600, 600, 280, 250],

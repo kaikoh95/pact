@@ -31,7 +31,6 @@ type Numbered = CSSStyleDeclaration & { setProperty(name: string, value: number)
 
 const LIMIT = 8000
 
-// Everything asked for by name is in index.html.
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the element it expects
 const $ = <E extends Element = HTMLElement>(selector: string) =>
   document.querySelector<E>(selector)!
@@ -60,7 +59,7 @@ const stillWanted = matchMedia("(prefers-reduced-motion: reduce)")
 const darkWanted = matchMedia("(prefers-color-scheme: dark)")
 
 let journey: Journey | null = null
-let mine: Mine = { kind: null, had: null } // the Pact: picked, or given by a scroll down
+let mine: Mine = { kind: null, had: null }
 let index = 0
 let agreed = false
 let paused = false
@@ -71,7 +70,6 @@ const isDark = () => theme === "dark" || (theme === "system" && darkWanted.match
 const pickButton = (name: Avatar) => $(`#picks [data-kind="${name}"]`)
 const stateNow = () => stage.dataset.state as State
 
-// On the resting screen nothing plays, so the round button is Play there.
 function nameRound() {
   const play = paused || stateNow() === "chosen"
   pauseButton.title = play ? pauseButton.dataset.paused! : pauseButton.dataset.playing!
@@ -81,10 +79,9 @@ function nameRound() {
 function show(state: State) {
   if (state === "plain") startOver()
   stage.dataset.state = state
-  // The way into Pact is in their Pact's colour: Ember's until they have one.
   if (mine.kind) root.dataset.mine = mine.kind
   else delete root.dataset.mine
-  // At rest only their own Pact stands there. Before fit(), so that the drawing measures what is there.
+  // Before fit(), so that the drawing measures what is there.
   for (const button of document.querySelectorAll<HTMLElement>("#picks button"))
     button.hidden = state === "chosen" && button.dataset.kind !== mine.kind
   nameRound()
@@ -113,12 +110,9 @@ stage.addEventListener("focusout", event => {
 
 function keepFocus() {
   if (!held || usable(held)) return
-  // At rest there are no words to go to, so it is their Pact.
   if (stateNow() === "chosen") pickButton(mine.kind!).focus({ preventScroll: true })
   else focusWords()
 }
-
-// ---------- Captions and steps ----------
 
 function buildSteps() {
   // Every caption sits unseen in the same place, so the longest one sets its height and nothing jumps.
@@ -145,7 +139,7 @@ function buildSteps() {
     button.addEventListener("click", () => {
       unpress()
       beforeMove()
-      agreed = i > askAt // a step after the question counts as the yes
+      agreed = i > askAt
       journey!.goTo(i)
     })
     dots.append(button)
@@ -161,7 +155,7 @@ function setStep(next: number) {
     now.animate([{ opacity: 0 }, { opacity: 1 }], 200)
   }
   index = next
-  if (next <= askAt) agreed = false // gone back past the question, so it asks again
+  if (next <= askAt) agreed = false
   ;(back as HTMLButtonElement).disabled = index === 0
   ;[...(dots.children as HTMLCollectionOf<HTMLElement>)].forEach((dot, i) => {
     if (i === index) dot.setAttribute("aria-current", "step")
@@ -174,9 +168,6 @@ function setStep(next: number) {
 const setProgress = (k: number) =>
   ((dots.children[index] as HTMLElement).style as Numbered).setProperty("--k", k)
 
-// ---------- The drawing ----------
-
-// How much of the stage the words cover right now, from each side. On a short, wide screen they stand left of the drawing.
 function safe() {
   const box = stage.getBoundingClientRect()
   const picking = stateNow() === "intro" || stateNow() === "chosen"
@@ -195,7 +186,6 @@ function safe() {
   }
 }
 
-// Tells the drawing when its space has changed.
 function fit() {
   if (!journey || stage.dataset.state === "plain") return
   const next = JSON.stringify([safe(), stage.clientWidth, stage.clientHeight])
@@ -243,7 +233,6 @@ async function load(canvas: HTMLCanvasElement) {
   })
 }
 
-// A drawing that arrives after the limit is thrown away.
 function within<T extends { destroy(): void }>(limit: number, promise: Promise<T>) {
   return new Promise<T>((resolve, reject) => {
     let late = false
@@ -272,8 +261,6 @@ async function open() {
   }
   root.classList.remove("loading")
 }
-
-// ---------- What the visitor does ----------
 
 function setPaused(value: boolean) {
   paused = value
@@ -305,7 +292,6 @@ function press(picked: Avatar) {
   focusWords()
 }
 
-// The one answer there is. The button says it, and so does a scroll down at the question.
 function agree() {
   agreed = true
   journey!.answer()
@@ -319,7 +305,6 @@ function answer() {
   focusWords()
 }
 
-// A scroll presses the button where it can be seen: down for a moment, then the yes. It takes no focus and doesn't un-pause.
 const PRESS = 300
 let pressing: ReturnType<typeof setTimeout> | number = 0
 
@@ -339,7 +324,7 @@ function unpress() {
 }
 
 function pickAnother() {
-  mine = another(mine) // until one is picked, a scroll down gives one by chance
+  mine = another(mine)
   startOver()
   setPaused(false)
   journey!.intro()
@@ -347,8 +332,6 @@ function pickAnother() {
   pickButton(mine.had!).focus()
 }
 
-// Puts the first screen to rest: the headline, and their one Pact where the three stood. Nothing plays.
-// takeBack is false where the page is somewhere further down, and its position mustn't be touched.
 function homeWith(whose: Avatar, takeBack = true) {
   mine = { ...mine, kind: whose }
   if (takeBack) startOver()
@@ -357,7 +340,6 @@ function homeWith(whose: Avatar, takeBack = true) {
   show("chosen")
 }
 
-// Home: to the top, where their Pact waits: the one they have, or had before they asked for another.
 function home() {
   finder.choose("home")
   const whose = journey ? rests("home", stateNow(), mine, Math.random) : null
@@ -409,22 +391,15 @@ stillWanted.addEventListener("change", () => {
   fit()
 })
 
-// ---------- Scrolling through the journey ----------
-
-// A scroll moves the journey along, or back. The first screen stays where it is while there is anything left to scroll through.
-// The browser scrolls as it always does. The page is only longer, and this follows along.
-// The rules are in scroll.ts. This reads the page for them, and does what they say.
 let track = fresh(Math.max(0, scrollY))
 let stopping: ReturnType<typeof setTimeout> | number = 0
 
-// Enlarged text, or the plain version: the first screen has to move to be read.
 const tooTall = () => stage.offsetHeight > parseFloat(getComputedStyle(stage).minHeight) + 1
 
 const told = (): Told => ({
   state: stateNow(),
   index,
   agreed,
-  // Paused, or with reduced motion, it goes from one still picture to the next.
   stepwise: paused || stillWanted.matches,
   tall: tooTall(),
   left: journey ? journey.left() : 0,
@@ -437,7 +412,6 @@ const world = (): World => ({
   fingers,
 })
 
-// followed: the page is there already. Otherwise a new place is one to go to.
 function keep(next: Track, followed = false) {
   const was = track
   track = next
@@ -465,25 +439,21 @@ function rest() {
   else keep(rested(track, told(), world()))
 }
 
-// A press that moves the story along, told of before it does.
 function beforeMove() {
   clearTimeout(stopping)
   keep(movedOn(track, told(), world()))
 }
 
-// A press that begins a story. What was on its way, a rest or a glide, would undo it.
 function holdFirstScreen() {
   clearTimeout(stopping)
   const before = world()
   if (before.gliding) endGlide()
   keep(pressed(track, told(), before))
   if (!before.gliding) return
-  // The page's own jump ends a glide, also where keep() saw no reason to move.
   scrollTo({ top: track.at, behavior: "instant" })
   finder.arrived()
 }
 
-// The way that was scrolled while the first screen stayed put is taken back.
 function startOver() {
   clearTimeout(stopping)
   unpress()
@@ -509,7 +479,7 @@ addEventListener(
   "scroll",
   () => {
     const { track: next, act, settle, up } = scrolled(track, Math.max(0, scrollY), told(), world())
-    if (next === track) return // less than a pixel, and not onto the very top
+    if (next === track) return
     // Kept before anything is done: the drawing calls straight back, and finds the page as it is now.
     keep(next, true)
     if (settle) startRest()
@@ -519,7 +489,6 @@ addEventListener(
   { passive: true },
 )
 
-// Without touch events there are never any fingers, and a rest comes when its time is up.
 function countFingers(down: number) {
   fingers = down
   if (restStep(track, "lifted", told(), world()).do === "start") startRest()
@@ -535,7 +504,6 @@ addEventListener("pointerdown", event => {
   if (event.pointerType === "mouse") noFinger()
 })
 
-// The Home key does what the menu's Home does, at once: to the top, where their Pact waits.
 // It is answered here because the browser's own glide up covers more than a window in one frame, which reads as a leap.
 addEventListener("keydown", event => {
   if (
@@ -548,21 +516,16 @@ addEventListener("keydown", event => {
   )
     return
   if ((event.target as Element).closest("input, textarea, video, [role=menu]")) return
-  // With enlarged text too: a scroll to the top doesn't go home then, because the story is read there.
   const whose = rests("key", stateNow(), mine, Math.random)
   if (!whose) return
   event.preventDefault()
   homeWith(whose)
   scrollTo({ top: 0, behavior: "instant" })
   track = { ...track, at: 0 }
-  keep(stretched(track, told(), world())) // from further down the page, the first screen is held only once the page is at the top
+  keep(stretched(track, told(), world()))
   pickButton(whose).focus({ preventScroll: true })
 })
 
-// ---------- The avatar's round window ----------
-
-// It arrives when the story ends, or once the first screen has gone past the top, and from then on it stays, as the way around the page.
-// The drawing fills it, and is told who is in there and how they feel.
 const FIRST_LOOK = 1500
 let feeling: string | null = null
 let pointed = false
@@ -570,12 +533,12 @@ let gliding = false
 let calming: ReturnType<typeof setTimeout> | number = 0
 let arrived = 0
 
-let face: Avatar | null = null // who is in the window: the last one stays while another is being picked
+let face: Avatar | null = null
 
 function feel(what: string | null) {
   face = mine.kind ?? face
   if (!face) return
-  root.dataset.pact = face // the page's outline is in the same colour
+  root.dataset.pact = face
   journey?.mood((feeling = what), face)
 }
 
@@ -584,7 +547,6 @@ function startle() {
   feel("surprised")
 }
 
-// It takes a moment to get over it.
 function settle() {
   clearTimeout(calming)
   calming = setTimeout(() => {
@@ -592,7 +554,6 @@ function settle() {
   }, 900)
 }
 
-// Whatever is being used is in front. Once that is the page, the window turns see-through.
 const use = (target: EventTarget | null) =>
   round.classList.toggle("behind", !round.contains(target as Node | null))
 
@@ -604,7 +565,6 @@ function appear() {
   use(circle)
   feel("calm")
   fit()
-  // The outline doesn't wait for the flight, and works alone if it can't be fetched.
   finder.open()
   void wings().then(
     made => {
@@ -615,8 +575,6 @@ function appear() {
   )
 }
 
-// The first screen's last line has gone past the top. Whoever comes back up finds their Pact there, never the three:
-// those show only until one is picked. Without one they get one by chance, and after asking for another, the one they had.
 function gone() {
   if (!journey || bar.getBoundingClientRect().bottom > 0) return
   const whose = rests("past", stateNow(), mine, Math.random)
@@ -624,7 +582,6 @@ function gone() {
   appear()
 }
 
-// The three places the page can point at, each with the box that is outlined.
 const boxes = {
   film: $("#film .frame"),
   faqs: $("#answers"),
@@ -632,7 +589,6 @@ const boxes = {
   signup: document.querySelector<HTMLElement>("#email") ?? $("#soon > p"),
 }
 let flight: Flight | null = null
-// The avatar's flight is fetched when the circle arrives: nothing before that needs it.
 async function wings() {
   const { createFlight } = await import("./flight.ts")
   return createFlight({
@@ -677,7 +633,6 @@ circle.addEventListener("blur", settle)
 addEventListener("focusin", event => use(event.target))
 addEventListener("click", event => use(event.target), true)
 addEventListener("pointermove", event => {
-  // A finger only scrolls, and a page that scrolls under a resting pointer isn't being pointed at.
   if (event.pointerType === "touch" || !(event.movementX || event.movementY)) return
   if (round.contains(event.target as Node | null) || performance.now() - arrived > FIRST_LOOK)
     use(event.target)
@@ -699,7 +654,6 @@ function whenStill(then: () => void) {
   watching = requestAnimationFrame(look)
 }
 
-// The glide is over, or cut short.
 function endGlide() {
   cancelAnimationFrame(watching)
   gliding = false
@@ -712,25 +666,22 @@ function glide(target: HTMLElement) {
   gliding = true
   round.classList.add("gliding")
   startle()
-  // It sets off at once, however much of the journey was still to be scrolled through.
   if (target === stage) startOver()
   else if (track.at < track.run) keep({ ...track, run: track.at })
   if (target === stage) scrollTo({ top: 0, behavior })
   else target.scrollIntoView({ block: "start", behavior })
   whenStill(() => {
     endGlide()
-    rest() // whether it arrived or the visitor took over, a way up to the top counts
+    rest()
     finder.arrived()
   })
 }
 
-// The page's five places. The focus goes along, but it never makes the page jump.
 const quietly = { preventScroll: true }
 const places: Record<string, () => void> = {
   home,
   journey() {
     finder.choose("film")
-    // Along with its heading where both fit on the screen.
     const frame = $(".frame")
     const title = $("#film h2")
     const tall = frame.getBoundingClientRect().bottom - title.getBoundingClientRect().top
@@ -756,7 +707,6 @@ const places: Record<string, () => void> = {
   },
 }
 
-// The logo does the same as the menu's Home. A press that asks for a new tab or window still gets one.
 $("header .brand").addEventListener("click", (event: MouseEvent) => {
   if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -766,13 +716,10 @@ $("header .brand").addEventListener("click", (event: MouseEvent) => {
 menu(round, () => 0)
 for (const place of document.querySelectorAll<HTMLElement>("#places button"))
   place.addEventListener("click", places[place.dataset.to!]!)
-// A link in the page to one of its places goes there as the menu does.
 $('#facts a[href="#install"]').addEventListener("click", event => {
   event.preventDefault()
   places.install!()
 })
-
-// ---------- The header tucks away on a scroll down and comes back on a scroll up ----------
 
 let headed = { tucked: false, anchor: Math.max(0, scrollY) }
 let navigating = !!location.hash
@@ -784,7 +731,6 @@ function measure() {
   const y = Math.max(0, Math.min(scrollY, root.scrollHeight - innerHeight))
   headed = tuck(headed, y, navigating)
   root.classList.toggle("tucked", headed.tucked)
-  // Past the first screen it lies over the page's words, and needs its own ground.
   root.classList.toggle("raised", stage.getBoundingClientRect().bottom < header.offsetHeight)
 }
 function navigate() {
@@ -806,8 +752,6 @@ addEventListener("hashchange", navigate)
 header.addEventListener("focusin", navigate)
 measure()
 
-// ---------- Theme, kept for this visit only ----------
-
 const picker = $(".appearance")
 const trigger = picker.querySelector<HTMLElement>(".appearance-trigger")!
 const choices = [...picker.querySelectorAll<HTMLElement>("[data-mode]")]
@@ -818,11 +762,9 @@ function applyTheme() {
   if (theme === "system") delete root.dataset.theme
   else root.dataset.theme = theme
   journey?.setDark(isDark())
-  // The bars of a phone's browser take the page's colour, so they follow the choice too.
   for (const bar of bars)
     bar.media =
       theme === "system" ? wanted.get(bar)! : wanted.get(bar)!.includes(theme) ? "all" : "not all"
-  // The button shows what is on screen, so its name says what was chosen.
   const chosen = choices.find(choice => choice.dataset.mode === theme)!.textContent.trim()
   trigger.title =
     theme === "system"
@@ -844,13 +786,10 @@ for (const choice of choices)
 darkWanted.addEventListener("change", applyTheme)
 applyTheme()
 
-// ---------- Film ----------
-
 const video = $<HTMLVideoElement>("#film video")
 const roll = $("#roll")
 const news = $("#film [role=status]")
 
-// It starts as soon as it is in view, so nothing is missed on the way there.
 function playFilm() {
   if (!roll.hidden) {
     const large = video.clientWidth * devicePixelRatio > 1400
@@ -866,7 +805,6 @@ function playFilm() {
 
 roll.addEventListener("click", playFilm)
 
-// Back to the still picture and the play button, so it can be tried again.
 video.addEventListener("error", () => {
   const held = document.activeElement === video
   resting = false
@@ -878,7 +816,6 @@ video.addEventListener("error", () => {
   if (held) roll.focus()
 })
 
-// The film rests while nobody can see it, unless it has a window of its own.
 let inView = true
 let resting = false
 
@@ -901,10 +838,6 @@ document.addEventListener("visibilitychange", watched)
 // Closing the small window stops the film just after it says it has left.
 video.addEventListener("leavepictureinpicture", () => setTimeout(watched))
 
-// ---------- The clip beside the last step ----------
-
-// It loops without sound while it is in view, and is fetched only then. With reduced motion it is a still picture until
-// they press Play.
 const clip = $<HTMLVideoElement>("#install video")
 const hold = $("#hold")
 let clipSeen = false
@@ -932,9 +865,6 @@ new IntersectionObserver(([entry]) => {
 document.addEventListener("visibilitychange", showClip)
 showClip()
 
-// ---------- Email ----------
-
-// The form is in the page only when the site was built with a list to send to.
 const form = document.querySelector<HTMLFormElement>("#interest")
 const email = document.querySelector<HTMLElement>("#email")
 if (form && email) {
@@ -987,7 +917,6 @@ if (form && email) {
     } else said.textContent = said.dataset.failed!
   })
 
-  // The field being typed in is the current place. Nothing glides: the browser brings the field into view itself.
   email.addEventListener("focus", () => finder.typing("signup"))
   email.addEventListener("blur", () => finder.typing(null))
 

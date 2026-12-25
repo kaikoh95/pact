@@ -1,5 +1,3 @@
-// The WebGL2 drawing: avatars, streams of light, glass shapes and pictures.
-// Everything is a function of the time passed in, so any moment can be drawn on its own.
 import type { Curve, Point } from "./path.ts"
 import type { Rect, View } from "./story.ts"
 
@@ -183,7 +181,6 @@ void main() {
   ink = c * alpha * kept(at);
 }`
 
-// A stream of light, drawn as a strip along its path. u runs along it and v across it, in world units.
 const RIBBON_V = `${HEAD}${PLACE}
 in vec2 spot; in vec3 run; out vec2 at; out vec3 along;
 void main() { at = spot; along = run; gl_Position = place(spot); }`
@@ -312,7 +309,6 @@ void main() {
   ink = c * kept(at);
 }`
 
-// Pictures: the person, the Mac, the house and small labels.
 const PICTURE_F = `${HEAD}
 uniform sampler2D art; uniform vec4 spot; uniform float lean, alpha, dim, corner; uniform vec4 wash; in vec2 at; out vec4 ink;
 void main() {
@@ -323,7 +319,6 @@ void main() {
   ink = p * alpha * kept(at);
 }`
 
-// Embers, droplets, leaves and motes.
 const MOTE_V = `${HEAD}${PLACE}
 in vec4 spot; in vec4 look; out vec4 kindly;
 void main() { gl_Position = place(spot.xy); gl_PointSize = max(spot.z * 2. * cam.z * cam.w, 1.); kindly = vec4(look.xyz, spot.w); }`
@@ -354,7 +349,6 @@ export const HUE: Record<Tint, number[]> = {
   gold: [0.97, 0.7, 0.16],
   clear: [0.7, 0.75, 0.95],
 }
-// Where each picture has its eyes and feet. Covered eyes have no place, so nothing tries to blink there.
 const AWAY = [-900, -900, -900, -900]
 const EYES: Record<string, number[]> = {
   fire: [386, 530.5, 637.5, 532],
@@ -376,17 +370,13 @@ const FOOT: Record<string, Point> = {
   "water-hide": [503.5, 886],
   "grass-hide": [504, 943],
 }
-// Where each one holds the light it is working on: the fire one in its hands, the others in the belly.
 const HELD: Record<Avatar, Point> = { fire: [506.5, 722], water: [503, 742], grass: [505, 733] }
 const PICTURES = ["person", "mac", "shop", "checkout", "search", "lamp", "parcel", "home", "recipe"]
 
-// Gives the graphics chip its memory back. The canvas can't be drawn on again.
 export const free = (canvas: HTMLCanvasElement) =>
   canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
 
-// Every picture, which is what the landing page needs. Another page can ask for fewer.
 export const ART = [...Object.keys(EYES), ...PICTURES]
-// Where the landing page keeps a picture. A page whose pictures live elsewhere says where each one is.
 const beside = (name: string) => `assets/${name}.webp`
 
 export async function light(
@@ -403,7 +393,6 @@ export async function light(
     powerPreference: "high-performance",
   })
   if (!gl) throw new Error("WebGL2 is not available")
-  // They are all started before any is waited for, and the page goes on answering while the graphics chip gets them ready.
   const begin = (v: string, f: string) => {
     const p = gl.createProgram()
     for (const [type, text] of [
@@ -441,7 +430,6 @@ export async function light(
       spots[name] = gl.getAttribLocation(p, name)
     return { p, at, spots }
   }
-  // Each entry starts as a program still being made, and is replaced by the finished one before anything is drawn.
   const programs: Record<ProgramName, WebGLProgram | Program> = {
     avatar: begin(QUAD_V, AVATAR_F),
     shape: begin(QUAD_V, SHAPE_F),
@@ -536,7 +524,6 @@ export async function light(
     drawQuad(programs.shape as Program)
   }
 
-  // A small frosted label, or bare letters in a colour of their own. Its picture is made once for each theme.
   const label = (words: string, tick: boolean, bare?: number[]): Label => {
     const key = `${dark}${tick}${String(bare)}${words}`
     if (labels.has(key)) return labels.get(key)!
@@ -606,7 +593,6 @@ export async function light(
   }
 
   return {
-    // Says whether the canvas changed, because a change empties it.
     resize(w: number, h: number, ratio: number) {
       size = { w, h }
       scale = ratio
@@ -631,7 +617,6 @@ export async function light(
       gl.clear(gl.COLOR_BUFFER_BIT)
     },
 
-    // size is the side of the square picture. x, y is the middle of the feet.
     avatar(kind: Avatar, x: number, y: number, size: number, o: AvatarOptions = {}) {
       if ((o.alpha ?? 1) < 0.004 || size < 0.5) return
       const posed = `${kind}-${o.pose}`,
@@ -648,7 +633,6 @@ export async function light(
         sa = Math.sin(along),
         pull = o.pull ?? 1,
         thin = 1 / Math.sqrt(pull)
-      // world to picture: undo the stretch along the path, then the lean, then the scale. The stretch is about the body's middle.
       const midY = -0.42 * size * (o.sy ?? 1),
         ox = x - s * midY,
         oy = y + c * midY,
@@ -703,7 +687,6 @@ export async function light(
       drawQuad(programs.avatar as Program)
     },
 
-    // Draws a path from distance a to distance b, thin at the tail and round at the head. "even" (0 to 1) evens it out, and "tip" (0 to 1) brings the end to a point.
     ribbon(path: Curve, a: number, b: number, kind: string, wide: number, o: RibbonOptions = {}) {
       if (b - a < 1 || (o.alpha ?? 1) < 0.004) return
       const reach = wide * 2 + 34,
@@ -716,7 +699,6 @@ export async function light(
           head = 1.62,
           tail = 0.16,
           edge: Rect = [1e9, 1e9, -1e9, -1e9]
-        // It starts as a round drop, then grows a tail.
         const fresh = o.drop ? Math.max(0, 1 - len / (wide * 5)) : 0,
           drop = fresh * fresh * (3 - 2 * fresh),
           lap = wide * head + reach
@@ -741,11 +723,9 @@ export async function light(
             near_ = tip && Math.min(1, Math.max(0, (b - u) / (wide * 14))),
             w = wide * (shape + (1 - shape) * even) * (1 - tip * 0.8 * (1 - near_) ** 1.5),
             out = w * 1.7 + reach
-          // On the inside of a bend the strip stops before the middle of the turn, so it never folds over itself.
           const turns = near(bends, i),
             l = Math.min(out, 0.9 / Math.max(...turns, 1e-5)),
             r = Math.min(out, 0.9 / Math.max(...turns.map(b => -b), 1e-5))
-          // Two strips that share the path as their middle, so nothing slips from one slice to the next on a bend.
           data.set([x - dy * l, y + dx * l, u, l, w, x, y, u, 0, w], i * 10)
           data.set([x, y, u, 0, w, x + dy * r, y - dx * r, u, -r, w], (n + 1 + i) * 10)
           edge[0] = Math.min(edge[0], x - out)
@@ -778,7 +758,6 @@ export async function light(
       gl.drawArrays(gl.TRIANGLE_STRIP, strip.count, strip.count)
     },
     motes(list: Mote[]) {
-      // [x, y, radius, alpha, kind, age, angle]
       if (!list.length) return
       const p = programs.mote as Program,
         data = new Float32Array(list.length * 8)

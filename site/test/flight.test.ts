@@ -99,18 +99,15 @@ test("where it sits", () => {
   for (const row of rows) {
     const [boxLeft, boxTop] = row.box,
       [textLeft, textRight, textBottom] = row.text
-    // The box's width and height, and the words' top, don't matter.
     const box = { left: boxLeft, top: boxTop, right: boxLeft + 1120, bottom: boxTop + 630 }
     const text = { left: textLeft, right: textRight, top: textBottom - 100, bottom: textBottom }
     near(seatAt(row.place, row.kind, box, text, row.width), row.seat, row.name)
   }
 })
 
-// A window 1440 wide and 900 high, the circle in its middle down to 111. BESIDE is a circle over the avatar's place.
 const MIDDLE = { h: 900, top: 111, left: 670.5, right: 769.5 }
 const OVER = { h: 900, top: 111, left: 190, right: 289 }
 
-// The box is 630 high, the words end 48 above it, and the avatar at its left corner spans 138.4 to 210.4 across.
 test("where it sits as its box goes up", () => {
   const rows: {
     name: string
@@ -147,7 +144,6 @@ test("while it slides it stands still in the window", () => {
   for (const row of rows) assert.equal(slides([174.4, row.middle, 72, 1], row.room), row.slides, row.name) // prettier-ignore
 })
 
-// The avatar measures 72, so half of it is 36. Under the circle the free part of the window starts at 111, beside it at 0.
 test("with its box out of sight it is in the circle", () => {
   const rows: { name: string; room?: typeof MIDDLE; box: [top: number, height: number]; was: boolean; gliding?: boolean; on: boolean }[] = [
     { name: "gone up behind the circle", box: [-519, 630], was: true, on: false },
