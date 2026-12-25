@@ -349,6 +349,11 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .promise-when, .promise-found { display: grid; gap: 2px; min-width: 0 }
 .promise-when > span { color: var(--soft); font-size: .9375rem }
 .promise-found { overflow-wrap: anywhere }
+.promise-trail > li[data-note] .promise-found { color: var(--soft) }
+.promise-trail > li[data-note="you"] .promise-found, .promise-trail > li[data-note="room"] .promise-found { color: var(--ink); font-weight: 600 }
+.room-promises { list-style: none; padding: 0 }
+.promise-steer { display: grid; gap: 8px }
+.promise-steer > .say { border: 1px solid var(--line) }
 .promise-form .promise-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px }
 @media (max-width: 520px) {
   .promise-trail > li { grid-template-columns: minmax(0, 1fr) auto }

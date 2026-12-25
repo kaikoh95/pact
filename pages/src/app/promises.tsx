@@ -1,9 +1,10 @@
 // Promises: what Pact has given its word on. Open ones with when it looked last and looks next, and those that have
 // ended: kept, broken or released. One opened shows its trail, every look with what it found, and Pause, Change and Release.
+// It is steered as a job is: what its person writes in the box changes its parts, the budget too, or goes to its next look.
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { written } from "../../../engine/src/money.ts"
+import { typedCents, written } from "../../../engine/src/money.ts"
 import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
-import type { Commands, PromiseLine, PromiseLook } from "../../../service/src/contract.ts"
+import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseWhole } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
@@ -93,7 +94,7 @@ const local = (at: number) => {
 }
 
 /** Any part can be changed. Only what was changed is sent. */
-function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
+function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; onClose: () => void }) {
   const { busy, why, run, say } = useAction()
   const [what, setWhat] = useState(p.what)
   const [tell, setTell] = useState(p.tell ?? "")
@@ -102,9 +103,17 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
   const [weekday, setWeekday] = useState(p.every?.day ?? 1)
   const [next, setNext] = useState(p.next ? `${local(p.next.at).date}T${local(p.next.at).time}` : "")
   const [n, setN] = useState(String(p.every?.n ?? 1))
+  const had = p.budget ? String(p.budget.cents / 100) : ""
+  const [budget, setBudget] = useState(had)
   function save(event: FormEvent) {
     event.preventDefault()
     const change: Commands["changePromise"][0] = { id: p.id }
+    if (budget.trim() !== had) {
+      // signed by them as a fresh grant: the one it was given with stays in the record as it was
+      const cents = budget.trim() ? typedCents(budget, currency) : null
+      if (cents === undefined) return say("Write the budget as an amount, such as 200. Leave it empty for none.")
+      change.budgetCents = cents
+    }
     if (what.trim() !== p.what) change.what = what.trim()
     if (tell.trim() !== (p.tell ?? "")) change.tell = tell.trim() || null
     if (p.by !== undefined) {
@@ -176,7 +185,11 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
           <span>Next look</span>
           <input className="field" type="datetime-local" value={next} onChange={(event) => setNext(event.target.value)} />
         </label>
-        {p.budget && <p className="note">Its budget was signed when it was given and stays as it is. For another budget, release this promise and give a new one.</p>}
+        <label className="labelled">
+          <span>Budget</span>
+          <input className="field" inputMode="decimal" value={budget} placeholder="None" onChange={(event) => setBudget(event.target.value)} />
+        </label>
+        <p className="note">The most it may spend, in {currency}. Anything that pays still asks you first.</p>
         <Problem why={why} />
         <div className="buttons end">
           <Button onClick={onClose}>Cancel</Button>
@@ -232,6 +245,73 @@ function TrailLook({ look, currency }: { look: PromiseLook; currency: string }) 
       </span>
       {look.told && <Chip tone="good">Told you</Chip>}
     </li>
+  )
+}
+
+/** One line of the trail that is no look: a part they changed, words for the next look, or what the room said. */
+function TrailNote({ note }: { note: PromiseNote }) {
+  return (
+    <li data-note={note.by}>
+      <span className="promise-when">
+        <b>{note.by === "you" ? "You" : note.by === "room" ? "Room" : "Pact"}</b>
+        <span>{was(note.at)}</span>
+      </span>
+      <span className="promise-found">
+        <span>{note.words}</span>
+      </span>
+    </li>
+  )
+}
+
+/** Looks and what happened between them, the newest first. */
+const trailOf = (p: PromiseWhole): ({ look: PromiseLook } | { note: PromiseNote })[] =>
+  [...p.trail.map((look) => ({ look, at: look.at })), ...(p.notes ?? []).map((note) => ({ note, at: note.at }))].sort((a, b) => b.at - a.at)
+
+/** The box a promise is steered with, as a job is: what should change, in their own words. What their words change of
+ *  its parts shows in its sentence and trail above and below. What Pact couldn't read, it asks back here. */
+function Steer({ p }: { p: PromiseWhole }) {
+  const [words, setWords] = useState("")
+  const [done, setDone] = useState<string>()
+  const { busy, why, run } = useAction()
+  function steer(event: FormEvent) {
+    event.preventDefault()
+    const said = words.trim()
+    if (!said) return
+    setDone(undefined)
+    void run(async () => {
+      const got = await send("steerPromise", { id: p.id, words: said })
+      setWords("")
+      setDone(got.ask ? undefined : got.changed.length ? `${got.changed.join(". ")}.` : undefined)
+    })
+  }
+  return (
+    <div className="promise-steer">
+      <form className="say gel" onSubmit={steer}>
+        <input aria-label="Tell Pact what should change" placeholder="Change it in your words, such as “make it under $200”" value={words} maxLength={1000} onChange={(event) => setWords(event.target.value)} />
+        <Button submit look="go" className="round" busy={busy} aria-label="Send">
+          <Icon name="arrow-up" />
+        </Button>
+      </form>
+      {busy && (
+        <p className="note" role="status">
+          Reading what should change
+        </p>
+      )}
+      {!busy && p.asked && (
+        <p className="promise-ended promise-asked" data-state="released" role="status">
+          <Icon name="message-circle" size={18} />
+          <span>
+            <b>Nothing changed yet.</b> {p.asked.words}
+          </span>
+        </p>
+      )}
+      {!busy && !p.asked && done && (
+        <p className="note" role="status">
+          {done}
+        </p>
+      )}
+      <Problem why={why} />
+    </div>
   )
 }
 
@@ -314,7 +394,9 @@ function Picked({ id, currency }: { id: string; currency: string }) {
             {p.budget && (
               <div>
                 <dt>Budget</dt>
-                <dd>{written(p.budget, currency)}. Anything that pays still asks you first</dd>
+                <dd>
+                  {written(p.budget, currency)}. Anything that pays still asks you first{p.room !== undefined && ", and then the room"}
+                </dd>
               </div>
             )}
             {!over(p) && (
@@ -352,20 +434,29 @@ function Picked({ id, currency }: { id: string; currency: string }) {
               </Button>
             </div>
           )}
-          <h3>Every look</h3>
-          {p.trail.length === 0 ? (
-            <p className="note">{over(p) ? "It never looked." : "It hasn’t looked yet."}</p>
-          ) : (
-            <ol className="promise-trail" reversed>
-              {p.trail.map((look) => (
-                <TrailLook key={look.n} look={look} currency={currency} />
-              ))}
+          {!over(p) && <Steer p={p} />}
+          {!over(p) && p.asking && (
+            <p className="promise-ended" data-state="kept">
+              <Icon name="users" size={18} />
+              <span>
+                It asks the room before it buys.{" "}
+                <Link className="link" to={`/room/${p.asking}`}>
+                  Open the shared job
+                </Link>
+              </span>
+            </p>
+          )}
+          <h3>Its trail</h3>
+          {p.trail.length === 0 && <p className="note">{over(p) ? "It never looked." : "It hasn’t looked yet."}</p>}
+          {trailOf(p).length > 0 && (
+            <ol className="promise-trail">
+              {trailOf(p).map((one) => ("look" in one ? <TrailLook key={`look ${one.look.n}`} look={one.look} currency={currency} /> : <TrailNote key={`note ${one.note.at} ${one.note.words}`} note={one.note} />))}
             </ol>
           )}
           <Link className="link" to={`/job/${p.id}`}>
             Open its job, with the signed record
           </Link>
-          {open === "change" && <Change p={p} onClose={() => setOpen(undefined)} />}
+          {open === "change" && <Change p={p} currency={currency} onClose={() => setOpen(undefined)} />}
           {open === "release" && <Release p={p} onClose={() => setOpen(undefined)} />}
         </>
       )}
