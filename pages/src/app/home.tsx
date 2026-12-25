@@ -39,10 +39,16 @@ function inRoom(room: Room): { line: string; needs: boolean } {
 function usePresence(): [Presence, () => void] {
   const [presence, setPresence] = useState<Presence>("solid")
   useEffect(() => {
-    const on = (event: Event) => (event.target as Element).closest?.(".home")
-    // Behind, only a press brings it back, and the line does that itself, so that the same press opens nothing.
+    // Behind, the circle lets presses through, so whether the pointer is on it is read from where it lies.
+    const on = (event: Event) => {
+      if ((event.target as Element).closest?.(".home")) return true
+      const circle = document.querySelector("#root > .home .circle")?.getBoundingClientRect()
+      const { clientX: x, clientY: y } = event as PointerEvent
+      return !!circle && x >= circle.left && x <= circle.right && y >= circle.top && y <= circle.bottom
+    }
+    // Pointing at it lights it up, also from behind. Away from it, behind stays behind until its line is pressed.
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") setPresence((was) => (was === "behind" ? was : on(event) ? "solid" : "see"))
+      if (event.pointerType !== "touch") setPresence((was) => (on(event) ? "solid" : was === "behind" ? was : "see"))
     }
     const down = (event: PointerEvent) => {
       const touch = event.pointerType === "touch"
