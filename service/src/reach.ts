@@ -28,11 +28,6 @@ export const VIEWS: Record<string, boolean> = {
   macNews: true,
 }
 
-export const AT_THE_MAC_ONLY: Partial<Record<keyof Commands, string>> = {
-  switch: "It opens the Mac's own settings, where only someone at that Mac can turn a switch on.",
-  door: "Its link opens only in a browser on the Mac itself.",
-}
-
 export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
   look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: details => details.into === undefined, browser: true, // where on the Mac a copy goes is chosen at the Mac

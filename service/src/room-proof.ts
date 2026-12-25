@@ -8,12 +8,3 @@ export function storiesProof(two: [Entry<RoomBody>, Entry<RoomBody>] | undefined
   if (!two || gate === undefined || two[0].n === 1 || !forked(two[0], two[1], gate)) return
   return `${JSON.stringify({ pact: 1, twoStories: { room: two[0].event.log, gate, entries: two } } satisfies TwoStories, null, 2)}\n`
 }
-
-export function provesTwoStories(text: string): boolean {
-  try {
-    const { twoStories: { gate, entries: [a, b] } } = JSON.parse(text) as TwoStories
-    return a.n !== 1 && forked(a, b, gate)
-  } catch {
-    return false
-  }
-}
