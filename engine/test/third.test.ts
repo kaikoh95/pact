@@ -8,7 +8,7 @@ import { checkStep, forked, gone, partOf, readRoom, take, tally, type Cards, typ
 import type { Body, Entry, Event, RoomBody, RoomTerms, Signer } from "../src/types.ts"
 import { action, gatekeeper, job, limits, pact, person } from "./fixtures.test.ts"
 import { gate, keys } from "./fixtures.test.ts"
-import { deviceOf, opening, pactOf, Room, room, START, step, terms, who } from "./rooms.fixtures.test.ts"
+import { deviceOf, pactOf, Room, room, START, step, terms, who } from "./rooms.fixtures.test.ts"
 
 const MIN = 60_000
 const phoneOf = (name: string, i = 70) => ({ id: `${name}-phone`, name: "Phone", key: keys(i).key })

@@ -7,8 +7,8 @@ type Side = { line?: Sealed; about?: About; broken: number; closed: number; got:
 export function two(o: { pattern?: "XKpsk3" | "KK"; secrets?: [Uint8Array, Uint8Array]; who?: [string, string]; hello?: Uint8Array; most?: number; heard?: () => void; now?: () => number; later?: (ms: number, done: () => void) => () => void } = {}) {
   const pattern = o.pattern ?? "KK", keys: [Keys, Keys] = [newKeys(), newKeys()]
   const queue: [to: 0 | 1, packet: Uint8Array][] = []
-  const side = (n: 0 | 1): Side => ({ broken: 0, closed: 0, got: [], out: [], feed: () => {} })
-  const A = side(0), B = side(1), sides = [A, B] as const
+  const side = (): Side => ({ broken: 0, closed: 0, got: [], out: [], feed: () => {} })
+  const A = side(), B = side(), sides = [A, B] as const
   function start(n: 0 | 1) {
     const me = sides[n]
     me.feed = seal({

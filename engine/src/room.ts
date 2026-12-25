@@ -5,7 +5,7 @@ import { hash, signed } from "./crypto.ts"
 import { acceptsList, applyList, leftList, listShapes, takenOut, type ListState } from "./list.ts"
 import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
 import { limits, minutes, shown } from "./limits.ts"
-import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "./shapes.ts"
+import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
@@ -198,7 +198,7 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     if (seen !== undefined) return "The gate names nothing it has seen."
   } else if (seen === undefined || seen.n < 1 || !names(seen.n, seen.head)) return unseen
   if (at < state.at) return earlier
-  const { until, join, rule, after } = state.terms!
+  const { until, join, rule } = state.terms!
   if (state.status === "closed" && !afterwards.has(body.kind)) return "The shared job is closed."
   if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The shared job's time is over."
   const more = body.kind === "step.asked" || body.kind === "list.made" || body.kind === "help.offered" || body.kind === "part.taken" || body.kind === "device.added" || body.kind === "checkpoint.signed" || (body.kind === "member.joined" && at >= join)

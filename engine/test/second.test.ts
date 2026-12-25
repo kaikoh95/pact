@@ -2,10 +2,10 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { limits } from "../src/limits.ts"
 import { append, check, write } from "../src/record.ts"
-import { acceptsRoom, applyRoom, checkStep, follows, forked, partOf, readRoom, take, tally } from "../src/room.ts"
+import { checkStep, follows, forked, partOf, readRoom, take, tally } from "../src/room.ts"
 import type { Entry, Event, RoomBody, RoomTerms, Signer } from "../src/types.ts"
 import { gate, keys } from "./fixtures.test.ts"
-import { cardsFrom, deviceOf, JOIN, opening, pactOf, Room, room, START, step, tableOf, terms, who } from "./rooms.fixtures.test.ts"
+import { cardsFrom, deviceOf, JOIN, pactOf, Room, room, START, step, tableOf, terms, who } from "./rooms.fixtures.test.ts"
 
 const MIN = 60_000
 const FIVE = ["ana", "ben", "chi", "dee", "eli"]
@@ -200,7 +200,6 @@ test("10: ten questions of one person open, a hundred asked, and a full record s
 test("11: two openings from two devices of one person prove it, when each names both keys", () => {
   const second = keys(98)
   const opened = (from: "mac" | "phone", g: ReturnType<typeof keys>, t = withDevices(["ana", "ben", "chi"], "ana", [phoneOf("ana")])) => {
-    const r = new Room()
     const signer = from === "mac" ? { secret: who("ana").d.secret, by: { as: "person", id: "ana", device: "ana-mac" } as Signer } : by("ana", "ana-phone", 70)
     return append(undefined, write("room1", `n-${from}-${g.key.slice(0, 8)}`, signer.by, open(t, g.key), signer.secret), START, g.secret) as Entry<RoomBody>
   }

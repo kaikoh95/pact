@@ -106,8 +106,6 @@ type Making = {
   theirs?: string[]
 }
 
-export const recipeFrom = (o: Making): Recipe => recipeWith(o).recipe
-
 export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, string> } {
   const exact = o.kind === "exact"
   const blanks: Blank[] = []

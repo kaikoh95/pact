@@ -4,7 +4,7 @@ import { append, check, write } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
 import { acceptsRoom, forked, readRoom, take, tally, type RoomState } from "../src/room.ts"
 import { verdict } from "../src/verify.ts"
-import type { Entry, Event, RoomBody, RoomTerms, Rule, Step } from "../src/types.ts"
+import type { Entry, Event, RoomBody, RoomTerms, Rule } from "../src/types.ts"
 import { gate, job, keys, other, person } from "./fixtures.test.ts"
 import { deviceOf, fingerprint, HOUR, JOIN, NAMES, opening, Room, room, rows, START, step, taking, terms, type Try, UNTIL, who } from "./rooms.fixtures.test.ts"
 

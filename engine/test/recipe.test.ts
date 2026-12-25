@@ -1,7 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { alike, fill, kept, recipeFrom, recipeWith } from "../src/recipe.ts"
+import { alike, fill, kept, recipeWith } from "../src/recipe.ts"
 
+const recipeFrom = (o: Parameters<typeof recipeWith>[0]) => recipeWith(o).recipe
 type Did = Parameters<typeof recipeFrom>[0]["did"][number]
 const where = { app: "com.apple.Safari", site: "lumen.example" }
 const did = (d: Partial<Did> & Pick<Did, "act">): Did => ({ words: "Do it", where, meaning: "harmless", ...d })
