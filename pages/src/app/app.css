@@ -501,12 +501,13 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .avatars input:checked ~ .avatar-face { background: var(--card); box-shadow: 0 0 0 2px #f7a01f, 0 10px 24px -12px rgba(240, 130, 60, .8) }
 .avatars input:checked ~ span { font-weight: 700 }
 .tabs ul { display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 999px; background: var(--bubble) }
-.tabs li { min-width: 0 }
+.tabs ul { overflow-x: auto }
+.tabs li { min-width: 0; flex: none }
 .tabs a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border-radius: 999px; font-weight: 550; text-decoration: none; white-space: nowrap }
 .tabs a:hover { background: color-mix(in srgb, var(--card) 60%, transparent) }
 .tabs a[aria-current] { background: var(--card); font-weight: 700 }
 .tabs a .unseen { margin-left: 8px }
-@media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 } .tabs a { padding: 0 8px } .tabs-row > .tabs { flex: 1 1 100% } }
+@media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 0 auto } .tabs a { padding: 0 8px } .tabs-row > .tabs { flex: 1 1 100% } }
 .setting-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 10px }
 .setting-cards > li { display: grid }
 @media (min-width: 48em) { .setting-cards { gap: 14px } }

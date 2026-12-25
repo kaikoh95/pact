@@ -6,11 +6,13 @@ import { Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { day, percent, size } from "../look/words.ts"
-import { Browsers } from "./browsers.tsx"
+import { Device, Pairing } from "./browsers.tsx"
 import { Quit } from "./closing.tsx"
 import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
+import { Ask } from "./pair.tsx"
+import { Tabs } from "./tabs.tsx"
 
 type Kept = Machine["kept"][number]
 
@@ -141,8 +143,10 @@ function MacSkeleton() {
   )
 }
 
-export function Mac() {
+export function Mac({ picked }: { picked?: string | undefined }) {
   const me = useView("me")
+  const browsers = useView("browsers")
+  const device = browsers?.list.find((one) => one.id === picked)
   const machine = useView("machine")
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
   const [done, setDone] = useState("")
@@ -150,58 +154,70 @@ export function Mac() {
   const { memory, storage } = machine ?? {}
   const name = machine?.name || me?.mac.name || "This Mac"
   return (
-    <Page title={name} sub={me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")} back={{ to: "/settings", words: "Settings" }}>
-      {!machine && (
-        <Skeleton>
-          <MacSkeleton />
-        </Skeleton>
-      )}
-      {machine && memory && storage && (
+    <Page title="Devices" sub={me && `${name}: ${!me.mac.awake ? "asleep or locked" : me.mac.hands ? "on and awake" : "on, the Pact app isn’t open"}`} back={{ to: "/settings", words: "Settings" }}>
+      <div className="tabs-row">
+        <Tabs label="Devices" at={device?.id ?? "mac"} tabs={[{ id: "mac", to: "/settings/mac", name }, ...(browsers?.list ?? []).map((one) => ({ id: one.id, to: `/settings/mac/${one.id}`, name: one.name }))]} />
+        <Pairing />
+      </div>
+      {(browsers?.asks ?? []).map((ask) => (
+        <Ask key={ask.id} ask={ask} />
+      ))}
+      {device ? (
+        <Device key={device.id} browser={device} />
+      ) : (
         <>
-          <div className="tiles">
-            <Tile id="cpu" name="Processor" big={percent(machine.cpu.all)} all={machine.cpu.all} pact={machine.cpu.pact} rows={[["This Mac", percent(machine.cpu.all)], ["Pact’s share", percent(machine.cpu.pact)]]} />
-            {machine.gpu ? (
-              <Tile id="gpu" name="Graphics" big={percent(machine.gpu.all)} all={machine.gpu.all} pact={machine.gpu.pact} rows={[["This Mac", percent(machine.gpu.all)], ["Pact’s share", percent(machine.gpu.pact)]]} />
-            ) : (
-              <section className="panel gel tile" aria-labelledby="gpu">
-                <h2 id="gpu">Graphics</h2>
-                <p className="note">This Mac doesn’t say.</p>
+          {!machine && (
+            <Skeleton>
+              <MacSkeleton />
+            </Skeleton>
+          )}
+          {machine && memory && storage && (
+            <>
+              <div className="tiles">
+                <Tile id="cpu" name="Processor" big={percent(machine.cpu.all)} all={machine.cpu.all} pact={machine.cpu.pact} rows={[["This Mac", percent(machine.cpu.all)], ["Pact’s share", percent(machine.cpu.pact)]]} />
+                {machine.gpu ? (
+                  <Tile id="gpu" name="Graphics" big={percent(machine.gpu.all)} all={machine.gpu.all} pact={machine.gpu.pact} rows={[["This Mac", percent(machine.gpu.all)], ["Pact’s share", percent(machine.gpu.pact)]]} />
+                ) : (
+                  <section className="panel gel tile" aria-labelledby="gpu">
+                    <h2 id="gpu">Graphics</h2>
+                    <p className="note">This Mac doesn’t say.</p>
+                  </section>
+                )}
+                <Tile id="memory" name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
+                <Tile id="storage" name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
+              </div>
+              <section aria-labelledby="keeps">
+                <div className="row">
+                  <h2 id="keeps">What Pact keeps here</h2>
+                  <p className="note">{size(machine.kept.reduce((sum, kept) => sum + kept.bytes, 0))} in all</p>
+                </div>
+                <p role="status" className={done ? "done" : "hidden"}>
+                  {done}
+                </p>
+                <ul className="rows">
+                  {machine.kept.map((kept) => {
+                    const [icon, title, about] = KINDS[kept.what]
+                    return (
+                      <Card as="li" key={kept.what} className="kept">
+                        <Icon name={icon} size={22} />
+                        <span>
+                          <b>{title}</b>
+                          <span className="note">{about}</span>
+                        </span>
+                        <b>{size(kept.bytes)}</b>
+                        <Button onClick={() => (setDone(""), setCleaning(kept.what))}>Clean up</Button>
+                      </Card>
+                    )
+                  })}
+                </ul>
+                <p className="note centre">Cleaning up moves things to the Mac’s Trash first. The space comes back when you empty it.</p>
               </section>
-            )}
-            <Tile id="memory" name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
-            <Tile id="storage" name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
-          </div>
-          <section aria-labelledby="keeps">
-            <div className="row">
-              <h2 id="keeps">What Pact keeps here</h2>
-              <p className="note">{size(machine.kept.reduce((sum, kept) => sum + kept.bytes, 0))} in all</p>
-            </div>
-            <p role="status" className={done ? "done" : "hidden"}>
-              {done}
-            </p>
-            <ul className="rows">
-              {machine.kept.map((kept) => {
-                const [icon, title, about] = KINDS[kept.what]
-                return (
-                  <Card as="li" key={kept.what} className="kept">
-                    <Icon name={icon} size={22} />
-                    <span>
-                      <b>{title}</b>
-                      <span className="note">{about}</span>
-                    </span>
-                    <b>{size(kept.bytes)}</b>
-                    <Button onClick={() => (setDone(""), setCleaning(kept.what))}>Clean up</Button>
-                  </Card>
-                )
-              })}
-            </ul>
-            <p className="note centre">Cleaning up moves things to the Mac’s Trash first. The space comes back when you empty it.</p>
-          </section>
+            </>
+          )}
+          <YourMacs />
+          <Quit mac={name} />
         </>
       )}
-      <YourMacs />
-      <Browsers />
-      <Quit mac={name} />
       {kept && <CleanUp kept={kept} onClose={() => setCleaning(null)} onDone={setDone} />}
     </Page>
   )

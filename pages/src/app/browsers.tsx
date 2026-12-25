@@ -44,43 +44,36 @@ export function Remove({ browser, onClose }: { browser: Browser; onClose: () => 
   )
 }
 
-export function Browsers() {
-  const view = useView("browsers")
+export function Pairing() {
+  const asks = useView("browsers")?.asks ?? []
   const [pairing, setPairing] = useState(false)
-  const [removing, setRemoving] = useState<Browser>()
-  if (!view) return null
-  const asks = view.asks ?? []
   return (
-    <section aria-labelledby="browsers">
-      <div className="row">
-        <h2 id="browsers">Phones and browsers</h2>
-        <Button onClick={() => setPairing(true)}>Pair a phone or browser</Button>
-      </div>
-      {!pairing && asks.map((ask) => <Ask key={ask.id} ask={ask} />)}
-      {view.list.length === 0 && <p className="note">None yet. A paired phone can use Pact from anywhere.</p>}
-      <ul className="rows">
-        {view.list.map((browser) => (
-          <Card as="li" key={browser.id} className="kept browser">
-            <Icon name="laptop" size={22} />
-            <span>
-              <b>{browser.name}</b>
-              {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
-              {browser.by === "account" && <span className="note">Added by signing in</span>}
-              <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
-            </span>
-            <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(browser)}>
-              Remove
-            </Button>
-          </Card>
-        ))}
-      </ul>
+    <>
+      <Button onClick={() => setPairing(true)}>Pair a phone or browser</Button>
       {pairing && <Pair asks={asks} onClose={() => setPairing(false)} />}
-      {removing && <Remove browser={removing} onClose={() => setRemoving(undefined)} />}
-    </section>
+    </>
   )
 }
 
-/** At the Mac, until a phone or browser of your own is paired. */
+export function Device({ browser }: { browser: Browser }) {
+  const [removing, setRemoving] = useState(false)
+  return (
+    <Card as="section" className="kept browser" aria-label={browser.name}>
+      <Icon name="laptop" size={22} />
+      <span>
+        <b>{browser.name}</b>
+        {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
+        <span className="note">{browser.by === "account" ? "Added by signing in" : "Paired with a code"}</span>
+        <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
+      </span>
+      <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(true)}>
+        Remove
+      </Button>
+      {removing && <Remove browser={browser} onClose={() => setRemoving(false)} />}
+    </Card>
+  )
+}
+
 export function PairPhoneRow() {
   const view = useView("browsers")
   const [pairing, setPairing] = useState(false)
