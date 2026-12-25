@@ -13,7 +13,7 @@ import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
-import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
+import { AskBox, NO_WISH, useTaskBox, type Wish } from "./ask-box.tsx"
 import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
@@ -90,8 +90,6 @@ export function JobRow({ job }: { job: JobLine }) {
   )
 }
 
-const EXAMPLES = ["Find me a desk lamp under $30", "Book a check-up at the dentist", "Draft replies to my messages"]
-
 /** The line under the question on an empty first page. */
 const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
 
@@ -104,7 +102,8 @@ export function Now() {
   const [wish, setWish] = useState(NO_WISH)
   const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
   const held = useRef<string>(undefined)
-  const askBox = <AskBox wish={wish} change={change} held={held} />
+  const task = useTaskBox()
+  const askBox = <AskBox task={task} wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
   const mood = useSaying()?.mood // as the small circle, which isn't shown while this one is
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
@@ -127,15 +126,6 @@ export function Now() {
         <NoticesOffer />
         <Notices />
         {askBox}
-        <ul className="examples" aria-label="For example">
-          {EXAMPLES.map((example) => (
-            <li key={example}>
-              <button type="button" className="btn plain" onClick={() => change({ words: example })}>
-                {example}
-              </button>
-            </li>
-          ))}
-        </ul>
         <YourMacRow />
       </div>
     )

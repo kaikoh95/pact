@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type FormEvent, type MutableRefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MutableRefObject } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -7,14 +7,36 @@ import { Icon } from "../look/icon.tsx"
 import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
 import { CallButton } from "./call.tsx"
+import { promiseLine, startTask } from "./start-task.ts"
+import { current, ghost, openTaskBox, type TaskBox } from "./task-parts.ts"
 
-/** A new job half written. It is kept above the box, which is drawn anew when the page around it changes. */
-export type Wish = { words: string; options: boolean; most: string; record?: boolean }
-export const NO_WISH: Wish = { words: "", options: false, most: "" }
+/** A new job's own options, half filled in. They are kept above the box, which is drawn anew when the page around it changes. */
+export type Wish = { options: boolean; most: string; record?: boolean }
+export const NO_WISH: Wish = { options: false, most: "" }
 
 const HOW_MUCH = "Write the most to spend as an amount, such as 30 or 12.50."
 
-type Props = { wish: Wish; change: (part: Partial<Wish>) => void; held: MutableRefObject<string | undefined> } // held: the box the caret is in
+/** The task being written, kept for as long as the page that asks for it. Its AI is asked by the Mac, from any window. */
+export function useTaskBox(): TaskBox {
+  const [task] = useState(() => {
+    const listeners = new Set<() => void>()
+    const task = openTaskBox({
+      ask: (details) => send("suggest", details),
+      stop: () => void send("suggest", { stop: true }).catch(() => {}),
+      later: (ms, done) => {
+        const timer = setTimeout(done, ms)
+        return () => clearTimeout(timer)
+      },
+      changed: () => listeners.forEach((listen) => listen()),
+    })
+    return Object.assign(task, { listen: (listen: () => void) => (listeners.add(listen), () => void listeners.delete(listen)) })
+  })
+  useSyncExternalStore(task.listen, task.state)
+  useEffect(() => task.close, [task])
+  return task
+}
+
+type Props = { task: TaskBox; wish: Wish; change: (part: Partial<Wish>) => void; held: MutableRefObject<string | undefined> } // held: the box the caret is in
 
 /** One job can have its own limit and go unrecorded. Both are left alone unless opened. */
 function Options({ wish, change, say }: Pick<Props, "wish" | "change"> & { say: (why: string | undefined) => void }) {
@@ -39,10 +61,17 @@ function Options({ wish, change, say }: Pick<Props, "wish" | "change"> & { say: 
   )
 }
 
-export function AskBox({ wish, change, held }: Props) {
+/** A press that leaves the caret in the box, so the keyboard on a phone stays up. */
+const keepCaret = (event: { preventDefault(): void }) => event.preventDefault()
+
+export function AskBox({ task, wish, change, held }: Props) {
   const { busy, why, run, say } = useAction()
   const currency = useView("me")?.currency ?? ""
   const form = useRef<HTMLFormElement>(null)
+  const box = task.state()
+  const ask = current(box)
+  const after = ghost(box)
+  const promise = promiseLine(box.tags)
   // The caret stays in its box when this one takes the place of the last.
   useLayoutEffect(() => {
     const here = form.current!
@@ -52,33 +81,121 @@ export function AskBox({ wish, change, held }: Props) {
       held.current = on instanceof HTMLElement && here.contains(on) ? on.dataset.field : undefined
     }
   }, [held])
+  // Its AI's small helper is got ready while this page is open, so the first suggestion comes sooner.
+  useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
+  // A row that appears under the box is brought into sight, above a phone's keyboard.
+  const part = ask?.part
+  useEffect(() => {
+    if (part && form.current!.contains(document.activeElement)) form.current!.querySelector(".task-ask")?.scrollIntoView({ block: "nearest" })
+  }, [part])
 
-  function ask(event: FormEvent) {
+  function start(event: FormEvent) {
     event.preventDefault()
-    const words = wish.words.trim()
-    if (!words) return
+    const what = box.words.trim()
+    if (!what) return
     const mostCents = wish.most.trim() ? typedCents(wish.most, currency) : undefined
     if (wish.most.trim() && mostCents === undefined) return say(HOW_MUCH)
     void run(async () => {
-      const { job } = await send("ask", { words, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
-      change({ words: "" })
-      go(`/job/${job}`)
+      const picks = task.picks()
+      const { job } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
+      if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
+      task.clear()
+      if (job !== undefined) go(`/job/${job}`)
     })
   }
 
+  function key(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return
+    // Tab takes the suggestion only while one shows: otherwise it goes on to the next thing, as everywhere
+    if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && after !== undefined) {
+      event.preventDefault()
+      task.take(0)
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault()
+      form.current!.requestSubmit()
+    } else if (event.key === "Backspace" && !box.words && box.tags.length) {
+      event.preventDefault()
+      task.remove(box.tags.at(-1)!.part)
+    }
+  }
+
   return (
-    <form ref={form} className="ask-box" onSubmit={ask}>
-      <div className="ask-bar gel">
-        <input data-field="wish" aria-label="What would you like done?" placeholder="What would you like done?" value={wish.words} onChange={(event) => change({ words: event.target.value })} enterKeyHint="send" />
-        <Button submit look="go" busy={busy} className="round" aria-label="Ask Pact to do it">
-          <Icon name="arrow-up" />
-        </Button>
-        <CallButton />
+    <form ref={form} className="ask-box task" onSubmit={start}>
+      <div className="task-box gel">
+        <div className="task-words">
+          {/* The same words under the box's own, so that the suggestion stands right after them */}
+          <div className="task-mirror" aria-hidden="true">
+            <span>{box.words}</span>
+            {box.tags.length === 0 && after !== undefined && <span className="task-ghost"> {after}</span>}
+            {"\u200b"}
+          </div>
+          <textarea data-field="wish" rows={1} aria-label="What task?" aria-describedby={after === undefined ? undefined : "task-hint"} placeholder="What task?" value={box.words} onChange={(event) => task.type(event.target.value)} onKeyDown={key} enterKeyHint="send" />
+        </div>
+        {box.tags.length > 0 && (
+          <div className="task-tags">
+            {box.tags.map((tag) => (
+              <span key={tag.part} className="task-tag" data-part={tag.part}>
+                <button type="button" aria-expanded={box.editing === tag.part} aria-label={`${tag.label}: ${tag.say}. Change`} onPointerDown={keepCaret} onClick={() => task.reopen(tag.part)}>
+                  {tag.say}
+                </button>
+                <button type="button" className="task-x" aria-label={`Remove ${tag.say}`} onPointerDown={keepCaret} onClick={() => task.remove(tag.part)}>
+                  ×
+                </button>
+              </span>
+            ))}
+            {after !== undefined && (
+              <span className="task-ghost" aria-hidden="true">
+                {after}
+              </span>
+            )}
+          </div>
+        )}
       </div>
-      <button type="button" className="link small" aria-expanded={wish.options} onClick={() => change({ options: !wish.options })}>
-        Options
-        <Icon name="chevron-down" size={14} />
-      </button>
+      {ask && (
+        <div className="task-ask" data-part={ask.part} aria-busy={box.waiting || undefined}>
+          <div className="task-lab">
+            <span id="task-part">{ask.label}</span>
+            {box.waiting ? (
+              <span className="task-dots" role="status" aria-label="Looking for suggestions">
+                <i />
+                <i />
+                <i />
+              </span>
+            ) : (
+              after !== undefined && (
+                <span id="task-hint" className="task-hint">
+                  Tab takes the first
+                </span>
+              )
+            )}
+          </div>
+          <div className="task-chips" role="group" aria-labelledby="task-part">
+            {ask.options.map((option, i) => (
+              <button key={option.say} type="button" className="task-chip" data-first={i === 0 || undefined} disabled={box.waiting} onPointerDown={keepCaret} onClick={() => task.take(i)}>
+                {option.say}
+              </button>
+            ))}
+            <button type="button" className="task-skip" disabled={box.waiting} aria-label={`Skip ${ask.label}`} onPointerDown={keepCaret} onClick={() => task.skip()}>
+              skip
+            </button>
+          </div>
+        </div>
+      )}
+      {promise && (
+        <p className="task-promise" role="status">
+          {promise}
+        </p>
+      )}
+      <div className="task-row">
+        <button type="button" className="link small" aria-expanded={wish.options} onClick={() => change({ options: !wish.options })}>
+          Options
+          <Icon name="chevron-down" size={14} />
+        </button>
+        <CallButton />
+        <Button submit look="go" busy={busy} className="task-go">
+          {promise ? "Promise" : "Start"}
+        </Button>
+      </div>
       {wish.options && <Options wish={wish} change={change} say={say} />}
       <Problem why={why} />
     </form>

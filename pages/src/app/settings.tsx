@@ -18,6 +18,7 @@ import { NoticesSetting } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
+import { LEARNINGS } from "./learnings.tsx"
 
 export const AVATARS: [Kind, string][] = [
   ["water", "Dew"],
@@ -150,7 +151,7 @@ function Look() {
   )
 }
 
-type Choice = "stillness" | "largerText" | "readAloud" | "record" | "offerRecipes"
+type Choice = "stillness" | "largerText" | "readAloud" | "record"
 
 /** Each switch answers for itself, so that pressing the next one is never ignored. */
 function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
@@ -401,12 +402,20 @@ export function Settings() {
             </section>
             <Look />
             <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />
-            <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />
+            <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"]]} />
             <NoticesSetting />
             <VoiceSettings />
             <Screen settings={settings} />
             <Likes />
           </div>
+          <Link className="card this-mac" to={LEARNINGS}>
+            <Icon name="sparkles" size={26} />
+            <span>
+              <b>Learnings</b>
+              <span className="note">What Pact has noticed about how you ask, and offering recipes</span>
+            </span>
+            <Icon name="chevron-right" />
+          </Link>
           {me && (
             <Link className="card this-mac" to="/mac">
               <Icon name="laptop" size={26} />
