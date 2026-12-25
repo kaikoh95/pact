@@ -162,8 +162,12 @@ extension Acts {
 
   /// Keys go to the app's own focused window, so that has to be this one.
   static func isFocused(_ window: Seen) -> Bool {
-    guard let element = Windows.element(window).map(Element.init) else { return false }
-    return Element.app(window.pid).element(kAXFocusedWindowAttribute) == element
+    guard let element = Windows.element(window).map(Element.init),
+          let focused = Element.app(window.pid).element(kAXFocusedWindowAttribute) else { return false }
+    if focused == element { return true }
+    // A sheet or a dialog of the app's own that lies over it has the keyboard in its place.
+    guard let id = Windows.number(of: focused) else { return false }
+    return Windows.over(window).contains { !$0.system && $0.entry.id == id }
   }
 
   /// Gives an element the focus, which changes neither the front app nor the person's keyboard. False if keys wouldn't reach it.

@@ -32,6 +32,8 @@ export type Live = {
 export type Watch = {
   hands: Hands; window: number
   may(): boolean // asked right before anything is sent
+  own?: boolean // the person's own window or browser. Only while all who watch are, the picture has what lies over the window
+  whole?: () => boolean // window 0 is the whole screen, not the locked one
   far?: boolean // a paired browser: without a direct line its pictures go over the meeting point, at most 1 Mbit and 10 a second
   meeting(piece: Uint8Array): void
   behind?(): boolean // the meeting point's line can't take more now: pieces wait here, not in it
@@ -62,6 +64,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
   const viewers: Viewer[] = [] // the last one in says which window it is
   let window: number | null = null, asked = 0, got = 0, rate = 0, stop: (() => void) | undefined
   let askedAt = -MEETING.every // when the last picture was asked for
+  let withOver = false // whether the hands were last asked for what lies over the window too
+  const allOwn = () => watching().length > 0 && watching().every(v => v.own === true)
   const overMeeting = (v: Viewer) => v.far === true && v.way === "meeting"
 
   const tellHands = <K extends "live" | "liveNext" | "liveChange">(what: K, details: Parameters<Hands["ask"]>[1]) => void hands.ask(what, details as never).catch(() => {})
@@ -73,7 +77,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
     asked = 0
     got = now()
     rate = watching().at(-1)?.pace.rate ?? rate
-    tellHands("live", { window, longest: LONGEST, rate, blank: privateNames })
+    withOver = allOwn()
+    tellHands("live", { window, longest: LONGEST, rate, blank: privateNames, ...(watching().at(-1)?.whole?.() && { whole: true }), ...(withOver && { over: true }) })
     for (const v of watching()) v.wants = true
     ask()
   }
@@ -198,8 +203,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
       const v: Viewer = { ...kept, spreads, spread: 0, pace: new Pace(), n: 0, way: "meeting", send: watch.meeting, waits: [], wants: true, heard: now(), times: new Map() }
       viewers.push(v)
       stop ??= every(50, tick)
-      if (v.window === window) { freshFor(v); ask() }
-      else point(v.window)
+      if (v.window !== window || allOwn() !== withOver) point(v.window)
+      else { freshFor(v); ask() }
       return {
         arrived(n) {
           v.heard = now()
@@ -238,6 +243,7 @@ function openCamera(hands: Hands, o: Watch): Camera {
           viewers.splice(at, 1)
           if (!viewers.length) { stop?.(); stop = undefined }
           if (!watching().length) point(viewers.at(-1)?.window ?? null)
+          else if (allOwn() !== withOver) point(window)
           else ask()
         },
       }

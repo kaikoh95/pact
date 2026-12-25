@@ -68,6 +68,8 @@ export type Going = {
   /** While the Mac is locked. asked: it has asked them to unlock it, once. theirs: they took over to do that. */
   unlock?: "asked" | "theirs"
   unlockAsk?: Id // the question that asked
+  whole?: true // they switched to the whole screen, for as long as they have the window
+  noted?: Set<string> // what was written down of what they did alone since they took over, each once
   typed?: string // the mark of the field typed into last
   windows: number[] // the ones it uses, the current one last
   shownWindow?: number // the current one that was last told of
@@ -188,6 +190,7 @@ function openFloor(o: Deps) {
     while (replaced[0] && replaced[0].at <= before) rmSync(replaced.shift()!.file, { force: true })
   }
   const world: World = { awake: true, locked: false, see: true, click: true }
+  let woken = false // whether Pact has asked for the display to be turned on since it last slept
   const windowed = new Set<(job: Id, window: number) => void>()
   const unlockings = new Set<(job: Id) => void>()
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
@@ -260,24 +263,31 @@ function openFloor(o: Deps) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
     if (!job.end) askToUnlock(job)
+    if (!job.end) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
     const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
     job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
     const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
     job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
+      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : whole(job) ? "You have the whole screen" : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
     else delete job.kept.look
     if (unlocking(job)) job.kept.unlocking = true
     else delete job.kept.unlocking
+    // the whole screen is theirs only for as long as the window is, and never a friend's or a locked Mac's
+    const hadWhole = job.kept.whole === true
+    if (job.whole && !whole(job)) delete job.whole
+    if (job.whole) job.kept.whole = true
+    else delete job.kept.whole
     if (!job.end && covered.has(job.windows.at(-1) ?? -1)) job.kept.covered = true
     else delete job.kept.covered
     store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
     wake(job)
     stage.change()
+    if (hadWhole !== (job.kept.whole === true)) tellUnlocking(job) // their live picture is another one now
   }
   const wake = (job: Going) => { for (const look of [...job.wake]) look() }
   const mine = () => store.get("limits", "limits")!.currency
@@ -407,6 +417,27 @@ function openFloor(o: Deps) {
   const unlocking = (job: Going) => !job.end && job.you && job.unlock === "theirs" && world.locked
   const tellUnlocking = (job: Going) => { for (const listen of unlockings) listen(job.id) }
 
+  // ---------- The whole screen ----------
+
+  /** They have the window and switched to the whole screen: what they see and touch from their own browser is that. */
+  const whole = (job: Going) => !job.end && job.you && job.whole === true && !world.locked && o.friend?.(job.id) === undefined
+
+  /** What they did alone, in one step, once for each time they take over. Never what was on the screen or in the clipboard. */
+  function note(job: Going, words: string) {
+    if ((job.noted ??= new Set()).has(words)) return
+    job.noted.add(words)
+    const step = newId()
+    store.anyway("step", step, { id: step, words, who: "you", at: now(), state: "done" }, job.id)
+  }
+
+  /** A job that would work but for a sleeping display has Pact turn it on, once each time it sleeps. If it doesn't come
+   *  on, the job waits as it did. If the Mac is locked, the question below asks its person, awake or not. */
+  function wakeFor(job: Going) {
+    if (world.awake || woken || world.locked || job.you || paused || closing || !hands.here || !world.see || !world.click || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
+    woken = true
+    void hands.ask("wake", {}).catch(() => {})
+  }
+
   /** A job that would work but for the lock asks its person, once each time the Mac is locked. Pact never unlocks it. */
   function askToUnlock(job: Going) {
     if (!world.locked || job.unlock || job.you || paused || !hands.here || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
@@ -440,6 +471,8 @@ function openFloor(o: Deps) {
     const was = world.locked
     world.locked = locked
     if (was && !locked) unlocked()
+    // locked: nobody has the whole screen any more
+    if (!was && locked) for (const job of jobs.values()) if (job.whole) save(job)
   }
 
   // ---------- The person ----------
@@ -480,6 +513,8 @@ function openFloor(o: Deps) {
     const was = unlocking(job)
     if (job.unlock === "theirs") job.unlock = "asked" // they gave it back still locked: it waits, and doesn't ask again
     delete job.kept.theirs
+    delete job.whole
+    delete job.noted
     job.you = false
     job.say = "Having a look" // not what it did before they took over
     delete job.because
@@ -864,6 +899,7 @@ function openFloor(o: Deps) {
       }
     } else if (news.told === "awake") {
       world.awake = news.awake
+      if (news.awake) woken = false // the next time it sleeps, it is woken again
       setLocked(news.locked)
       if (news.awake) for (const job of jobs.values()) expire(job) // timers stand still while it sleeps
       all()
@@ -895,6 +931,7 @@ function openFloor(o: Deps) {
   const offTold = hands.onTold(told)
   const offHere = hands.onHere(here => {
     Object.assign(world, { awake: true, see: true, click: true })
+    woken = false
     setLocked(false)
     watched = ""
     covered.clear() // new hands tell it again
@@ -1082,7 +1119,19 @@ function openFloor(o: Deps) {
     save(job)
   }
 
-  const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show"> = {
+  const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show" | "screen"> = {
+    async screen({ job: id, on }) {
+      const job = live(id)
+      if (typeof on !== "boolean") throw sorry()
+      if (!job.you || o.friend?.(job.id) !== undefined) throw new Sorry("Take over first.")
+      if (on && world.locked) throw new Sorry("Your Mac is locked.")
+      if (on === (job.whole === true)) return
+      if (on) {
+        job.whole = true
+        note(job, "You looked at and used your whole screen")
+      } else delete job.whole
+      save(job)
+    },
     async ask(details) {
       const { words, mostCents, after, recipe, blanks, record: recorded, room } = details
       if (recipe === undefined) {
@@ -1267,7 +1316,11 @@ function openFloor(o: Deps) {
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
     /** Whether they took that job over to unlock the Mac, and it is still locked. */
     unlocking: (job: Id) => { const going = jobs.get(job); return !!going && unlocking(going) },
-    /** That may have changed for a job. */
+    /** Whether they have switched that job to the whole screen, and still have it. */
+    whole: (job: Id) => { const going = jobs.get(job); return !!going && whole(going) },
+    /** One step for what they did alone while they have the window, such as copying from their Mac. */
+    note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },
+    /** That, or the whole screen, may have changed for a job. */
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
     /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {

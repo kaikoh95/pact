@@ -23,6 +23,12 @@ extension Acts {
     if let at = ask.at, at.count == 2 {
       point = CGPoint(x: seen.frame.minX + at[0], y: seen.frame.minY + at[1])
       guard seen.frame.contains(point) else { return .not(.covered) }
+      // A finger on what lies over the window scrolls that.
+      if let above = over(seen, at: point) {
+        guard let window = above else { return .not(.secret) }
+        Touch.wheel(window, at: point, by: CGVector(dx: ask.by[0] * seen.frame.height, dy: ask.by[1] * seen.frame.height))
+        return .did(.scroll)
+      }
     } else if let mark = ask.mark {
       point = try await target(ask.window, mark: mark, marks: marks).middle
     } else {

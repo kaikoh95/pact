@@ -7,7 +7,7 @@ import type { Control, Sight } from "./hand.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
-import { asksPrivate, clean, hide, hideText, privateField, visible } from "./private-fields.ts"
+import { asksPrivate, clean, hide, hideText, privateField, onlyTheirs, visible } from "./private-fields.ts"
 import { title } from "./title.ts"
 
 export type { Got, Use } from "./brains/brain.ts"
@@ -52,6 +52,15 @@ function header({ title, app, url }: Sight["window"]): string {
 /** Said to the AI under the window's name. A browser stops drawing a window that another hides, while presses still reach it. */
 export const COVERED = "Another window covers all of this one, so its app may have stopped drawing it: the picture and this list may be old."
 
+/** A window that lies over the one it works in, in Pact's own words. What that window says is quoted. */
+function above(over: NonNullable<Sight["over"]>[number]): string {
+  const title = over.title.trim() ? ` ${quoted(over.title)}` : ""
+  const says = over.words.length ? ` It says: ${over.words.slice(0, 12).map(words => quoted(words, 120)).join(", ")}.` : ""
+  if (over.system) return `A prompt of the Mac itself${title} lies over this window. Only they can answer it, and nothing reaches it from here. Use hand_over, and say what it asks for.`
+  if (onlyTheirs(over)) return `A prompt of ${flat(over.app, 100)}${title} lies over this window.${says} It asks for something that is theirs alone, so use hand_over.`
+  return `A smaller window of ${flat(over.app, 100)}${title} lies over this window.${says} Nothing in it has a number: get a picture with look, and point to what you need in it.`
+}
+
 type One = { control: Control } | { words: string }
 
 const worded = (text: string) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
@@ -78,9 +87,9 @@ function inTurn(controls: Control[], words: string[]): One[] {
 
 /** whole: the mark of a list whose every option is to be shown. */
 export function shown(sight: Sight, all = false, whole?: string): string {
-  const { window, controls, words, more } = clean(sight)
+  const { window, controls, words, more, over } = clean(sight)
   const most = all ? 60_000 : 12_000
-  const lines = [header(window), ...(window.covered ? [COVERED] : []), ...(more.up ? ["More above."] : [])]
+  const lines = [header(window), ...(window.covered ? [COVERED] : []), ...(over ?? []).slice(0, 4).map(above), ...(more.up ? ["More above."] : [])]
   for (const one of inTurn(controls, words)) {
     if ("control" in one) lines.push(`${one.control.mark} ${describe(one.control, all || one.control.mark === whole)}`)
     else if (flat(one.words, 1000)) lines.push(`| ${flat(one.words, 1000)}`)
@@ -323,6 +332,16 @@ export function openTools(floor: Floor, actor: Actor) {
         if (!job.windows.length) return { words: answers.nothingOpen }
         const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
         return sight ? answer(job, { sight }, { all: d.all }) : answer(job, { words: answers.nothingOpen })
+      }
+      case "screen": {
+        // what is on their screen stays with them: never for a part of somebody else's job, or a job that a room sees
+        if (job.kept.part || job.kept.room !== undefined) return { words: answers.screenTheirs }
+        const taken = job.taken.n
+        const seen = await actor.screen(job, signal)
+        if (seen === "taken") return answer(job, await actor.interrupted(job, taken, signal))
+        if (seen === "failed") return { words: answers.noScreen }
+        const front = seen.front.slice(0, 12).map(one => `- ${flat(hideText(one.app), 100)}${one.title.trim() ? ` ${quoted(hideText(one.title), 120)}` : ""}`)
+        return { words: [...job.notices.splice(0), answers.screen, ...front].join("\n"), picture: seen.picture }
       }
       case "wait": return wait(job, d, signal)
       case "ask": return question(job, d, signal)

@@ -35,7 +35,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   switch: false, door: false, // see AT_THE_MAC_ONLY
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
-  live: true, touch: true, keys: true, enter: true,
+  live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
   code: true, pair: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,

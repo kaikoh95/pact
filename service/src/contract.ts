@@ -124,6 +124,7 @@ export type Job = JobLine & {
   control: "pact" | "you" | "friend" // friend: someone the owner let in has the window
   covered?: true // another window on the Mac hides all of its window, so the live picture may stand still
   unlocking?: true // they are unlocking the Mac: their own live picture is its locked screen, whether or not the job has a window
+  whole?: true // they switched to the whole screen: their own live picture is that, and their finger and keys go to it
   plan: PlanStep[]
   steps: Step[]
   chat: Message[]
@@ -336,6 +337,9 @@ export type Commands = {
   keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // what the phone's keyboard or Pact's own did. key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void] // straight to the private field the caret is in, and nowhere else
   back: [{ job: string; signed?: Event }, void]
+  screen: [{ job: string; on: boolean }, void] // the whole screen in place of the job's window, while they are in control. Their own only
+  copy: [{ job: string }, { text: string }] // the Mac's clipboard as text, to their own device, while they are in control
+  paste: [{ job: string; text: string }, void] // their device's clipboard to the Mac's, and ⌘V where they are
   stop: [{ job: string }, void]
   call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void] // pressed: the hold button is down now. talking: in a room, to their Pact

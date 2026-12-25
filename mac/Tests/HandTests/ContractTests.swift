@@ -33,12 +33,28 @@ struct ContractTests {
     #"{"id":27,"do":"drag","with":{"window":3,"from":[1,2],"to":[3,4],"seen":5}}"#,
     #"{"id":28,"do":"cleanEnd","with":{"part":"one"}}"#,
     #"{"id":29,"do":"stay","with":{"on":true}}"#,
-    #"{"id":29,"do":"open","with":{"url":"http://a.example/","clean":{"part":"one","door":5,"folder":"/x"}}}"#,
+    #"{"id":30,"do":"open","with":{"url":"http://a.example/","clean":{"part":"one","door":5,"folder":"/x"}}}"#,
+    #"{"id":31,"do":"live","with":{"window":0,"longest":1280,"rate":1000000,"blank":[],"whole":true}}"#,
+    #"{"id":32,"do":"live","with":{"window":3,"longest":1280,"rate":1000000,"blank":[],"over":true}}"#,
+    #"{"id":33,"do":"screen","with":{"at":[0.5,0.25],"right":true}}"#,
+    #"{"id":34,"do":"screen","with":{"at":[0.5,0.25],"to":[0.6,0.3]}}"#,
+    #"{"id":35,"do":"screen","with":{"words":"hi","keys":"cmd+v"}}"#,
+    #"{"id":36,"do":"screenLook","with":{"longest":1568,"black":[4],"window":3,"blank":["card"]}}"#,
+    #"{"id":37,"do":"clipGet","with":{}}"#,
+    #"{"id":38,"do":"clipSet","with":{"text":"hi"}}"#,
+    #"{"id":39,"do":"pick","with":{}}"#,
+    #"{"id":40,"do":"textOf","with":{"file":"/x.pdf"}}"#,
+    #"{"id":41,"do":"unlock","with":{"at":[0.5,0.5]}}"#,
+    #"{"id":42,"do":"wake","with":{}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...29))
+    #expect(read.map(\.id) == Array(1...42))
+    guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
+    #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil)
+    guard case .live(let live) = read[30].1 else { return #expect(Bool(false), "not a live") }
+    #expect(live.window == 0 && live.whole == true && live.over == nil)
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
     #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil && point.mark == "4")
     guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }

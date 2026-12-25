@@ -27,7 +27,7 @@ export type Viewer = {
 }
 
 export function openViewing(o: {
-  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking">>
+  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "whole">>
   direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
   /** The window that somebody in a room shows from their Mac, asked for as the job "far/<room>/<person>". */
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
@@ -39,7 +39,9 @@ export function openViewing(o: {
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
 
     // Whoever may type what is private is the person themselves: while they unlock the Mac, they see its locked screen.
-    const windowOf = (job: string) => o.jobs.unlocking?.(job) && reach.may("enter", { job }) ? LOCK_SCREEN : o.jobs.window(job)
+    // And the whole screen, while they have switched to it, is for them alone in the same way.
+    const wholeOf = (job: string) => !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && reach.may("screen", { job, on: true }) && reach.may("enter", { job })
+    const windowOf = (job: string) => (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? LOCK_SCREEN : o.jobs.window(job)
 
     function stop() {
       const was = now
@@ -102,11 +104,14 @@ export function openViewing(o: {
         if (window === undefined) throw new Sorry("This job has no window open.")
         if (now?.job === job) return now.live.fresh()
         stop()
+        let whole = wholeOf(job) // whether window 0 is the whole screen, not the locked one
         const one: NonNullable<typeof now> = {
           job, window, off: [],
           live: openLive({
             hands: o.hands, window,
-            may: () => reach.may("live", details) && windowOf(job) === one.window,
+            may: () => reach.may("live", details) && windowOf(job) === one.window && wholeOf(job) === whole,
+            own: reach.may("screen", { job, on: true }),
+            whole: () => whole,
             far: wire.signal !== undefined,
             meeting: piece => wire.picture?.(piece),
             behind: () => wire.behind,
@@ -126,7 +131,8 @@ export function openViewing(o: {
             if (other !== job) return
             const next = windowOf(job)
             if (next === undefined) return stop()
-            if (next !== one.window) { one.window = next; one.live.to(next) }
+            const is = wholeOf(job)
+            if (next !== one.window || is !== whole) { one.window = next; whole = is; one.live.to(next) }
           }) ?? (() => {}),
         )
         direct(one)

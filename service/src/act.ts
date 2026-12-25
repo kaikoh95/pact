@@ -15,7 +15,7 @@ import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
-import { clean, hide, hideText, privateField, privateNames, visible } from "./private-fields.ts"
+import { clean, hide, hideText, onlyTheirs, privateField, privateNames, visible } from "./private-fields.ts"
 import type { Asking } from "./questions.ts"
 import { difference, shown } from "./tools.ts"
 
@@ -278,6 +278,9 @@ const overlaps = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => x < a + c && a < 
 const contains = ([x, y, w, h]: Frame, [px, py]: [number, number]) => px >= x && px <= x + w && py >= y && py <= y + h
 const at = (controls: Control[], point: [number, number]) =>
   controls.filter(control => contains(control.at, point)).sort((a, b) => a.at[2] * a.at[3] - b.at[2] * b.at[3])[0]
+/** What a place in the picture means. Where another window lies over this one, that is in the picture there, and no
+ *  control of the window under it is meant. */
+const pointed = (sight: Sight, point: [number, number]) => sight.over?.some(one => contains(one.at, point)) ? undefined : at(sight.controls, point)
 
 export function box(sight: Sight, frame: Frame): Box {
   const [, , width, height] = sight.window.frame
@@ -682,7 +685,7 @@ export function openAct(floor: Floor) {
     // a place in the picture means the thing that was there, wherever it is now
     if (wanted.act === "point" && mark === undefined) {
       const scale = job.pictured!.scale
-      control = at(whole.controls, [wanted.at[0] / scale, wanted.at[1] / scale])
+      control = pointed(whole, [wanted.at[0] / scale, wanted.at[1] / scale])
     }
     return judge(job, wanted, whole, control, signal)
   }
@@ -1423,7 +1426,10 @@ export function openAct(floor: Floor) {
     }
     if (wanted.act === "point") {
       if (job.pictured?.window !== window) return notDone("gone", answers.noPicture)
-      control = at(from.controls, [wanted.at[0] / job.pictured.scale, wanted.at[1] / job.pictured.scale])
+      const spot: [number, number] = [wanted.at[0] / job.pictured.scale, wanted.at[1] / job.pictured.scale]
+      // a prompt for a passkey, a password or the Mac's own is never answered by an AI
+      if (from.over?.some(one => contains(one.at, spot) && onlyTheirs(one))) return notDone("refused", answers.private, from)
+      control = pointed(from, spot)
     }
     if (wanted.act === "keys" || wanted.act === "type") control ??= from.controls.find(one => one.focused)
 
@@ -1604,7 +1610,29 @@ export function openAct(floor: Floor) {
     }
   }
 
-  return { act, ready, look, give, handOver, interrupted, blocked, secondYes }
+  /**
+   * The whole screen, once, to see what is in the way outside the job's window. Never while it is the person's.
+   * Windows of a place that is closed to an AI are black in it, as are Pact's own and the private fields of the job's
+   * own window. It is looked at, never used: nothing here presses anything outside the window.
+   */
+  async function screen(job: Going, signal: AbortSignal): Promise<{ picture: string; front: { app: string; title: string }[] } | "taken" | "failed"> {
+    if (!await floor.until(job, () => !!job.end || floor.free(job), signal) || job.end) return "taken"
+    const taken = job.taken.n
+    try {
+      const { windows } = await floor.hands.ask("windows", {}, { signal })
+      const shut = windows.filter(one => closed({ app: one.bundle, ...(hostOf(one.url) && { site: hostOf(one.url)! }) }, one.url))
+      const window = job.windows.at(-1)
+      const seen = await floor.hands.ask("screenLook", { longest: PICTURE, black: shut.map(one => one.id), ...(window !== undefined && { window }), blank: privateNames }, { signal })
+      if (job.taken.n !== taken || theirs(job)) return "taken"
+      const id = newId()
+      floor.store.anyway("step", id, { id, words: "Looked at the whole screen", who: "pact", at: floor.now(), state: "done" }, job.id)
+      return seen
+    } catch {
+      return signal.aborted || job.taken.n !== taken ? "taken" : "failed"
+    }
+  }
+
+  return { act, ready, look, give, handOver, interrupted, blocked, secondYes, screen }
 }
 export type Actor = ReturnType<typeof openAct>
 

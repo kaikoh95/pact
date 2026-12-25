@@ -200,10 +200,18 @@ public actor Hands {
     // MARK: - 0.3: a room this Mac opened is on
     case .stay(let ask): Stay.shared.set(ask.on); return Nothing()
     // MARK: - live picture
-    case .live(let ask): try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank); return Nothing()
+    case .live(let ask):
+      try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank, whole: ask.whole == true, over: ask.over == true)
+      return Nothing()
     case .liveNext: await living.next(); return Nothing()
     case .liveChange(let ask): await living.change(rate: ask.rate, fresh: ask.fresh == true); return Nothing()
     case .unlock(let ask): return try await Lock.act(ask)
+    // MARK: - the whole screen, and the clipboard
+    case .screen(let ask): return try await Whole.act(ask)
+    case .screenLook(let ask): return try await Whole.look(ask)
+    case .clipGet: return ["text": Clip.get()]
+    case .clipSet(let ask): Clip.set(ask.text); return Nothing()
+    case .wake: return ["woke": await Lock.wakeForWork()]
     }
   }
 

@@ -38,5 +38,18 @@ enum Shortcut: Equatable {
     else { self = .key(code, flags) }
   }
 
+  /// The key itself and what is held with it, for where it goes as a real key press: on the whole screen.
+  static func pressed(_ words: String) throws -> (code: CGKeyCode, flags: CGEventFlags) {
+    var parts = words.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+    let key = parts.popLast() ?? ""
+    var flags: CGEventFlags = []
+    for part in parts {
+      guard let flag = modifiers[part] else { throw unknown }
+      flags.insert(flag)
+    }
+    guard let code = named[key] ?? (key.count == 1 ? key.first.flatMap { letters[$0] } : nil) else { throw unknown }
+    return (code, flags)
+  }
+
   private static let unknown = Sorry("Pact doesn't know that key.")
 }
