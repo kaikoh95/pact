@@ -154,14 +154,12 @@ test("a file that can't be opened doesn't stop the server", async () => {
   assert.equal((await raw("/")).status, 200)
 })
 
-/** A promise, and the way to keep it. */
 function held() {
   let release = () => {}
   const kept = new Promise<void>(done => (release = done))
   return { kept, release }
 }
 
-/** Stands in for the build: writes a small site that says `words`, and stops half-way while held. */
 function maker() {
   const made = {
     words: "first",
@@ -191,7 +189,6 @@ function maker() {
   return made
 }
 
-/** What the server answers for the page, its style sheet and a picture. */
 async function look(server: Server) {
   const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const seen = []
@@ -207,10 +204,8 @@ async function look(server: Server) {
   return seen
 }
 
-/** A folder for one test's builds. */
 const scratch = () => mkdtemp(join(tmpdir(), "pact-builds-"))
 
-/** A preview that builds in a folder of its own, closed and cleared when the test ends. */
 async function start(t: TestContext, make: (out: string) => Promise<void>) {
   const builds = await scratch()
   const site = await preview({ port: 0, make, builds, watching: [] })
@@ -292,7 +287,6 @@ test("one build behind is kept, never more", async t => {
   assert.deepEqual(there(), [false, false, false], "after closing")
 })
 
-/** Starts serve.ts as the preview does, with a temporary folder of its own. */
 async function run(t: TestContext, port: number) {
   const builds = await scratch()
   const child = spawn(process.execPath, [fileURLToPath(new URL("../serve.ts", import.meta.url))], {
@@ -308,7 +302,6 @@ async function run(t: TestContext, port: number) {
   let said = "",
     wrong = ""
   child.stderr.on("data", part => (wrong += part))
-  // Where it says it is, or nothing if it ends without saying.
   const at = new Promise<string | null>(done => {
     child.stdout.on("data", part => {
       said += part
@@ -388,10 +381,8 @@ test("a folder that can't be removed doesn't stop the server", async t => {
 test("the preview's builds aren't kept in the system's temporary folder", async t => {
   const usual = fileURLToPath(new URL("../.preview", import.meta.url))
   const had = existsSync(usual)
-  // Only an empty folder is taken away, so a running preview's is left alone.
   t.after(() => (had ? undefined : rmdir(usual).catch(() => {})))
   let given = ""
-  // It writes nothing, so there is no site and the preview doesn't start.
   const make = async (out: string) => void (given = out)
   await assert.rejects(preview({ port: 0, make, watching: [] }))
   assert.ok(given.startsWith(usual + sep), given)
@@ -404,7 +395,6 @@ test("starting clears what a preview that is gone left, and nothing else", async
   const builds = await scratch()
   const made = maker()
   const running = `build-${process.pid}-inUse1`
-  // Someone's own folder, which only starts like a build's.
   const notes = `build-${gone.pid}-my-notes`
   for (const name of [
     `build-${gone.pid}-old123`,
@@ -481,7 +471,6 @@ test("a part of a file can be asked for", async () => {
     for (const method of ["GET", "HEAD"]) {
       const answer = await get("/film.mp4", { method, headers: row.headers })
       const name = `${method}, ${row.name}`
-      // A range is for GET alone: a HEAD is told about the whole file.
       const want = method === "GET" ? row : all(row.name, row.headers)
       assert.equal(answer.status, want.status, name)
       assert.equal(answer.headers.get("content-range"), want.range, name)
@@ -501,7 +490,6 @@ test("a part of a page that isn't there is the whole answer", async () => {
 
 test("a client that goes away closes the file", { timeout: 10_000 }, async t => {
   await writeFile(join(folder, "site/big.mp4"), Buffer.alloc(20 * 1024 * 1024))
-  // Only watches: each file is still opened for real.
   const real = fs.createReadStream
   const opened: fs.ReadStream[] = []
   const reads = t.mock.method(fs, "createReadStream", (...given: Parameters<typeof real>) => {
@@ -552,7 +540,6 @@ test("a save while it is stopping starts no build", async t => {
   const moving = site.again()
   await made.started.kept
   const closing = site.close()
-  // By now it has stopped listening and waits for the build.
   await new Promise(done => site.server.once("close", done))
   await setImmediate()
   const late = site.again()
@@ -598,7 +585,6 @@ test("a saved file leads to one more build", { timeout: 5000 }, async t => {
   const words = join(sources, "deeper/words.txt")
   await mkdir(join(sources, "deeper"))
   await writeFile(words, "as it was")
-  // Only watches: each watcher is real, and its closing is noted.
   const real = fs.watch
   const closed: { mock: { callCount(): number } }[] = []
   const watches = t.mock.method(fs, "watch", (...given: Parameters<typeof real>) => {
@@ -630,7 +616,6 @@ test("a saved file leads to one more build", { timeout: 5000 }, async t => {
   await writeFile(words, "saved once")
   await writeFile(words, "saved twice")
   // macOS may start reporting only after those two, so it is saved again every 200 ms or so.
-  // Ends when the new words are served, or when the test's time is up.
   for (let look = 1; !t.signal.aborted && (await served()) !== "<h1>saved twice</h1>"; look++) {
     await pause(20)
     if (look % 10 === 0) await writeFile(words, "saved twice")
@@ -645,7 +630,6 @@ test("a saved file leads to one more build", { timeout: 5000 }, async t => {
   )
 })
 
-/** Stands in for fs.watch: nothing is watched, and what was asked for is noted. */
 function standIn(t: TestContext) {
   const asked: { folder: string; options: unknown; watcher: EventEmitter }[] = []
   const watches = t.mock.method(fs, "watch", (folder: string, options: unknown) => {
@@ -708,7 +692,6 @@ test("a save during the first build isn't missed", { timeout: 5000 }, async t =>
   const sources = await scratch()
   const words = join(sources, "words.txt")
   await writeFile(words, "as it was")
-  // Only listens in: each watcher is real, and what it hears is noted.
   const real = fs.watch
   const watcherHas = { heard: false }
   const watches = t.mock.method(fs, "watch", (...given: Parameters<typeof real>) => {
@@ -736,7 +719,7 @@ test("a save during the first build isn't missed", { timeout: 5000 }, async t =>
     await rm(builds, { recursive: true, force: true })
     await rm(sources, { recursive: true, force: true })
   })
-  await made.started.kept // the first build has read the words
+  await made.started.kept
   // Saved while the first build is held, and again until the watcher has heard something. It is
   // always saved first: macOS can report the writing from before the watch began.
   await writeFile(words, "saved meanwhile")
@@ -744,7 +727,6 @@ test("a save during the first build isn't missed", { timeout: 5000 }, async t =>
     await pause(20)
     if (look % 10 === 0) await writeFile(words, "saved meanwhile")
   }
-  // Long enough for the rebuild to have been asked for (60 ms), with the first build still held.
   await pause(150)
   made.hold.release()
   made.hold = null

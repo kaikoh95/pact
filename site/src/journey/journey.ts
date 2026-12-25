@@ -1,4 +1,3 @@
-// Runs the drawing and answers the page. The page owns every word and button; this owns the canvas.
 import { due, framesPerSecond } from "./awake.ts"
 import { firstView } from "./first.ts"
 import { free, light } from "./light.ts"
@@ -24,14 +23,11 @@ export interface JourneyOptions {
 }
 export type Journey = Awaited<ReturnType<typeof createJourney>>
 
-// Room for the name under an avatar, and the one moment used for still pictures.
 const NAME_SPACE = 70,
   CALM = 2.4
-// How sharp, and how long to wait for a graphics chip that dropped out.
 const PIXELS = 4.6e6,
   SHARPEST = 2,
   PATIENCE = 4000
-// The story waits while less of it than ENOUGH is in view. AWAKE is where in its turns the avatar in the circle is once it has calmed down.
 const ENOUGH = 0.3,
   AWAKE = 17.8
 
@@ -76,12 +72,10 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     return Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(PIXELS / (w * h)))
   }
 
-  // Measures the pick boxes, for the first view.
   function waiting() {
     const { w, h } = size(),
       frame = canvas.getBoundingClientRect(),
       boxes = Object.entries(slots()).map(([name, r]): Parameters<typeof firstView>[0][number] => {
-        // Room for the tallest one. On a phone they stand shoulder to shoulder.
         const px = clamp(Math.min((r.height - NAME_SPACE) / 0.87, r.width * 1.25 + 20), 60, 470)
         return [
           name as Avatar,
@@ -125,13 +119,11 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       )
   }
 
-  // The avatar in the page's own round window. It is drawn on the big canvas and copied before anyone sees it there, so there is one set of pictures and one graphics chip in use.
   function drawFace() {
     const pen = away ? beyond : inside
     if (!pen || !mood) return
     face ??= createFace(L, own!)
     const to = pen.canvas
-    // Out of the circle it flies back to the circle's size, so it is made for the larger of the two and never enlarged.
     const wide = Math.max(to.clientWidth, away ? circle!.clientWidth : 0) || 1
     const px = Math.round(wide * Math.min(window.devicePixelRatio || 1, 2)),
       [left, top] = [canvas.width, canvas.height].map(all => Math.floor((all - px) / 2)) as [
@@ -146,7 +138,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     L.clear()
   }
 
-  // Drawing gets less sharp before it gets slow. If that doesn't help, the wait was somewhere else and it goes back.
   const pace = { sum: 0, n: 0, before: 0, done: false }
   function keepPace(dt: number) {
     if (pace.done || dt > 0.2) return
@@ -176,8 +167,7 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     const { w, h } = size()
     if (L.resize(w, h, ratio()) && !lost && !over) draw(0)
   }
-  // Whether the film has the whole screen, as an element or in an iPhone's own player. Asked every time, never
-  // remembered: an iPhone can leave its player without saying so.
+  // Asked every time, never remembered: an iPhone can leave its player without saying so.
   const film = document.querySelector<HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }>(
     "video",
   )
@@ -223,7 +213,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   function wake() {
     if (!frame && moving()) frame = requestAnimationFrame(loop)
   }
-  // One picture, for when nothing is moving.
   function once() {
     if (lost || over) return
     if (still) now = CALM
@@ -237,7 +226,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     else once()
   }
 
-  // Changes the picture behind a short fade, so a jump never looks like a glitch. The story itself has already moved, so no press is lost.
   function fade() {
     clearTimeout(turn)
     canvas.style.transition = "opacity .16s"
@@ -281,14 +269,12 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
   }
   function setStill(on: boolean) {
     still = on
-    // A new story means it went to the still picture of its step, or on from it, which is a jump.
     const before = telling.story
     telling.setStill(on)
     if (telling.story === before) refresh()
     else fade()
   }
 
-  // A graphics chip that drops the drawing is usually back within a second or two. If it isn't, the page carries on without a drawing.
   const patience = () => {
     clearTimeout(wait)
     wait = setTimeout(
@@ -380,7 +366,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     look(name: Avatar | null) {
       looked = name
     },
-    // How the avatar in the page's round window feels, "calm" or "surprised", and which of the three it is. Null while the window isn't there.
     mood(what: string | null, name: Avatar) {
       if (what === mood && name === own) return
       if (name !== own) {
@@ -404,7 +389,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
       away = yes
       if (over) return
       const [{ canvas: old }, next] = yes ? [inside!, beyond] : [beyond, inside!]
-      // While the graphics chip is gone nothing new can be drawn, so the last picture goes along with the avatar.
       if (lost) {
         next.canvas.width = old.width
         next.canvas.height = old.height
@@ -423,7 +407,6 @@ export async function createJourney(canvas: HTMLCanvasElement, options: JourneyO
     answer,
     setStill,
     destroy,
-    // Moves it on or back by a number of steps, smoothly, and says how many are left before it stops.
     push(steps: number) {
       if (mode !== "telling") return
       telling.push(steps)

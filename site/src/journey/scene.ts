@@ -1,4 +1,3 @@
-// What is drawn at any moment of the story. "t" is story time and stops at the question. "now" keeps the light moving.
 import { HUE, KIND } from "./light.ts"
 import type {
   Avatar,
@@ -14,10 +13,8 @@ import type { Curve, Point, Sample } from "./path.ts"
 import { HOLD, RETURN } from "./story.ts"
 import type { Rect, View } from "./story.ts"
 
-// Where an avatar waits to be picked: its feet, and the side of its picture.
 export type Place = Point & { size: number }
 export type Places = Record<Avatar, Place>
-// The view, half its width in the world, and where the words are from its middle, in pixels.
 export type SceneView = View & { half: number; word: Point }
 interface Moving {
   t: number
@@ -36,7 +33,6 @@ interface Move extends Moving {
 }
 type Traveller = ReturnType<typeof traveller>
 
-// Where things stand, in the story's world. Pictures are placed by their middle.
 const HOME: Point = [700, 1000],
   PALM: Point = [313, 748],
   ORBS: [Point, Point, Point] = [
@@ -60,14 +56,12 @@ const page = (x: number, y: number): Point => [
   ],
   UNIT = SCREEN[2] / 1600
 
-// The small avatar's home on the Mac's screen: its top is exactly on the shop window's top edge.
 const WINDOW_TOP = 46,
   ROUND = 82,
   [CX, CY] = page(800, WINDOW_TOP + ROUND),
   R = ROUND * UNIT
 const add = (i: number): Rect => [90 + i * 507.33, 812, 268, 74],
   beside = (i: number) => page(add(i)[0] + 352, 894)
-// The checkout that follows the shop: its three boxes, and where and when each digit goes in.
 const PANEL: Rect = [...page(800, 232), 580 * UNIT, 706 * UNIT],
   FIELDS = (
     [
@@ -90,7 +84,6 @@ const DIGITS = [
   ...[0, 1, 2].map((i): [number, number, number] => [1147 + 27 * i, 674, 17.95 + i * 0.1]),
 ].map(([x, y, t]): [number, number, number] => [...page(x, y), t])
 
-// Water sits low and wide, so it is drawn smaller and its light is lower down than the others'.
 export const SHARE: Record<Avatar, number> = { fire: 1, water: 0.917, grass: 1 }
 const BELLIES: Record<Avatar, Point> = { fire: [700, 864], water: [700, 918], grass: [700, 868] }
 const wishTo = (b: Point) =>
@@ -124,7 +117,6 @@ const streamsFrom = (b: Point) => [
     [1290, 800],
   ),
 ]
-// One path from the Mac to the doorstep. The lamp rides it, and the three streams braid along it, straight through the ring.
 const ROAD: Point[] = [
     [1925, 652],
     [2010, 592],
@@ -187,7 +179,6 @@ const RISE: Record<Avatar, number> = { fire: 0.4, water: 0.29, grass: 0.42 },
 const blink = (now: number, seed: number) =>
   Math.max(0, 1 - Math.abs(((now + seed * 1.7) % 4.3) - 0.1) / 0.09) ** 0.6
 
-// Small pieces that leave a moving stream: embers rise, droplets fall, leaves turn.
 function pieces(m: Moving, kind: Tint, t: number, wide: number) {
   const list: Mote[] = [],
     id = KIND[kind],
@@ -228,7 +219,6 @@ function pieces(m: Moving, kind: Tint, t: number, wide: number) {
   }
   return list
 }
-// A burst in every direction, for a landing or a pop.
 function burst(x: number, y: number, kind: Tint, s: number, n = 18, far = 90): Mote[] {
   if (s <= 0 || s > 0.9) return []
   const id = KIND[kind]
@@ -247,8 +237,6 @@ function burst(x: number, y: number, kind: Tint, s: number, n = 18, far = 90): M
   })
 }
 
-// An avatar on the move: it pours into a stream, crosses, and gathers again.
-// Each move leaves at t, takes T, and ends at "size". "born" arrives from nowhere, and "gone" doesn't gather at the end.
 function traveller(kind: Avatar, moves: Move[]) {
   const rise = RISE[kind]
   return (L: Light, t: number, look: AvatarOptions = {}) => {
@@ -273,7 +261,6 @@ function traveller(kind: Avatar, moves: Move[]) {
         { alpha: (p < 1 ? 1 : 1 - soft(p, 1.1, 1.46)) * smooth(p / 0.06), drop: p < 0.5 },
       )
     if (p < 0.36 && !m.born) {
-      // the body pours into the stream it has just started
       const k = smooth(p / 0.36),
         [x, y, dx, dy] = m.path.at(len * 0.14 * k),
         s = from * (1 - 0.82 * k)
@@ -313,7 +300,6 @@ function traveller(kind: Avatar, moves: Move[]) {
     return k
   }
 }
-// Paths for travellers run through the middle of the body, so a place given by its feet is lifted by this much.
 const chest = (kind: Avatar, [x, y]: Point, size: number): Point => [x, y - size * RISE[kind]]
 
 export function createScene(
@@ -377,11 +363,9 @@ export function createScene(
         motes: 60,
       },
     ])
-  // Only those who were waiting there leave.
   const gone = start
     ? [ben, ana].filter(kind => slots![kind]).map(kind => traveller(kind, leave(kind)))
     : []
-  // Its ways out from the round window keep to the gaps between the lamps, so neither it nor its line runs over a word.
   const big = 640 * UNIT * SHARE[own],
     desk = mid(own, page(530, 930), big),
     toDesk = [page(690, 214), page(590, 330), page(540, 480)]
@@ -441,7 +425,6 @@ export function createScene(
       },
     ],
     onScreen = traveller(own, trips)
-  // The line follows the back of the avatar when it leaves, swings across with it from one place to the next, and is drawn in again as it comes home.
   function tie(t: number) {
     const i = trips.findLastIndex(trip => t >= trip.t)
     if (i < 0) return
@@ -450,7 +433,6 @@ export function createScene(
       gone = p < 0.36 ? 0.14 * smooth(p / 0.36) : mix(0.14, 1, smooth((p - 0.36) / 0.64)),
       before = ways[i - 1],
       after = ways[i]
-    // From the edge of the round window to a distance along the way.
     const line = (way: Curve, to: number) => {
       let from = R * 0.5
       while (
@@ -517,7 +499,6 @@ export function createScene(
       },
     ]),
   ])
-  // Ana's Pact sends a small one of itself to look at the parcel, the way yours works on the Mac's screen.
   const visitor = traveller(ana, [
     {
       t: Y + 4.1,
@@ -539,7 +520,6 @@ export function createScene(
   const hue = HUE[own],
     kinds = [own, ben, ana]
 
-  // A stream that stays once it has arrived.
   const stream = (
     path: Curve,
     t: number,
@@ -600,7 +580,6 @@ export function createScene(
       working = own === "fire" && t > 4.02 && t < Y + 11.2,
       work = swell(t, 3.95, 4.5, Y + 10.9, Y + 11.2),
       shut = blink(now, 1)
-    // The body flares for a moment when the wish lands, and again when the work is done.
     const flare =
       (own === "fire" ? 0.9 : 0.5) *
       Math.max(
@@ -637,7 +616,6 @@ export function createScene(
 
   function machines(t: number, now: number, there: number) {
     STREAMS.forEach((path, i) => stream(path, t, 6.35 + i * 0.13, 1.75, own, 13))
-    // Its AI looks, picks and gets it sent. Each part wakes with a bounce when its light arrives, then keeps itself busy.
     ORBS.forEach(([x, y], i) => {
       const s = t - 7.0 - i * 0.14,
         lit = soft(s, 0, 0.45),
@@ -707,7 +685,6 @@ export function createScene(
       const [bx, by] = page(add(1)[0] + 134, add(1)[1] + 37)
       L.ripple(bx, by, 14 + 120 * (1 - Math.exp(-4 * press)), 0.55 * (1 - press / 0.7), 6, hue)
     }
-    // Whatever is being used is in front, so the window lets the page through while the person asks for the other lamp and while they type.
     const open =
         soft(t, 8.3, 8.8) *
         (1 - 0.66 * (swell(t, 11.95, 12.3, 12.95, 13.3) + swell(t, 15.8, 16.1, 18.45, 18.8))),
@@ -723,7 +700,6 @@ export function createScene(
         blink: blink(now, 2),
         seed: 2,
       })
-    // It shuts its eyes and up come its hands. They stay there until the person is done.
     L.homeFront(x, y, R, hue, open)
     const hiding = t > 15.78 && t < 18.58,
       s = t - (t < 17 ? 15.78 : 18.58),
@@ -741,7 +717,6 @@ export function createScene(
         ...(hiding && { pose: "hide" }),
       })
   }
-  // The person's own part: a gold ring on the box in use, and a bead of gold for each digit.
   function card(t: number) {
     if (t < 16) return
     FIELDS.forEach(([x, y, w, h], i) => {
@@ -789,7 +764,6 @@ export function createScene(
     L.motes(pieces({ t: 15.85, T: 0.5, path, motes: 24 }, "gold", t, 8))
   }
 
-  // The person's nudge: a gold drop turns the avatar to the cheaper lamp.
   const NUDGE = {
     t: 11.75,
     T: 0.95,
@@ -832,7 +806,6 @@ export function createScene(
     })
   }
 
-  // The lamp in its bubble. It leaves the screen, rides the stream and waits at the skin.
   const ride = (t: number) => {
     const k = smooth((t - 19.05) / 5.5)
     return RIDE.at(RIDE.length * k)
@@ -860,7 +833,6 @@ export function createScene(
     }
   }
 
-  // Each stream ends just behind the lamp. After the yes they run on to the doorstep, where a check turns them clear.
   function braid(t: number, x: number, side: number) {
     const on = smooth((t - Y - 1) / 1.9),
       clear = soft(t, Y + 6.1, Y + 7.1),
@@ -909,7 +881,6 @@ export function createScene(
       L.ripple(GATE[0], GATE[1], 30 + 360 * (1 - Math.exp(-3 * s)), 0.5 * (1 - s), 9, HUE.gold)
   }
 
-  // The visitor's yes rises from where they pressed it.
   function yes(t: number, view: SceneView) {
     const s = (t - Y) / 0.72
     if (s <= 0 || s >= 1.3) return
@@ -956,7 +927,6 @@ export function createScene(
     kinds.forEach((kind, i) =>
       L.motes(burst(STEP[0], STEP[1] - 30, kind, land - i * 0.04, 14, 150)),
     )
-    // Someone else's look: a clear line goes round the parcel.
     const look = s - 5.25
     if (look > 0)
       L.ring(
@@ -1036,7 +1006,6 @@ export function createScene(
     })
   }
 
-  // Every step has a name on it. Names stay the same size on screen, inside the view and off the moving light.
   function names(t: number, view: SceneView) {
     const h = Math.min(30 / view.zoom, 84),
       under = 1016 + h / 2,
@@ -1068,7 +1037,6 @@ export function createScene(
         lamp = parcel(t, now),
         x = lamp?.x ?? ride(t)[0],
         y = lamp?.y ?? GATE[1]
-      // From back to front.
       gone.forEach(go => t < 2.5 && go(L, t))
       world(t, now, there, dark)
       braid(t, x, 1)
@@ -1099,7 +1067,6 @@ export function createScene(
 }
 const mix3 = (a: number[], b: number[], k: number) => a.map((v, i) => mix(v, b[i]!, k))
 
-// The avatars waiting to be picked. Each one with a place flows in, then stands in it.
 export function createCast(L: Light) {
   const FROM: Record<Avatar, Point> = { water: [-900, -260], fire: [0, 700], grass: [900, -260] },
     made: Partial<Record<Avatar, { key: string; go: Traveller }>> = {}
@@ -1167,11 +1134,8 @@ export function createCast(L: Light) {
   }
 }
 
-// The avatar in the page's own round window, which is 200 units across with its middle at 0, 0. "calm" takes turns: it works, rests, dozes off and wakes up. "surprised" lasts for as long as it is startled.
-// "s" is how long it has felt that way, and "since" how long ago it was last startled.
 const ROUND_TRIP = 21,
   STILL_AT: Point = [3, 2.4]
-// How big each one is in there, how far down it stands, and the clear space beside its head where sleepy letters rise.
 const NEST: Record<Avatar, [number, number, Point, Point]> = {
   fire: [204, 91, [60, -26], [64, -68]],
   water: [194, 62, [-6, -38], [14, -76]],
@@ -1206,7 +1170,6 @@ export function createFace(L: Light, kind: Avatar) {
         sy: 1 - wob + crouch + breath,
         ...(work > (fire ? 0.5 : 0.02) && { pose: "working", ball: fire ? 0.9 : 0.9 * work }),
       })
-      // Small sleepy letters drift up beside its head.
       if (asleep > 0.5)
         for (const from of [0, 0.5]) {
           const z = (now * 0.42 + from) % 1

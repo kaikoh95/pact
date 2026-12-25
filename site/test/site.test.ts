@@ -12,7 +12,6 @@ import { build } from "../build.ts"
 import { STAND_IN } from "../serve.ts"
 import { ART } from "../src/journey/light.ts"
 
-// A made-up address for the built pages: the real one is the deployment's PORTAL setting.
 const HOME = "https://pact.example/"
 const PAGES = ["index.html", "privacy.html", "404.html"]
 let out: string
@@ -26,7 +25,6 @@ after(() => rm(out, { recursive: true, force: true }))
 
 const read = (name: string) => readFile(join(out, name), "utf8")
 
-/** The file behind an address. As on Cloudflare, a page's address leaves out its .html. */
 function file(address: string): string {
   const path = address
     .replace(HOME, "")
@@ -36,7 +34,6 @@ function file(address: string): string {
   return /\.[^/]+$/.test(path) ? path : `${path}.html`
 }
 
-/** Every first group the pattern finds. */
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(one => one[1] ?? "")
 const tags = (html: string) => html.match(/<[a-z][^>]*>/gi) ?? []
 const tag = (html: string, name: string) =>
@@ -56,7 +53,6 @@ test("every file the pages name is there", async () => {
   for (const page of PAGES) named.push(...all(await read(page), /\s(?:href|src|poster)="([^"]*)"/g))
   named.push(...all(await read("style.css"), /url\(\s*["']?([^"')]+)["']?\s*\)/g))
   named.push(...(await manifest()).icons.map(icon => icon.src))
-  // The drawing puts these names together as it loads them.
   named.push(...ART.map(name => `assets/${name}.webp`))
   for (const name of await readdir(out)) {
     if (!name.endsWith(".js")) continue
@@ -64,7 +60,6 @@ test("every file the pages name is there", async () => {
     named.push(...all(script, /(assets\/[\w.-]+\.(?:mp4|webp))/g))
     named.push(...all(script, /["'`](\.\/[\w.-]+\.js)["'`]/g))
   }
-  // An address on another site, such as the portal's, has no file here.
   const looked = named.filter(
     address =>
       !/^(mailto:|#)/.test(address) &&
@@ -132,7 +127,6 @@ test("what loads before the film weighs less than 900 KB", async t => {
   assert.ok(sum < 921_600, said)
 })
 
-/** Width and height as the JPEG's own frame header gives them (SOF0 or SOF2). */
 function jpegSize(bytes: Buffer): [number, number] | null {
   let at = 2
   while (at + 9 < bytes.length && bytes[at] === 0xff) {
@@ -187,7 +181,6 @@ test("every icon has the size it says", async () => {
   assert.ok(icons.length >= 5, `only ${icons.length} icons`)
   for (const { src, sizes } of icons) {
     const bytes = await readFile(join(out, file(src)))
-    // The .ico holds several sizes and says "any"; it only has to be there.
     if (!src.endsWith(".png")) continue
     assert.equal(bytes.toString("latin1", 1, 4), "PNG", src)
     const width = bytes.readUInt32BE(16)
@@ -200,7 +193,6 @@ test("every icon has the size it says", async () => {
       app.icons.some(icon => icon.sizes === wanted),
       wanted,
     )
-  // Browsers and chat apps also ask for this one without being told about it.
   assert.ok(existsSync(join(out, "favicon.ico")))
 })
 
@@ -282,14 +274,12 @@ test("the download is always the newest, and the portal is this deployment's", a
   assert.deepEqual(to("Download for Mac"), ["https://github.com/kaikoh95/pact/releases/latest"])
   for (const link of links.filter(one => one.to.includes("github.com")))
     assert.doesNotMatch(link.to, /\d\.\d/, `${link.to} names a version`)
-  // The portal is at /portal of wherever the site is served: the header's link and the step's are the same.
   assert.deepEqual(to("Portal"), ["/portal"])
   assert.deepEqual(to("Open the portal"), to("Portal"))
   assert.equal(to("Source on GitHub").length, 2, "in the Install section and at the foot")
 })
 
 const listed = async (folder: string) => (await readdir(folder, { recursive: true })).toSorted()
-/** What a build left beside the folder it was asked for. */
 const beside = async () =>
   (await readdir(tmpdir())).filter(name => name.startsWith(`${basename(out)}.`))
 
@@ -300,7 +290,6 @@ test("nothing from an earlier build stays", async () => {
   await build(out, undefined, STAND_IN)
   assert.deepEqual(await listed(out), whole)
   assert.deepEqual(await beside(), [])
-  // A picture keeps its time, so a browser that has it isn't sent it again.
   const source = await stat(fileURLToPath(new URL("../public/assets/fire.webp", import.meta.url)))
   const copy = await stat(join(out, "assets/fire.webp"))
   assert.ok(Math.abs(copy.mtimeMs - source.mtimeMs) < 1, `${copy.mtimeMs} ${source.mtimeMs}`)
@@ -334,7 +323,6 @@ test("a build that can't be put in place keeps the old site", async t => {
     const to = join(home, "site")
     await mkdir(to)
     await writeFile(join(to, "index.html"), "the old one")
-    // Only the move into place fails; everything else is the real file system.
     const real = fs.rename
     let left = row.failures
     const moves = t.mock.method(fs, "rename", async (from: string, into: string) => {
@@ -348,7 +336,6 @@ test("a build that can't be put in place keeps the old site", async t => {
       moves.mock.restore()
       syncBuiltinESMExports()
     }
-    // The pages that still say what the old one said.
     const where: string[] = []
     for (const one of await fs.readdir(home, { recursive: true }))
       if (

@@ -6,7 +6,6 @@ import { by, calls, clean, jump, jumpPast, open, start, state, stop, until } fro
 
 declare global {
   interface Window {
-    /** A menu's glide, kept back by the test until it asks for it. */
     glide: () => void
   }
 }
@@ -51,22 +50,17 @@ const tooTall = (page: Page) =>
   })
 const lit = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll(".lit")].map(element => element.id || "film"))
-/** The logo, pressed where the page is: a click by the pointer would first scroll to it. */
 const logo = (page: Page) => page.locator("header .brand").dispatchEvent("click")
-/** The circle, then one of its places. */
 const go = async (page: Page, place: string) => {
   await page.locator("#circle").click()
   await page.locator(`#places [data-to="${place}"]`).click()
 }
-/** A Pact picked, and the page just past the first screen with the circle there. */
 const past = async (page: Page, kind = "grass") => {
   await pick(page, kind)
   await jumpPast(page)
   await until(page, circleShows)
 }
 
-// The box that goes with each place, and the words above it.
-// id: what lit() calls the box.
 const PLACES = {
   film: { id: "film", on: "#film .frame", words: "#film h2 + p" },
   faqs: { id: "answers", on: "#answers", words: "#facts h2" },
@@ -75,11 +69,9 @@ const PLACES = {
 } as const
 type Place = keyof typeof PLACES
 
-/** How far the middle of the flying avatar is from its seat on a place's box. */
 const offSeat = async (page: Page, place: Place) => {
   const { on, words } = PLACES[place]
   const flyer = await box(page, "#flyer")
-  // The part of the window the seat is kept in, as the flight reads it.
   const room = await page.evaluate(() => {
     const round = document.querySelector<HTMLElement>("#round")!
     const circle = document.querySelector<HTMLElement>("#circle")!
@@ -98,7 +90,6 @@ const offSeat = async (page: Page, place: Place) => {
   return Math.hypot(flyer.x + flyer.width / 2 - x, flyer.y + flyer.height / 2 - y)
 }
 
-/** Waits until one box is outlined and the avatar stands on its seat there: that of the place named, or of whichever it is. */
 const standsAt = async (page: Page, wanted?: Place) => {
   for (;;) {
     const outlined = await lit(page)
@@ -111,7 +102,6 @@ const standsAt = async (page: Page, wanted?: Place) => {
   }
 }
 
-/** The strongest the line is drawn within a few pixels of a point in the window, from 0 to 255. */
 const inkNear = (page: Page, x: number, y: number) =>
   page.evaluate(
     ([x, y]) => {
@@ -127,7 +117,6 @@ const inkNear = (page: Page, x: number, y: number) =>
     [x, y] as const,
   )
 
-/** Runs every row, and names each one that fails, so that one failing row doesn't hide the next. */
 const every = async (rows: Record<string, () => Promise<void>>) => {
   const failed: string[] = []
   for (const [name, row] of Object.entries(rows))
@@ -155,7 +144,6 @@ test("the first screen fits the window, and nothing goes sideways", LIMIT, async
     }
   }
 
-  // The same again at rest with one Pact.
   await page.setViewportSize(SIZES.phone)
   await pick(page, "grass")
   await logo(page)
@@ -257,7 +245,6 @@ test("a scroll carries the story, presses Yes, and only then moves the page", LI
   assert.equal(await top(), -300, "now the page moves")
   clean(page)
 
-  // With reduced motion, as when paused, a scroll walks the story a step at a time.
   const still = await open(t, { reducedMotion: true })
   await pick(still, "fire")
   const captions = [
@@ -274,7 +261,6 @@ test("a scroll carries the story, presses Yes, and only then moves the page", LI
 })
 
 test("the top of the page is home: their one Pact, never the three again", LIMIT, async t => {
-  // At rest the page is at its top, except where a row says it is further down.
   const resting = async (page: Page, kind: string, when: string, atTop = true) => {
     assert.equal(await state(page), "chosen", when)
     for (const selector of ["#intro h1", "#intro > p", "#other", "#pause"])
@@ -339,13 +325,11 @@ test("the top of the page is home: their one Pact, never the three again", LIMIT
   const leapt = await open(t, { reducedMotion: true, random: 0 })
   await jumpPast(leapt)
   await until(leapt, () => !document.querySelector<HTMLElement>("#round")!.hidden)
-  // The page stays where the leap took it, past the first screen.
   await resting(leapt, "water", "past the first screen", false)
   await jump(leapt, 0)
   await resting(leapt, "water", "back from a leap")
   clean(leapt)
 
-  // In full motion. Home moves nothing here, as the way scrolled is taken back first, so no glide runs.
   const moving = await open(t)
   await pick(moving, "grass")
   await moving.clock.runFor(26_000)
@@ -374,7 +358,6 @@ test(
     await page.locator("#circle").evaluate(circle => (circle.style.transition = "none"))
     await pick(page, "fire")
     await jumpPast(page)
-    // Once it has left the circle's middle, and before it lands.
     await until(page, () => {
       const middle = (selector: string) => {
         const r = document.querySelector(selector)!.getBoundingClientRect()
@@ -391,17 +374,14 @@ test(
     const circle = await middle("#circle")
     await standsAt(page, "film")
     const seat = await middle("#flyer")
-    // How far along the straight way from the circle to the seat it was: 0 at the one, 1 at the other.
     const [dx, dy] = [seat[0] - circle[0], seat[1] - circle[1]]
     const along =
       ((flying[0] - circle[0]) * dx + (flying[1] - circle[1]) * dy) / (dx * dx + dy * dy)
     assert.ok(along > 0 && along < 1, `in flight it was ${along} of the way`)
 
-    // The line is faint where it leaves the circle and solid where it reaches the avatar.
     assert.ok((await inkNear(page, ...circle)) > 0, "the line reaches the circle")
     assert.ok((await inkNear(page, ...seat)) > 128, "the line reaches the avatar")
 
-    // Which of two lies over the other, in the middle of the first.
     const over = await page.evaluate(() => {
       const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
       for (const selector of ["#line", "#flyer"]) find(selector).style.pointerEvents = "auto"
@@ -418,7 +398,6 @@ test(
     })
     for (const { pair, holds } of over) assert.ok(holds, pair)
 
-    // While it slides down its box's side, the browser holds it still: the page moves, and it doesn't wait for a script.
     const filmAt = async (top: number) => {
       await by(page, (await box(page, "#film .frame")).top - top)
       await page.clock.runFor(100)
@@ -428,7 +407,6 @@ test(
     const held = await filmAt(20)
     await by(page, 50)
     assert.equal((await box(page, "#flyer")).top, held, "it slides standing still in the window")
-    // Back on the box's top edge it moves with the page again.
     const standing = await filmAt(200)
     await by(page, 50)
     assert.equal((await box(page, "#flyer")).top, standing - 50, "and with the page when it stands")
@@ -512,11 +490,9 @@ test(
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await standsAt(page, "film")
 
-    // The narrower window keeps the film as the current place, so only the avatar has to move with its box.
     for (const size of [{ width: 844, height: 390 }, SIZES.wide, { width: 1100, height: 900 }]) {
       await page.setViewportSize(size)
       await page.clock.runFor(1000)
-      // The page keeps its scroll in pixels, so at another size another box may be the current one.
       await standsAt(page)
     }
     await page.setViewportSize(SIZES.wide)
@@ -560,7 +536,6 @@ test(
 )
 
 test("an avatar whose box is out of the window is in the circle", LIMIT, async t => {
-  // So low a window that the answers can leave it before the email field is enough in view to take over.
   const page = await open(t, { viewport: { width: 320, height: 260 } })
   await past(page, "fire")
   while ((await lit(page))[0] !== "answers") {
@@ -568,13 +543,11 @@ test("an avatar whose box is out of the window is in the circle", LIMIT, async t
     await page.clock.runFor(100)
   }
   await standsAt(page, "faqs")
-  // Beside the circle the whole window is free, down to its top edge. Half the avatar, to bring it out again.
   const half = (await box(page, "#flyer")).width / 2
   assert.ok(
     (await box(page, "#flyer")).right < (await box(page, "#circle")).left,
     "it is beside the circle",
   )
-  /** Scrolls until the answers' box ends so far below the window's top, and lets any flight land. */
   const showing = async (px: number) => {
     await by(page, (await box(page, "#answers")).bottom - px)
     await page.clock.runFor(2000)
@@ -648,7 +621,6 @@ test(
     clean(bare)
     assert.throws(() => clean(bare, /never said/), /never came/, "a complaint that was due")
 
-    // The outline does without the flight's file.
     const grounded = await open(t)
     await grounded.route("**/flight-*.js", route => route.abort())
     const refused = grounded.waitForEvent("console", message =>
@@ -761,7 +733,6 @@ test("R9: with enlarged text the Home key still goes home", LIMIT, async t => {
 })
 
 test("a press right after a scroll up isn't undone", LIMIT, async t => {
-  // Back and Next show only with reduced motion.
   const page = await open(t, { reducedMotion: true })
   await pick(page, "grass")
   await page.clock.runFor(200)
@@ -771,7 +742,6 @@ test("a press right after a scroll up isn't undone", LIMIT, async t => {
       .locator("#dots button")
       .nth(step - 1)
       .click()
-  // Each press comes with no clock run after the scroll up, so the rest is still waiting.
   const rows = [
     { name: "Next", from: null, up: () => by(page, -340), press: "#next", at: 720 },
     { name: "Back", from: 3, up: () => jump(page, 0), press: "#back", at: 720 },
@@ -793,7 +763,6 @@ test("a press right after a scroll up isn't undone", LIMIT, async t => {
   clean(page)
 })
 
-// One finger down, or none.
 const touch = (page: Page, type: string, fingers: number) =>
   page.evaluate(
     ([type, fingers]) => {
@@ -803,7 +772,6 @@ const touch = (page: Page, type: string, fingers: number) =>
     },
     [type, fingers] as const,
   )
-/** An event of the mouse or its wheel. */
 const mouse = (page: Page, type: "wheel" | "mouse" | "touch") =>
   page.evaluate(type => {
     const event =
@@ -814,10 +782,8 @@ const mouse = (page: Page, type: "wheel" | "mouse" | "touch") =>
   }, type)
 
 test("a rest waits for the finger", LIMIT, async t => {
-  // With reduced motion a step is a still picture, so where a rest seats the page is known.
   const page = await open(t, { reducedMotion: true })
   await pick(page, "grass")
-  // Each round starts on the third step: from the second, the same drag would end on the first, where the page may stay.
   for (const [end, nexts] of [
     ["touchend", 2],
     ["touchcancel", 1],
@@ -836,7 +802,6 @@ test("a rest waits for the finger", LIMIT, async t => {
     await page.clock.runFor(100)
     assert.notEqual(await scrolledTo(page), dragged, `${end}: then it is seated`)
   }
-  // A tap with nothing owed leaves the page alone.
   const at = await scrolledTo(page)
   await touch(page, "touchstart", 1)
   await touch(page, "touchend", 0)
@@ -874,7 +839,6 @@ test("a rest waits for the finger", LIMIT, async t => {
       clean(page)
     },
   })
-  // A touch whose end never comes: the wheel or the mouse shows that no finger is left.
   for (const by of ["wheel", "mouse"] as const) {
     await touch(page, "touchstart", 1)
     await jump(page, 0)
@@ -903,7 +867,6 @@ test("F3: the outline shows while the flight is still on its way", LIMIT, async 
   assert.deepEqual(await lit(page), ["film"])
   assert.equal(await visible(page, "#flyer"), false)
 
-  // It arrives late, and is told the place there already is.
   await flight.continue()
   await standsAt(page, "film")
 
@@ -918,7 +881,6 @@ test("F3: the outline shows while the flight is still on its way", LIMIT, async 
   })
   const onFilm = (await box(page, "#flyer")).top
   await go(page, "signup")
-  // Less than the twelve still frames after which the page takes a glide to be over.
   await page.clock.runFor(150)
   assert.ok((await box(page, "#email")).top > 844, "the email field isn't in the window yet")
   assert.equal(await visible(page, "#flyer"), true, "out of the circle")
@@ -945,14 +907,11 @@ test("F7: the field being typed in is the current place", LIMIT, async t => {
   await page.clock.runFor(200)
   assert.deepEqual(await lit(page), ["email"])
 
-  // Once left, the field has no more say: the next move of the page is judged by where the boxes stand.
   await email.evaluate(email => email.blur())
   await by(page, 10)
   await page.clock.runFor(200)
   assert.deepEqual(await lit(page), ["answers"], "left, and the page has moved")
 
-  // The line the places are measured by goes by the largest window, which the stage's min-height says. Here it is said to
-  // be far larger than this one, as a phone's is while its bars show: the line is below every box, and the lowest wins.
   const before = (await box(page, "#email")).top
   // The browser scrolls by itself, to keep what is in view where it was, and says so in real time: the clock is only
   // run once the page has heard it.
@@ -1020,15 +979,12 @@ test("the real drawing starts", LIMIT, async t => {
       const pen = copy.getContext("2d", { willReadFrequently: true })!
       pen.drawImage(canvas, 0, 0)
       const { data } = pen.getImageData(0, 0, canvas.width, canvas.height)
-      // The drawing is soft: little of it is wholly solid, so what is more solid than not counts.
       let opaque = 0
       for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) opaque++
       return opaque >= 100
     })
   })
 
-  // While the film has the whole screen the drawing rests. The film is asked, so an end that is never said, as an
-  // iPhone's player may leave it, is put right by the next thing that wakes the drawing.
   await standsAt(page, "film")
   const picture = () =>
     page.locator("#flyer").evaluate(element => {

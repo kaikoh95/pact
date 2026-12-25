@@ -112,7 +112,6 @@ test("going back keeps a yes until it passes the question", () => {
   assert.equal(past.yes, false)
   assert.ok(past.t < HOLD && stepAt(past.t) === ASK)
   assert.equal(asking(move(past, 40)), true, "and it asks again on the way down")
-  // On from the question after a yes, however little, the yes stays.
   assert.equal(move({ t: HOLD, yes: true }, 0.01).yes, true)
 })
 
@@ -177,7 +176,6 @@ test("the view never jumps while the story plays", () => {
   }
 })
 
-// Screens, and how much of the bottom the words really take up on each.
 const rooms: [number, number, number][] = [
   [320, 620, 337],
   [390, 844, 310],
@@ -199,7 +197,7 @@ test("the laptop's base stays clear of the words while the card is entered", () 
     }
 })
 
-const LAG = 1 / 8 // the view follows the camera this far behind
+const LAG = 1 / 8
 test("the light that comes back stays in view and never runs through the words", () => {
   for (const [w, h, bottom] of rooms)
     for (let t = RETURN.t + 0.1; t <= END; t += 1 / 30) {

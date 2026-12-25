@@ -1,4 +1,3 @@
-// Makes the pictures that come from code, and the small copies of the logo: node art/draw.mjs
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -10,7 +9,6 @@ const browser = await chromium.launch(), page = await browser.newPage({ viewport
 
 const show = async (path) => { await page.goto(at(path).href); await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((image) => image.decode())])); };
 
-// The two pages on the Mac's screen.
 for (const name of ["shop", "checkout"]) {
   await show(`screen.html#${name}`);
   await save(`assets/${name}.webp`, await page.evaluate(async (png) => {
@@ -20,7 +18,6 @@ for (const name of ["shop", "checkout"]) {
   }, (await page.screenshot()).toString("base64")));
 }
 
-// The logo: a P with a face, and a gold full stop. Sizes are the P's own pixels, 723 by 922.
 const files = await page.evaluate(async ([letter, bare, stop]) => {
   const load = async (src) => { const image = new Image(); image.src = src; await image.decode(); return image; };
   const [p, skin, dot] = await Promise.all([letter, bare, stop].map(load)), W = 723, H = 922;
@@ -31,7 +28,6 @@ const files = await page.evaluate(async ([letter, bare, stop]) => {
   const k = 480 / H, small = pen(W * k, H * k); small.scale(k, k); small.drawImage(p, 0, 0, W, H);
   const round = pen(128, 128); round.drawImage(dot, 0, 0, 128, 128);
 
-  // Both eyes shut: the letter's skin over the open eyes, faded at the edges, with a soft curve on each.
   const [x, y, w, h] = [200, 200, 410, 125], shut = pen(w * k, h * k); shut.scale(k, k); shut.translate(-x, -y);
   for (const [ex, ey] of [[260, 262], [549, 262]]) {
     const lid = pen(W, H); lid.drawImage(skin, 0, 0, W, H); lid.globalCompositeOperation = "destination-in"; lid.translate(ex, ey); lid.scale(1, 1.12);
@@ -47,13 +43,11 @@ const files = await page.evaluate(async ([letter, bare, stop]) => {
 const { "favicon.ico": sizes, ...rest } = files;
 for (const [name, url] of Object.entries(rest)) await save(name, url);
 
-// An .ico file is a short list of sizes, then a PNG for each.
 const pictures = sizes.map(([, url]) => bytes(url)), list = Buffer.alloc(6 + 16 * sizes.length);
 list.writeUInt16LE(1, 2); list.writeUInt16LE(sizes.length, 4);
 sizes.reduce((start, [px], i) => { const entry = list.subarray(6 + 16 * i); entry[0] = entry[1] = px; entry.writeUInt16LE(1, 4); entry.writeUInt16LE(32, 6); entry.writeUInt32LE(pictures[i].length, 8); entry.writeUInt32LE(start, 12); return start + pictures[i].length; }, list.length);
 await keep("favicon.ico", Buffer.concat([list, ...pictures]));
 
-// The picture that shows when someone shares the link.
 await page.setViewportSize({ width: 1200, height: 630 });
 await show("social.html");
 await keep("social.jpg", await page.screenshot({ type: "jpeg", quality: 90 }));

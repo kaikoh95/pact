@@ -24,12 +24,10 @@ const types: Record<string, string> = {
 }
 const HTML = "text/html; charset=utf-8"
 
-/** The list of the local server: this server itself, which takes each email and keeps nothing. */
 export const STAND_IN: List = { url: "", key: "local" }
 
 export type Rule = { match: RegExp; headers: [name: string, value: string][] }
 
-/** Reads a _headers file the way Cloudflare does: a path pattern, then indented headers. */
 export function headerRules(text: string): Rule[] {
   const rules: Rule[] = []
   for (const line of text.split("\n")) {
@@ -47,7 +45,6 @@ export function headerRules(text: string): Rule[] {
   return rules
 }
 
-/** A made site: its folder and the header rules in it. */
 type Site = { root: string; rules: Rule[] }
 
 const siteIn = async (root: string): Promise<Site> => ({
@@ -55,10 +52,6 @@ const siteIn = async (root: string): Promise<Site> => ({
   rules: headerRules(await readFile(join(root, "_headers"), "utf8")),
 })
 
-/**
- * The part of a file a Range header asks for, first and last byte. "none" is a part the file doesn't
- * have. Nothing means the whole file: no header, several ranges, or one that can't be read.
- */
 function partOf(header: string | undefined, size: number): [number, number] | "none" | undefined {
   const [, from, to] = header?.match(/^bytes=(\d*)-(\d*)$/) ?? []
   if (!from && !to) return
@@ -68,9 +61,7 @@ function partOf(header: string | undefined, size: number): [number, number] | "n
   return [Number(from), to ? Math.min(Number(to), size - 1) : size - 1]
 }
 
-/** Answers each request from the site that is current when it comes in. */
 async function listen(port: number, current: () => Site): Promise<Server> {
-  // The file behind an address. As on Cloudflare, a page's address leaves out its .html.
   async function find(root: string, path: string) {
     if (path === "/_headers") return
     for (const name of path.endsWith("/") ? [`${path}index.html`] : [path, `${path}.html`]) {
@@ -81,9 +72,7 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     }
   }
 
-  // What matches no file, or a file that can't be read: the 404 page, as on Cloudflare.
   async function miss(root: string, request: IncomingMessage, response: ServerResponse) {
-    // A stand-in for the list: it takes each email and keeps nothing.
     if (request.method === "POST" && request.url === "/rest/v1/rpc/register_interest")
       return response.writeHead(204).end()
     try {
@@ -109,7 +98,6 @@ async function listen(port: number, current: () => Site): Promise<Server> {
       return response.writeHead(307, { location: path.replace(/(index)?\.html$/, "") }).end()
     const { file, info } = found
 
-    // As on Cloudflare: a browser keeps each file, but asks whether there is a newer one before it uses it.
     const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`
     response.setHeader("cache-control", "public, max-age=0, must-revalidate")
     response.setHeader("etag", tag)
@@ -117,8 +105,6 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     response.setHeader("accept-ranges", "bytes")
     if (request.headers["if-none-match"] === tag) return response.writeHead(304).end()
 
-    // Only a GET can ask for a part. A part of another version of the file is no use, so then the
-    // whole of this one is sent.
     const since = request.headers["if-range"]
     const asked = request.method === "GET" && (!since || since === tag)
     const part = asked ? partOf(request.headers.range, info.size) : undefined
@@ -135,7 +121,6 @@ async function listen(port: number, current: () => Site): Promise<Server> {
     response.setHeader("content-length", end - start + 1)
     if (request.method === "HEAD") return response.end()
     const sending = createReadStream(file, part && { start, end })
-    // A browser often drops a film part-way. The file is closed however the response ends.
     finished(response, () => sending.destroy())
     sending
       .on("error", () => {
@@ -162,20 +147,16 @@ async function listen(port: number, current: () => Site): Promise<Server> {
   return server
 }
 
-/** Serves the made site in one folder the way Cloudflare does, on this machine only. */
 export async function serve({ port = 4173, root = here("dist") } = {}): Promise<Server> {
   const site = await siteIn(root)
   return listen(port, () => site)
 }
 
-// Removing a folder is housekeeping: if it fails, that is said and the server carries on.
 const discard = (folder: string) =>
   rm(folder, { recursive: true, force: true }).catch(error =>
     console.error(`${folder} could not be removed.`, error),
   )
 
-// The whole name of a build's folder, or of the one build() works in beside it. The six characters
-// are mkdtemp's. Anything else is someone's own.
 const BUILD = /^build-(\d+)-[A-Za-z0-9]{6}(\.build-[A-Za-z0-9]{6})?$/
 
 const alive = (pid: number) => {
@@ -187,7 +168,6 @@ const alive = (pid: number) => {
   }
 }
 
-/** Clears the builds of previews that are gone. A running one's are left alone, and so is all else. */
 async function sweep(builds: string) {
   await mkdir(builds, { recursive: true })
   for (const name of await readdir(builds)) {
@@ -196,22 +176,15 @@ async function sweep(builds: string) {
   }
 }
 
-/**
- * Serves the site while it is worked on. Each build goes to a new folder, and the server moves to it
- * only when the build is whole. The folder before stays until the next move, so that a request
- * already on its way still finds its file.
- */
 export async function preview({
   port = 4173,
   make = (out: string) => build(out, undefined, STAND_IN),
   // Not the system's temporary folder: that is cleared of old files, and a preview can run for days.
   builds = here(".preview"),
-  // Folders where a change leads to another build.
   watching = [here("src"), here("public")],
 } = {}) {
   await sweep(builds)
   async function made(): Promise<Site> {
-    // Named for this process, so that another preview knows these are in use.
     const root = await mkdtemp(join(resolve(builds), `build-${process.pid}-`))
     try {
       await make(root)
@@ -239,10 +212,8 @@ export async function preview({
     if (old) await remove(old)
     return true
   }
-  // One build at a time. Whatever asks during one shares the single build that follows it.
   let running = Promise.resolve(true)
   let waiting: Promise<boolean> | undefined
-  // Once it is closing, nothing more is built: a build started then would be left behind.
   let closing = false
   const again = (): Promise<boolean> =>
     closing
@@ -252,7 +223,6 @@ export async function preview({
           return closing ? false : (running = move())
         }))
 
-  // The site stays as fresh as its files. A save can be several changes close together.
   let due: NodeJS.Timeout | undefined
   const changed = () => {
     clearTimeout(due)
@@ -264,7 +234,6 @@ export async function preview({
     for (const watcher of watchers) watcher.close()
     clearTimeout(due)
   }
-  // Waits for a build that is going, then takes the folders away.
   async function clear() {
     await (waiting ?? running)
     if (before) await remove(before)
@@ -307,10 +276,8 @@ export async function preview({
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const starting = preview({
     port: Number(process.env.PORT || 4173),
-    // Where the builds go, if not the usual .preview/.
     builds: process.env.PACT_PREVIEW || undefined,
   })
-  // Stopped, even while the first build is still going, it takes its folders with it.
   const stop = () =>
     void starting.then(async ({ close }) => {
       await close()

@@ -7,20 +7,13 @@ const TIME = 0.6,
 const FEET: Record<Avatar, number> = { fire: 0.95, water: 0.81, grass: 0.95 }
 const MOST: Record<Boxed, number> = { film: 72, faqs: 72, install: 64, signup: 64 }
 const DEEP: Record<Boxed, number> = { film: 5, faqs: 16, install: 16, signup: 13 }
-// Where the avatar's middle is, how big it is and how solid.
 export type Seat = [x: number, y: number, size: number, solid: number]
 type Edges = { left: number; right: number; top: number; bottom: number }
-// The window: its height, and the round window in it, by where it ends and where its sides are.
 type Room = { h: number; top: number; left: number; right: number }
-// Where the free part of the window starts for an avatar that wide with its middle at x: below the circle where it would
-// pass under it, and at the window's top beside it.
 const freeTop = (x: number, size: number, { top, left, right }: Room) =>
   x - size / 2 < right && x + size / 2 > left ? top : 0
-// Whether the seat stands still in the window while the page moves: it has slid to where the free part starts.
 export const slides = ([x, y, size]: Seat, room: Room) =>
   Math.abs(y - freeTop(x, size, room) - size / 2) < 0.01
-// The seat on a box, kept clear of the words above it. width is what the avatar's canvas measures.
-// With room given it stays in the window: once the box's top has gone up past what is free, it slides down the box's side.
 export function seatAt(
   name: Boxed,
   kind: Avatar,
@@ -38,16 +31,12 @@ export function seatAt(
   if (text.right > x && text.left < x + a)
     y = Math.max(y, Math.min(text.bottom + 1, box.top + DEEP[name] - a))
   let middle = y + a / 2
-  // Whole in the free part, but never past the box's bottom.
   if (room) {
     const free = freeTop(x + a / 2, a, room)
     middle = Math.max(middle, Math.min(free + a / 2, box.bottom, room.h - a / 2))
   }
   return [x + a / 2, middle, a, 1]
 }
-// Whether the avatar sits on its box. With the box wholly out of the free part of the window it is in the circle instead,
-// which never stands empty while nobody can see the avatar. was: it has been on the box. It comes out again once half the
-// avatar's size of the box is back, so it can't flap at the edge. A glide flies ahead of the page, to the seat.
 export function onBox(
   box: { top: number; bottom: number },
   room: Room,
@@ -59,33 +48,28 @@ export function onBox(
   const shows = Math.min(box.bottom, room.h) - Math.max(box.top, freeTop(x, size, room))
   return shows >= size / 2 || (was && shows > 0)
 }
-// The part of the speed it has that goes its new way, measured by the length of that way: none when it is turned back.
 // Above 3 it would overshoot and come back.
 export function paceOf([vx, vy]: Point, [dx, dy]: Point) {
   const distance = Math.hypot(dx, dy)
-  // With no way to go there is no direction to take a part along.
   if (!distance) return Math.min(3, Math.hypot(vx, vy))
   return Math.min(3, Math.max(0, (vx * dx + vy * dy) / distance) / distance)
 }
-// How far along the way it is at k, from 0 to 1, and how fast.
 export const eased = (k: number, pace: number) => ({
   along: pace * (k ** 3 - 2 * k * k + k) + 3 * k * k - 2 * k ** 3,
   speed: pace * (3 * k * k - 4 * k + 1) + 6 * k - 6 * k * k,
 })
-// The middle point of the way, off to one side of the straight line.
 export const via = (a: readonly number[], b: readonly number[], side: number): Point => {
   const [dx, dy] = [b[0]! - a[0]!, b[1]! - a[1]!],
     bow = 0.12 * side
   return [(a[0]! + b[0]!) / 2 + dy * bow, (a[1]! + b[1]!) / 2 - dx * bow]
 }
 export type Turn = "settle" | "stay" | "fly"
-// What a new place asks of the avatar. away: it has left the circle.
 export const turn = (name: Spot, away: boolean, still: boolean): Turn =>
   still ? "settle" : !away && name === "home" ? "stay" : "fly"
 interface Leg {
   from: Seat
   k: number
-  velocity: Point // what it had when this leg began
+  velocity: Point
   now: number
   length: number
   heading: Point
@@ -115,7 +99,6 @@ export function createFlight({
 }: FlightOptions) {
   const round = circle.parentElement!,
     pen = line.getContext("2d")!
-  // named is the page's current place. place is where the avatar is going: there, or home while that box is out of sight.
   let named: Spot = "home",
     place: Spot = "home",
     flight: Leg | null = null,
@@ -131,7 +114,6 @@ export function createFlight({
     const r = circle.getBoundingClientRect()
     return [...middle(r), r.width, Number(getComputedStyle(circle).opacity)]
   }
-  // Where the circle is, whatever its arrival does to its size.
   const room = () => {
     const left = round.offsetLeft + circle.offsetLeft
     const top = round.offsetTop + circle.offsetHeight
@@ -147,7 +129,6 @@ export function createFlight({
   function where(time?: number): Spot {
     if (named === "home") return "home"
     const box = read!(time)
-    // A box that has gone: the page is about to name another place.
     if (!box) return place === "home" ? "home" : named
     const there = seat(named, time),
       gliding = round.classList.contains("gliding")
@@ -160,7 +141,6 @@ export function createFlight({
     at = [x, y, size, solid]
     // The style takes a number and writes it as text. Its type only names the text.
     ;(flyer.style as { opacity: string | number }).opacity = solid
-    // A seat that slides is fixed in the window, so that no scroll moves it before the script has its say.
     const sliding = !flight && slides(at, room())
     const a = flyer.offsetWidth,
       base = flight || sliding ? { left: 0, top: 0 } : after.getBoundingClientRect()
@@ -251,7 +231,6 @@ export function createFlight({
       pen.stroke()
     }
   }
-  // Looks again at where it should be, and keeps the line and the seat with the page.
   const redraw = () => {
     if ((away || named !== "home") && !drawing)
       drawing = requestAnimationFrame(time => {
@@ -270,7 +249,6 @@ export function createFlight({
         draw()
       })
   }
-  // A scroll as well as a new size: the seat slides while its box goes up behind the circle.
   const reseat = () => {
     seatAgain = true
     redraw()
@@ -278,7 +256,6 @@ export function createFlight({
   addEventListener("scroll", reseat, { passive: true })
   addEventListener("resize", reseat)
   new ResizeObserver(reseat).observe(after)
-  // A glide that ends where no scroll follows is noticed by the class it takes off the round window.
   new MutationObserver(reseat).observe(round, { attributeFilter: ["class"] })
   function go(spot: Spot) {
     if (away && !flight) {
@@ -307,7 +284,6 @@ export function createFlight({
     named = name
     read = box
     const spot = where()
-    // Already on its way home, it goes on as it is.
     if (spot === "home" && place === "home" && flight && !still()) return
     go(spot)
   }

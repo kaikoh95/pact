@@ -1,12 +1,9 @@
-// The drawing, without a picture: the real story's progress in a frame loop, and a note of what the page asked for.
-// The browser tests answer the request for the drawing with this.
 import type { Journey, JourneyOptions } from "../../src/journey/journey.ts"
 import { createTelling } from "../../src/journey/telling.ts"
 
 declare global {
   interface Window {
     calls: unknown[][]
-    /** Loses the drawing, as a graphics chip that does not come back would. */
     fail: () => void
   }
 }

@@ -11,7 +11,6 @@ const open = (index: number): Reply => ({ do: "open", index })
 const focus = (index: number): Reply => ({ do: "focus", index })
 const close = (prevent: boolean): Reply => ({ do: "close", prevent })
 
-// active is the focused option, -1 while the focus is on the button.
 type Row = { name: string; key: string; active?: number; names?: string[]; gives: Reply }
 
 function check(rows: Row[], shown: boolean, modified: boolean) {

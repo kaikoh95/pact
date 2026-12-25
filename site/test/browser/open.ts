@@ -1,4 +1,3 @@
-// One build, one server and one browser for the run, and ways of driving a page that don't depend on time or load.
 // The page's clock stands still: its timers and frames move only by clock.runFor. Nothing here waits on real time.
 import assert from "node:assert/strict"
 import { build as bundle } from "esbuild"
@@ -50,17 +49,13 @@ export interface Opening {
   viewport?: { width: number; height: number }
   reducedMotion?: boolean
   scripts?: boolean
-  /** The stand-in, the real drawing, or one whose request is never answered. */
   drawing?: "stand-in" | "real" | "never"
-  /** What Math.random gives, every time. */
   random?: number
   init?: () => void
 }
 
-// What went wrong on each page, as it happened.
 const problems = new WeakMap<Page, string[]>()
 
-/** A new page in a context of its own, loaded and at rest. Without scripts there is no clock to hold. */
 export async function open(t: TestContext, opening: Opening = {}): Promise<Page> {
   const { scripts = true, drawing = "stand-in", random, init } = opening
   const context = await browser.newContext({
@@ -118,7 +113,6 @@ export async function open(t: TestContext, opening: Opening = {}): Promise<Page>
   return page
 }
 
-/** Nothing went wrong on the page but what was expected: each complaint the browser or the page is meant to make has to come, once. */
 export function clean(page: Page, ...expected: RegExp[]): void {
   const left = [...problems.get(page)!]
   for (const complaint of expected) {
@@ -129,12 +123,10 @@ export function clean(page: Page, ...expected: RegExp[]): void {
   assert.deepEqual(left, [])
 }
 
-/** Lets the page's time go by until something is true. How much went by isn't known afterwards. The test's time limit ends it. */
 export async function until<A>(page: Page, test: (arg: A) => boolean, arg?: A): Promise<void> {
   while (!(await page.evaluate(test as (arg: unknown) => boolean, arg))) await page.clock.runFor(20)
 }
 
-// Moves the page at once, and comes back when the page has been told of it.
 const scroll = (page: Page, move: { by: number } | { top: number } | { past: string }) =>
   page.evaluate(
     move =>
@@ -158,7 +150,6 @@ const scroll = (page: Page, move: { by: number } | { top: number } | { past: str
 
 export const by = (page: Page, px: number) => scroll(page, { by: px })
 export const jump = (page: Page, top: number) => scroll(page, { top })
-/** A leap to just past the first screen. */
 export const jumpPast = (page: Page) => scroll(page, { past: "#after" })
 
 export const state = (page: Page) => page.locator("#stage").getAttribute("data-state")
