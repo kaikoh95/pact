@@ -138,14 +138,31 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .live-screen[data-fingers] > canvas { transform-origin: 0 0 }
 .live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
-/* Pact's own keyboard. A row of ten is as wide as a phone, as the phone's own keys are. */
-.board { justify-self: center; display: flex; flex-direction: column; gap: 5px; width: 100%; max-width: 36rem; padding: 8px 6px; border-radius: 18px; background: var(--bubble); user-select: none; -webkit-user-select: none }
-.board-row { display: flex; gap: 4px }
-.board-key { flex: 1 1 0; min-width: 0; min-height: 44px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 0 1px var(--line); font-size: 1.0625rem; font-weight: 500; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
-.board-key[data-named] { font-size: .8125rem; font-weight: 650; color: var(--soft) }
-.board-key:active { background: var(--tint) }
-.board-key[aria-pressed="true"] { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
-.board-key:focus-visible { outline-offset: -3px }
+/* Pact's own keyboard. A key is its whole place, so that no tap falls between two, and its face lies inside it.
+   On a phone it is as wide as the window, as the phone's own keys are. */
+.board-fit { justify-self: stretch; min-width: 0; scroll-margin-block: 12px calc(76px + env(safe-area-inset-bottom)) }
+.board { display: flex; flex-direction: column; max-width: 32rem; margin-inline: auto; padding: 3px 2px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.board-row { display: flex }
+.board-key { position: relative; flex: 1 1 0; min-width: 0; height: 52px; touch-action: none; -webkit-tap-highlight-color: transparent }
+.board-cap { position: absolute; inset: 3px 2px; display: grid; place-items: center; border-radius: 9px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 0 1px var(--line); font-size: .8125rem; font-weight: 650; color: var(--soft) }
+.board-key[data-letter] .board-cap { font-size: 1.3125rem; font-weight: 500; color: var(--ink) }
+.board-key[data-lean="right"] .board-cap { left: calc(100% / 3 + 2px) }
+.board-key[data-lean="left"] .board-cap { right: calc(100% / 3 + 2px) }
+/* The other keys, in one row that goes sideways where the window is too narrow for them. */
+.board-row[data-bar] { overflow-x: auto; scrollbar-width: none }
+.board-row[data-bar] .board-key { flex-basis: 34px; flex-shrink: 0; height: 46px; touch-action: pan-x }
+.board-key[data-down] .board-cap { background: var(--tint); color: var(--ink) }
+.board-key[aria-pressed="true"] .board-cap { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
+.board-key[data-locked] .board-cap { box-shadow: inset 0 0 0 2px #2b2524 }
+.board-key:focus-visible { outline: 0 }
+.board-key:focus-visible .board-cap { outline: 3px solid var(--ink); outline-offset: -3px }
+/* Under a finger the letter can't be seen: it rises above it. */
+@media (pointer: coarse) { .board-key[data-letter][data-down] .board-cap { z-index: 1; translate: 0 -50px; scale: 1.25; background: var(--warm); color: var(--on-warm); box-shadow: 0 0 0 1px var(--line), 0 8px 18px -6px light-dark(rgba(90, 60, 50, .5), rgba(0, 0, 0, .8)) } }
+@media (max-width: 32em) { .board { margin-inline: calc(50% - 50vw); border-radius: 14px } }
+.board[data-desk] { max-width: 46rem; padding: 6px }
+.board[data-desk] .board-key { height: 46px; touch-action: none }
+.board[data-desk] .board-row[data-bar] .board-key { flex-basis: 0; flex-shrink: 1; height: 38px }
+.board[data-desk] .board-row[data-bar] .board-cap { font-size: .75rem }
 .live-private { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100% }
 .live-private .field { flex: 1; min-width: 0 }
 .live-old { position: absolute; inset: auto 12px 12px; padding: 6px 14px; border-radius: 999px; text-align: center; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: .875rem }
