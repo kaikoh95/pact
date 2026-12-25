@@ -5,7 +5,7 @@ import type { Kind } from "../../../engine/src/types.ts"
 import { hear, inApp, tell } from "../bridge.ts"
 import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
-import { layer, HOME_MS, type Layer as Drawing, type Scene } from "../light/layer.ts"
+import { layer, type Layer as Drawing, type Scene } from "../light/layer.ts"
 import { Circle, TaskList } from "../look/circle.tsx"
 import { Group } from "../look/group.tsx"
 import { useGroupAsks } from "../app/group-asks.ts"
@@ -16,7 +16,7 @@ import { useAreas } from "./areas.ts"
 import { Bar } from "./bar.tsx"
 import { askAt, barAt, circleAt, pillAt, stand, targetAt, tieAt, yields, type Rect, type Stand } from "./geometry.ts"
 import { lineWords, look, presence, start } from "./presence.ts"
-import { useSize, useWindow } from "./use.ts"
+import { useReturning, useSize, useWindow } from "./use.ts"
 
 const stills = import.meta.glob<string>("../../../site/public/assets/{fire,water,grass}.webp", { eager: true, query: "?url", import: "default" })
 const at = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
@@ -27,22 +27,6 @@ function picture() {
   if (!asked) return undefined
   const url = new URL(asked, location.href)
   return url.origin === location.origin ? url.pathname : undefined
-}
-
-// True while the avatar is on its way back, so that the circle stays empty until it arrives.
-function useReturning(out: boolean) {
-  const [returning, setReturning] = useState(false)
-  const [was, setWas] = useState(out)
-  if (was !== out) {
-    setWas(out)
-    setReturning(!out && !document.documentElement.hasAttribute("data-still") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-  }
-  useEffect(() => {
-    if (!returning) return
-    const done = setTimeout(() => setReturning(false), HOME_MS)
-    return () => clearTimeout(done)
-  }, [returning])
-  return returning
 }
 
 export function Layer() {

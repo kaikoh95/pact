@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { answerPicture, onPicture, send, useLine, useView } from "../line.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
+import { OnPicture } from "../look/on-picture.tsx"
 import { away } from "../wire.ts"
 import { fingers, keyboard } from "./fingers.ts"
 import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
@@ -47,6 +48,16 @@ function Bar({ job, line }: { job: string; line: string }) {
       <p>{here?.bar?.words ?? line}</p>
     </div>
   )
+}
+
+/** The avatar on the live picture: out beside what Pact is at in this job's window, and otherwise at home. */
+function Avatar({ job }: { job: string }) {
+  const stage = useView("stage")
+  const me = useView("me")
+  if (!me) return null
+  const here = stage?.job === job ? stage : undefined
+  const out = here?.control === "pact" && here.avatar.at === "out"
+  return <OnPicture kind={me.avatar} mood={here?.control === "you" ? "eyes shut" : here?.avatar.mood ?? "working"} spot={out ? here.avatar.spot : undefined} used={here?.avatar.used} />
 }
 
 const OLD_TAP = "The picture is old, so nothing was pressed. Try again when it moves."
@@ -138,6 +149,8 @@ export function Live({ job, line: words, still, onPress, control, sign }: { job:
         {!drawn && still}
         {/* For eyes only: a screen reader has the steps, which say what happens. */}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
+        {/* Only on a picture that is going: on one that stands still it would be beside what is no longer there. */}
+        {drawn && !paused && <Avatar job={job} />}
         {drawn && (old || line !== "open") && !paused && <p className="live-old" role="status">Seeing what was there a moment ago</p>}
       </div>
       {offer && control === "pact" && (

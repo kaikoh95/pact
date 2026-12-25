@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react"
+import { HOME_MS } from "../light/layer.ts"
 
 /** The size an element would like to be. It follows the element as it changes, without asking in a loop. */
 export function useSize<E extends HTMLElement>(start: { w: number; h: number }) {
@@ -26,4 +27,20 @@ export function useWindow() {
     return () => removeEventListener("resize", read)
   }, [])
   return win
+}
+
+/** True while the avatar is on its way back, so that its circle stays empty until it arrives. */
+export function useReturning(out: boolean) {
+  const [returning, setReturning] = useState(false)
+  const [was, setWas] = useState(out)
+  if (was !== out) {
+    setWas(out)
+    setReturning(!out && !document.documentElement.hasAttribute("data-still") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+  }
+  useEffect(() => {
+    if (!returning) return
+    const done = setTimeout(() => setReturning(false), HOME_MS)
+    return () => clearTimeout(done)
+  }, [returning])
+  return returning
 }

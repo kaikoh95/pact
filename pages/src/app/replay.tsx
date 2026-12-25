@@ -1,4 +1,4 @@
-// A finished job played back, with the avatar drawn over the recording from each step's spot and second.
+// A finished job played back, with the avatar on the recording: it goes to each step's spot at that step's second.
 import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
@@ -6,8 +6,8 @@ import { send, useView } from "../line.ts"
 import { plays, useFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Loading, Problem } from "../look/button.tsx"
-import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { OnPicture } from "../look/on-picture.tsx"
 import { day, length, size } from "../look/words.ts"
 import { offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
@@ -23,35 +23,6 @@ const UNPLAYED = {
   broken: "The recording can’t be played here.",
 }
 const WHY_EARLY = { disk: "It stopped early: the disk was nearly full.", sleep: "It stopped early: the Mac went to sleep.", "turned off": "It was turned off part way.", cut: "Pact was closed part way." }
-
-/** The avatar stands to the right of the spot, or to its left where there is no room, and never on it. */
-function Drawn({ step }: { step: Timed }) {
-  const me = useView("me")
-  if (!me) return null
-  const you = step.who === "you"
-  const who = you ? "You" : me.pact
-  const percent = (share: number) => `${share * 100}%`
-  const [x, y, w, h] = step.spot ?? [0, 0, 0, 0]
-  const right = x + w < 0.86
-  return (
-    <>
-      {step.spot && !you && <span className="spot" data-kind={me.avatar} style={{ left: percent(x), top: percent(y), width: percent(w), height: percent(h) }} />}
-      {step.spot && !you ? (
-        <span className="actor" style={{ left: right ? percent(x + w + 0.012) : percent(x - 0.102), top: percent(Math.min(0.86, Math.max(0, y + h / 2 - 0.08))) }}>
-          <Face kind={me.avatar} mood="working" size={64} />
-        </span>
-      ) : (
-        // With nothing to stand beside it is at home, and it covers its eyes while you are in control.
-        <span className="actor at-home">
-          <Face kind={me.avatar} mood={you ? "eyes shut" : "working"} size={56} />
-        </span>
-      )}
-      <span className="caption gel" data-who={step.who}>
-        {who}: {step.words}
-      </span>
-    </>
-  )
-}
 
 /** A job's films play as one. The next one waits, loaded and hidden, so that there is no gap. */
 function useFilms(films: Recording[], passing: (now: number) => number | undefined) {
@@ -245,7 +216,13 @@ function Player({ job }: { job: Job }) {
               onClick={toggle}
             />
           ))}
-          {step && <Drawn step={step} />}
+          {/* It goes to each step's spot. With nothing to stand beside it is at home, and it covers its eyes while you are in control. */}
+          {me && <OnPicture kind={me.avatar} mood={step?.who === "you" ? "eyes shut" : "working"} spot={step?.who === "you" ? undefined : step?.spot} quiet={!playing} />}
+          {step && (
+            <span className="caption gel" data-who={step.who}>
+              {who(step)}: {step.words}
+            </span>
+          )}
         </div>
       ) : (
         <p className="note" role={deleted ? "status" : undefined}>
