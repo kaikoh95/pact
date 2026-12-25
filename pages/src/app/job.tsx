@@ -7,7 +7,6 @@ import type { Draft, Job, Message, PlanStep } from "../../../service/src/contrac
 import { Live } from "../live/live.tsx"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
-import { offered } from "./here.tsx"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
@@ -47,7 +46,7 @@ function Controls({ job }: { job: Job }) {
       {job.look && (
         <Act onPress={() => send("look", {})}>Look again</Act>
       )}
-      {job.app && offered("show") && (
+      {job.app && (
         <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
           Show window
         </Act>

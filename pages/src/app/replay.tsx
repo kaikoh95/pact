@@ -9,7 +9,6 @@ import { Block, Line, Round } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
 import { day, length, size } from "../look/words.ts"
-import { offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
@@ -250,11 +249,9 @@ function Player({ job }: { job: Job }) {
             </p>
           </div>
           <div className="buttons">
-            {offered("show") && (
-              <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
-                Show in folder
-              </Act>
-            )}
+            <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
+              Show in folder
+            </Act>
             <Button onClick={() => setAsking(true)}>Delete…</Button>
           </div>
         </Card>

@@ -3,8 +3,9 @@ import { asks } from "../../../engine/src/asks.ts"
 import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
-import { AT_THE_MAC, offered } from "./here.tsx"
+import { away } from "../wire.ts"
 import { NoticesOffer } from "./notices.tsx"
+import { OPENS_ON_MAC } from "./settings.tsx"
 import { Picture } from "./picture.tsx"
 import { Act, Card, Chip } from "../look/button.tsx"
 import { Line, Round, Row, Skeleton } from "../look/skeleton.tsx"
@@ -41,13 +42,11 @@ function Notices() {
         <Card key={which} className="notice">
           <p>
             {which === "see" ? "See the screen is off, so Pact can’t tell where things are." : "Click and type is off, so Pact can’t do things for you."}
-            {!offered("switch") && ` ${AT_THE_MAC}`}
+            {away() && ` ${OPENS_ON_MAC}`}
           </p>
-          {offered("switch") && (
-            <Act look="go" onPress={() => send("switch", { which })}>
-              Turn it on
-            </Act>
-          )}
+          <Act look="go" onPress={() => send("switch", { which })}>
+            Turn it on
+          </Act>
         </Card>
       ))}
       {!me.mac.hands && (

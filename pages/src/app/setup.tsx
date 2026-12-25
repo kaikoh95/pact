@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import type { Me } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { Row, Skeleton } from "../look/skeleton.tsx"
@@ -8,9 +9,8 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { AccountOffer } from "./account.tsx"
-import { AT_THE_MAC, offered } from "./here.tsx"
 import { go } from "./router.tsx"
-import { AVATARS, SWITCHES, useAvatar } from "./settings.tsx"
+import { AVATARS, OPENS_ON_MAC, SWITCHES, useAvatar } from "./settings.tsx"
 
 const STEPS = ["avatar", "ai", "switches"] as const
 
@@ -173,13 +173,15 @@ function Switches({ me }: { me: Me }) {
       waiting={!both}
       go={done}
       note={
-        !me.mac.hands && (
+        !me.mac.hands ? (
           <>
             <p className="note">Open the Pact app on {me.mac.name} to turn these on.</p>
             <button type="button" className="link" onClick={() => void run(done)}>
               Do this later
             </button>
           </>
+        ) : (
+          away() && <p className="note">{OPENS_ON_MAC}</p>
         )
       }
     >
@@ -189,13 +191,7 @@ function Switches({ me }: { me: Me }) {
             <b>{name}</b>
             <span className="note">{about}</span>
           </span>
-          {offered("switch") ? (
-            <Switch label={name} on={me.switches[which]} onChange={() => void run(() => send("switch", { which }))} />
-          ) : (
-            <span>
-              <b>{me.switches[which] ? "On" : "Off"}</b> <span className="note">{AT_THE_MAC}</span>
-            </span>
-          )}
+          <Switch label={name} on={me.switches[which]} onChange={() => void run(() => send("switch", { which }))} />
         </div>
       ))}
       <Face kind={me.avatar} mood="working" size={150} />

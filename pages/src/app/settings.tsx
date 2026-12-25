@@ -3,6 +3,7 @@ import type { Ai, Settings as Chosen } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { chooseFolder, inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
+import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
 import { Skeleton } from "../look/skeleton.tsx"
@@ -11,7 +12,6 @@ import { Icon, type IconName } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
 import { Account } from "./account.tsx"
-import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
 import { NoticesSetting, useNotices } from "./notices.tsx"
@@ -178,6 +178,8 @@ function Choices({ id, title, rows, settings }: { id: string; title: string; row
   )
 }
 
+export const OPENS_ON_MAC = "This opens the settings on your Mac."
+
 export const SWITCHES = [
   ["see", "See the screen", "So it knows where things are"],
   ["click", "Click and type", "So it can do them for you"],
@@ -191,17 +193,7 @@ function Screen({ settings }: { settings: Chosen }) {
       <h2 id="screen">Screen</h2>
       <ul className="lines">
         {SWITCHES.map(([which, name, about]) => (
-          offered("switch") ? (
-            <SwitchRow key={which} name={name} about={me.switches[which] ? about : "Off. Turn it on in the Mac’s settings."} on={me.switches[which]} onChange={() => send("switch", { which })} />
-          ) : (
-            <li key={which}>
-              <span>
-                <span>{name}</span>
-                <span className="note">{AT_THE_MAC}</span>
-              </span>
-              <b>{me.switches[which] ? "On" : "Off"}</b>
-            </li>
-          )
+          <SwitchRow key={which} name={name} about={me.switches[which] ? about : `Off. Turn it on in the Mac’s settings.${away() ? ` ${OPENS_ON_MAC}` : ""}`} on={me.switches[which]} onChange={() => send("switch", { which })} />
         ))}
         <SwitchRow name="Pact may look at the whole screen" about="Without asking you first" on={settings.wholeScreen === true} onChange={() => send("settings", { wholeScreen: !settings.wholeScreen })} />
       </ul>
@@ -232,7 +224,7 @@ function Data() {
       </p>
       <div className="buttons">
         <Act onPress={save}>Save a copy</Act>
-        {offered("door") && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
+        {!away() && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
       </div>
       {saved && (
         <p className="note full" role="status">

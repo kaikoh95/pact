@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react"
 import type { Question as Asked } from "../../../service/src/contract.ts"
 import type { Private } from "../../../engine/src/types.ts"
 import { usePart } from "../app/help.tsx"
-import { offered } from "../app/here.tsx"
 import { send, useView } from "../line.ts"
 import { typeHere } from "../live/private.tsx"
 import { away, signs } from "../wire.ts"
@@ -141,7 +140,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
 
 function AddFile({ job }: { job: string }) {
   const part = usePart(useView(`job/${job}`)?.part)
-  if (!offered("addFile") || !part.list || !part.line) return null
+  if (!part.list || !part.line) return null
   return (
     <Act icon="plus" onPress={() => send("addFile", { job, list: part.list!.id, part: part.line!.id })}>
       Add a file

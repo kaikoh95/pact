@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { Browser, Commands } from "../src/contract.ts"
-import { AT_THE_MAC_ONLY, COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
+import { COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
 
 /** Read from the contract's text: types are gone by the time this runs. */
 function namesIn(type: "Views" | "Commands") {
@@ -21,15 +21,18 @@ test("every view and command of the contract is in the table", () => {
 
 const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
 
-test("your own browser may see every view and ask every command, except what is listed with its reason", () => {
+const CANNOT_WORK_AWAY: Partial<Record<keyof Commands, string>> = {
+  door: "Its address is the Mac's own (127.0.0.1), which opens only in a browser on that Mac.",
+}
+
+test("your own browser may see every view and ask every command, except what cannot work away from the Mac", () => {
   const mine = reachOf(browser("mine"))
   for (const name of namesIn("Views")) assert.ok(mine.view(name.endsWith("/") ? `${name}abc` : name), name)
-  assert.deepEqual(Object.keys(AT_THE_MAC_ONLY).sort(), ["door", "switch"])
-  for (const why of Object.values(AT_THE_MAC_ONLY)) assert.ok(why.length > 20 && why.endsWith("."), why)
   for (const command of namesIn("Commands") as (keyof Commands)[]) {
-    assert.equal(mine.may(command, {}), !Object.hasOwn(AT_THE_MAC_ONLY, command), command)
+    assert.equal(mine.may(command, {}), !Object.hasOwn(CANNOT_WORK_AWAY, command), CANNOT_WORK_AWAY[command] ?? command)
     assert.equal(reachOf("mine").may(command, {}), mine.may(command, {}), command)
   }
+  for (const which of ["see", "click", "mic"]) assert.ok(mine.may("switch", { which }), "the Mac's own switches, as its window has them: macOS decides, not Pact")
   assert.ok(mine.may("limits", { second: null }) && mine.may("voice", { spoken: { cents: 1, also: [] } }) && mine.may("code", { what: "mine" }), "what widens power too: it is written down, not refused")
 })
 
@@ -46,6 +49,7 @@ test("a friend's and a second yes's browser are still refused everything outside
   const theirs = reachOf(browser("friend"))
   for (const name of namesIn("Views")) assert.ok(!theirs.view(name.endsWith("/") ? `${name}abc` : name), name)
   for (const command of namesIn("Commands") as (keyof Commands)[]) assert.ok(!theirs.may(command, {}), command)
+  for (const who of [hers, theirs]) assert.ok(!who.may("switch", { which: "see" }) && !who.may("door", {}))
   assert.ok(reachOf(browser("mine")).view("now"))
 })
 
