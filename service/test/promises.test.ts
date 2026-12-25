@@ -5,7 +5,6 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
-import { TOKENS } from "../../engine/src/promise.ts"
 import type { Body } from "../../engine/src/types.ts"
 import type { Got } from "../src/brains/brain.ts"
 import type { Going, PromiseHooks } from "../src/jobs.ts"
@@ -16,6 +15,7 @@ import { openQuestions } from "../src/questions.ts"
 import { openRecord, type Ledger } from "../src/record.ts"
 import { openViews } from "../src/views.ts"
 
+const MINUTE = 60_000
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const T = new Date(2026, 11, 1, 9, 0).getTime()
 
@@ -87,7 +87,7 @@ function world(t: TestContext, real = false) {
   const lookDone = (id: string, details: Record<string, unknown>): Promise<Got> => hooks.tool({ id, kept: store.get("job", id)! } as unknown as Going, "look_done", details)
   const kinds = () => written.map(one => `${one.as} ${one.body.kind}`)
   const used = (id: string, tokens: number) => store.put("job", id, { ...store.get("job", id)!, used: { in: tokens, out: 0, cached: 0 } }, id)
-  return { ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id) }
+  return { ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id), limit: (id: string, words: string, until?: number) => hooks.limit!(id, words, until) }
 }
 
 const fitbit = { what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, tell: "under $150" }
@@ -180,29 +180,47 @@ test("it is kept when it looked until the date though the price never fell, and 
   assert.equal(w.kinds().at(-1), "gate promise.ended")
 })
 
-test("at its cap it stops and asks: a yes raises it, a no ends it there as released by the person", async t => {
-  for (const yes of [true, false]) {
-    const w = world(t)
-    const { promise: id } = await w.promises.handlers.promise(fitbit)
-    w.used(id!, TOKENS)
-    await w.lookDone(id!, { found: "$162.00", cents: 16200 })
-    const asked = w.questions.of(id!)!
-    assert.equal(asked.title, "Raise the cap, or end here with what I found?")
-    assert.equal(w.store.get("promise", id!)!.asking, true)
-    w.pass(3 * DAY)
-    assert.equal(w.state.get(id!), "asleep", "it never goes on by itself")
-    w.questions.answer(asked.id, { yes })
-    const p = w.store.get("promise", id!)!
-    if (yes) {
-      assert.equal(p.tokens, 2 * TOKENS)
-      assert.equal(w.kinds().at(-1), "person promise.changed")
-      w.pass(BEAT)
-      assert.equal(w.state.get(id!), "looking")
-    } else {
-      assert.equal(p.ended?.outcome, "released")
-      assert.equal(w.kinds().at(-1), "person promise.ended")
-    }
+test("Pact keeps no cap on what a promise's AI uses: it goes on, asks nothing, and what it used is counted", async t => {
+  const w = world(t)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  w.used(id!, 50_000_000)
+  await w.lookDone(id!, { found: "$162.00", cents: 16200 })
+  assert.equal(w.questions.of(id!), undefined, "nothing is asked")
+  assert.equal(w.store.get("promise", id!)!.used, 50_000_000)
+  assert.ok(!w.kinds().includes("person promise.changed"))
+  w.pass(DAY)
+  assert.equal(w.state.get(id!), "looking", "the next look comes as it would")
+})
+
+test("when the AI's own provider is at its limit, that look is written down as one that couldn't, and it tries again when the provider said", async t => {
+  const w = world(t)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  assert.equal(w.state.get(id!), "looking")
+  w.limit(id!, "Claude Code is at its limit until 3pm", w.at() + 5 * HOUR)
+  const p = w.store.get("promise", id!)!
+  assert.equal(p.looks.length, 1)
+  assert.equal(p.looks[0]!.trouble, "Claude Code is at its limit until 3pm")
+  assert.equal(p.looks[0]!.price, undefined)
+  assert.equal(p.ended, undefined)
+  assert.equal(w.state.get(id!), "asleep")
+  assert.equal(w.kinds().at(-1), "pact promise.looked")
+  assert.ok(p.next!.at >= w.at() + 5 * HOUR && p.next!.at <= w.at() + 5 * HOUR + 2 * MINUTE)
+  w.pass(5 * HOUR + 3 * MINUTE)
+  assert.equal(w.state.get(id!), "looking")
+})
+
+test("a rhythm finer than a day is held, also until a date: it looks at once and then as often as was asked", async t => {
+  const w = world(t)
+  const { promise: id, sentence, first } = await w.promises.handlers.promise({ what: "the queue at the passport office", by: T + 2 * DAY, every: { each: "minute", n: 10 } })
+  assert.match(sentence, /^Every 10 minutes until /)
+  assert.equal(first, w.at())
+  for (let n = 1; n <= 12; n++) {
+    assert.equal(w.state.get(id!), "looking", `look ${n}`)
+    await w.lookDone(id!, { found: "12 waiting" })
+    assert.equal(w.store.get("promise", id!)!.next!.at, w.at() + 10 * MINUTE)
+    w.pass(10 * MINUTE)
   }
+  assert.equal(w.store.get("promise", id!)!.looks.length, 12, "twelve looks in two hours, and none held back")
 })
 
 test("the person pauses, changes the next look and releases, and stopping its job releases it too", async t => {
@@ -216,7 +234,6 @@ test("the person pauses, changes the next look and releases, and stopping its jo
   assert.deepEqual(w.kinds().slice(-2), ["person promise.changed", "person promise.changed"])
   w.pass(HOUR)
   assert.equal(w.state.get(id!), "looking")
-  await assert.rejects(w.promises.handlers.changePromise({ id: id!, perDay: 0 }), /Between 1 and 24/)
   await w.promises.handlers.changePromise({ id: id!, release: true })
   assert.equal(w.store.get("promise", id!)!.ended?.outcome, "released")
   assert.equal(w.kinds().at(-1), "person promise.ended")
@@ -246,7 +263,7 @@ test("the whole story is in the job's own signed record, which verifies, and the
   const w = world(t, true)
   const { promise: id } = await w.promises.handlers.promise(fitbit)
   await w.lookDone(id!, { found: "$162.00", cents: 16200 })
-  await w.promises.handlers.changePromise({ id: id!, tell: "under $140", perDay: 5 })
+  await w.promises.handlers.changePromise({ id: id!, tell: "under $140" })
   w.asleep(DAY)
   await w.lookDone(id!, { found: "$158.00", cents: 15800 })
   await w.promises.handlers.changePromise({ id: id!, release: true })

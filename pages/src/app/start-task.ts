@@ -1,51 +1,65 @@
-// Starting what is in the task box. Today that is an ordinary job, asked in one sentence. When the parts make it a
-// promise (a later start, a day to keep at it until, or a rhythm), the service's `promise` command takes it, and where
-// the service has none yet, the sentence is asked as an ordinary job instead.
+// Starting what is in the task box: an ordinary job, asked in one sentence, or a promise when its parts make it one.
+//
+// What the parts mean for the service's `promise` command, and nothing else is ever sent to it:
+//   By when (a day)                  by: that day's last minute, as the Mac worked it out
+//   When (a later start), no rhythm  by and first, both that time: one look then, which is its last
+//   How often, a rhythm              every: from every minute to every month, as the promise engine holds it. With a
+//                                    By when it keeps that rhythm until the day. A later When is its first look
+//   Budget, a plain amount           budgetCents, and for an ordinary job its own spending limit
+//   "… tell me when it's under $150" tell: the words after "when"
+// The meanings come checked from the Mac with each option (see suggest.ts): the words on a chip are never read here.
 import type { Commands } from "../../../service/src/contract.ts"
 import { send } from "../line.ts"
 import { sentence, type Tag } from "./task-parts.ts"
 
-/** what: the task and the way to do it, without its times. tags: the accepted parts. most, record: the job's own options. */
+/** what: the task as typed. tags: the accepted parts. most, record: the job's own options. */
 export type TaskParts = { what: string; tags: Tag[]; mostCents?: number; record?: boolean }
-/** by: the day to keep at it until, as 2027-01-15. first: when it starts, as 2027-01-15T09:00 in the Mac's own time.
- *  every: "1 day", "12 hours", "2 weeks". budget: the task's money in the person's words, such as "under $150". */
-export type Promised = { what: string; by?: string; every?: string; first?: string; tell?: string; budget?: string }
+type Give = Omit<Commands["promise"][0], "see">
+/** give: what the `promise` command gets. */
+export type Promised = { give: Give }
 
-const NOT_YET = "Not in this version yet" // what the line answers for a command the service doesn't have
 const of = (tags: Tag[], part: Tag["part"]) => tags.find(tag => tag.part === part)
 
-/** The promise in the parts, or nothing when it is a job for now. */
-export function promised({ what, tags }: Pick<TaskParts, "what" | "tags">): Promised | undefined {
-  const when = of(tags, "when"), often = of(tags, "often"), budget = of(tags, "budget")
-  if (!when?.by && !when?.first && !often?.every) return
-  return {
-    what: sentence(what, tags.filter(tag => tag.part === "how")),
-    ...(when?.by && { by: when.by }), ...(often?.every && { every: often.every }), ...(when?.first && { first: when.first }), ...(budget && { budget: budget.say }),
-  }
+const TELL = /[,;.]?\s*\b(?:and |then |but )?(?:please )?(?:tell|notify|alert|message|ping|text|email|let) me(?: know)?(?: at once| immediately| straight away| right away)? (?:when|if|once|as soon as|the moment) (.+)$/is
+
+/** "watch the price, tell me when it's under $150": the task, and when to say so at once. */
+export function told(words: string): { what: string; tell?: string } {
+  const flat = words.replace(/\s+/g, " ").trim()
+  const found = TELL.exec(flat)
+  const tell = found?.[1]!.replace(/[.,;!\s]+$/, ""), what = found ? flat.slice(0, found.index).trim() : flat
+  // with nothing before it, the words are the task as well
+  return tell ? { what: what || flat, tell } : { what: flat }
 }
 
-const day = (date: string) => new Date(`${date.slice(0, 10)}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" })
-
-/** "That’s a promise: your Pact keeps looking until 15 January." Nothing for a job that only runs now. */
-export function promiseLine(tags: Tag[]): string | undefined {
-  const when = of(tags, "when"), often = of(tags, "often")
-  const does = when?.by ? `keeps looking until ${day(when.by)}` : often?.every ? `comes back to this ${often.say}` : when?.first ? `starts ${when.say}` : undefined
-  return does && `That’s a promise: your Pact ${does}.`
+/** The promise in the parts, or nothing when it is a job for now. */
+export function promised({ what, tags, mostCents }: Pick<TaskParts, "what" | "tags" | "mostCents">): Promised | undefined {
+  const when = of(tags, "when"), often = of(tags, "often"), cents = mostCents ?? of(tags, "budget")?.cents
+  const every = often?.every
+  const by = when?.by ?? (every ? undefined : when?.first) // a later start that doesn't repeat: one look, at that time
+  if (by === undefined && !every) return
+  const said = told(what)
+  return {
+    give: {
+      what: sentence(said.what, tags.filter(tag => tag.part === "how")),
+      ...(by !== undefined && { by }), ...(every && { every }),
+      ...(when?.first !== undefined && { first: when.first }),
+      ...(said.tell && { tell: said.tell }),
+      ...(cents !== undefined && { budgetCents: cents }),
+    },
+  }
 }
 
 type Send = (command: string, details: unknown) => Promise<unknown>
 
-/** Starts it, and says which job it became, if it is one. */
-export async function startTask(parts: TaskParts, ask: Send = send as Send): Promise<{ job?: string }> {
+/** Starts it, and says which job it became. promise: it is one, and first is when it looks first. */
+export async function startTask(parts: TaskParts, ask: Send = send as Send): Promise<{ job?: string; promise?: { first: number } }> {
   const promise = promised(parts)
   if (promise) {
-    try {
-      const got = await ask("promise", promise) as { job?: string } | null | undefined
-      return typeof got?.job === "string" ? { job: got.job } : {}
-    } catch (error) {
-      if (!(error instanceof Error && error.message === NOT_YET)) throw error
-    }
+    const got = await ask("promise", promise.give) as Commands["promise"][1]
+    if (got.promise === undefined) return {}
+    return { job: got.promise, promise: { first: got.first } }
   }
-  const details: Commands["ask"][0] = { words: sentence(parts.what, parts.tags), ...(parts.mostCents !== undefined && { mostCents: parts.mostCents }), ...(parts.record !== undefined && { record: parts.record }) }
+  const most = parts.mostCents ?? of(parts.tags, "budget")?.cents
+  const details: Commands["ask"][0] = { words: sentence(parts.what, parts.tags), ...(most !== undefined && { mostCents: most }), ...(parts.record !== undefined && { record: parts.record }) }
   return await ask("ask", details) as Commands["ask"][1]
 }

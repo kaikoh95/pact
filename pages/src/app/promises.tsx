@@ -6,7 +6,7 @@ import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
 import type { Commands, PromiseLine, PromiseLook } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
+import { Act, Button, Chip, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
@@ -26,7 +26,7 @@ const due = (p: PromiseLine, now: number) => (p.by !== undefined ? `By ${dated(p
 const was = (at: number) => `${day(at)} ${clock(at)}`
 /** "yesterday", "on Tuesday", "on 3 December": a day inside a sentence. */
 const on = (at: number) => { const said = day(at); return /^(Today|Yesterday|Tomorrow|Last week)$/.test(said) ? said.toLowerCase() : `on ${said}` }
-const tokens = (p: PromiseLine) => `About ${about(p.used)} of ${about(p.tokens)} tokens of your AI`
+const tokens = (p: PromiseLine) => `About ${about(p.used)} tokens of your AI`
 
 /** What a look found, or why it couldn't read. It never names a price it didn't see. */
 function Found({ look }: { look: PromiseLook }) {
@@ -37,7 +37,6 @@ function Found({ look }: { look: PromiseLook }) {
 /** What its chip says, if anything needs saying. */
 function State({ p }: { p: PromiseLine }) {
   if (p.state === "looking") return <Chip tone="good">Looking now</Chip>
-  if (p.state === "asking") return <Chip tone="warm">Needs you</Chip>
   if (p.state === "paused") return <Chip>Paused</Chip>
   if (p.news) return <Chip tone="good">News</Chip>
   if (p.last?.trouble !== undefined) return <Chip tone="warm">Couldn’t read</Chip>
@@ -72,7 +71,7 @@ function OpenRow({ p, current, currency }: { p: PromiseLine; current: boolean; c
           </span>
           <span>
             <i>Next look</i>
-            <span>{p.state === "paused" ? "Paused" : p.state === "asking" ? "Waiting for your answer" : p.state === "looking" ? "Looking now" : p.next ? `${upper(when(p.next.at, now))}: ${p.next.why}` : "None"}</span>
+            <span>{p.state === "paused" ? "Paused" : p.state === "looking" ? "Looking now" : p.next ? `${upper(when(p.next.at, now))}: ${p.next.why}` : "None"}</span>
           </span>
           <span>
             <i>Used</i>
@@ -101,8 +100,7 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
   const [each, setEach] = useState<Every["each"]>(p.every?.each ?? "week")
   const [weekday, setWeekday] = useState(p.every?.day ?? 1)
   const [next, setNext] = useState(p.next ? `${local(p.next.at).date}T${local(p.next.at).time}` : "")
-  const [perDay, setPerDay] = useState(String(p.perDay))
-  const [cap, setCap] = useState(String(Math.round(p.tokens / 1000)))
+  const [n, setN] = useState(String(p.every?.n ?? 1))
   function save(event: FormEvent) {
     event.preventDefault()
     const change: Commands["changePromise"][0] = { id: p.id }
@@ -112,13 +110,16 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
       const date = new Date(`${by}T23:59:00`).getTime()
       if (Number.isNaN(date)) return say("Choose a date.")
       if (by !== local(p.by).date) change.by = date
-    } else if (each !== p.every?.each || (each === "week" && weekday !== (p.every?.day ?? 1))) {
-      change.every = { each, ...(each === "week" && { day: weekday }), ...(p.every?.minute !== undefined && { minute: p.every.minute }) }
+    }
+    if (p.every) {
+      const fine = each === "minute" || each === "hour", many = Number(n)
+      if (fine && !(Number.isSafeInteger(many) && many >= 1)) return say("Write how many, such as 1 or 10.")
+      if (each !== p.every.each || (fine && many !== (p.every.n ?? 1)) || (each === "week" && weekday !== (p.every.day ?? 1))) {
+        change.every = fine ? { each, ...(many > 1 && { n: many }) } : { each, ...(each === "week" && { day: weekday }), ...(p.every.minute !== undefined && { minute: p.every.minute }) }
+      }
     }
     const at = next ? new Date(next).getTime() : NaN
     if (next && !Number.isNaN(at) && at !== p.next?.at && Math.abs(at - (p.next?.at ?? 0)) >= 60_000) change.next = at
-    if (Number(perDay) !== p.perDay) change.perDay = Number(perDay)
-    if (Number(cap) * 1000 !== Math.round(p.tokens / 1000) * 1000) change.tokens = Number(cap) * 1000
     void run(() => send("changePromise", change)).then((done) => done && onClose())
   }
   return (
@@ -128,21 +129,30 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
           <span>What</span>
           <input className="field" value={what} maxLength={500} onChange={(event) => setWhat(event.target.value)} />
         </label>
-        {p.by !== undefined ? (
+        {p.by !== undefined && (
           <label className="labelled">
             <span>By when</span>
             <input className="field" type="date" value={by} onChange={(event) => setBy(event.target.value)} />
           </label>
-        ) : (
+        )}
+        {p.every && (
           <div className="promise-pair">
             <label className="labelled">
               <span>Every</span>
               <select className="field" value={each} onChange={(event) => setEach(event.target.value as Every["each"])}>
+                <option value="minute">Minutes</option>
+                <option value="hour">Hours</option>
                 <option value="day">Day</option>
                 <option value="week">Week</option>
                 <option value="month">Month</option>
               </select>
             </label>
+            {(each === "minute" || each === "hour") && (
+              <label className="labelled">
+                <span>How many</span>
+                <input className="field" inputMode="numeric" value={n} onChange={(event) => setN(event.target.value)} />
+              </label>
+            )}
             {each === "week" && (
               <label className="labelled">
                 <span>On</span>
@@ -165,16 +175,6 @@ function Change({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
           <span>Next look</span>
           <input className="field" type="datetime-local" value={next} onChange={(event) => setNext(event.target.value)} />
         </label>
-        <div className="promise-pair">
-          <label className="labelled">
-            <span>Looks a day, at most</span>
-            <input className="field" inputMode="numeric" value={perDay} onChange={(event) => setPerDay(event.target.value)} />
-          </label>
-          <label className="labelled">
-            <span>AI use, thousand tokens</span>
-            <input className="field" inputMode="numeric" value={cap} onChange={(event) => setCap(event.target.value)} />
-          </label>
-        </div>
         {p.budget && <p className="note">Its budget was signed when it was given and stays as it is. For another budget, release this promise and give a new one.</p>}
         <Problem why={why} />
         <div className="buttons end">
@@ -256,7 +256,6 @@ function PickedSkeleton() {
 /** One promise: its word, how it stands, what to do with it, and its trail. */
 function Picked({ id, currency }: { id: string; currency: string }) {
   const p = useView(`promise/${id}`)
-  const question = useView("now")?.asks.find((ask) => ask.job === id)
   const [open, setOpen] = useState<"change" | "release">()
   const now = Date.now()
   // reading it is seeing its news
@@ -294,24 +293,19 @@ function Picked({ id, currency }: { id: string; currency: string }) {
               <span>{p.news.words}</span>
             </p>
           )}
-          {p.state === "asking" && question && (
-            <Card className="notice promise-ask">
-              <p>
-                <b>{question.title}</b> {question.lines.join(" ")}
-              </p>
-              <div className="buttons">
-                <Act look="go" onPress={() => send("answer", { question: question.id, yes: true })}>
-                  {question.yes}
-                </Act>
-                <Act onPress={() => send("answer", { question: question.id, yes: false })}>{question.no}</Act>
-              </div>
-            </Card>
-          )}
           <dl className="promise-list">
-            <div>
-              <dt>{p.by !== undefined ? "By when" : "How often"}</dt>
-              <dd>{p.by !== undefined ? dated(p.by, now) : upper(p.rhythm ?? "")}</dd>
-            </div>
+            {p.by !== undefined && (
+              <div>
+                <dt>By when</dt>
+                <dd>{dated(p.by, now)}</dd>
+              </div>
+            )}
+            {p.rhythm && (
+              <div>
+                <dt>How often</dt>
+                <dd>{upper(p.rhythm)}</dd>
+              </div>
+            )}
             <div>
               <dt>Tell me</dt>
               <dd>{p.tell ? `At once when: ${p.tell}` : p.by !== undefined ? "At the end, and one line a week" : "Each time, and when one is missed"}</dd>
@@ -325,13 +319,13 @@ function Picked({ id, currency }: { id: string; currency: string }) {
             {!over(p) && (
               <div>
                 <dt>Next look</dt>
-                <dd>{p.state === "paused" ? "Paused" : p.state === "asking" ? "Waiting for your answer" : p.state === "looking" ? "Looking now" : p.next ? `${upper(when(p.next.at, now))}: ${p.next.why}` : "None"}</dd>
+                <dd>{p.state === "paused" ? "Paused" : p.state === "looking" ? "Looking now" : p.next ? `${upper(when(p.next.at, now))}: ${p.next.why}` : "None"}</dd>
               </div>
             )}
             <div>
               <dt>Used</dt>
               <dd>
-                {tokens(p)}, at most {p.perDay} {p.perDay === 1 ? "look" : "looks"} a day
+                {tokens(p)}
               </dd>
             </div>
             {p.lowest?.price && (

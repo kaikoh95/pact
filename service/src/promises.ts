@@ -6,7 +6,7 @@
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
 import { written } from "../../engine/src/money.ts"
-import { capReached, dated, due, firstLook, GRACE, lowest, missed, nextLook, PER_DAY, rhythm, sentence, settle, summary, summaryDue, TOKENS, when, wrong, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
+import { dated, due, firstLook, GRACE, lowest, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
 import type { Got } from "./brains/brain.ts"
 import type { Commands, PromiseLine, PromiseLook, PromiseWhole } from "./contract.ts"
@@ -19,7 +19,7 @@ import { title as shortTitle } from "./title.ts"
 import type { Views } from "./views.ts"
 
 /** A promise as it is kept, under its job's id and gone with it. room: the circle it was started in. news: what it
- *  told and nobody has read yet. cap: the question it asked at its cap. */
+ *  told and nobody has read yet. */
 export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string } }
 declare module "./private.ts" {
   interface Kinds { promise: PromiseKept }
@@ -30,16 +30,14 @@ export const BEAT = MINUTE // the heartbeat
 const LOOK_MOST = 20 * MINUTE // of work. A look is short: one that goes on longer is ended, and says so
 const ROUTINE_LASTS = 5 * 365 * DAY // how long a routine's record takes entries. It is released long before
 const AFTER = 7 * DAY // and one with a date, after it
-const RAISE = "Raise the cap", END_HERE = "End here"
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
 const flat = (words: unknown, most: number) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
 
 /** A promise's line while it sleeps. */
-export const waiting = (p: Pick<Held, "next" | "paused" | "asking">, now: number): string =>
-  p.paused ? "Paused" : p.asking ? "Waiting for your answer about its cap" : p.next ? `Waiting, next look ${when(p.next.at, now)}` : "Waiting"
+export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =>
+  p.paused ? "Paused" : p.next ? `Waiting, next look ${when(p.next.at, now)}` : "Waiting"
 
-const about = (tokens: number) => tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)} million` : tokens >= 1000 ? `${Math.round(tokens / 1000)} thousand` : String(tokens)
 
 export type Promises = ReturnType<typeof openPromises>
 
@@ -95,7 +93,7 @@ export function openPromises(o: {
   /** What was promised, in words that stay here. The record has their print. */
   const terms = (p: Held & { sentence: string }) => store.keep(JSON.stringify({
     sentence: p.sentence, what: p.what, ...(p.by !== undefined && { by: p.by }), ...(p.every && { every: p.every }), ...(p.tell && { tell: p.tell }),
-    ...(p.budget && { budget: p.budget }), tokens: p.tokens, perDay: p.perDay,
+    ...(p.budget && { budget: p.budget }),
   }), (p as PromiseKept).id)
 
   // ---------- Making ----------
@@ -117,7 +115,7 @@ export function openPromises(o: {
   function make(made: Parts, more: { recipe?: string; blanks?: Record<string, string>; room?: Id; after?: Id } = {}): PromiseKept {
     const at = now(), first = Math.max(at, firstLook(made, at))
     const said = sentence(made, at), title = shortTitle(made.what.charAt(0).toUpperCase() + made.what.slice(1), 40)
-    const held: Held & { sentence: string } = { ...made, made: at, tokens: TOKENS, perDay: PER_DAY, used: 0, looks: [], next: { at: first, why: first <= at ? "The first look" : "When you said to look first" }, sentence: said }
+    const held: Held & { sentence: string } = { ...made, made: at, used: 0, looks: [], next: { at: first, why: first <= at ? "The first look" : "When you said to look first" }, sentence: said }
     const wish = `${made.what}${made.tell ? `\nTell me at once when: ${made.tell}` : ""}`
     const id = jobs.startPromise({
       words: wish, ...(made.budget && { mostCents: made.budget.cents }), ...(more.recipe !== undefined && { recipe: more.recipe, ...(more.blanks && { blanks: more.blanks }) }),
@@ -155,7 +153,6 @@ export function openPromises(o: {
     if (how.closed) try { record.seal(p.id) } catch { /* it is written, and sealed with the next thing that is */ }
     p.ended = { outcome, why, at }
     delete p.next
-    delete p.asking
     if (looking?.id === p.id) looking = undefined
     const best = lowest(p.looks), last = p.looks.findLast(look => look.trouble === undefined)
     const found = best ? `The lowest I saw was ${money(best.price!)}${best.where ? ` at ${best.where}` : ""}, on ${dated(best.at, at)}.` : last ? `The last thing I found: ${last.found}` : ""
@@ -165,48 +162,6 @@ export function openPromises(o: {
     save(p)
     inRoom(p, `${head}. ${why}`)
     if (!how.closed) jobs.endPromise(p.id, CLOSES[outcome], outcome === "released" ? "person" : "gate", words)
-  }
-
-  // ---------- The cap ----------
-
-  /** Its AI has used what it may before the date. It stops and asks, and goes on only with their yes. */
-  function ask(p: PromiseKept) {
-    if (p.asking || p.ended) return
-    p.asking = true
-    save(p)
-    jobs.sleepLine(p.id, waiting(p, now()))
-    const best = lowest(p.looks)
-    jobs.desk.questions.ask(p.id, {
-      kind: "yes", title: "Raise the cap, or end here with what I found?",
-      lines: [
-        `This promise has used about ${about(p.used)} tokens of its AI, and its cap is ${about(p.tokens)}.`,
-        best ? `So far the lowest I saw was ${money(best.price!)}${best.where ? ` at ${best.where}` : ""}.` : p.looks.at(-1) ? `So far: ${p.looks.at(-1)!.found}` : "I have not looked yet.",
-        "Raising it lets me use as much again.",
-      ],
-      yes: RAISE, no: END_HERE,
-    }, {
-      heard: ({ yes }) => {
-        const mine = get(p.id)
-        if (mine.ended) return
-        delete mine.asking
-        if (yes) {
-          mine.tokens += Math.max(p.tokens, TOKENS)
-          record.write(mine.id, "person", { kind: "promise.changed", terms: terms(mine), ...(mine.by !== undefined && { by: mine.by }) })
-          if (!mine.next) mine.next = nextLook(mine, now())
-          save(mine)
-          jobs.sleepLine(mine.id, waiting(mine, now()), mine.next?.at)
-        } else finish(mine, "released", "You ended it at its cap, with what I had found.")
-      },
-      gone: () => {
-        const mine = store.get("promise", p.id)
-        if (!mine || mine.ended || !mine.asking) return
-        delete mine.asking // asked again at the next beat, if it is still at its cap
-        save(mine)
-      },
-    })
-    tell(p, "It has reached its cap and asks whether to go on.")
-    save(p)
-    jobs.keep(p.id, () => {}) // its job shows the question
   }
 
   // ---------- A look ----------
@@ -223,7 +178,7 @@ export function openPromises(o: {
   type Done = { found: string; where?: string; cents?: number; trouble?: string; tell?: boolean; next_minutes?: number; why?: string; done?: boolean }
 
   /** The look is over: what it found is signed and added to the trail, Pact's own choice of the next look is held to
-   *  the promise's caps, and the promise sleeps again or ends. */
+   *  what the promise says, and the promise sleeps again or ends. */
   function looked(id: Id, d: Done): string {
     const p = get(id), at = now()
     const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0, worked: 0 }
@@ -264,10 +219,7 @@ export function openPromises(o: {
     }
     save(p)
     if (ending) finish(p, ending.outcome, ending.why)
-    else if (capReached(p)) {
-      jobs.sleep(id, waiting(p, at), p.next?.at)
-      ask(p)
-    } else jobs.sleep(id, waiting(p, at), p.next?.at)
+    else jobs.sleep(id, waiting(p, at), p.next?.at)
     return ending ? "The promise has ended." : `Written down. This look is over, and the promise sleeps until its next look${next ? ` ${when(next.at, at)}` : ""}.`
   }
 
@@ -278,7 +230,7 @@ export function openPromises(o: {
     const trail = p.looks.slice(-8).map(look => `- ${dated(look.at, now())}: ${look.trouble !== undefined ? `couldn't read (${look.trouble})` : look.found}${look.where ? `, at ${look.where}` : ""}`)
     return [
       `This job is a promise, and this run is one short look of it. You gave your word: “${p.sentence}”`,
-      p.by !== undefined ? `It is for ${dated(p.by, now())}.` : `It repeats ${rhythm(p.every!)}, with no end.`,
+      p.by !== undefined ? `It is for ${dated(p.by, now())}${p.every ? `, and you look ${rhythm(p.every)} until then` : ""}.` : `It repeats ${rhythm(p.every!)}, with no end.`,
       p.tell && `Tell them at once when: ${p.tell}. Say so with tell in look_done, and only by what you saw.`,
       trail.length ? `Your earlier looks:\n${trail.join("\n")}` : "This is the first look.",
       "Do one look now: open what you need, read it, and end with `look_done`, never with `finish`. Give the price as you read it, where it was, and when to look next with one short reason. If a page can't be read, say so in trouble, give no price, and try another way next time. Never guess.",
@@ -287,20 +239,20 @@ export function openPromises(o: {
   }
 
   /** In any job: its AI offers a promise, the person sees its parts and says yes or no. */
-  async function offer(job: Going, d: { what: string; days?: number; every?: "day" | "week" | "month"; tell?: string }): Promise<Got> {
+  async function offer(job: Going, d: { what: string; days?: number; every?: Every["each"]; n?: number; tell?: string }): Promise<Got> {
     if (job.kept.promise) return { words: "This job is a promise already. End this look with look_done." }
     if (job.kept.part || job.kept.room !== undefined) return { words: "A promise can only be offered in their own job. Finish, and say what could be watched." }
     const at = now()
     let made: Parts
     try {
-      made = parts({ what: d.what, ...(d.every ? { every: { each: d.every } } : { by: at + (d.days ?? 7) * DAY }), ...(d.tell !== undefined && { tell: d.tell }) })
+      made = parts({ what: d.what, ...(d.every ? { every: { each: d.every, ...((d.every === "minute" || d.every === "hour") && d.n !== undefined && d.n > 1 && { n: d.n }) }, ...(d.days !== undefined && { by: at + d.days * DAY }) } : { by: at + (d.days ?? 7) * DAY }), ...(d.tell !== undefined && { tell: d.tell }) })
     } catch (error) {
       return { words: error instanceof Sorry ? `${error.message} Nothing was offered.` : "That couldn't be offered." }
     }
     const said = sentence(made, at)
     const asked = jobs.desk.questions.ask(job.id, {
       kind: "yes", title: made.every ? `Shall I do this ${rhythm(made.every)}?` : `Shall I keep looking until ${dated(made.by!, at)}?`,
-      lines: [said, `At most ${PER_DAY} looks a day, and about ${about(TOKENS)} tokens of your AI in all.`, "You can change, pause or release it under Promises."],
+      lines: [said, "What it uses of your AI shows on its page.", "You can change, pause or release it under Promises."],
       yes: "Yes, promise", no: "Not now",
     })
     jobs.keep(job.id, () => {}) // the job shows that it asks
@@ -319,6 +271,13 @@ export function openPromises(o: {
 
   jobs.promises({
     brief,
+    // Pact has no cap of its own on what a promise uses. When the AI's own provider says it is at its limit, that look
+    // couldn't: it is written down so, in plain words, and the next one is when the provider said, or as usual
+    limit(id, words, until) {
+      if (looking?.id !== id && jobs.resting(id) !== false) return
+      const wait = until !== undefined && until > now() ? Math.ceil((until - now()) / MINUTE) + 1 : undefined
+      try { looked(id, { found: "", trouble: words, ...(wait !== undefined && { next_minutes: wait, why: "When my AI can be used again" }) }) } catch { looking = undefined }
+    },
     async tool(job, tool, d) {
       if (tool === "promise") return offer(job, d as Parameters<typeof offer>[1])
       if (!job.kept.promise) return { words: "That is only for a look of a promise. End this job with finish." }
@@ -348,7 +307,6 @@ export function openPromises(o: {
         // also under a look that never got going: the date doesn't wait for it
         const ending = settle(p, at)
         if (ending) { finish(p, ending.outcome, ending.why); continue }
-        if (looking?.id !== p.id && !p.paused && !p.asking && capReached({ ...p, used: usedBy(p.id) })) { p.used = usedBy(p.id); ask(p); continue }
         if (!looking && due(p, at)) start(p)
         else if (jobs.resting(p.id)) jobs.sleepLine(p.id, waiting(p, at), p.next?.at) // "tomorrow" becomes "today"
       } catch (error) {
@@ -382,9 +340,9 @@ export function openPromises(o: {
     return {
       id: p.id, title: p.title, what: p.what, sentence: p.sentence, made: p.made,
       ...(p.by !== undefined && { by: p.by }), ...(p.every && { every: p.every, rhythm: rhythm(p.every) }), ...(p.tell && { tell: p.tell }), ...(p.budget && { budget: p.budget }),
-      state: p.ended ? p.ended.outcome : looking?.id === p.id ? "looking" : p.asking ? "asking" : p.paused ? "paused" : "open",
+      state: p.ended ? p.ended.outcome : looking?.id === p.id ? "looking" : p.paused ? "paused" : "open",
       ...(last && { last: shown(last) }), ...(p.next && !p.ended && { next: p.next }),
-      used: Math.max(p.used, usedBy(p.id)), tokens: p.tokens, perDay: p.perDay, looks: p.looks.length, missed: p.looks.reduce((sum, look) => sum + (look.missed ?? 0), 0),
+      used: Math.max(p.used, usedBy(p.id)), looks: p.looks.length, missed: p.looks.reduce((sum, look) => sum + (look.missed ?? 0), 0),
       ...(p.news && { news: p.news }), ...(p.ended && { ended: { at: p.ended.at, why: p.ended.why } }), ...(p.room !== undefined && { room: p.room }),
     }
   }
@@ -411,14 +369,14 @@ export function openPromises(o: {
     async promise(details) {
       const made = parts(details), at = now()
       const first = Math.max(at, firstLook(made, at))
-      if (details?.see) return { sentence: sentence(made, at), first, tokens: TOKENS, perDay: PER_DAY }
+      if (details?.see) return { sentence: sentence(made, at), first }
       if (details.room !== undefined && !o.room?.here(String(details.room))) throw new Sorry("That room isn’t here any more.")
       const p = make(made, {
         ...(details.recipe !== undefined && { recipe: String(details.recipe), ...(details.blanks && { blanks: details.blanks }) }),
         ...(details.room !== undefined && { room: String(details.room) }), ...(details.after !== undefined && { after: String(details.after) }),
       })
       beat() // one that looks at once doesn't wait a minute for it
-      return { promise: p.id, sentence: p.sentence, first, tokens: p.tokens, perDay: p.perDay }
+      return { promise: p.id, sentence: p.sentence, first }
     },
     async changePromise(details) {
       const p = get(details?.id), at = now()
@@ -429,20 +387,19 @@ export function openPromises(o: {
       if (p.ended) throw new Sorry("That promise has ended.")
       if (details.release) return finish(p, "released", "You released it.")
       const whole = (n: unknown, least: number, most: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= least && n <= most
-      if (details.tokens !== undefined && !whole(details.tokens, 1000, 100_000_000)) throw new Sorry("That isn't a cap Pact can use.")
-      if (details.perDay !== undefined && !whole(details.perDay, 1, 24)) throw new Sorry("Between 1 and 24 looks a day.")
       if (details.next !== undefined && (!whole(details.next, at, Number.MAX_SAFE_INTEGER) || (p.by !== undefined && details.next > p.by))) throw new Sorry("The next look has to be still to come, and before the date.")
       const changed: Parts = {
         what: details.what !== undefined ? flat(details.what, 500) : p.what,
-        ...(details.every !== undefined ? { every: details.every } : details.by !== undefined ? { by: details.by } : p.every ? { every: p.every } : { by: p.by! }),
+        // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
+        ...((details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
         ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell, 300) ? { tell: flat(details.tell, 300) } : {} : p.tell ? { tell: p.tell } : {}),
         ...(p.budget && { budget: p.budget }),
       }
       const why = wrong(changed, at)
       if (why) throw new Sorry(why)
-      const terms_ = details.what !== undefined || details.by !== undefined || details.every !== undefined || details.tell !== undefined || details.tokens !== undefined || details.perDay !== undefined
+      const terms_ = details.what !== undefined || details.by !== undefined || details.every !== undefined || details.tell !== undefined
       const { by: _by, every: _every, tell: _tell, ...rest } = p
-      const next: PromiseKept = { ...rest, ...changed, ...(details.tokens !== undefined && { tokens: details.tokens }), ...(details.perDay !== undefined && { perDay: details.perDay }) }
+      const next: PromiseKept = { ...rest, ...changed }
       if (terms_) next.sentence = sentence(changed, at)
       if (details.pause === true) next.paused = true
       else if (details.pause === false) delete next.paused
@@ -454,10 +411,6 @@ export function openPromises(o: {
       }
       if (terms_ || details.pause !== undefined) {
         record.write(p.id, "person", { kind: "promise.changed", terms: terms(next), ...(next.by !== undefined && { by: next.by }), ...(details.pause !== undefined && { paused: details.pause }) })
-      }
-      if (next.asking && !capReached(next)) {
-        delete next.asking
-        jobs.desk.questions.withdraw(p.id, "moot")
       }
       save(next)
       // a look that is under way is let finish. Paused, it sleeps from then on

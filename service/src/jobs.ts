@@ -38,9 +38,10 @@ export type PartHooks = {
   saw(job: Going, sight: import("./hand.ts").Sight): void
 }
 /** A promise: what its file gives the jobs. brief: what this look's AI is told of the promise. tool: its answer to
- *  look_done and promise. */
+ *  look_done and promise. limit: its AI's provider said it is at its own limit, during a look: until, if it said when. */
 export type PromiseHooks = {
   brief(job: Id): string | undefined
+  limit?(job: Id, words: string, until?: number): void
   tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
 }
 /** Why the AI isn't working on it. carry: "Carry on" is offered. auto: it goes on by itself once an AI can be picked.
@@ -810,6 +811,8 @@ function openFloor(o: Deps) {
     }
     o.ais.heard(brain.id, news)
     stopRun(job)
+    // a look of a promise doesn't wait for anybody: it is written down as a look that couldn't, and tried again later
+    if (news.is === "limit" && job.kept.promise && job.asleep === undefined && floor.promise?.limit) return floor.promise.limit(job.id, atLimit(brain.name, news.until, now()), news.until)
     job.ai = news.is === "limit" ? { line: atLimit(brain.name, news.until, now()), carry: true, auto: news.until !== undefined && news.until > now(), brain: brain.id, look: true }
       : news.is === "signed out" ? { line: `${brain.name} is signed out`, carry: true, brain: brain.id, look: true }
         : { line: `${brain.name} stopped working`, carry: true, brain: brain.id }

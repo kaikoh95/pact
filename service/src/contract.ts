@@ -196,9 +196,11 @@ export type Machine = {
 
 /** One part of a task that the box on Now can ask about. budget: the task's own money, never what its AI uses. */
 export type TaskPart = "when" | "often" | "how" | "budget"
-/** One answer to choose. by: a day to keep at it until, as 2027-01-15. first: when it starts, if later, as a local date and
- *  time. every: how often, as "1 day" or "2 weeks". Without any of these it is only words. */
-export type TaskOption = { say: string; by?: string; first?: string; every?: string }
+/** One answer to choose: its words, and what they mean for the promise command. The meaning is worked out and checked on
+ *  the Mac, by its own clock, so nothing a person or an AI wrote freely reaches that command. by: the day to keep at it
+ *  until, as the last minute of that day. first: when it starts, if later. every: a rhythm as the promise engine holds
+ *  them, from every minute to every month. cents: a plain amount of money. Without any of these it is only words. */
+export type TaskOption = { say: string; by?: number; first?: number; every?: Every; cents?: number }
 /** One part to ask, always with three answers, the likeliest first. filled: the answer is plain, so the first is taken unasked. */
 export type TaskAsk = { part: TaskPart; label: string; options: [TaskOption, TaskOption, TaskOption]; filled?: true }
 /** What was done with one row of answers: one taken, or skipped. Kept on this Mac only, to lead with it the next time. */
@@ -335,16 +337,16 @@ export type PromiseLook = { n: number; at: number; found: string; where?: string
 /**
  * A promise: Pact's word on something that can't be finished now, and how it stands. It is the job of the same id.
  * sentence: the promise as Pact gave it, which is only about what Pact will do. rhythm: "every Monday", for a routine.
- * state: looking is a look under way, asking is its question about its cap. used and tokens: what its AI has used, of the
- * most it may. perDay: the most looks in any 24 hours. missed: the looks that fell away while the Mac slept or was off.
+ * state: looking is a look under way. used: what its AI has used so far, which is only shown: Pact keeps no cap on it.
+ * missed: the looks that fell away while the Mac slept or was off.
  * news: what it has told that hasn't been seen yet. ended: how, and why in Pact's words.
  */
 export type PromiseLine = {
   id: string; title: string; what: string; sentence: string; made: number
   by?: number; every?: Every; rhythm?: string; tell?: string; budget?: Money
-  state: "open" | "looking" | "paused" | "asking" | "kept" | "broken" | "released"
+  state: "open" | "looking" | "paused" | "kept" | "broken" | "released"
   last?: PromiseLook; next?: { at: number; why: string }
-  used: number; tokens: number; perDay: number; looks: number; missed: number
+  used: number; looks: number; missed: number
   news?: { at: number; words: string }; ended?: { at: number; why: string }; room?: string // room: the circle it was started in
 }
 export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook }
@@ -483,11 +485,11 @@ export type Commands = {
    *  recipe and blanks: as "ask" takes them, for a look that follows a recipe. room: the room (a circle's id) it is
    *  started in, where each look then leaves a line. see: nothing is made, and the answer is what would be promised. */
   promise: [PromiseParts & { recipe?: string; blanks?: Record<string, string>; room?: string; after?: string; see?: true },
-    { promise?: string; sentence: string; first: number; tokens: number; perDay: number }] // promise: its id, which is its job's too
+    { promise?: string; sentence: string; first: number }] // promise: its id, which is its job's too
   /** Changes one, pauses it, or releases it. Only what is named changes; null takes tell away. The budget is in the
    *  job's signed grant and stays as it was given. next: when
-   *  it looks next. tokens and perDay: its caps. release: the person lets Pact off its word. seen: its news was read. */
-  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; tokens?: number; perDay?: number; pause?: boolean; release?: true; seen?: true }, void]
+   *  it looks next. release: the person lets Pact off its word. seen: its news was read. */
+  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true }, void]
   notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void] // where this browser's own push service wakes it, or null for no notices
   getHelp: [{ job: string; circle: string; people: string[] }, { room: string }]
   list: [{ list: string } & ({ send: true; signed?: Event } | { parts: ({ id: string } | (PartAsk & { after: number[]; from?: number; minutes: number; for?: string; own?: string[] }))[]; signed?: Event }

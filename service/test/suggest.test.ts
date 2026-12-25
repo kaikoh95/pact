@@ -13,19 +13,22 @@ import type { Views } from "../src/views.ts"
 const says = (parts: Record<string, unknown>) => JSON.stringify(parts)
 const three = (a: string, b: string, c: string) => [[a], [b], [c]]
 
+const NOW = new Date(2027, 0, 1, 10, 0).getTime()
+const at = (y: number, m: number, d: number, h = 23, min = 59) => new Date(y, m - 1, d, h, min).getTime()
+
 test("a part always has three options, or it is not there", () => {
   const got = shape(says({
     when: { options: [["now"], ["right now"], ["tomorrow morning", "2027-01-02T09:00"]] }, // "now" twice
-    often: { options: [["every day", "1 day"]] }, // too few: filled up
+    often: { options: [["every day", "day"]] }, // too few: filled up
     how: { options: [["new"], ["used"]] }, // too few, and nothing to fill it with
-    budget: { options: [["under $150"], ["under $200"], ["no limit, just tell me"], ["under $500"]] }, // too many
-  }))
+    budget: { options: [["under $150", "150"], ["under $200", 200], ["no limit, just tell me"], ["under $500"]] }, // too many
+  }), { now: NOW })
   assert.deepEqual(got.map(one => one.part), ["when", "often", "budget"])
   for (const one of got) assert.equal(one.options.length, 3, one.part)
   assert.deepEqual(got[0]!.options.map(option => option.say), ["now", "tomorrow morning", "in 3 days"], "now is one of the three, and later is offered")
-  assert.deepEqual(got[0]!.options[1], { say: "tomorrow morning", first: "2027-01-02T09:00" })
-  assert.deepEqual(got[1]!.options[0], { say: "every day", every: "1 day" })
-  assert.deepEqual(got[2]!.options.map(option => option.say), ["under $150", "under $200", "no limit, just tell me"])
+  assert.deepEqual(got[0]!.options[1], { say: "tomorrow morning", first: at(2027, 1, 2, 9, 0) })
+  assert.deepEqual(got[1]!.options, [{ say: "every day", every: { each: "day" } }, { say: "just once" }, { say: "every Monday", every: { each: "week", day: 1 } }])
+  assert.deepEqual(got[2]!.options, [{ say: "under $150", cents: 15000 }, { say: "under $200", cents: 20000 }, { say: "no limit, just tell me" }])
   assert.deepEqual(shape("no JSON at all"), [])
   assert.deepEqual(shape(says({ when: { options: [["now"], ["now"], ["immediately"]] } }))[0]!.options.map(option => option.say), ["now", "tomorrow morning", "in 3 days"])
 })
@@ -33,15 +36,36 @@ test("a part always has three options, or it is not there", () => {
 test("what is answered, skipped or always skipped is not asked, a day to keep at it until is By when, and the usual pick leads", () => {
   const said = says({
     when: { label: "By when", options: [["by 15 January", "2027-01-15"], ["this week", "2027-01-10"], ["by end of January", "2027-01-31"]] },
-    often: { filled: true, options: [["every day", "1 day"], ["twice a day", "12 hours"], ["every hour", "1 hour"]] },
+    often: { filled: true, options: [["every day", "day"], ["twice a day", "hour 12"], ["every hour", "hour"]] },
     how: { options: three("new, from NZ shops", "new or refurbished", "any shop that ships here") },
     budget: { options: three("under $150", "under $200", "no limit, just tell me") },
   })
-  const got = shape(said, { have: ["how"], quiet: ["budget"], lead: { often: "Twice a day" } })
+  const got = shape(said, { have: ["how"], quiet: ["budget"], lead: { often: "Twice a day" }, now: NOW })
   assert.deepEqual(got.map(one => [one.part, one.label]), [["when", "By when"], ["often", "How often"]])
-  assert.deepEqual(got[0]!.options[0], { say: "by 15 January", by: "2027-01-15" })
-  assert.deepEqual(got[1]!.options.map(option => option.say), ["twice a day", "every day", "every hour"])
+  assert.deepEqual(got[0]!.options[0], { say: "by 15 January", by: at(2027, 1, 15) })
+  assert.deepEqual(got[1]!.options, [{ say: "twice a day", every: { each: "hour", n: 12 } }, { say: "every day", every: { each: "day" } }, { say: "every hour", every: { each: "hour" } }])
   assert.equal(got[1]!.filled, true)
+})
+
+test("a chip's rhythm is what the promise will do, however often, and never free words", () => {
+  // from every minute to every month: all are offered, each with the rhythm the engine holds
+  const offered = shape(says({ often: { options: [
+    ["every 10 minutes", "minute 10"], ["every hour", "hour"], ["twice a day", "hour 12"], ["every Friday at 8:30", "week friday 08:30"], ["on the 15th", "month 15"], ["every morning", "day 08:00"],
+  ] } }), { now: NOW })
+  assert.deepEqual(offered[0]!.options, [{ say: "every 10 minutes", every: { each: "minute", n: 10 } }, { say: "every hour", every: { each: "hour" } }, { say: "twice a day", every: { each: "hour", n: 12 } }])
+  const calendar = shape(says({ often: { options: [["every Friday at 8:30", "week friday 08:30"], ["on the 15th", "month 15"], ["every morning", "day 08:00"]] } }), { now: NOW })
+  assert.deepEqual(calendar[0]!.options.map(option => option.every), [{ each: "week", day: 5, minute: 510 }, { each: "month", day: 15 }, { each: "day", minute: 480 }])
+  // one that says it repeats but whose rhythm can't be read is not offered: the chip would say what the promise doesn't do
+  const unread = shape(says({ often: { options: [
+    ["every hour", "1 hour"], ["hourly", { each: "hour" }], ["every 2 weeks", "2 weeks"], ["every 0 minutes", "minute 0"], ["on the 31st of every month", "month 31"], ["every day at 25:00", "day 25:00"], ["twice a day"], ["only once"],
+  ] } }), { now: NOW })
+  assert.deepEqual(unread[0]!.options, [{ say: "only once" }, { say: "just once" }, { say: "every day", every: { each: "day" } }])
+  // a date that isn't one, or has passed, and an amount that isn't one, stay words
+  const loose = shape(says({
+    when: { options: [["last week", "2026-12-20T09:00"], ["on the 31st", "2027-02-31"], ["at some point", "soon"]] },
+    budget: { options: [["under $150", "$150"], ["cheap", "-5"], ["about a hundred", "1e2"]] },
+  }), { now: NOW })
+  assert.deepEqual(loose.map(one => one.options), [[{ say: "last week" }, { say: "on the 31st" }, { say: "at some point" }], [{ say: "under $150" }, { say: "cheap" }, { say: "about a hundred" }]])
 })
 
 /** An AI that answers when the test says so, and keeps what it was asked. */

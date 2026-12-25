@@ -7,7 +7,7 @@ import { Icon } from "../look/icon.tsx"
 import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
 import { CallButton } from "./call.tsx"
-import { promiseLine, startTask } from "./start-task.ts"
+import { promised, startTask, type Promised } from "./start-task.ts"
 import { current, ghost, openTaskBox, type TaskBox } from "./task-parts.ts"
 
 /** A new job's own options, half filled in. They are kept above the box, which is drawn anew when the page around it changes. */
@@ -34,6 +34,28 @@ export function useTaskBox(): TaskBox {
   useSyncExternalStore(task.listen, task.state)
   useEffect(() => task.close, [task])
   return task
+}
+
+/** The promise in Pact's own words, as the Mac would give it, before the yes. Asking makes nothing. What was said last
+ *  stays while the next is asked, so the line doesn't blink under the typing. */
+function usePromiseWords(promise: Promised | undefined): { sentence?: string; why?: string } | undefined {
+  const give = promise ? JSON.stringify(promise.give) : ""
+  const [seen, setSeen] = useState<{ sentence?: string; why?: string }>()
+  useEffect(() => {
+    if (!give) return setSeen(undefined)
+    let mine = true
+    const timer = setTimeout(() => {
+      send("promise", { ...(JSON.parse(give) as Promised["give"]), see: true }).then(
+        (got) => mine && setSeen({ sentence: got.sentence }),
+        (error: unknown) => mine && setSeen({ why: error instanceof Error ? error.message : "Pact couldn’t say that as a promise." }),
+      )
+    }, 200)
+    return () => {
+      mine = false
+      clearTimeout(timer)
+    }
+  }, [give])
+  return promise && seen
 }
 
 type Props = { task: TaskBox; wish: Wish; change: (part: Partial<Wish>) => void; held: MutableRefObject<string | undefined> } // held: the box the caret is in
@@ -71,7 +93,9 @@ export function AskBox({ task, wish, change, held }: Props) {
   const box = task.state()
   const ask = current(box)
   const after = ghost(box)
-  const promise = promiseLine(box.tags)
+  const most = wish.most.trim() ? typedCents(wish.most, currency) : undefined
+  const promise = promised({ what: box.words, tags: box.tags, ...(most !== undefined && { mostCents: most }) })
+  const words = usePromiseWords(box.words.trim() ? promise : undefined)
   // The caret stays in its box when this one takes the place of the last.
   useLayoutEffect(() => {
     const here = form.current!
@@ -97,10 +121,11 @@ export function AskBox({ task, wish, change, held }: Props) {
     if (wish.most.trim() && mostCents === undefined) return say(HOW_MUCH)
     void run(async () => {
       const picks = task.picks()
-      const { job } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
+      const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
       if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
       task.clear()
-      if (job !== undefined) go(`/job/${job}`)
+      // one that looks at once is at work in its job. One that waits has its own page, with when it looks first
+      if (job !== undefined) go(made && made.first > Date.now() + 5000 ? `/promises/${job}` : `/job/${job}`)
     })
   }
 
@@ -181,9 +206,9 @@ export function AskBox({ task, wish, change, held }: Props) {
           </div>
         </div>
       )}
-      {promise && (
+      {promise && words && (
         <p className="task-promise" role="status">
-          {promise}
+          {words.sentence !== undefined ? `That’s a promise: ${words.sentence}` : words.why}
         </p>
       )}
       <div className="task-row">

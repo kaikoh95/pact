@@ -7,10 +7,12 @@ import type { Money } from "./types.ts"
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
 
-/** A routine's rhythm. day: for a week 0 (Sunday) to 6, for a month 1 to 28. minute: of the day, 9:00 if left out. */
-export type Every = { each: "day" | "week" | "month"; day?: number; minute?: number }
-/** What a promise is made from. by: the date it is for. every: a routine, which has no end. tell: when to say so at once,
- *  in the person's words. budget: the task's own money. first: when to look first, if not at once. */
+/** A rhythm. For a day, a week or a month it follows the calendar: day is 0 (Sunday) to 6 for a week and 1 to 28 for a
+ *  month, minute is of the day, 9:00 if left out. For a minute or an hour it is a gap: n of them, 1 if left out. */
+export type Every = { each: "minute" | "hour" | "day" | "week" | "month"; n?: number; day?: number; minute?: number }
+/** What a promise is made from. by: the date it is for. every: its rhythm. With both, it keeps the rhythm until the date;
+ *  with only a rhythm it is a routine, which has no end. tell: when to say so at once, in the person's words. budget: the
+ *  task's own money. first: when to look first, if not at once. */
 export type Parts = { what: string; by?: number; every?: Every; tell?: string; budget?: Money; first?: number }
 
 /** One look. due: when it was to be. trouble: why nothing could be read, and then there is no price. told: the person
@@ -21,19 +23,18 @@ export type Look = {
 }
 export type Next = { at: number; why: string }
 export type Ending = { outcome: "kept" | "broken" | "released"; why: string; at: number }
-/** tokens: the most of its AI it may use. perDay: the most looks in any 24 hours. used: what its AI has counted so far.
- *  asking: it stopped at its cap and has asked. summed: when the weekly line was last given. */
+/** used: what its AI has counted so far, which is always shown. Pact keeps no cap on it and none on how often it
+ *  looks: how much AI a promise may use is between the person, their machine and whoever provides their AI. summed: when
+ *  the weekly line was last given. */
 export type Held = Parts & {
-  made: number; tokens: number; perDay: number; used: number
-  looks: Look[]; next?: Next; paused?: true; asking?: true; summed?: number; ended?: Ending
+  made: number; used: number
+  looks: Look[]; next?: Next; paused?: true; summed?: number; ended?: Ending
 }
 
-export const PER_DAY = 3 // looks in any 24 hours, unless the person raised it
-export const TOKENS = 300_000 // of its AI, over the whole promise, unless the person raised it
 export const LATE = 2 * HOUR // a look that starts later than this after it was due was missed, and is caught up
 export const GRACE = DAY // after the date, how long the last look may still be caught up
-export const APART = 15 * MINUTE // the least between two looks
-const MOST_AHEAD = 7 * DAY // a look is never further away than this, so that a promise can't go quiet
+export const FLOOR = MINUTE // the least from one look to the next. Not a limit on anyone: it keeps a mistake from spinning
+const MOST_N = 100_000
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0
@@ -42,11 +43,14 @@ const whole = (n: unknown): n is number => typeof n === "number" && Number.isSaf
 export function wrong(parts: Parts, now: number): string | null {
   if (typeof parts.what !== "string" || !parts.what.trim()) return "A promise says what it is about."
   if (parts.what.length > 500 || (parts.tell ?? "").length > 300) return "That is too long for a promise."
-  if ((parts.by === undefined) === (parts.every === undefined)) return "A promise has a date, or it repeats. Not both."
+  if (parts.by === undefined && parts.every === undefined) return "A promise has a date, or it repeats."
   if (parts.by !== undefined && (!whole(parts.by) || parts.by <= now)) return "The date has to be still to come."
   if (parts.every) {
-    const { each, day, minute } = parts.every
-    if (each !== "day" && each !== "week" && each !== "month") return "It can repeat every day, week or month."
+    const { each, n, day, minute } = parts.every
+    if (each === "minute" || each === "hour") {
+      if (day !== undefined || minute !== undefined || (n !== undefined && (!whole(n) || n < 1 || n > MOST_N))) return "That isn't a rhythm it can keep."
+    } else if (n !== undefined) return "That isn't a rhythm it can keep."
+    else if (each !== "day" && each !== "week" && each !== "month") return "It can repeat by the minute, hour, day, week or month."
     if (minute !== undefined && (!whole(minute) || minute >= 24 * 60)) return "That isn't a time of day."
     if (day !== undefined && (!whole(day) || (each === "week" ? day > 6 : each === "month" ? day < 1 || day > 28 : true))) return "That isn't a day it can repeat on."
   }
@@ -55,8 +59,13 @@ export function wrong(parts: Parts, now: number): string | null {
   return null
 }
 
-/** The next time of a rhythm strictly after this one, by the Mac's own clock and calendar. */
+/** Whether it is a gap of minutes or hours, and not a time on the calendar. */
+const gap = (every: Every): number | undefined => every.each === "minute" ? (every.n ?? 1) * MINUTE : every.each === "hour" ? (every.n ?? 1) * HOUR : undefined
+
+/** The next time of a rhythm strictly after this one: its gap later, or by the Mac's own clock and calendar. */
 export function slot(every: Every, after: number): number {
+  const apart = gap(every)
+  if (apart !== undefined) return after + apart
   const minute = every.minute ?? 9 * 60
   const at = new Date(after)
   at.setHours(Math.floor(minute / 60), minute % 60, 0, 0)
@@ -70,8 +79,9 @@ export function slot(every: Every, after: number): number {
   return at.getTime()
 }
 
-/** "every Monday", "every day", "on the 1st of every month". */
+/** "every Monday", "every day", "on the 1st of every month", "every hour", "every 10 minutes". */
 export function rhythm(every: Every): string {
+  if (every.each === "minute" || every.each === "hour") return (every.n ?? 1) === 1 ? `every ${every.each}` : `every ${every.n} ${every.each}s`
   if (every.each === "day") return "every day"
   if (every.each === "week") return `every ${DAYS[every.day ?? 1]}`
   const day = every.day ?? 1, ending = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th"
@@ -108,6 +118,12 @@ const lead = (what: string) => what.trim().replace(/[.!?\s]+$/, "")
 export function sentence(parts: Parts, now: number): string {
   const what = lead(parts.what)
   const tell = parts.tell?.trim() ? ` I’ll tell you at once when I see this: ${lead(parts.tell)}.` : ""
+  // one look, at the time it was asked for: nothing is looked into until then
+  if (parts.by !== undefined && parts.first === parts.by) return `On ${dated(parts.by, now)} at ${clock(parts.by)} I’ll do this and tell you how it went: ${what}.${tell} If I can’t, I’ll say so.`
+  if (parts.every && parts.by !== undefined) {
+    const when = rhythm(parts.every)
+    return `${when.charAt(0).toUpperCase()}${when.slice(1)} until ${dated(parts.by, now)} I’ll look into this, and then tell you what I found: ${what}.${tell} If I miss a look, I’ll say so.`
+  }
   if (parts.every) {
     const when = rhythm(parts.every)
     return `${when.charAt(0).toUpperCase()}${when.slice(1)} I’ll do this and tell you how it went: ${what}.${tell} If I miss one, I’ll say so.`
@@ -115,16 +131,13 @@ export function sentence(parts: Parts, now: number): string {
   return `I’ll keep looking into this until ${dated(parts.by!, now)}, and then tell you what I found: ${what}.${tell} If I can’t look, I’ll say so.`
 }
 
-/** When it looks first: when they said, at the rhythm's next time, or now. */
-export const firstLook = (parts: Parts, now: number): number => parts.first ?? (parts.every ? slot(parts.every, now) : now)
+/** When it looks first: when they said, at the calendar rhythm's next time, or now. */
+export const firstLook = (parts: Parts, now: number): number => parts.first ?? (parts.every && gap(parts.every) === undefined ? slot(parts.every, now) : now)
 
-const open = (p: Held) => !p.ended && !p.paused && !p.asking
+const open = (p: Held) => !p.ended && !p.paused
 
 /** Whether a sleeping promise is to look now. This is all the heartbeat asks. */
 export const due = (p: Held, now: number): boolean => open(p) && p.next !== undefined && p.next.at <= now
-
-/** Whether its AI has used what it may. Then it stops and asks, and never goes on by itself. */
-export const capReached = (p: Held): boolean => p.used >= p.tokens
 
 /**
  * The looks that fell away before the one that starts now, while the Mac slept or was off. None, if this one is
@@ -132,38 +145,29 @@ export const capReached = (p: Held): boolean => p.used >= p.tokens
  */
 export function missed(p: Held, now: number): number {
   if (!p.next || now - p.next.at <= LATE) return 0
+  const until = p.by === undefined ? now : Math.min(now, p.by)
   if (p.every) {
     let count = 0
-    for (let at = p.next.at; at + LATE < now && count < 1000; at = slot(p.every, at)) count++
+    for (let at = p.next.at; at + LATE < until && count < 1000; at = slot(p.every, at)) count++
     return count
   }
   const before = p.looks.at(-1)?.at ?? p.made
-  const gap = Math.max(p.next.at - before, DAY / Math.max(1, p.perDay))
-  const until = p.by === undefined ? now : Math.min(now, p.by)
-  return 1 + Math.max(0, Math.floor((until - p.next.at - LATE) / gap))
+  const apart = Math.max(p.next.at - before, DAY)
+  return 1 + Math.max(0, Math.floor((until - p.next.at - LATE) / apart))
 }
 
 /**
- * When it looks next. wanted: what Pact chose at the end of a look, with its reason. It is held to the promise: never
- * sooner than a quarter of an hour, never more looks in any 24 hours than its cap, never further away than a week,
- * never past the date, where the last look is. A routine always looks at its rhythm's next time at the latest.
- * Nothing, once the last look has been done.
+ * When it looks next. wanted: what Pact chose at the end of a look, with its reason. Pact has no limit of its own on how
+ * often: only what follows from the promise holds. Never in the past (and a minute on at the least, so that a mistake
+ * can't spin), never later than its rhythm's next time, and never past the date, where the last look is. Nothing, once
+ * the last look has been done.
  */
 export function nextLook(p: Held, now: number, wanted?: Next): Next | undefined {
   if (p.by !== undefined && now >= p.by) return
   const usual: Next = p.every ? { at: slot(p.every, now), why: `It is due ${rhythm(p.every)}` } : { at: now + DAY, why: "A look a day until the date" }
   let { at, why } = wanted && whole(wanted.at) && wanted.why.trim() ? wanted : usual
-  if (at < now + APART) at = now + APART
-  // the cap: with perDay looks already inside the 24 hours before it, it waits until the oldest of them is a day old
-  const times = [...p.looks.map(look => look.at), now].sort((a, b) => a - b)
-  for (;;) {
-    const within = times.filter(time => time > at - DAY && time <= at)
-    if (within.length < p.perDay) break
-    at = within[within.length - p.perDay]! + DAY
-    why = `At most ${p.perDay} ${p.perDay === 1 ? "look" : "looks"} a day`
-  }
-  if (at > now + MOST_AHEAD) at = now + MOST_AHEAD
   if (p.every && at > usual.at) ({ at, why } = usual)
+  if (at < now + FLOOR) at = now + FLOOR
   if (p.by !== undefined && at >= p.by) return { at: p.by, why: "The last look, at the date" }
   return { at, why }
 }
@@ -177,7 +181,7 @@ export function settle(p: Held, now: number): { outcome: "kept" | "broken"; why:
   if (p.ended || p.by === undefined) return
   const last = p.looks.some(look => look.last)
   if (!last) {
-    if (now <= p.by + GRACE || p.paused || p.asking) return
+    if (now <= p.by + GRACE || p.paused) return
     const looked = p.looks.at(-1)
     return { outcome: "broken", why: looked ? `The date passed without my last look. I last looked on ${dated(looked.at, now)}.` : "The date passed and I had not looked once." }
   }

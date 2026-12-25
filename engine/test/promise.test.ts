@@ -1,9 +1,9 @@
 // The rules of a promise: who may give, change and release one, what kept and broken mean, when it looks, how it
-// catches up after sleep, and its caps. Every time is passed in: nothing here reads a clock.
+// catches up after sleep, and that it has no caps of its own. Every time is passed in: nothing here reads a clock.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { decide } from "../src/gate.ts"
-import { capReached, due, GRACE, LATE, missed, nextLook, sentence, settle, slot, wrong, type Held, type Look } from "../src/promise.ts"
+import { due, firstLook, GRACE, LATE, missed, nextLook, sentence, settle, slot, wrong, type Held, type Look } from "../src/promise.ts"
 import { check } from "../src/record.ts"
 import { accepts, read } from "../src/state.ts"
 import type { Body, Signer } from "../src/types.ts"
@@ -22,7 +22,7 @@ const looked = (n: number) => ({ kind: "promise.looked", n, due: 20, found: word
 const ended = (outcome: "kept" | "broken" | "released") => ({ kind: "promise.ended", outcome, why: words }) as const
 
 const look = (at: number, more: Partial<Look> = {}): Look => ({ n: 1, at, due: at, found: "$162.00, unchanged", ...more })
-const held = (more: Partial<Held> = {}): Held => ({ what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, made: T, tokens: 1000, perDay: 3, used: 0, looks: [], next: { at: T, why: "The first look" }, ...more })
+const held = (more: Partial<Held> = {}): Held => ({ what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, made: T, used: 0, looks: [], next: { at: T, why: "The first look" }, ...more })
 
 // ---------- Who may make, change and release ----------
 
@@ -103,19 +103,17 @@ test("broken when it could never read anything, or missed more looks than it did
   assert.equal(settle(some, T + 14 * DAY)?.outcome, "kept")
 })
 
-test("a routine has no end of its own, and one that is paused or asking isn't broken by waiting", () => {
+test("a routine has no end of its own, and one that is paused isn't broken by waiting", () => {
   assert.equal(settle(held({ by: undefined, every: { each: "week" } }), T + 400 * DAY), undefined)
   assert.equal(settle(held({ paused: true }), T + 30 * DAY), undefined)
-  assert.equal(settle(held({ asking: true }), T + 30 * DAY), undefined)
 })
 
 // ---------- Due, and catching up ----------
 
-test("a sleeping promise is due at its time, and never while paused, asking or ended", () => {
+test("a sleeping promise is due at its time, and never while paused or ended", () => {
   assert.equal(due(held(), T - 1), false)
   assert.equal(due(held(), T), true)
   assert.equal(due(held({ paused: true }), T), false)
-  assert.equal(due(held({ asking: true }), T), false)
   assert.equal(due(held({ ended: { outcome: "released", why: "", at: T } }), T), false)
 })
 
@@ -138,32 +136,50 @@ test("a routine counts the Mondays that passed, and its next look is the next Mo
   assert.equal(nextLook({ ...p, looks: [look(monday)] }, monday)?.at, slot(every, monday))
 })
 
-// ---------- The caps ----------
+// ---------- No caps of its own ----------
 
-test("Pact's own choice of the next look is held to three a day", () => {
-  const looks = [look(T), look(T + HOUR), look(T + 2 * HOUR)]
-  const next = nextLook(held({ looks: looks.slice(0, 2) }), T + 2 * HOUR, { at: T + 3 * HOUR, why: "Sale starts soon" })
-  assert.deepEqual(next, { at: T + DAY, why: "At most 3 looks a day" })
-  assert.deepEqual(nextLook(held({ looks: [], perDay: 3 }), T, { at: T + 3 * HOUR, why: "Sale starts soon" }), { at: T + 3 * HOUR, why: "Sale starts soon" })
-  assert.deepEqual(nextLook(held({ looks, perDay: 24 }), T + 2 * HOUR, { at: T + 3 * HOUR, why: "Sale starts soon" }), { at: T + 3 * HOUR, why: "Sale starts soon" })
+const bare = held
+
+test("Pact has no cap on how often a promise looks, nor on what its AI uses", () => {
+  const many = Array.from({ length: 40 }, (_, i) => look(T + i * 10 * 60_000))
+  const soon = { at: many.at(-1)!.at + 5 * 60_000, why: "Sale starts soon" }
+  // forty looks today, the next in five minutes, and a look a month away: all as chosen
+  assert.deepEqual(nextLook(bare({ looks: many }), many.at(-1)!.at, soon), soon)
+  assert.deepEqual(nextLook(bare({ by: T + 90 * DAY }), T, { at: T + 30 * DAY, why: "Nothing moves before the sale" }), { at: T + 30 * DAY, why: "Nothing moves before the sale" })
+  // what its AI has used is counted and shown, and stops nothing
+  assert.equal(due(bare({ used: 500_000_000 }), T), true)
+  assert.equal(settle(bare({ used: 500_000_000, looks: [look(T + 14 * DAY, { last: true })] }), T + 14 * DAY)?.outcome, "kept")
+})
+
+test("rhythms finer than a day are held: every hour, every 10 minutes, twice a day, and until a date", () => {
+  const ten = { each: "minute", n: 10 } as const, hourly = { each: "hour" } as const, twice = { each: "hour", n: 12 } as const
+  for (const every of [ten, hourly, twice, { each: "minute" } as const]) assert.equal(wrong({ what: "watch the queue", every }, T), null)
+  assert.equal(slot(ten, T), T + 10 * 60_000)
+  assert.equal(slot(twice, T), T + 12 * HOUR)
+  // it looks at once, and then at its rhythm, however many that is in a day
+  assert.equal(firstLook({ what: "x", every: ten }, T), T)
+  const p = bare({ by: undefined, every: ten, looks: Array.from({ length: 30 }, (_, i) => look(T + i * 10 * 60_000)) })
+  assert.deepEqual(nextLook(p, T + 5 * HOUR), { at: T + 5 * HOUR + 10 * 60_000, why: "It is due every 10 minutes" })
+  // Pact may look sooner than the rhythm, never later
+  assert.equal(nextLook(bare({ by: undefined, every: hourly }), T, { at: T + 5 * HOUR, why: "Later" })!.at, T + HOUR)
+  assert.equal(nextLook(bare({ by: undefined, every: hourly }), T, { at: T + 20 * 60_000, why: "Sooner" })!.at, T + 20 * 60_000)
+  // a rhythm with a date keeps on until the date, where its last look is
+  assert.equal(wrong({ what: "x", by: T + 2 * DAY, every: hourly }, T), null)
+  assert.deepEqual(nextLook(bare({ by: T + 90 * 60_000, every: hourly }), T + 45 * 60_000), { at: T + 90 * 60_000, why: "The last look, at the date" })
+  assert.match(sentence({ what: "the lowest price", by: T + 2 * DAY, every: hourly }, T), /^Every hour until .+ I’ll look into this/)
+  assert.match(sentence({ what: "the queue", every: ten }, T), /^Every 10 minutes I’ll do this/)
+  // what isn't a rhythm is turned down
+  assert.match(wrong({ what: "x", every: { each: "hour", n: 0 } }, T)!, /rhythm/)
+  assert.match(wrong({ what: "x", every: { each: "week", n: 2 } }, T)!, /rhythm/)
+  assert.match(wrong({ what: "x", every: { each: "second" as "minute" } }, T)!, /rhythm|repeat/)
 })
 
 test("the next look is never past the date, where the last one is, and there is none after it", () => {
   const p = held({ looks: [look(T + 13 * DAY)] })
   assert.deepEqual(nextLook(p, T + 13 * DAY + HOUR, { at: T + 20 * DAY, why: "Nothing moves" }), { at: T + 14 * DAY, why: "The last look, at the date" })
   assert.equal(nextLook(p, T + 14 * DAY), undefined)
-  assert.equal(nextLook(held(), T, { at: T, why: "Now" })?.at, T + 15 * 60_000)
+  assert.equal(nextLook(held(), T, { at: T, why: "Now" })?.at, T + 60_000, "a minute on at the least, so that a mistake can't spin")
 })
-
-test("at its cap of AI use it stops and asks: it is neither due nor broken while it does", () => {
-  assert.equal(capReached(held({ used: 999 })), false)
-  const p = held({ used: 1000, asking: true })
-  assert.equal(capReached(p), true)
-  assert.equal(due(p, T + DAY), false)
-  assert.equal(settle(p, T + 30 * DAY), undefined)
-})
-
-// ---------- Money ----------
 
 test("a promise never pays by itself: the gate asks for a yes in its job as in any other", () => {
   const log = job()
@@ -178,7 +194,6 @@ test("a promise never pays by itself: the gate asks for a yes in its job as in a
 test("parts that can't be a promise are turned down", () => {
   assert.equal(wrong({ what: "groceries", every: { each: "week", day: 1 } }, T), null)
   assert.match(wrong({ what: "x" }, T)!, /a date, or it repeats/)
-  assert.match(wrong({ what: "x", by: T + 1, every: { each: "day" } }, T)!, /Not both/)
   assert.match(wrong({ what: "x", by: T }, T)!, /still to come/)
   assert.match(wrong({ what: " ", by: T + 1 }, T)!, /what it is about/)
 })
