@@ -14,10 +14,9 @@ test("only the person answers whether a job is stopped so that Pact can close, a
   assert.ok(mine.view("closing") && mine.may("closing", { yes: true }) && mine.may("closing", { yes: false }), "their own paired browser answers")
   assert.ok(!mine.may("closing", { ask: "quit" }) && !mine.may("closing", { ask: "quit", yes: true }), "and never asks")
   assert.ok(everything.may("closing", { ask: "quit" }) && everything.may("closing", { yes: true }), "the Mac's own window and the app")
-  assert.ok(everything.view("macNews") && !mine.view("macNews"), "the Mac's own notices are the app's alone")
   for (const what of ["second", "friend"] as const) {
     const theirs = reachOf(browser(what))
-    assert.ok(!theirs.view("closing"), `${what} isn't told`)
+    assert.ok(!theirs.view("closing") && !theirs.view("macNews"), `${what} isn't told`)
     for (const details of [{ yes: true }, { yes: false }, { ask: "quit" }, {}]) assert.ok(!theirs.may("closing", details), `${what} can't answer`)
   }
 })

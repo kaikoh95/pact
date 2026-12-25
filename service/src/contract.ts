@@ -381,7 +381,7 @@ export type Views = {
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   closing: Closing
-  macNews: { list: MacNotice[] } // only the app: the last minute's, so that none is missed between two looks
+  macNews: { list: MacNotice[] } // read by the app: the last minute's, so that none is missed between two looks
   visit: Visit | null // only for a friend's browser: all it is told
   /** Friends: who confirmed an invitation made here. null: Pact was given no portal. */
   known: { list: Known[] } | null
