@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Browser } from "../src/contract.ts"
-import { openClosing } from "../src/closing.ts"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { openClosing, UPDATE_WAITS, updateWaits } from "../src/closing.ts"
 import { everything, reachOf } from "../src/reach.ts"
 
 const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
@@ -11,6 +14,7 @@ test("only the person answers whether a job is stopped so that Pact can close, a
   assert.ok(mine.view("closing") && mine.may("closing", { yes: true }) && mine.may("closing", { yes: false }), "their own paired browser answers")
   assert.ok(!mine.may("closing", { ask: "quit" }) && !mine.may("closing", { ask: "quit", yes: true }), "and never asks")
   assert.ok(everything.may("closing", { ask: "quit" }) && everything.may("closing", { yes: true }), "the Mac's own window and the app")
+  assert.ok(everything.view("macNews") && !mine.view("macNews"), "the Mac's own notices are the app's alone")
   for (const what of ["second", "friend"] as const) {
     const theirs = reachOf(browser(what))
     assert.ok(!theirs.view("closing"), `${what} isn't told`)
@@ -61,10 +65,39 @@ test("an update that waits is asked about while a job runs, without a quit, and 
   assert.equal(closing.view()?.go, true)
 })
 
-test("with no job running nothing is asked, and a quit that was held goes on once its job has ended", async () => {
+test("Later to an update tells its installer, stops nothing, and keeps Pact open after the job has ended", async () => {
+  const jobs = ["a"], stopped: string[] = []
+  let putOff = 0
+  const closing = openClosing({ running: () => jobs, stop: async job => void stopped.push(job), update: () => 100, putOff: () => putOff++, now: () => 5, changed: () => {} })
+  closing.look()
+  await closing.handler({ yes: false })
+  assert.deepEqual([putOff, stopped, closing.view()], [1, [], null])
+  jobs.length = 0
+  closing.look()
+  assert.equal(closing.view(), null, "the same update doesn't close Pact behind their back")
+})
+
+test("with no job running, the note that an update waits closes Pact by itself, and without a note nothing is asked", async () => {
   const none = opened([], 100)
   none.closing.look()
-  assert.equal(none.closing.view(), null)
+  assert.deepEqual(none.closing.view(), { why: "update", at: 5, go: true })
+  assert.deepEqual([none.stopped, none.changes()], [[], 1])
+  assert.equal(opened([]).closing.view(), null)
+})
+
+test("the note counts only while its installer runs", () => {
+  const home = mkdtempSync(join(tmpdir(), "pact-closing-"))
+  try {
+    assert.equal(updateWaits(home, () => true), undefined, "no note")
+    writeFileSync(join(home, UPDATE_WAITS), "4242\n")
+    assert.equal(typeof updateWaits(home, pid => pid === 4242), "number")
+    assert.equal(updateWaits(home, () => false), undefined, "its installer has gone: nobody would open Pact again")
+    writeFileSync(join(home, UPDATE_WAITS), "")
+    assert.equal(updateWaits(home, () => true), undefined, "a note that names no installer")
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
+test("a quit that was held goes on once its job has ended", async () => {
   const { closing, stopped } = opened(["a"])
   await closing.handler({ ask: "quit" })
   stopped.push("a") // it ended by itself

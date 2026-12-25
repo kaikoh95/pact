@@ -24,6 +24,7 @@ export const VIEWS: Record<string, boolean> = {
   "chat/": true,
   learnings: true,
   promises: true, "promises/": true, "promise/": true,
+  macNews: false, // the Mac app's alone: a browser has its own notices
 }
 
 /** Why each command that stays at the Mac does. Everything else a person's own browser may ask, as the Mac's window may. */
