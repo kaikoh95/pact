@@ -3,7 +3,7 @@
 import { request } from "node:http"
 import type { Ai } from "../contract.ts"
 import { tools } from "../brief.ts"
-import type { Brain, News, Run } from "./brain.ts"
+import type { Brain, News, Quick, Run } from "./brain.ts"
 
 type Server = { name: string; url: string }
 const SERVERS: Server[] = [{ name: "Ollama", url: "http://127.0.0.1:11434" }, { name: "LM Studio", url: "http://127.0.0.1:1234" }]
@@ -79,6 +79,30 @@ export function local(o: { servers?: Server[] } = {}): Brain {
       const here = await found()
       if (!here.length) return { ...ai, about: "Not on this Mac", state: "not here", get: "https://ollama.com/download" }
       return { ...ai, about: here.map(one => one.name).join(" and "), state: "ready", models: [...new Set(here.flatMap(one => one.models))] }
+    },
+
+    // The model the person chose, or the first there is: it is the one already loaded, and another would first have to be.
+    // Nothing leaves this Mac.
+    quick({ system, model }): Quick {
+      const quick: Quick = {
+        uses: model ?? "the model that is loaded",
+        warm() {},
+        async ask(words, signal) {
+          const here = await found()
+          const server = model === undefined ? here[0] : here.find(one => one.models.includes(model))
+          if (!server) throw new Error("not here")
+          quick.uses = model ?? server.models[0]!
+          const answer = await send(`${server.url}/v1/chat/completions`, signal, {
+            model: quick.uses, stream: false, temperature: 0.2, max_tokens: 700,
+            messages: [{ role: "system", content: system }, { role: "user", content: words }],
+          })
+          const said = answer.body?.choices?.[0]?.message?.content
+          if (answer.status !== 200 || typeof said !== "string") throw new Error("no answer")
+          return said
+        },
+        async rest() {},
+      }
+      return quick
     },
 
     run({ brief, wish, model, use, news }) {

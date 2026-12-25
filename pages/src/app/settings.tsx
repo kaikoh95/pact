@@ -18,6 +18,7 @@ import { NoticesSetting, useNotices } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
+import { LEARNINGS } from "./learnings.tsx"
 
 export const AVATARS: [Kind, string][] = [
   ["water", "Dew"],
@@ -150,7 +151,7 @@ function Look() {
   )
 }
 
-type Choice = "stillness" | "largerText" | "readAloud" | "record" | "offerRecipes"
+type Choice = "stillness" | "largerText" | "readAloud" | "record"
 
 /** Each switch answers for itself, so that pressing the next one is never ignored. */
 function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
@@ -372,7 +373,7 @@ function One({ section }: { section: Section }) {
       {section === "ai" && <Ais />}
       {section === "look" && <Look />}
       {section === "easier" && settings && <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />}
-      {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />}
+      {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"]]} />}
       {section === "notices" && <NoticesSetting />}
       {section === "voice" && <VoiceSettings />}
       {section === "screen" && settings && <Screen settings={settings} />}
@@ -398,12 +399,14 @@ export function Settings({ section }: { section?: Section | undefined }) {
     { to: "/settings/ai", icon: "bot", name: "AI", about: "Which AI does the work" },
     { to: "/settings/look", icon: "sun", name: "Look", about: "Theme, avatar and your Pact’s name" },
     { to: "/settings/easier", icon: "eye", name: "Easier to use", about: "Less motion, larger text, steps read aloud" },
-    { to: "/settings/jobs", icon: "list", name: "Jobs", about: "Recording, and offers to save recipes" },
+    { to: "/settings/jobs", icon: "list", name: "Jobs", about: "Recording what Pact does" },
     // these three are only where there is something to set
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
     { to: "/settings/remembers", icon: "book-open", name: "What Pact remembers", about: "What you like, kept on your Mac" },
+    // lives under Records; this is the one way there from Settings
+    { to: LEARNINGS, icon: "sparkles", name: "Learnings", about: "What Pact has noticed about how you ask, and offering recipes" },
     { to: "/settings/mac", icon: "laptop", name: me?.mac.name ?? "This Mac", about: "How it’s doing, and what Pact keeps there" },
     account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
     { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },

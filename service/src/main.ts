@@ -50,6 +50,7 @@ import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
 import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
+import { openSuggest } from "./suggest.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 import { openLive } from "./live.ts"
 import { openShares } from "./shares.ts"
@@ -209,6 +210,8 @@ export async function start(o: {
     const ais = openAis({ brains: o.brains ?? [], private: store, now, later, changed: () => { views.changed("ais"); aiChanged() } })
     closing.push(() => ais.close())
     views.provide("ais", () => ais.list())
+    const suggest = openSuggest({ ais, private: store, views, now, later })
+    closing.push(() => suggest.close())
     let recordings: ReturnType<typeof openRecordings> | undefined
     let callsOf: ((job: string) => string[]) | undefined, onCall: (() => "listening" | "speaking" | undefined) | undefined // 0.5, once calls are open
     const recipes = openRecipes({ record, private: store, views, keys, now })
@@ -619,6 +622,7 @@ export async function start(o: {
         // the person's own fingers, from any window of theirs: not while a friend has the window, until they take over
         ...openFingers({ hands, jobs: { window: jobs.window, unlocking: jobs.unlocking, whole: jobs.whole, note: jobs.note, holds: job => jobs.holds(job) && friends.holder(job) === undefined }, mac: { locked: jobs.locked } }),
         ...ais.handlers,
+        ...suggest.handlers,
         ...recipes.handlers,
         ...proof.handlers,
         ...sharing.handlers,
