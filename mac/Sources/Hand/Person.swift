@@ -73,7 +73,10 @@ public final class Person: @unchecked Sendable {
       let made = CGEvent.tapCreate(
         tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask,
         callback: { _, type, event, info in
-          Unmanaged<Person>.fromOpaque(info!).takeUnretainedValue().heard(type, at: event.location)
+          // Their finger on the locked screen is posted by Pact for the whole system, and is no touch at this Mac.
+          if event.getIntegerValueField(.eventSourceUserData) != Touch.mine {
+            Unmanaged<Person>.fromOpaque(info!).takeUnretainedValue().heard(type, at: event.location)
+          }
           return Unmanaged.passUnretained(event)
         }, userInfo: Unmanaged.passUnretained(self).toOpaque())
       guard let made else { return }

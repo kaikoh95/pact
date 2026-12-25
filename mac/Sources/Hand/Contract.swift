@@ -189,6 +189,7 @@ public enum Ask {
   public struct Trash: Decodable, Sendable { public var files: [String] }
   public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String] }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
+  public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? } // on the locked screen, by the person themselves
   public struct Stay: Decodable, Sendable { public var on: Bool } // keep the Mac from falling asleep by itself, while a room it opened is on
 }
 
@@ -203,6 +204,7 @@ public enum Request: Sendable {
   case cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
   case stay(Ask.Stay)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
+  case unlock(Ask.Unlock)
 
   private typealias Reader = @Sendable (Data) throws -> Request
   private struct Envelope<With: Decodable>: Decodable { var with: With }
@@ -218,7 +220,7 @@ public enum Request: Sendable {
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
-    "stay": with(Request.stay),
+    "stay": with(Request.stay), "unlock": with(Request.unlock),
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -250,7 +252,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .pick, .textOf: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .pick, .textOf, .unlock: nil
     }
   }
 }

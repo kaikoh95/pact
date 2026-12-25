@@ -2,6 +2,7 @@
 // pieces on the same line, and answers each picture with its number (u32). An empty message asks whether the Mac is
 // there, and gets one back. A paired browser is also offered a direct line, which the pictures move to if it opens.
 import { openDirect } from "./direct.ts"
+import { LOCK_SCREEN } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry, type Wire } from "./line.ts"
@@ -26,7 +27,7 @@ export type Viewer = {
 }
 
 export function openViewing(o: {
-  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded">
+  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking">>
   direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
   /** The window that somebody in a room shows from their Mac, asked for as the job "far/<room>/<person>". */
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
@@ -36,6 +37,9 @@ export function openViewing(o: {
     let take: (packet: Uint8Array) => void = () => {}
     let calling = false
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
+
+    // Whoever may type what is private is the person themselves: while they unlock the Mac, they see its locked screen.
+    const windowOf = (job: string) => o.jobs.unlocking?.(job) && reach.may("enter", { job }) ? LOCK_SCREEN : o.jobs.window(job)
 
     function stop() {
       const was = now
@@ -94,7 +98,7 @@ export function openViewing(o: {
           now = { job, window: 0, off: [], live: { ...theirs, direct() {}, back() {}, drained() {}, calling() {}, rate: () => 0, drawn: () => undefined, to() {} } }
           return
         }
-        const window = o.jobs.window(job)
+        const window = windowOf(job)
         if (window === undefined) throw new Sorry("This job has no window open.")
         if (now?.job === job) return now.live.fresh()
         stop()
@@ -102,7 +106,7 @@ export function openViewing(o: {
           job, window, off: [],
           live: openLive({
             hands: o.hands, window,
-            may: () => reach.may("live", details) && o.jobs.window(job) === one.window,
+            may: () => reach.may("live", details) && windowOf(job) === one.window,
             far: wire.signal !== undefined,
             meeting: piece => wire.picture?.(piece),
             behind: () => wire.behind,
@@ -117,6 +121,13 @@ export function openViewing(o: {
         one.off.push(
           o.jobs.onWindow((other, next) => { if (other === job) { one.window = next; one.live.to(next) } }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
+          // to the locked screen and back. A job that has no window of its own shows nothing once the Mac is unlocked
+          o.jobs.onUnlocking?.(other => {
+            if (other !== job) return
+            const next = windowOf(job)
+            if (next === undefined) return stop()
+            if (next !== one.window) { one.window = next; one.live.to(next) }
+          }) ?? (() => {}),
         )
         direct(one)
       },

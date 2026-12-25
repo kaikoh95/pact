@@ -1,7 +1,7 @@
 // From a finger on the live picture, the phone's keyboard or its private field to the Mac's hands. Only while the
 // person is in control, one at a time for each job, in the order they came.
 import type { Commands, Finger } from "./contract.ts"
-import type { Did } from "./hand.ts"
+import { LOCK_SCREEN, type Did, type Do } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry } from "./line.ts"
@@ -10,6 +10,7 @@ import { privateNames } from "./private-fields.ts"
 const bad = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
 const CHANGED = "The window has changed there since that picture. This is how it looks now."
 const PRIVATE = "Pact couldn't type into that private field. Tap it in the picture and try again."
+const LOCKED = "Your Mac's locked screen didn't take that. Try again, or unlock it at your Mac."
 const share = (value: unknown, least = 0): number => {
   if (typeof value !== "number" || !(value >= least && value <= 1)) throw bad()
   return value
@@ -19,7 +20,7 @@ const spot = (value: unknown, least = 0): [number, number] => {
   return [share(value[0], least), share(value[1], least)]
 }
 
-export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds">; queues?: Map<string, Promise<unknown>> }) {
+export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking">>; queues?: Map<string, Promise<unknown>> }) {
   const queues = o.queues ?? new Map<string, Promise<unknown>>() // the last of each job's line, while it has one
   // A scroll that waits for its turn and is last in its job's line: the next one at the same place is added to it.
   const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
@@ -28,7 +29,8 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     const mine = async () => {
       // Looked at when its turn comes: they may have given it back while it waited.
       if (!o.jobs.holds(job)) throw new Sorry("Take over first.")
-      const window = o.jobs.window(job)
+      // While they unlock the Mac, what they touch is its locked screen, whatever window the job has.
+      const window = o.jobs.unlocking?.(job) ? LOCK_SCREEN : o.jobs.window(job)
       if (window === undefined) throw new Sorry("This job has no window open.")
       return work(window)
     }
@@ -45,6 +47,12 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     throw new Sorry(answer.why === "gone" ? CHANGED : answer.why === "locked" ? "Your Mac is locked." : "Your Mac couldn't do that there.")
   }
 
+  /** On the locked screen. What is typed there is a password: no error, log or answer of this holds it. */
+  async function unlock(what: Do["unlock"][0]) {
+    const answer = await o.hands.ask("unlock", what).catch(() => undefined)
+    if (!answer?.did) throw new Sorry(LOCKED)
+  }
+
   function read(finger: Finger) {
     const one = Object(finger) as Record<string, unknown>
     const kind = (["tap", "hold", "drag", "scroll"] as const).find((name) => name in one)
@@ -57,6 +65,8 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
   }
 
   async function act(window: number, { kind, from, to, by, again }: ReturnType<typeof read>, seen: number | undefined) {
+    // A tap is all a locked screen needs, and the second of two taps has already been one.
+    if (window === LOCK_SCREEN) return kind === "tap" && !again ? unlock({ at: from }) : undefined
     const found = (await o.hands.ask("windows", {})).windows.find((w) => w.id === window)
     if (!found) throw new Sorry("This job has no window open.")
     const [, , width, height] = found.frame
@@ -92,6 +102,12 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     async keys({ job, back = 0, words = "", key }: Commands["keys"][0]) {
       if (!Number.isSafeInteger(back) || back < 0 || back > 1000 || typeof words !== "string" || words.length > 10_000 || (key !== undefined && key !== "Return")) throw bad()
       await inTurn(job, async (window) => {
+        if (window === LOCK_SCREEN) {
+          for (let i = 0; i < back; i++) await unlock({ keys: "backspace" })
+          if (words) await unlock({ words })
+          if (key) await unlock({ keys: "return" })
+          return
+        }
         for (let i = 0; i < back; i++) did(await o.hands.ask("keys", { window, keys: "backspace" }))
         if (words) did(await o.hands.ask("type", { window, words }))
         if (key) did(await o.hands.ask("keys", { window, keys: "return" }))
@@ -102,6 +118,8 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
     async enter({ job, what, words }: Commands["enter"][0]) {
       if (!["password", "card", "code", "check"].includes(what) || typeof words !== "string" || !words || words.length > 200) throw bad()
       await inTurn(job, async (window) => {
+        // Their Mac's password goes in and is sent, as when it is typed at the Mac.
+        if (window === LOCK_SCREEN) return unlock({ password: words })
         const answer = await o.hands.ask("type", { window, words, secret: true, blank: privateNames }).catch(() => undefined)
         if (!answer?.did) throw new Sorry(PRIVATE)
       })

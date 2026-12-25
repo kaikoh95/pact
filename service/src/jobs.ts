@@ -65,6 +65,9 @@ export type Going = {
   declined: Set<string>
   did: Map<string, { at: number; result: Result }>
   handing?: Theirs | "other" // the step the person is asked to do
+  /** While the Mac is locked. asked: it has asked them to unlock it, once. theirs: they took over to do that. */
+  unlock?: "asked" | "theirs"
+  unlockAsk?: Id // the question that asked
   typed?: string // the mark of the field typed into last
   windows: number[] // the ones it uses, the current one last
   shownWindow?: number // the current one that was last told of
@@ -185,6 +188,7 @@ function openFloor(o: Deps) {
   }
   const world: World = { awake: true, locked: false, see: true, click: true }
   const windowed = new Set<(job: Id, window: number) => void>()
+  const unlockings = new Set<(job: Id) => void>()
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
   let paused = store.get("me", "me")?.paused ?? false
   let closing = false
@@ -254,17 +258,20 @@ function openFloor(o: Deps) {
   function save(job: Going) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
     if (job.end ? !jobs.has(job.id) : closing) return wake(job)
+    if (!job.end) askToUnlock(job)
     const hold = job.end ? undefined : stuck(job)
     const card = questions.of(job.id), others = card?.waiting ? card.title : undefined // whom it waits for, if it is the room
     job.kept.state = job.end ?? (job.you ? "yours" : card && !card.waiting ? "asking" : card || hold ? "waiting" : "working")
     const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
     job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : friend !== undefined ? `${friend} has the window` : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
+      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
     else delete job.kept.look
+    if (unlocking(job)) job.kept.unlocking = true
+    else delete job.kept.unlocking
     store.anyway("job", job.id, job.kept, job.id) // what a window shows is true even on a full disk
     wake(job)
     stage.change()
@@ -390,6 +397,47 @@ function openFloor(o: Deps) {
     if (job && claim(job, window)) job.notices.push(answers.otherWindow)
   }
 
+  // ---------- A locked Mac ----------
+
+  /** They took over while the Mac is locked: what they see and touch from their own browser is its locked screen. */
+  const unlocking = (job: Going) => !job.end && job.you && job.unlock === "theirs" && world.locked
+  const tellUnlocking = (job: Going) => { for (const listen of unlockings) listen(job.id) }
+
+  /** A job that would work but for the lock asks its person, once each time the Mac is locked. Pact never unlocks it. */
+  function askToUnlock(job: Going) {
+    if (!world.locked || job.unlock || job.you || paused || !hands.here || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
+    job.unlock = "asked"
+    job.unlockAsk = questions.ask(job.id, { kind: "yours", title: "Your Mac is locked. Unlock it to carry on.", lines: [], yes: "Unlock", no: "Not now", private: "password" },
+      { heard: answer => { if (answer.yes) take(job, "private") } }).id
+  }
+
+  /** The Mac says it is unlocked: nothing asks for that any more, and whoever took over to unlock it has done so. */
+  function unlocked() {
+    for (const job of jobs.values()) {
+      const was = job.unlock, asked = job.unlockAsk
+      delete job.unlock
+      delete job.unlockAsk
+      if (!was) continue
+      questions.withdraw(job.id, "moot", question => question.id === asked)
+      if (was !== "theirs" || !job.you) continue
+      tellUnlocking(job)
+      // a step of a window that they also took over for stays theirs until they hand back themselves
+      if (job.handing || o.friend?.(job.id) !== undefined) continue
+      const step = newId()
+      // the record says only that they did it
+      store.anyway("step", step, { id: step, words: "You unlocked your Mac", who: "you", at: now(), state: "done" }, job.id)
+      try { handBack(job) } catch (error) {
+        console.error(`Pact couldn't write down that they handed back: ${error instanceof Error ? error.name : "unknown"}`)
+      }
+    }
+  }
+
+  function setLocked(locked: boolean) {
+    const was = world.locked
+    world.locked = locked
+    if (was && !locked) unlocked()
+  }
+
   // ---------- The person ----------
 
   /** Taking over and pausing leave these: they ask nothing of a window. */
@@ -400,16 +448,39 @@ function openFloor(o: Deps) {
     if (job.you || job.end) return
     job.you = true
     job.kept.theirs = job.handing === "other" ? undefined : job.handing
+    if (world.locked) {
+      job.unlock = "theirs"
+      job.kept.theirs ??= "password"
+    }
     job.taken = { n: job.taken.n + 1, why: "taken" }
     delete job.spot
     try {
-      record.write(job.id, "person", { kind: "control.taken", why })
+      record.write(job.id, "person", { kind: "control.taken", why: job.unlock === "theirs" ? "private" : why })
     } catch (error) {
       throw new Sorry(`You have the window. Pact couldn't write it down, because ${because(error)}.`)
     } finally {
       questions.withdraw(job.id, "taken", question => !stays(job, question))
       save(job)
+      if (job.unlock === "theirs") tellUnlocking(job)
     }
+  }
+
+  /** The window is Pact's again. Which step was theirs is what Pact asked them to do, never what a window says. */
+  function handBack(job: Going) {
+    if (!job.you) return
+    // unless the disk was full when they took over, and the record never heard of it
+    if (record.state(job.id).control === "person") {
+      if (job.kept.theirs) record.write(job.id, "person", { kind: "private.done", what: job.kept.theirs })
+      record.write(job.id, "person", { kind: "control.returned" })
+    }
+    const was = unlocking(job)
+    if (job.unlock === "theirs") job.unlock = "asked" // they gave it back still locked: it waits, and doesn't ask again
+    delete job.kept.theirs
+    job.you = false
+    job.say = "Having a look" // not what it did before they took over
+    delete job.because
+    save(job)
+    if (was) tellUnlocking(job)
   }
 
   /** Everything asked and not yet allowed: it won't happen. */
@@ -788,7 +859,8 @@ function openFloor(o: Deps) {
         }
       }
     } else if (news.told === "awake") {
-      Object.assign(world, { awake: news.awake, locked: news.locked })
+      world.awake = news.awake
+      setLocked(news.locked)
       if (news.awake) for (const job of jobs.values()) expire(job) // timers stand still while it sleeps
       all()
     } else if (news.told === "switches") {
@@ -813,7 +885,8 @@ function openFloor(o: Deps) {
   }
   const offTold = hands.onTold(told)
   const offHere = hands.onHere(here => {
-    Object.assign(world, { awake: true, locked: false, see: true, click: true })
+    Object.assign(world, { awake: true, see: true, click: true })
+    setLocked(false)
     watched = ""
     if (here) {
       hands.ask("switches", {}).then(({ see, click }) => told({ told: "switches", see, click, mic: false }), () => {})
@@ -1031,21 +1104,7 @@ function openFloor(o: Deps) {
     },
     async answer(details) { answer(details) },
     async take({ job }) { take(live(job), "chose") },
-    async back({ job: id }) {
-      const job = live(id)
-      if (!job.you) return
-      // which step was theirs is what Pact asked them to do, never what a window says.
-      // unless the disk was full when they took over, and the record never heard of it
-      if (record.state(job.id).control === "person") {
-        if (job.kept.theirs) record.write(job.id, "person", { kind: "private.done", what: job.kept.theirs })
-        record.write(job.id, "person", { kind: "control.returned" })
-      }
-      delete job.kept.theirs
-      job.you = false
-      job.say = "Having a look" // not what it did before they took over
-      delete job.because
-      save(job)
-    },
+    async back({ job }) { handBack(live(job)) },
     async stop({ job }) {
       const id = text(job, 100)
       const left = unwritten.get(id)
@@ -1196,6 +1255,10 @@ function openFloor(o: Deps) {
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
     /** The window a job that hasn't ended is working in. */
     window: (job: Id) => jobs.get(job)?.windows.at(-1),
+    /** Whether they took that job over to unlock the Mac, and it is still locked. */
+    unlocking: (job: Id) => { const going = jobs.get(job); return !!going && unlocking(going) },
+    /** That may have changed for a job. */
+    onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
     /** What was said on a call: as `say`, and the AI is told that a word may be wrong. Without a job, a new one. */
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)

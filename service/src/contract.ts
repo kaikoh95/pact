@@ -122,6 +122,7 @@ export type Job = JobLine & {
   wish: string
   ai: string // "Claude Code"
   control: "pact" | "you" | "friend" // friend: someone the owner let in has the window
+  unlocking?: true // they are unlocking the Mac: their own live picture is its locked screen, whether or not the job has a window
   plan: PlanStep[]
   steps: Step[]
   chat: Message[]

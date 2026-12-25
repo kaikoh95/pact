@@ -203,6 +203,7 @@ public actor Hands {
     case .live(let ask): try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank); return Nothing()
     case .liveNext: await living.next(); return Nothing()
     case .liveChange(let ask): await living.change(rate: ask.rate, fresh: ask.fresh == true); return Nothing()
+    case .unlock(let ask): return try await Lock.act(ask)
     }
   }
 

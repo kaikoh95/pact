@@ -57,6 +57,9 @@ export type Did =
   // with exactly "away" then. Either way usable is told once, when it is on the screen again, and gone if it closed
   // unsure: it may have happened. Never try again blindly. options: what choose went by when it didn't find the one it was given
 
+/** Stands for the Mac's locked screen where a live picture names a window. No window has this number. */
+export const LOCK_SCREEN = 0
+
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }]
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
@@ -92,6 +95,7 @@ export type Do = {
   live: [{ window: number | null; longest: number; rate: number; blank: string[] }, void] // a live picture of one window. It takes the place of the last. null ends it
   liveNext: [Record<string, never>, void] // one more, please. They add up to at most 6
   liveChange: [{ rate?: number; fresh?: true }, void] // bits a second. fresh: the next can be shown by itself
+  unlock: [{ at?: [x: number, y: number]; words?: string; keys?: "return" | "backspace"; password?: string }, Did] // the person's own finger and keys on the locked screen, never an AI's. at: shares of the screen, from 0 to 1. password: all of it at once: the field is brought up, it goes in, and Return sends it. Only while the Mac is locked, and nothing is said about what was typed
 }
 
 /** What the hands say without being asked. */

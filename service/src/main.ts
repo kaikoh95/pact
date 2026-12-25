@@ -561,7 +561,7 @@ export async function start(o: {
         ...settings.handlers,
         ...jobs.handlers,
         // the person's own fingers, from any window of theirs: not while a friend has the window, until they take over
-        ...openFingers({ hands, jobs: { window: jobs.window, holds: job => jobs.holds(job) && friends.holder(job) === undefined } }),
+        ...openFingers({ hands, jobs: { window: jobs.window, unlocking: jobs.unlocking, holds: job => jobs.holds(job) && friends.holder(job) === undefined } }),
         ...ais.handlers,
         ...recipes.handlers,
         ...proof.handlers,

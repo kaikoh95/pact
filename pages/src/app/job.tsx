@@ -135,10 +135,11 @@ function Said({ job }: { job: Job }) {
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
   // While they have the window themselves, they are at it: here on the Mac a picture of it would only be in the way.
-  if (!job.picture || (job.control === "you" && !away()) || ended(job.state)) return null
+  // Their Mac's locked screen is there to see even for a job that has no window yet.
+  if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
     <>
-      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={<Picture address={job.picture} />} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       <Problem why={why} />
     </>
   )
