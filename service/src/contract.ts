@@ -8,6 +8,7 @@
 // Pictures, icons and recordings are addresses on the service that nobody could guess. A window loads them as they are.
 import type { Blank, Entry, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 import type { PartAsk, PartResult } from "./parts.ts"
+import type { RecipeRuns, RunHow } from "./recipe-runs.ts"
 import type { TheirsLine } from "./shared-recipes.ts"
 export type { Why }
 
@@ -34,6 +35,8 @@ export type JobLine = {
   started: number
   ended?: number
   room?: string // the room it was asked for in
+  /** The recipe it used. recipe: its id, while it is still kept. */
+  from?: { name: string; how: RunHow; recipe?: string }
 }
 
 export type PartLine = { id: string; n: number; title: string; state: "waiting" | "open" | "working" | "checking" | "right" | "used" | "disputed" | "stuck"
@@ -225,7 +228,8 @@ export type CallFile = { url: string; started: number; seconds: number; bytes: n
 
 /** What a recipe from this job would hold, shown whole before it is kept. cannot: why this kind can't be made from it. */
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
-export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind }
+/** runs: how its runs went, from the jobs that are kept. unfinished: the job it was made from didn't finish. */
+export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true }
 export type Like = { id: string; words: string; at: number; from?: string; circle?: string } // circle: said in a room of it, and used in its rooms only
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
@@ -344,7 +348,7 @@ export type Views = {
   theirs: TheirsLine[] // 0.3: recipes that people in one's circles shared
   macs: Macs // 0.3: one person, several Macs
   account: { name?: string; asked?: true; why?: string; with?: string } | null // the account this Mac is signed in to. with: what the sign-in is called, if the portal says. Without a name: signed out. asked: sign-in is under way in a browser. why: it didn't finish. null: there is no signing in here
-} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string> } } // last: what stood in its blanks the last time. No part of the recipe
+} & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } } // last: what stood in its blanks the last time. ran: its runs, the newest first. No part of the recipe
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>: the newest that many whose title holds the search, of total
   & { [sharing: `sharing/${string}`]: Sharing } // 0.3, Watch and Control: by the room's id
@@ -386,7 +390,7 @@ export type Commands = {
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
-  saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]
+  saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string; unfinished?: true }] // unfinished: the job didn't finish, and the recipe says so
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash
   forget: [{ job: string; record?: boolean }, void] // a job that has ended. record: the signed part goes too

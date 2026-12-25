@@ -86,7 +86,7 @@ const planned = ({ plan, privates = [] }: JobKept) => {
 export type Following = { recipe: Id; name: string; exact: boolean; wish: string; steps: RecipeStep[]; filled: Record<string, string> }
 
 /** What the person's own log signs: everything but how it has gone since. */
-const signable = ({ worked: _, failed: __, avatar: ___, ...recipe }: RecipeKept): Recipe => JSON.parse(JSON.stringify(recipe))
+const signable = ({ worked: _, failed: __, avatar: ___, unfinished: ____, ...recipe }: RecipeKept): Recipe => JSON.parse(JSON.stringify(recipe))
 const changed = "This recipe was changed outside Pact, so it isn't used."
 
 export type Recipes = ReturnType<typeof openRecipes>
@@ -148,15 +148,16 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       if (!made) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
       if (made.draft.cannot) throw new Sorry(made.draft.cannot)
       const { note: _, cannot: __, ...holds } = made.draft
+      const unfinished = job.state !== "done" && { unfinished: true as const } // it can still be a recipe, and says so
       const recipe: RecipeKept = {
         id: newId(), version: 1, name: title, kind, ...holds, made: { by: o.keys.person.id, at: o.now(), from: id },
-        worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar,
+        worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar, ...unfinished,
       }
       sign(recipe)
       store.put("recipe", recipe.id, recipe)
       const { offer: ___, ...now } = store.get("job", id)!
       store.put("job", id, { ...now, recipe: recipe.id, stood: { ...now.stood, [recipe.id]: made.stood } }, id)
-      return { recipe: recipe.id }
+      return { recipe: recipe.id, ...unfinished }
     },
     async changeRecipe({ id, name, about, remove }) {
       const recipe = known(id)
