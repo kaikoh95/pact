@@ -617,6 +617,10 @@ button.name { min-height: 24px }
 label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 /* 0.3: Watch and Control in a room, and the sign that a Mac is recording */
 .who-can, .their-mac { margin-top: 16px }
+.who-can { padding: 18px 20px 10px }
+.who-can > h2 { margin: 0 0 6px }
+.who-can > .note { margin: 0 0 10px }
+.who-can .keep-showing { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line) }
 .who-can .switches { display: flex; flex-wrap: wrap; gap: 8px 18px }
 .who-can .switches label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px }
 .who-can .keep-showing { min-height: 52px; flex-wrap: nowrap }
