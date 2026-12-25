@@ -37,12 +37,45 @@ extension Acts {
     }
   }
 
+  /// What lies over a window at a place and belongs with it, the nearest first: a sheet, a bubble or a dialog of the
+  /// same app, as a window to press in. `.some(nil)`: one of the Mac's own prompts, which only the person answers, at
+  /// the Mac or on the whole screen. Nil: nothing does, and the place is the window's own.
+  static func over(_ seen: Seen, at: CGPoint) -> Seen?? {
+    guard let above = Windows.over(seen).first(where: { $0.entry.frame.contains(at) }) else { return nil }
+    return .some(above.system ? nil : Seen(id: above.entry.id, pid: above.entry.pid, bundle: seen.bundle, frame: above.entry.frame))
+  }
+
+  /// A press in a window that lies over ours: its own control there if it names one, else the pointer, which goes to
+  /// that window's number.
+  private static func press(in window: Seen, at: CGPoint, times: Int, right: Bool, again: Bool) async throws -> Did {
+    if times > 1 || right || again { return try await click(window, at: at, times: times, right: right, again: again) }
+    if let hit = try await element(at: at, of: window), let top = chain(hit).last, Windows.number(of: top) == window.id {
+      for element in chain(hit).prefix(while: { $0.role != kAXWindowRole }) {
+        guard let role = element.role, Naming.hasRole(role) else { continue }
+        if element.get(kAXEnabledAttribute, as: Bool.self) == false { return .not(.off) }
+        if isField(role) { break }
+        switch element.perform(kAXPressAction) {
+        case .success: return .did(.press)
+        case .actionUnsupported: return try await click(window, at: at)
+        default: return .not(.unsure) // it may have happened
+        }
+      }
+    }
+    return try await click(window, at: at)
+  }
+
   /// A finger held and moved. Both ends are in the window, and what lies at the start is this window's.
   static func drag(_ ask: Ask.Drag) async throws -> Did {
     let seen = try ready(ask.window)
     guard ask.from.count == 2, ask.to.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let from = CGPoint(x: seen.frame.minX + ask.from[0], y: seen.frame.minY + ask.from[1])
     let to = CGPoint(x: seen.frame.minX + ask.to[0], y: seen.frame.minY + ask.to[1])
+    if let above = over(seen, at: from) {
+      guard let window = above else { return .not(.secret) }
+      guard Touch.hasPointer else { return .not(.notAllowed) }
+      try await Touch.drag(window, from: from, to: to)
+      return .did(.pointer)
+    }
     guard seen.frame.contains(from), seen.frame.contains(to), var hit = try await element(at: from, of: seen) else { return .not(.covered) }
     if inAnotherWindow(chain(hit), than: seen) {
       guard let own = try await ownElement(at: from, of: seen) else { return .not(.covered) }
@@ -103,6 +136,11 @@ extension Acts {
     let seen = try ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
+    // What lies over the window there is in its picture, so that is what was meant.
+    if ask.mark == nil, let above = over(seen, at: at) {
+      guard let window = above else { return .not(.secret) }
+      return try await press(in: window, at: at, times: ask.times ?? 1, right: ask.right ?? false, again: ask.again ?? false)
+    }
     // Found before the look at the place, so that nothing lies between that look and the press.
     var meant: (node: Node, name: String)?
     if let mark = ask.mark {

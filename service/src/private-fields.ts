@@ -2,7 +2,7 @@
 // Everything read from a window goes through clean() before anything keeps it or shows it to an AI.
 import { languages } from "../../engine/src/words.ts"
 import type { Private } from "../../engine/src/types.ts"
-import type { Control, Sight } from "./hand.ts"
+import type { Control, Over, Sight } from "./hand.ts"
 
 const latin = (...names: string[]) => names.map(name => `(?<![\\p{L}])(?:${name})(?![\\p{L}])`)
 
@@ -40,6 +40,15 @@ const matchers = Object.fromEntries(order.map(what => [what, new RegExp(patterns
 export function asksPrivate(words: string): boolean {
   const plain = words.normalize("NFKC")
   return order.some(what => what !== "check" && matchers[what].test(plain))
+}
+
+const PROMPT = new RegExp(latin("passkeys?", "pass key", "touch id", "face id", "security key", "sign[- ]?in", "log[- ]?in", "authenticat\\p{L}*").join("|"), "iu")
+
+/** Whether a window that lies over the one worked in is the person's alone to answer: one of the Mac's own prompts, or
+ *  one of the app's that asks for a passkey, a password, a code or to sign in. Pact never answers these. */
+export function onlyTheirs(over: Over): boolean {
+  const said = [over.title, ...over.words].join("\n").normalize("NFKC")
+  return over.system === true || asksPrivate(said) || PROMPT.test(said)
 }
 
 export function privateField(control: Control): Private | undefined {
@@ -149,5 +158,6 @@ export function clean(sight: Sight): Sight {
   if (window.url !== undefined) window.url = address(window.url)
   // a figure goes with its line, and follows it to its new number
   const figures = sight.figures?.flatMap(figure => kept[figure.line + 1]! > kept[figure.line]! ? [{ ...figure, line: kept[figure.line]! }] : [])
-  return { ...sight, window, controls, words: hide(words), ...(figures && { figures }) }
+  const over = sight.over?.map(one => ({ ...one, title: hideText(one.title), words: hide(one.words) }))
+  return { ...sight, window, controls, words: hide(words), ...(figures && { figures }), ...(over && { over }) }
 }

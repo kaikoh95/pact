@@ -70,7 +70,9 @@ export function struck(key: Key, held: ReadonlySet<Held>): Struck {
   return { key: [...ORDER.filter((one) => held.has(one)), name].join("+") }
 }
 
-export function FullKeyboard({ say }: { say: (keys: Struck) => void }) {
+/** `after`: what a key sent, told once more inside the click that ends its press. Only there does a phone's browser
+ *  let a page write to the clipboard, which ⌘C and ⌘X on the Mac are followed by. */
+export function FullKeyboard({ say, after }: { say: (keys: Struck) => void; after?: (keys: Struck) => void }) {
   // Held for one key, as sticky keys are, or locked by two taps until the next tap on it.
   const [held, setHeld] = useState<ReadonlyMap<Held, "once" | "locked">>(new Map())
   const [layer, setLayer] = useState<Layer>("letters")
@@ -78,6 +80,7 @@ export function FullKeyboard({ say }: { say: (keys: Struck) => void }) {
   const fit = useRef<HTMLDivElement>(null)
   const tapped = useRef<{ hold: Held; at: number }>(undefined)
   const pointed = useRef<Element>(undefined)
+  const sent = useRef<Struck>(undefined)
   const going = useRef<ReturnType<typeof setTimeout>>(undefined)
   const stop = () => clearTimeout(going.current)
   useEffect(() => {
@@ -108,6 +111,7 @@ export function FullKeyboard({ say }: { say: (keys: Struck) => void }) {
     const down = new Set(held.keys())
     if (key.up) down.add("shift")
     const keys = struck(key, down)
+    sent.current = keys
     say(keys)
     // What is written goes on while it is held, and the keys that move or delete. A shortcut is pressed once.
     const on = () => (going.current = setTimeout(() => (say(keys), on()), EVERY))
@@ -136,7 +140,12 @@ export function FullKeyboard({ say }: { say: (keys: Struck) => void }) {
           <button key={at} type="button" className="board-key" style={key.wide ? { flexGrow: key.wide } : undefined} data-letter={letter || undefined} data-lean={key.lean} data-locked={how === "locked" || undefined}
             aria-label={how === "locked" ? `${key.label}, locked` : key.label} aria-pressed={key.hold ? !!how : key.to === "more" ? layer === "more" : undefined}
             onPointerDown={(event) => down(event, key)} onPointerUp={lift} onPointerLeave={lift} onPointerCancel={lift}
-            onClick={(event) => (event.detail && pointed.current === event.currentTarget) || press(key, false)}>
+            onClick={(event) => {
+              // Pressed already as the finger came down, unless a screen reader or a keyboard did it with this click.
+              const pressed = !!event.detail && pointed.current === event.currentTarget
+              if (!pressed) press(key, false)
+              if (!key.to && !key.hold && sent.current) after?.(sent.current)
+            }}>
             <span className="board-cap">{letter ? (key.up ? key.show : key.is![shift ? 1 : 0]) : key.show}</span>
           </button>
         )

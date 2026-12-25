@@ -57,6 +57,24 @@ public struct Figure: Codable, Equatable, Sendable {
   public init(line: Int, at: Frame) { (self.line, self.at) = (line, at) }
 }
 
+/// A window that lies over the one looked at and belongs with it: a sheet or a bubble of the same app, or one of the
+/// Mac's own prompts. `at`: in points from the top left of the window under it. `system`: the Mac's own, which only
+/// the person answers.
+public struct Over: Codable, Equatable, Sendable {
+  public var app, title: String
+  public var system: Bool?
+  public var at: Frame
+  public var words: [String]
+  public init(app: String, title: String, at: Frame, words: [String]) { (self.app, self.title, self.at, self.words) = (app, title, at, words) }
+}
+
+/// The whole screen, looked at once. `front`: the windows on it, front to back.
+public struct ScreenSight: Codable, Sendable {
+  public struct Front: Codable, Sendable { public var app, title: String }
+  public var picture: String
+  public var front: [Front]
+}
+
 public struct Sight: Codable, Sendable {
   public var window: Window
   public var picture: String?
@@ -65,6 +83,7 @@ public struct Sight: Codable, Sendable {
   public var words: [String]
   public var more: More
   public var figures: [Figure]?
+  public var over: [Over]?
   public init(window: Window, picture: String? = nil, scale: Double, controls: [Control], words: [String], more: More) {
     self.window = window; self.picture = picture; self.scale = scale; self.controls = controls; self.words = words; self.more = more
   }
@@ -192,7 +211,10 @@ public enum Ask {
   public struct Still: Decodable, Sendable { public var window, longest: Int; public var blank: [String] }
   public struct Icon: Decodable, Sendable { public var bundle: String }
   public struct Trash: Decodable, Sendable { public var files: [String] }
-  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String] }
+  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool? } // whole: window 0 is the whole screen, while the Mac is unlocked. over: with what lies over the window
+  public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String? } // on the whole screen, by the person themselves
+  public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var window: Int?; public var blank: [String] }
+  public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
   public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? } // on the locked screen, by the person themselves
   public struct Stay: Decodable, Sendable { public var on: Bool } // keep the Mac from falling asleep by itself, while a room it opened is on
@@ -210,6 +232,7 @@ public enum Request: Sendable {
   case stay(Ask.Stay)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
   case unlock(Ask.Unlock)
+  case screen(Ask.Screen), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
 
   private typealias Reader = @Sendable (Data) throws -> Request
   private struct Envelope<With: Decodable>: Decodable { var with: With }
@@ -226,6 +249,7 @@ public enum Request: Sendable {
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
     "stay": with(Request.stay), "unlock": with(Request.unlock),
+    "screen": with(Request.screen), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -257,7 +281,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .pick, .textOf, .unlock: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

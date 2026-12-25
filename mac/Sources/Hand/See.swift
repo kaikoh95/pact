@@ -11,6 +11,8 @@ struct Eye: Sendable {
   var take: @Sendable (Seen, _ longest: Int) async throws -> (image: CGImage, scale: Double)
   var words: @Sendable (Seen, Frame) async throws -> String
   var describe: @Sendable (_ window: Int) throws -> Window
+  /// What lies over the window and belongs with it, front to back.
+  var over: @Sendable (Seen) -> [(entry: Windows.Entry, system: Bool)] = { _ in [] }
 
   static let this = Eye(
     find: { try Windows.find($0) },
@@ -21,7 +23,8 @@ struct Eye: Sendable {
     },
     take: { try await Picture.take($0, longest: $1) },
     words: { try await Picture.words($0, at: $1) },
-    describe: { try Windows.describe($0) })
+    describe: { try Windows.describe($0) },
+    over: { Windows.over($0) })
 }
 
 enum See {
@@ -44,6 +47,9 @@ enum See {
       seen = try eye.find(ask.window) // it may have moved meanwhile
     }
     let all = ask.all ?? false
+    // What lies over it is in the picture, and told beside the list. Found once, so that both say the same.
+    let above = eye.over(seen)
+    seen.over = above.map(\.entry.id)
 
     var taken: Taken?
     if let wanted = ask.picture { taken = try await blanked(&seen, ask.window, hidden: hidden, longest: wanted.longest, all: all, eye: eye) }
@@ -54,8 +60,9 @@ enum See {
       // No picture: the list alone, read again if the window moved under it.
       for _ in 0..<3 {
         (nodes, controls) = try await eye.look(seen, all)
-        let now = try eye.find(ask.window)
+        var now = try eye.find(ask.window)
         if same(now, seen) { break }
+        now.over = seen.over
         seen = now
       }
     }
@@ -81,6 +88,7 @@ enum See {
                       words: Naming.words(nodes, in: seen.frame, all: all), more: Naming.more(nodes, in: seen.frame))
     let figures = Naming.figures(nodes, in: seen.frame, all: all)
     if !figures.isEmpty { sight.figures = figures }
+    if !above.isEmpty { sight.over = above.map { Windows.describe($0, in: seen) } }
     return sight
   }
 
@@ -95,7 +103,8 @@ enum See {
 
   /// Nothing for a place that touches a password field, and nothing of a window that moved while it was read.
   static func glance(_ ask: Ask.Glance, eye: Eye = .this) async throws -> [String: String] {
-    let seen = try eye.find(ask.window)
+    var seen = try eye.find(ask.window)
+    seen.over = eye.over(seen).map(\.entry.id) // what is drawn there is what the picture of the window shows
     let at = CGRect(x: ask.at.x, y: ask.at.y, width: ask.at.w, height: ask.at.h).insetBy(dx: -4, dy: -4)
     func secretThere() async throws -> Bool {
       try await eye.look(seen, false).1.contains {
@@ -131,16 +140,18 @@ enum See {
       let image: CGImage, scale: Double
       do { (image, scale) = try await eye.take(seen, longest) }
       catch {
-        let now = try eye.find(window)
+        var now = try eye.find(window)
         if same(now, seen) { throw error }
+        now.over = seen.over
         (seen, before) = (now, nil)
         continue
       }
       let shown = try await eye.look(seen, false)
       let listed = all ? try await eye.look(seen, true) : shown
       let after = places(shown.1)
-      let now = try eye.find(window)
+      var now = try eye.find(window)
       if !same(now, seen) {
+        now.over = seen.over
         (seen, before) = (now, nil)
         continue
       }

@@ -90,16 +90,23 @@ extension Acts {
   private static func typeSecret(_ ask: Ask.Type_) async throws -> Did {
     let hidden = try Private(ask.blank ?? [])
     let seen = try ready(ask.window)
-    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
-      guard let element = try await focused(in: seen) else { return .not(.secret) }
-      if !isSecret(element) {
-        let nodes = try await Tree.read(seen, all: false)
-        let named = Naming.controls(nodes, in: seen.frame, all: false).first { nodes[$0.node].element == element }
-        guard let named, hidden.hides(named) else { return .not(.secret) }
+    // With one of the Mac's own prompts over the window, the field they mean is likely in that, where no window's
+    // keys go: `covered` says so, and the whole screen is where they type into it.
+    let no: @Sendable () -> Did = { Windows.over(seen).contains(where: \.system) ? .not(.covered) : .not(.secret) }
+    do {
+      return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+        guard let element = try await focused(in: seen) else { return no() }
+        if !isSecret(element) {
+          let nodes = try await Tree.read(seen, all: false)
+          let named = Naming.controls(nodes, in: seen.frame, all: false).first { nodes[$0.node].element == element }
+          guard let named, hidden.hides(named) else { return no() }
+        }
+        try await clearByKeys(seen.pid, &gate)
+        try await Touch.type(ask.words, to: seen.pid, oneAtATime: Touch.oneAtATime(seen)) { try gate.pass() }
+        return .did(.keys)
       }
-      try await clearByKeys(seen.pid, &gate)
-      try await Touch.type(ask.words, to: seen.pid, oneAtATime: Touch.oneAtATime(seen)) { try gate.pass() }
-      return .did(.keys)
+    } catch Refused.no(.not(.busy, _)) where Windows.over(seen).contains(where: \.system) {
+      return .not(.covered)
     }
   }
 

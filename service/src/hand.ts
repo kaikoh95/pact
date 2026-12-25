@@ -41,6 +41,15 @@ export type Control = {
   opens?: boolean // it only opens or folds something here, such as a menu
   near?: string // the words beside it, when it has no name of its own or shares it with others
 }
+/** A window that lies over the one looked at and belongs with it: a sheet, a bubble or a dialog of the same app, or one
+ *  of the Mac's own prompts. It is in the picture. Windows of other apps that only overlap never are. */
+export type Over = {
+  app: string
+  title: string
+  system?: true // the Mac's own: Touch ID, its password, a passkey, a permission. Only the person answers it
+  at: Frame
+  words: string[] // what it says, where its app lets that be read. Nothing of a system one
+}
 export type Sight = {
   window: Window
   picture?: string // JPEG in base64, with each control's number on it and private fields blanked
@@ -49,6 +58,7 @@ export type Sight = {
   words: string[] // the rest of what can be read, in reading order
   figures?: { line: number; at: Frame }[] // where each line of words with a digit in it stands, only of what shows, nearest the top first, 300 at most
   more: { up: boolean; down: boolean } // whether it scrolls
+  over?: Over[] // what lies over it and belongs with it, front to back
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
@@ -93,10 +103,15 @@ export type Do = {
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
   stay: [{ on: boolean }, void] // 0.3: the Mac doesn't fall asleep by itself while a room it opened is on. Closing the lid still wins
-  live: [{ window: number | null; longest: number; rate: number; blank: string[] }, void] // a live picture of one window. It takes the place of the last. null ends it
+  live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true }, void] // a live picture of one window. It takes the place of the last. null ends it. whole: window 0 is the whole screen while the Mac is unlocked, for its person alone. over: with what lies over the window and belongs with it
   liveNext: [Record<string, never>, void] // one more, please. They add up to at most 6
   liveChange: [{ rate?: number; fresh?: true }, void] // bits a second. fresh: the next can be shown by itself
   unlock: [{ at?: [x: number, y: number]; words?: string; keys?: "return" | "backspace"; password?: string }, Did] // the person's own finger and keys on the locked screen, never an AI's. at: shares of the screen, from 0 to 1. password: all of it at once: the field is brought up, it goes in, and Return sends it. Only while the Mac is locked, and nothing is said about what was typed
+  screen: [{ at?: [x: number, y: number]; to?: [x: number, y: number]; by?: [x: number, y: number]; right?: true; again?: true; words?: string; keys?: string }, Did] // the person's own finger and keys on the whole screen, never an AI's, as unlock is on the locked one. at, to, by: shares of the screen. to: a drag. by: a scroll. Only while the Mac is unlocked, and nothing is said about what was typed
+  screenLook: [{ longest: number; black: number[]; window?: number; blank: string[] }, { picture: string; front: { app: string; title: string }[] }] // one picture of the whole screen, and the windows on it front to back. black: windows that aren't shown. Pact's own never are. window, blank: the private fields of that window are black too
+  clipGet: [Record<string, never>, { text: string }] // the Mac's clipboard as text, for its person
+  clipSet: [{ text: string }, void]
+  wake: [Record<string, never>, { woke: boolean }] // turns a sleeping display on, for a job that would work but for that. woke: it came on. awake is told as ever, and a locked Mac stays locked
 }
 
 /** What the hands say without being asked. */

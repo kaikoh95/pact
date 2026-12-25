@@ -98,10 +98,12 @@ enum Picture {
     }
   }
 
-  /// The window's pixels. `longest` never makes it larger than the screen shows it.
+  /// The window's pixels. `longest` never makes it larger than the screen shows it. With `seen.over`, those windows are
+  /// in it too, where they lie on it.
   static func buffer(_ seen: Seen, longest: Int) async throws -> (buffer: CVPixelBuffer, scale: Double) {
     // Asking without leave would put macOS's question in front of the person.
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not record the screen yet.") }
+    if !seen.over.isEmpty, let with = try await together(seen, longest: longest) { return with }
     for fresh in [false, true] {
       let window = try await listed.window(seen, fresh: fresh)
       let filter = SCContentFilter(desktopIndependentWindow: window)
@@ -124,6 +126,28 @@ enum Picture {
       }
     }
     throw Sorry("That window keeps changing its size. Try again in a moment.")
+  }
+
+  /// The window with what lies over it: the display with only these windows on it, cut to the window's own frame, as
+  /// its stream is. The cut is the frame itself, so no shadow or child window can add a margin, and every box stays
+  /// where it is. Nil where that can't be exact: a window that is not whole on one display, or one that has gone.
+  private static func together(_ seen: Seen, longest: Int) async throws -> (buffer: CVPixelBuffer, scale: Double)? {
+    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    guard let window = all.windows.first(where: { $0.windowID == seen.id }),
+          let cut = WindowStream.cut(seen.frame, displays: all.displays.map(\.frame)), cut.source.size == seen.frame.size else { return nil }
+    let over = all.windows.filter { seen.over.contains($0.windowID) }
+    guard !over.isEmpty else { return nil }
+    let filter = SCContentFilter(display: all.displays[cut.display], including: [window] + over)
+    let scale = min(Double(filter.pointPixelScale), Double(max(1, longest)) / max(seen.frame.width, seen.frame.height))
+    let configuration = SCStreamConfiguration()
+    configuration.sourceRect = cut.source
+    configuration.width = Int(seen.frame.width * scale)
+    configuration.height = Int(seen.frame.height * scale)
+    configuration.showsCursor = false
+    configuration.scalesToFit = true
+    configuration.pixelFormat = kCVPixelFormatType_32BGRA
+    let sample = try await SCScreenshotManager.captureSampleBuffer(contentFilter: filter, configuration: configuration)
+    return sample.imageBuffer.map { ($0, scale) }
   }
 
   static func take(_ window: Seen, longest: Int) async throws -> (image: CGImage, scale: Double) {

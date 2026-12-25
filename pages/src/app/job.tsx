@@ -158,7 +158,7 @@ function Seen({ job }: { job: Job }) {
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
   return (
     <>
-      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
+      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} whole={job.whole} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
       {job.covered && <p className="note">{away() ? "Another window covers this one on your Mac, so the picture may stand still." : "Another window covers this one, so the picture may stand still. Show window brings it forward."}</p>}
       <Problem why={why} />
     </>

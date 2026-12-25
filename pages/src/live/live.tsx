@@ -62,14 +62,43 @@ function Avatar({ job }: { job: string }) {
 }
 
 const OLD_TAP = "The picture is old, so nothing was pressed. Try again when it moves."
+const NOTHING_COPIED = "Nothing is copied on your Mac yet. Copy something there first."
+const NO_WRITE = "This browser didn’t let Pact put it on your clipboard. Press Copy from Mac."
+const NO_READ = "This browser didn’t let Pact read your clipboard. Allow pasting and try again."
+
+/** Onto this device's clipboard, begun inside the press, with the text still on its way: Safari on an iPhone lets a page
+ *  write only like that. Nothing of the text is kept or shown here. */
+async function toClipboard(text: Promise<string>) {
+  const clipboard = navigator.clipboard as Clipboard | undefined
+  try {
+    if (clipboard?.write && typeof ClipboardItem !== "undefined") await clipboard.write([new ClipboardItem({ "text/plain": text.then((words) => new Blob([words], { type: "text/plain" })) })])
+    else if (clipboard?.writeText) await clipboard.writeText(await text)
+    else throw new Error(NO_WRITE)
+  } catch {
+    await text // why there was nothing to write, if that is it
+    throw new Error(NO_WRITE)
+  }
+}
 
 /** Fingers, the keyboard and the private field: for a phone, while they have the window. */
-function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
+function Hands({ job, box, canvas, shown, sign, old, whole }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean; whole: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
+  const [done, setDone] = useState<string>()
   // Each goes as it comes, without waiting for the one before: the Mac does them in the order they were sent.
-  const tell = (sent: Promise<unknown>) => void sent.then(() => setWhy(undefined), (error: Error) => setWhy(error.message))
+  const tell = (sent: Promise<unknown>, said?: string) => void sent.then(() => (setWhy(undefined), setDone(said)), (error: Error) => (setWhy(error.message), setDone(undefined)))
+  // What was copied on the Mac, to this device. The Mac answers after the ⌘C that was sent before this.
+  const copy = () => tell(toClipboard(send("copy", { job }).then(({ text }) => {
+    if (!text) throw new Error(NOTHING_COPIED)
+    return text
+  })), "Copied from your Mac")
+  // This device's clipboard to the Mac's, and ⌘V there. The browser asks first.
+  const paste = () => tell((async () => {
+    const text = await (navigator.clipboard as Clipboard | undefined)?.readText?.().catch(() => undefined)
+    if (text === undefined) throw new Error(NO_READ)
+    await send("paste", { job, text })
+  })(), "Pasted to your Mac")
   // A finger on a picture that is old presses nothing: what is there now may be something else. It waits for a live one.
   const waits = useRef(old)
   waits.current = old
@@ -105,14 +134,31 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
             Private field
           </Button>
         )}
+        {/* The whole screen and the clipboard are the owner's alone. */}
+        {!sign && (
+          <Button icon="monitor" aria-pressed={whole} onClick={() => tell(send("screen", { job, on: !whole }))}>
+            Whole screen
+          </Button>
+        )}
+        {!sign && (
+          <Button icon="copy" onClick={copy}>
+            Copy from Mac
+          </Button>
+        )}
+        {!sign && (
+          <Button icon="clipboard" onClick={paste}>
+            Paste to Mac
+          </Button>
+        )}
       </div>
-      {full && !what && <FullKeyboard say={type} />}
+      {full && !what && <FullKeyboard say={type} after={(keys) => (keys.key === "cmd+c" || keys.key === "cmd+x") && copy()} />}
+      {done && !why && <p className="note" role="status">{done}</p>}
       <Problem why={why} />
     </>
   )
 }
 
-export function Live({ job, line: words, still, onPress, control, sign }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign }) {
+export function Live({ job, line: words, still, onPress, control, sign, whole = false }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -174,7 +220,7 @@ export function Live({ job, line: words, still, onPress, control, sign }: { job:
           </Act>
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} whole={whole} />}
       {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && (
         <>

@@ -110,7 +110,9 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     configuration.sampleRate = 48000
     configuration.channelCount = 1
     configuration.excludesCurrentProcessAudio = true
-    return (SCContentFilter(display: all.displays[cut.display], including: [now]), configuration)
+    // What lies over it and belongs with it, for whoever asked for that. The cut stays the window's own.
+    let over = window.over.isEmpty ? [] : all.windows.filter { window.over.contains($0.windowID) }
+    return (SCContentFilter(display: all.displays[cut.display], including: [now] + over), configuration)
   }
 
   func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {

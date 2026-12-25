@@ -5,6 +5,8 @@ import os
 
 public struct Seen: Sendable {
   public let id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect
+  /// The windows over it that a picture of it takes in as well: see `Windows.over`. None unless whoever looks asks.
+  public var over: [CGWindowID] = []
   public init(id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect) { self.id = id; self.pid = pid; self.bundle = bundle; self.frame = frame }
 }
 
@@ -12,7 +14,7 @@ public enum Windows {
   static let pact = "io.kaikoh.pact"
 
   /// What the window server says about one window.
-  struct Entry { var id: CGWindowID, pid: pid_t, layer: Int, alpha: Double, frame: CGRect, title: String }
+  struct Entry { var id: CGWindowID, pid: pid_t, layer: Int, alpha: Double, frame: CGRect, title: String, owner = "" }
   struct App {
     var bundle: String, name: String, regular: Bool
     init(bundle: String, name: String, regular: Bool) { (self.bundle, self.name, self.regular) = (bundle, name, regular) }
@@ -177,6 +179,38 @@ public enum Windows {
     return places.first(where: display.contains) ?? places.first { $0.minX >= display.minX }
   }
 
+  /// The Mac's own prompts, by the process that draws them: Touch ID and the Mac's password, passkeys, and the alerts
+  /// that ask for a permission or a yes. Their windows belong to none of the person's apps.
+  static let prompts: Set<String> = [
+    "com.apple.LocalAuthentication.UIAgent", "com.apple.LocalAuthenticationRemoteService", "com.apple.SecurityAgent",
+    "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.UserNotificationCenter", "com.apple.coreservices.uiagent",
+  ]
+  private static let promptNames: Set<String> = ["coreautha", "SecurityAgent", "AuthenticationServicesAgent", "UserNotificationCenter", "CoreServicesUIAgent"]
+
+  /// The windows that lie over one and belong with it, front to back: those of the same process that are no window
+  /// of their own (a sheet, a bubble, a menu, a dialog), and the Mac's own prompts. Another app's window that only
+  /// overlaps is never one, nor is another ordinary window of the same app: that may be the person's own, or another
+  /// job's. `standard`: the same process's ordinary windows, or nil where the app can't be asked, and then nothing of
+  /// that process counts. `entries` are front to back.
+  static func over(_ id: CGWindowID, in entries: [Entry], apps: [pid_t: App], own: pid_t, without layers: Set<CGWindowID>,
+                   standard: (pid_t) -> Set<CGWindowID>?) -> [(entry: Entry, system: Bool)] {
+    guard let at = entries.firstIndex(where: { $0.id == id }) else { return [] }
+    let window = entries[at]
+    var ordinary: Set<CGWindowID>??
+    return entries[..<at].compactMap { entry in
+      let shared = entry.frame.intersection(window.frame)
+      guard entry.alpha > 0, entry.pid != own, !layers.contains(entry.id), !shared.isNull, shared.width >= 8, shared.height >= 8 else { return nil }
+      if entry.pid == window.pid {
+        if ordinary == nil { ordinary = .some(standard(window.pid)) }
+        guard let ordinary = ordinary!, !ordinary.contains(entry.id) else { return nil }
+        return (entry, false)
+      }
+      let app = apps[entry.pid]
+      guard app?.regular != true, prompts.contains(app?.bundle ?? "") || app == nil && promptNames.contains(entry.owner) else { return nil }
+      return (entry, true)
+    }
+  }
+
   static func ordered(_ entries: [Entry], without layers: Set<CGWindowID>) -> [CGWindowID] {
     entries.filter { $0.layer == 0 && $0.alpha > 0 && !layers.contains($0.id) }.map(\.id)
   }
@@ -199,6 +233,80 @@ public enum Windows {
     Cleans.has(pid) || Running.app(pid)?.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary }.map(opensWeb) ?? false
   }
 
+  /// What lies over a window and belongs with it, front to back.
+  static func over(_ seen: Seen) -> [(entry: Entry, system: Bool)] {
+    let entries = onScreen()
+    return over(seen.id, in: entries, apps: apps(of: entries), own: getpid(), without: layers.withLock { $0 }, standard: standard)
+  }
+
+  /// The numbers of a process's ordinary windows, as the app itself names them. Nil if it doesn't answer, or if their
+  /// numbers can't be had.
+  private static func standard(_ pid: pid_t) -> Set<CGWindowID>? {
+    guard let getWindow else { return nil }
+    let all = Element.app(pid).elements(kAXWindowsAttribute)
+    guard !all.isEmpty else { return nil }
+    var found: Set<CGWindowID> = []
+    for one in all {
+      var id: CGWindowID = 0
+      guard getWindow(one.ref, &id) == .success else { return nil }
+      if one.get(kAXSubroleAttribute, as: String.self) == (kAXStandardWindowSubrole as String) { found.insert(id) }
+    }
+    return found
+  }
+
+  /// The number of the window an element is, or is in.
+  static func number(of element: Element) -> CGWindowID? {
+    var id: CGWindowID = 0
+    guard let getWindow, getWindow(element.ref, &id) == .success, id != 0 else { return nil }
+    return id
+  }
+
+  /// A window over another as the service is told of it: whose it is, what it is called, where it lies in the window
+  /// under it, and the words in it where its app lets them be read. The Mac's own prompts let nothing be read.
+  static func describe(_ over: (entry: Entry, system: Bool), in seen: Seen) -> Over {
+    let entry = over.entry
+    let name = app(entry.pid)?.name ?? entry.owner
+    var words: [String] = [], title = entry.title
+    if !over.system {
+      var hit: AXUIElement?
+      AXUIElementCopyElementAtPosition(Element.app(entry.pid).ref, Float(entry.frame.midX), Float(entry.frame.midY), &hit)
+      // Up to its window, which must be this one: the app answers with whatever it takes to be in front there.
+      var top = hit.map(Element.init), depth = 0
+      while let parent = top?.element(kAXParentAttribute), top?.role != kAXWindowRole, depth < Tree.deepest { top = parent; depth += 1 }
+      if let top, number(of: top) == entry.id {
+        if title.isEmpty { title = top.get(kAXTitleAttribute) ?? "" }
+        var queue = [top], next = 0
+        while next < queue.count, next < 300, words.count < 40 {
+          let element = queue[next]
+          next += 1
+          if element.get(kAXSubroleAttribute, as: String.self) == "AXSecureTextField" { continue }
+          let role = element.role
+          let said: String? = role == "AXStaticText" ? element.get(kAXValueAttribute) : role == "AXButton" || role == "AXCheckBox" ? element.get(kAXTitleAttribute) : nil
+          if let said = said?.trimmingCharacters(in: .whitespacesAndNewlines), !said.isEmpty { words.append(String(said.prefix(200))) }
+          queue += element.children
+        }
+      }
+    }
+    var one = Over(app: name, title: title, at: Frame(x: entry.frame.minX - seen.frame.minX, y: entry.frame.minY - seen.frame.minY, w: entry.frame.width, h: entry.frame.height), words: words)
+    if over.system { one.system = true }
+    return one
+  }
+
+  /// For one look at the whole screen: where the windows are that must not show (those named, and Pact's own), and
+  /// what is on the screen, front to back: the ordinary windows and the Mac's own prompts, never one that isn't shown.
+  static func onWholeScreen(black: Set<CGWindowID>) -> (black: [CGRect], front: [ScreenSight.Front]) {
+    let entries = onScreen(), apps = apps(of: entries), layers = layers.withLock { $0 }
+    var hidden: [CGRect] = [], front: [ScreenSight.Front] = []
+    for entry in entries where entry.alpha > 0 && !layers.contains(entry.id) {
+      let app = apps[entry.pid]
+      if black.contains(entry.id) || entry.pid == getpid() || app?.bundle == pact { hidden.append(entry.frame); continue }
+      let prompt = app?.regular != true && (prompts.contains(app?.bundle ?? "") || app == nil && promptNames.contains(entry.owner))
+      guard prompt || entry.layer == 0 && app?.regular == true && entry.frame.width >= 80 && entry.frame.height >= 80, front.count < 20 else { continue }
+      front.append(ScreenSight.Front(app: app?.name ?? entry.owner, title: String(entry.title.prefix(200))))
+    }
+    return (hidden, front)
+  }
+
   private static func app(_ pid: pid_t) -> App? { Cleans.has(pid) ? clean : Running.app(pid).map(App.init) }
 
   private static func entries(_ options: CGWindowListOption, _ window: CGWindowID) -> [Entry] {
@@ -207,7 +315,7 @@ public enum Windows {
       guard let id = info[kCGWindowNumber as String] as? CGWindowID, let pid = info[kCGWindowOwnerPID as String] as? pid_t,
             let bounds = info[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
       return Entry(id: id, pid: pid, layer: info[kCGWindowLayer as String] as? Int ?? 0, alpha: info[kCGWindowAlpha as String] as? Double ?? 1,
-                   frame: frame, title: info[kCGWindowName as String] as? String ?? "")
+                   frame: frame, title: info[kCGWindowName as String] as? String ?? "", owner: info[kCGWindowOwnerName as String] as? String ?? "")
     }
   }
   private static func onScreen() -> [Entry] { entries([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) }
