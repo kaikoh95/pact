@@ -87,7 +87,7 @@ test("cleaning up moves only what Pact stored to the Trash, and keeps the job", 
 })
 
 test("all the films of a job are counted and go together", async t => {
-  const { store, machine, job, recording, asked, home } = setting(t)
+  const { machine, job, recording, asked, home } = setting(t)
   const [first] = recording("a").recordings
   const [second] = recording("a 2").recordings
   job("a", { recordings: [first!, second!, { file: join(home, "recordings", "gone.mp4"), started: 1, from: 2 }] })
