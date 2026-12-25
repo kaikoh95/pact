@@ -31,6 +31,8 @@ export function readPacket(b: Uint8Array): Packet | null {
   return { voice: head.getUint8(0), number: head.getUint32(1), opus: b.subarray(HEAD, end), ...(end < b.length && { before: b.subarray(end) }) }
 }
 
+export const packetFrom = (who: string, on: string | undefined, b: Uint8Array): Packet | null => (who === on ? readPacket(b) : null)
+
 export function bundle(packets: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(packets.reduce((all, one) => all + one.length, 0))
   let at = 0
