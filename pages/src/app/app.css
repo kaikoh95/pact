@@ -646,6 +646,7 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .call-strip-to .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .call { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center }
 .call > * { max-width: 100% }
+.page:has(> .call) { max-width: none } /* its middle is the window's middle, under the circle */
 .call-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600 }
 .call-said { margin: 0; font-size: clamp(1.375rem, 4.5vw, 2rem); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance }
 .call-job { display: flex; flex-direction: column; gap: 2px; margin: 0 }
