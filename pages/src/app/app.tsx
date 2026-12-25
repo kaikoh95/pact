@@ -20,6 +20,7 @@ import { Mac } from "./mac.tsx"
 import { Now } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { Passport } from "./passport.tsx"
+import { Promises } from "./promises.tsx"
 import { Recipes } from "./recipes.tsx"
 import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
@@ -130,6 +131,7 @@ function route(path: string) {
   if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles />
   if (first === "room" && second) return <RoomPage key={second} id={second} />
   if (first === "history") return <History picked={second} />
+  if (first === "promises") return <Promises picked={second} />
   if (first === "recipes") return <Recipes picked={second} />
   if (first === "passport") return <Passport />
   if (first === "limits") return <Limits />

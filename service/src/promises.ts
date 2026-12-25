@@ -6,7 +6,7 @@
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
 import { written } from "../../engine/src/money.ts"
-import { capReached, dated, due, firstLook, GRACE, lowest, missed, nextLook, PER_DAY, rhythm, sentence, settle, summary, summaryDue, TOKENS, wrong, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
+import { capReached, dated, due, firstLook, GRACE, lowest, missed, nextLook, PER_DAY, rhythm, sentence, settle, summary, summaryDue, TOKENS, when, wrong, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
 import type { Got } from "./brains/brain.ts"
 import type { Commands, PromiseLine, PromiseLook, PromiseWhole } from "./contract.ts"
@@ -34,15 +34,6 @@ const RAISE = "Raise the cap", END_HERE = "End here"
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
 const flat = (words: unknown, most: number) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
-
-/** When, as a person reads it beside a promise: "today 9:00", "tomorrow 9:00", "Friday 8:00", "15 January 9:00". */
-export function when(at: number, now: number): string {
-  const day = (time: number) => { const d = new Date(time); d.setHours(0, 0, 0, 0); return d.getTime() }
-  const days = Math.round((day(at) - day(now)) / DAY)
-  const time = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit" }).format(at)
-  const on = days === 0 ? "today" : days === 1 ? "tomorrow" : days > 1 && days < 7 ? new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(at) : dated(at, now)
-  return `${on} ${time}`
-}
 
 /** A promise's line while it sleeps. */
 export const waiting = (p: Pick<Held, "next" | "paused" | "asking">, now: number): string =>
@@ -491,4 +482,4 @@ export function openPromises(o: {
   }
 }
 
-export { GRACE }
+export { GRACE, when }

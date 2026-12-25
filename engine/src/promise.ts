@@ -84,6 +84,15 @@ export function dated(at: number, now: number): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", ...(!sameYear && { year: "numeric" }) }).format(at)
 }
 
+/** When, as a person reads it beside a promise: "today 9:00", "tomorrow 9:00", "Friday 8:00", "15 January 9:00". */
+export function when(at: number, now: number): string {
+  const day = (time: number) => { const d = new Date(time); d.setHours(0, 0, 0, 0); return d.getTime() }
+  const days = Math.round((day(at) - day(now)) / DAY)
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit" }).format(at)
+  const on = days === 0 ? "today" : days === 1 ? "tomorrow" : days > 1 && days < 7 ? new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(at) : dated(at, now)
+  return `${on} ${time}`
+}
+
 const lead = (what: string) => what.trim().replace(/[.!?\s]+$/, "")
 
 /**

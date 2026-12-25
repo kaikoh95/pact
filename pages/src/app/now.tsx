@@ -77,13 +77,14 @@ export function JobRow({ job }: { job: JobLine }) {
   const title = job.title || "Untitled"
   return (
     <Card as="li" className="job-row">
-      <span className="still">{job.picture ? <Picture address={job.picture} loading="lazy" /> : <Icon name="app-window" size={28} />}</span>
+      <span className="still">{job.picture && !job.promise?.asleep ? <Picture address={job.picture} loading="lazy" /> : <Icon name={job.promise ? "calendar" : "app-window"} size={28} />}</span>
       <div className="row-words">
         <h3>{title}</h3>
         <p>{job.line}</p>
       </div>
-      {job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
-      <Link className="btn plain" to={`/job/${job.id}`} aria-label={`Open ${title}`}>
+      {job.promise?.asleep && job.state === "waiting" ? <Chip>Promise</Chip> : job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
+      {/* a promise between looks has nothing in a window: its own page has its trail */}
+      <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
       </Link>
     </Card>

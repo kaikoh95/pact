@@ -276,6 +276,48 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .history-why > .buttons > :is(a, .act) { flex: 1 1 9rem }
 .history-why > .buttons .btn { width: 100% }
 .history > .empty { align-content: start }
+
+/* Promises: the list is History's, and an open one's row holds its last and next look */
+.promises .history-list > h2 { font-size: 1.25rem }
+.promises .history-list > h2:not(:first-child) { margin-top: 14px }
+.promises .history-rows { list-style: none }
+.promise-row { display: grid; gap: 6px; padding: 14px 16px; text-decoration: none }
+.promise-row:focus-visible { outline-offset: -3px }
+.promise-row[aria-current] { background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 45%, var(--card))) }
+.promise-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px }
+.promise-head > b { flex: 1 1 12rem; min-width: 0; font-weight: 650; font-size: 1.0625rem; overflow-wrap: anywhere }
+.promise-due { color: var(--soft); font-size: .9375rem }
+.promise-news { font-weight: 600 }
+.promise-facts { display: grid; gap: 4px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .9375rem }
+.promise-facts > span { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 10px }
+.promise-facts i { font-style: normal; color: var(--soft) }
+.promise-facts > span > span { overflow-wrap: anywhere }
+.promise-one > h2 { overflow-wrap: anywhere }
+.promise-one > h3 { margin-top: 8px }
+.promise-one > .link { align-self: flex-start }
+.promise-word { font-size: 1.0625rem }
+.promise-ended { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--mint); color: var(--on-mint) }
+.promise-ended .icon { flex: none; margin-top: 3px }
+.promise-ended[data-state="broken"] { background: var(--warm); color: var(--on-warm) }
+.promise-ended[data-state="released"] { background: var(--bubble); color: var(--ink) }
+.promise-list { display: grid; gap: 0 }
+.promise-list > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line) }
+.promise-list > div:last-child { border-bottom: 0 }
+.promise-list dt { color: var(--soft) }
+.promise-list dd { margin: 0; overflow-wrap: anywhere }
+.promise-trail { display: grid; gap: 0; list-style: none; padding: 0 }
+.promise-trail > li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.promise-trail > li:last-child { border-bottom: 0 }
+.promise-trail > li[data-trouble] .promise-found > span:first-child { color: var(--bad); font-weight: 600 }
+.promise-when, .promise-found { display: grid; gap: 2px; min-width: 0 }
+.promise-when > span { color: var(--soft); font-size: .9375rem }
+.promise-found { overflow-wrap: anywhere }
+.promise-form .promise-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px }
+@media (max-width: 520px) {
+  .promise-trail > li { grid-template-columns: minmax(0, 1fr) auto }
+  .promise-trail > li > .promise-when { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline }
+  .promise-list > div { grid-template-columns: 6em minmax(0, 1fr) }
+}
 @media (max-width: 62em) {
   .history { grid-template-columns: minmax(0, 1fr) }
   .history[data-picked] > .history-list, .history:not([data-picked]) > .history-why, .page:has(.history[data-picked]) .history-tools { display: none }

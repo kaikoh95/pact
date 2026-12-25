@@ -195,6 +195,7 @@ export function History({ picked }: { picked: string | undefined }) {
                       <span className="row-words">
                         <b>{job.title || "Untitled"}</b>
                         <span>{when(job, me?.currency ?? "")}</span>
+                        {job.promise && <span>For your promise: {job.promise.what}</span>}
                       </span>
                     </>
                   )
