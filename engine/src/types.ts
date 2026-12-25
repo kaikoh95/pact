@@ -91,7 +91,19 @@ export type JobBody =
   | { kind: "recording.kept"; print: Hex; seconds: number }
   | { kind: "checkpoint.signed"; n: number; head: Hex }
   | { kind: "pact.closed"; outcome: "done" | "stopped" | "failed" | "expired"; result: Print }
+  | PromiseBody
   | Exclude<ListBody, { kind: "help.offered" | "help.ended" }>
+
+/** A promise: a job that sleeps and comes back, in one record from the word given to how it ended.
+ *  terms: the print of what was promised, in words that stay with the person. by: the date it is for; without one it
+ *  is a routine. A look is signed by the Pact that did it: found is the print of what it found and why it looks next
+ *  when it does. missed: the looks that fell away before this one, while the Mac slept or was off.
+ *  kept and broken are the gate's to say, and only about what the Pact did. released is the person's alone. */
+export type PromiseBody =
+  | { kind: "promise.made"; terms: Print; by?: number }
+  | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean }
+  | { kind: "promise.looked"; n: number; due: number; found: Print; next?: number; missed?: number }
+  | { kind: "promise.ended"; outcome: "kept" | "broken" | "released"; why: Print }
 
 /** What can be written in a person's own log, which is about them and not about one job. */
 export type OwnBody =
