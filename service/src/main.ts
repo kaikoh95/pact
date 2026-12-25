@@ -570,6 +570,8 @@ export async function start(o: {
             if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
             return
           }
+          // an answer from a paired browser is signed there, and its key goes on the card first, as in any circle
+          if (details.phone !== undefined && !details.leave) return void await circles.handlers.circle!({ id: PRACTICE, phone: details.phone })
           if (!details.leave) throw new Sorry("Practice can only be removed.")
           shared.forget(PRACTICE)
           practice.remove()
