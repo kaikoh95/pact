@@ -5,7 +5,7 @@ import Hand
 enum PageKind { case window, stage }
 
 enum ToApp: Equatable {
-  case areas([Frame]), drag, folder, go(String), typing(Bool)
+  case areas([Frame]), at(String), drag, folder, go(String), typing(Bool)
 
   /// Nil for anything that isn't exactly one of these.
   init?(_ body: Any) {
@@ -14,6 +14,9 @@ enum ToApp: Equatable {
     case "areas":
       guard let list = value as? [[Double]], list.count <= 200, list.allSatisfy({ $0.count == 4 && $0.allSatisfy(\.isFinite) }) else { return nil }
       self = .areas(list.map { Frame(x: $0[0], y: $0[1], w: $0[2], h: $0[3]) })
+    case "at":
+      guard let address = value as? String, Self.isOurs(address) else { return nil }
+      self = .at(address)
     case "drag" where value as? Bool == true: self = .drag
     case "folder" where value as? Bool == true: self = .folder
     case "go":
@@ -27,14 +30,14 @@ enum ToApp: Equatable {
   }
 
   /// An address in Pact's own window: it starts with one slash, so it can't name another place.
-  private static func isOurs(_ address: String) -> Bool {
+  static func isOurs(_ address: String) -> Bool {
     address.first == "/" && !address.dropFirst().hasPrefix("/") && !address.contains("\\")
       && !address.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
   }
 
   func allowed(from page: PageKind) -> Bool {
     switch self {
-    case .drag, .folder: page == .window
+    case .at, .drag, .folder: page == .window
     case .areas, .go, .typing: page == .stage
     }
   }

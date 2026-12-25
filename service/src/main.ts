@@ -1,7 +1,7 @@
 // The service on the person's Mac: it listens on 127.0.0.1 only, and puts the rest together.
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs"
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { homedir, hostname, userInfo } from "node:os"
@@ -23,7 +23,8 @@ import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
-import { openClosing, updateWaits, UPDATE_WAITS } from "./closing.ts"
+import { openMacNews } from "./mac-news.ts"
+import { openClosing, RUNNING, updateWaits, UPDATE_LATER } from "./closing.ts"
 import { openChat } from "./circle-chat.ts"
 import { openChatPact } from "./chat-pact.ts"
 import { cleanup } from "./direct.ts"
@@ -269,14 +270,18 @@ export async function start(o: {
     // Before Pact closes under a job that runs, the person is asked, wherever they are.
     let promiseOf: Pick<ReturnType<typeof openPromises>, "is" | "rest"> | undefined // once promises are open
     let stopJob: Handlers["stop"] | undefined // the same Stop as a window's, once everything that has one is open
-    rmSync(join(home, UPDATE_WAITS), { force: true }) // a note from before this start: that update is over
     const running = () => ((views.value("now") as Seen["now"] | undefined)?.jobs ?? []).filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed" && !job.promise?.asleep).map(job => job.id) // a promise between looks is at nothing
     const closingAsk = openClosing({
       // a promise at a look is put down for the close, never released by it
-      running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home, now()), now, changed: () => views.changed("closing"),
+      running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home), now, changed: () => views.changed("closing"),
+      putOff: () => { try { writeFileSync(join(home, UPDATE_LATER), "") } catch { /* its installer goes on waiting */ } },
       every: (ms, look) => { const timer = setInterval(look, ms); timer.unref(); return () => clearInterval(timer) },
     })
     views.provide("closing", closingAsk.view)
+    // The Mac's own notices, which the app shows while its window is closed, hidden or on another page.
+    const macNews = openMacNews({ now, changed: () => views.changed("macNews") })
+    views.provide("macNews", macNews.view)
+    closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
     const proof = openProof({
@@ -393,14 +398,14 @@ export async function start(o: {
       rooms: { list: () => shared.list(), onChange: shared.onChange },
       private: store, now, later,
       changed: id => { views.changed(`chat/${id}`); views.changed("circles"); views.changed(`circle/${id}`) },
-      notify: notice => opened.chatNotice(notice),
+      notify: notice => { opened.chatNotice(notice); macNews.room(notice) },
       answer: ask => chatPact.answer(ask),
     })
     closing.push(() => { chatPact.close(); chat.close() })
     // Promises: jobs that sleep and come back. One heartbeat asks whether any is due, and catches up when the Mac wakes.
     const promises = openPromises({
       jobs, record, private: store, views, now, later,
-      notify: notice => opened.promiseNotice(notice),
+      notify: notice => { opened.promiseNotice(notice); macNews.promise(notice) },
       room: { says: (circle, words) => chat.says(circle, words), here: circle => circle !== PRACTICE && chat.here(circle) },
       onAwake: listen => hands.onTold(told => { if (told.told === "awake" && told.awake) listen() }),
     })
@@ -733,9 +738,15 @@ if (import.meta.main) {
     const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
     // PACT_PORTAL is for trying it with a meeting point on this Mac
     const service = await start({ home, secret, app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
-    const stop = () => void service.close().then(() => process.exit(0), () => process.exit(1))
+    // For the installer, which opens Pact again after an update and looks whether it is well.
+    const running = withApp ? join(home, RUNNING) : undefined
+    const stop = () => {
+      if (running) rmSync(running, { force: true })
+      void service.close().then(() => process.exit(0), () => process.exit(1))
+    }
     process.on("SIGTERM", stop)
     process.on("SIGINT", stop)
+    if (running) try { writeFileSync(running, `${process.pid} ${service.address}\n`) } catch { /* the installer then says that Pact didn't start */ }
     console.log(JSON.stringify({ ready: { address: service.address, code: service.code } }))
     if (ended) stop()
     else input?.once("close", stop)

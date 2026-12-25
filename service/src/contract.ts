@@ -355,6 +355,11 @@ export type PromiseParts = { what: string; by?: number; every?: Every; tell?: st
 
 export type Closing = { why: "update" | "quit"; at: number; sheet?: true; go?: true } | null
 
+/** A notice the Mac app shows as one of the Mac's own while Pact's window is closed, hidden or on another page. It
+ *  says what the phone's notice says, and never what anybody wrote. thread: notices of one room stand together.
+ *  go: the page a click opens. here: the pages that show it already, where the window in front needs no notice. */
+export type MacNotice = { id: string; title: string; body?: string; thread: string; go: string; here: string[] }
+
 export type Views = {
   joining: Joining[]
   me: Me
@@ -377,6 +382,7 @@ export type Views = {
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] } // who the owner has let in, over all jobs
   closing: Closing
+  macNews: { list: MacNotice[] } // read by the app: the last minute's, so that none is missed between two looks
   visit: Visit | null // only for a friend's browser: all it is told
   /** Friends: who confirmed an invitation made here. null: Pact was given no portal. */
   known: { list: Known[] } | null

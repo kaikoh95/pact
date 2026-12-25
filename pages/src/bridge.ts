@@ -6,6 +6,7 @@ import type { Frame } from "../../service/src/hand.ts"
 export type ToApp =
   | { areas: Frame[] } // the layer: where a click belongs to it, in points from the window's top left. Everywhere else it goes to the app below
   | { drag: true } // the window: pressed on an empty part of its top edge, so move it
+  | { at: string } // the window: the address it shows now, such as /circles/abc
   | { folder: true } // the window: ask the person for a folder, in the Mac's own window for choosing. The answer is FromApp's folder
   | { go: string } // the layer: bring Pact's own window forward at this address, such as /job/abc
   | { typing: boolean } // the layer: it needs the keyboard for its box, or no longer does

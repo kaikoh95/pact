@@ -147,7 +147,7 @@ extension Stage {
       case .areas(let frames): stage?.take(frames)
       case .typing(let on): stage?.typing(on)
       case .go(let address): go(address)
-      case .drag, .folder: break
+      case .at, .drag, .folder: break
       }
     }
     // With its page gone, nothing of the layer takes clicks or has the keyboard.
