@@ -197,7 +197,6 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
 
   return (
     <Page
-      wide
       title="Records"
       back={picked ? { to: HISTORY, words: "All history" } : undefined}
     >

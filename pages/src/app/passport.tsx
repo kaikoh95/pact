@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useId, useState, type FormEvent } from "react"
+import type { Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
@@ -7,6 +8,7 @@ import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
+import { Link } from "./router.tsx"
 
 /** A name shown with a way to change it. */
 export function Named({ value, label, button, most, onSave }: { value: string; label: string; button: string; most: number; onSave: (value: string) => Promise<unknown> }) {
@@ -160,12 +162,52 @@ function PassportSkeleton() {
   )
 }
 
+/** The passport itself: whose it is, its number and whether it holds. The page lets the name be changed on it. */
+function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
+  const id = useId()
+  return (
+    <section className="panel gel passport-card" aria-labelledby={id}>
+      <Face kind={me.avatar} size={168} label={me.pact} />
+      <h2 id={id}>{me.name}</h2>
+      <p>Answers for this Pact</p>
+      <Print print={me.print} />
+      <Chip tone={me.paused ? "warm" : "good"}>
+        {!me.paused && <Icon name="check" size={14} />}
+        {me.paused ? "Paused" : "Valid"}
+      </Chip>
+      <p className="note">Made on this Mac. The key never leaves it.</p>
+      {rename && <Named value={me.name} label="Your name" button="Change your name" most={100} onSave={(name) => send("me", { name })} />}
+    </section>
+  )
+}
+
+export const PASSPORT = "/settings/passport"
+
+/** The passport shown over whatever page they are on. Pausing, resetting and the name are on its own page, one link away. */
+export function PassportDialog({ onClose }: { onClose: () => void }) {
+  const me = useView("me")
+  return (
+    <Dialog title="Passport" onClose={onClose}>
+      {me ? (
+        <PassportCard me={me} />
+      ) : (
+        <span className="hidden" role="status">
+          Loading
+        </span>
+      )}
+      <Link className="link passport-more" to={PASSPORT} onClick={onClose}>
+        Open Passport
+      </Link>
+    </Dialog>
+  )
+}
+
 export function Passport() {
   const me = useView("me")
   const [resetting, setResetting] = useState(false)
   const [pausing, setPausing] = useState(false)
   return (
-    <Page wide title="Passport" back={{ to: "/settings", words: "Settings" }}>
+    <Page title="Passport" back={{ to: "/settings", words: "Settings" }}>
       {!me && (
         <Skeleton>
           <PassportSkeleton />
@@ -174,18 +216,7 @@ export function Passport() {
       {me && (
         <div className="passport">
           <div className="passport-side">
-            <section className="panel gel passport-card" aria-labelledby="bearer">
-              <Face kind={me.avatar} size={168} label={me.pact} />
-              <h2 id="bearer">{me.name}</h2>
-              <p>Answers for this Pact</p>
-              <Print print={me.print} />
-              <Chip tone={me.paused ? "warm" : "good"}>
-                {!me.paused && <Icon name="check" size={14} />}
-                {me.paused ? "Paused" : "Valid"}
-              </Chip>
-              <p className="note">Made on this Mac. The key never leaves it.</p>
-              <Named value={me.name} label="Your name" button="Change your name" most={100} onSave={(name) => send("me", { name })} />
-            </section>
+            <PassportCard me={me} rename />
             <Act look={me.paused ? "go" : "plain"} icon={me.paused ? "play" : "pause"} onPress={() => (me.paused ? send("pause", { on: false }) : setPausing(true))}>
               {me.paused ? "Resume passport" : "Pause passport"}
             </Act>

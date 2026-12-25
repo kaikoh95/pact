@@ -150,7 +150,7 @@ export function Mac() {
   const { memory, storage } = machine ?? {}
   const name = machine?.name || me?.mac.name || "This Mac"
   return (
-    <Page wide title={name} sub={me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")} back={{ to: "/settings", words: "Settings" }}>
+    <Page title={name} sub={me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")} back={{ to: "/settings", words: "Settings" }}>
       {!machine && (
         <Skeleton>
           <MacSkeleton />

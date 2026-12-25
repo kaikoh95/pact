@@ -124,8 +124,11 @@ export function Now() {
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
-        <NoticesOffer />
-        <Notices />
+        {/* what needs saying first: two across where there is room */}
+        <div className="hero-notes">
+          <NoticesOffer />
+          <Notices />
+        </div>
         {askBox}
         <YourMacRow />
       </div>

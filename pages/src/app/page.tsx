@@ -6,7 +6,7 @@ import { Link } from "./router.tsx"
 
 let shown = false
 
-export function Page({ title, sub, side, back, wide, children }: { title: string; sub?: ReactNode; side?: ReactNode; back?: { to: string; words: string } | undefined; wide?: boolean; children: ReactNode }) {
+export function Page({ title, sub, side, back, children }: { title: string; sub?: ReactNode; side?: ReactNode; back?: { to: string; words: string } | undefined; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = `${title} · Pact`
@@ -18,7 +18,7 @@ export function Page({ title, sub, side, back, wide, children }: { title: string
     shown = true
   }, [])
   return (
-    <div className={wide ? "page wide" : "page"}>
+    <div className="page">
       <header className="page-head">
         <div className="page-title">
           {back && (
@@ -40,9 +40,9 @@ export function Page({ title, sub, side, back, wide, children }: { title: string
 }
 
 /** The same shape for a page whose own name has not arrived: a job, a room, a circle. */
-export function PageSkeleton({ back, sub, wide, children }: { back?: boolean; sub?: boolean; wide?: boolean; children: ReactNode }) {
+export function PageSkeleton({ back, sub, children }: { back?: boolean; sub?: boolean; children: ReactNode }) {
   return (
-    <div className={wide ? "page wide" : "page"}>
+    <div className="page">
       <Skeleton>
         <header className="page-head">
           <div className="page-title">

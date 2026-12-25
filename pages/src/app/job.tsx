@@ -306,7 +306,7 @@ function Body({ job }: { job: Job }) {
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
-    <Page wide title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
+    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
@@ -404,7 +404,7 @@ export function Missing({ title, words }: { title: string; words: string }) {
 /** A job as it goes on: what was asked, the picture, what was said, and the plan and Why? beside them. */
 function JobSkeleton() {
   return (
-    <PageSkeleton wide back sub>
+    <PageSkeleton back sub>
       <div className="job-columns">
         <div className="job-main">
           <Card className="wish">

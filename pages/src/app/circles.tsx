@@ -115,7 +115,7 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
   const chosen = wide ? circles?.find((circle) => circle.id === picked) ?? circles?.[0] : undefined
   const asks = circles?.flatMap((circle) => (inviting && circle.id === chosen?.id ? [] : (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)))
   return (
-    <Page wide title="Circles">
+    <Page title="Circles">
       {known !== null && (
         <Tabs
           label="Circles"
@@ -228,7 +228,7 @@ export function CirclePage({ id }: { id: string }) {
   const back = { to: "/rooms", words: "Rooms" }
   if (circle === undefined) {
     return (
-      <PageSkeleton wide back sub>
+      <PageSkeleton back sub>
         <div className="circle-columns">
           <div className="job-main">
             <ChatSkeleton />
@@ -265,7 +265,6 @@ export function CirclePage({ id }: { id: string }) {
   const rooms = [...open(circle), ...circle.rooms.filter((room) => room.state === "over").slice(-3).reverse()]
   return (
     <Page
-      wide
       title={circle.name}
       back={back}
       sub={count(circle.people.length)}

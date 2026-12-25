@@ -57,7 +57,7 @@ function doing(person: Member, asked: GroupQuestion | undefined): { words?: stri
 function RoomSkeleton() {
   const face = useNarrow() ? 68 : 80
   return (
-    <PageSkeleton wide back sub>
+    <PageSkeleton back sub>
       <ul className="someones in-room">
         {[0, 1, 2].map((i) => (
           <li key={i} className="someone">
@@ -160,7 +160,6 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
         )
       }
       side={!narrow && way}
-      wide
     >
       {inIt && !over && <RoomCallBar room={room.id} />}
       {room.trouble && (
