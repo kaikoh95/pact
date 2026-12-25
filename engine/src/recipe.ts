@@ -8,7 +8,7 @@ type Did = {
   where: Where
   url?: string
   control?: { role: Role; name: string; near?: string; nth?: number }
-  typed?: string // or what was chosen
+  typed?: string
   keys?: string
   meaning: Meaning
   yours?: Private
@@ -18,15 +18,11 @@ const own: Record<Private, string> = {
   password: "You type your password", card: "You type your card details", code: "You type the code", check: "You show that you are a person",
 }
 
-/** What a recipe leaves out of a name on a page, such as the first name in "Hi Ana". The rest is what is looked for. */
 export const LEFT_OUT = "{…}"
 
 /** Words as a recipe keeps them: NFKC, one space, and braces of the page's own as brackets, or they would look like blanks. */
 export const kept = (text: string) => text.normalize("NFKC").replaceAll("{", "(").replaceAll("}", ")").replace(/\s+/g, " ").trim()
 
-// ---------- Taking things out of words ----------
-
-/** Something that must not be kept, how to find it, and the blank for it. all: what stood there is the whole of it, not just a part. */
 type Term = { pattern: string; gives?: (found: string) => Given }
 type Given = { blank: Blank; all: boolean } | undefined
 
@@ -35,7 +31,6 @@ const alone = (pattern: string) => `(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 const chunks = (value: string) => value.normalize("NFKC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 
-/** The value however it was joined up, such as in an address. A short one only where it stands alone. */
 function written(value: string): string {
   const parts = chunks(value)
   if (!parts.length) return escape(value)
@@ -46,7 +41,6 @@ function written(value: string): string {
 function without(terms: Term[]): (text: string, put: (given: Given, found: string) => string) => string {
   const all = terms.length ? new RegExp(terms.map(t => `(${t.pattern})`).join("|"), "giu") : undefined
   return (text, put) => {
-    // braces of the page's own would look like blanks
     const clean = text.normalize("NFKC").replaceAll("{", "(").replaceAll("}", ")")
     if (!all) return clean
     // one pass, so that nothing is ever taken out of a blank
@@ -59,9 +53,7 @@ const figure = "\\d+(?:[.,' ]\\d+)*"
 const anAmount = `${currency}\\s?${figure}|${figure}\\s?(?:${currency}|\\bkr\\b|元|円|원)`
 const anAddress = "\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|io|app|shop|store|example|co|au|uk|sg|nz|de|fr|jp|cn|kr)\\b"
 
-// What says who somebody is, whether or not they typed it. Dates, sizes and prices are none of these.
 const mail = "[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+"
-/** A number with its country, which is one wherever it stands. */
 const abroad = alone("\\+\\d[\\d ().-]{6,}\\d")
 /** The shapes of a number without one. Product numbers in addresses look the same, so these are only read in words. */
 const telephone = alone([
@@ -74,13 +66,10 @@ const telephone = alone([
   "\\d{3}-\\d{4}",
   "(?<![$€£¥₹₩₫₱฿] ?)[3689]\\d{7}(?! ?(?:[$€£₫元円원]|VND|kr\\b))", // Singapore's, unless it is a price
 ].join("|"))
-/** The last four digits of a card, after the dots or words that stand for the rest. */
 const ending = "(?<=(?:[•*·●∙⋅]{2}|\\.\\.|xxxx|\\bend(?:s|ing)(?: in| with)?|\\b(?:visa|mastercard|amex))[ .-]{0,3})\\d{4}(?![\\p{L}\\p{N}])"
 
-/** An address at these writes to somebody, and says who. */
 const messaging = new Set(["wa.me", "api.whatsapp.com", "t.me", "m.me", "signal.me"])
 
-/** A host, and the name it goes by. */
 function siteNames(site: string): string[] {
   const host = site.toLowerCase().replace(/^www\./, "")
   const labels = host.split(".")
@@ -93,12 +82,10 @@ const everyday = new Set(("i ok pact mac monday tuesday wednesday thursday frida
 
 const proper = /^\p{Lu}[\p{Ll}\p{M}]/u
 
-/** A capital that doesn't begin a sentence is taken to begin a name of somebody or something: Priya, Ana Tan, Lamp A. Each is one. */
 function namesIn(text: string): string[] {
   const names: string[] = []
   for (const sentence of text.split(/[.!?:\n]+\s*/)) {
     let first = true, goesOn = false
-    // every other one is what lies between two words
     for (const [i, word] of sentence.split(/([^\p{L}\p{M}\p{N}'’-]+)/u).entries()) {
       if (i % 2) goesOn &&= word === " "
       if (i % 2 || !word) continue
@@ -114,16 +101,11 @@ function namesIn(text: string): string[] {
   return names
 }
 
-// ---------- Making one ----------
-
 type Making = {
   id: string; name: string; about: string; kind: Recipe["kind"]; person: string; job: string; at: number; plan: (string | { yours: Private })[]; did: Did[]; wish?: string
-  theirs?: string[] // words that are the person's own, such as their name
+  theirs?: string[]
 }
 
-export const recipeFrom = (o: Making): Recipe => recipeWith(o).recipe
-
-/** The recipe, and what stood in each of its blanks this time. That is the person's, and no part of the recipe. */
 export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, string> } {
   const exact = o.kind === "exact"
   const blanks: Blank[] = []
@@ -146,14 +128,12 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   const names = [...new Set([...namesIn(o.wish ?? ""), ...(exact ? [] : [o.about, ...o.plan.filter(step => typeof step === "string")].flatMap(namesIn))])]
     .filter(name => !sites.includes(name.toLowerCase()))
 
-  // what was typed or chosen, and at which step
   const valueOf = (d: Did) => d.typed ?? (d.act === "choose" && d.control?.role === "item" ? d.control.name : undefined)
   const key = (value: string) => `typed ${chunks(value).join(" ").toLowerCase() || value}`
   const typed = o.did.flatMap((d, at) => {
     const value = valueOf(d)
     return value?.trim() ? [{ value, at, private: d.yours !== undefined }] : []
   })
-  // the last digits of a card show up again on their own
   for (const v of [...typed]) {
     if (!v.private) continue
     for (const part of chunks(v.value).filter(c => /^\d{4,}$/.test(c))) typed.push({ ...v, value: part.slice(-4) })
@@ -162,9 +142,7 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   const typedBlank = (value: string) => blank(key(value), "What to fill in", value.trim())
   const nameBlank = (name: string) => blank(`name ${name.toLowerCase()}`, "Who or what", name)
 
-  // each telling word of them on its own, such as a first name or a flat number
   const sitesOwn = new Set(sites.flatMap(site => site.split(/[.-]/)))
-  /** The page itself had used the word before it was typed, or their wish writes it small: Lamp in Lamp Street says nothing of anyone. */
   const ordinary = (word: string, typedAt: number) => {
     const same = new RegExp(alone(escape(word)), "iu"), small = word.toLowerCase()
     return o.did.slice(0, typedAt).some(d => same.test(`${d.control?.name ?? ""} ${d.control?.near ?? ""}`))
@@ -175,7 +153,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
       .filter(word => word.length >= 3 && (/^\p{Lu}/u.test(word) || /\p{N}/u.test(word)) && !sitesOwn.has(word.toLowerCase()) && !ordinary(word, v.at))
       .map(word => ({ word, of: v.value })),
   )
-  // a name of a person has parts of its own too. One such as Lamp A hasn't
   const nameParts = names.filter(name => name.includes(" ") && name.split(" ").every(word => proper.test(word)))
     .flatMap(name => name.split(" ").filter(word => !sites.includes(word.toLowerCase())).map(word => ({ word, of: name })))
 
@@ -183,12 +160,10 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
     ...typed.map(v => ({ long: v.value.length, pattern: written(v.value), ...(!secret.has(key(v.value)) && { gives: () => ({ blank: typedBlank(v.value), all: true }) }) })),
     ...names.map(name => ({ long: name.length, pattern: alone(escape(name)), gives: () => ({ blank: nameBlank(name), all: true }) })),
   ].sort((a, b) => b.long - a.long)
-  // their own name, and each part of it
   const theirs = (o.theirs ?? []).flatMap(words => [words, ...chunks(words)]).filter(word => word.trim().length > 1)
   const whoever = [abroad, ...[...new Set(theirs)].sort((a, b) => b.length - a.length).map(written)]
   const holds = (patterns: string[], text: string) => new RegExp(patterns.join("|"), "iu").test(text.normalize("NFKC"))
   const holdsPersonal = (text: string) => holds([mail, telephone, ending, ...whoever], text)
-  /** A mail address or a number that they typed is still their blank. */
   const typedToo = (found: string) => {
     const same = typed.find(v => key(v.value) === key(found))
     return same && !secret.has(key(found)) ? { blank: typedBlank(same.value), all: true } : undefined
@@ -212,7 +187,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   const take = without(terms)
   const takeFromAddress = without(terms.filter(term => !term.words))
   const scrub = (text: string) => take(text, given => (given ? place(given.blank) : "…"))
-  /** Of a name on a page only what is known as a whole comes back. A part is left out, and the rest is enough to find it. */
   const toFind = (text: string) => take(text, given => (given?.all ? place(given.blank) : LEFT_OUT))
   const asLabel = (text: string) => take(text, () => "…").trim()
 
@@ -220,7 +194,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   const typedPatterns = [...[...byHand].map(written), ...parts.filter(p => byHand.has(p.of)).map(p => alone(escape(p.word)))]
   const holdsTyped = (text: string) => typedPatterns.some(pattern => new RegExp(pattern, "iu").test(text))
 
-  // each thing typed or chosen has its blank before anything mentions it, so that it says what to do with it
   for (const d of o.did) {
     const value = valueOf(d)
     if (!value?.trim() || d.yours !== undefined || secret.has(key(value))) continue
@@ -261,8 +234,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
     return { role: control.role, name: toFind(control.name), ...(tells && { near }), ...(control.nth !== undefined && { nth: control.nth }) }
   }
 
-  /** A web address without its query, its fragment, anyone's name and password. It stops before the first code,
-   *  and before a part of which something was taken that filling it in wouldn't bring back as it was. */
   function address(url: string): Words | undefined {
     if (!URL.canParse(url)) return
     const { protocol, host, pathname } = new URL(url)
@@ -273,7 +244,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
     } catch {
       // left as written
     }
-    // what says who they are takes the whole path with it, and the step is found again another way
     if (messaging.has(host.replace(/^www\./, "")) || holds([mail, ...whoever], path)) return `${protocol}//${host}`
     const kept: string[] = []
     for (const segment of path.split("/")) {
@@ -309,7 +279,6 @@ export function recipeWith(o: Making): { recipe: Recipe; stood: Record<string, s
   }
 }
 
-/** A part of a path that is likely to be someone's own: an order, a session or a key to something. */
 function looksLikeCode(segment: string): boolean {
   if (/\p{N}{5}/u.test(segment)) return true
   if (segment.split(/[-_.\s]/).some(part => /\p{L}/u.test(part) && /\p{N}/u.test(part))) return true
@@ -323,7 +292,6 @@ export function fill(words: Words, values: Record<string, string>): string {
   })
 }
 
-/** How much two runs pressed the same controls on the same sites, from 0 to 1. */
 export function alike(a: Did[], b: Did[]): number {
   const pressed = (did: Did[]) =>
     did.filter(d => d.control && (d.act === "press" || d.act === "choose" || d.act === "point"))
@@ -342,9 +310,6 @@ export function alike(a: Did[], b: Did[]): number {
   return either ? both / either : 0
 }
 
-// ---------- Sharing one in a circle ----------
-
-/** A recipe as it goes to a circle: only the flow. by: its maker's id in that circle. worked, failed: for them. */
 export type Shared = Omit<Recipe, "made"> & { by: Id; worked: number; failed: number }
 export type Misfit = { step: number; says: string; does: string }
 
@@ -368,11 +333,10 @@ export function forSharing(recipe: Recipe, o: { id: Id; by: Id; names: string[];
   const words = taker(inWords), path = taker(inAddress)
   const scrub = (text: string) => words(text, "…").replace(/…(?:[ ,]*…)+/g, "…")
   const toFind = (text: string) => words(text, LEFT_OUT)
-  /** An address stops before the first part that says something of somebody. */
   const address = (url: Words): Words => {
     const at = url.indexOf("/", url.indexOf("//") + 2)
     const host = at < 0 ? url : url.slice(0, at)
-    if (path(host, "") !== host.normalize("NFKC")) return host.slice(0, host.indexOf("//") + 2) // nothing of it can be kept
+    if (path(host, "") !== host.normalize("NFKC")) return host.slice(0, host.indexOf("//") + 2)
     const kept: string[] = []
     for (const segment of at < 0 ? [] : url.slice(at + 1).split("/")) {
       let plain = segment
@@ -403,7 +367,6 @@ export function forSharing(recipe: Recipe, o: { id: Id; by: Id; names: string[];
 
 const weightyMeaning = new Set<Meaning>(["pay", "book", "send", "delete", "share", "sign_in"])
 
-/** Steps whose words don't fit what they press: the control does something weighty that the words don't say. */
 export function misfits(steps: RecipeStep[]): Misfit[] {
   const out: Misfit[] = []
   for (const [step, { words, act, find, where }] of steps.entries()) {

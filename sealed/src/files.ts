@@ -9,8 +9,8 @@
 export const FILM_PART = 32 * 1024
 export type FilmSize = "about" | "full" | "small"
 export type FilmAsk = { size: FilmSize; part?: number; stamp?: string }
-export const FILE_PIECE = 128 * 1024 // small enough that what else is on the line waits little on a slow one
-const NONE = 0xffffffff // there is no such thing
+export const FILE_PIECE = 128 * 1024
+const NONE = 0xffffffff
 
 const text = new TextEncoder()
 
@@ -29,7 +29,7 @@ export function readFileAsk(data: Uint8Array): { id: number; get: string; piece:
   }
 }
 
-export type Found = { total: number; type: string; bytes: Uint8Array } // total and type are the whole file's
+export type Found = { total: number; type: string; bytes: Uint8Array }
 
 export function filePiece(id: number, found: Found | undefined): Uint8Array {
   const type = text.encode(found?.type ?? "")

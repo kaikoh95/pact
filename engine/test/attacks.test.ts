@@ -1,4 +1,3 @@
-// Ways an independent review got round the rooms' rules. Each of them is shut.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { sign as signature } from "../src/crypto.ts"
@@ -10,7 +9,6 @@ import type { Body, Entry, RoomBody, RoomTerms } from "../src/types.ts"
 import { device, gate, job, keys, opened, person } from "./fixtures.test.ts"
 import { cardsFrom, cardsOf, deviceOf, NAMES, pactOf, Room, room, rows, START, step, tableOf, taking, terms, type Try, who } from "./rooms.fixtures.test.ts"
 
-/** What a Mac says to each entry in turn, taking them as they come. */
 const follow = (entries: Entry<RoomBody>[]) => {
   const state = readRoom([])
   return entries.map(entry => take(state, entry, taking))
@@ -19,8 +17,6 @@ const whole = (r: Room, entry: Entry<RoomBody>) => [...r.entries, entry]
 const checkpoint = (r: Room): RoomBody => ({ kind: "checkpoint.signed", n: 1, head: r.state.heads[1]! })
 const forged = (r: Room, body: RoomBody, o: Omit<Try, "at"> & { at?: unknown; name?: string } = {}) =>
   append(r.entries.at(-1), r.event("person", o.name ?? "ben", body, o as Try), (o.at ?? r.now) as number, gate.secret)
-
-// ---------- Shapes are exact ----------
 
 test("A: a nonce such as __proto__ is taken by nobody, so no record can be ruined with it", () => {
   for (const nonce of ["__proto__", "constructor", ""]) {
@@ -39,7 +35,6 @@ test("B: a time that is no whole number is refused everywhere", () => {
   for (const at of ["later", 1.5 + START, -1, null]) {
     const r = room()
     assert.match(acceptsRoom(r.state, r.event("person", "ben", checkpoint(r)), at as number) ?? "(accepted)", /sense/, String(at))
-    // a gate can sign a word, but not a fraction
     const entry = typeof at === "string" || at === -1 ? forged(r, checkpoint(r), { at }) : { ...forged(r, checkpoint(r)), at: at as number }
     assert.equal(follow(whole(r, entry)).at(-1), "hash", String(at))
     assert.equal(check(whole(r, entry)).ok, false, String(at))
@@ -96,7 +91,6 @@ test("H2: in a job's record too, a body, an event and a signer have exactly thei
   assert.match(no({ ...person, note: "x" }, { kind: "control.taken", why: "chose" }), /sense/)
   assert.match(no(person, { kind: "device.added", device: { ...device, id: "d2", key: keys(100).key, owner: "x" } }), /sense/)
   assert.match(accepts(state(), { ...log.event(person, { kind: "control.taken", why: "chose" }), note: "x" } as never, 10) ?? "(accepted)", /sense/)
-  // who signed is part of the shape, also where the signature has been checked already
   assert.match(accepts(state(), write("job1", "n98", { as: "guest", id: "ben", pact: false } as never, { kind: "control.taken", why: "chose" }, keys(1).secret), 10, true) ?? "(accepted)", /sense/)
   assert.match(accepts(read([]), write("job2", "n1", person, { ...opened(), note: "x" } as never, keys(1).secret), 10) ?? "(accepted)", /sense/)
 })
@@ -133,13 +127,11 @@ test("H2: every string in a room's record has its kind and its limit", () => {
   refused("a signature", acceptsRoom(r.state, { ...r.event("person", "ben", checkpoint(r)), sig: "a".repeat(130) }, r.now))
 })
 
-/** Every string in a value, with the way to it. */
 const strings = (value: unknown, path: string[] = []): string[][] =>
   typeof value === "string" ? [path] : typeof value === "object" && value !== null ? Object.entries(value).flatMap(([key, part]) => strings(part, [...path, key])) : []
 
 test("H2: no words anybody wrote are in a room's record, in any kind of entry", () => {
   const sentence = "Chi lives at 12 Elm Street"
-  // the only words there are: an app and a site. A device is a Mac or a Phone, and a currency three capitals
   const words = new Set(["body.step.where.app", "body.step.where.site"])
   const kinds = new Set<string>()
   for (const [kind, row] of Object.entries(rows)) {
@@ -157,14 +149,11 @@ test("H2: no words anybody wrote are in a room's record, in any kind of entry", 
   assert.equal(kinds.size, Object.keys(rows).length)
 })
 
-// ---------- Whose keys these are ----------
-
 const four = ["ana", "ben", "chi", "dee"]
 
 test("C: the terms name every Pact, so nobody can take another's id or key before they join", () => {
   const r = room(four, { by: "leader", leader: "dee" }, { wait: true })
   r.join("ben")
-  // Dee's Pact key as a device of Ben's: it harms nobody
   r.put("person", "ben", { kind: "device.added", device: { id: "x", name: "Phone", key: pactOf("dee").key } })
   r.refused("person", "ben", { kind: "member.joined", terms: r.state.heads[1]!, pact: pactOf("dee") } as never, /sense/)
   r.join("dee")
@@ -200,7 +189,6 @@ test("D: a first entry that names what isn't on a person's card here is from a s
   const all = tableOf(["ana", "ben", "chi"])
   const ben = all.ben!
   assert.equal(is(all), null)
-  // a card says exactly who someone is: nothing more, nothing less, nothing else
   for (const [what, card] of [
     ["one more on the card", { ...ben, devices: [...ben.devices, { id: "p", name: "Phone", key: keys(100).key }] }],
     ["none", { ...ben, devices: [] }],
@@ -209,15 +197,12 @@ test("D: a first entry that names what isn't on a person's card here is from a s
     ["another Pact key", { ...ben, pact: { ...pactOf("ben"), key: mine.key } }],
     ["another Pact", { ...ben, pact: { ...pactOf("ben"), id: "other" } }],
   ] as const) assert.deepEqual(is({ ...all, ben: card as never }), { stranger: "ben" }, what)
-  // a card that isn't here is asked for, and one that differs says more than one that is missing
   assert.deepEqual(is(tableOf(["ana", "ben"])), { card: "chi" })
   assert.deepEqual(is({ ...tableOf(["ana", "ben"]), ben: { ...ben, devices: [] } }), { stranger: "ben" })
 })
 
-// ---------- Time ----------
-
 const MIN = 60_000
-const WAITS = limits.sharedJob.joinMinutes, WAIT_WORDS = new RegExp(`${WAITS} minutes`) // from limits.json
+const WAITS = limits.sharedJob.joinMinutes, WAIT_WORDS = new RegExp(`${WAITS} minutes`)
 
 test("B2: an entry that comes late is taken, and late() says by how much", () => {
   const r = room()
@@ -245,8 +230,6 @@ test("B2, K: tally never stands before the newest entry, whatever the clock here
   assert.equal(r.is(id, START + 9 * MIN), "late")
 })
 
-// ---------- Nobody is the whole group ----------
-
 const opens = (names: string[], more: Partial<RoomTerms> = {}, at = START) => {
   const r = new Room()
   return acceptsRoom(r.state, r.event("person", names[0]!, { kind: "room.opened", terms: terms(names, undefined, more), gate: gate.key }), at) ?? "(accepted)"
@@ -268,7 +251,7 @@ test("E: a room is for two people up to as many as a circle holds, which is thir
   assert.match(opens(["ana"]), /two/)
   assert.equal(opens(NAMES.slice(0, 12)), "(accepted)")
   const t = terms(NAMES.slice(0, 12))
-  for (let i = 0; i < 19; i++) t.members.push({ id: `mo${i}`, card: 1, devices: [], pact: { id: `mo${i}-pact`, key: keys(110 + i).key } }) // 31
+  for (let i = 0; i < 19; i++) t.members.push({ id: `mo${i}`, card: 1, devices: [], pact: { id: `mo${i}-pact`, key: keys(110 + i).key } })
   const r = new Room()
   assert.match(acceptsRoom(r.state, r.event("person", "ana", { kind: "room.opened", terms: t, gate: gate.key }), START) ?? "(accepted)", /sense/)
 })
@@ -285,12 +268,10 @@ test("L: nothing is asked of fewer than two", () => {
   r.leave("ana", "ben")
   r.refused("pact", "ana", r.asking(step("s9")), /two/)
 
-  // and after another room, of those who count, however many more are in it
   const next = room(["ana", "ben", "chi"], undefined, { after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ana", "ben"] } })
   assert.equal(next.why("pact", "chi", next.asking(step("s9"))), null)
   next.leave("ana", "ben")
   next.refused("pact", "chi", next.asking(step("s9")), /two/)
-  // two count, and only the one asking is in it
   const alone = room(["ana", "ben"], undefined, { wait: true, after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ana", "ben"] } })
   alone.refused("pact", "ana", alone.asking(step("s9")), /two/, { at: START + 10 * MIN })
 })
@@ -305,7 +286,6 @@ test("follows: who counts in the next room is whoever was in the old one then, w
   const head = old.head()
   const next = (still: string[], at = head, log = "room1") => terms(["ana", "ben", "chi", "dee"], undefined, { after: { log, ...at, still } })
   assert.equal(follows(old.entries, next(["ben", "dee"])), true)
-  // an earlier point, after which someone left and someone joined, is no longer where to go on from
   assert.equal(follows(old.entries, next(["ben", "chi"], before)), false)
   for (const still of [["ana", "ben", "dee"], ["ben"], ["ben", "chi", "dee"], ["ben", "chi"], ["ben", "eli"], ["ben", "ben", "dee"]]) {
     assert.equal(follows(old.entries, next(still)), false, still.join(" "))
@@ -321,13 +301,9 @@ test("follows: a room of two ends, and after a room that itself followed, who co
   assert.equal(follows(pair.entries, terms(["ana", "ben"], undefined, { after: { log: "room1", ...pair.head(), still: ["ben"] } })), false)
 
   const second = room(["ben", "chi", "dee"], undefined, { wait: true, after: { log: "room0", n: 3, head: "c".repeat(64), still: ["ben", "chi", "dee"] } })
-  // chi and dee haven't joined, and count all the same
   assert.equal(follows(second.entries, terms(["ben", "chi", "dee"], undefined, { after: { log: "room1", ...second.head(), still: ["chi", "dee"] } })), true)
 })
 
-// ---------- Two stories from the first entry ----------
-
-/** The same opener opens "room1" behind a gate of their choosing. */
 function behind(g = gate, o: Try = {}, names = ["ana", "ben", "chi"]) {
   const r = new Room()
   const event = r.event("person", "ana", { kind: "room.opened", terms: terms(names), gate: g.key }, o)
@@ -339,31 +315,25 @@ test("F: two openings of one room are two stories, though each names a gate of i
   const a = behind(), b = behind(second, { nonce: "other" })
   assert.equal(forked(a, b, gate.key), true)
   assert.equal(forked(b, a, second.key), true)
-  // the same opening under one gate at two times is one too
   assert.equal(forked(a, append(undefined, a.event, START + 1, gate.secret), gate.key), true)
 
-  // two openings need no gate from outside
   assert.equal(forked(a, b), true)
   const later = room()
   const one = append(later.entries.at(-1), later.event("person", "ben", { kind: "member.left", member: "ben", why: "left" }), START, gate.secret)
   const other = append(later.entries.at(-1), later.event("person", "chi", { kind: "member.left", member: "chi", why: "left" }), START, gate.secret)
   assert.equal(forked(one, other), false)
   assert.equal(forked(one, other, gate.key), true)
-  // a job's opening by the same key, under the same name, is not a second story about this room
   const jobs = write("room1", "n1", { as: "person", id: "ana", device: "ana-mac" }, { ...opened(), gate: second.key }, who("ana").d.secret)
   assert.equal(forked(a, append(undefined, jobs, START, second.secret) as never), false)
 
   assert.equal(forked(a, a, gate.key), false)
   assert.equal(forked(a, behind(second, { log: "room2" }), gate.key), false)
-  // somebody else can't make one up: not by signing as the opener, nor with a gate that isn't the one named
   assert.equal(forked(a, behind(second, { secret: who("eli").d.secret, nonce: "other" }), gate.key), false)
   assert.equal(forked(a, append(undefined, b.event, START, keys(97).secret), gate.key), false)
   assert.equal(forked(a, { ...b, at: b.at + 1 }, gate.key), false)
-  // nor can another person's opening of a room with the same name
   const bens = new Room()
   const theirs = append(undefined, bens.event("person", "ben", { kind: "room.opened", terms: terms(["ben", "ana"]), gate: second.key }), START, second.secret)
   assert.equal(forked(a, theirs, gate.key), false)
-  // nor an entry signed with a key that the terms beside it call the opener's
   const t = terms(["ana", "ben", "chi"])
   t.members[0]!.devices = [{ id: "ana-mac", name: "Mac", key: keys(96).key }]
   const mine = new Room()
@@ -372,12 +342,10 @@ test("F: two openings of one room are two stories, though each names a gate of i
   assert.equal(forked(faked, a, gate.key), false)
 })
 
-// ---------- No growing without end ----------
-
 const another = (i: number): RoomBody => ({ kind: "device.added", device: { id: `d${i}`, name: "Phone", key: keys(120 + i).key } })
 
 test("SIZE: a person has at most ten devices at once, also in the terms", () => {
-  const r = room(), most = limits.devices, words = new RegExp(`at most ${most} devices`) // from limits.json
+  const r = room(), most = limits.devices, words = new RegExp(`at most ${most} devices`)
   for (let i = 0; i < most - 1; i++) r.put("person", "ben", another(i))
   r.refused("person", "ben", another(most - 1), words)
   r.put("person", "chi", another(most))
@@ -399,7 +367,6 @@ test("H: a checkpoint is from someone in it, and only after something new", () =
   r.put("person", "ben", sign())
   r.refused("person", "ben", sign(), /nothing new/i)
   r.put("person", "chi", sign())
-  // another's checkpoint is nothing new either
   r.refused("person", "ben", sign(), /nothing new/i)
   r.put("person", "chi", { kind: "member.left", member: "chi", why: "left" })
   r.refused("person", "chi", sign(), /in it/)
@@ -425,13 +392,10 @@ test("SIZE: from 5,000 entries on, nothing new is asked, added or signed, and wh
   }
 })
 
-// ---------- A lost phone ----------
-
 const removed = (id: string): RoomBody => ({ kind: "device.removed", device: id })
 const phoneKeys = keys(120)
 const fromPhone = { by: { as: "person", id: "ben", device: "d0" } as const, secret: phoneKeys.secret }
 
-/** Ben has a Mac and a phone. */
 function phoned(): Room {
   const r = room()
   r.put("person", "ben", another(0))
@@ -445,7 +409,7 @@ test("J: a lost phone is taken out from the Mac, and nothing by it is taken afte
   r.put("person", "ben", { kind: "step.answered", step: id, asked: r.state.steps[id]!.hash, yes: true }, fromPhone)
   r.put("person", "ben", removed("d0"))
   assert.deepEqual(r.state.members.ben!.devices.map(d => d.id), ["ben-mac"])
-  assert.deepEqual(r.state.steps[id]!.answers, { ana: true }) // what the phone said yes to hasn't begun
+  assert.deepEqual(r.state.steps[id]!.answers, { ana: true })
   const next = r.ask("ana")
   r.refused("person", "ben", { kind: "step.answered", step: next, asked: r.state.steps[next]!.hash, yes: true }, /signed/, fromPhone)
   r.refused("person", "ben", removed("d0"), /no such device/)
@@ -489,8 +453,6 @@ test("SIZE: a person adds twenty devices in all, gone ones too", () => {
   }
   r.refused("person", "ben", another(limits.sharedJob.devicesAdded), /No more devices/)
 })
-
-// ---------- Small ones ----------
 
 test("G: a no stays a no, and a step that ran out stays late", () => {
   const ended = (id: string): RoomBody => ({ kind: "step.ended", step: id, why: "changed" })

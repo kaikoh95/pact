@@ -39,7 +39,6 @@ function put(log: Log, by: Signer, body: Body, now = 10): State {
 const refused = (log: Log, by: Signer, body: Body, pattern: RegExp = /./, now = 10) => assert.match(why_(log, by, body, now) ?? "(accepted)", pattern, `${by.as} ${JSON.stringify(body)}`)
 const seal = (log: Log) => void log.checkpoint()
 
-/** A job with Ben in it, who may control, and has it. */
 function visited(inControl = true): Log {
   const log = job()
   put(log, person, added(guest("ben", benKeys.key)))
@@ -51,14 +50,11 @@ const mine = (more: Partial<Limits> = {}) => ({ limits: { ...limits, ...more }, 
 const judged = (log: Log, id: string, more: Partial<Limits> = {}, now = 10) => decide(read(log.entries), id, mine(more), now)
 const is = (log: Log, id: string, outcome: string, reason: string, more: Partial<Limits> = {}, now = 10) =>
   assert.deepEqual(judged(log, id, more, now), { outcome, reason })
-/** Ben's finger, asked by the gate. */
 function pressed(log: Log, touch: string, meaning: Meaning = "harmless", more: Partial<Action> = {}): string {
   put(log, ben, touched(touch))
   put(log, gatekeeper, askedFor(touch, meaning, more))
   return `a-${touch}`
 }
-
-// ---------- Guests ----------
 
 test("a guest is added by the owner, with a key and a grant of their own", () => {
   const state = read(visited().entries)
@@ -112,7 +108,7 @@ for (const [what, body] of [
 test("a guest can't sign as somebody else with their own key", () => {
   const log = visited()
   for (const by of [person, pact, gatekeeper, mia]) assert.match(why_(log, by, take, 10, benKeys.secret)!, /signed/, by.as)
-  refused(log, mia, take, /signed/) // never added
+  refused(log, mia, take, /signed/)
 })
 test("a watch guest can't take control or touch, nor be given control", () => {
   const log = job()
@@ -146,8 +142,6 @@ test("the Pact asks for nothing while a guest is in control, and what it had ask
   is(log, "a1", "refuse", "person_in_control")
 })
 
-// ---------- Fingers ----------
-
 test("a friend's harmless press goes through the gate and is done", () => {
   const log = visited()
   const id = pressed(log, "t1")
@@ -161,8 +155,8 @@ test("only the gate writes a touch down as an action, and only with a touch", ()
   put(log, ben, touched("t1"))
   for (const by of [pact, person, ben]) refused(log, by, askedFor("t1"), /signed|gate|grant/)
   refused(log, gatekeeper, { kind: "action.asked", action: action("a1", "harmless", { grant: "g-ben" }) }, /touch/)
-  refused(log, gatekeeper, { kind: "action.asked", action: action("a1", "harmless", { touch: "t1" }) }, /grant/) // the Pact's own grant
-  refused(log, gatekeeper, askedFor("t2"), /touch/) // nobody made it
+  refused(log, gatekeeper, { kind: "action.asked", action: action("a1", "harmless", { touch: "t1" }) }, /grant/)
+  refused(log, gatekeeper, askedFor("t2"), /touch/)
 })
 test("a touch is used once, and made once", () => {
   const log = visited()
@@ -176,7 +170,6 @@ test("a touch signed by another guest is refused", () => {
   put(log, person, grantTo("eve"))
   refused(log, eve, touched("t1"), /control/)
   assert.match(why_(log, ben, touched("t1"), 10, eveKeys.secret)!, /signed/)
-  // nor can it be asked under another guest's grant
   put(log, ben, touched("t2"))
   refused(log, gatekeeper, { kind: "action.asked", action: action("a1", "harmless", { grant: "g-eve", touch: "t2" }) }, /grant/)
 })
@@ -185,7 +178,7 @@ test("no touch after the guest ended, whoever says it ended", () => {
     const log = visited()
     put(log, ben, touched("t1"))
     const state = put(log, by, { kind: "guest.ended", guest: "ben", why })
-    assert.equal(state.control, "person") // the Pact waits for its owner
+    assert.equal(state.control, "person")
     refused(log, ben, touched("t2"), /ended/)
     refused(log, ben, take, /ended/)
     refused(log, person, give("ben"), /ended/)
@@ -230,9 +223,9 @@ test("the person comes first: taking over ends the guest's control in the same e
   is(log, asked, "refuse", "person_in_control")
   put(log, person, back)
   is(log, asked, "refuse", "person_in_control")
-  refused(log, ben, take, /given/) // Ben gets it back only if the owner gives it
+  refused(log, ben, take, /given/)
   put(log, person, give("ben"))
-  refused(log, gatekeeper, askedFor("t2"), /touch/) // the old finger stays old
+  refused(log, gatekeeper, askedFor("t2"), /touch/)
   is(log, asked, "refuse", "person_in_control")
   pressed(log, "t4")
 })
@@ -245,8 +238,6 @@ test("a pause stops a friend as well", () => {
   put(log, person, { kind: "passport.resumed" })
   is(log, id, "refuse", "paused")
 })
-
-// ---------- The owner's limits hold for a friend ----------
 
 const usd = (cents: number) => ({ money: { cents, currency: "USD" } })
 test("a friend's Pay now asks the owner, whatever was allowed ahead", () => {
@@ -265,11 +256,8 @@ test("a friend in an app or site that is off gets switched_off", () => {
   is(log, pressed(log, "t1"), "refuse", "switched_off", { off: ["shop.example"] })
 })
 
-// ---------- The second yes ----------
-
 const second = { second: { cents: 20_000, from: "mia", key: miaKeys.key } }
 const high = { oneCents: 100_000, monthCents: 1_000_000, ...second }
-/** Asked to pay, the person has said yes, and everything is sealed. Mia is in the job, to say yes as well. */
 function yes(cents?: number, over?: boolean): Log {
   const log = job()
   put(log, person, added(guest("mia", miaKeys.key, "watch")))
@@ -281,7 +269,6 @@ function yes(cents?: number, over?: boolean): Log {
 }
 const hashOf = (log: Log, id = "a1") => log.entries.find(e => e.event.body.kind === "action.asked" && e.event.body.action.id === id)!.hash
 const seconded = (log: Log, answer = true, asked = hashOf(log)): Body => ({ kind: "action.seconded", action: "a1", asked, yes: answer })
-/** The gate has asked for the second yes. */
 function waiting(cents = 20_001): Log {
   const log = yes(cents)
   put(log, gatekeeper, decided("a1", "ask", "needs_second"))
@@ -345,7 +332,6 @@ test("a second yes before the first doesn't count", () => {
   refused(log, mia, seconded(log), /./)
   put(log, gatekeeper, decided("a1", "ask", "needs_yes"))
   refused(log, mia, seconded(log), /./)
-  // not even if the gate claims to be waiting for it before the person answered
   put(log, gatekeeper, decided("a1", "ask", "needs_second"))
   refused(log, mia, seconded(log), /first/)
 })
@@ -365,7 +351,6 @@ test("from another key it doesn't count, and a friend's can't stand in its way",
   put(log, person, grantTo("ben"))
   refused(log, ben, seconded(log), /let in/)
   refused(log, ben, seconded(log, false), /let in/)
-  // someone the owner added who isn't the one in the limits
   put(log, person, added(guest("eve", eveKeys.key, "watch")))
   put(log, eve, seconded(log))
   seal(log)
@@ -386,8 +371,6 @@ test("no second yes once the person took over, or after their time", () => {
   refused(log, mia, seconded(log), /took over/)
 })
 
-// ---------- A phone ----------
-
 test("a phone paired while the job runs can answer, and an older kept copy still vouches for it", () => {
   const log = yes(100)
   const kept = log.kept()
@@ -405,9 +388,6 @@ test("only a device already in the job adds one, with a key nobody else has", ()
   refused(log, person, { kind: "device.removed", device: "mac" }, /job/)
 })
 
-// ---------- The gate's key alone ----------
-
-/** Signs and chains it as whoever holds only the gate's key could, and says what the checker finds. */
 function forged(log: Log, by: Signer, body: Body) {
   const entry = append(log.entries.at(-1), log.event(by, body, gate.secret), log.entries.length + 1, gate.secret)
   return check([...log.entries, entry], log.kept())
@@ -429,9 +409,6 @@ test("nor can it write a finger's action without the finger, or allow without th
   assert.equal((forged(log, gatekeeper, decided("a1", "allow")) as { problem: string }).problem, "rule")
 })
 
-// ---------- Checking, and why ----------
-
-/** Ben visits and presses Next, then Mia says yes as well. */
 function all(): Log {
   const log = job()
   put(log, person, { kind: "device.added", device: phoneDevice })
@@ -507,8 +484,6 @@ test("someone still there has been watching since they came, and the owner gives
   assert.ok(lines.includes("You gave Ben control"), lines.join(" | "))
   assert.match(lines.at(-1)!, /^Ben has been watching since \d\d:\d\d$/)
 })
-
-// ---------- The answer over a limit ----------
 
 test("a plain yes to a question over a limit asks again, even once the limit is raised", () => {
   for (const reason of ["over_limit", "over_month"] as const) {

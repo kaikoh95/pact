@@ -28,8 +28,8 @@ for (const pattern of ["XKpsk3", "KK"] as const) test(`${pattern}: both ends are
   t.carry()
   assert.deepEqual(t.B.about!.them, t.keys[0].public)
   assert.deepEqual(t.A.about!.words, t.B.about!.words)
-  assert.equal(t.A.about!.words?.length, pattern === "XKpsk3" ? 3 : undefined) // only a pairing is compared by eye
-  assert.equal(word(t.B.about!.hello), pattern === "XKpsk3" ? "hello from one side" : "") // only a pairing says who it is
+  assert.equal(t.A.about!.words?.length, pattern === "XKpsk3" ? 3 : undefined)
+  assert.equal(word(t.B.about!.hello), pattern === "XKpsk3" ? "hello from one side" : "")
   t.A.line!.send(0, "up")
   t.B.line!.send(3, "down")
   t.carry()
@@ -111,7 +111,6 @@ test("another secret, or another name for the line, and the two never get ready"
   assert.deepEqual([other.B.line, other.B.broken], [undefined, 1])
 })
 
-/** Someone with a good key who builds the packets by hand, against an end that takes messages of up to 1 MiB. */
 function byHand() {
   const mac = newKeys(), guest = newKeys(), meet = new Uint8Array(16)
   const got: [number, number][] = []
@@ -159,7 +158,7 @@ test("pieces of any size a sender may choose make one message, mixed too", () =>
 
 test("the longest message is counted in bytes, however small its pieces", () => {
   const end = byHand()
-  for (let n = 0; n < 256; n++) end.piece(MORE | 1, 4096) // 1 MiB, the most this end takes
+  for (let n = 0; n < 256; n++) end.piece(MORE | 1, 4096)
   assert.equal(end.ended(), 0)
   end.piece(1, 1)
   assert.deepEqual([end.got, end.ended()], [[], 1])

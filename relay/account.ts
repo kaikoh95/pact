@@ -8,21 +8,20 @@ import { accountOf, end, exchange, mailsAt, renew, signsAs, usable, type Project
 
 export type AccountEnv = {
   PORTAL: string
-  SUPABASE_URL?: string; SUPABASE_KEY?: string; PASSPORT_CLIENT?: string // public values: the sign-in server, and this app's own registration there
-  SIGN_IN_NAME?: string // what the pages call the sign-in, if anything
-  INVITE_URL?: string // where invitations are made and mailed, if anywhere: supabase/functions/pact-invite
-  INVITE_KEY?: string // the public key that place signs with, if it signs: a Mac then takes nothing unsigned from it
+  SUPABASE_URL?: string; SUPABASE_KEY?: string; PASSPORT_CLIENT?: string
+  SIGN_IN_NAME?: string
+  INVITE_URL?: string
+  INVITE_KEY?: string
   ACCOUNT: DurableObjectNamespace
   MEETING: DurableObjectNamespace
 }
-type Mac = { meet: string; line: string; name: string } // what a browser needs to reach it through its meeting point
+type Mac = { meet: string; line: string; name: string }
 
 const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/
-const INVITED = ["see", "confirm", "decline", "ties", "register", "forget", "claim"] // what the invited person's side asks of the place that keeps invitations
-// "Add a Mac": a signed-in page shows a code, and the Mac that is given it sends its own sign-in address to that page.
+const INVITED = ["see", "confirm", "decline", "ties", "register", "forget", "claim"]
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE = /^[A-HJKMNP-Z2-9]{6}$/ // none that reads as another
 const CODE_LASTS = minutes(limits.relay.signInMinutes)
-const TRIES = limits.relay.wrongCodes // wrong codes from one Mac, while the meeting point is awake
+const TRIES = limits.relay.wrongCodes
 const ADD = "add" // the one Account that holds the pages that wait with a code. No account is called that
 const ANSWERED = 10_000
 const OPEN = 1
@@ -39,12 +38,9 @@ function newCode() {
   return code
 }
 
-/** One account's Macs that are here now. It keeps nothing: when the last line closes, nothing is left of it.
- *  The one called "add" holds instead the signed-in pages that wait with a code for a Mac: the code and the account are
- *  with the page's open line and nowhere else, so both are gone when the line closes, the code is used or its time is over. */
 export class Account extends DurableObject<AccountEnv> {
-  #asked = new Map<number, (yes: boolean) => void>() // browsers that wait for a Mac's answer, while their request is open
-  #tried = new Map<string, { n: number; until: number }>() // wrong codes, by the Mac that sent them. In memory only
+  #asked = new Map<number, (yes: boolean) => void>()
+  #tried = new Map<string, { n: number; until: number }>()
 
   constructor(ctx: DurableObjectState, env: AccountEnv) {
     super(ctx, env)
@@ -66,7 +62,7 @@ export class Account extends DurableObject<AccountEnv> {
     if (what === "macs") return answer({ macs: this.#macs().map(ws => ws.deserializeAttachment() as Mac) })
     if (what === "add") {
       const id = url.searchParams.get("id")!
-      for (const old of this.ctx.getWebSockets(id)) old.close(4409, "another took its place") // one code for an account at a time
+      for (const old of this.ctx.getWebSockets(id)) old.close(4409, "another took its place")
       let code = newCode()
       while (this.ctx.getWebSockets(code).length) code = newCode()
       const until = Date.now() + CODE_LASTS, pair = new WebSocketPair()
@@ -90,8 +86,8 @@ export class Account extends DurableObject<AccountEnv> {
         return refuse(404)
       }
       page.send(JSON.stringify({ meet: mac.meet, url: mac.url }))
-      page.close(1000) // it works once
-      return answer({ account: waits.id }) // the Mac takes the sign-in only if it is for this account
+      page.close(1000)
+      return answer({ account: waits.id })
     }
     if (what !== "enter") return refuse(404)
     const browser = await request.json() as { meet: string }
@@ -120,16 +116,14 @@ export class Account extends DurableObject<AccountEnv> {
   }
 }
 
-/** Everything under /account. isMac: whoever holds the key that a meeting point is named after. */
 export async function account(request: Request, env: AccountEnv, isMac: (request: Request, meet: string, host: string) => Promise<boolean>): Promise<Response> {
   const url = new URL(request.url), [, , what, meet, ...more] = url.pathname.split("/"), portal = new URL(env.PORTAL)
   const project: Partial<Project> = { url: env.SUPABASE_URL, key: env.SUPABASE_KEY, client: env.PASSPORT_CLIENT, ...short(env.SIGN_IN_NAME, 40) && { name: env.SIGN_IN_NAME }, ...mailsAt({ invite: env.INVITE_URL }) && { invite: env.INVITE_URL, ...signsAs({ inviteKey: env.INVITE_KEY }) && { inviteKey: env.INVITE_KEY } } }
   if (more.length) return refuse(404)
-  // Without a sign-in server and this app's registration there nobody signs in, and the pages offer pairing with a code only.
   if (what === "config" && request.method === "GET") return answer(usable(project) ? project : null)
   if (!usable(project)) return refuse(503)
   const whose = async (token: string) => {
-    try { return await accountOf(token, project) } catch { return undefined } // undefined: the sign-in server couldn't be asked
+    try { return await accountOf(token, project) } catch { return undefined }
   }
   const of = (id: string) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id))
 
@@ -175,14 +169,11 @@ export async function account(request: Request, env: AccountEnv, isMac: (request
   let body: Record<string, unknown>
   try { body = Object(await request.json()) } catch { return refuse(400) }
 
-  // The Mac's own sign-in comes back to a page of the portal, which hands the answer on to that Mac. Only the Mac that
-  // asked can do anything with it: it holds the other half.
   if (what === "link") {
     if (!MEET.test(String(body.meet)) || !short(body.state, 200) || !short(body.code, 1024)) return refuse(400)
     return env.MEETING.get(env.MEETING.idFromName(body.meet as string)).fetch(new Request("https://meeting/link", { method: "POST", body: JSON.stringify({ state: body.state, code: body.code }) }))
   }
 
-  // A browser's own sign-in: its pages ask nobody but the portal, so the sign-in server is asked from here. Nothing of it is kept.
   if (what === "token") {
     try {
       const tokens = short(body.refresh, 2000) ? await renew(project, body.refresh)
@@ -199,10 +190,6 @@ export async function account(request: Request, env: AccountEnv, isMac: (request
     await end(project, token)
     return refuse(204)
   }
-  // The invited person's side of an invitation: seeing it, confirming or declining, and a signed-in browser leaving
-  // its own public keys under its account. It is only passed on, with their own token: who they are is for the
-  // place that keeps invitations to ask the sign-in server. Nothing of it is kept or read here, and what comes back
-  // is hashes, public keys and sealed words.
   if (what === "invite") {
     const to = mailsAt(project)
     if (!to || !INVITED.includes(String(body.action))) return refuse(to ? 400 : 404)

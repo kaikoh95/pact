@@ -1,6 +1,3 @@
-// The platform's limits, from limits.json at the top of the repository: whoever builds Pact sets them there and
-// rebuilds. Nothing changes them while it runs. No bound of the platform is written anywhere else: see "Platform
-// limits" in the README, which says what each one bounds.
 import manifest from "../../limits.json" with { type: "json" }
 
 export type PlatformLimits = typeof manifest
@@ -10,7 +7,6 @@ export type PlatformLimits = typeof manifest
 const OWN = 3
 const NOISE = 65_535 // the longest message the sealed lines' protocol has
 
-// Every name the file holds. One that is missing, or one too many, stops the build.
 const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends number ? null : (keyof PlatformLimits[Group])[] } = {
   people: null, devices: null, entries: null, lines: null,
   room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "mailedDays", "placeDays", "leftDays"],
@@ -27,7 +23,6 @@ const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends nu
 
 const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined)
 
-/** The limits as numbers, or an error that says what is wrong with the file. */
 export function readLimits(from: unknown): PlatformLimits {
   const given = record(from) ?? {}
   const number = (name: string, value: unknown) => {
@@ -45,7 +40,6 @@ export function readLimits(from: unknown): PlatformLimits {
   const other = Object.keys(given).find(key => !Object.hasOwn(NAMES, key))
   if (other !== undefined) throw extra(other)
 
-  // Numbers that depend on each other. Each line says the relation and stops the build if it doesn't hold.
   const all = given as PlatformLimits
   const { people, lines, devices, room, sharedJob, portal, relay } = all
   const must = (holds: boolean, why: string) => { if (!holds) throw new Error(`limits.json: ${why}`) }
@@ -64,12 +58,7 @@ export function readLimits(from: unknown): PlatformLimits {
   return all
 }
 
-/** people: in one room, and named in one record. devices: of one person in a shared job, at once. entries: in one
- *  shared job's record, after which nothing new is asked or added. lines: of one Mac at its meeting point. The
- *  groups: the README's table has a line for each. */
 export const limits = readLimits(manifest)
 
-/** A length of time from the file, in milliseconds. */
 export const seconds = (n: number) => n * 1000, minutes = (n: number) => n * 60_000, hours = (n: number) => n * 3_600_000, days = (n: number) => n * 86_400_000
-/** A number as a sentence shows it: "5,000". */
 export const shown = (n: number) => n.toLocaleString("en-GB")

@@ -1,5 +1,3 @@
-// A yes out loud in the gate and in the record: what the signed limits let it cover, where only a press counts, and
-// that everyone can see which yes was spoken. Pure: a made-up job, no clock and no sound.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decide } from "../src/gate.ts"
@@ -13,7 +11,6 @@ const put = (log: Log, by: Signer, body: Body) => {
   assert.equal(accepts(read(log.entries), log.event(by, body), 10), null, body.kind)
   log.add(by, body)
 }
-/** Something was asked, the gate asked the person for this reason, and they said yes out loud. */
 function spoken(meaning: Meaning, more: Partial<Action> = {}, reason: Reason = "needs_yes"): Log {
   const log = job()
   put(log, pact, { kind: "action.asked", action: action("a1", meaning, more) })
@@ -64,7 +61,6 @@ test("the record fails a spoken yes where only a press can count, and takes the 
   assert.equal(allowed(spoken("pay", { money: usd(20_000) }, "over_limit")), fails, "over a limit")
   assert.equal(allowed(spoken("unsure", {}, "unsure")), fails, "unsure")
   assert.equal(allowed(spoken("pay", { money: usd(2000) }, "needs_second")), fails, "a second yes")
-  // only a plain yes is written as spoken
   const log = job()
   put(log, pact, { kind: "action.asked", action: action("a1", "pay", { money: usd(2000) }) })
   put(log, gatekeeper, { kind: "action.decided", action: "a1", outcome: "ask", reason: "needs_yes" })

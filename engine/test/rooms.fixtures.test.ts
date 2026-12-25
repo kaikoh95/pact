@@ -1,4 +1,3 @@
-// A room with made-up people, shared by the tests about rooms. It has no tests of its own.
 import assert from "node:assert/strict"
 import { append, write } from "../src/record.ts"
 import { print } from "../src/crypto.ts"
@@ -18,11 +17,9 @@ export function who(name: string) {
 }
 export const deviceOf = (name: string) => ({ id: who(name).device, name: "Mac", key: who(name).d.key })
 export const pactOf = (name: string) => ({ id: who(name).pact, key: who(name).p.key })
-/** What is on the first card of each of these people, and what a Mac that has those cards answers. */
 export const tableOf = (names: string[]) => Object.fromEntries(names.map(n => [n, { devices: [deviceOf(n)], pact: pactOf(n) }]))
 export const cardsFrom = (table: ReturnType<typeof tableOf>): Cards => (member, card) => card === 1 && Object.hasOwn(table, member) ? table[member] : undefined
 export const cardsOf = (names: string[]) => cardsFrom(tableOf(names))
-/** For a Mac that knows everyone here, catching up long after. */
 export const taking = { now: Number.MAX_SAFE_INTEGER, cards: cardsOf(NAMES) }
 export const signerOf = (as: "person" | "pact", name: string): Signer =>
   as === "person" ? { as, id: name, device: who(name).device } : { as, id: who(name).pact }
@@ -52,7 +49,6 @@ export class Room {
     const seen = o.seen === null ? undefined : o.seen ?? (as === "gate" || this.state.n === 0 ? undefined : this.head())
     return write(o.log ?? "room1", o.nonce ?? `n${++this.nonces}`, by, body, secret, seen)
   }
-  /** Why it can't be written, or null. It writes nothing. */
   why(as: "person" | "pact" | "gate", name: string, body: RoomBody, o: Try = {}): string | null {
     return acceptsRoom(this.state, this.event(as, name, body, o), o.at ?? this.now)
   }
@@ -69,7 +65,6 @@ export class Room {
     assert.match(this.why(as, name, body, o) ?? "(accepted)", pattern, `${as} ${name} ${body.kind}`)
   }
 
-  /** A question as a Pact would ask it here, naming who isn't asked. */
   asking(asked: Step): RoomBody {
     return { kind: "step.asked", step: asked, without: without(this.state) }
   }
@@ -101,7 +96,6 @@ export class Room {
 export const opening = (names: string[], rule?: Rule, more?: Partial<RoomTerms>): RoomBody =>
   ({ kind: "room.opened", terms: terms(names, rule, more), gate: gate.key })
 
-/** A room that the first of them opened, and that all of them have joined unless told otherwise. */
 export function room(names = ["ana", "ben", "chi"], rule?: Rule, o: { wait?: boolean; after?: RoomTerms["after"]; most?: RoomTerms["most"] } = {}): Room {
   const r = new Room()
   r.put("person", names[0]!, opening(names, rule, { ...(o.after && { after: o.after }), ...(o.most && { most: o.most }) }))
@@ -109,7 +103,6 @@ export function room(names = ["ana", "ben", "chi"], rule?: Rule, o: { wait?: boo
   return r
 }
 
-/** Each row of the table: a room in which one signer may write it, and that signer. */
 export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pact" | "gate"; name: string; body: RoomBody; at?: number }> = {
   "room.opened": () => ({ r: new Room(), as: "person", name: "ana", body: opening(["ana", "ben"]) }),
   "member.joined": () => {
@@ -194,7 +187,6 @@ export const rows: Record<RoomBody["kind"], () => { r: Room; as: "person" | "pac
 }
 
 const onePart = { id: "p1", title: fingerprint, ask: fingerprint, after: [], minutes: 30 }
-/** A room with Ana's list of one part in it, and these helping. */
 function listed(...helpers: string[]): Room {
   const r = room()
   r.put("person", "ana", { kind: "list.made", list: "l1", v: 1, parts: [onePart] })

@@ -1,4 +1,3 @@
-// The published Noise test cases, run with the library we use and noble underneath. If these fail, nothing else counts.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"

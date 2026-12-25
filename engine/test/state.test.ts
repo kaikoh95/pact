@@ -9,7 +9,6 @@ const words = fingerprint
 const stranger = { as: "person", id: "eve", device: "mac" } as const
 
 const why = (log: Log, by: Signer, body: Body, now = 10, secret?: string) => accepts(read(log.entries), log.event(by, body, secret), now)
-/** Writes it, but only if the rules allow it, as the store does. */
 function put(log: Log, by: Signer, body: Body, now = 10): State {
   assert.equal(why(log, by, body, now), null, body.kind)
   log.add(by, body)
@@ -17,7 +16,6 @@ function put(log: Log, by: Signer, body: Body, now = 10): State {
 }
 const refused = (log: Log, by: Signer, body: Body, pattern: RegExp, now = 10) => assert.match(why(log, by, body, now) ?? "(accepted)", pattern, body.kind)
 
-// harmless, so that these tests can allow it without the yes and the checkpoint a weighty one needs
 const ask = (id = "a1") => ({ kind: "action.asked", action: action(id, "harmless") }) as const
 const decided = (outcome: "allow" | "ask" | "refuse", id = "a1") => ({ kind: "action.decided", action: id, outcome, reason: "ok" }) as const
 const answered = (yes: boolean, id = "a1") => ({ kind: "action.answered", action: id, yes }) as const
@@ -32,8 +30,6 @@ function asked(until?: number): Log {
   put(log, pact, ask())
   return log
 }
-
-// ---------- The first entry ----------
 
 test("an empty log is new, and opens with pact.opened", () => {
   const state = read([])
@@ -50,8 +46,6 @@ test("pact.opened must be signed by a device it lists", () => {
 })
 test("pact.opened must be for a member", () => refused(new Log(), stranger, opened(), /signed/))
 test("a job is opened once", () => refused(job(), person, opened(), /already/))
-
-// ---------- Passports and grants ----------
 
 test("a passport comes only from the person it belongs to", () => {
   const log = new Log()
@@ -83,11 +77,9 @@ test("a passed-on grant can only be equal or narrower", () => {
   refused(log, person, child({ most: { cents: 1001, currency: "USD" } }), /wider/)
   refused(log, person, child({ most: { cents: 1, currency: "EUR" } }), /wider/)
   refused(log, person, child({ parent: "g9" }), /wider/)
-  refused(log, person, { kind: "grant.given", grant: { ...grant, id: "g3", parent: "g1", until: 500 } }, /wider/) // no limit at all is wider
+  refused(log, person, { kind: "grant.given", grant: { ...grant, id: "g3", parent: "g1", until: 500 } }, /wider/)
   put(log, person, child({ most: { cents: 500, currency: "USD" } }))
 })
-
-// ---------- Actions ----------
 
 test("action.asked comes only from the Pact that holds the grant", () => {
   const log = job()
@@ -170,8 +162,6 @@ test("done is written once", () => {
   refused(log, gatekeeper, done(), /already/)
 })
 
-// ---------- The person ----------
-
 test("taking control twice and handing back what wasn't taken are refused", () => {
   const log = job()
   refused(log, person, back, /control/)
@@ -205,8 +195,6 @@ test("a question is asked by the Pact and answered once by the person", () => {
   refused(log, person, { kind: "question.answered", question: "q1", words }, /already/)
 })
 
-// ---------- Checkpoints, and the end ----------
-
 test("a checkpoint has to name the newest entry and its hash", () => {
   const log = job()
   const [second, last] = log.entries.slice(1) as unknown as [{ n: number; hash: string }, { n: number; hash: string }]
@@ -223,7 +211,6 @@ test("sealed means the newest entry is a checkpoint over all the others", () => 
   log.add(person, take)
   assert.equal(read(log.entries).sealed, false)
 })
-/** Three deeds, one allowed, one waiting and one not yet decided. */
 function busy(): Log {
   const log = job(100)
   for (const id of ["a1", "a2", "a3"]) put(log, pact, ask(id))
@@ -274,8 +261,6 @@ test("after it ran out, a refusal and the closing can still be written", () => {
   put(log, gatekeeper, { ...close, outcome: "expired" }, 200)
 })
 
-// ---------- Theirs wins ----------
-
 test("after the person took over, what was asked before never goes ahead", () => {
   const log = asked()
   put(log, gatekeeper, decided("ask"))
@@ -302,8 +287,6 @@ test("the gate can't allow once the grant is gone", () => {
   refused(log, gatekeeper, decided("allow"), /grant/)
   put(log, gatekeeper, { ...decided("refuse"), reason: "no_grant" })
 })
-
-// ---------- What never gets in ----------
 
 test("a nonce, a log and a signature are all checked", () => {
   const log = job()
@@ -355,8 +338,6 @@ test("read gives the terms, devices, passports, grants and head", () => {
   assert.equal(state.deeds.a1!.n, 4)
 })
 
-// ---------- A person's own log ----------
-
 test("a person's own log takes what is about them, and nothing about a job", () => {
   const log = new Log("ana")
   refused(log, person, take, /opened|first/)
@@ -365,7 +346,6 @@ test("a person's own log takes what is about them, and nothing about a job", () 
   put(log, person, { kind: "limits.set", limits })
   put(log, person, { kind: "passport.added", passport })
   put(log, person, { kind: "passport.paused" })
-  // another face for the same passport, signed again. Never another key or owner under its name
   put(log, person, { kind: "passport.added", passport: { ...passport, avatar: "water" } })
   assert.deepEqual([read(log.entries).passports[passport.pact]!.avatar, read(log.entries).passports[passport.pact]!.paused], ["water", true])
   refused(log, person, { kind: "passport.added", passport: { ...passport, key: other.key } }, /already here/)
@@ -381,8 +361,6 @@ test("a person's own log takes what is about them, and nothing about a job", () 
   refused(log, pact, { kind: "limits.set", limits }, /signed/)
 })
 test("a job takes nothing from a person's own log", () => refused(job(), person, { kind: "limits.set", limits }, /job/))
-
-// ---------- What the record itself shows can't be right ----------
 
 const allow = (reason: "ok" | "allowed_ahead" = "ok"): Body => ({ kind: "action.decided", action: "a1", outcome: "allow", reason })
 function weightyDeed(meaning: "pay" | "unsure" | "send" = "pay", askedFor: "needs_yes" | "over_limit" | "over_month" = "needs_yes"): Log {

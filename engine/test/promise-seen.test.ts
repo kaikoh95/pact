@@ -1,5 +1,3 @@
-// What a price that was read is held to, when they asked to be told at once: only one plain amount is ever read out
-// of their words, and anything else is left to whoever saw the page.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { meets } from "../src/promise.ts"

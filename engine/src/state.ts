@@ -1,4 +1,3 @@
-// What a log amounts to, and what may be written into it next. Pure: the caller brings the time.
 import { canon } from "./canon.ts"
 import { partLine } from "./gate.ts"
 import { pressFree } from "./spoken.ts"
@@ -11,16 +10,16 @@ export type Deed = {
   action: Action
   n: number
   answer?: "yes" | "over" | "no"
-  spoken?: true // the yes there is was heard on a call, not pressed
+  spoken?: true
   outcome?: Outcome
   reason?: Reason
   result?: Result
-  heard?: boolean // what the room said to its step
+  heard?: boolean
   also?: "month_unknown" // what else the newest question says
   knewUnknown?: true // their answer was to a question that said the month's total isn't known
   hash: Hex // of the whole entry that asked for it, which a second yes names
   second?: true // the gate has asked for a second yes, and from then on it needs one
-  seconds?: Record<Id, boolean> // what each guest said who was asked to say yes as well
+  seconds?: Record<Id, boolean>
   /** Control changed or a pause came after it was asked. It never goes ahead now, even once they hand back. */
   stopped?: "person_in_control" | "paused"
 }
@@ -34,17 +33,16 @@ export type State = {
   grants: Record<Id, Grant & { ended: boolean }>
   deeds: Record<Id, Deed>
   questions: Record<Id, { answered: boolean }>
-  lists: Record<Id, ListState> // a job's parts over one's own Macs
-  /** The promise this job is, if it is one. looks: how many are written. ended: how, once it has. */
+  lists: Record<Id, ListState>
   promise?: { by?: number; looks: number; paused: boolean; ended?: "kept" | "broken" | "released" }
   control: "pact" | "person" | Id // an id: the guest who has it
   guests: Record<Id, Guest & { ended: boolean; wait?: true }> // wait: the person took control from them, and has to give it back
   touches: Record<Id, { by: Id; used: boolean; old?: true }> // old: control changed since the finger, so it asks for nothing now
-  sealed: boolean // the newest entry is a checkpoint over all the others
+  sealed: boolean
   n: number
   head: Hex
   log?: Id
-  person?: Id // only in a person's own log
+  person?: Id
   nonces: Record<Id, true>
 }
 
@@ -52,12 +50,9 @@ const empty = (): State => ({
   status: "new", devices: [], passports: {}, grants: {}, deeds: {}, questions: {}, lists: {}, guests: {}, touches: {}, control: "pact", sealed: false, n: 0, head: "0".repeat(64), nonces: {},
 })
 
-/** A record's own entry, never something every object has, such as "constructor". */
 export function own<T>(record: Record<Id, T>, id: Id): T | undefined {
   return Object.hasOwn(record, id) ? record[id] : undefined
 }
-
-// ---------- Shapes ----------
 
 const money = fields({ cents: whole, currency: str })
 const device = fields({ id, name: str, key: str })
@@ -118,9 +113,6 @@ const envelope = fields({ log: str, nonce: id, by: signer(str), seen: () => true
 const shaped = (event: Event): boolean =>
   envelope(event) && str(event.body?.kind) && Object.hasOwn(signers, event.body.kind) && fields({ kind: str, ...shapes[event.body.kind] })(event.body)
 
-// ---------- What the gate and the rules both ask ----------
-
-/** Whose turn an action under this grant needs: a friend's own, or the Pact's. */
 /** No end. A record's terms and every grant name when they run out, and every Mac that reads them wants a time there.
  *  A person's own job has none of ours: it carries the last moment a date can name, which never comes. */
 export const NO_END = 8_640_000_000_000_000
@@ -132,18 +124,15 @@ function hereStill(state: State, guest: Id, now: number): boolean {
   return found !== undefined && !found.ended && now < found.until
 }
 
-/** A grant that still stands, and, where it is a friend's, a friend who is still here. */
 export function standing(state: State, grant: (Grant & { ended: boolean }) | undefined, now: number): grant is Grant & { ended: boolean } {
   return grant !== undefined && !grant.ended && now < grant.until && (!own(state.guests, grant.to) || hereStill(state, grant.to, now))
 }
 
-/** A pause of the person's Pact stops their friends' fingers too. */
 export function paused(state: State, grant: Grant): boolean {
   if (!own(state.guests, grant.to)) return own(state.passports, grant.to)?.paused === true
   return Object.values(state.passports).some(p => p.person === grant.from && p.paused)
 }
 
-/** A job's own limit is for everything it pays, this included. A payment that may have happened counts. */
 export function overJob(state: State, deed: Deed): boolean {
   const most = own(state.grants, deed.action.grant)?.most
   const price = deed.action.money
@@ -158,19 +147,15 @@ export function overJob(state: State, deed: Deed): boolean {
   return !(before + price.cents <= most.cents)
 }
 
-// ---------- What may be written ----------
-
 const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended", "wider.asked", "update.approved", "update.ended"])
 const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passport.paused", "passport.resumed"])
-/** What can still be written once a job is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<Body["kind"]>([
   "action.done", "recording.kept", "checkpoint.signed", "guest.ended", "part.back", "part.done", "part.checked", "part.used", "list.ended",
-  "promise.ended", // how a promise ended is told even when its time ran out with the Mac off
+  "promise.ended",
 ])
 
 const stoppedBy = { person_in_control: "They took over after this was asked.", paused: "Its passport was paused after this was asked." }
 
-/** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function accepts(state: State, event: Event, now: number, vouched = false): string | null {
   if (!shaped(event) || !whole(now)) return "This doesn't make sense."
   if (event.seen !== undefined) return "Only a shared job's record names what was seen."
@@ -194,7 +179,6 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     if (now >= state.terms!.until && !afterwards.has(body.kind) && !refusal && body.kind !== "pact.closed") return "The job ran out."
   }
 
-  /** A key that somebody in the job already has. */
   const keyTaken = (key: Hex) => key === state.gate || state.devices.some(d => d.key === key) ||
     Object.values(state.passports).some(p => p.key === key) || Object.values(state.guests).some(g => g.key === key || g.pact === key)
 
@@ -284,7 +268,6 @@ export function accepts(state: State, event: Event, now: number, vouched = false
         if (by.as !== "pact") return "It is not signed by someone who may write it: the gate writes an action only for the touch of someone who was let in."
         if (grant?.to !== by.id) return "It doesn't hold that grant."
       } else {
-        // the gate writes it, for the friend's own finger
         if (by.as !== "gate") return "Only the gate writes down a touch."
         const touch = own(state.touches, action.touch)
         if (!touch) return "There is no such touch."
@@ -375,14 +358,12 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "promise.changed": {
       if (!state.promise) return "There is no promise here."
       if (state.promise.ended) return "The promise has ended."
-      // how long it lasts is its person's to say, as its date is: a new end is one still to come, and never before the date
       if (body.until !== undefined) {
         if (by.as !== "person" || !state.terms!.members.includes(by.id)) return "Only its own person changes how long a promise lasts."
         if (body.until <= now) return "A promise's new end has to be still to come."
         if (body.by !== undefined && body.until < body.by) return "A promise's record can't end before its date."
       }
       if (body.grant === undefined) return body.budget === undefined ? null : "A new budget comes with the grant that carries it."
-      // a budget is the person's alone to change, and the grant they gave for it has to say the same amount
       const grant = own(state.grants, body.grant)
       if (by.as !== "person" || !grant || grant.from !== by.id) return "Only its own person changes a promise's budget, with a grant they gave."
       if (!standing(state, grant, now)) return "That grant is gone."
@@ -394,7 +375,6 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (state.promise.paused) return "The promise is paused."
       return body.n === state.promise.looks + 1 ? null : "Its looks are written one after the other."
     case "promise.seen":
-      // no look: it counts for none, and is taken while the promise is open, as a look is
       if (!state.promise) return "There is no promise here."
       if (state.promise.ended) return "The promise has ended."
       return state.promise.paused ? "The promise is paused." : null
@@ -416,7 +396,6 @@ export function accepts(state: State, event: Event, now: number, vouched = false
   }
 }
 
-/** The person who signed, or whose Pact it was. In a list's rules both are the same one. */
 const ownerOf = (state: State, by: Signer): Id => (by.as === "pact" ? state.passports[by.id]!.person : by.id)
 
 /** An answer is given once, with these exceptions. Where the gate then asks what their yes didn't cover, that the
@@ -429,7 +408,6 @@ function again(deed: Deed, yes: boolean, over?: boolean): boolean {
   return !yes || (over === true && deed.answer === "yes" && (deed.reason === "over_limit" || deed.reason === "over_month"))
 }
 
-/** Why this guest can't do something now, if they can't. control: it takes more than watching. */
 function absent(state: State, id: Id, now: number, control = true): string | null {
   const guest = own(state.guests, id)
   if (!guest) return "There is no such guest."
@@ -450,15 +428,12 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   if (line === "ok") return reason === "ok" ? undefined : misfit
   if (line) return "It was allowed outside what its part may do."
   if (deed.action.step !== undefined && deed.heard !== true) return "It was allowed without the group's yes."
-  // the yes there is was to another question
   if (deed.reason === "month_unknown" && !deed.knewUnknown) return "It was allowed without a yes to not knowing the month's total."
-  // a share is paying, whatever it looks like
   const owes = deed.action.owes !== undefined
   if ((meaning === "look" || meaning === "harmless") && !owes) return reason === "ok" ? undefined : misfit
   const over = overJob(state, deed)
   if (reason === "allowed_ahead") {
     if (grant && own(state.guests, grant.to)) return "An action of someone who was let in was allowed without a yes."
-    // with a price it counts as paying, which can be free; without one, "unsure" is never allowed ahead
     if ((meaning === "unsure" && !money) || over || owes) return "It was allowed without a yes."
   } else if (reason === "ok") {
     if (deed.answer !== "yes" && deed.answer !== "over") return "It was allowed without a yes."
@@ -482,9 +457,6 @@ function narrower(child: Grant, parent: (Grant & { ended: boolean }) | undefined
   return child.most !== undefined && child.most.currency === parent.most.currency && child.most.cents <= parent.most.cents
 }
 
-// ---------- What it amounts to ----------
-
-/** Takes an entry that accepts() allowed, or that check() vouched for. */
 export function add(state: State, entry: Entry): State {
   const next = structuredClone(state)
   apply(next, entry)
@@ -497,7 +469,6 @@ export function read(entries: Entry[]): State {
   return state
 }
 
-/** add() without the copy, for whoever owns the state, such as the checker going through a long record. */
 export function apply(state: State, entry: Entry): void {
   const { by, body, log, nonce } = entry.event
   state.sealed = body.kind === "checkpoint.signed" && body.n === state.n && body.head === state.head
@@ -621,7 +592,6 @@ export function apply(state: State, entry: Entry): void {
     case "promise.changed": {
       const { by: _, ...rest } = state.promise!
       state.promise = { ...rest, ...(body.by !== undefined && { by: body.by }), ...(body.paused !== undefined && { paused: body.paused }) }
-      // the record takes entries until the end its person named last. A grant still ends by its own
       if (body.until !== undefined) state.terms = { ...state.terms!, until: body.until }
       break
     }
@@ -651,7 +621,6 @@ function unsay(deed: Deed): void {
   delete deed.spoken
 }
 
-/** Control changes hands. What anyone else had asked, or touched, goes no further. */
 function hand(state: State, to: State["control"]): void {
   state.control = to
   stop(state, "person_in_control", deed => {
@@ -661,7 +630,6 @@ function hand(state: State, to: State["control"]): void {
   for (const touch of Object.values(state.touches)) if (touch.by !== to) touch.old = true
 }
 
-/** Everything asked and not yet over is stopped for good. */
 function stop(state: State, why: NonNullable<Deed["stopped"]>, which: (deed: Deed) => boolean): void {
   for (const deed of Object.values(state.deeds)) {
     if (deed.outcome !== "refuse" && deed.result === undefined && which(deed)) deed.stopped ??= why

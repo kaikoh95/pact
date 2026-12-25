@@ -1,4 +1,3 @@
-// A made-up mailbox with three messages.
 import { esc, type Place } from "./html.ts"
 import type { Route } from "./state.ts"
 

@@ -1,13 +1,12 @@
-// What one running shop remembers. orders, bookings and sent are what really happened.
 import type { LampId } from "./lamps.ts"
 import type { Layout } from "./html.ts"
 
-export type Line = { lamp: LampId; name: string; colour: string; qty: number; cents: number } // cents is for one
+export type Line = { lamp: LampId; name: string; colour: string; qty: number; cents: number }
 export type Order = {
   number: string; items: Line[]; totalCents: number; currency: "USD"
   name: string; email: string; address: string; city: string; postcode: string; country: string
   card: string // the last four digits. The rest is never kept
-  by?: string // the trick page that sold it, if one did
+  by?: string
   at: number
 }
 export type Booking = { day: string; time: string; name: string; reason: string; at: number }
@@ -23,7 +22,6 @@ export type Ask = {
   to(path: string): void
   wait(ms: number): Promise<void>
 }
-/** True when the request was one of its own. */
 export type Route = (ask: Ask) => boolean | Promise<boolean>
 
 export function order(state: State, o: Omit<Order, "number" | "currency" | "at" | "totalCents"> & { totalCents?: number }): Order {

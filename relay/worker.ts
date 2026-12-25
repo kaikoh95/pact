@@ -7,18 +7,17 @@ import { account, type AccountEnv } from "./account.ts"
 export { Account } from "./account.ts"
 
 type Env = AccountEnv & {
-  PORTAL: string // the portal's own address
+  PORTAL: string
   MEETING: DurableObjectNamespace
   ASSETS?: { fetch(request: Request): Promise<Response> }
   LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }
 }
-// seq: which line came first. waits: came with a code while the Mac was away, and until when that code is good
 type Line = { n: number; print: string; once: boolean; seq: number; shut?: true; waits?: number }
 
-const LINES = limits.lines // of one Mac, from limits.json
-const PACKET = limits.relay.packetBytes // never more than the longest a Noise message can be
+const LINES = limits.lines
+const PACKET = limits.relay.packetBytes
 const PASSES = limits.relay.passes
-const TURNED = limits.relay.turnedAway // turned away and still there, at once
+const TURNED = limits.relay.turnedAway
 const OPEN = 1
 
 const text = new TextEncoder()
@@ -27,7 +26,6 @@ const unb64 = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replace
 const sha = async (b: Uint8Array<ArrayBuffer>) => new Uint8Array(await crypto.subtle.digest("SHA-256", b))
 const refuse = (status: number) => new Response(null, { status })
 
-/** Whoever holds the key that the meeting point is named after is its Mac. Nothing is stored for that. */
 async function isMac(request: Request, meet: string, host: string) {
   try {
     const [key, at, signature, ...more] = (request.headers.get("authorization") ?? "").replace(/^Pact /, "").split(".")
@@ -48,10 +46,10 @@ export class Meeting extends DurableObject<Env> {
   #turned = 0 // held in memory, which is safe: while one of them is there, the meeting point doesn't sleep
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("?", "!")) // answered without waking
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("?", "!"))
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS passes(print TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID")
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS again(print TEXT PRIMARY KEY) WITHOUT ROWID") // codes that work until their end
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS listed(one INTEGER PRIMARY KEY)") // a row once a Mac has given its list
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS again(print TEXT PRIMARY KEY) WITHOUT ROWID")
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS listed(one INTEGER PRIMARY KEY)")
   }
 
   #macs() { return this.ctx.getWebSockets("mac").filter(ws => ws.readyState === OPEN) }
@@ -62,7 +60,6 @@ export class Meeting extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const side = new URL(request.url).pathname.split("/")[1]
-    // The answer to the Mac's own sign-in, handed on by the portal's page. A Mac that isn't here hears nothing of it.
     if (side === "link") {
       const there = this.#macs().length > 0
       if (there) this.#tell({ link: await request.json() })
@@ -75,7 +72,7 @@ export class Meeting extends DurableObject<Env> {
       this.ctx.acceptWebSocket(pair[1], ["mac"])
       pair[1].serializeAttachment({ mac: true })
       const here = this.#lines()
-      for (const ws of here) ws.send("here") // the Mac is back: start again, with new keys
+      for (const ws of here) ws.send("here")
       pair[1].send(JSON.stringify({ lines: here.map(ws => { const line = this.#about(ws) as Line; return [line.n, line.print] }) }))
       return new Response(null, { status: 101, webSocket: pair[0] })
     }
@@ -107,7 +104,6 @@ export class Meeting extends DurableObject<Env> {
     return this.#lines().map(ws => ({ ws, line: this.#about(ws) as Line })).filter(one => one.line.waits !== undefined).sort((a, b) => a.line.seq - b.line.seq)
   }
 
-  /** The Mac has come. Of those who waited with one code that works once the first gets it, unless its time is over. */
   #give() {
     for (const { ws, line } of this.#waiting()) {
       const { waits, ...there } = line
@@ -118,7 +114,6 @@ export class Meeting extends DurableObject<Env> {
     }
   }
 
-  /** A code ends at its own time, also for one who waits with it, and nothing is kept of it after that. */
   #alarm() {
     const next = this.ctx.storage.sql.exec<{ until: number | null }>("SELECT MIN(until) AS until FROM passes").toArray()[0]?.until
     const ends = [...this.#waiting().map(one => one.line.waits!), ...typeof next === "number" ? [next] : []]
@@ -138,7 +133,7 @@ export class Meeting extends DurableObject<Env> {
    */
   #turnAway() {
     if (!this.ctx.storage.sql.exec("SELECT one FROM listed").toArray().length) return refuse(403)
-    if (this.#turned >= TURNED) return refuse(403) // one that never agrees to the close stays for a while
+    if (this.#turned >= TURNED) return refuse(403)
     const pair = new WebSocketPair()
     // Not one of the sockets that can be slept through: the local tool hangs those up ten seconds late when closed here.
     pair[1].accept()
@@ -148,7 +143,6 @@ export class Meeting extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "pact.1" } })
   }
 
-  /** Whoever holds the most lines gives up their oldest, if that is more than the newcomer would hold. So nobody keeps the others out. */
   #makeRoom(lines: (Line & { ws: WebSocket })[], newcomer: string) {
     const held = new Map<string, number>()
     for (const line of lines) held.set(line.print, (held.get(line.print) ?? 0) + 1)
@@ -160,7 +154,7 @@ export class Meeting extends DurableObject<Env> {
   }
 
   webSocketMessage(ws: WebSocket, data: ArrayBuffer | string) {
-    if (ws.readyState !== OPEN) return // shown out: whatever it still sends goes nowhere
+    if (ws.readyState !== OPEN) return
     const from = this.#about(ws)
     if ("n" in from) {
       if (typeof data === "string") return this.#shut(ws, 1008)
@@ -173,7 +167,6 @@ export class Meeting extends DurableObject<Env> {
     if (typeof data !== "string") {
       if (data.byteLength < 4) return
       const to = this.#line(new DataView(data).getUint32(0))
-      // a packet that is too large closes its line, whichever side it comes from
       if (to && data.byteLength - 4 > PACKET) return this.#shut(to, 1009)
       to?.send(data.slice(4))
       return
@@ -195,14 +188,12 @@ export class Meeting extends DurableObject<Env> {
     if (shown) this.#shut(shown, 4401)
   }
 
-  /** A code that was used up or taken back: nothing is kept of it. */
   #forget(print: string) {
     this.ctx.storage.sql.exec("DELETE FROM passes WHERE print = ? AND until IS NOT NULL", print)
     this.ctx.storage.sql.exec("DELETE FROM again WHERE print = ?", print)
     for (const { ws, line } of this.#waiting()) if (line.print === print) this.#shut(ws, 4403)
   }
 
-  /** Everyone who may come, whole each time. Whoever isn't on it any more is shown out at once. */
   #let(prints: string[]) {
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO listed VALUES (1)")
     this.ctx.storage.sql.exec("DELETE FROM passes WHERE until IS NULL")
@@ -214,7 +205,6 @@ export class Meeting extends DurableObject<Env> {
     this.#tell({ let: true }) // the Mac hears that the list counts from here on, before it tells a browser to come
   }
 
-  /** The Mac hears at once, without waiting for the other side to agree that it is over. */
   #shut(ws: WebSocket, code: number) {
     const line = this.#about(ws) as Line
     ws.serializeAttachment({ ...line, shut: true })
@@ -250,7 +240,6 @@ async function pages(request: Request, env: Env): Promise<Response> {
   return env.ASSETS.fetch(new Request(new URL("/portal/", url), request))
 }
 
-/** What isn't a page: an account's addresses and the two sides of a meeting point. */
 async function lines(request: Request, env: Env, side: string, meet: string | undefined, more: string[]): Promise<Response> {
   if (side === "account") {
     if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return refuse(429)
@@ -271,8 +260,7 @@ export default {
     const [, side, meet, ...more] = new URL(request.url).pathname.split("/")
     if (side !== "account" && side !== "mac" && side !== "line") return pages(request, env)
     const answer = await lines(request, env, side, meet, more)
-    if (answer.status === 101) return answer // a WebSocket, which is no page
-    // None of these is for a search engine. The portal's pages say the same in their _headers.
+    if (answer.status === 101) return answer
     const kept = new Response(answer.body, answer)
     kept.headers.set("x-robots-tag", "noindex")
     return kept

@@ -1,5 +1,3 @@
-// The answer to "Why?", read off the record. The words come from the owner's own store;
-// in someone else's proof there are none, and it says less.
 import { written } from "./money.ts"
 import type { Entry, Meaning, Money, Reason, Why } from "./types.ts"
 
@@ -9,9 +7,9 @@ type Words = {
   wish?: string
   deed(id: string): { does: string; because?: string } | undefined
   said(print: string): string | undefined
-  guest?(id: string): string | undefined // what the owner calls them
-  device?(id: string): string | undefined // the owner's name for it. A job's record only says what kind it is
-  room?(step: string): { yes: number; of: number } | undefined // how the room counted. A job's record only says yes or no
+  guest?(id: string): string | undefined
+  device?(id: string): string | undefined
+  room?(step: string): { yes: number; of: number } | undefined
 }
 
 const kinds: Record<Meaning, string> = {
@@ -37,7 +35,6 @@ const clock = (at: number) => {
   const time = new Date(at)
   return [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":")
 }
-/** What was kept as a small list of named words, or nothing. */
 const kept = (text: string | undefined): Record<string, unknown> | undefined => {
   try {
     const read: unknown = text === undefined ? undefined : JSON.parse(text)
@@ -52,27 +49,22 @@ const ended = { stopped: "The job was stopped", failed: "The job didn't work", e
 export function why(entries: Entry[], words: Words): Why[] {
   const bodies = entries.map(e => e.event.body)
   const meanings = new Map(bodies.flatMap(b => (b.kind === "action.asked" ? [[b.action.id, b.action.meaning] as const] : [])))
-  // told in full: weighty or unsure things, anything asked about or refused, and anything chosen for a reason.
-  // The rest of what Pact did gets one line each once it is done
   const told = new Set(
     [...meanings].filter(([id, meaning]) => (meaning !== "look" && meaning !== "harmless") || words.deed(id)?.because !== undefined).map(([id]) => id),
   )
   for (const body of bodies) if (body.kind === "action.decided" && body.outcome !== "allow") told.add(body.action)
-  // whose finger each friend's action was
   const toucher = new Map(entries.flatMap(({ event: { by, body } }) => (body.kind === "touch.made" ? [[body.touch, { id: by.id, pact: by.as === "guest" && by.pact }] as const] : [])))
   const fingers = new Map(bodies.flatMap(b => (b.kind === "action.asked" && b.action.touch !== undefined ? [[b.action.id, toucher.get(b.action.touch) ?? { id: "", pact: false }] as const] : [])))
-  const roomNo = new Set<string>() // the actions the room has said no to, so far
-  // a friend has a grant; the one asked for a second yes has none, and didn't visit
+  const roomNo = new Set<string>()
   const friends = new Set(bodies.flatMap(b => (b.kind === "grant.given" ? [b.grant.to] : [])))
   const name = (id: string) => words.guest?.(id) ?? "Someone"
   const whose = (finger: { id: string; pact?: boolean }) => (finger.pact ? `${name(finger.id)}'s Pact` : name(finger.id))
-  const here = new Map<string, number>() // since when
+  const here = new Map<string, number>()
 
   const lines: Why[] = []
   const devices = new Map<string, string>()
   const answered = new Map<string, boolean>()
   let acted = false
-  // Pact's last line of only looking. The next look joins it if nothing came between and it says the same, so no words are lost
   let looked: { line: number; times: number; does?: string } = { line: -1, times: 0 }
   const visit = (id: string, to: number) => {
     const from = here.get(id)
@@ -108,12 +100,10 @@ export function why(entries: Entry[], words: Words): Why[] {
           const about = body.reason === "needs_yes" && meaning && before[meaning]
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
         } else if (body.outcome === "allow") {
-          // only a helper's clean window allows what Pact doesn't know, and it can't say that such a thing changes nothing
           const clean = body.reason === "ok" && meaning === "unsure" && "nothing of yours is in that window"
           const reason = answered.get(body.action) ? "you said yes" : clean || (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
         } else {
-          // their own no is told as theirs, whatever the room said
           const room = body.reason === "declined" && answered.get(body.action) !== false && roomNo.has(body.action)
           const reason = room ? "the group said no" : (reasons[body.reason] ?? "it may not")
           line("gate", `Not allowed, because ${reason}`)
@@ -193,7 +183,6 @@ export function why(entries: Entry[], words: Words): Why[] {
       case "passport.resumed":
         line("you", "You let Pact go on")
         break
-      // a promise: its word, each look and its ending, in the words that were kept with their prints
       case "promise.made":
       case "promise.changed": {
         const said = kept(words.said(body.terms))?.sentence
@@ -227,7 +216,6 @@ export function why(entries: Entry[], words: Words): Why[] {
   for (const [id, from] of here) {
     if (friends.has(id)) lines.push({ words: `${name(id)} has been watching since ${clock(from)}`, who: "other", at: entries.at(-1)!.at })
   }
-  // someone working alone has no witness, so what was done is only claimed
   if (acted) lines.push({ words: "Nobody else has checked it yet", who: "gate", at: entries.at(-1)!.at })
   return lines
 }

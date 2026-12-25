@@ -6,8 +6,6 @@ import { whereIs } from "./list.ts"
 import { checkList, checkStep, type Hidden } from "./room.ts"
 import type { Entry, Hex, Id, Kept, Proof, RoomBody } from "./types.ts"
 
-// ---------- Checking ----------
-
 const wrong = {
   hash: (n: number) => `Entry ${n} was changed after it was signed.`,
   link: (n: number) => `Something is missing or out of order at entry ${n}.`,
@@ -21,8 +19,6 @@ const wrong = {
 
 const spoilt = "The shared job's part of this proof is not as it was signed."
 
-/** What the room's part adds to a job's record, or what is wrong with it. The job's record is checked before this. Every step that the gate heard a yes to or
- *  allowed has to be there, asked for exactly this action, and begun if it was allowed. */
 export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { lines: string[] } | string {
   const asked = new Map<Id, { id: Id; hash: string; action: Extract<Entry["event"]["body"], { kind: "action.asked" }>["action"] }>()
   const heard: Extract<Entry["event"]["body"], { kind: "step.heard" }>[] = []
@@ -49,7 +45,6 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
     if (!same) return "The group was asked something else than what was done."
     if (allowed.has(action.id) && !state.steps[id]!.begun) return spoilt
   }
-  // what the gate wrote down as it heard it has to be a place in this record
   if (heard.some(({ step, seen }) => shown.includes(step) && state.heads[seen.n] !== seen.head)) return spoilt
   if (kept !== undefined) {
     const known = new Set(kept.devices.map(d => `${d?.id} ${d?.key}`))
@@ -69,18 +64,15 @@ export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { 
   }
 }
 
-/** The proof of a job for several: the room's entries about its lists, which hold no words. Only whoever asked can add
- *  the results, each by the entry that handed it in, and then they are compared with the fingerprints. */
 export type ListProof = { pact: 1; lists: Id[]; room: (Entry<RoomBody> | Hidden)[]; results?: Record<Hex, { contents: string; salt: string }> }
 
-/** What a list's proof says: each part, who did it and who checked it, or what is wrong with it. */
 export function listSays(proof: ListProof): { ok: boolean; lines: string[] } {
   const no = (line: string) => ({ ok: false, lines: [line] })
   if (!Array.isArray(proof.lists) || !proof.lists.length || !Array.isArray(proof.room)) return no("This isn't a Pact proof.")
   const found = checkList(proof.room, proof.lists)
   if (typeof found === "string") return no(found === "missing" ? "The list isn't in this part of the shared job's record." : spoilt)
   const lines: string[] = []
-  const done = new Map<Hex, string>() // by the entry that handed it in: the fingerprint of its result
+  const done = new Map<Hex, string>()
   for (const id of proof.lists) {
     const list = found.state.lists[id]!
     // time doesn't settle anything here: only what was signed does
@@ -134,8 +126,6 @@ export function verdict(proof: unknown, kept?: unknown): { ok: boolean; lines: s
   if (typeof group === "string") return no(group)
   return { ok: true, lines: [said, against, ...group.lines] }
 }
-
-// ---------- Reading the files ----------
 
 async function run(files: string[]): Promise<{ ok: boolean; lines: string[] }> {
   const [proof, kept] = files

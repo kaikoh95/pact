@@ -5,7 +5,7 @@ import { hash, signed } from "./crypto.ts"
 import { acceptsList, applyList, leftList, listShapes, takenOut, type ListState } from "./list.ts"
 import { authentic, chainOf, openingKeys, stepOf, type Keys, type Problem } from "./record.ts"
 import { limits, minutes, shown } from "./limits.ts"
-import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, upTo, whole, type Check } from "./shapes.ts"
+import { bool, each, entryShape, few, fields, hex, id, maybe, one, people, signer, str, whole, type Check } from "./shapes.ts"
 import { own } from "./state.ts"
 import type { Device, Entry, Event, Hex, Id, Result, RoomBody, RoomTerms, Step } from "./types.ts"
 
@@ -14,24 +14,23 @@ type Member = {
   pact: { id: Id; key: Hex }
   joined: boolean
   left: boolean
-  added: number // devices added since it opened, gone ones too
-  signed?: number // the number of their newest checkpoint
+  added: number
+  signed?: number
 }
-/** What is on a card that this Mac has, or nothing if it doesn't have that one. Every card a person signed stays kept. */
 export type Cards = (member: Id, card: number) => { devices: Device[]; pact: { id: Id; key: Hex } } | undefined
 type Asked = {
   step: Step
   by: Id
-  key: Hex // their Pact's, which signed it
+  key: Hex
   hash: Hex // of the whole entry that asked, which an answer names
   voters: Id[] // who counts, fixed when it was asked
   answers: Record<Id, boolean>
-  from: Record<Id, Id> // the device that each answer came from
+  from: Record<Id, Id>
   ended?: "changed" | "withdrawn" | "left"
   begun: boolean
   done?: { result: Result; hash: Hex }
   checks: Record<Id, "right" | "wrong">
-  paid?: Record<Id, true> // whose share has come back to who paid
+  paid?: Record<Id, true>
 }
 
 export type RoomState = {
@@ -47,16 +46,14 @@ export type RoomState = {
   steps: Record<Id, Asked>
   lists: Record<Id, ListState>
   nonces: Record<Id, true>
-  news: number // the number of the newest entry that isn't a checkpoint
+  news: number
 }
 
 const empty = (): RoomState => ({ status: "new", n: 0, news: 0, heads: ["0".repeat(64)], at: 0, members: {}, steps: {}, lists: {}, nonces: {} })
 
-// ---------- Shapes ----------
-
 // ids and nonces, in base64url as they are made, so that none of them can be a sentence
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
-const print = hex(64) // keys, fingerprints and the hashes of entries
+const print = hex(64)
 
 const device = fields({ id: short, name: one("Mac", "Phone"), key: print })
 const pact = fields({ id: short, key: print })
@@ -72,7 +69,6 @@ const terms = fields({
 // a place is a bundle id and a host, so that no address or sentence gets in
 const app: Check = v => typeof v === "string" && /^[\w.-]{1,255}$/.test(v)
 const site: Check = v => typeof v === "string" && v.length <= 255 && /^([\w.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(v)
-/** Each one's part of a price: whole cents over 0. */
 const cents: Check = v => typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(v).every(([who, part]) => short(who) && whole(part) && part !== 0)
 const step = fields({
   id: short, meaning: one("pay", "book", "send", "delete", "share", "unsure"), where: fields({ app, site: maybe(site) }),
@@ -101,9 +97,6 @@ const envelope = fields({ log: short, nonce: short, by: signer(short), seen: may
 const shaped = (event: Event<RoomBody>): boolean =>
   envelope(event) && str(event.body?.kind) && Object.hasOwn(shapes, event.body.kind) && fields({ kind: str, ...shapes[event.body.kind] })(event.body)
 
-// ---------- What may be written ----------
-
-/** What can still be written once a room is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<RoomBody["kind"]>([
   "step.done", "step.checked", "checkpoint.signed", "share.paid",
   // a lost Mac has their Pact's key, which can still check parts and hand them in
@@ -113,17 +106,15 @@ const afterwards = new Set<RoomBody["kind"]>([
 ])
 
 const ahead = 120_000 // how far another Mac's clock may run before this one
-const joining = minutes(limits.sharedJob.joinMinutes) // how long the first step waits, at least, for those who haven't said
+const joining = minutes(limits.sharedJob.joinMinutes)
 
-// no record grows without end, whatever one member's Mac sends
-const atOnce = limits.devices // devices of one person, from limits.json
-const inAll = limits.sharedJob.devicesAdded // devices one person adds
-const open = limits.sharedJob.questionsOpen // questions of one person at once
-const asks = limits.sharedJob.questionsPerKey // questions of one person with one Pact key
-const ever = limits.sharedJob.questionsEver // questions of one person in all, whatever keys they bring
-export const full = limits.entries // entries, after which nothing new is asked or added, from limits.json
+const atOnce = limits.devices
+const inAll = limits.sharedJob.devicesAdded
+const open = limits.sharedJob.questionsOpen
+const asks = limits.sharedJob.questionsPerKey
+const ever = limits.sharedJob.questionsEver
+export const full = limits.entries
 
-// take() tells these two apart from the other rules
 const unseen = "What they had seen isn't in this record."
 const earlier = "It is earlier than the entry before it."
 
@@ -144,7 +135,6 @@ const inIt = (state: RoomState, member: Id): boolean => {
   return found !== undefined && found.joined && !found.left
 }
 
-/** Why the terms can't open a room, or null. */
 function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at: number): string | null {
   const { members, rule, opened, join, until, after } = body.terms
   const ids = members.map(m => m.id)
@@ -166,15 +156,12 @@ function unfit(body: Extract<RoomBody, { kind: "room.opened" }>, opener: Id, at:
     if (rule.by === "leader" && !after.still.includes(rule.leader)) return "The leader has to be one who counts."
   }
   if (Math.abs(opened - at) > ahead) return "It wasn't opened when it says."
-  // or the one who opens it is the whole group before anyone else could come
   if (join < opened + joining) return `It has to wait ${shown(limits.sharedJob.joinMinutes)} minutes for the others.`
   return join < until ? null : "It has to end after that."
 }
 
-/** Who has a share of this step, and so says yes to it themselves, whatever the room's rule is. */
 const sharers = (step: Step): Id[] => Object.keys(step.shares?.cents ?? {})
 
-/** Why these shares can't be asked, or null. */
 function unshared(state: RoomState, { money, shares }: Step, asker: Id): string | null {
   const parts = Object.values(shares!.cents)
   if (!money) return "Shares are shares of a price."
@@ -185,7 +172,6 @@ function unshared(state: RoomState, { money, shares }: Step, asker: Id): string 
   return Object.keys(shares!.cents).every(member => inIt(state, member)) ? null : "Somebody with a share isn't in it."
 }
 
-/** Why the room's most is in the way of beginning this, or null. What is begun counts, unless it failed for certain. */
 function overMost(state: RoomState, { meaning, money }: Step): string | null {
   const { most } = state.terms!
   if (!most) return null
@@ -196,11 +182,9 @@ function overMost(state: RoomState, { meaning, money }: Step): string | null {
   return spent + money.cents <= most.cents ? null : "That is more than the shared job may spend together."
 }
 
-/** Why it can't be written, or null. vouched: the caller has just checked who signed it. */
 export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number, vouched = false): string | null {
   if (!shaped(event) || !whole(at)) return "This doesn't make sense."
   const { by, body, seen } = event
-  /** Whether entry n has this hash. */
   const names = (n: number, head: Hex) => state.heads[n] === head
   if (state.status === "new") {
     if (body.kind !== "room.opened") return "A shared job has to be opened first."
@@ -214,14 +198,12 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     if (seen !== undefined) return "The gate names nothing it has seen."
   } else if (seen === undefined || seen.n < 1 || !names(seen.n, seen.head)) return unseen
   if (at < state.at) return earlier
-  const { until, join, rule, after } = state.terms!
+  const { until, join, rule } = state.terms!
   if (state.status === "closed" && !afterwards.has(body.kind)) return "The shared job is closed."
   if (at >= until && !afterwards.has(body.kind) && body.kind !== "room.closed") return "The shared job's time is over."
-  // whatever belongs to a question that was asked is still taken, and so is leaving
   const more = body.kind === "step.asked" || body.kind === "list.made" || body.kind === "help.offered" || body.kind === "part.taken" || body.kind === "device.added" || body.kind === "checkpoint.signed" || (body.kind === "member.joined" && at >= join)
   if (state.n >= full && more) return "The record is full."
 
-  /** The member who signed: themselves, or whose Pact it was. */
   const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
 
   const fromMac = () => by.as === "person" && state.members[signer]!.devices.some(d => d.id === by.device && d.name === "Mac")
@@ -260,7 +242,6 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (!out) return "There is no such device."
       if (by.as !== "person" || by.device === body.device) return "A device doesn't take itself out."
       if (out.name !== "Mac") return body.pact === undefined ? null : "Their Pact keeps its key."
-      // a lost Mac had their Pact's key too
       if (body.pact === undefined) return "A Mac that is taken out needs a new key for their Pact."
       // only their own and the gate's: or anyone could take the key first, and the lost Mac would stay
       const theirs = [state.gate, member.pact.key, ...member.devices.map(d => d.key)]
@@ -282,7 +263,6 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
       if (rule.by === "own" && !body.step.shares) return "Here everyone buys for themselves, so only something shared can be asked."
       const wrong = body.step.shares && unshared(state, body.step, signer)
       if (wrong) return wrong
-      // nobody is the whole group
       const here = Object.keys(state.members).filter(m => inIt(state, m))
       return here.length > 1 && voters(state).length > 1 ? null : "It takes two."
     }
@@ -348,7 +328,6 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
     case "list.ended":
       if (!inIt(state, signer)) return "That person isn't in it."
       if (body.kind === "list.made" && own(state.steps, body.list)) return "That id is taken."
-      // the receipt says on whose Mac it was done
       if (body.kind === "part.taken" && body.mac !== undefined && !state.members[signer]!.devices.some(d => d.id === body.mac && d.name === "Mac")) return "That isn't a Mac of theirs."
       return acceptsList(state.lists, signer, by.as as "person" | "pact", body, at)
     case "room.closed":
@@ -357,15 +336,11 @@ export function acceptsRoom(state: RoomState, event: Event<RoomBody>, at: number
   }
 }
 
-// ---------- What it amounts to ----------
-
-/** Who a step asked now would count: everyone here, or, after another room, everyone who was in that one. */
 function voters(state: RoomState): Id[] {
   const still = state.terms!.after?.still
   return still ? still.filter(m => !state.members[m]!.left) : Object.keys(state.members).filter(m => inIt(state, m))
 }
 
-/** Who is named in the room and wouldn't be asked now. A question names them. */
 export function without(state: RoomState): Id[] {
   if (!state.terms) return []
   const counted = voters(state)
@@ -389,7 +364,6 @@ export function follows(old: Entry<RoomBody>[], terms: RoomTerms): boolean {
   return canon(terms.rule) === canon(was.by === "leader" && !counted.includes(was.leader) ? { by: "all" } : was)
 }
 
-/** Takes an entry that acceptsRoom() allowed, or that check() vouched for. */
 export function applyRoom(state: RoomState, entry: Entry<RoomBody>): void {
   const { by, body, nonce, log } = entry.event
   const signer = by.as === "pact" ? Object.keys(state.members).find(m => state.members[m]!.pact.id === by.id)! : by.id
@@ -485,12 +459,8 @@ export function readRoom(entries: Entry<RoomBody>[]): RoomState {
   return state
 }
 
-/** One person's device: each names their own, so two people's can have one name. */
 export type Theirs = { member: Id; device: Id }
 
-/** The devices in this room that an older card of their person had and the newest doesn't, such as a lost Mac in a room
- *  that was opened with an older card. One that no card had yet, such as a phone added a moment ago, isn't gone.
- *  cards: what is on each card of theirs that this Mac has, the oldest first. */
 export function gone(state: RoomState, cards: (member: Id) => Device[][] | undefined): Theirs[] {
   return Object.entries(state.members).flatMap(([member, m]) => {
     const all = cards(member)
@@ -516,7 +486,6 @@ export function tally(state: RoomState, step: Id, now: number, without: Theirs[]
   const agreed = (m: Id) => own(asked.answers, m) === true && !without.some(one => one.member === m && one.device === own(asked.from, m))
   const refused = (m: Id) => own(asked.answers, m) === false
   const inFavour = counted.filter(agreed).length
-  // a share's yes that is still to come counts for the rule as well, where the rule counts that person
   const toCome = owing.filter(m => !agreed(m))
   const missing = toCome.length + Math.max(0, ruled - inFavour - toCome.filter(m => counted.includes(m)).length)
   const need = owing.length ? owing.length + Math.max(0, ruled - owing.filter(m => counted.includes(m)).length) : ruled
@@ -533,14 +502,9 @@ export function tally(state: RoomState, step: Id, now: number, without: Theirs[]
   return { is, yes, need, of }
 }
 
-// ---------- A part, for a proof ----------
-
-/** Another step's entry in a part: what its place in the chain takes, and nothing of what it says. */
 export type Hidden = { n: number; step: Id; rest: Hex }
 const hiddenShape = fields({ n: whole, step: short, rest: print })
 
-/** The part of a record that tells these steps or lists: every entry that belongs to one of them or to none, and of the others
- *  only their place. It ends with the last whole entry. */
 export function partOf(entries: Entry<RoomBody>[], steps: Id[]): (Entry<RoomBody> | Hidden)[] {
   const part = entries.map(entry => {
     const step = stepOf(entry.event)
@@ -561,13 +525,11 @@ export function checkStep(entries: (Entry<RoomBody> | Hidden)[], steps: Id[]): {
   const { state, missing, begun, signedFor } = found
   if (!steps.every(step => own(state.steps, step))) return "missing"
   const from = Math.max(...steps.map(step => own(begun, step) ?? Infinity))
-  // neither the one whose Mac keeps the order nor who asked has anything to add by signing
   const party = new Set([state.opener, ...steps.map(step => state.steps[step]!.by)])
   const confirmed = [...new Set(signedFor.filter(([who, n]) => n >= from && !party.has(who)).map(([who]) => who))]
   return { state, missing, confirmed }
 }
 
-/** The same for lists: all but what belongs to other people's steps and lists, and how many entries aren't shown. */
 export function checkList(entries: (Entry<RoomBody> | Hidden)[], lists: Id[]): { state: RoomState; missing: number } | Problem {
   const found = walk(entries, lists)
   if (typeof found === "string") return found
@@ -575,7 +537,6 @@ export function checkList(entries: (Entry<RoomBody> | Hidden)[], lists: Id[]): {
   return lists.every(list => own(state.lists, list)) ? { state, missing } : "missing"
 }
 
-/** Reads a part of a record that shows what belongs to these steps or lists. */
 function walk(entries: (Entry<RoomBody> | Hidden)[], shown: Id[]) {
   try {
     const state = empty()
@@ -611,7 +572,6 @@ function walk(entries: (Entry<RoomBody> | Hidden)[], shown: Id[]) {
       if (event.body.kind === "step.begun") begun[event.body.step] = n
       if (event.body.kind === "checkpoint.signed") signedFor.push([event.by.id, event.body.n])
     }
-    // what comes after the last whole entry hangs on nothing
     if (!whole) return "link"
     if (!keys) return "missing"
     return { state, missing, begun, signedFor }
@@ -620,18 +580,11 @@ function walk(entries: (Entry<RoomBody> | Hidden)[], shown: Id[]) {
   }
 }
 
-// ---------- One entry at a time ----------
-
-
-/** By how long an entry came after what it says, if that is more than clocks differ by, and else 0.
- *  It is taken all the same, since a Mac may have been away. Whoever keeps it says so. */
 export function late(entry: Entry<RoomBody>, now: number): number {
   const after = now - entry.at
   return after > ahead ? after : 0
 }
 
-/** A first entry has to give exactly what is on each person's card of that number. Or the card is asked for, if it
- *  isn't here: whatever differs from one that is says more, and says whose. */
 function known(terms: RoomTerms, cards: Cards): { stranger: Id } | { card: Id } | null {
   let missing: Id | undefined
   for (const { id: member, card, devices, pact } of terms.members) {
@@ -644,7 +597,6 @@ function known(terms: RoomTerms, cards: Cards): { stranger: Id } | { card: Id } 
   return missing === undefined ? null : { card: missing }
 }
 
-/** The next entry, checked whole by a Mac that has all before it, and taken if nothing is wrong. */
 export function take(state: RoomState, entry: Entry<RoomBody>, { now, cards }: { now: number; cards: Cards }): Problem | "fork" | "time" | { stranger: Id } | { card: Id } | null {
   try {
     if (!entryShape(entry)) return "hash"
@@ -680,7 +632,6 @@ export function forked(a: Entry<RoomBody>, b: Entry<RoomBody>, gate?: Hex, cards
     const chained = chainOf(entry, true)
     return hash(chained) === entry.hash && signed(chained, entry.sig, key)
   }
-  /** What the person who signed an opening is named with in it, and the key they signed with. */
   const opener = ({ event }: Entry<RoomBody>) => {
     const { by, body, sig, ...unsigned } = event
     if (by.as !== "person" || body.kind !== "room.opened") return

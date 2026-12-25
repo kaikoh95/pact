@@ -1,4 +1,3 @@
-// A made-up clinic where a free time can be booked.
 import { esc, type Place } from "./html.ts"
 import type { Route } from "./state.ts"
 

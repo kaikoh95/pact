@@ -1,4 +1,3 @@
-// A browser's side, against a socket, a page and a clock that the test holds.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { open, pair, type Paired, type Socket } from "../src/browser.ts"
@@ -43,7 +42,6 @@ function world() {
 const mac = newKeys(), phone = newKeys(), meet = new Uint8Array(16).fill(4), pass = "p".repeat(43)
 const paired: Paired = { at: "https://portal.example", meet: b64(meet), mac: b64(mac.public), me: { secret: b64(phone.secret), public: b64(phone.public) }, pass, sign: { key: "0".repeat(64), secret: "1".repeat(64) } }
 
-/** The Mac's end of the handshake that the browser has just begun on this wire. */
 function answer(wire: Wire) {
   const heard: string[] = []
   let line: Sealed | undefined
@@ -104,7 +102,7 @@ test("on a slow line the answer can stand behind a lot of others: each gives it 
 test("what was on its way before the question doesn't show that the line lives", () => {
   const o = connected()
   o.port.check()
-  o.mac.line.send(1, new Uint8Array(5)) // it lay in the phone since before it slept
+  o.mac.line.send(1, new Uint8Array(5))
   o.w.fire()
   assert.equal(o.w.wires.length, 2)
   assert.deepEqual(o.states, ["here", "gone"])
@@ -113,7 +111,7 @@ test("what was on its way before the question doesn't show that the line lives",
 test("nor does the answer to an earlier question", () => {
   const o = connected(), wire = o.w.last(), before = wire.sent.length
   o.port.check()
-  o.w.hide(true) // the answer comes while it sleeps
+  o.w.hide(true)
   o.w.hide(false)
   assert.deepEqual(wire.sent.slice(before), ["?", "?"])
   wire.hear("!")
@@ -149,7 +147,7 @@ test("an unanswered question mark replaces the line after 1.5 s", () => {
   const n = dead.sent.length
   o.lines[0]!.send(0, "on a dead line")
   assert.equal(dead.sent.length, n)
-  dead.drop() // heard much later
+  dead.drop()
   assert.equal(o.w.wires.length, 2)
 })
 
@@ -162,14 +160,14 @@ test("a socket that is still connecting after 1.5 s is replaced too", () => {
 
 test("while the page is hidden nothing is sent and nothing is dialled", () => {
   const o = connected(), wire = o.w.last(), before = wire.sent.length
-  o.port.check() // a question is out
+  o.port.check()
   o.w.hide(true)
   assert.deepEqual(o.w.waiting(), [], "no patience runs while hidden")
   o.port.check()
   o.w.online()
   assert.equal(wire.sent.length, before + 1)
   wire.drop()
-  o.w.fire() // the time to try again comes
+  o.w.fire()
   assert.equal(o.w.wires.length, 1)
   o.port.check()
   assert.equal(o.w.wires.length, 1)

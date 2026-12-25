@@ -10,12 +10,10 @@ type Opts = { limits?: Partial<Limits>; spent?: number; now?: number }
 const usd = (cents: number) => ({ cents, currency: "USD" })
 const mine = (o: Opts = {}) => ({ limits: { ...limits, ...o.limits }, spentCents: o.spent ?? 0 })
 
-/** Writes it only if the rules allow it, as the service does. */
 function put(log: Log, by: Signer, body: Body): void {
   assert.equal(accepts(read(log.entries), log.event(by, body), 10), null, body.kind)
   log.add(by, body)
 }
-/** A job in which one thing was asked, and then whatever else happened. */
 function asked(meaning: Meaning, more: Partial<Action> = {}, sealed = true): Log {
   const log = job()
   put(log, pact, { kind: "action.asked", action: action("a1", meaning, more) })
@@ -31,14 +29,12 @@ const judge = (log: Log, o: Opts = {}) => decide(read(log.entries), "a1", mine(o
 const is = (log: Log, outcome: string, reason: string, o: Opts = {}) => assert.deepEqual(judge(log, o), { outcome, reason })
 const pay = (cents?: number, more: Partial<Action> = {}) => asked("pay", cents === undefined ? more : { money: usd(cents), ...more })
 
-// 1
 test("a closed job refuses", () => {
   const log = asked("harmless")
   put(log, gatekeeper, { kind: "pact.closed", outcome: "stopped", result: fingerprint })
   is(log, "refuse", "closed")
 })
 test("a job past its time refuses", () => is(asked("harmless"), "refuse", "expired", { now: 1_000_000 }))
-// 2
 for (const outcome of ["allow", "refuse"] as const) {
   test(`a deed already ${outcome}ed or decided is not decided again`, () => {
     const log = asked("harmless")
@@ -46,7 +42,6 @@ for (const outcome of ["allow", "refuse"] as const) {
     is(log, "refuse", "already_decided")
   })
 }
-// 3
 test("an ended grant refuses", () => {
   const log = asked("harmless")
   put(log, person, { kind: "grant.ended", grant: "g1" })
@@ -66,7 +61,6 @@ test("a grant or a deed that isn't there refuses", () => {
   log.add(pact, { kind: "action.asked", action: action("a1", "harmless", { grant: "g9" }) })
   is(log, "refuse", "no_grant")
 })
-// 4
 test("a paused passport refuses", () => {
   const log = asked("harmless")
   put(log, person, { kind: "passport.paused" })
@@ -93,7 +87,6 @@ test("nor if the gate never wrote its refusal before they handed back", () => {
   log.checkpoint()
   is(log, "refuse", "person_in_control")
 })
-// 5
 for (const [name, off, where] of [
   ["a site", "facebook.com", { app: "com.apple.Safari", site: "facebook.com" }],
   ["a longer host name", "facebook.com", { app: "com.apple.Safari", site: "m.Facebook.com." }],
@@ -107,13 +100,10 @@ test("a host that only ends in the same letters is not switched off", () => {
   const log = asked("look", { where: { app: "a", site: "notfacebook.com" } })
   is(log, "allow", "ok", { limits: { off: ["facebook.com", ""] } })
 })
-// 6
 test("a no refuses", () => is(answer(asked("send"), false), "refuse", "declined"))
-// 7
 for (const meaning of ["look", "harmless"] as const) {
   test(`${meaning} is allowed without asking or a checkpoint`, () => is(asked(meaning, {}, false), "allow", "ok"))
 }
-// 8
 for (const [messages, reason] of [["never", "messages_off"], ["draft", "drafts_only"]] as const) {
   test(`sending with messages ${messages} is refused, even after a yes or allowed ahead`, () => {
     const o = { limits: { messages, people: ["Ben"], free: [{ what: "send" as const, until: 999 }] } }
@@ -121,7 +111,6 @@ for (const [messages, reason] of [["never", "messages_off"], ["draft", "drafts_o
     is(answer(asked("send"), true), "refuse", reason, o)
   })
 }
-// 9
 test("paying with no amount asks, and a plain yes is enough", () => {
   is(pay(), "ask", "amount_unclear", { limits: { freeCents: 500 } })
   const log = answer(pay(), true)
@@ -136,7 +125,6 @@ test("an amount that is no amount asks", () => {
   state.deeds.a1!.action.money = { cents: -5, currency: "USD" }
   assert.deepEqual(decide(state, "a1", mine({ limits: { freeCents: 500 } }), 10), { outcome: "ask", reason: "amount_unclear" })
 })
-// 10
 test("over the limit for one thing asks", () => {
   is(pay(10_000), "ask", "needs_yes")
   is(pay(10_001), "ask", "over_limit")
@@ -165,14 +153,12 @@ test("this job's limit is for all of the job's payments together", () => {
 test("a job limit in another currency can't be compared, so it asks", () => {
   assert.equal(decide(withMost([1], { cents: 99_999, currency: "EUR" }), "a1", mine({ limits: { freeCents: 500 } }), 10).reason, "over_limit")
 })
-// 11
 test("two payments of 6,000 with a month of 10,000 ask at the second", () => {
   const o = { limits: { monthCents: 10_000, freeCents: 6000 } }
   is(pay(6000), "allow", "allowed_ahead", { ...o, spent: 0 })
   is(pay(6000), "ask", "over_month", { ...o, spent: 6000 })
 })
 test("over one and over the month says over one", () => is(pay(20_000), "ask", "over_limit", { spent: 50_000 }))
-// 12
 test("a yes allows, once a checkpoint covers it", () => {
   const log = answer(asked("delete", {}, false), true)
   is(log, "refuse", "unproven")
@@ -195,7 +181,6 @@ test("an over is a yes to anything else too", () => {
   log.checkpoint()
   is(log, "allow", "ok")
 })
-// 13
 test("a price of 500 with 500 free is allowed, and 501 asks", () => {
   const o = { limits: { freeCents: 500 } }
   is(pay(500), "allow", "allowed_ahead", o)
@@ -233,7 +218,6 @@ test("sending to someone in people is allowed only when messages go to people", 
   is(asked("send"), "ask", "needs_yes", { limits: { messages: "people", people: [""] } })
   is(asked("share", { to: "Ben Ode" }), "ask", "needs_yes", { limits: { messages: "people", people } })
 })
-// 14
 test("unsure asks as unsure, and limits.free does not cover it", () => {
   is(asked("unsure"), "ask", "unsure", { limits: { free: [{ what: "unsure" as never, until: 100 }] } })
 })
@@ -242,7 +226,6 @@ for (const meaning of ["book", "send", "delete", "share", "sign_in"] as const) {
 }
 test("a meaning nobody knows asks", () => is(asked("frobnicate" as never), "ask", "needs_yes"))
 
-// Staying out of messages is as if each app and site for them were switched off
 for (const [name, where] of [
   ["the Mail app", { app: "com.apple.mail" }],
   ["WhatsApp in a browser", { app: "com.apple.Safari", site: "web.whatsapp.com" }],
@@ -252,11 +235,8 @@ for (const [name, where] of [
 }
 test("with messages never, any other place may be looked at", () => is(asked("look", { where: { app: "com.apple.Safari", site: "shop.example" } }), "allow", "ok", { limits: { messages: "never" } }))
 
-// ---------- A helper's part, and a share ----------
-
 const clean = { app: "pact.clean", site: "hotels.example" }
 const safari = { app: "com.apple.Safari", site: "hotels.example" }
-/** A job that is somebody's part: its grant says so. only: an own part's places. */
 function partJob(meaning: Meaning, more: Partial<Action> = {}, only?: string[]): Log {
   const log = new Log()
   log.add(person, opened())
@@ -304,7 +284,6 @@ test("a yes, free or people of the helper's limits changes nothing in a part", (
   ] as const) {
     const log = partJob(meaning, { ...more, where })
     is(log, "refuse", reason, { limits: generous })
-    // even a yes that got into the record
     const state = read(log.entries)
     state.deeds.a1!.answer = "over"
     assert.deepEqual(decide(state, "a1", mine({ limits: generous }), 10), { outcome: "refuse", reason })
@@ -357,6 +336,5 @@ test("an own part: a bare ending is no place, and www.com is that host and not e
   for (const only of ["com", "com.", "www.com"]) is(partJob("look", at("bank.com"), [only]), "refuse", "outside")
   is(partJob("look", at("www.com"), ["www.com"]), "allow", "ok")
   is(partJob("look", at("a.mail.example"), ["www.mail.example"]), "allow", "ok")
-  // where a place is switched off, an ending still switches off all of it
   is(partJob("look", at("bank.com"), ["bank.com"]), "refuse", "switched_off", { limits: { off: ["com"] } })
 })

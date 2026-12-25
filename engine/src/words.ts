@@ -28,7 +28,6 @@ const block = (b: Partial<Block>): Block => ({
   dates: [], total: [], bareTotal: [], card: [], receipt: [], past: [], ...b,
 })
 
-/** Names made only of these, numbers and arrows choose a size or a time. */
 export const sizes = ["xxs", "xs", "s", "m", "l", "xl", "xxl", "xxxl", "mm", "cm", "ml", "kg", "g", "oz", "in", "ft", "eu", "uk", "us", "size", "st", "nd", "rd", "th", "am", "pm", "h", "min"]
 
 /** "Add the lamp to my basket": the first word, then one of the rest anywhere after it. */

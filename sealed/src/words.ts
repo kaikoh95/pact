@@ -1,4 +1,3 @@
-// The words that two people compare: the English list of BIP-39 without those that nobody wants to read out.
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 
 const LEFT_OUT = new Set(`abuse accident accuse addict alcohol anger angry anxiety armed arrest assault attack awful betray blame blast bleak blind

@@ -17,26 +17,22 @@ type Judged = { meaning: Meaning; because: string }
 type Control = NonNullable<Thing["control"]>
 type Known = (name: string) => boolean
 
-// ---------- Reading words ----------
-
 const invisible = /(?![\ufe00-\ufe0f])\p{Default_Ignorable_Code_Point}|\u2800/gu
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
-/** A letter from an alphabet no list reads, or one of the small capitals and sound letters that pose as Latin. */
 const unreadable =
   /(?![\p{scx=Latin}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{sc=Common}])\p{L}|[\u0250-\u02af\u1d00-\u1dbf\ua720-\ua7ff]/u
 
 /** Letters that look the same as a Latin one, and only those: Cyrillic, Greek, and small capitals and sound letters.
  *  Each string is pairs of the letter as written and the Latin letter it passes for. */
 const lookalikes = new Map([
-  "АAВBЕEКKМMНHОOРPСCТTУYХXаaеeоoрpсcуyхxІIіiЈJјjЅSѕsԁdԛqԜWԝwһh", // Cyrillic
-  "ΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧXαaιiνvοoρp", // Greek
-  "ɑaɡgɩiɪiɢgɴnʀrʏyʙbʜhʟlᴀaᴄcᴅdᴇeᴊjᴋkᴍmᴏoᴘpᴛtᴜuᴠvᴡwᴢz", // the other forms
+  "АAВBЕEКKМMНHОOРPСCТTУYХXаaеeоoрpсcуyхxІIіiЈJјjЅSѕsԁdԛqԜWԝwһh",
+  "ΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧXαaιiνvοoρp",
+  "ɑaɡgɩiɪiɢgɴnʀrʏyʙbʜhʟlᴀaᴄcᴅdᴇeᴊjᴋkᴍmᴏoᴘpᴛtᴜuᴠvᴡwᴢz",
 ].flatMap(pairs => Array.from({ length: pairs.length / 2 }, (_, i) => [pairs[i * 2]!, pairs[i * 2 + 1]!] as const)))
 
 /** The name with each such letter taken for the one it looks like. Before case is made plain: a capital may pass where its small letter doesn't. */
 const unmasked = (text: string) => [...text.normalize("NFKC")].map(letter => lookalikes.get(letter) ?? letter).join("")
 
-/** A word that mixes Latin letters with ones that only look Latin. A word wholly in another alphabet is just that. */
 export function disguised(text: string): boolean {
   return (text.normalize("NFKC").replace(invisible, "").match(/[\p{L}\p{M}]+/gu) ?? []).some(word => {
     const letters = [...word]
@@ -44,7 +40,6 @@ export function disguised(text: string): boolean {
   })
 }
 
-/** The words of a name, with case, accents and look-alike forms made plain. */
 function tokens(text: string, splitCamel = false): string[] {
   let plain = text.normalize("NFKC")
   if (splitCamel) plain = plain.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
@@ -54,7 +49,6 @@ function tokens(text: string, splitCamel = false): string[] {
 
 const order: Weighty[] = ["pay", "delete", "book", "send", "share", "sign_in"] // the first wins where a name says two
 
-/** A phrase, as words for alphabets that space them and as one run for those that don't. */
 type Phrase = { words: string[]; run?: string }
 const phrase = (text: string): Phrase => {
   const words = tokens(text)
@@ -80,7 +74,6 @@ const dates = new Set([...gather(b => b.dates).flatMap(p => p.words), ...sizes])
 
 type Span = { from: number; to: number; long: number; run: boolean }
 
-/** Every place a phrase stands: counted in words, or in letters for unspaced writing. */
 function places(words: string[], wanted: Phrase): Span[] {
   const found: Span[] = []
   if (wanted.run !== undefined) {
@@ -102,7 +95,6 @@ const smaller = (inner: Span, outer: Span) => within(inner, outer) && inner.to -
 
 type Match = Span & { kind: Weighty }
 
-/** The weighty words in a name, less those that are part of a longer phrase that means something else. */
 function weighty(words: string[]): Match[] {
   let found: Match[] = weightyPhrases.flatMap(([kind, list]) => list.flatMap(p => places(words, p).map(span => ({ ...span, kind }))))
   const verbs = cancel.flatMap(p => places(words, p))
@@ -110,21 +102,18 @@ function weighty(words: string[]): Match[] {
   const longer: Span[] = [...found, ...[...neutral, ...nextPage].flatMap(p => places(words, p))]
   found = found.filter(m => !longer.some(other => smaller(m, other)))
   if (verbs.length && things.length) {
-    // "cancel subscription" books, though "subscription" alone might pay
     found = found.filter(m => !things.some(thing => within(m, thing)))
     found.push({ ...verbs[0]!, kind: "book" })
   }
   return found
 }
 
-/** The whole name is one of these, numbers aside. */
 function says(words: string[], list: Phrase[]): boolean {
   const all = words.join(" ")
   const run = words.join("")
   return list.some(p => (p.run === undefined ? p.words.join(" ") === all : p.run === run))
 }
 
-/** Something about the letters themselves that makes a name hard to trust. */
 function doubtful(text: string, words: string[]): boolean {
   if (new RegExp(invisible.source, "u").test(text) || unreadable.test(text.normalize("NFKC"))) return true
   let single: string[] = []
@@ -138,10 +127,8 @@ function doubtful(text: string, words: string[]): boolean {
   return false
 }
 
-/** Two words or more, or their like in writing that doesn't space them. */
 const phraseLong = (match: Match) => match.long >= (match.run ? 4 : 2)
 
-/** How a role treats a weighty word: anywhere, only at the start of a short name, or only as such a phrase of two words or more. */
 function counts(role: Role, matches: Match[], words: string[], anyLength: boolean): Match[] {
   if (role === "button" || role === "other") return matches
   const run = words.join("")
@@ -150,9 +137,7 @@ function counts(role: Role, matches: Match[], words: string[], anyLength: boolea
   const starts = short && matches.some(m => m.from === 0)
   if (role === "link" || role === "tab" || role === "menu" || role === "item") {
     if (starts) return matches
-    // "Click here to pay now" says what it does, wherever in the name it says it
     const sentence = joined ? run.length <= 15 : words.length <= 6
-    // and however long the name is, where there is money in sight
     return sentence || anyLength ? matches.filter(m => m.kind === "pay" && phraseLong(m)) : []
   }
   if (!starts) return []
@@ -161,40 +146,33 @@ function counts(role: Role, matches: Match[], words: string[], anyLength: boolea
 
 const arrowsAndMarks = /[\p{L}\p{M}\p{N}\s\ufe0f←-⇿‹›«»<>+\-−–—×✕✖:/.,()…⋯⋮☰•·#°'’"|▲▼◀▶◄►▸▾⏮⏭⏯⏸]/gu
 
-/** A size, a time, a date, a count or an arrow. */
 function onlyPicks(text: string, words: string[]): boolean {
   if (text.normalize("NFKC").replace(invisible, "").replace(arrowsAndMarks, "") !== "") return false
   return words.every(w => /^\p{N}+$/u.test(w) || dates.has(w) || (unspaced.test(w) && [...w].every(c => dates.has(c))))
 }
 
-/** Adding to a basket costs nothing, unless the name goes on to agree to something. */
 function fillsBasket(words: string[]): boolean {
   if (words.length > 12) return false
   const phrases = neutral.flatMap(p => places(words, p))
   const starts = phrases.some(span => span.from === 0)
   const around = intoBasket.add.includes(words[0]!) && intoBasket.basket.some(b => places(words, phrase(b)).length > 0)
   if (!starts && !around) return false
-  // "weiter einkaufen" keeps shopping; a "confirm" outside such a phrase agrees to something
   return careful.every(p => places(words, p).every(word => phrases.some(span => within(word, span))))
 }
 
 const count = (word: string) => /^\p{N}+$/u.test(word) || word === "item" || word === "items"
 
-/** Where the next-page phrases and the harmless look-alikes stand, so that a word inside one isn't read by itself. */
 const settled = (words: string[]) => [...neutral, ...nextPage].flatMap(p => places(words, p))
 
-/** The name is a next-page phrase and nothing more, counts aside. */
 function onlyGoesOn(words: string[]): boolean {
   return says(words.filter(w => !count(w)), nextPage)
 }
 
-/** An onward or confirm word anywhere, outside such a phrase. */
 function agrees(words: string[]): boolean {
   const inside = settled(words)
   return carefulWithin.some(p => places(words, p).some(word => !inside.some(span => within(word, span))))
 }
 
-/** One name, or what a control shows. */
 function reading(text: string, control: Control, paying: boolean, total: boolean, known: Known | undefined): Meaning {
   const words = tokens(text.replace(invisible, ""))
   const versions = [text.replace(invisible, ""), text.replace(invisible, " ")].flatMap(v => [tokens(v), tokens(v, true)])
@@ -218,9 +196,6 @@ function reading(text: string, control: Control, paying: boolean, total: boolean
   return fillsBasket(words) ? "harmless" : "unsure"
 }
 
-// ---------- Afterwards ----------
-
-/** The lines of a page that say something was just bought or booked: the whole line, marks aside, so that a sentence about it isn't. */
 export function receiptsOn(page: string[]): string[] {
   return page.filter(line => {
     const words = tokens(line.replace(invisible, ""))
@@ -228,15 +203,11 @@ export function receiptsOn(page: string[]): string[] {
   })
 }
 
-/** Whether a button's name is about what was bought or booked before, so that a page it leads to says so and nothing new was. */
 export function aboutPast(name: string): boolean {
   const words = tokens(name.replace(invisible, ""), true)
   return past.some(p => places(words, p).length > 0)
 }
 
-// ---------- Saying why ----------
-
-/** A name as it can be shown in a question: one line, nothing hidden or turned round, not too long. */
 function quote(text: string): string {
   const line = [...text.replace(invisible, "").replace(/[\s\p{Cc}]+/gu, " ").trim()]
   return `“${line.length > 60 ? `${line.slice(0, 59).join("")}…` : line.join("")}”`
@@ -244,7 +215,6 @@ function quote(text: string): string {
 
 const weight = (meaning: Meaning) => (meaning === "harmless" ? 0 : meaning === "unsure" ? 1 : 2 + order.length - order.indexOf(meaning as Weighty))
 
-/** Whether the page shows a total to pay or asks for a card. */
 const asksMoney = (page: string[]) => page.some(line => cardWords.some(p => places(tokens(line), p).length > 0)) || showsTotal(page)
 
 function pressed(thing: Thing, control: Control | undefined, known: Known | undefined): Judged {
@@ -257,7 +227,6 @@ function pressed(thing: Thing, control: Control | undefined, known: Known | unde
     .flatMap(r => {
       const plain = { text: r.text, meaning: reading(r.text, control, paying, total, r.shown ? undefined : known) }
       const other = unmasked(r.text)
-      // read twice where some letters only look Latin, and the weightier meaning is taken
       return other === r.text.normalize("NFKC") ? [plain] : [plain, { text: r.text, meaning: reading(other, control, paying, total, undefined) }]
     })
   const [first, ...rest] = readings
@@ -266,24 +235,17 @@ function pressed(thing: Thing, control: Control | undefined, known: Known | unde
   return { meaning, because: meaning === "unsure" ? `Pact doesn't know what ${quote(text)} does` : `It says ${quote(text)}` }
 }
 
-// ---------- Addresses ----------
-
-/** What somebody searches for, and where a link came from: neither says what an address does. */
 const passing = /^(q|query|search|s|k|search_query|search_string|searchtext|keywords?|_nkw|wd|text|term|ref|source|utm_.*)$/i
 /** A bare assent of three letters or less is also a language, a country or a code, so it says nothing by itself. */
 const agreeing = confirm.filter(p => p.run !== undefined || p.words.join("").length > 3)
 const acting = [...weightyPhrases.flatMap(([, list]) => list), ...agreeing]
 
-/** A query with a weighty or confirming word as a whole key or a whole value, such as confirm=yes or action=delete. */
 function acts(url: URL): boolean {
   return [...url.searchParams].some(([key, value]) => !passing.test(key) && [key, value].some(part => says(tokens(part, true), acting)))
 }
 
-// ---------- Each act ----------
-
 const moving = new Set(["up", "down", "left", "right", "arrowup", "arrowdown", "arrowleft", "arrowright", "tab", "escape", "esc", "pageup", "pagedown"])
 const erasing = new Set(["delete", "backspace", "forwarddelete"])
-/** What Return presses when the keyboard is on one of these. */
 const pressable = new Set<Role>(["button", "link", "tab", "menu", "item"])
 const modifiers: Record<string, string> = { cmd: "cmd", command: "cmd", meta: "cmd", shift: "shift", alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl" }
 

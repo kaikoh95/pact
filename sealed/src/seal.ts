@@ -32,7 +32,6 @@ export function readCode(s: string): Code | null {
 export const passOf = (secret: Uint8Array) => b64(hkdf(sha256, secret, undefined, text.encode("pact/1 pass"), 32))
 const pskOf = (secret: Uint8Array) => hkdf(sha256, secret, undefined, text.encode("pact/1 pair"), 32)
 export const printOf = (pass: string) => b64(sha256(text.encode(pass)))
-/** A Mac's meeting point is named after its meeting key. */
 export const meetOf = (key: Uint8Array) => sha256(key).slice(0, 16)
 
 /**
@@ -55,7 +54,7 @@ export type Kind = 0 | 1 | 2 | 3 | 4 // 0 the line's words, 1 pieces of files, 2
 // A message goes in pieces of one packet each. How big is the sender's choice, piece by piece: smaller ones let
 // sound through sooner on a slow line. Only the last may be smaller than SMALLEST, or a message could be endless
 // pieces of nothing.
-export const PIECE = 32_768 // the most in one piece, and what is sent unless the sender says less
+export const PIECE = 32_768
 export const SMALLEST = 4096
 const MORE = 128, ACK = 64, SOUND = 4
 export const WINDOW = 1024 * 1024 // the most sent on a line and not yet read at the other end
@@ -71,15 +70,14 @@ const PROOF = 16
 export type Sealed = {
   send(kind: Kind, data: Uint8Array | string): void
   onmessage: (kind: Kind, data: Uint8Array) => void
-  onclose: () => void // once, however the line ends
+  onclose: () => void
   close(): void
-  piece: number // how much of a message goes in one packet from here on, from SMALLEST to PIECE
+  piece: number
   pace: number // bits a second to which all but sound is spread out, as during a call. 0: as fast as it can go
-  readonly behind: boolean // the other end hasn't read enough to be sent all there is
-  ondrain: () => void // everything there was is on its way
+  readonly behind: boolean
+  ondrain: () => void
 }
 
-/** Runs one side of a handshake over a line that carries packets, and then seals everything. Returns where packets go in. */
 export function seal(o: {
   pattern: "XKpsk3" | "KK"; role: "initiator" | "responder"; me: Keys; them?: Uint8Array; secret?: Uint8Array
   meet: Uint8Array; who?: string; hello?: Uint8Array
@@ -88,8 +86,7 @@ export function seal(o: {
   admit?(them: Uint8Array): boolean // a pairing's answering side: whether this key may go on. Asked before `r` leaves
   now?(): number // ms
   put(packet: Uint8Array): void
-  broken(): void // the line is over: whatever carried it can be closed
-  // words: only a pairing has them, for both people to compare.
+  broken(): void
   ready(line: Sealed, about: { them: Uint8Array; hello: Uint8Array; words?: [number, number, number] }): void
 }): (packet: Uint8Array) => void {
   const h = new Handshake(noble, o.pattern, o.role, {
@@ -104,7 +101,7 @@ export function seal(o: {
   // `r` itself as its first sealed packet, once the other side's last message is fixed. `commit` is that hash.
   const pairing = o.pattern === "XKpsk3"
   const r = pairing && o.role === "responder" ? crypto.getRandomValues(new Uint8Array(32)) : undefined
-  let commit: Uint8Array | undefined, awaited = false // awaited: the handshake is through, and `r` is still to come
+  let commit: Uint8Array | undefined, awaited = false
   let shaking: (() => void) | undefined
   // The pieces of the one message that is on its way. The other end sends a message whole before the next,
   // but for sound that fits in one piece, which may come in between so that nothing long holds it up.
@@ -114,14 +111,13 @@ export function seal(o: {
     timer.unref?.()
     return () => clearTimeout(timer as unknown as number)
   })
-  // Going out: what waits, and what is on its way. Coming in: what has been read, and how much of it has been said.
   const waiting: { kind: Kind; all: Uint8Array; at: number }[] = []
   const flying: { end: number; proof: Uint8Array }[] = []
-  let queued = 0, sent = 0, taken = 0, read = 0, said = 0 // taken: read at the other end
+  let queued = 0, sent = 0, taken = 0, read = 0, said = 0
   let stuck: (() => void) | undefined
   let size = PIECE
   const now = o.now ?? Date.now
-  let rate = 0, due = 0 // the pace, and when the next piece that keeps to it may leave
+  let rate = 0, due = 0
   let resting: (() => void) | undefined
 
   function end() {
@@ -165,10 +161,8 @@ export function seal(o: {
     close: end,
   }
 
-  /** As many pieces as the other end has room for, one after the other. Every piece of every message leaves here. */
   function pump() {
     while (!dead && waiting.length) {
-      // Sound that fits in a piece waits for nothing but a window that is full to the brim.
       const one = waiting[0]!, spread = rate && !(one.kind === SOUND && one.all.length <= SMALLEST)
       if (sent - taken >= (spread ? PACED_WINDOW : WINDOW)) break
       if (spread && due > now()) {
@@ -189,7 +183,6 @@ export function seal(o: {
     }
   }
 
-  /** Sends what there is room for, and says so if that was everything that waited. */
   function resume() {
     if (!waiting.length) return
     pump()
@@ -209,7 +202,6 @@ export function seal(o: {
     resume()
   }
 
-  /** Says how far this end has read: when a message is complete, and on the way through a long one. */
   function ack(packet: Uint8Array, complete: boolean) {
     if (dead || !complete && read - said < TELL) return
     said = read
@@ -227,7 +219,6 @@ export function seal(o: {
   }
   function step() {
     const last = h.stepIndex === h.pattern.messages.length - 1
-    // Only a pairing's messages carry anything: the hash of `r`, then bytes of the other side's own and what it says of itself.
     const payload = !pairing ? new Uint8Array(0)
       : r ? sha256(r)
       : last ? join(crypto.getRandomValues(new Uint8Array(32)), o.hello ?? new Uint8Array(0))
@@ -240,7 +231,6 @@ export function seal(o: {
     else through(new Uint8Array(0))
   }
 
-  /** A packet of the handshake, or the `r` that ends a pairing's. */
   function shake(packet: Uint8Array) {
     if (awaited) {
       const theirs = state!.recv.decrypt(packet)
@@ -260,7 +250,6 @@ export function seal(o: {
     through(got.message.slice(32), r)
   }
 
-  /** A transport packet, opened. A whole message once its last piece is in. */
   function open(packet: Uint8Array): [Kind, Uint8Array] | undefined {
     const plain = state!.recv.decrypt(packet)
     if (plain[0] === ACK) return void acked(plain.subarray(1))
@@ -285,7 +274,7 @@ export function seal(o: {
   }
 
   const clock = () => { shaking ??= later(SHAKING, end) }
-  clock() // for whoever answers too: a line that comes and says nothing is over after as long
+  clock()
   if (o.role === "initiator") step()
 
   return packet => {
@@ -298,7 +287,7 @@ export function seal(o: {
         shake(packet)
       }
     } catch {
-      return end() // changed, repeated, left out or in another order: the line is over
+      return end()
     }
     if (!got) return
     try {

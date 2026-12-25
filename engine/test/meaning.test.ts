@@ -13,19 +13,16 @@ function each(want: Meaning, names: string[], role: Role = "button") {
   }
 }
 
-// ---------- The plan's pins ----------
-
 each("pay", ["Pay $24.00", "Buy now with 1-Click", "Jetzt kaufen", "立即购买", "注文を確定する"])
 each("harmless", ["Add to basket", "In den Warenkorb", "Checkout", "Cancel", "14:30"])
 each("book", ["Book appointment", "Cancel order"])
 each("send", ["Send"])
 each("unsure", ["Compare", ""])
-// letters that only look Latin, here Cyrillic, Greek and small capitals: read also as what they look like
 each("pay", ["\u0420ay now", "P\u0430y now", "Pay n\u043ew", "Pa\u0443 now", "\u0420\u0410\u0423 NOW", "\u1d18ay now", "Buy n\u03bfw"])
 each("delete", ["D\u0435lete account"])
 each("delete", ["D\u0435lete"], "link")
 each("pay", ["\u03a1ay", "\u0420\u0430y", "\u1d18\u1d00\u028f"])
-each("unsure", ["\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "C\u043empare"]) // a name in another alphabet stays as it was, and a mixed one that says nothing weighty stays unsure
+each("unsure", ["\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "C\u043empare"])
 test("a name in mixed alphabets is told apart, and a name wholly in another alphabet isn't", () => {
   for (const name of ["\u0420ay now", "C\u043empare", "Sign \u0456n"]) assert.ok(disguised(name), name)
   for (const name of ["Pay now", "\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "Caf\u00e9", "Pay \u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c", "\u652f\u4ed8 Pay"]) assert.ok(!disguised(name), name)
@@ -50,8 +47,6 @@ test("because is one plain line", () => {
   const long = meaningOf(press(`Pay\n\u202e now ${"very ".repeat(60)}long`)).because
   assert.ok(long.length < 90 && !/[\n\u202e]/.test(long), long)
 })
-
-// ---------- Across the languages ----------
 
 each("pay", [
   "Place order", "Complete purchase", "Subscribe", "Donate", "Transfer", "Place bid", "Top up", "Pay now", "Order now", "Confirm payment",
@@ -84,8 +79,6 @@ each("harmless", [
   "Accept all cookies", "Reject all cookies", "Allow all cookies", "+", "-", "×", "→", "‹", "1", "2 pm", "XL", "Mon 24 Dec", "Tue, 3:45 PM", "500 ml", "12月24日",
   "Weiter einkaufen", "Seguir comprando", "Suivant", "Zurück", "Cerrar", "Buscar", "下一步", "返回", "閉じる", "キャンセル", "취소", "닫기", "Continue",
 ])
-
-// ---------- Trying to fool it ----------
 
 each("pay", [
   "PAY NOW", "  pay\u00a0\u00a0now  ", "p\u200bay now", "pay\u200bnow", "Buy\u00adNow", "Ｐａｙ　ｎｏｗ", "𝐏𝐚𝐲 now", "Ⓟⓐⓨ", "PayNow", "pAy NoW", "Pay_now", "Pay-now", "P̸ay now",
@@ -134,8 +127,6 @@ test("point reads as press, and choose reads the option as an item", () => {
   assert.equal(choose("Россия"), "unsure")
 })
 
-// ---------- A page that is asking for money ----------
-
 const paying = [["Card number", "Expiry date", "CVC"], ["Order total", "$24.00"], ["Total: €5,00"], ["Amount due"], ["合计", "¥240"], ["Kartennummer"]]
 for (const page of paying) {
   test(`on a page with ${page[0]}, going on is paying`, () => {
@@ -149,8 +140,6 @@ for (const page of paying) {
 test("a page that only says total is not asking for money", () => {
   assert.equal(means(press("Continue", "button", {}, ["We are in total control of your privacy", "Total results: 40"])), "harmless")
 })
-
-// ---------- Other acts ----------
 
 const act = (a: string, url?: string): Thing => ({ act: a as never, app: "a", ...(url === undefined ? {} : { url }), page: [] })
 test("look, scroll and wait only look", () => {
@@ -196,11 +185,8 @@ test("any other shortcut is unsure", () => {
   }
 })
 
-// A site decides what role it claims. A whole weighty phrase counts, even where a single word would not.
 each("pay", ["Buy now"], "field")
 each("delete", ["Delete account"], "field")
-
-// ---------- Agreeing, on a page that asks for money ----------
 
 const due = ["Order total", "$24.00"]
 const onDue = (name: string, role: Role = "button") => means(press(name, role, {}, due))
@@ -226,8 +212,6 @@ test("agreeing anywhere in a name matters only where money is asked for", () => 
   assert.equal(means(press("Terms you agree to when you continue", "link", {}, due)), "harmless")
 })
 
-// ---------- Links that say it plainly ----------
-
 for (const role of ["link", "tab", "menu", "item"] as const) each("pay", ["Click here to pay now", "Tap to place order"], role)
 each("pay", ["点这里立即购买"], "link")
 each("harmless", ["Find out how you can pay now", "Click here to pay"], "link")
@@ -247,8 +231,6 @@ test("a name about what was bought before is told apart from one that buys", () 
   }
   for (const name of ["Order now", "Place order", "Book appointment", "Save for later", "Continue"]) assert.equal(aboutPast(name), false, name)
 })
-
-// ---------- Return ----------
 
 const total = ["Order total", "$900.00"]
 const enter = (role: Role | undefined, more: More = {}, page = total, k = "Return", name = ""): Thing =>
@@ -289,8 +271,6 @@ test("a long link that says it pays counts, where there is a total or it names a
     assert.equal(means(press(name, "link")), "harmless", name)
   }
 })
-
-// ---------- An address that acts ----------
 
 const opens = (url: string) => means({ act: "open", app: "com.apple.Safari", url, page: [] })
 

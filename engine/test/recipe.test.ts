@@ -1,7 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { alike, fill, kept, recipeFrom, recipeWith } from "../src/recipe.ts"
+import { alike, fill, kept, recipeWith } from "../src/recipe.ts"
 
+const recipeFrom = (o: Parameters<typeof recipeWith>[0]) => recipeWith(o).recipe
 type Did = Parameters<typeof recipeFrom>[0]["did"][number]
 const where = { app: "com.apple.Safari", site: "lumen.example" }
 const did = (d: Partial<Did> & Pick<Did, "act">): Did => ({ words: "Do it", where, meaning: "harmless", ...d })
@@ -186,7 +187,7 @@ test("each capitalised word or number of a typed text goes, wherever it stands a
   const recipe = recipeFrom(about("exact", { name: "For Ana", about: "Tan", did: list }))
   const press = recipe.steps[2]!
   assert.doesNotMatch(JSON.stringify(recipe).replaceAll("Banana Stand", ""), /\bana\b|\btan\b|b12|court/i)
-  assert.equal(press.find!.name, "Lumen help for Banana Stand") // the site's own name stays, and so do longer words
+  assert.equal(press.find!.name, "Lumen help for Banana Stand")
   assert.match(press.words, /^Greet \{b1\}, then \{b1\}'s friend at \{b2\} \{b2\}$/)
 })
 test("a chosen option that holds a typed word has no example", () => {
@@ -205,8 +206,6 @@ for (const [path, kept] of [
 test("names are compared as a recipe keeps them: NFKC, one space, and braces as brackets", () => {
   assert.equal(kept("  Ａdd\u00a0 to\n{basket} "), "Add to (basket)")
 })
-
-// ---------- What says who somebody is, typed or not ----------
 
 const opened = (url: string) => did({ act: "open", url })
 const one = (d: Did, theirs: string[] = []) => recipeFrom(about("exact", { name: "x", about: "x", plan: [], did: [d], theirs })).steps[0]!

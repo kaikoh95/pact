@@ -1,4 +1,3 @@
-// Made-up people, keys and jobs shared by the tests. It has no tests of its own.
 import { newKeys } from "../src/crypto.ts"
 import { append, write } from "../src/record.ts"
 import type { Body, Entry, Grant, Kept, Passport, Signer, Action, Meaning, Limits } from "../src/types.ts"
@@ -49,7 +48,6 @@ export class Log {
 export const opened = (until = 1_000_000): Extract<Body, { kind: "pact.opened" }> =>
   ({ kind: "pact.opened", terms: { goal: fingerprint, members: ["ana"], opened: 0, until }, devices: [device], gate: gate.key })
 
-/** An open job with a passport and a grant. */
 export function job(until = 1_000_000): Log {
   const log = new Log()
   log.add(person, opened(until))

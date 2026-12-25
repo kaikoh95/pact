@@ -1,4 +1,3 @@
-// The front page, search and one page for each lamp.
 import { esc, price } from "./html.ts"
 import type { Lamp } from "./lamps.ts"
 
