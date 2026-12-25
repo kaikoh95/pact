@@ -403,10 +403,10 @@ header > * {
   white-space: nowrap;
   touch-action: manipulation;
 }
-:root[data-mine="water"] .open {
+:root[data-mine="water"] :is(.open, .portal) {
   --fill: var(--water);
 }
-:root[data-mine="grass"] .open {
+:root[data-mine="grass"] :is(.open, .portal) {
   --fill: var(--grass);
 }
 .open svg {
@@ -1486,8 +1486,135 @@ details p {
 #facts [open] p {
   animation: reveal 0.2s ease-out;
 }
+/* ---------- Install: three steps, and a clip of the last ---------- */
+#install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding: clamp(96px, 13vw, 180px) 16px 0;
+  text-align: center;
+}
+/* One outline goes around the three steps. */
+#setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: min(100%, 40rem);
+  margin-top: clamp(14px, 2vw, 24px);
+  border-radius: 26px;
+  list-style: none;
+  counter-reset: step;
+  text-align: left;
+}
+#setup li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  padding: 20px 24px 24px;
+  border-radius: 26px;
+  counter-increment: step;
+}
+#setup li::before {
+  content: counter(step);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--soft);
+}
+#setup h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+#setup p {
+  margin-top: 0.3em;
+  color: var(--soft);
+  font-size: 1.0625rem;
+}
+#setup .btn {
+  margin-top: 16px;
+}
+#setup .fine {
+  margin-top: 14px;
+  font-size: 0.875rem;
+}
+/* The header's Portal button, at a button's size. */
+.portal {
+  --fill: var(--fire);
+  background: linear-gradient(color-mix(in srgb, rgb(var(--fill)) 78%, #fff), rgb(var(--fill)));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 8px 18px -9px rgb(var(--fill) / 0.75);
+  color: #2b2524;
+}
+.clip {
+  position: relative;
+  width: 100%;
+  margin-top: 20px;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  background: light-dark(#f6e9e4, #241b26);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#hold {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 0;
+  min-width: 0;
+}
+#install > p {
+  margin-top: 20px;
+  font-size: 1rem;
+}
+:is(#install, #facts, footer) a:not(.btn) {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+/* Wide, the first two steps stand side by side, and the clip is beside the third. */
+@media (min-width: 56em) {
+  #setup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 60rem);
+  }
+  #setup li:last-child {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    column-gap: 28px;
+  }
+  #setup li:last-child > * {
+    grid-column: 1;
+  }
+  #setup li:last-child .clip {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: center;
+    margin-top: 0;
+  }
+}
+@media (forced-colors: active) {
+  .portal {
+    border: 1px solid ButtonText;
+  }
+}
 #soon {
-  padding-block: clamp(96px, 13vw, 180px) clamp(110px, 16vw, 220px);
+  padding-block: clamp(96px, 13vw, 180px) clamp(72px, 10vw, 140px);
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 28px;
+  padding: 0 16px clamp(40px, 6vw, 80px);
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+footer a {
+  padding: 0.875rem 0.5rem;
 }
 #interest {
   display: grid;

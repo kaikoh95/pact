@@ -4,7 +4,7 @@ import { reply } from "../src/menu.ts"
 import type { Reply } from "../src/menu.ts"
 
 const THEMES = ["Light", "Dark", "System"]
-const PLACES = ["Home", "Journey", "FAQs", "Sign up"]
+const PLACES = ["Home", "Journey", "Install", "FAQs", "Other platforms"]
 
 const nothing: Reply = { do: "nothing" }
 const open = (index: number): Reply => ({ do: "open", index })
@@ -50,8 +50,8 @@ test("open, the keys move, close and find by letter", () => {
       { name: "space is the button's own press", key: " ", active: 0, gives: nothing },
       { name: "Escape", key: "Escape", active: 0, gives: close(true) },
       { name: "Tab goes on its way", key: "Tab", active: 0, gives: close(false) },
-      { name: "f for FAQs", key: "f", active: 0, names: PLACES, gives: focus(2) },
-      { name: "s for Sign up", key: "s", active: 0, names: PLACES, gives: focus(3) },
+      { name: "f for FAQs", key: "f", active: 0, names: PLACES, gives: focus(3) },
+      { name: "o for Other platforms", key: "o", active: 0, names: PLACES, gives: focus(4) },
       { name: "h for Home", key: "h", active: 2, names: PLACES, gives: focus(0) },
     ],
     true,

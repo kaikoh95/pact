@@ -628,6 +628,7 @@ function gone() {
 const boxes = {
   film: $("#film .frame"),
   faqs: $("#answers"),
+  install: $("#setup"),
   signup: document.querySelector<HTMLElement>("#email") ?? $("#soon > p"),
 }
 let flight: Flight | null = null
@@ -639,7 +640,12 @@ async function wings() {
     flyer: $<HTMLCanvasElement>("#flyer"),
     line: $<HTMLCanvasElement>("#line"),
     after: $("#after"),
-    above: { film: $("#film > p"), faqs: $("#facts h2"), signup: $("#soon > p") },
+    above: {
+      film: $("#film > p"),
+      faqs: $("#facts h2"),
+      install: $("#install h2"),
+      signup: $("#soon > p"),
+    },
     still: () => stillWanted.matches,
     kind: () => face!,
     out: yes => journey?.out(yes),
@@ -718,7 +724,7 @@ function glide(target: HTMLElement) {
   })
 }
 
-// The page's four places. The focus goes along, but it never makes the page jump.
+// The page's five places. The focus goes along, but it never makes the page jump.
 const quietly = { preventScroll: true }
 const places: Record<string, () => void> = {
   home,
@@ -735,6 +741,11 @@ const places: Record<string, () => void> = {
     finder.choose("faqs")
     glide($("#facts h2"))
     $("#facts summary").focus(quietly)
+  },
+  install() {
+    finder.choose("install")
+    glide($("#install h2"))
+    $("#setup a").focus(quietly)
   },
   signup() {
     finder.choose("signup")
@@ -755,6 +766,11 @@ $("header .brand").addEventListener("click", (event: MouseEvent) => {
 menu(round, () => 0)
 for (const place of document.querySelectorAll<HTMLElement>("#places button"))
   place.addEventListener("click", places[place.dataset.to!]!)
+// A link in the page to one of its places goes there as the menu does.
+$('#facts a[href="#install"]').addEventListener("click", event => {
+  event.preventDefault()
+  places.install!()
+})
 
 // ---------- The header tucks away on a scroll down and comes back on a scroll up ----------
 
@@ -884,6 +900,37 @@ new IntersectionObserver(([entry]) => {
 document.addEventListener("visibilitychange", watched)
 // Closing the small window stops the film just after it says it has left.
 video.addEventListener("leavepictureinpicture", () => setTimeout(watched))
+
+// ---------- The clip beside the last step ----------
+
+// It loops without sound while it is in view, and is fetched only then. With reduced motion it is a still picture until
+// they press Play.
+const clip = $<HTMLVideoElement>("#install video")
+const hold = $("#hold")
+let clipSeen = false
+let clipWanted = !stillWanted.matches
+
+function showClip() {
+  hold.parentElement!.classList.toggle("paused", !clipWanted)
+  const says = clipWanted ? hold.dataset.playing! : hold.dataset.paused!
+  hold.setAttribute("aria-label", says)
+  hold.title = says
+  if (!clipWanted || !clipSeen || document.hidden) return clip.pause()
+  if (!clip.getAttribute("src")) clip.src = "assets/install.mp4"
+  clip.play().catch(error => console.warn("The clip did not start by itself.", error))
+}
+
+hold.hidden = false
+hold.addEventListener("click", () => {
+  clipWanted = !clipWanted
+  showClip()
+})
+new IntersectionObserver(([entry]) => {
+  clipSeen = entry!.isIntersecting
+  showClip()
+}).observe(clip)
+document.addEventListener("visibilitychange", showClip)
+showClip()
 
 // ---------- Email ----------
 

@@ -67,7 +67,9 @@ test("every file the pages name is there", async () => {
   // An address on another site, such as the portal's, has no file here.
   const looked = named.filter(
     address =>
-      !/^(mailto:|#)/.test(address) && address !== "/portal" && (address.startsWith(HOME) || !/^https?:/.test(address)),
+      !/^(mailto:|#)/.test(address) &&
+      address !== "/portal" &&
+      (address.startsWith(HOME) || !/^https?:/.test(address)),
   )
   const missing = looked.filter(address => !existsSync(join(out, file(address))))
   assert.deepEqual(missing, [])
@@ -97,6 +99,7 @@ test("nothing is inline, because the rules allow none", async () => {
 const LATER = new Set([
   "assets/pact.mp4",
   "assets/pact-small.mp4",
+  "assets/install.mp4", // fetched when the clip comes into view
   "assets/journey.webp", // lazy, and only in the plain version
   "assets/figtree-OFL.txt",
   "favicon.ico",
@@ -147,7 +150,7 @@ test("a shared link shows a title, a sentence and a picture", async () => {
   const words = tag(html, "description") ?? ""
   assert.ok(/^Pact\b/.test(title) && title.length <= 60, title)
   assert.ok(words.length >= 70 && words.length <= 160, `the sentence has ${words.length} letters`)
-  assert.match(words, /early preview/i, "it says how far along it is")
+  assert.match(words, /on Mac today/i, "it says where it runs now")
   for (const kind of ["og", "twitter"]) {
     assert.equal(tag(html, `${kind}:title`), title, kind)
     assert.equal(tag(html, `${kind}:description`), words, kind)
@@ -266,6 +269,23 @@ test("the note says what happens to an email", async () => {
     assert.match(words, about)
   const form = (await read("index.html")).match(/<form id="interest".*?<\/form>/s)?.[0] ?? ""
   assert.match(form, /<p>[^<]*<a href="privacy">Privacy<\/a><\/p>/)
+})
+
+test("the download is always the newest, and the portal is this deployment's", async () => {
+  const html = await read("index.html")
+  const links = [...html.matchAll(/<a\s[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(one => ({
+    to: one[1]!,
+    words: one[2]!.replace(/<[^>]*>/g, "").trim(),
+  }))
+  const to = (words: string) => links.filter(link => link.words === words).map(link => link.to)
+  // GitHub sends this address on to the newest release, so no version is written here.
+  assert.deepEqual(to("Download for Mac"), ["https://github.com/kaikoh95/pact/releases/latest"])
+  for (const link of links.filter(one => one.to.includes("github.com")))
+    assert.doesNotMatch(link.to, /\d\.\d/, `${link.to} names a version`)
+  // The portal is at /portal of wherever the site is served: the header's link and the step's are the same.
+  assert.deepEqual(to("Portal"), ["/portal"])
+  assert.deepEqual(to("Open the portal"), to("Portal"))
+  assert.equal(to("Source on GitHub").length, 2, "in the Install section and at the foot")
 })
 
 const listed = async (folder: string) => (await readdir(folder, { recursive: true })).toSorted()

@@ -1,7 +1,7 @@
 const ARRIVAL = 600 // milliseconds from the circle's arrival to the first place
 
 // "home" is the first screen, and has no box.
-export type Spot = "home" | "film" | "faqs" | "signup"
+export type Spot = "home" | "film" | "faqs" | "install" | "signup"
 export type Boxed = Exclude<Spot, "home">
 // Reads where the current place's box is, in the frame with that time.
 export type BoxRead = (time?: number) => DOMRect | null | undefined
@@ -35,10 +35,16 @@ export type Choice = { held: Spot | null; check: boolean }
 export type Now = { gliding: boolean; moved: boolean; gone: boolean; typed?: Boxed | null }
 
 // The boxes, in the order they stand on the page.
-const BOXED: readonly Boxed[] = ["film", "faqs", "signup"]
+const BOXED: readonly Boxed[] = ["film", "faqs", "install", "signup"]
 
 // The list in the round window names a place by what it is for.
-const ITEM: Record<Spot, string> = { home: "home", film: "journey", faqs: "faqs", signup: "signup" }
+const ITEM: Record<Spot, string> = {
+  home: "home",
+  film: "journey",
+  faqs: "faqs",
+  install: "install",
+  signup: "signup",
+}
 
 // Tells a screen reader which of the list's places is the current one.
 function mark(current: Spot) {
@@ -140,7 +146,12 @@ export function createPlaces({ stage, after, boxes, gliding, onPlace }: PlacesOp
       const el = boxes[name]
       return el?.checkVisibility() ? el.getBoundingClientRect() : null
     }
-    const rects = { film: read("film"), faqs: read("faqs"), signup: read("signup") }
+    const rects = {
+      film: read("film"),
+      faqs: read("faqs"),
+      install: read("install"),
+      signup: read("signup"),
+    }
     return (measured = { time, bottom: stage.getBoundingClientRect().bottom, rects })
   }
 
