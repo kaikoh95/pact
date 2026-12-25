@@ -32,7 +32,7 @@ revoke all on pact_invite.invite, pact_invite.sent from public, anon, authentica
 -- One mail to one address. The answer is 'ok' or which limit stood in the way: thirty
 -- seconds between an owner's mails, five a day for an owner, fifty an hour for everyone
 -- together. A refused call changes nothing. An owner's open second yes is replaced.
-create function public.pact_invite_send(p_owner uuid, p_kind text, p_code text, p_bound text) returns text
+create function pact.invite_send(p_owner uuid, p_kind text, p_code text, p_bound text) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtext('pact_invite'));
@@ -59,7 +59,7 @@ $$;
 
 -- The invited person, signed in: 'ok' when the address they confirmed is the one the
 -- invitation was sent to, and their browser's key is kept for the owner's Mac to see.
-create function public.pact_invite_accept(p_code text, p_bound text, p_key text, p_name text) returns text
+create function pact.invite_accept(p_code text, p_bound text, p_key text, p_name text) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   sent_to text;
@@ -77,7 +77,7 @@ end
 $$;
 
 -- The owner's Mac asks before it lets a browser in: null, or who accepted and until when.
-create function public.pact_invite_state(p_owner uuid, p_code text) returns jsonb
+create function pact.invite_state(p_owner uuid, p_code text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('kind', kind, 'key', key, 'name', name,
     'until', floor(extract(epoch from until) * 1000)::bigint)
@@ -85,20 +85,22 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Used, or taken back. Without a code: this owner's open second yes.
-create function public.pact_invite_cancel(p_owner uuid, p_code text) returns void
+create function pact.invite_cancel(p_owner uuid, p_code text) returns void
 language sql security definer set search_path = '' as $$
   delete from pact_invite.invite
   where owner = p_owner and (code = p_code or (p_code is null and kind = 'second'))
 $$;
 
-revoke all on function public.pact_invite_send(uuid, text, text, text),
-  public.pact_invite_accept(text, text, text, text),
-  public.pact_invite_state(uuid, text),
-  public.pact_invite_cancel(uuid, text) from public, anon, authenticated, service_role;
-grant execute on function public.pact_invite_send(uuid, text, text, text),
-  public.pact_invite_accept(text, text, text, text),
-  public.pact_invite_state(uuid, text),
-  public.pact_invite_cancel(uuid, text) to service_role;
+revoke all on function pact.invite_send(uuid, text, text, text),
+  pact.invite_accept(text, text, text, text),
+  pact.invite_state(uuid, text),
+  pact.invite_cancel(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function pact.invite_send(uuid, text, text, text),
+  pact.invite_accept(text, text, text, text),
+  pact.invite_state(uuid, text),
+  pact.invite_cancel(uuid, text) to service_role;
+-- The functions are in Pact's own schema, which the API serves; only the service role may call them.
+grant usage on schema pact to service_role;
 notify pgrst, 'reload schema';
 
 commit;

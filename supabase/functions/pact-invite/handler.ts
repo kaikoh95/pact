@@ -83,6 +83,7 @@ export async function handleSecond(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Content-Profile": "pact", // the functions live in Pact's own schema, not in public
         apikey: service,
         ...(!modern && { Authorization: "Bearer " + service }),
       },
@@ -129,7 +130,7 @@ export async function handleSecond(
 
     const { action, code } = said
     if (action === "cancel" && code === undefined) {
-      await rpc("pact_invite_cancel", { p_owner: user.id, p_code: null })
+      await rpc("invite_cancel", { p_owner: user.id, p_code: null })
       return reply(200, {})
     }
     if (typeof code !== "string" || !CODE.test(code)) return reply(400)
@@ -164,7 +165,7 @@ export async function handleSecond(
       } catch {
         return reply(400) // no such currency
       }
-      const stood = await rpc("pact_invite_send", {
+      const stood = await rpc("invite_send", {
         p_owner: user.id,
         p_kind: kind,
         p_code: hashed,
@@ -184,7 +185,7 @@ export async function handleSecond(
       await sent?.body?.cancel().catch(() => {})
       if (!sent?.ok) {
         // Nothing went out, so nothing waits to be accepted.
-        await rpc("pact_invite_cancel", { p_owner: user.id, p_code: hashed })
+        await rpc("invite_cancel", { p_owner: user.id, p_code: hashed })
           .catch(() => {})
         return reply(502)
       }
@@ -195,7 +196,7 @@ export async function handleSecond(
       if (typeof said.key !== "string" || !KEY.test(said.key)) {
         return reply(400)
       }
-      const stood = await rpc("pact_invite_accept", {
+      const stood = await rpc("invite_accept", {
         p_code: hashed,
         p_bound: await bind(code, user.email),
         p_key: said.key,
@@ -206,7 +207,7 @@ export async function handleSecond(
     }
 
     if (action === "state") {
-      const row = await rpc("pact_invite_state", {
+      const row = await rpc("invite_state", {
         p_owner: user.id,
         p_code: hashed,
       })
@@ -214,7 +215,7 @@ export async function handleSecond(
     }
 
     if (action === "cancel") {
-      await rpc("pact_invite_cancel", { p_owner: user.id, p_code: hashed })
+      await rpc("invite_cancel", { p_owner: user.id, p_code: hashed })
       return reply(200, {})
     }
     return reply(400)

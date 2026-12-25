@@ -98,29 +98,29 @@ begin
     assert not has_schema_privilege(role, 'pact_invite', 'usage');
     assert not has_table_privilege(role, 'pact_invite.invite', 'select,insert,update,delete');
     assert not has_table_privilege(role, 'pact_invite.sent', 'select,insert,update,delete');
-    assert not has_function_privilege(role, 'public.pact_invite_send(uuid,text,text,text)', 'execute');
-    assert not has_function_privilege(role, 'public.pact_invite_accept(text,text,text,text)', 'execute');
-    assert not has_function_privilege(role, 'public.pact_invite_state(uuid,text)', 'execute');
-    assert not has_function_privilege(role, 'public.pact_invite_cancel(uuid,text)', 'execute');
+    assert not has_function_privilege(role, 'pact.invite_send(uuid,text,text,text)', 'execute');
+    assert not has_function_privilege(role, 'pact.invite_accept(text,text,text,text)', 'execute');
+    assert not has_function_privilege(role, 'pact.invite_state(uuid,text)', 'execute');
+    assert not has_function_privilege(role, 'pact.invite_cancel(uuid,text)', 'execute');
   end loop;
   assert not has_table_privilege('service_role', 'pact_invite.invite', 'select');
 
   set local role service_role;
-  assert public.pact_invite_send(a, 'second', code, bound) = 'ok';
-  assert public.pact_invite_send(a, 'second', code, bound) = 'soon';
-  assert public.pact_invite_state(a, code) ->> 'key' is null;
+  assert pact.invite_send(a, 'second', code, bound) = 'ok';
+  assert pact.invite_send(a, 'second', code, bound) = 'soon';
+  assert pact.invite_state(a, code) ->> 'key' is null;
   begin
-    perform public.pact_invite_send(gen_random_uuid(), 'circle', repeat('e', 64), bound);
+    perform pact.invite_send(gen_random_uuid(), 'circle', repeat('e', 64), bound);
     assert false;
   exception when check_violation then null;
   end;
-  assert public.pact_invite_accept(code, repeat('c', 64), browser, 'Sam') = 'other';
-  assert public.pact_invite_accept(repeat('d', 64), bound, browser, 'Sam') = 'gone';
-  assert public.pact_invite_accept(code, bound, browser, 'Sam') = 'ok';
-  assert public.pact_invite_state(a, code) ->> 'key' = browser;
-  assert public.pact_invite_state(gen_random_uuid(), code) is null;
-  perform public.pact_invite_cancel(a, code);
-  assert public.pact_invite_state(a, code) is null;
+  assert pact.invite_accept(code, repeat('c', 64), browser, 'Sam') = 'other';
+  assert pact.invite_accept(repeat('d', 64), bound, browser, 'Sam') = 'gone';
+  assert pact.invite_accept(code, bound, browser, 'Sam') = 'ok';
+  assert pact.invite_state(a, code) ->> 'key' = browser;
+  assert pact.invite_state(gen_random_uuid(), code) is null;
+  perform pact.invite_cancel(a, code);
+  assert pact.invite_state(a, code) is null;
 end
 $$;
 rollback;
