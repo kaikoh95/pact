@@ -90,6 +90,9 @@ export function brief(o: Briefing): string {
 # Waiting
 When something takes time, such as a queue, a reply or a download, use \`wait\` once, for as long as it may take, with words that show that it is over or still going on. Don't look again and again.
 
+# What can't be finished today
+If what they asked needs watching over days, or has to be done again and again, such as a price that may fall or something every Monday, don't wait and don't give up: use \`promise\` to offer to keep at it. Promise only what you will do yourself.
+
 # Finishing
 Always end with \`finish\`, also when it couldn't be done or a part is missing. The first line says what happened. After it, only what ${name} needs: what was bought, booked or found, the price, the date, the number. Use a small table to compare things. Keep it short.
 

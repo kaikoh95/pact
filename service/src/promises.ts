@@ -152,6 +152,7 @@ export function openPromises(o: {
       console.error(`Pact couldn't write down how a promise ended: ${error instanceof Error ? error.name : "unknown"}`)
       return
     }
+    if (how.closed) try { record.seal(p.id) } catch { /* it is written, and sealed with the next thing that is */ }
     p.ended = { outcome, why, at }
     delete p.next
     delete p.asking
@@ -343,8 +344,9 @@ export function openPromises(o: {
     }
     for (const p of all().filter(one => !one.ended).sort((a, b) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity))) {
       try {
-        if (jobs.resting(p.id) === undefined) { released(p, "The job that carried it had ended."); continue }
-        const ending = looking?.id === p.id ? undefined : settle(p, at)
+        if (jobs.resting(p.id) === undefined) { gone(p, "The job that carried it had ended."); continue }
+        // also under a look that never got going: the date doesn't wait for it
+        const ending = settle(p, at)
         if (ending) { finish(p, ending.outcome, ending.why); continue }
         if (looking?.id !== p.id && !p.paused && !p.asking && capReached({ ...p, used: usedBy(p.id) })) { p.used = usedBy(p.id); ask(p); continue }
         if (!looking && due(p, at)) start(p)
@@ -354,15 +356,18 @@ export function openPromises(o: {
       }
     }
   }
-  /** Its job ended without the promise's own ending: the person stopped it, which lets Pact off its word. */
-  function released(p: PromiseKept, why: string) {
-    finish(p, "released", why, { closed: true })
+  /** Its job ended without the promise's own ending. If the date had passed by then, that is what it is held to:
+   *  kept or broken by what Pact did. Otherwise the person stopped it, which lets Pact off its word. */
+  function gone(p: PromiseKept, why: string) {
+    const ending = settle(p, now())
+    if (ending) finish(p, ending.outcome, ending.why, { closed: true })
+    else finish(p, "released", why, { closed: true })
   }
   const arm = () => { off = o.later(BEAT, () => { beat(); if (!closed) arm() }) }
   arm()
   stops.push(jobs.onEnded(id => {
     const p = store.get("promise", id)
-    if (p && !p.ended) released(p, "You stopped it.")
+    if (p && !p.ended) gone(p, "You stopped it.")
   }))
   if (o.onAwake) stops.push(o.onAwake(beat))
 

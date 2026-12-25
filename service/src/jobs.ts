@@ -602,7 +602,7 @@ function openFloor(o: Deps) {
 
   /** A job's record takes nothing after its seven days, so the job ends then. */
   function expire(job: Going) {
-    if (now() >= job.until) end(job, "stopped", "gate", RAN_OUT, { expired: true, again: "Start again" })
+    if (now() >= job.until) end(job, "stopped", "gate", job.kept.promise ? "This promise ran out of time" : RAN_OUT, { expired: true, ...(!job.kept.promise && { again: "Start again" as const }) })
   }
   function arm(job: Going) {
     job.expiry = o.later(Math.max(0, job.until - now()), () => {
