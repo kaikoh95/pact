@@ -35,6 +35,9 @@ async function bring(): Promise<Paired[] | undefined> {
 }
 const NAMES = "pact.names"
 
+/** The Mac this browser shows from now on. */
+export const choose = (meet: string) => store(CHOSEN, meet)
+
 const stored = (key: string) => {
   try {
     return localStorage.getItem(key) ?? undefined
@@ -51,7 +54,7 @@ const store = (key: string, value: string) => {
 }
 const names = (): Record<string, string> => JSON.parse(stored(NAMES) ?? "{}")
 
-function Alone({ title, children }: { title: string; children?: ReactNode }) {
+export function Alone({ title, children }: { title: string; children?: ReactNode }) {
   useEffect(() => {
     document.title = `${title} · Pact`
   }, [title])
@@ -167,6 +170,12 @@ function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; 
 
 let session: ReturnType<typeof enter> | undefined
 let answered = false // what came back from signing in has been used
+/** What came back from signing in, for whichever page takes it first. It counts once. */
+export function takeBack<T>(back: T | undefined): T | undefined {
+  const came = answered ? undefined : back
+  answered = true
+  return came
+}
 const added = adding("linked") // this tab has just handed a Mac its sign-in, so that Mac is about to be here
 
 function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]; removed: () => void; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
@@ -374,8 +383,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
       const mine = await kept().catch(() => [] as Paired[])
       let who = await signedIn().catch(() => undefined)
       // What came back from signing in counts once.
-      const came = answered ? undefined : back
-      answered = true
+      const came = takeBack(back)
       if (came && "code" in came) who = await finish(came).catch((error: Error) => (setWhy(error.message), who))
       else if (came && !who) setWhy("Signing in didn’t finish. Try again.")
       if (over) return

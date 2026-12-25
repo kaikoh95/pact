@@ -4,6 +4,27 @@ Pact keeps its landing page's email list in its own `pact` schema. You can insta
 
 The page adds an address by calling `pact.register_interest` with the project's publishable key. The function stores the address in lower case with the time, answers the same whether or not it was already there, and refuses a malformed address. It takes at most 100 calls an hour from everyone together. No table can be read or written through the Data API.
 
+## Invitations by email
+
+“A second yes” can invite someone by email instead of by a link that you pass on. That needs sign-in (the portal's `SUPABASE_URL`, `SUPABASE_KEY` and `PASSPORT_CLIENT`) and three things from here:
+
+- the migration `pact_invite`, which keeps an open invitation for at most seven days: a hash of its code, a hash of the code with the invited address, the inviting account's id, and after it is accepted the accepting browser's public key and account name. No address is stored. Only the function's role reaches it.
+- the Edge Function [pact-invite](functions/pact-invite), which sends the mail through [Resend](https://resend.com) and lets only the invited address accept. It sends for a signed-in, confirmed account only, its own fixed words only, with a link to the portal named in its own settings, one mail in 30 seconds and five a day for an account, and fifty an hour altogether.
+- the function's settings, as secrets of your project. Their values are yours and belong in no file here.
+
+| Secret | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | Your Resend key, for a domain you have verified there. |
+| `PACT_INVITE_FROM` | The sender, such as `Pact <pact@example.com>`. |
+| `PACT_PORTAL` | Your portal's origin, the same as `PORTAL` in `relay/.env`. The mail's link goes there and nowhere else. |
+
+```sh
+supabase secrets set RESEND_API_KEY=... PACT_INVITE_FROM=... PACT_PORTAL=https://pact.example.com
+supabase functions deploy pact-invite
+```
+
+Then put the function's address, `https://YOUR_PROJECT_REF.supabase.co/functions/v1/pact-invite`, in `relay/.env` as `INVITE_URL` and deploy the portal. Without `INVITE_URL` nothing calls the function, and the invitation is a link as before.
+
 ## Check an installation locally
 
 Install Docker and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). From the repository root, run the same checks as the [database workflow](../.github/workflows/supabase.yml).
@@ -14,7 +35,7 @@ docker exec -i supabase_db_pact-standalone psql -X -q -v ON_ERROR_STOP=1 -U post
 supabase stop
 ```
 
-The local configuration uses PostgreSQL 17 on port 57452 and no seeds. The checks verify privileges, the fixed search path, the single lower-case row and the limit. These commands require no linked project. The public workflow runs on a fresh GitHub-hosted runner for changes under `supabase/` and can also be started manually. It does not deploy.
+The local configuration uses PostgreSQL 17 on port 57452 and no seeds. The checks verify privileges, the fixed search path, the single lower-case row and the limit, and that an invitation is reached by the function's role alone and accepted only for the address it was sent to. These commands require no linked project. The public workflow runs on a fresh GitHub-hosted runner for changes under `supabase/` and can also be started manually. It does not deploy.
 
 ## Install on your own hosted project
 

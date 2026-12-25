@@ -87,7 +87,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .away { position: fixed; z-index: 15; left: 50%; bottom: 14px; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); padding: 10px 20px; border-radius: 999px; font-weight: 600; font-size: .9375rem; text-align: center; animation: appear .3s }
 .alone { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 24px; text-align: center }
 .alone h1 { font-size: 1.75rem; max-width: 18em }
-.alone p { color: var(--soft) }
+.alone p { max-width: 34em; color: var(--soft) }
 
 @media (max-width: 61.99em) {
   #root { grid-template-columns: minmax(0, 1fr); align-content: start }
@@ -222,6 +222,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .numbered li { display: flex; gap: 14px; align-items: baseline; counter-increment: step }
 .numbered li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: .8125rem; font-weight: 700; background: var(--warm); color: var(--on-warm) }
 .buttons.end { justify-content: flex-end }
+.address { overflow-wrap: anywhere }
 .draft { display: flex; flex-direction: column; gap: 10px; height: min(15rem, 32dvh); overflow: auto; padding: 12px 14px; border-radius: 16px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
 
 @media (max-width: 62em) { .job-columns { grid-template-columns: minmax(0, 1fr) } }

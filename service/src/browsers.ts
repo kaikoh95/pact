@@ -8,7 +8,7 @@ import type { Hands } from "./hands.ts"
 import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
-import { openAccount } from "./account.ts"
+import { approved, openAccount } from "./account.ts"
 import { portalPages } from "./portal-address.ts"
 import { openNotices, pushAllowed } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
@@ -55,6 +55,7 @@ export function openBrowsers(o: {
   mine: {
     person: string // the id a paired browser of the person's own signs as
     name(): string
+    currency?(): string // what their amounts are in, for an invitation that names one
     limits(details: Commands["limits"][0], from?: string): Promise<void>
     macName?(): string // this Mac's, as a signed-in browser is shown it
     wider?(what: "device" | "mac" | "second" | "spoken" | "signIn", from: string): void // writes down what a paired browser asked that widens power
@@ -75,6 +76,8 @@ export function openBrowsers(o: {
 }): {
   handlers: Partial<Handlers>
   second: Seconding
+  /** A second yes by email, as the page of limits shows it: whether it can be, the open invitation, and until when no mail goes. */
+  invite(): { byEmail?: true; invited?: { to: string; until: number }; mailAfter?: number }
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
@@ -83,13 +86,18 @@ export function openBrowsers(o: {
   if (!o.at) {
     o.views.provide("browsers", () => null)
     o.views.provide("account", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, invite: () => ({}), seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   const portal = openPortal({
     home: o.home, at, now: o.now, owner: o.mine.name,
     leaving: id => o.friends?.ending(id),
     link: said => account.linked(said),
+    // A mailed invitation: whoever sent the mail says which browser the invited address accepted with.
+    async approve(code, them) {
+      const { status, said } = await account.invite("state", { kind: "second", code })
+      return status === 200 && approved(said, them, o.now()) ? { name: typeof said.name === "string" ? said.name : "" } : undefined
+    },
     // The one who says a second yes counts from their pairing, and takes the place of who did before.
     paired({ id, key, name }, visit) {
       if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)
@@ -97,6 +105,10 @@ export function openBrowsers(o: {
       o.second.called.put(id, visit.name)
       for (const other of portal.list()) if (other.what === "second" && other.id !== id) portal.end(other.id)
       o.second.set({ cents: visit.cents, from: id, key })
+      // An invitation that was mailed has done its work, or isn't wanted any more.
+      const open = portal.mailed()
+      if (open) portal.drop(open.id)
+      if (open || visit.to !== undefined) void account.invite("cancel", { kind: "second" })
     },
   })
   const offFriends = o.friends?.bind({ list: portal.list, end: portal.end, onChange: portal.onChange })
@@ -124,7 +136,7 @@ export function openBrowsers(o: {
   // Signing in to the person's account: a browser signed in to the same one is let in as a paired one of their own.
   const account = openAccount({
     home: o.home, at, now: o.now, later, portal, mac: () => o.mine.macName?.() ?? "Mac",
-    changed: () => o.views.changed("account"),
+    changed: () => { o.views.changed("account"); o.views.changed("limits") },
     added: id => o.mine.wider?.("signIn", id),
   })
   o.views.provide("account", account.seen)
@@ -186,6 +198,10 @@ export function openBrowsers(o: {
         await handlers.browser!(details)
         if (second) o.mine.wider?.("second", who.id)
       }
+      own.inviteSecond = async details => {
+        await handlers.inviteSecond!(details)
+        if (!Object.hasOwn(Object(details), "cancel")) o.mine.wider?.("device", who.id)
+      }
       own.code = async details => {
         // for this browser's own copy on the Home Screen: it came over the sealed line, so nobody compares words
         const got = details.what === "mine" && details.home === true ? await code({ what: "mine", home: true }) : await handlers.code!(details)
@@ -227,8 +243,57 @@ export function openBrowsers(o: {
     const { code, until } = await portal.code(visit)
     return { code: `${portalPages(at)}#pair=${code}`, until }
   }
+  // Whoever mails the invitation waits this long between two of one account's. The page says so and doesn't try.
+  const MAIL_WAIT = 30_000
+  let mailedAt = -Infinity
+  const NOT_SENT: Record<string, string> = {
+    soon: "An invitation just went out. You can send again in 30 seconds.",
+    day: "That is five invitations today. Try again tomorrow.",
+    busy: "Too many invitations are going out right now. Try again in an hour.",
+    self: "That is your own address. A second yes comes from someone else.",
+  }
+  async function mail(to: string, cents: number, code: string) {
+    const { status, said } = await account.invite("send", { kind: "second", to, cents, currency: o.mine.currency?.() ?? "USD", code })
+    if (status === 200) {
+      mailedAt = o.now()
+      later(MAIL_WAIT, () => o.views.changed("limits"))
+      return
+    }
+    if (status === 429 && said.why === "soon") mailedAt = o.now() // somewhere else of theirs sent one
+    throw new Sorry(status === 401 ? "This Mac’s sign-in has ended. Sign in again in Settings, then invite them."
+      : NOT_SENT[String(said.why)] ?? (status === 400 ? "Pact couldn’t send to that address. Check it and try again." : "Pact couldn’t send the invitation. Check that this Mac is online, then try again."))
+  }
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
+    async inviteSecond(details) {
+      const said = Object(details) as { email?: unknown; cents?: unknown; again?: unknown; cancel?: unknown }
+      const open = portal.mailed()
+      try {
+        if (said.cancel === true) {
+          if (open) portal.drop(open.id)
+          return void account.invite("cancel", { kind: "second" }).catch(() => {}) // without it, it ends by itself in a week
+        }
+        if (!account.mails()) throw new Sorry("Invitations by email aren’t available right now. Check that this Mac is signed in.")
+        if (said.again === true) {
+          if (!open) throw new Sorry("That invitation has ended. Invite them again.")
+          return await mail(open.to, open.cents, open.code)
+        }
+        const to = typeof said.email === "string" ? said.email.trim().toLowerCase() : "", { cents } = said
+        if (typeof cents !== "number" || !Number.isSafeInteger(cents) || cents < 0) throw new Sorry(NOT_UNDERSTOOD)
+        if (to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) throw new Sorry("Write their email address, such as sam@example.com.")
+        if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
+        if (o.now() < mailedAt + MAIL_WAIT) throw new Sorry(NOT_SENT.soon!)
+        if (open) portal.drop(open.id) // one invitation at a time: the newest
+        const { code } = await portal.code({ what: "second", cents, name: to, to })
+        try { await mail(to, cents, code) } catch (error) {
+          const made = portal.mailed()
+          if (made) portal.drop(made.id) // nothing went out, so nothing waits
+          throw error
+        }
+      } finally {
+        o.views.changed("limits")
+      }
+    },
     async code(details) {
       if (details.what === "friend" && !o.friends) throw new Sorry("Friends come in a later version.")
       let visit: Visit = details.what === "friend" ? o.friends!.invite(details) : { what: "mine" }
@@ -262,6 +327,14 @@ export function openBrowsers(o: {
         changes.add(listen)
         return () => void changes.delete(listen)
       },
+    },
+    invite() {
+      const open = portal.mailed()
+      return {
+        ...account.mails() && { byEmail: true as const },
+        ...open && { invited: { to: open.to, until: open.until } },
+        ...o.now() < mailedAt + MAIL_WAIT && { mailAfter: mailedAt + MAIL_WAIT },
+      }
     },
     seen(window, showing, mac) {
       if (mac && showing) macs.add(window)

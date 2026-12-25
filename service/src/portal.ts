@@ -17,7 +17,8 @@ import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 // home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
-export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
+// to: the address a second yes was invited at by email. Its code is kept, and what the mail's sender says lets them in
+export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string; to?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string } // by: who was asked to bring them
 export type { Browser }
 export type Asking = { id: string; name: string; words: string[]; by?: string; note?: string } // a browser or a person that waits for a yes. note: what to say beside the question
 export type Member = { id: string; print: string; key: string } // another Mac of a circle: who may come in beside the browsers
@@ -37,10 +38,16 @@ type Saved = { me: { secret: string; public: string }; meet: string; browsers: K
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
 
 const CODE_LASTS = 120_000
-/** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. */
-export const codeLasts = (visit: Visit, lasts?: number): number => (visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
-/** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own. */
-export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true)
+export const MAIL_LASTS = 7 * 86_400_000
+/** Whether the code went out in an email, to the one address that may use it. */
+export const mailed = (visit: Visit): visit is Extract<Visit, { what: "second" }> & { to: string } => visit.what === "second" && visit.to !== undefined
+/** How long a code works, by what it is for. The Home Screen's: ten minutes, to add the page and open it there. A mailed one: a week. */
+export const codeLasts = (visit: Visit, lasts?: number): number => (mailed(visit) ? MAIL_LASTS : visit.what === "mine" && visit.home ? 600_000 : lasts ?? CODE_LASTS)
+/** Whether the person is asked to compare three words. Not for a code that came over a sealed line of their own, nor
+ *  for a mailed one: whoever sent the mail says which browser the invited address accepted with. */
+export const needsWords = (visit: Visit): boolean => !(visit.what === "mine" && visit.home === true) && !mailed(visit)
+/** Whether a code is still good after somebody came with it. A circle's and a mailed one: until they are let in or its time is over. */
+export const worksAgain = (visit: Visit): boolean => visit.what === "circle" || mailed(visit)
 const ASK_LASTS = 120_000
 const CODES = 5 // at once, of each kind
 const WORDS = 20 // how often one circle's code can be opened by whoever opened it first
@@ -95,6 +102,8 @@ export function openPortal(o: {
   lasts?: number // how long a code works, when it is longer than usual. It is then kept across a restart
   guest?(hello: Uint8Array, visit: Extract<Visit, { what: "circle" }>, them: Uint8Array): Guest // needed for a circle's codes
   link?(said: { state?: unknown; code?: unknown }): void // the answer to this Mac's own sign-in, handed on by the portal's page
+  /** Whether the invited address accepted a mailed code with this key, and what they are called. Without it nobody comes in by mail. */
+  approve?(code: string, them: string): Promise<{ name: string } | undefined>
 }) {
   const path = join(o.home, "portal.json")
   const saved = load(path)
@@ -147,8 +156,9 @@ export function openPortal(o: {
 
   /** Codes that outlast a restart are written down as they are now. */
   function noteCodes() {
-    if (o.lasts === undefined) return
-    saved.codes = [...codes.values()].filter(c => o.now() <= c.until).map(c => ({ ...c, secret: b64(c.secret) }))
+    const keep = [...codes.values()].filter(c => o.now() <= c.until && (o.lasts !== undefined || mailed(c.visit)))
+    if (o.lasts === undefined && !keep.length && !saved.codes?.length) return
+    saved.codes = keep.map(c => ({ ...c, secret: b64(c.secret) }))
     note()
   }
 
@@ -208,7 +218,7 @@ export function openPortal(o: {
     const member = browser ? undefined : members.find(m => m.print === print)
     const code = browser || member ? undefined : codes.get(print)
     const circle = code?.visit.what === "circle"
-    if ((!circle || o.now() > code!.until) && codes.delete(print)) noteCodes() // a browser's code works once
+    if (code && (!worksAgain(code.visit) || o.now() > code.until) && codes.delete(print)) noteCodes() // a browser's code works once
     if (!browser && !member && !(code && o.now() <= code.until)) return tell({ close: n })
 
     const line: Line = { print, browser: browser?.id, member: member?.id, ...circle && { code: print }, feed: () => {} }
@@ -324,7 +334,7 @@ export function openPortal(o: {
       const said = aboutOf(about.hello)
       if (saved.browsers.some(b => b.print === said.print)) throw new Error("a pass that another browser has")
       name = said.name
-      yes = () => {
+      const pairAs = (visit: Exclude<Visit, { what: "circle" }>) => {
         const browser: Kept = {
           id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
@@ -342,6 +352,22 @@ export function openPortal(o: {
         letIn() // before the browser hears of it, so that it can come at once
         done()
         sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() }, ...visit.what === "friend" && { as: "friend", of: o.owner?.() } }))
+      }
+      yes = () => pairAs(visit)
+      if (mailed(visit)) {
+        // No words: only the browser that the invited address accepted with is let in. Anyone else leaves the code as it was.
+        line.sealed = sealed
+        const asked = o.approve?.(writeCode({ meet, mac: me.public, secret: code.secret }), b64(about.them)) ?? Promise.resolve(undefined)
+        return void asked.catch(() => undefined).then(who => {
+          if (lines.get(n) !== line || codes.get(print) !== code) return
+          if (!who) {
+            sealed.send(0, JSON.stringify({ paired: false }))
+            return shut(n)
+          }
+          pairAs({ ...visit, name: plain(who.name) || visit.to })
+          used()
+          changed()
+        }).catch(() => {}) // what couldn't be written down wasn't let in, and was told so
       }
     }
     line.sealed = sealed
@@ -491,7 +517,7 @@ export function openPortal(o: {
       const secret = new Uint8Array(randomBytes(16)), print = printOf(passOf(secret)), until = o.now() + codeLasts(visit, o.lasts)
       codes.set(print, { secret, until, visit })
       // a phone's oldest goes. A circle's was refused above, and those whose time is over go anyway
-      for (const [old, c] of codes) if (codes.size > CODES && (visit.what !== "circle" || o.now() > c.until) && codes.delete(old)) tell({ forget: old })
+      for (const [old, c] of codes) if (codes.size > CODES && old !== print && (!worksAgain(c.visit) || o.now() > c.until) && (visit.what !== "circle" || o.now() > c.until) && codes.delete(old)) tell({ forget: old })
       const there = new Promise<boolean>(done => {
         const off = later(ANSWERED, () => known.get(print)?.(false))
         known.set(print, yes => {
@@ -500,7 +526,7 @@ export function openPortal(o: {
           done(yes)
         })
       })
-      tell({ once: { print, until, ...visit.what === "circle" && { again: true } } })
+      tell({ once: { print, until, ...worksAgain(visit) && { again: true } } })
       if (!await there) {
         codes.delete(print)
         throw new Sorry(UNREACHED)
@@ -568,6 +594,10 @@ export function openPortal(o: {
     asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, note }) => ({ id, name, words, ...by !== undefined && { by }, ...note !== undefined && { note } })),
     /** The codes that still work, and taking one back. The meeting point may still open a line for it, which is then shut. */
     codes: (): { id: string; until: number; note?: string }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until, ...c.note !== undefined && { note: c.note } })),
+    /** The mailed invitation to say a second yes that is still open, with its code as it was sent. */
+    mailed(): { id: string; to: string; cents: number; until: number; code: string } | undefined {
+      for (const [id, c] of codes) if (mailed(c.visit) && o.now() <= c.until) return { id, to: c.visit.to, cents: c.visit.cents, until: c.until, code: writeCode({ meet, mac: me.public, secret: c.secret }) }
+    },
     drop(id?: string): void {
       for (const ask of [...asks.values()]) if (ask.code !== undefined && (id === undefined || ask.code === id)) ask.no()
       for (const [n, line] of lines) if (line.code !== undefined && (id === undefined || line.code === id)) shut(n)

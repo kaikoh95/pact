@@ -297,7 +297,11 @@ export type Views = {
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
   recipes: RecipeLine[]
-  limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true; offNames?: Record<string, string> } // offNames: what the switched-off apps are called on this Mac
+  limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true; offNames?: Record<string, string> // offNames: what the switched-off apps are called on this Mac
+    byEmail?: true // a second yes is invited by email here: this Mac is signed in, and its portal has a place that sends the mail
+    invited?: { to: string; until: number } // the invitation that is open: the address it went to, and until when it works
+    mailAfter?: number // no invitation is mailed before this moment: a short wait after each one
+  }
   machine: Machine // measured only while somebody is looking at it
   ais: Ai[]
   likes: Like[]
@@ -368,6 +372,7 @@ export type Commands = {
   give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
   keepShowing: [{ job: string; to: string; on: boolean }, void] // the owner's tick: this friend goes on seeing the window while the owner is in control
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
+  inviteSecond: [{ email: string; cents: number } | { again: true } | { cancel: true }, void] // a second yes, invited by email. Only that address can accept. again: the same mail once more. cancel: the invitation is taken back
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }] // asked: the starter is asked first, and there is no code yet // person, from: an introduction. code: the whole link
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }] // without words: the other Mac is away, see the view "joining"
   stopJoining: [{ id: string }, void]

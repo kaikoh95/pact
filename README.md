@@ -93,10 +93,15 @@ pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL i
 | `SUPABASE_KEY` | That project's publishable key. |
 | `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. A sign-in that comes back there is sent on to `/portal/`. |
 | `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
+| `INVITE_URL` | Optional. The address of the `pact-invite` function in that project, which mails an invitation to say a second yes: `https://<project>.supabase.co/functions/v1/pact-invite`. See [Invitations by email](supabase/README.md#invitations-by-email). Empty: that invitation is a link you pass on yourself. |
 
 Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project
 needs that turned on and the client registered. Leave the sign-in settings empty and the portal offers pairing with a
 code only, which needs no account anywhere.
+
+With `INVITE_URL` set and the Mac signed in, “A second yes” asks for an email address instead of a name, and only that
+address can accept. The function, its table and its mail are in [supabase](supabase/README.md#invitations-by-email).
+Its mail provider's key, the sender and the portal's origin are secrets of your own project, never in this repository.
 
 The app uses the portal it was built for. `PACT_PORTAL` names another one for a single start. Built without a
 `relay/.env`, it has no portal.

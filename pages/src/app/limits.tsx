@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { asks } from "../../../engine/src/asks.ts"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import type { Views } from "../../../service/src/contract.ts"
@@ -80,13 +80,30 @@ function SecondYes({ limits }: { limits: Mine }) {
   const [inviting, setInviting] = useState<{ name: string; cents: number }>()
   const [removing, setRemoving] = useState(false)
   const { why, run, say, busy } = useAction()
-  const { second, secondName, secondLeft } = limits
+  const { second, secondName, secondLeft, byEmail, invited, mailAfter } = limits
+  // After a mail no other goes for a short while. The line says how long, once, and goes when the wait is over.
+  const [, look] = useState(0)
+  const wait = mailAfter === undefined ? 0 : Math.ceil((mailAfter - Date.now()) / 1000)
+  useEffect(() => {
+    if (wait <= 0) return
+    const over = setTimeout(() => look((n) => n + 1), mailAfter! - Date.now() + 50)
+    return () => clearTimeout(over)
+  }, [mailAfter])
+  const waiting = wait > 0 && (
+    <p className="note" role="status">
+      You can send again in {wait} {wait === 1 ? "second" : "seconds"}.
+    </p>
+  )
   const theirs = browsers?.list.find((one) => one.id === second?.from)
   const sum = second && written({ cents: second.cents, currency: limits.currency }, limits.currency)
   function invite(event: FormEvent) {
     event.preventDefault()
     const cents = typedCents(amount, limits.currency)
     if (cents === undefined) return say(HOW)
+    if (byEmail) {
+      if (!/^\S+@\S+\.\S{2,}$/.test(name.trim())) return say("Write their email address, such as sam@example.com.")
+      return void run(async () => (await send("inviteSecond", { email: name.trim(), cents }), setName(""), setAmount("")))
+    }
     if (!name.trim()) return say("Write their name.")
     say(undefined)
     setInviting({ name: name.trim(), cents })
@@ -126,14 +143,38 @@ function SecondYes({ limits }: { limits: Mine }) {
           </p>
         </>
       ) : null}
-      {(!second || secondLeft) && (
+      {(!second || secondLeft) && invited && (
+        <>
+          <p>
+            Invitation sent to <b className="address">{invited.to}</b>. Until they accept, only you are asked. Works until {new Date(invited.until).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}.
+          </p>
+          <div className="buttons">
+            <Button busy={busy} disabled={wait > 0} onClick={() => void run(() => send("inviteSecond", { again: true }))}>
+              Send again
+            </Button>
+            <Button busy={busy} onClick={() => void run(() => send("inviteSecond", { cancel: true }))}>
+              Cancel
+            </Button>
+          </div>
+          {waiting}
+        </>
+      )}
+      {(!second || secondLeft) && !invited && (
         <form className="stack" onSubmit={invite}>
           <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>
           <div className="inline">
-            <input className="field" aria-label="Their name" placeholder="Their name" maxLength={40} value={name} onChange={(event) => (say(undefined), setName(event.target.value))} />
+            {byEmail ? (
+              <input className="field" type="email" autoComplete="off" aria-label="Their email" placeholder="Their email" maxLength={254} value={name} onChange={(event) => (say(undefined), setName(event.target.value))} />
+            ) : (
+              <input className="field" aria-label="Their name" placeholder="Their name" maxLength={40} value={name} onChange={(event) => (say(undefined), setName(event.target.value))} />
+            )}
             <input className="field" inputMode="decimal" aria-label="Above this amount" placeholder="Above this amount" value={amount} onChange={(event) => (say(undefined), setAmount(event.target.value))} />
-            <Button submit>Invite</Button>
+            <Button submit busy={byEmail ? busy : undefined} disabled={byEmail && wait > 0}>
+              Invite
+            </Button>
           </div>
+          {byEmail && <p className="note">They get an email. Only that address can accept.</p>}
+          {byEmail && waiting}
         </form>
       )}
       <Problem why={why} />

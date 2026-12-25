@@ -37,7 +37,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
   live: true, touch: true, keys: true, enter: true,
   notices: true, limits: true, second: true,
-  code: true, pair: true,
+  code: true, pair: true, inviteSecond: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, // 0.3
