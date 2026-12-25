@@ -46,6 +46,14 @@ export function openKeys(home: string, device: string): Keyring {
   return keys
 }
 
+/** A new key for the person's Pact, under a new name: what the old one signed stays as it was signed. Written down
+ *  before anything uses it. */
+export function resetPact(home: string, keys: Keyring): void {
+  const pact: Pair = { id: newId(), ...newKeys(randomBytes(32)) }
+  writeSafe(join(home, "keys.json"), JSON.stringify({ ...keys, pact }))
+  keys.pact = pact
+}
+
 /** A check for one secret that takes the same time however much of a guess is right. Too short a secret matches nothing. */
 export function sameSecret(secret: string | undefined): (guess: string) => boolean {
   const right = secret && secret.length >= 16 ? createHash("sha256").update(secret).digest() : undefined

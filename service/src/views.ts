@@ -5,6 +5,7 @@ import { why } from "../../engine/src/why.ts"
 import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { asRead } from "./recordings.ts"
+import { PRACTICE } from "./practice.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -228,14 +229,14 @@ export function storeViews(views: Views, o: {
   }
   views.provide("now", nowView)
   // history/<how many>/<what the title has to hold>: the newest of them, and how many there are in all, so that a
-  // phone is sent a few and asks for more.
+  // phone is sent a few and asks for more. What was tried in Practice was never real work, so it isn't in it.
   views.provide("history/", name => {
     const [count = "", search = ""] = rest(name).split("/")
     const many = Number(count)
     if (!Number.isSafeInteger(many) || many < 1 || many > 100_000) return null
     let wanted: string
     try { wanted = decodeURIComponent(search).toLocaleLowerCase() } catch { return null }
-    const found = store.list("job").filter(job => over(job) && job.title.toLocaleLowerCase().includes(wanted)).sort(newest)
+    const found = store.list("job").filter(job => over(job) && job.circle !== PRACTICE && job.title.toLocaleLowerCase().includes(wanted)).sort(newest)
     return { jobs: found.slice(0, many).map(line), total: found.length }
   })
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)

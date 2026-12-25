@@ -1,4 +1,4 @@
-// A call in Try a room: the made-up friends speak with the Mac's own voices, so that a call can be tried by one person.
+// A call in Try an example: the made-up friends speak with the Mac's own voices, so that a call can be tried by one person.
 // No microphone is needed for it. Each friend comes on when the person does, says a sentence, and one of them answers
 // when the person says something. What they say is a script: no AI hears or writes any of it.
 import { newId } from "./keys.ts"

@@ -19,6 +19,7 @@ type Props = {
   needs?: boolean
   mood: Mood
   small?: boolean // resting
+  quiet?: boolean // nothing to say: the line shows only while the circle is pointed at, has the keyboard, or its list is open
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
@@ -27,7 +28,7 @@ type Props = {
   children?: ReactNode // the list
 }
 
-export function Circle({ kind, name, line, needs, mood, small, presence = "solid", open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, needs, mood, small, quiet, presence = "solid", open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -50,7 +51,7 @@ export function Circle({ kind, name, line, needs, mood, small, presence = "solid
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-small={small || undefined}>
+    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press}>
         <Face kind={kind} mood={mood} size={small ? 52 : 68} />
       </button>

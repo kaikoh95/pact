@@ -158,6 +158,9 @@ textarea.field { resize: vertical }
 .circle-line { display: inline-flex; align-items: center; gap: 6px; max-width: min(19rem, 100%); min-height: 30px; margin-top: 3px; padding: 0 12px 0 14px; border-radius: 999px; font-size: .8125rem; font-weight: 650 }
 .circle-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .circle-line[data-needs] { color: var(--amber) }
+/* With nothing to say there is only the circle. Its line keeps its place, so nothing moves when it shows. */
+.home[data-quiet] .circle-line { opacity: 0; pointer-events: none; transition: opacity .15s }
+.home[data-quiet]:is(:hover, :has(:focus-visible)) .circle-line { opacity: 1; pointer-events: auto }
 .home[data-presence="see"] .circle { opacity: .18 }
 @media (hover: none) { .home[data-presence="see"] .circle { opacity: .35 } } /* nothing points at it there to make it solid, so it stays easier to see */
 .home[data-presence="behind"] .circle { opacity: .35; pointer-events: none }

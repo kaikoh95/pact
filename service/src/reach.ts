@@ -30,7 +30,7 @@ export const AT_THE_MAC_ONLY: Partial<Record<keyof Commands, string>> = {
 
 /** Every command, and whether your own browser may ask for it. */
 export const COMMANDS: Record<keyof Commands, May> = {
-  ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, me: true, ai: true,
+  ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
   look: true, settings: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: false, door: false, // see AT_THE_MAC_ONLY
   show: true,

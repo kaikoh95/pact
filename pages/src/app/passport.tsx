@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Loading, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 
 /** A name shown with a way to change it. */
@@ -34,11 +35,71 @@ export function Named({ value, label, button, most, onSave }: { value: string; l
   )
 }
 
+/** The passport's number: dots until they ask to see it, and a way to copy it. It is no secret, only long. */
+function Print({ print }: { print: string }) {
+  const [shown, setShown] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const { why, run } = useAction()
+  useEffect(() => {
+    if (!copied) return
+    const over = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(over)
+  }, [copied])
+  const copy = () =>
+    void run(async () => {
+      await navigator.clipboard.writeText(print).catch(() => Promise.reject(new Error("The number couldn’t be copied. Try again.")))
+      setCopied(true)
+    })
+  return (
+    <>
+      <p className="print">
+        <span className="hidden">{shown ? "Passport number " : "Passport number, not shown"}</span>
+        <span aria-hidden={!shown || undefined}>{shown ? print : print.replace(/\S/g, "•")}</span>
+        <button type="button" className="link" aria-label="Show the passport number" aria-pressed={shown} onClick={() => setShown(!shown)}>
+          <Icon name={shown ? "eye-off" : "eye"} size={18} />
+        </button>
+        <button type="button" className="link" aria-label="Copy the passport number" onClick={copy}>
+          <Icon name={copied ? "check" : "copy"} size={18} />
+        </button>
+        <span className="print-copied" role="status">
+          {copied ? "Copied" : ""}
+        </span>
+      </p>
+      <Problem why={why} />
+    </>
+  )
+}
+
+/** What a reset does, before it is done. Cancel is where the keyboard starts. */
+function Reset({ onClose }: { onClose: () => void }) {
+  const { busy, why, run } = useAction()
+  return (
+    <Dialog title="Reset your passport?" onClose={onClose}>
+      <ul className="reset-does">
+        <li>Your Pact gets a new key, so your passport gets a new number. The old one never comes back.</li>
+        <li>Nothing may be going on: stop your jobs first, or let them finish.</li>
+        <li>Your history stays, and what was signed with the old passport can still be checked.</li>
+        <li>Your circles, rooms, recipes and paired browsers stay as they are.</li>
+      </ul>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button autoFocus onClick={onClose}>
+          Cancel
+        </Button>
+        <Button look="danger" busy={busy} onClick={() => void run(async () => (await send("resetPassport", {}), onClose()))}>
+          Reset passport
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
 const CHECK = (name: string) => [`It’s acting for ${name}`, "What it’s allowed to do", "Nothing was changed"]
 const PRIVATE = ["What’s on your screen", "The most you’d pay", "Your passwords"]
 
 export function Passport() {
   const me = useView("me")
+  const [resetting, setResetting] = useState(false)
   return (
     <Page wide title="Passport">
       {!me && <Loading />}
@@ -49,10 +110,7 @@ export function Passport() {
               <Face kind={me.avatar} size={168} label={me.pact} />
               <h2 id="bearer">{me.name}</h2>
               <p>Answers for this Pact</p>
-              <p className="print">
-                <span className="hidden">Passport number </span>
-                {me.print}
-              </p>
+              <Print print={me.print} />
               <Chip tone={me.paused ? "warm" : "good"}>
                 {!me.paused && <Icon name="check" size={14} />}
                 {me.paused ? "Paused" : "Valid"}
@@ -64,6 +122,11 @@ export function Passport() {
               {me.paused ? "Resume passport" : "Pause passport"}
             </Act>
             <p className="note">Pausing stops everything at once, until you resume it.</p>
+            <Button look="danger" icon="triangle-alert" onClick={() => setResetting(true)}>
+              Reset passport
+            </Button>
+            <p className="note">Resetting gives your Pact a new key and number. It can’t be undone.</p>
+            {resetting && <Reset onClose={() => setResetting(false)} />}
           </div>
           <div className="passport-lists">
             <section aria-labelledby="check">

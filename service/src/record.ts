@@ -69,10 +69,11 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
   const logs = new Map<Id, Log>()
   const listeners = new Set<(log: Id) => void>()
 
-  const signers: { [as in "person" | "pact" | "gate"]: { by: Signer; secret: string } } = {
-    person: { by: { as: "person", id: keys.person.id, device: keys.person.device }, secret: keys.person.secret },
-    pact: { by: { as: "pact", id: keys.pact.id }, secret: keys.pact.secret },
-    gate: { by: { as: "gate", id: keys.gate.id }, secret: keys.gate.secret },
+  // Read when something is signed: a passport that was reset has another key.
+  const signers: { [as in "person" | "pact" | "gate"]: () => { by: Signer; secret: string } } = {
+    person: () => ({ by: { as: "person", id: keys.person.id, device: keys.person.device }, secret: keys.person.secret }),
+    pact: () => ({ by: { as: "pact", id: keys.pact.id }, secret: keys.pact.secret }),
+    gate: () => ({ by: { as: "gate", id: keys.gate.id }, secret: keys.gate.secret }),
   }
 
   function open(id: Id): Log {
@@ -107,7 +108,7 @@ export function openRecord(home: string, keys: Keyring, now: () => number): Ledg
   }
 
   function write<B extends Body>(id: Id, as: keyof typeof signers, body: B): Entry<B> {
-    const signer = signers[as]
+    const signer = signers[as]()
     return put(id, signEvent(id, newId(), signer.by, body, signer.secret))
   }
 

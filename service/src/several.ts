@@ -27,6 +27,7 @@ import { leftOver, type CleanWindow, type FileLine } from "./parts.ts"
 import type { Private, RecipeKept } from "./private.ts"
 import { asRead, day, freeFile } from "./recordings.ts"
 import type { Ledger } from "./record.ts"
+import { PRACTICE } from "./practice.ts"
 import type { Group, Rooms, Under } from "./rooms.ts"
 import { openOwe } from "./share-job.ts"
 import { openSmall } from "./small-job.ts"
@@ -146,9 +147,11 @@ export function openSeveral(o: {
 
   // ---------- Small jobs: a share, and a friend's question that waits for a press ----------
 
-  const small = openSmall({ record: o.record, private: store, keys: o.keys, limits, now: o.now, changed: job => { o.views.changed("now"); o.views.changed(`job/${job}`) } })
+  const small = openSmall({ record: o.record, private: store, keys: o.keys, limits, now: o.now, circleOf: rooms.circleOf, changed: job => { o.views.changed("now"); o.views.changed(`job/${job}`) } })
   // a question doesn't outlive a restart: what asked is closed, and asks again
   for (const left of small.left()) if (!store.list("share").some(share => share.job === left.id)) small.close(left.id, "stopped", "Pact was restarted")
+  // 0.1.6 kept only the room of a small job. One from a practice room that is still here is marked as practice too.
+  for (const job of store.list("job")) if (job.apart && job.room !== undefined && job.circle === undefined && rooms.circleOf(job.room) === PRACTICE) store.put("job", job.id, { ...job, circle: PRACTICE }, job.id)
   const owe = openOwe({
     rooms, circles: o.circles, record: o.record, private: store, small, questions: o.jobs.desk.questions, limits, now: o.now, month: o.month,
     spent: () => o.jobs.desk.paid(), till: () => o.till?.active() ? o.till : undefined,

@@ -5,7 +5,7 @@ import type { Views } from "../../../service/src/contract.ts"
 import type { Limits as Set_ } from "../../../engine/src/types.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Chip, Loading, Problem, Switch } from "../look/button.tsx"
+import { Button, Card, Chip, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { day, time, understood } from "../look/words.ts"
 import { Remove } from "./browsers.tsx"
@@ -192,37 +192,34 @@ function Messages({ limits }: { limits: Mine }) {
   )
 }
 
-/** A few that many people have. Anything else is added by its address. */
-const APPS: [string, string][] = [
-  ["com.apple.Safari", "Safari"],
-  ["com.google.Chrome", "Chrome"],
-  ["com.apple.mail", "Mail"],
-  ["com.apple.MobileSMS", "Messages"],
-]
+/** What a few apps are called, for when the Mac isn't there to say. */
+const APPS: Record<string, string> = { "com.apple.Safari": "Safari", "com.google.Chrome": "Chrome", "com.apple.mail": "Mail", "com.apple.MobileSMS": "Messages" }
 const host = (words: string) => words.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0]!.toLowerCase()
 
+/** Everything is allowed until it is switched off here: only what they switched off is listed. */
 function Apps({ limits }: { limits: Mine }) {
   const { why, run } = useAction()
-  // Once seen, a site stays in the list while the page is open, so it can be switched straight back.
-  const [seen, setSeen] = useState<string[]>([])
-  const others = [...new Set([...seen, ...limits.off])].filter((one) => !APPS.some(([id]) => id === one))
-  const set = (id: string, on: boolean) => {
-    setSeen((seen) => [...new Set([...seen, ...limits.off])])
-    void run(() => send("limits", { off: on ? limits.off.filter((one) => one !== id) : [...limits.off, id] }))
-  }
   return (
     <section className="panel gel" aria-labelledby="apps">
       <h2 id="apps">Apps and sites</h2>
-      <ul className="lines">
-        {[...APPS, ...others.map((one): [string, string] => [one, one])].map(([id, name]) => (
-          <li key={id}>
-            <span>{name}</span>
-            <Switch label={name} on={!limits.off.includes(id)} onChange={(on) => set(id, on)} />
-          </li>
-        ))}
-      </ul>
+      <p className="note">Pact can use every app and site, unless you switch one off here.</p>
+      <Add label="An app’s name or a website" most={200} onAdd={(words) => send("limits", { off: [...new Set([...limits.off, host(words)])] })} />
+      {limits.off.length > 0 && (
+        <ul className="lines" aria-label="Switched off">
+          {limits.off.map((id) => {
+            const name = limits.offNames?.[id] ?? APPS[id] ?? id
+            return (
+              <li key={id}>
+                <span>{name}</span>
+                <button type="button" className="link small" aria-label={`Allow ${name} again`} onClick={() => void run(() => send("limits", { off: limits.off.filter((one) => one !== id) }))}>
+                  Allow again
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <Problem why={why} />
-      <Add label="Switch off a website" onAdd={(words) => send("limits", { off: [...new Set([...limits.off, host(words)])] })} />
     </section>
   )
 }

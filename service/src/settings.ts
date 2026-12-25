@@ -44,7 +44,7 @@ const only = (value: unknown, shape: Record<string, Check>): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, part]) => Object.hasOwn(shape, key) && shape[key]!(part))
 
 const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "done") }
-const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool }
+const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, askedOnce: bool }
 const freeShape = { what: oneOf("book", "send", "delete", "share", "sign_in"), where: text(200), until: whole }
 const limitsShape = {
   currency: (value: unknown) => typeof value === "string" && /^[A-Z]{3}$/.test(value),
@@ -64,6 +64,7 @@ export function openSettings(o: {
   firstName: () => string; macName: () => string; currency: () => string
   later?: (ms: number, done: () => void) => () => void // without it, the month turns at the next news
   second?: () => { name: string; here: boolean } | undefined // who says a second yes
+  resetKey?: () => void // a new key for their Pact, in place of the one in `keys`
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
   /** from: the paired browser that asked. What it loosens is written down with it. */
@@ -103,7 +104,7 @@ export function openSettings(o: {
   prove()
 
   const me = () => store.get("me", "me")!
-  const printed = createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
+  const printed = () => createHash("sha256").update(keys.pact.key).digest("hex").slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
 
   const changedSecond = new Set<() => void>()
   function setLimits(limits: Limits) {
@@ -129,11 +130,32 @@ export function openSettings(o: {
     return Object.keys(next).length === 3 && next.from === now.from && next.key === now.key && whole(next.cents) && (next.cents as number) <= now.cents
   }
 
+  // An app is switched off by what macOS knows it as, such as "com.apple.Notes". People know its name, so a name
+  // that an app on this Mac has is kept as that app, and the list shows the name again.
+  let apps: { name: string; bundle: string }[] = []
+  const sameApp = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  async function lookForApps() {
+    try { apps = (await hands.ask("apps", {}, { ms: 5000 })).apps.map(({ name, bundle }) => ({ name, bundle })) } catch { return false }
+    views.changed("limits")
+    return true
+  }
+  async function offAs(off: string[], before: string[]): Promise<string[]> {
+    const added = off.filter(one => !before.includes(one))
+    if (!added.length || !await lookForApps()) return off
+    return [...new Set(off.map(one => {
+      if (!added.includes(one)) return one
+      const app = apps.find(app => sameApp(app.bundle, one) || sameApp(app.name, one) || sameApp(`${app.name}.app`, one))
+      if (!app && !one.includes(".")) throw new Sorry("Pact found no app with that name on this Mac. For a website, enter its address.")
+      return app?.bundle ?? one
+    }))]
+  }
+
   async function changeLimits(details: Commands["limits"][0], from?: string) {
     for (const [list, what] of [[details?.people, "That name"], [details?.off, "That address"]] as const) {
       if (Array.isArray(list)) for (const one of list) fits(one, 200, what)
     }
     const before = store.get("limits", "limits")!
+    if (Array.isArray(details?.off) && details.off.every(one => typeof one === "string")) details = { ...details, off: await offAs(details.off, before.off) }
     const raised = (["freeCents", "oneCents", "monthCents"] as const).some(which => typeof details?.[which] === "number" && details[which] > before[which])
     const wider = from !== undefined && (raised || !stricter(Object(details)))
     const { second, spoken, ...rest } = Object(details) as Record<string, unknown>
@@ -167,7 +189,7 @@ export function openSettings(o: {
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
     const second = o.second?.()
-    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed, currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
+    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {
@@ -185,7 +207,8 @@ export function openSettings(o: {
     const stopped: Stopped[] = store.list("job").flatMap(job => store.list("step", job.id).flatMap(step =>
       step.state === "refused" ? [{ at: step.at, job: job.id, jobTitle: job.title, words: step.reason ?? step.words }] : []))
     const second = o.second?.()
-    return { ...limits, ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
+    const offNames = Object.fromEntries(limits.off.flatMap(one => { const app = apps.find(app => sameApp(app.bundle, one)); return app ? [[one, app.name]] : [] }))
+    return { ...limits, ...(second && { secondName: second.name, ...(!second.here && { secondLeft: true as const }) }), ...(limits.off.length && { offNames }), usedCents: record.spent(limits.currency, month()), stopped: stopped.sort((a, b) => b.at - a.at).slice(0, 20) }
   }, changed => {
     // one timer, for when the month turns under an open page. No timer waits longer than 24 days
     let cancel = () => {}
@@ -202,6 +225,7 @@ export function openSettings(o: {
   hands.onHere(here => {
     awake = true
     show()
+    if (here && store.get("limits", "limits")!.off.length) void lookForApps()
     if (here) hands.ask("switches", {}).then(now => { switches = { see: now.see, click: now.click, mic: now.mic }; show() }, () => {})
   })
   hands.onTold(told => {
@@ -263,6 +287,19 @@ export function openSettings(o: {
       }
       store.put("me", "me", { ...me(), paused: on })
       if (news && !on) tell()
+    },
+    /** A new passport: another key, so another number. Each job's record names the passport it was opened with, so
+     *  one that is still going keeps the old one and this waits for it. What is over stays signed as it was. */
+    async resetPassport(details) {
+      checked(details, {})
+      if (!o.resetKey) throw new Sorry("Pact can’t reset the passport here.")
+      if (store.list("job").some(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed")) throw new Sorry("Something is still going. Stop it or let it finish, then reset the passport.")
+      const had = Object.hasOwn(record.state(record.own).passports, keys.pact.id)
+      o.resetKey()
+      // their own log names the new one as it named the old one, paused if they are
+      if (had) passport()
+      if (had && me().paused) record.write(record.own, "person", { kind: "passport.paused" })
+      views.changed("me")
     },
   }
 

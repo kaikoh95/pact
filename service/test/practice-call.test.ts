@@ -1,4 +1,4 @@
-// A call in Try a room: which made-up friend says what, and when. Pure: no voice and no clock.
+// A call in Try an example: which made-up friend says what, and when. Pure: no voice and no clock.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { answerTo, ANSWERS, hellos, HELLOS, type Friend } from "../src/practice-call.ts"

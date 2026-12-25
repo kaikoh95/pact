@@ -192,6 +192,7 @@ export type Settings = {
   readAloud: boolean
   record: boolean
   offerRecipes: boolean
+  askedOnce?: boolean // they have opened the circle's list once, so its resting line needn't say "Ask Pact" any more
 }
 
 export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true } // who: "you", "pact", or a member's id
@@ -296,7 +297,7 @@ export type Views = {
   me: Me
   now: { jobs: JobLine[]; asks: Question[] }
   recipes: RecipeLine[]
-  limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true }
+  limits: Limits & { usedCents: number; stopped: Stopped[]; secondName?: string; secondLeft?: true; offNames?: Record<string, string> } // offNames: what the switched-off apps are called on this Mac
   machine: Machine // measured only while somebody is looking at it
   ais: Ai[]
   likes: Like[]
@@ -345,6 +346,7 @@ export type Commands = {
   carryOn: [{ job: string }, void] // after a restart, or when its AI has room again
   look: [Record<string, never>, void] // asks every AI again how it is
   pause: [{ on: boolean }, void] // the passport: everything, at once
+  resetPassport: [Record<string, never>, void] // a new key for their Pact, so a new number. Not while a job is going
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void] // opens the right page of the Mac's settings
   ai: [{ id: string; use: boolean; model?: string | null }, void]

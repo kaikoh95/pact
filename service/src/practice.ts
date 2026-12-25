@@ -1,4 +1,4 @@
-// Practice friends: "Try a room" on one Mac. Each is a real member, with keys, a card and a folder of its own, and
+// Practice friends: "Try an example" on one Mac. Each is a real member, with keys, a card and a folder of its own, and
 // runs the same rooms code as anyone. Its line is inside the Mac and a script answers instead of a person: no AI, no
 // meeting point, nothing real is bought. Their cards say practice, which no circle of real people takes, and Practice
 // has no invitations.

@@ -10,12 +10,13 @@ const LASTS = 8 * 24 * 3_600_000
 
 export type Small = ReturnType<typeof openSmall>
 
-export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; limits(): Limits; now(): number; changed?(job: Id): void }) {
+export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; limits(): Limits; now(): number; changed?(job: Id): void; circleOf?(room: Id): Id | undefined }) {
   const store = o.private
   const save = (job: JobKept) => { store.put("job", job.id, job, job.id); o.changed?.(job.id) }
   return {
     /** Opens it, with a grant to this person's own Pact under their limits as they are now. */
     open(title: string, line: string, room?: Id): { job: Id; grant: Id } {
+      const circle = room === undefined ? undefined : o.circleOf?.(room) // as a job asked for in the room keeps it
       const job = newId(), grant = newId(), opened = o.now(), lasts = opened + LASTS, { keys } = o
       o.record.write(job, "person", {
         kind: "pact.opened", terms: { goal: store.keep(title, job), members: [keys.person.id], opened, until: lasts },
@@ -23,7 +24,7 @@ export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; 
       })
       o.record.write(job, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: store.get("me", "me")?.avatar ?? "fire", ai: "" } })
       o.record.write(job, "person", { kind: "grant.given", grant: { id: grant, from: keys.person.id, to: keys.pact.id, limits: store.keep(JSON.stringify(o.limits()), job), until: lasts } })
-      save({ id: job, title: title.replace(/\s+/g, " ").slice(0, 60), line, state: "asking", wish: title, ai: "", control: "pact", plan: [], started: opened, grant, ...(room !== undefined && { room }), apart: true })
+      save({ id: job, title: title.replace(/\s+/g, " ").slice(0, 60), line, state: "asking", wish: title, ai: "", control: "pact", plan: [], started: opened, grant, ...(room !== undefined && { room }), ...(circle !== undefined && { circle }), apart: true })
       return { job, grant }
     },
     line(job: Id, line: string, state: "asking" | "waiting" = "waiting") {

@@ -87,8 +87,8 @@ function paint(all: boolean, only?: Window) {
 // Only what is seen and lively moves. The circle that waits behind the page holds still.
 const moving = (face: Window) => face.seen && !still() && lively(face.mood, performance.now() / 1000 - face.since) && !face.canvas.closest('[data-presence="behind"]')
 
-// Work goes on for as long as it takes, so it is drawn calmly. Opening its eyes, and every mood that soon settles, is not.
-const brief = (face: Window) => face.mood !== "working" || (face.woke && performance.now() / 1000 - face.since < LOOKS)
+// Work and sleep go on for as long as they take, so they are drawn calmly. Opening its eyes, and every mood that soon settles, is not.
+const brief = (face: Window) => (face.mood !== "working" && face.mood !== "resting") || (face.woke && performance.now() / 1000 - face.since < LOOKS)
 
 function tick(at: number) {
   next = undefined

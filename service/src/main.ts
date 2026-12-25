@@ -36,7 +36,7 @@ import { openFriends } from "./friends.ts"
 import { openFingers } from "./fingers.ts"
 import { openJobs, type Floor } from "./jobs.ts"
 import { openViewing } from "./viewing.ts"
-import { openDoor, openKeys, ours } from "./keys.ts"
+import { openDoor, openKeys, ours, resetPact } from "./keys.ts"
 import { openLine, Sorry, type Handlers } from "./line.ts"
 import { openMachine } from "./machine.ts"
 import { ownAddress } from "./own.ts"
@@ -184,6 +184,7 @@ export async function start(o: {
       record, private: store, hands, views, keys, now, later, macName, firstName,
       currency: () => currencyOf(ask("/usr/bin/defaults", ["read", "-g", "AppleLocale"])),
       second: () => browsers?.second.who(),
+      resetKey: () => resetPact(home, keys),
     })
 
     let runs = (): number[] => [] // the AIs' own processes, once there are jobs
@@ -374,6 +375,17 @@ export async function start(o: {
       toMain: () => macs.toMain() && (<T>(what: string, details: unknown) => macs.askMain<T>(what, details)!),
     })
     held = () => several.owe.held()
+    // Practice is over, or removed: what was asked in it goes from Now. It stays out of the history, see views.ts.
+    const endPractice = () => {
+      if (shared.list().some(room => room.circle === PRACTICE && room.state !== "over")) return
+      for (const job of store.list("job")) {
+        if (job.circle !== PRACTICE || job.state === "done" || job.state === "stopped" || job.state === "failed") continue
+        if (job.apart) jobs.desk.questions.withdraw(job.id, "moot") // whoever asked it closes it
+        else void jobs.handlers.stop({ job: job.id }).catch(() => {})
+      }
+    }
+    closing.push(shared.onChange(room => { if ((shared.circleOf(room) ?? PRACTICE) === PRACTICE) endPractice() }))
+    endPractice()
     closing.push(store.onChange(kind => { if (kind === "limits") several.owe.limitsChanged() })) // a yes to a share that no longer fits is taken back
     closing.push(() => several.close())
     // ---------- 0.5: calls ----------
@@ -534,7 +546,7 @@ export async function start(o: {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }
           const people = practice.start()
-          const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try a room", people, rule: { by: "all" }, minutes: 120 })
+          const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try an example", people, rule: { by: "all" }, minutes: 120 })
           return { circle: PRACTICE, room }
         },
         // Practice has no invitations and nobody to hand it to: all that can be done with it is to remove it

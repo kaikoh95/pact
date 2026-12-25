@@ -1,6 +1,6 @@
 // The circle over the app's own window: what its line says, and when it is solid, see-through or behind the page.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import type { Room, Views } from "../../../service/src/contract.ts"
+import type { Room, RoomLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { Circle, TaskList, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
@@ -10,7 +10,7 @@ import { useGroupAsks } from "./group-asks.ts"
 import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
 
-export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean } {
+export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean; idle?: true } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
   // a job waits for them with a question, or with "Carry on"
   const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
@@ -22,7 +22,7 @@ export function saying(now: Views["now"] | null | undefined, paused: boolean, gr
   const running = now?.jobs.filter((job) => !ended(job.state) && job.state !== "waiting") ?? []
   if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
   if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }
-  return { line: "Ask Pact", needs: false, mood: "resting", small: true }
+  return { line: "Ask Pact", needs: false, mood: "resting", small: true, idle: true }
 }
 
 function inRoom(room: Room): { line: string; needs: boolean } {
@@ -91,33 +91,55 @@ export function useLargeAvatar() {
   }, [])
 }
 
-export function Home() {
+/** What the avatar says and how it feels just now, wherever it is drawn: the small circle, or large on a page. */
+export function useSaying(): { line: string; needs: boolean; mood: Mood; small: boolean; idle: boolean; rooms: RoomLine[] } | undefined {
   const me = useView("me")
   const now = useView("now")
   const stage = useView("stage")
-  const [open, setOpen] = useState(false)
-  const [presence, front] = usePresence()
-  const shownLarge = useSyncExternalStore(subscribe, () => large)
   const circles = useCircles()
   const group = useGroupAsks()
-  const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
   const [, first, id] = usePath().split("/")
   const room = useView(first === "room" && id ? `room/${id}` : undefined)
-  useEffect(() => {
-    if (presence === "behind") setOpen(false)
-  }, [presence])
-  if (!me || shownLarge) return null
+  if (!me) return
+  const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over")) ?? []
   const said = saying(now, me.paused, group.length)
   // Here it is seen at work, also while it is out in another window: only the layer over that one shows its home empty.
   const out = stage?.avatar.at === "out"
   // In a room the line says what the room waits for. Their avatar stays here, as everywhere in the app.
   const there = room?.state === "in" ? inRoom(room) : undefined
+  return {
+    line: there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line,
+    needs: said.needs || !!there?.needs,
+    mood: there?.needs ? "asking" : out && !said.needs ? "working" : said.mood,
+    small: !there && said.small && !out,
+    idle: !there && !out && said.idle === true,
+    rooms,
+  }
+}
+
+export function Home() {
+  const me = useView("me")
+  const now = useView("now")
+  const settings = useView("settings")
+  const [open, setOpen] = useState(false)
+  const [presence, front] = usePresence()
+  const shownLarge = useSyncExternalStore(subscribe, () => large)
+  const said = useSaying()
+  useEffect(() => {
+    if (presence === "behind") setOpen(false)
+  }, [presence])
+  // Until they have opened the list once, the resting line says what the circle is for.
+  const known = settings?.askedOnce === true
+  useEffect(() => {
+    if (open && settings && !known) void send("settings", { askedOnce: true }).catch(() => {})
+  }, [open, settings, known])
+  if (!me || !said || shownLarge) return null
   return (
-    <Circle kind={me.avatar} name={me.pact} line={there && !said.needs ? there.line : out && !said.needs ? stage.line : said.line} needs={said.needs || !!there?.needs} mood={there?.needs ? "asking" : out && !said.needs ? "working" : said.mood} small={!there && said.small && !out} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle && (known || !settings)} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}
-          rooms={rooms}
+          rooms={said.rooms}
           onRoom={(id) => (setOpen(false), go(`/room/${id}`))}
           onJob={(id) => (setOpen(false), go(`/job/${id}`))}
           onAsk={async (words) => {

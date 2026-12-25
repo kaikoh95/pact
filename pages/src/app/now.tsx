@@ -13,7 +13,7 @@ import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
 import { STATES } from "../look/words.ts"
 import { AskBox, NO_WISH, type Wish } from "./ask-box.tsx"
-import { useLargeAvatar } from "./home.tsx"
+import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
 import { useGroupAsks } from "./group-asks.ts"
@@ -104,6 +104,7 @@ export function Now() {
   const held = useRef<string>(undefined)
   const askBox = <AskBox wish={wish} change={change} held={held} />
   const largeAvatar = useLargeAvatar()
+  const mood = useSaying()?.mood // as the small circle, which isn't shown while this one is
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
@@ -111,7 +112,7 @@ export function Now() {
     return (
       <div className="page hero">
         <span ref={largeAvatar}>
-          <Face kind={me?.avatar ?? "fire"} size={168} />
+          <Face kind={me?.avatar ?? "fire"} mood={mood} size={168} />
         </span>
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>

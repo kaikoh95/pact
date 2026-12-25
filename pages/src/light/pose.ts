@@ -12,8 +12,9 @@ export function pose(mood: Mood, now: number): Pose {
   return { as: "feeling", s: from + (now % long) }
 }
 
-// How long each mood goes on moving, in seconds. A question can wait all afternoon, so waiting settles too.
-const LIVELY: Record<Mood, number> = { working: Infinity, asking: 6, "eyes shut": 2, pleased: 2, resting: 0, away: 0 }
+// How long each mood goes on moving, in seconds. A question can wait all afternoon, so waiting settles too. Resting
+// it breathes in its sleep for as long as it is seen, drawn calmly as work is.
+const LIVELY: Record<Mood, number> = { working: Infinity, asking: 6, "eyes shut": 2, pleased: 2, resting: Infinity, away: 0 }
 
 /** Whether an avatar that has felt this way for so long is still moving. */
 export const lively = (mood: Mood, felt: number) => felt < LIVELY[mood]
