@@ -1,6 +1,6 @@
 import type { Mood } from "../look/face.tsx"
 
-export type Pose = { as: "feeling"; s: number } | { as: "hiding" } | { as: "pleased" } | { as: "gone" }
+type Pose = { as: "feeling"; s: number } | { as: "hiding" } | { as: "pleased" } | { as: "gone" }
 
 export function pose(mood: Mood, now: number): Pose {
   if (mood === "eyes shut") return { as: "hiding" }

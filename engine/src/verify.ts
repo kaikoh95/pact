@@ -19,7 +19,7 @@ const wrong = {
 
 const spoilt = "The shared job's part of this proof is not as it was signed."
 
-export function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { lines: string[] } | string {
+function roomSays(entries: Entry[], part: Proof["room"], kept?: Kept): { lines: string[] } | string {
   const asked = new Map<Id, { id: Id; hash: string; action: Extract<Entry["event"]["body"], { kind: "action.asked" }>["action"] }>()
   const heard: Extract<Entry["event"]["body"], { kind: "step.heard" }>[] = []
   const allowed = new Set<Id>()

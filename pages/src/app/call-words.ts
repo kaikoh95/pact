@@ -70,7 +70,7 @@ export const movedWords = (on: string, mine?: string) =>
 export const KEEP_OPEN = "Keep Pact open while you talk."
 export const TOOK_MICROPHONE = "Your phone took the microphone"
 
-export type PhoneSound = { hidden: boolean; told: boolean; keepOpen: boolean; taken: boolean }
+type PhoneSound = { hidden: boolean; told: boolean; keepOpen: boolean; taken: boolean }
 export const phoneStart: PhoneSound = { hidden: false, told: false, keepOpen: false, taken: false }
 export function phoneSound(state: PhoneSound, event: "hidden" | "shown" | "taken" | "on" | "read"): PhoneSound {
   if (event === "hidden") return { ...state, hidden: true }

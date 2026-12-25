@@ -8,7 +8,7 @@ export function ranWords(runs: Runs) {
   return `Ran ${runs.ran} ${runs.ran === 1 ? "time" : "times"}: ${parts.join(", ")}`
 }
 
-export const FAILING_FROM = 3
+const FAILING_FROM = 3
 export const failingWords = (runs: Runs) => (runs.failing >= FAILING_FROM ? `This hasn’t finished the last ${runs.failing} times.` : undefined)
 
 export const HOW: Record<NonNullable<JobLine["from"]>["how"], string> = {

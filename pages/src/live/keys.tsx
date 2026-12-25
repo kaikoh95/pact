@@ -51,7 +51,7 @@ const ROOM = 560 // px
 const ORDER: Held[] = ["cmd", "ctrl", "alt", "shift"]
 
 /** Letters and signs go as words, so that they come out right whatever keyboard the Mac has. */
-export function struck(key: Key, held: ReadonlySet<Held>): Struck {
+function struck(key: Key, held: ReadonlySet<Held>): Struck {
   const chord = held.has("ctrl") || held.has("alt") || held.has("cmd")
   if (key.is && !chord) return { words: key.is[held.has("shift") ? 1 : 0] }
   const name = key.name ?? key.is![0]

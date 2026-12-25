@@ -1,6 +1,6 @@
 import { eachOnce, readPacket, writePacket } from "../../../service/src/sound.ts"
 
-export const troubles = {
+const troubles = {
   refused: "Pact isn't allowed to use your microphone. Allow it in your browser, or type instead.",
   none: "There's no microphone here. Type instead.",
   ended: "Your microphone stopped. Type instead.",

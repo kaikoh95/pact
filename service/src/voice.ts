@@ -4,9 +4,6 @@
 // they are go to PactVoice as kind 2 with nothing in front.
 
 import { spawn, type ChildProcess } from "node:child_process"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
-import { parseArgs } from "node:util"
 
 export type Hearing = { language: string; state: "ready" | "download" | "downloading" | "none"; bytes?: number; done?: number }
 export type Voices = { hears: Hearing[]; speaks: { language: string; voice: string | null; better: boolean }[] }
@@ -139,56 +136,4 @@ export function openVoice(o: Listener): Voice {
       })
     },
   }
-}
-
-// 16 bit, 16,000 a second, one channel, as `say` writes them.
-export function readWav(file: Buffer): Int16Array {
-  for (let at = 12; at + 8 <= file.length; ) {
-    const name = file.toString("latin1", at, at + 4), size = file.readUInt32LE(at + 4)
-    if (name === "data") return new Int16Array(new Uint8Array(file.subarray(at + 8, at + 8 + size)).buffer)
-    at += 8 + size + (size % 2)
-  }
-  throw new Error("There is no sound in this file.")
-}
-
-async function tryIt(clip: string, out: string, language: string) {
-  const program = process.env.PACT_VOICE ?? fileURLToPath(new URL("../../mac/.build/debug/PactVoice", import.meta.url))
-  const sound = readWav(readFileSync(clip))
-  let next: (message: FromVoice) => void = () => {}
-  const voice = openVoice({ program, samples: () => {}, packet: () => {}, heard: message => next(message) })
-  const answer = <K extends string>(name: K) => new Promise<Extract<FromVoice, Record<K, unknown>>>((done, fail) => {
-    next = message => {
-      if ("failed" in message) fail(new Error(message.failed))
-      else if (name in message) done(message as Extract<FromVoice, Record<K, unknown>>)
-    }
-  })
-  try {
-    let waiting: Promise<unknown> = answer("ready")
-    voice.say({ hear: language })
-    await waiting
-    voice.hear(sound)
-    voice.hear(new Int16Array(4800))
-    const heard = answer("heard")
-    voice.say({ end: 1 })
-    const { words } = await heard
-    console.log(`Heard: ${words}`)
-    voice.say({ record: out })
-    waiting = answer("spoken")
-    voice.say({ speak: 1, words: words ? `You said: ${words}` : "Sorry?", language, speed: 1 })
-    await waiting
-    const recorded = answer("recorded")
-    voice.say({ recordEnd: true })
-    console.log(`Wrote ${out}, ${(await recorded).recorded.seconds.toFixed(1)} s`)
-  } finally {
-    await voice.close()
-  }
-}
-
-if (import.meta.main) {
-  const { values, positionals } = parseArgs({ options: { try: { type: "boolean" }, language: { type: "string", default: "en" } }, allowPositionals: true })
-  if (!values.try || positionals.length !== 2) {
-    console.error("Usage: node service/src/voice.ts --try clip.wav out.wav [--language en]")
-    process.exit(2)
-  }
-  await tryIt(positionals[0]!, positionals[1]!, values.language)
 }

@@ -79,9 +79,8 @@ test("there is no other answer: without a yes it never gets past the question", 
 })
 
 test("a step past the question counts as the yes, and the question or an earlier one takes it back", () => {
-  for (const i of [7, 8, 9]) assert.deepEqual(jump(fresh(), i), { t: STEPS[i], yes: true })
-  for (const i of [6, 2, 0])
-    assert.deepEqual(jump({ t: END, yes: true }, i), { t: STEPS[i], yes: false })
+  for (const i of [7, 8, 9]) assert.deepEqual(jump(i), { t: STEPS[i], yes: true })
+  for (const i of [6, 2, 0]) assert.deepEqual(jump(i), { t: STEPS[i], yes: false })
 })
 
 test("it can be moved by steps, however long each one takes to watch", () => {

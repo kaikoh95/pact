@@ -7,7 +7,7 @@ import { time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Ask, Code, CopyLink } from "./pair.tsx"
 
-export function FriendLines({ list }: { list: Friend[] }) {
+function FriendLines({ list }: { list: Friend[] }) {
   return (
     <>
       {list.map((one) => (

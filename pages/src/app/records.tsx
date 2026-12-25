@@ -4,7 +4,7 @@ import { Page } from "./page.tsx"
 import { Recipes } from "./recipes.tsx"
 import { Tabs } from "./tabs.tsx"
 
-export type RecordsTab = "history" | "recipes" | "learnings"
+type RecordsTab = "history" | "recipes" | "learnings"
 
 export function Records({ tab, picked }: { tab: RecordsTab; picked: string | undefined }) {
   const tabs = (

@@ -76,7 +76,7 @@ export function createTelling(says: Says, still: boolean) {
     step = index
     filled = -1
     pushed = 0
-    story = still || paused ? { ...jump(story, index), t: stillAt(index) } : jump(story, index)
+    story = still || paused ? { ...jump(index), t: stillAt(index) } : jump(index)
     ended = false
     report()
   }

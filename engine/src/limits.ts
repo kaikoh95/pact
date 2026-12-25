@@ -1,6 +1,6 @@
 import manifest from "../../limits.json" with { type: "json" }
 
-export type PlatformLimits = typeof manifest
+type PlatformLimits = typeof manifest
 
 // Of a Mac's lines at its meeting point, each other person of a room holds one. The rest are for the Mac's own
 // phones and browsers: three, as with 32 lines and 30 people.
@@ -23,7 +23,7 @@ const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends nu
 
 const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined)
 
-export function readLimits(from: unknown): PlatformLimits {
+function readLimits(from: unknown): PlatformLimits {
   const given = record(from) ?? {}
   const number = (name: string, value: unknown) => {
     if (!Number.isSafeInteger(value) || (value as number) < 1) throw new Error(`limits.json: "${name}" has to be a whole number above zero.`)

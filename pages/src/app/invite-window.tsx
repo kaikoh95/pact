@@ -16,7 +16,7 @@ import { RoomCode, useWait } from "./join.tsx"
 import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 
 type Mine = NonNullable<Views["invites"]>
-export type InviteFrom = "circle" | { circle: string } | { second: true }
+type InviteFrom = "circle" | { circle: string } | { second: true }
 
 const HOW = "Write an amount, such as 30 or 12.50."
 const until = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })

@@ -3,7 +3,7 @@ import type { Commands } from "../../../service/src/contract.ts"
 import { send } from "../line.ts"
 import { sentence, type Tag } from "./task-parts.ts"
 
-export type TaskParts = { what: string; tags: Tag[]; mostCents?: number; record?: boolean }
+type TaskParts = { what: string; tags: Tag[]; mostCents?: number; record?: boolean }
 type Give = Omit<Commands["promise"][0], "see">
 export type Promised = { give: Give }
 

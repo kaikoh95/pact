@@ -91,7 +91,7 @@ export function curve(...points: Point[]): Curve {
   return { length, at }
 }
 
-export interface Strand {
+interface Strand {
   from?: number
   to?: number
   swing: number

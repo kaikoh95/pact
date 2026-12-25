@@ -7,7 +7,6 @@ let package = Package(
   products: [
     .executable(name: "pact-hand", targets: ["PactHand"]),
     .executable(name: "Pact", targets: ["Pact"]),
-    .executable(name: "Bench", targets: ["Bench"]),
     .executable(name: "PactVoice", targets: ["PactVoice"]),
     .executable(name: "PactClean", targets: ["PactClean"]),
   ],
@@ -15,11 +14,10 @@ let package = Package(
     .target(name: "Hand"),
     .executableTarget(name: "PactHand", dependencies: ["Hand"]),
     .executableTarget(name: "Pact", dependencies: ["Hand"]),
-    .executableTarget(name: "Bench"),
     .target(name: "Voice"),
     .executableTarget(name: "PactVoice", dependencies: ["Voice"]),
     .executableTarget(name: "PactClean"),
-    .testTarget(name: "HandTests", dependencies: ["Hand", "Bench"]),
+    .testTarget(name: "HandTests", dependencies: ["Hand"]),
     .testTarget(name: "PactTests", dependencies: ["Pact"]),
   ]
 )

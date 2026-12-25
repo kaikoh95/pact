@@ -49,7 +49,7 @@ async function formOf(req: IncomingMessage): Promise<URLSearchParams> {
   return new URLSearchParams(body)
 }
 
-export async function openShop(port = 4190) {
+async function openShop(port = 4190) {
   const state: State = { orders: [], bookings: [], sent: [], seen: [] }
   const visits = new Map<string, Visit>()
   let cookie = ""

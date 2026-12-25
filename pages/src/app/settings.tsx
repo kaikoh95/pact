@@ -40,7 +40,7 @@ export function useAvatar() {
   return { avatar: picked ?? me?.avatar, pick, why }
 }
 
-export const AI_STATE: Record<Ai["state"], [string, "good" | "warm" | "soft"]> = {
+const AI_STATE: Record<Ai["state"], [string, "good" | "warm" | "soft"]> = {
   "in use": ["In use", "good"],
   ready: ["Ready", "good"],
   "not asked": ["Found", "soft"],

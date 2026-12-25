@@ -21,7 +21,7 @@ export type Held = Parts & {
 
 export const LATE = 2 * HOUR // a look that starts later than this after it was due was missed, and is caught up
 export const GRACE = DAY // after the date, how long the last look may still be caught up
-export const FLOOR = MINUTE // the least from one look to the next. Not a limit on anyone: it keeps a mistake from spinning
+const FLOOR = MINUTE // the least from one look to the next. Not a limit on anyone: it keeps a mistake from spinning
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0

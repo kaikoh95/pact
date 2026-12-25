@@ -68,7 +68,7 @@ export function barAt(win: Win, target?: Rect): Bar {
 
 const SMALLEST = { w: 200, h: 96 }
 
-export function cardAt(win: Win, target: Rect | undefined, size: { w: number; h: number }, keep: Rect[], bar: Rect): Rect {
+function cardAt(win: Win, target: Rect | undefined, size: { w: number; h: number }, keep: Rect[], bar: Rect): Rect {
   const w = Math.min(size.w, win.w - 16), h = Math.min(size.h, win.h - 16)
   if (!target) {
     const top = Math.max(0, ...keep.map((r) => r.y + r.h)) + 10

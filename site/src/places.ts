@@ -8,7 +8,7 @@ interface Measured {
   bottom: number
   rects: Record<Boxed, DOMRect | null>
 }
-export interface PlacesOptions {
+interface PlacesOptions {
   stage: HTMLElement
   after: HTMLElement
   boxes: Partial<Record<Spot, HTMLElement>>

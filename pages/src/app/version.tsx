@@ -8,7 +8,7 @@ import { day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { go, Link } from "./router.tsx"
 
-export const VERSION = __PACT_VERSION__
+const VERSION = __PACT_VERSION__
 export const RELEASE = __PACT_RELEASE__
 
 function useNews() {
@@ -37,7 +37,7 @@ export function RailVersion() {
   return <span className="rail-version small" aria-label={`Pact ${VERSION}`}>v{VERSION}</span>
 }
 
-export const UPDATE_STEPS = { downloading: (to: string) => `Downloading Pact ${to}…`, checking: () => "Checking the download…", going: () => "Updating Pact…" } as const
+const UPDATE_STEPS = { downloading: (to: string) => `Downloading Pact ${to}…`, checking: () => "Checking the download…", going: () => "Updating Pact…" } as const
 
 function UpdateCard({ to, onClose }: { to: string; onClose: () => void }) {
   const update = useView("update")

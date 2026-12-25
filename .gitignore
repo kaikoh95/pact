@@ -7,9 +7,6 @@ dist/
 dist-portal/
 .preview/
 dist.build-*/
-coverage/
-test-results/
-playwright-report/
 *.sqlite
 *.sqlite-*
 .env

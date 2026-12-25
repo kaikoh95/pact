@@ -2,7 +2,7 @@ import { inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { Act, Card } from "../look/button.tsx"
 
-export const CLOSING_WORDS = {
+const CLOSING_WORDS = {
   update: { ask: "A job is running. Stop it and update?", yes: "Stop and update" },
   quit: { ask: "A job is running. Stop it and quit Pact?", yes: "Stop and quit" },
 } as const

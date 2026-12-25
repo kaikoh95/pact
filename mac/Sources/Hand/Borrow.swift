@@ -45,11 +45,7 @@ enum Borrow {
     stillOurs && previousThere && (app != .chromium || interrupted)
   }
 
-  static func idle() -> Double { idleSince() }
-  /// The bench stands in for a person who is at the app, since it only runs while nobody is at the Mac.
-  @TaskLocal static var idleSince: @Sendable () -> Double = { untouched() }
-
-  private static func untouched() -> Double {
+  static func idle() -> Double {
     let kinds: [CGEventType] = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .leftMouseDragged, .scrollWheel]
     return [CGEventSourceStateID.hidSystemState, .combinedSessionState].flatMap { table in
       kinds.map { CGEventSource.secondsSinceLastEventType(table, eventType: $0) }

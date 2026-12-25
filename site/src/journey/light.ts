@@ -5,7 +5,7 @@ export type Avatar = "fire" | "water" | "grass"
 export type Tint = Avatar | "gold" | "clear"
 // x, y, radius, alpha, kind, age, angle
 export type Mote = [number, number, number, number, number, number?, number?]
-export interface ShapeOptions {
+interface ShapeOptions {
   a0?: number
   a1?: number
   a2?: number
@@ -13,7 +13,7 @@ export interface ShapeOptions {
   touch?: number[]
   cut?: number[]
 }
-export interface PictureOptions {
+interface PictureOptions {
   alpha?: number
   lean?: number
   dim?: number

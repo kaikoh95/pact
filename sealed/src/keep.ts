@@ -43,7 +43,7 @@ export const keepSignedIn = (account: SignedIn) => store("account", "readwrite",
 export const forgetSignedIn = () => store("account", "readwrite", account => account.delete("me")).then(() => {})
 
 export type Keyset = { pass: string; me: { secret: string; public: string }; sign: { key: string; secret: string } }
-export type TieKept = { tie: string; friend: Keyset; second: Keyset; circle?: { secret: string; public: string } }
+type TieKept = { tie: string; friend: Keyset; second: Keyset; circle?: { secret: string; public: string } }
 export const keptTies = () => store("ties", "readonly", ties => ties.getAll() as IDBRequest<TieKept[]>)
 export const keepTie = (tie: TieKept) => store("ties", "readwrite", ties => ties.put(tie)).then(() => {})
 export const forgetTie = (tie: string) => store("ties", "readwrite", ties => ties.delete(tie)).then(() => {})

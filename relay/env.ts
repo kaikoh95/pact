@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-export const SETTINGS = ["PORTAL", "SUPABASE_URL", "SUPABASE_KEY", "PASSPORT_CLIENT", "SIGN_IN_NAME", "INVITE_URL", "INVITE_KEY"] as const
+const SETTINGS = ["PORTAL", "SUPABASE_URL", "SUPABASE_KEY", "PASSPORT_CLIENT", "SIGN_IN_NAME", "INVITE_URL", "INVITE_KEY"] as const
 export const envFile = fileURLToPath(new URL(".env", import.meta.url))
 
 export function readEnv(path = envFile): Record<string, string> | undefined {

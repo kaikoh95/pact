@@ -10,7 +10,7 @@ import { cut } from "./people.tsx"
 import { checks, votes } from "./vote.ts"
 import { money, time } from "./words.ts"
 
-export const reachedLate = (at: number, late: number) => `${time(at)}, reached your Mac at ${time(at + late)}`
+const reachedLate = (at: number, late: number) => `${time(at)}, reached your Mac at ${time(at + late)}`
 
 const ENDS: Record<Exclude<GroupQuestion["state"], "waiting">, string> = {
   yes: "The group said yes",

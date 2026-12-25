@@ -4,7 +4,7 @@ export const esc = (text: string) => text.replace(/[&<>"']/g, (c) => marks[c]!)
 export const price = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
 export type Place = { name: string; kind: string; home: string; nav: [path: string, words: string][] }
-export const shopPlace: Place = {
+const shopPlace: Place = {
   name: "Tallowmere",
   kind: "shop",
   home: "/",

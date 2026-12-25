@@ -57,7 +57,7 @@ export const signers: Record<Body["kind"], readonly As[]> = {
   "promise.made": ["person"], "promise.changed": ["person"], "promise.looked": ["pact"], "promise.seen": ["pact"], "promise.ended": ["person", "gate"],
   ...ofLists,
 }
-export const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
+const roomSigners: Record<RoomBody["kind"], readonly As[]> = {
   "room.opened": ["person"], "member.joined": ["person"], "member.left": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "step.asked": ["pact"], "step.answered": ["person"], "step.ended": ["pact"], "step.begun": ["pact"], "step.done": ["pact"],
   "step.checked": ["person"], "checkpoint.signed": ["person"], "room.closed": ["person", "gate"],

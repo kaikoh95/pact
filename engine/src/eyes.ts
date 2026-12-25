@@ -59,7 +59,7 @@ const OFFERS_SIGN_IN = /(?:^|[^\p{L}])(?:sign in|log in|login|sign up|register|c
 const SIGNED_IN = /(?:^|[^\p{L}])(?:sign out|log out|logout|signout|signed in as|logged in as)(?:$|[^\p{L}])/iu
 const GREETS = /^(?:hi|hello|hey|welcome back)[,!]? +(?!sign in|log in|guest|there)\p{L}/iu
 
-export function siteOf(url: string | undefined): string | undefined {
+function siteOf(url: string | undefined): string | undefined {
   if (url === undefined || !URL.canParse(url)) return
   const { protocol, hostname, username, password, port } = new URL(url)
   if (protocol !== "https:" || username || password || port) return

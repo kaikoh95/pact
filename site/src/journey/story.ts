@@ -38,7 +38,7 @@ const STILL = [2.9, 5.7, 8.9, 13.9, 18.3, 22.8, HOLD, HOLD + 3.9, HOLD + 7.2, EN
 const stop = (s: Story) => (s.yes ? END : HOLD)
 export const fresh = (): Story => ({ t: 0, yes: false })
 export const tick = (s: Story, dt: number): Story => ({ ...s, t: Math.min(s.t + dt, stop(s)) })
-export const jump = (s: Story, i: number): Story => ({ t: STEPS[i]!, yes: i > ASK })
+export const jump = (i: number): Story => ({ t: STEPS[i]!, yes: i > ASK })
 export const asking = (s: Story) => !s.yes && s.t >= HOLD
 export const outcome = (s: Story) => (s.t >= END ? "done" : null)
 export const stepAt = (t: number) => STEPS.findLastIndex(from => t >= from)

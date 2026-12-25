@@ -42,7 +42,7 @@ export function StateMark({ state }: { state: State }) {
 }
 
 export type Named = (id: string) => string
-export function useNames(list: WorkList): { name: Named; people: Room["people"] } {
+function useNames(list: WorkList): { name: Named; people: Room["people"] } {
   const room = useView(list.room ? `room/${list.room}` : undefined)
   const people = room?.people ?? []
   const name = (id: string) => {
@@ -211,7 +211,7 @@ export function YourList({ list }: { list: WorkList }) {
   )
 }
 
-export function PartRow({ part, list, name, draft, children }: { part: PartLine; list: WorkList; name: Named; draft?: boolean; children?: React.ReactNode }) {
+function PartRow({ part, list, name, draft, children }: { part: PartLine; list: WorkList; name: Named; draft?: boolean; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const ask = list.asks?.[part.id]
   const who = part.who ? name(part.who) : part.for ? name(part.for) : "anyone"

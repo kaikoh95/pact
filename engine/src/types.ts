@@ -100,14 +100,14 @@ export type JobBody =
  *  kept and broken are the gate's to say, and only about what the Pact did. released is the person's alone.
  *  seen: what the same person's Pact saw of it while it was doing another job of theirs, with no look of its own. It
  *  is signed as a look is, and is no look: found is the print of what it saw and where, job the job it was doing. */
-export type PromiseBody =
+type PromiseBody =
   | { kind: "promise.made"; terms: Print; by?: number }
   | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean; grant?: Id; budget?: Money; until?: number } // grant: its budget or its end changed, and this is the fresh grant the person gave for it. budget: that grant's amount, or none with it. until: the record's end from here on
   | { kind: "promise.looked"; n: number; due: number; found: Print; next?: number; missed?: number }
   | { kind: "promise.seen"; found: Print; job: Id }
   | { kind: "promise.ended"; outcome: "kept" | "broken" | "released"; why: Print }
 
-export type OwnBody =
+type OwnBody =
   | { kind: "person.made"; person: Id; device: Device; gate: Hex }
   | { kind: "device.added"; device: Device }
   | { kind: "device.removed"; device: Id }

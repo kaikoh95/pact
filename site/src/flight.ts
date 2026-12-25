@@ -76,7 +76,7 @@ interface Leg {
   pace?: number
   side?: number
 }
-export interface FlightOptions {
+interface FlightOptions {
   circle: HTMLElement
   flyer: HTMLCanvasElement
   line: HTMLCanvasElement

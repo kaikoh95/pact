@@ -15,7 +15,7 @@ import type { Rect, View } from "./story.ts"
 
 export type Place = Point & { size: number }
 export type Places = Record<Avatar, Place>
-export type SceneView = View & { half: number; word: Point }
+type SceneView = View & { half: number; word: Point }
 interface Moving {
   t: number
   T: number
