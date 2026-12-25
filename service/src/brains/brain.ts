@@ -21,11 +21,22 @@ export type Run = {
   pid?: number
 }
 
+/** One short question with one short answer: no tools, no job, and nothing kept from one question to the next. It is
+ *  asked of the smallest model the AI has, at its lowest effort, and one on this Mac stays on this Mac. */
+export type Quick = {
+  uses: string // the model and the effort, as its maker names them
+  warm(): void // gets it ready, so that the first answer comes sooner. It costs nothing until something is asked
+  ask(words: string, signal: AbortSignal): Promise<string> // rejects if it is cut off, or couldn't answer
+  rest(): Promise<void> // nothing of it stays running
+}
+
 export type Brain = {
   id: string
   name: string
   local: boolean
   look(): Promise<Ai>
   /** folder: where its program starts, for a part of somebody else's job: the usual one has the person's name in it. */
+  /** system: what it is told before every question, the same each time. model: the person's own choice, for one on this Mac. */
+  quick?(o: { system: string; model?: string }): Quick
   run(o: { job: Id; brief: string; person?: string; wish: string; model?: string; folder?: string; use: Use; news(n: News): void }): Run
 }

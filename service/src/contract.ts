@@ -187,6 +187,18 @@ export type Machine = {
   kept: { what: "recordings" | "history" | "files" | "recipes" | "ai"; bytes: number; items: { id: string; name: string; at: number; bytes: number }[] }[]
 }
 
+/** One part of a task that the box on Now can ask about. budget: the task's own money, never what its AI uses. */
+export type TaskPart = "when" | "often" | "how" | "budget"
+/** One answer to choose. by: a day to keep at it until, as 2027-01-15. first: when it starts, if later, as a local date and
+ *  time. every: how often, as "1 day" or "2 weeks". Without any of these it is only words. */
+export type TaskOption = { say: string; by?: string; first?: string; every?: string }
+/** One part to ask, always with three answers, the likeliest first. filled: the answer is plain, so the first is taken unasked. */
+export type TaskAsk = { part: TaskPart; label: string; options: [TaskOption, TaskOption, TaskOption]; filled?: true }
+/** What was done with one row of answers: one taken, or skipped. Kept on this Mac only, to lead with it the next time. */
+export type TaskPick = { part: TaskPart; label: string; shown: string[]; took?: string; skipped?: true }
+/** One thing Pact noticed about how its person asks, in plain words, and what it was noticed from. */
+export type Learning = { id: string; words: string; from: string }
+
 export type Settings = {
   theme: "light" | "dark" | "system"
   stillness: boolean // reduce motion
@@ -323,6 +335,7 @@ export type Views = {
   ais: Ai[]
   likes: Like[]
   settings: Settings
+  learnings: { on: boolean; lines: Learning[] } // on this Mac only. on: "Learn from my jobs"
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] } // on this Mac only
   stage: Stage
   call: Call
@@ -386,6 +399,12 @@ export type Commands = {
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void] // null takes it away
   settings: [Partial<Settings>, void]
   like: [{ id?: string; words: string | null }, void] // new, changed, or forgotten
+  /** The task box on Now asks the person's own AI which parts of a task are still open, all at once. A later one, or stop,
+   *  ends the one before it, which then answers null. warm: nothing is asked, the AI's small helper is only got ready. */
+  suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
+  /** What Pact learns from its person, on this Mac. on: the switch. remove: one line. clear: all of it. picks: what was
+   *  chosen in the task box for a task that was started, and job: that task, so that forgetting it forgets them. */
+  learn: [{ on?: boolean; remove?: string; clear?: true; picks?: TaskPick[]; job?: string }, void]
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string }]
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }] // to the Trash

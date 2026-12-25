@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs"
 import type { Ai } from "../contract.ts"
 import { tools } from "../brief.ts"
-import type { Brain, Got, News, Run } from "./brain.ts"
+import type { Brain, Got, News, Quick, Run } from "./brain.ts"
 import { begin, find, quoted, room, sweep, THEIRS } from "./program.ts"
 
 const EFFORT = "low"
@@ -13,6 +13,16 @@ const own = new Set<string>(tools.map(tool => tool.name))
 // what it may be seen doing: hearing, thinking, speaking, making room for more, and using Pact's tools
 const ALLOWED = new Set(["userMessage", "reasoning", "agentMessage", "contextCompaction", "dynamicToolCall"])
 const LIMITS = new Set(["usageLimitExceeded", "apiKeySpendLimitExceeded", "projectSpendLimitExceeded", "organizationSpendLimitExceeded", "gatewaySpendLimitExceeded"])
+
+// Its list of models doesn't say how large each is, so the small ones are known by what their names end in. The list
+// has the newest first. Without one of these, its own first choice answers.
+const SMALL = /(luna|mini|nano|spark|lite|small)$/i
+type Listed = { model: string; hidden: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }
+/** The smallest model it lists, and the lowest effort that model takes. */
+export function smallest(listed: Listed[]): { model?: string; effort: string } {
+  const small = listed.find(one => !one.hidden && SMALL.test(one.model))
+  return { ...(small && { model: small.model }), effort: small?.supportedReasoningEfforts?.[0]?.reasoningEffort ?? EFFORT }
+}
 
 const NAME = "Codex"
 const broken = (words: string): News => ({ is: "broken", words })
@@ -99,6 +109,91 @@ export function codex(o: Options): Brain {
         clearTimeout(late)
         await server.end()
       }
+    },
+
+    // One app server stays while it is wanted, with a thread made ready for the next question. Each question has a
+    // thread of its own, which keeps nothing, so nothing said before reaches the next answer.
+    quick({ system }): Quick {
+      type Helper = { server: ReturnType<typeof talk>; thread: Promise<string>; told?(method: string, params: any): void; gone?(): void }
+      let ready: Helper | undefined
+      let resting = true
+      let choice: ReturnType<typeof smallest> | undefined
+      const quick: Quick = {
+        uses: "its smallest model, low effort",
+        warm() {
+          resting = false
+          try { if (!ready || ready.server.closed) ready = start() } catch { /* the question starts its own */ }
+        },
+        ask(words, signal) {
+          return new Promise<string>((done, fail) => {
+            if (signal.aborted) return fail(new Error("cut off"))
+            let helper: Helper | undefined
+            try { helper = ready && !ready.server.closed ? ready : start() } catch { /* not here */ }
+            ready = undefined
+            if (!helper) return fail(new Error("not here"))
+            const { server } = helper
+            let said: string | undefined
+            const over = (answer?: string) => {
+              signal.removeEventListener("abort", cut)
+              delete helper.told
+              delete helper.gone
+              void server.end() // the thread goes with it
+              if (answer === undefined) fail(new Error("no answer"))
+              else done(answer)
+              if (!resting) try { ready ??= start() } catch { /* the next question starts its own */ }
+            }
+            const cut = () => over()
+            signal.addEventListener("abort", cut)
+            helper.gone = () => over()
+            helper.told = (method, params) => {
+              const item = params?.item
+              if (method === "item/completed" && item?.type === "agentMessage") said = item.text
+              // it has no tools: one that does anything but think and speak is not answered for
+              else if ((method === "item/started" || method === "item/completed") && !["userMessage", "reasoning", "agentMessage"].includes(item?.type)) over()
+              else if (method === "turn/completed") over(params?.turn?.status === "completed" ? said : undefined)
+            }
+            helper.thread.then(thread => {
+              if (!helper.told) return
+              return server.ask("turn/start", { threadId: thread, effort: choice?.effort ?? EFFORT, input: [{ type: "text", text: words }] })
+            }).catch(() => over())
+          })
+        },
+        async rest() {
+          resting = true
+          const helper = ready
+          ready = undefined
+          await helper?.server.end()
+        },
+      }
+      function start(): Helper | undefined {
+        const file = where()
+        if (!file || !existsSync(file)) return
+        const helper: Helper = {
+          server: talk(o, file, {
+            // whatever it asks for, it has nothing here: no tool, no approval
+            request: (id) => { helper.server.send({ id, error: { code: -32601, message: "Pact allows nothing here." } }); helper.gone?.() },
+            news: (method, params) => helper.told?.(method, params),
+            ended: () => helper.gone?.(),
+          }),
+          thread: Promise.resolve(""),
+        }
+        helper.thread = (async () => {
+          await helper.server.hello()
+          if (!choice) {
+            choice = smallest((await helper.server.ask("model/list", {})).data ?? [])
+            quick.uses = `${choice.model ?? "its own first choice"}, ${choice.effort} effort`
+          }
+          const started = await helper.server.ask("thread/start", {
+            ...(choice.model !== undefined && { model: choice.model }), ephemeral: true, isolatedDynamicTools: true, environments: [], approvalPolicy: "never", sandbox: "read-only",
+            baseInstructions: system, developerInstructions: "", dynamicTools: [],
+          })
+          if (typeof started?.thread?.id !== "string") throw new Error("unknown")
+          return started.thread.id as string
+        })()
+        helper.thread.catch(() => {}) // told of when it is asked
+        return helper
+      }
+      return quick
     },
 
     run({ brief, wish, model, folder, use, news }) {
