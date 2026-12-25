@@ -137,15 +137,9 @@ export function openBrowsers(o: {
     home: o.home, at, now: o.now, owner: o.mine.name,
     leaving: id => o.friends?.ending(id),
     link: said => account.linked(said),
-    // Someone who came with a code to say a second yes, after the three words, counts from their pairing and takes
-    // the place of who did before. Whoever says it by their account is set where their browsers are let in.
+    // Whoever says a second yes by their account is set where their browsers are let in.
     paired({ id, key, name }, visit) {
       if (visit.what === "friend") return o.friends?.came({ id, key, name }, visit)
-      if (visit.what !== "second") return
-      o.second.called.put(id, visit.name)
-      for (const other of portal.list()) if (other.what === "second" && other.id !== id) portal.end(other.id)
-      for (const friend of o.known?.list() ?? []) if (friend.secondFor !== undefined) o.known!.put(without(friend))
-      o.second.set({ cents: visit.cents, from: id, key })
     },
   })
   /** The same friend, who no longer says a second yes by their account. */
@@ -584,15 +578,9 @@ export function openBrowsers(o: {
     },
     async code(details) {
       if (details.what === "friend" && !o.friends) throw new Sorry("Letting someone in comes in a later version.")
-      let visit: Visit = details.what === "friend" ? o.friends!.invite(details) : { what: "mine" }
-      if (details.what === "second") {
-        const { cents, name } = details
-        const called = typeof name === "string" ? name.trim() : ""
-        if (!Number.isSafeInteger(cents) || cents < 0 || !called || called.length > 40) throw new Sorry(NOT_UNDERSTOOD)
-        if (who()?.here) throw new Sorry(`Remove ${who()!.name} first.`)
-        visit = { what: "second", cents, name: called }
-      }
-      return code(visit)
+      // Only these two: a second yes is asked by an invitation, never by a code that pairs a browser.
+      if (details.what !== "friend" && details.what !== "mine") throw new Sorry(NOT_UNDERSTOOD)
+      return code(details.what === "friend" ? o.friends!.invite(details) : { what: "mine" })
     },
     async pair(details) {
       if (!id(details.id) || typeof details.yes !== "boolean") throw new Sorry(NOT_UNDERSTOOD)

@@ -1,17 +1,20 @@
 // The one window that adds a Pact to your Circle. Every invitation does that. It may also add them to a room, or ask
-// them to say a second yes. (In code a room is still a "circle", and someone in your Circle a "friend".) It goes by email, or as a link to pass on or scan, and the list under it shows what came of each.
+// them to say a second yes. (In code a room is still a "circle", and someone in your Circle a "friend".) It goes by
+// email, or as a link to pass on or scan, and the list under it shows what came of each. Opened from a room it has a
+// third way, the room's own code for someone who is there in person: that one needs no email and no sign-in.
 import { useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
-import type { Invite, Views } from "../../../service/src/contract.ts"
+import type { Circle, Invite, Views } from "../../../service/src/contract.ts"
 import { addresses, addressTrouble } from "../../../sealed/src/invite.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
+import { cut } from "../look/people.tsx"
 import { understood } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { useWait } from "./join.tsx"
+import { RoomCode, useWait } from "./join.tsx"
 import { Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 
 type Mine = NonNullable<Views["invites"]>
@@ -251,9 +254,31 @@ function Form({ invites, from, shown, onShow }: { invites: Mine; from: InviteFro
   )
 }
 
+/** The third way, only from a room: its own code. A code is made when it is asked for, or at once where it is the only way. */
+function InPerson({ circle, only }: { circle: Circle; only: boolean }) {
+  const [open, setOpen] = useState(only || !!circle.asks?.length)
+  return (
+    <section className="in-person" aria-labelledby="in-person">
+      <h3 id="in-person">In person: a code</h3>
+      {open || circle.asks?.length ? (
+        <RoomCode circle={circle} />
+      ) : (
+        <>
+          <p className="note">For someone who is with you, or has no email. They scan a code for {cut(circle.name)}, and you check three words.</p>
+          <div className="buttons">
+            <Button onClick={() => setOpen(true)}>Show a code</Button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 /** from: the place it was opened from, which says what is ticked at first. */
 export function InviteWindow({ from, onClose }: { from: InviteFrom; onClose: () => void }) {
   const invites = useView("invites")
+  const circles = useView("circles")
+  const room = typeof from === "object" && "circle" in from ? circles?.find((one) => one.id === from.circle) : undefined
   const [shown, setShown] = useState<string>() // the link invitation whose code is shown
   return (
     <Dialog title="Add a Pact" onClose={onClose}>
@@ -271,8 +296,9 @@ export function InviteWindow({ from, onClose }: { from: InviteFrom; onClose: () 
           </div>
         </Skeleton>
       )}
-      {invites !== undefined && !invites?.can && <p>Inviting needs this Mac to be signed in. Sign in under Settings.</p>}
+      {invites !== undefined && !invites?.can && (room ? <p>Email invitations aren’t set up here. A code still adds someone to this room.</p> : <p>Inviting needs this Mac to be signed in. Sign in under Settings.</p>)}
       {invites?.can && <Form invites={invites} from={from} shown={shown} onShow={setShown} />}
+      {invites !== undefined && room && <InPerson circle={room} only={!invites?.can} />}
       {invites && invites.list.length > 0 && (
         <section aria-labelledby="invite-list">
           <h3 id="invite-list">Invitations</h3>

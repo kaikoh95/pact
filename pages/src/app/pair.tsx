@@ -99,9 +99,8 @@ export function CopyLink({ link, about }: { link: string; about?: string }) {
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
 
-/** second: who is asked to say yes as well, and above which amount. mac: for another Mac of the person's own, which
- *  takes the same code as a phone, as a link to paste. */
-export function Pair({ asks, second, mac, onClose }: { asks: Asking[]; second?: { name: string; cents: number }; mac?: true; onClose: () => void }) {
+/** mac: for another Mac of the person's own, which takes the same code as a phone, as a link to paste. */
+export function Pair({ asks, mac, onClose }: { asks: Asking[]; mac?: true; onClose: () => void }) {
   const [code, setCode] = useState<{ code: string; until: number }>()
   const [time, setTime] = useState(Date.now)
   const [outcome, setOutcome] = useState<string>()
@@ -109,7 +108,7 @@ export function Pair({ asks, second, mac, onClose }: { asks: Asking[]; second?: 
   const fresh = () =>
     void run(async () => {
       setOutcome(undefined)
-      setCode(await send("code", second ? { what: "second", ...second } : { what: "mine" }))
+      setCode(await send("code", { what: "mine" }))
       setTime(Date.now())
     })
   useEffect(fresh, [])
@@ -120,7 +119,7 @@ export function Pair({ asks, second, mac, onClose }: { asks: Asking[]; second?: 
   const left = code ? Math.max(0, code.until - time) : 0
   const ask = asks[0]
   return (
-    <Dialog title={second ? `Invite ${second.name}` : mac ? "Add another Mac" : "Pair a phone or browser"} onClose={onClose}>
+    <Dialog title={mac ? "Add another Mac" : "Pair a phone or browser"} onClose={onClose}>
       {outcome ? (
         <p role="status">{outcome}</p>
       ) : ask ? (
@@ -132,10 +131,9 @@ export function Pair({ asks, second, mac, onClose }: { asks: Asking[]; second?: 
         </>
       ) : code && left ? (
         <>
-          <p>{second ? `${second.name} points their phone’s camera at this code.` : "Point your phone’s camera at this code."} It opens {new URL(code.code).host}.</p>
+          <p>Point your phone’s camera at this code. It opens {new URL(code.code).host}.</p>
           <Code text={code.code} />
           <p className="note centre">Works once, for {clock(left)} more.</p>
-          {second && <p className="note">Or send {second.name} the link. They then read you the three words.</p>}
           <CopyLink key={code.code} link={code.code} about="Pairing a browser on a computer? Copy the link and open it there." />
         </>
       ) : code ? (

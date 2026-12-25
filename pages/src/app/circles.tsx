@@ -15,7 +15,7 @@ import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow } from "./invite-window.tsx"
 import { Pacts } from "./known.tsx"
-import { Ask, AvatarPick, Bring, Invite, Join, NewCircle, NewWithThese, takeJoin, Waiting, Wishes } from "./join.tsx"
+import { Ask, AvatarPick, Bring, Join, NewCircle, NewWithThese, takeJoin, Waiting, Wishes } from "./join.tsx"
 import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
@@ -324,9 +324,8 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
   const id = circle.id
   const elsewhere = bringFrom(useView("circles") ?? [], id).length > 0 // somebody could be brought from another circle
   const [dialog, setDialogOnly] = useState<"room" | "invite" | "rename" | "me" | "leave" | "again" | "bring">()
-  // Signed in, a circle is invited to from the one window. Without that, it is the link whose three words are compared here.
-  const byWindow = !!useView("invites")?.can
-  const setDialog = (next: typeof dialog) => (setDialogOnly(next), inviting?.(next === "invite" && !byWindow))
+  // A room is added to from the one window. Its own code is in there too, and its three words are compared there.
+  const setDialog = (next: typeof dialog) => (setDialogOnly(next), inviting?.(next === "invite"))
   const close = () => setDialog(undefined)
   const me = circle.people.find((person) => person.you)!
   const starts = circle.starter === me.id
@@ -408,7 +407,7 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
         </div>
       </aside>
       {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
-      {dialog === "invite" && (byWindow ? <InviteWindow from={{ circle: id }} onClose={close} /> : <Invite circle={circle} onClose={close} />)}
+      {dialog === "invite" && <InviteWindow from={{ circle: id }} onClose={close} />}
       {dialog === "again" && <NewWithThese circle={circle} onClose={close} />}
       {dialog === "bring" && <Bring circle={circle} onClose={close} />}
       {dialog === "rename" && <Rename circle={circle} onClose={close} />}

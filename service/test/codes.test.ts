@@ -9,7 +9,7 @@ test("a code asked over a paired browser's own line works for ten minutes and ne
   assert.equal(codeLasts({ what: "friend", job: "j", may: "watch", minutes: 5 }), 120_000)
   assert.equal(codeLasts({ what: "circle" }, 86_400_000), 86_400_000)
   assert.equal(needsWords({ what: "mine", home: true }), false)
-  for (const visit of [{ what: "mine" }, { what: "second", cents: 1, name: "Mia" }, { what: "friend", job: "j", may: "control", minutes: 5 }, { what: "circle" }] as const) assert.equal(needsWords(visit), true)
+  for (const visit of [{ what: "mine" }, { what: "friend", job: "j", may: "control", minutes: 5 }, { what: "circle" }] as const) assert.equal(needsWords(visit), true)
 })
 
 test("a circle's invitation made for whoever confirmed is as any other: a day, three words and the starter's yes. Only a circle's works again", () => {
@@ -17,5 +17,5 @@ test("a circle's invitation made for whoever confirmed is as any other: a day, t
   assert.equal(codeLasts(visit, 86_400_000), 86_400_000)
   assert.equal(needsWords(visit), true)
   assert.equal(worksAgain(visit), true)
-  for (const other of [{ what: "mine" }, { what: "mine", home: true }, { what: "second", cents: 1, name: "Mia" }, { what: "friend", job: "j", may: "watch", minutes: 5 }] as const) assert.equal(worksAgain(other), false)
+  for (const other of [{ what: "mine" }, { what: "mine", home: true }, { what: "friend", job: "j", may: "watch", minutes: 5 }] as const) assert.equal(worksAgain(other), false)
 })

@@ -17,7 +17,7 @@ import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type Subscriber } from "./push.ts"
 
 // home: a paired browser of the person's own asked for it over its sealed line, for its copy on the Home Screen
-export type Visit = { what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } // by: who was asked to bring them. mail: the address whose person confirmed an invitation, for whom this code was made
+export type Visit = { what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string } // by: who was asked to bring them. mail: the address whose person confirmed an invitation, for whom this code was made
 /** The public keys of one browser, as it left them under its person's account: the fingerprint of its pass, the key of its lines and the key it signs with. */
 export type Theirs = { print: string; key: string; sign: string; name: string }
 export type { Browser }
@@ -76,8 +76,9 @@ function load(path: string): Saved {
     const key = (s: unknown) => typeof s === "string" && unb64(s).length === 32
     if (![saved.me.secret, saved.me.public, saved.meet].every(key) || !saved.browsers.every(b => b.id && b.print && key(b.key))) throw new Error()
     if (!(saved.codes ?? []).every(c => typeof c.secret === "string" && unb64(c.secret).length === 16 && Number.isFinite(c.until) && c.visit?.what)) throw new Error()
-    // A code that was mailed under an older Pact is over: such invitations are no more.
-    if (saved.codes) saved.codes = saved.codes.filter(c => (c.visit.what as string) !== "known" && !(c.visit.what === "second" && "to" in c.visit))
+    // A code that was mailed under an older Pact is over: such invitations are no more. So is one that paired a
+    // browser to say a second yes: that is asked by an invitation now. Whoever was paired that way stays.
+    if (saved.codes) saved.codes = saved.codes.filter(c => (c.visit.what as string) !== "known" && (c.visit.what as string) !== "second")
     return saved
   } catch {
     // New keys in its place would be another Mac to every browser, so it is left as it is.
@@ -371,7 +372,6 @@ export function openPortal(o: {
         const browser: Kept = {
           id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
-          ...visit.what === "second" && { called: visit.name },
         }
         try {
           writeSafe(path, JSON.stringify({ ...saved, browsers: [...saved.browsers, browser] }))
@@ -384,7 +384,7 @@ export function openPortal(o: {
         o.paired?.({ id: browser.id, key: browser.sign, name: browser.name }, visit)
         letIn() // before the browser hears of it, so that it can come at once
         done()
-        sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "second" && { as: "second", of: o.owner?.() }, ...visit.what === "friend" && { as: "friend", of: o.owner?.() } }))
+        sealed.send(0, JSON.stringify({ paired: true, ...visit.what === "friend" && { as: "friend", of: o.owner?.() } }))
       }
       yes = () => pairAs(visit)
     }

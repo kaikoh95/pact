@@ -11,7 +11,6 @@ import { Icon } from "../look/icon.tsx"
 import { day, time, understood } from "../look/words.ts"
 import { Remove } from "./browsers.tsx"
 import { InviteWindow } from "./invite-window.tsx"
-import { Pair } from "./pair.tsx"
 import { Page, PanelSkeleton } from "./page.tsx"
 import { Link } from "./router.tsx"
 
@@ -76,25 +75,13 @@ function Add({ label, most, onAdd }: { label: string; most?: number; onAdd: (wor
 /** Above an amount, someone the person trusts says yes as well. */
 function SecondYes({ limits }: { limits: Mine }) {
   const browsers = useView("browsers")
-  const [name, setName] = useState("")
   const [amount, setAmount] = useState("")
-  const [inviting, setInviting] = useState<{ name: string; cents: number }>()
   const [removing, setRemoving] = useState(false)
   const [window_, setWindow] = useState(false)
   const { why, run, say, busy } = useAction()
   const { second, secondName, secondLeft } = limits
-  const can = !!useView("invites")?.can // signed in: the one window invites. Otherwise a code is shown and paired here
-  const about = <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>
   const theirs = browsers?.list.find((one) => one.id === second?.from)
   const sum = second && written({ cents: second.cents, currency: limits.currency }, limits.currency)
-  function invite(event: FormEvent) {
-    event.preventDefault()
-    const cents = typedCents(amount, limits.currency)
-    if (cents === undefined) return say(HOW)
-    if (!name.trim()) return say("Write their name.")
-    say(undefined)
-    setInviting({ name: name.trim(), cents })
-  }
   function change(event: FormEvent) {
     event.preventDefault()
     const cents = typedCents(amount, limits.currency)
@@ -130,28 +117,13 @@ function SecondYes({ limits }: { limits: Mine }) {
           </p>
         </>
       ) : null}
-      {can ? (
-        <>
-          {(!second || secondLeft) && <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>}
-          <p>
-            <Button onClick={() => setWindow(true)}>{second && !secondLeft ? "Invite someone else" : "Invite someone"}</Button>
-          </p>
-        </>
-      ) : (
-        (!second || secondLeft) && (
-          <form className="stack" onSubmit={invite}>
-            {about}
-            <div className="inline">
-              <input className="field" aria-label="Their name" placeholder="Their name" maxLength={40} value={name} onChange={(event) => (say(undefined), setName(event.target.value))} />
-              <input className="field" inputMode="decimal" aria-label="Above this amount" placeholder="Above this amount" value={amount} onChange={(event) => (say(undefined), setAmount(event.target.value))} />
-              <Button submit>Invite</Button>
-            </div>
-          </form>
-        )
-      )}
+      {/* The one window invites. Whoever was paired by a code before still answers, until replaced or removed here. */}
+      {(!second || secondLeft) && <p className="note">{secondLeft ? "Or ask someone again." : "Above an amount, someone you trust says yes too, after you."}</p>}
+      <p>
+        <Button onClick={() => setWindow(true)}>{second && !secondLeft ? "Invite someone else" : "Invite someone"}</Button>
+      </p>
       <Problem why={why} />
       {window_ && <InviteWindow from={{ second: true }} onClose={() => setWindow(false)} />}
-      {inviting && <Pair asks={browsers?.asks ?? []} second={inviting} onClose={() => (setInviting(undefined), setName(""), setAmount(""))} />}
       {removing && theirs && <Remove browser={theirs} onClose={() => setRemoving(false)} />}
     </section>
   )

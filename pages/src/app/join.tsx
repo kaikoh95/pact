@@ -374,7 +374,9 @@ export function useWait(after: number | undefined) {
   return left
 }
 
-export function Invite({ circle, onClose }: { circle: Circle; onClose: () => void }) {
+/** A room's own code, inside the one window that adds people: for someone who is there in person, and where no email
+ *  is set up. They scan it or open it as a link, and three words are compared. */
+export function RoomCode({ circle }: { circle: Circle }) {
   const [made, setMade] = useState<{ code: string; until: number }>()
   const { busy, why, run } = useAction()
   const fresh = () => void run(async () => setMade(await send("invite", { circle: circle.id })))
@@ -382,7 +384,7 @@ export function Invite({ circle, onClose }: { circle: Circle; onClose: () => voi
   const asks = circle.asks ?? []
   const old = made && Date.now() >= made.until
   return (
-    <Dialog title={`Add someone to ${cut(circle.name)}`} onClose={onClose}>
+    <>
       {asks.map((ask) => (
         <Ask key={ask.id} circle={circle} ask={ask} comparing />
       ))}
@@ -406,14 +408,13 @@ export function Invite({ circle, onClose }: { circle: Circle; onClose: () => voi
         </Skeleton>
       )}
       <Problem why={why} />
-      <div className="buttons end">
-        {(old || why) && (
+      {(old || why) && (
+        <div className="buttons">
           <Button busy={busy} onClick={fresh}>
             Make a new one
           </Button>
-        )}
-        <Button onClick={onClose}>Done</Button>
-      </div>
-    </Dialog>
+        </div>
+      )}
+    </>
   )
 }

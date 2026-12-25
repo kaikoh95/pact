@@ -387,7 +387,7 @@ export type Commands = {
   show: [{ job: string; what: "recording" | "window" }, void] // in the Finder, or brings the window forward
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }] // signs this Mac in to the person's kaikoh.io account, or out. code: the one a signed-in page of the portal shows under "Add a Mac", and the sign-in is finished there. link: where to sign in, for a browser that isn't on the Mac. On the Mac it opens by itself
   door: [Record<string, never>, { address: string }] // opens Pact in a browser on this Mac. It works once, for two minutes
-  code: [{ what: "mine"; home?: true } | { what: "second"; cents: number; name: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }] // home: from a paired browser of one's own, for its copy on the Home Screen: no words, ten minutes. keep: "Keep showing" is ticked from the start. code: the whole address to scan, the portal's with the code after #
+  code: [{ what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }] // home: from a paired browser of one's own, for its copy on the Home Screen: no words, ten minutes. keep: "Keep showing" is ticked from the start. code: the whole address to scan, the portal's with the code after #
   pair: [{ id: string; yes: boolean }, void] // the words were the same
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
   give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
