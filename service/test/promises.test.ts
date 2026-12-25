@@ -65,17 +65,17 @@ function world(t: TestContext, real = false) {
       sleep: id => { if (state.get(id) !== "ended") state.set(id, "asleep") },
       look: id => state.get(id) === "asleep" && (state.set(id, "looking"), true),
       resting: id => state.get(id) === undefined || state.get(id) === "ended" ? undefined : state.get(id) === "asleep",
-      signs: () => undefined, // no AI runs here, so silence tells nothing
+      ends: id => grants.get(id)?.until,
       sleepLine() {}, endPromise: (id, outcome) => end(id, outcome),
       onEnded: listen => { ends.push(listen); return () => {} },
       desk: { questions, paid: () => 0 },
       tell: (job, words) => void said.push({ job, words }),
       keep() {},
       // as the jobs do it: the person's own two entries, and the job acts under the fresh grant from then on
-      regrant(id, most) {
+      regrant(id, most, until = grants.get(id)!.until) {
         const fresh = `grant-${++ids}`
-        if (ledger && keys) regrant({ record: ledger, person: keys.person.id, pact: keys.pact.id, limits: store.keep("{}", id), fresh }, { id, ...grants.get(id)! }, most)
-        grants.set(id, { grant: fresh, until: grants.get(id)!.until })
+        if (ledger && keys) regrant({ record: ledger, person: keys.person.id, pact: keys.pact.id, limits: store.keep("{}", id), fresh }, { id, ...grants.get(id)! }, most, until)
+        grants.set(id, { grant: fresh, until })
         return fresh
       },
       promiseSaid: (job, words, toAi) => void theirs.push({ job, words, toAi }),

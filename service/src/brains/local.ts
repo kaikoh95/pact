@@ -1,5 +1,6 @@
 // An AI that runs on this Mac, in Ollama or LM Studio. They only answer, so the loop is Pact's: it can do nothing but
-// what Pact does for it.
+// what Pact does for it. A job's answer is asked for as it comes, and every piece of it is a sign that the model is
+// still at it. A server that answers all at once gives none, and then its silence tells nothing.
 import { request } from "node:http"
 import type { Ai } from "../contract.ts"
 import { tools } from "../brief.ts"
@@ -59,6 +60,68 @@ function flow(url: string, signal: AbortSignal, body: object, heard?: (more: str
         let whole: unknown
         try { whole = JSON.parse(text).choices?.[0]?.message?.content } catch { /* not in their form */ }
         done({ status: response.statusCode!, ...(typeof whole === "string" && { said: whole }) })
+      })
+      response.on("error", fail)
+    })
+    sending.on("error", fail)
+    sending.end(JSON.stringify(body))
+  })
+}
+
+/** A job's answer asked for as it comes, and given as it would have come whole: the same message, tool calls and
+ *  counts. sign: called for every piece, which is all that reading it this way adds. A server that sends it whole all
+ *  the same is read whole, and gives no sign. */
+function pieces(url: string, signal: AbortSignal, body: object, sign: () => void): Promise<Answer> {
+  return new Promise((done, fail) => {
+    const sending = request(url, { method: "POST", signal, agent: false, headers: { "content-type": "application/json" } }, response => {
+      const events = String(response.headers["content-type"]).includes("text/event-stream")
+      const retry = response.headers["retry-after"]
+      let text = "", content = "", usage: unknown, any = false
+      const calls: { id: string; function: { name: string; arguments: string } }[] = [], at = new Map<number, number>()
+      const more = (delta: any) => {
+        if (typeof delta?.content === "string") content += delta.content
+        for (const part of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
+          // a call comes in parts under its place in the answer. A part with another id there is a call of its own:
+          // some servers give every call the same place
+          const place = typeof part?.index === "number" ? part.index : Math.max(0, calls.length - 1)
+          let call = at.has(place) ? calls[at.get(place)!] : undefined
+          if (!call || (typeof part?.id === "string" && part.id && call.id && part.id !== call.id)) {
+            call = { id: "", function: { name: "", arguments: "" } }
+            at.set(place, calls.push(call) - 1)
+          }
+          if (typeof part?.id === "string" && part.id) call.id = part.id
+          if (typeof part?.function?.name === "string") call.function.name += part.function.name
+          const given = part?.function?.arguments
+          if (typeof given === "string") call.function.arguments += given
+          else if (given && typeof given === "object") call.function.arguments = JSON.stringify(given)
+        }
+      }
+      response.setEncoding("utf8").on("data", (part: string) => {
+        text += part
+        if (!events) return
+        const lines = text.split("\n")
+        text = lines.pop()!
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue
+          let one: any
+          try { one = JSON.parse(line.slice(5)) } catch { continue } // "[DONE]", too
+          sign()
+          if (one?.usage) usage = one.usage
+          const choice = one?.choices?.[0]
+          if (!choice) continue
+          any = true
+          more(choice.delta)
+        }
+      })
+      response.on("end", () => {
+        const status = response.statusCode!
+        if (events) {
+          calls.forEach((call, n) => { call.id ||= `call_${n}` })
+          return done({ status, ...(retry !== undefined && { retry }), body: any ? { choices: [{ message: { role: "assistant", content, ...(calls.length > 0 && { tool_calls: calls }) } }], ...(usage !== undefined && { usage }) } : undefined })
+        }
+        let read: unknown
+        try { read = JSON.parse(text) } catch { /* not in their form */ }
+        done({ status, ...(retry !== undefined && { retry }), body: read })
       })
       response.on("error", fail)
     })
@@ -143,6 +206,7 @@ export function local(o: { servers?: Server[] } = {}): Brain {
       const kept: Kept[] = [{ message: { role: "system", content: brief } }]
       let server: Server & { models: string[] } | undefined
       let queue: Promise<void> = Promise.resolve()
+      let whole = false // its server took no answer asked for as it comes, so it is asked for whole from then on
 
       const report = (one: News) => { if (!cut.signal.aborted) news(one) }
       const broken = (words: string) => report({ is: "broken", words })
@@ -158,7 +222,15 @@ export function local(o: { servers?: Server[] } = {}): Brain {
         while (!cut.signal.aborted) {
           let answer: Answer
           try {
-            answer = await send(`${server.url}/v1/chat/completions`, cut.signal, { model: model ?? server.models[0], messages: room(kept), tools: offered, stream: false })
+            // asked for as it comes, so that every piece shows that it is still at it. What comes of it is the same
+            const ask = { model: model ?? server.models[0], messages: room(kept), tools: offered }
+            answer = whole ? await send(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: false })
+              : await pieces(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: true, stream_options: { include_usage: true } }, () => report({ is: "alive" }))
+            // a server that can't send an answer with tools that way says so at once: it is asked again, whole
+            if (!whole && (answer.status === 400 || answer.status === 422 || answer.status === 501)) {
+              whole = true
+              answer = await send(`${server.url}/v1/chat/completions`, cut.signal, { ...ask, stream: false })
+            }
           } catch {
             return broken(`${server.name} closed by itself.`)
           }

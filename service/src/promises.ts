@@ -46,7 +46,7 @@ export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =
 export type Promises = ReturnType<typeof openPromises>
 
 export function openPromises(o: {
-  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "signs" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "promiseSaid" | "inRoom">
+  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "ends" | "promiseSaid" | "inRoom">
   record: Ledger; private: Private; views: Views
   now(): number
   later(ms: number, done: () => void): () => void
@@ -70,8 +70,7 @@ export function openPromises(o: {
   sightings?: { brief(id: Id): string | undefined; looked(id: Id, n: number): void; notes(id: Id, lookAt: (n: number) => number | undefined): PromiseNote[] }
 }) {
   const { jobs, record, private: store, views, now } = o
-  /** The look under way. signs, still: what its AI's run had shown of itself at the last beat, and how long nothing has been added since. */
-  let looking: { id: Id; due: number; missed: number; signs?: number; still: number; seen: number } | undefined
+  let looking: { id: Id; due: number; missed: number } | undefined
   let closed = false, off: (() => void) | undefined
   const stops: (() => void)[] = []
   const currency = () => store.get("limits", "limits")!.currency
@@ -201,7 +200,7 @@ export function openPromises(o: {
   function start(p: PromiseKept) {
     const at = now()
     if (!jobs.look(p.id)) return
-    looking = { id: p.id, due: p.next!.at, missed: missed(p, at), still: 0, seen: at }
+    looking = { id: p.id, due: p.next!.at, missed: missed(p, at) }
     views.changed("promises")
     views.changed(`promise/${p.id}`)
     if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
@@ -215,7 +214,7 @@ export function openPromises(o: {
    *  what the promise says, and the promise sleeps again or ends. */
   function looked(id: Id, d: Done): string {
     const p = get(id), at = now()
-    const mine: { due: number; missed: number } = looking?.id === id ? looking : { due: p.next?.at ?? at, missed: 0 }
+    const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0 }
     looking = undefined
     const trouble = d.trouble !== undefined && flat(d.trouble, 300) ? flat(d.trouble, 300) : undefined
     const where = d.where !== undefined && flat(d.where, 100) ? flat(d.where, 100) : undefined
@@ -370,6 +369,7 @@ export function openPromises(o: {
       limited = true
       try { looked(id, { found: "", trouble: words, ...(wait !== undefined && { next_minutes: wait, why: "When my AI can be used again" }) }) } catch { looking = undefined } finally { limited = false }
     },
+    hung: stalled,
     steer: (id, words) => steer(id, words),
     room: askRoom,
     heard: roomSaid,
@@ -385,26 +385,12 @@ export function openPromises(o: {
 
   // ---------- A look that has hung ----------
 
-  // How long a look's AI may show nothing at all of itself before the look is taken to have hung. It is no bound on
-  // a look: one that works for hours says or uses something every few minutes, and every sign starts this again. Only
-  // silence counts, and only the AI's own: not a wait in one of Pact's tools, for a window, the person or a room, not
-  // the Mac's sleep, and not an AI on this Mac, which answers all at once. Between two signs the longest quiet a
-  // working AI has is one answer from its provider, and the programs give up on one themselves: Claude's after ten
-  // minutes, Codex's after five without a word. Three times the longer of those is no slow answer any more. It is
-  // a way to tell, not a platform bound, so it is here and not in limits.json.
-  const SILENT = 30 * MINUTE
+  // A look is never ended for the time it takes. Its job counts the silence of its AI's run, as every job's is counted
+  // (SILENT, in jobs.ts), and says so here when it has hung.
 
-  /** Counts the silence of the look under way, by what its job shows at each beat. True: it has hung. */
-  function silent(at: number): boolean {
-    if (!looking) return false
-    const signs = jobs.signs(looking.id), since = Math.min(Math.max(0, at - looking.seen), BEAT) // a Mac that slept counts as one beat
-    looking.still = signs !== undefined && signs === looking.signs ? looking.still + since : 0
-    looking.signs = signs
-    looking.seen = at
-    return looking.still >= SILENT
-  }
   /** The look is put down as one that couldn't, its AI's run is ended with it, and the next look comes at its usual time. */
   function stalled(id: Id) {
+    if (looking?.id !== id && jobs.resting(id) !== false) return
     hung = true
     try {
       looked(id, { found: "", trouble: "The AI stopped answering" })
@@ -426,8 +412,6 @@ export function openPromises(o: {
     // a look takes as long as it takes. It is over when its job says so, and it is given up here only by what its job
     // is: one that ended, or was put to sleep by something else, is at no look any more
     if (looking && jobs.resting(looking.id) !== false) looking = undefined
-    // nor is it given up for the time it takes: only when its AI has shown nothing of itself for so long that it has hung
-    if (silent(at)) stalled(looking!.id)
     for (const p of all().filter(one => !one.ended).sort((a, b) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity))) {
       try {
         if (jobs.resting(p.id) === undefined) { gone(p, "The job that carried it had ended."); continue }
@@ -505,6 +489,9 @@ export function openPromises(o: {
   /**
    * Changes its parts, signed by the person. A budget is never rewritten: the grant that carried it is ended and a fresh
    * one given for the new amount, and the change names it, so the record shows who raised or lowered it and when.
+   * A date that moves, or is taken away, moves the end of its record and of its grant the same way: a later end is
+   * signed into the record first, because no grant outlasts its record, then the grant is given anew to that end, and
+   * the change names both. So a promise really lasts until the date it has now, and one without a date has no end.
    * What changed comes back as lines, each of which is in its trail.
    */
   function change(p: PromiseKept, details: Omit<Commands["changePromise"][0], "id" | "release" | "seen">): string[] {
@@ -515,7 +502,8 @@ export function openPromises(o: {
     const changed: Parts = {
       what: details.what !== undefined ? flat(details.what) : p.what,
       // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
-      ...((details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
+      // a date can be taken away from one that repeats: then it goes on until they release it
+      ...(details.by !== null && (details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
       ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell) ? { tell: flat(details.tell) } : {} : p.tell ? { tell: p.tell } : {}),
       ...(budget && { budget }),
     }
@@ -523,14 +511,17 @@ export function openPromises(o: {
     if (why) throw new Sorry(why)
     const lines = [
       !sameMoney(budget, p.budget) && (budget ? `You changed the budget to ${under(money(budget))}` : "You took the budget away"),
-      changed.by !== p.by && changed.by !== undefined && `You changed the date to ${dated(changed.by, at)}`,
+      changed.by !== p.by && (changed.by !== undefined ? `You changed the date to ${dated(changed.by, at)}` : "You took the date away"),
       changed.every && JSON.stringify(changed.every) !== JSON.stringify(p.every) && `You changed how often it looks to ${rhythm(changed.every)}`,
       changed.tell !== p.tell && (changed.tell ? `You changed when to tell you at once to: ${changed.tell}` : "You no longer want to be told at once"),
       changed.what !== p.what && `You changed what it is about to: ${changed.what}`,
     ].filter((line): line is string => !!line)
     const terms_ = lines.length > 0
     // a look that waits for an answer was asked under the grant it has: that is answered first
-    if (!sameMoney(budget, p.budget) && jobs.desk.questions.of(p.id)) throw new Sorry("It is asking you something. Answer that first, then change the budget.")
+    // where its record ends, by the date it has now. Only a date that changed moves it: one signed before keeps its end
+    const ends = jobs.ends(p.id), until = changed.by !== undefined ? changed.by + AFTER : NO_END
+    const moved = changed.by !== p.by && ends !== undefined && until !== ends
+    if ((moved || !sameMoney(budget, p.budget)) && jobs.desk.questions.of(p.id)) throw new Sorry(`It is asking you something. Answer that first, then change the ${sameMoney(budget, p.budget) ? "date" : "budget"}.`)
     const { by: _by, every: _every, tell: _tell, budget: _budget, ...rest } = p
     const next: PromiseKept = { ...rest, ...changed }
     if (terms_) next.sentence = sentence(changed, at)
@@ -543,11 +534,13 @@ export function openPromises(o: {
       if (again) next.next = again
     }
     if (terms_ || details.pause !== undefined) {
-      // the person's own fresh grant first, and then the change that names it
-      const grant = sameMoney(budget, p.budget) ? undefined : jobs.regrant(p.id, budget)
+      // a later end is the record's first: the promise as it stood, and how long its record now lasts
+      if (moved && until > ends) record.write(p.id, "person", { kind: "promise.changed", terms: terms(p), ...(p.by !== undefined && { by: p.by }), until })
+      // the person's own fresh grant next, for the new amount or to the new end, and then the change that names it
+      const grant = moved || !sameMoney(budget, p.budget) ? jobs.regrant(p.id, budget, moved ? until : undefined) : undefined
       record.write(p.id, "person", {
         kind: "promise.changed", terms: terms(next), ...(next.by !== undefined && { by: next.by }), ...(details.pause !== undefined && { paused: details.pause }),
-        ...(grant !== undefined && { grant, ...(budget && { budget }) }),
+        ...(grant !== undefined && { grant, ...(budget && { budget }) }), ...(moved && { until }),
       })
     }
     for (const line of lines) note(next, line, "you")

@@ -101,12 +101,14 @@ export type JobBody =
  *  is a routine. A look is signed by the Pact that did it: found is the print of what it found and why it looks next
  *  when it does. missed: the looks that fell away before this one, while the Mac slept or was off.
  *  A budget is never rewritten: the person ends the grant that carried it and gives a fresh one, and the change names it.
+ *  A date that its person moves, or takes away, moves the end of the record with it, and only they can: the change
+ *  names the new end (until), and the grant is given anew to that end in the same way. Without a date the end is NO_END.
  *  kept and broken are the gate's to say, and only about what the Pact did. released is the person's alone.
  *  seen: what the same person's Pact saw of it while it was doing another job of theirs, with no look of its own. It
  *  is signed as a look is, and is no look: found is the print of what it saw and where, job the job it was doing. */
 export type PromiseBody =
   | { kind: "promise.made"; terms: Print; by?: number }
-  | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean; grant?: Id; budget?: Money } // grant: its budget changed, and this is the fresh grant the person gave for it. budget: the new amount, or none with it
+  | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean; grant?: Id; budget?: Money; until?: number } // grant: its budget or its end changed, and this is the fresh grant the person gave for it. budget: that grant's amount, or none with it. until: the record's end from here on
   | { kind: "promise.looked"; n: number; due: number; found: Print; next?: number; missed?: number }
   | { kind: "promise.seen"; found: Print; job: Id }
   | { kind: "promise.ended"; outcome: "kept" | "broken" | "released"; why: Print }

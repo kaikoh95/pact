@@ -5,8 +5,8 @@
 import { rhythm as spoken, wrong, type Every, type Parts } from "../../engine/src/promise.ts"
 import type { Money } from "../../engine/src/types.ts"
 
-/** What their words change. budget and tell: null takes it away. rest: what is no part, for the next look. */
-export type Steered = { budget?: Money | null; by?: number; every?: Every; tell?: string | null; what?: string; rest?: string }
+/** What their words change. budget, tell and by: null takes it away. rest: what is no part, for the next look. */
+export type Steered = { budget?: Money | null; by?: number | null; every?: Every; tell?: string | null; what?: string; rest?: string }
 export type Reading = { parts: Steered } | { ask: string }
 
 export const SYSTEM = `You read what somebody wrote to change a promise their assistant has given them, and say which of its parts change. You only read: you never do the task and never answer it.
@@ -15,7 +15,7 @@ You get JSON: "promise" is the promise as it stands ("what" it is about, "by" th
 
 Answer with JSON only. Give only the parts their words change, each written exactly as here:
 - "budget": the most the task itself may spend, as a plain number in their money such as "200", or "none" when they take the budget away. Only an amount they wrote themselves. Never about the cost of AI.
-- "by": the day to keep at it until, as 2027-01-31.
+- "by": the day to keep at it until, as 2027-01-31, or "none" when they say it should go on with no end date.
 - "often": how often it looks, as "minute 10" (every 10 minutes), "hour" (every hour), "hour 12" (twice a day), "day", "day 08:30", "week monday" or "month 15" (a day from 1 to 28).
 - "tell": when to tell them at once, in their words, such as "it is under $120", or "none" to stop that.
 - "what": only when they say it is now about something else: the new thing, in their words.
@@ -110,9 +110,15 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
     }
   }
   if (given.by !== undefined) {
-    const at = day(clean(given.by, 12))
-    if (at === undefined || at <= o.now) return { ask: ASK.by }
-    parts.by = at
+    if (clean(given.by, 12).toLowerCase() === "none") {
+      // only one that repeats can go on without a date, and only when they spoke of its end themselves
+      if (!(p.every || given.often !== undefined) || !/\b(date|end|ends|ending|deadline|forever|indefinitely|open-ended|stop|stopping)\b/i.test(words)) return { ask: ASK.by }
+      parts.by = null
+    } else {
+      const at = day(clean(given.by, 12))
+      if (at === undefined || at <= o.now) return { ask: ASK.by }
+      parts.by = at
+    }
   }
   if (given.often !== undefined) {
     const every = rhythm(clean(given.often, 25).toLowerCase())
@@ -132,8 +138,9 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
   if (clean(given.rest)) parts.rest = clean(given.rest)
   if (!Object.keys(parts).length) return { ask: ASK.unread }
   // the promise as it would stand has to be one that can be kept
-  const { rest: _, budget, tell, ...changed } = parts
-  const after: Parts = { ...p, ...changed, ...(tell !== undefined && tell !== null && { tell }), ...(budget && { budget }) }
+  const { rest: _, budget, tell, by, ...changed } = parts
+  const { by: had, ...before } = p
+  const after: Parts = { ...before, ...changed, ...(by === undefined ? had !== undefined && { by: had } : by !== null && { by }), ...(tell !== undefined && tell !== null && { tell }), ...(budget && { budget }) }
   const why = wrong(after, o.now)
   return why ? { ask: `${why} What should it be?` } : { parts }
 }

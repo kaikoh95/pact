@@ -320,7 +320,7 @@ function promised(t: TestContext) {
       sleep: id => { if (state.get(id) !== "ended") state.set(id, "asleep") },
       look: id => state.get(id) === "asleep" && (state.set(id, "looking"), true),
       resting: id => state.get(id) === undefined || state.get(id) === "ended" ? undefined : state.get(id) === "asleep",
-      signs: () => undefined, // no AI runs here, so silence tells nothing
+      ends: () => undefined,
       sleepLine() {}, endPromise: id => void state.set(id, "ended"), onEnded: () => () => {},
       desk: { questions, paid: () => 0 } as never, tell() {}, keep() {}, regrant: () => "grant", promiseSaid() {}, inRoom() {},
     },

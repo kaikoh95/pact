@@ -14,7 +14,8 @@ export type News = { is: "limit"; until?: number } | { is: "signed out" } | { is
   | { is: "used"; in: number; out: number; cached: number }
   // how full the plan is, from 0 to 1, and when it starts again
   | { is: "plan"; used: number; until?: number }
-  // a sign of life and nothing else: its program said something, whatever it was. One that answers all at once has none
+  // a sign of life and nothing else: its program said something, whatever it was. One on this Mac says it for every
+  // piece of an answer its server sends as it comes. One that answers all at once has none
   | { is: "alive" }
 
 export type Run = {

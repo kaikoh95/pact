@@ -103,7 +103,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
   "promise.made": { terms: str, by: maybe(whole) },
-  "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool), grant: maybe(id), budget: maybe(money) },
+  "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool), grant: maybe(id), budget: maybe(money), until: maybe(whole) },
   "promise.looked": { n: whole, due: whole, found: str, next: maybe(whole), missed: maybe(whole) },
   "promise.seen": { found: str, job: id },
   "promise.ended": { outcome: one("kept", "broken", "released"), why: str },
@@ -373,6 +373,12 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "promise.changed": {
       if (!state.promise) return "There is no promise here."
       if (state.promise.ended) return "The promise has ended."
+      // how long it lasts is its person's to say, as its date is: a new end is one still to come, and never before the date
+      if (body.until !== undefined) {
+        if (by.as !== "person" || !state.terms!.members.includes(by.id)) return "Only its own person changes how long a promise lasts."
+        if (body.until <= now) return "A promise's new end has to be still to come."
+        if (body.by !== undefined && body.until < body.by) return "A promise's record can't end before its date."
+      }
       if (body.grant === undefined) return body.budget === undefined ? null : "A new budget comes with the grant that carries it."
       // a budget is the person's alone to change, and the grant they gave for it has to say the same amount
       const grant = own(state.grants, body.grant)
@@ -613,6 +619,8 @@ export function apply(state: State, entry: Entry): void {
     case "promise.changed": {
       const { by: _, ...rest } = state.promise!
       state.promise = { ...rest, ...(body.by !== undefined && { by: body.by }), ...(body.paused !== undefined && { paused: body.paused }) }
+      // the record takes entries until the end its person named last. A grant still ends by its own
+      if (body.until !== undefined) state.terms = { ...state.terms!, until: body.until }
       break
     }
     case "promise.looked":

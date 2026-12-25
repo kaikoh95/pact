@@ -551,7 +551,7 @@ export type Commands = {
   /** Changes one, pauses it, or releases it. Only what is named changes; null takes tell away. The budget is in the
    *  job's signed grant and stays as it was given. next: when
    *  it looks next. release: the person lets Pact off its word. seen: its news was read. */
-  changePromise: [{ id: string; what?: string; by?: number; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; budgetCents?: number | null }, void] // budgetCents: its budget from now on, signed by the person as a fresh grant. null: none
+  changePromise: [{ id: string; what?: string; by?: number | null; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; budgetCents?: number | null }, void] // budgetCents: its budget from now on, signed by the person as a fresh grant. null: none. by: its date from now on, which moves the end of its record with it, signed the same way. null: none, for one that repeats, which then has no end
   /** Steers a promise in the person's own words, as a job is steered. What their words change of its parts is changed
    *  and signed, and what is no part goes to the next look. changed: one line for each. ask: nothing changed, and this is
    *  what Pact asks back. unread: no AI of theirs could read it, so all of it went to the next look. */

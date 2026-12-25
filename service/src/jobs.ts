@@ -52,6 +52,8 @@ export type PromiseHooks = {
   /** What any job's AI is told of the promises its person has open: what they watch, to note if it happens to see one. */
   watching?(job: Going): string | undefined
   limit?(job: Id, words: string, until?: number): void
+  /** The AI of its look has hung: the look is put down as one that couldn't, and the next comes at its usual time. */
+  hung?(job: Id): void
   tool(job: Going, tool: string, details: Record<string, any>): Promise<Got>
   /** What its person wrote on its job's page: read into the promise's parts, and what is no part goes to the next look. */
   steer?(job: Id, words: string): Promise<unknown>
@@ -130,10 +132,12 @@ export type Going = {
   generation: number // of its AI's run: an older one is no longer heard
   /** Of the run it has now. signs: how often it showed that it is alive, by anything its AI said, used or asked for.
    *  calls: tools of Pact it waits in, where the wait is Pact's or the person's. lively: its AI's program says things
-   *  while it works: one on this Mac answers all at once, and its silence tells nothing. */
+   *  while it works. One on this Mac is so only once its server has sent an answer piece by piece: where it answers
+   *  all at once, its silence tells nothing. quiet: its silence, as it is counted. */
   signs: number
   calls: number
   lively: boolean
+  quiet: Quiet
   starting: boolean
   cut: AbortController // cuts short what only reads or waits, never an act
   queue: Promise<unknown>
@@ -174,6 +178,32 @@ export type Seconding = {
 }
 
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
+
+// ---------- An AI that has hung ----------
+
+// How long an AI's run may show nothing at all of itself before it is taken to have hung, for any job and for a look
+// of a promise alike. It is no bound on a job: one that works for hours says or uses something every few minutes, and
+// every sign starts this again. Only silence counts, and only the AI's own: not a wait in one of Pact's tools, for a
+// window, the person or a room, not the Mac's sleep, and not an AI on this Mac whose server answers all at once.
+// Between two signs the longest quiet a working AI has is one answer from its provider, and the programs give up on
+// one themselves: Claude's after ten minutes, Codex's after five without a word. Three times the longer of those is
+// no slow answer any more. It is a way to tell, not a platform bound, so it is here and not in limits.json.
+export const SILENT = 30 * 60_000
+/** How often the silence is counted. A Mac that slept counts as one of these, however long it was. */
+export const LISTEN = 60_000
+const HUNG = "The AI stopped answering. Try again?"
+
+/** A run's silence. signs: what it had shown of itself when it was last counted. still: how long nothing has been
+ *  added since. seen: when it was last counted. */
+export type Quiet = { signs?: number; still: number; seen: number }
+
+/** Counts on: the same number of signs as last time adds the time since, and anything else starts again. signs is
+ *  nothing while silence tells nothing. True in hung: nothing for as long as SILENT. */
+export function silence(was: Quiet, signs: number | undefined, at: number): Quiet & { hung: boolean } {
+  const since = Math.min(Math.max(0, at - was.seen), LISTEN)
+  const still = signs !== undefined && signs === was.signs ? was.still + since : 0
+  return { ...(signs !== undefined && { signs }), still, seen: at, hung: still >= SILENT }
+}
 const RAN_OUT = "This job ran out of time" // only one whose own record names an end: a part, a promise, or a job begun before jobs had none
 const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
@@ -684,6 +714,7 @@ function openFloor(o: Deps) {
       const tools = use(job.id)
       job.signs = job.calls = 0
       job.lively = !brain.local
+      job.quiet = { still: 0, seen: now() }
       // it has seen nothing yet
       delete job.sight
       delete job.knows
@@ -708,10 +739,12 @@ function openFloor(o: Deps) {
           // counts are taken whenever they come
           if (news.is === "used") return count(job.id, news)
           if (news.is === "plan") return o.ais.heard(brain.id, news)
-          if (news.is === "alive") return
+          // an AI on this Mac says so only where its server sends the answer piece by piece: from then on its silence tells
+          if (news.is === "alive") { if (current()) job.lively = true; return }
           if (current()) heard(job, brain, news)
         },
       })
+      listen()
     } catch (error) {
       console.error(`Pact couldn't start an AI: ${error instanceof Error ? error.name : "unknown"}`)
       job.ai = { line: "Pact couldn't start the AI. Carry on to try again", carry: true }
@@ -719,6 +752,51 @@ function openFloor(o: Deps) {
     } finally {
       job.starting = false
     }
+  }
+
+  // ---------- An AI that has hung ----------
+
+  /** What its AI's run has shown of itself: a number that stands still only while the AI neither says, uses nor asks
+   *  anything. Nothing: silence tells nothing just now. No AI runs for it, it waits in one of Pact's own tools (for a
+   *  window, the person, a room), the Mac is asleep, or its AI answers all at once. */
+  const signsOf = (job: Going): number | undefined =>
+    !job.end && job.run && job.lively && job.calls === 0 && world.awake ? job.signs : undefined
+
+  let listening: (() => void) | undefined
+  /** Counts the silence of every run while there is one, and of none otherwise. */
+  function listen() {
+    if (listening || closing) return
+    listening = o.later(LISTEN, () => {
+      listening = undefined
+      if (closing) return
+      const at = now()
+      for (const job of [...jobs.values()]) {
+        if (job.end || !job.run) continue
+        const { hung, ...quiet } = silence(job.quiet, signsOf(job), at)
+        job.quiet = quiet
+        if (!hung) continue
+        try { stalled(job) } catch (error) {
+          console.error(`Pact couldn't put down an AI that stopped answering: ${error instanceof Error ? error.name : "unknown"}`)
+        }
+      }
+      if ([...jobs.values()].some(job => !job.end && job.run)) listen()
+    })
+  }
+
+  /** Its AI has shown nothing of itself for so long that it has hung. Nothing of the job is lost or ended: that run
+   *  of its AI is stopped, as one that broke is, and the job waits for its person, who carries on from where it was.
+   *  A look of a promise waits for nobody: it is put down as a look that couldn't. */
+  function stalled(job: Going) {
+    job.quiet = { still: 0, seen: now() }
+    if (job.kept.promise && job.asleep === undefined && floor.promise?.hung) {
+      floor.promise.hung(job.id)
+      if (job.end || !job.run) return // put down, and its run with it
+    }
+    const brain = { id: job.brain ?? "", name: job.kept.ai }
+    stopRun(job)
+    job.ai = { line: HUNG, carry: true }
+    offer(job, brain)
+    save(job)
   }
 
   const recipeStopped = (job: Going) => {
@@ -1018,7 +1096,7 @@ function openFloor(o: Deps) {
     const job: Going = {
       id, grant, kept, until, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
       declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
-      generation: 0, signs: 0, calls: 0, lively: false, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
+      generation: 0, signs: 0, calls: 0, lively: false, quiet: { still: 0, seen: 0 }, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
     return job
@@ -1419,13 +1497,8 @@ function openFloor(o: Deps) {
     },
     /** Whether a promise is between looks, is at one, or has no job that goes. */
     resting: (id: Id): boolean | undefined => { const job = jobs.get(id); return job && !job.end ? job.asleep !== undefined : undefined },
-    /** How often its AI's run has shown that it is alive: a number that stands still only while the AI neither says,
-     *  uses nor asks anything. Nothing: silence tells nothing just now. No AI runs for it, it waits in one of Pact's
-     *  own tools (for a window, the person, a room), the Mac is asleep, or its AI answers all at once. */
-    signs: (id: Id): number | undefined => {
-      const job = jobs.get(id)
-      return job && !job.end && job.run && job.lively && job.calls === 0 && world.awake ? job.signs : undefined
-    },
+    /** When its record ends, by the grant it has now. Nothing: no such job goes. */
+    ends: (id: Id): number | undefined => { const job = jobs.get(id); return job && !job.end ? job.until : undefined },
     /** Its line while it sleeps, such as when it looks next. */
     sleepLine(id: Id, line: string, next?: number) {
       const job = jobs.get(id)
@@ -1434,14 +1507,20 @@ function openFloor(o: Deps) {
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
       save(job)
     },
-    /** A promise's budget, changed by its person: the grant it had is ended and a fresh one given, both signed by them.
-     *  Everything it does from here on is under the new one. */
-    regrant(id: Id, most: Money | undefined): Id {
+    /** A promise's budget or date, changed by its person: the grant it had is ended and a fresh one given, both signed
+     *  by them. Everything it does from here on is under the new one. until: the end of the fresh grant, and so of the
+     *  job, where its date moved: the job ends then and not when the grant before would have. */
+    regrant(id: Id, most: Money | undefined, until?: number): Id {
       const job = jobs.get(id)
       if (!job || job.end) throw new Sorry("That job has ended.")
-      const fresh = regrant({ record, person: keys.person.id, pact: keys.pact.id, limits: store.keep(JSON.stringify(store.get("limits", "limits")!), id), fresh: newId() }, job, most)
+      const fresh = regrant({ record, person: keys.person.id, pact: keys.pact.id, limits: store.keep(JSON.stringify(store.get("limits", "limits")!), id), fresh: newId() }, job, most, until)
       job.grant = fresh
       job.kept.grant = fresh
+      if (until !== undefined && until !== job.until) {
+        job.until = until
+        job.expiry?.()
+        arm(job)
+      }
       if (most) job.most = most
       else delete job.most
       save(job)
@@ -1516,6 +1595,7 @@ function openFloor(o: Deps) {
     close() {
       writeWhatWaits()
       closing = true
+      listening?.()
       for (const off of offWritten) off()
       offRoom()
       offSwitch()

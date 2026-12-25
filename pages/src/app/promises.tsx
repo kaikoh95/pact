@@ -119,8 +119,10 @@ function Change({ p, currency, onClose }: { p: PromiseLine; currency: string; on
     if (tell.trim() !== (p.tell ?? "")) change.tell = tell.trim() || null
     if (p.by !== undefined) {
       const date = new Date(`${by}T23:59:00`).getTime()
-      if (Number.isNaN(date)) return say("Choose a date.")
-      if (by !== local(p.by).date) change.by = date
+      // one that repeats can go on without a date: an empty field takes it away
+      if (!by && p.every) change.by = null
+      else if (Number.isNaN(date)) return say("Choose a date.")
+      else if (by !== local(p.by).date) change.by = date
     }
     if (p.every) {
       const fine = each === "minute" || each === "hour", many = Number(n)
