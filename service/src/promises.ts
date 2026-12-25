@@ -5,7 +5,7 @@
 // sleeping promise is due. A due one runs a short ordinary look in its own window, under the usual limits, and Pact
 // itself then says when it looks next and why. What decides all of that is in the engine's promise.ts, which reads
 // no clock. This file keeps the promises, runs the looks, tells the person only when it matters, and signs it all.
-import { days, limits, minutes, seconds, shown as figure } from "../../engine/src/limits.ts"
+import { days, limits, seconds } from "../../engine/src/limits.ts"
 import { written } from "../../engine/src/money.ts"
 import { dated, due, firstLook, GRACE, lowest, meets, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
@@ -32,12 +32,11 @@ declare module "./private.ts" {
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
 export const BEAT = seconds(limits.promise.beatSeconds) // the heartbeat
-const LOOK_MOST = minutes(limits.promise.lookMinutes) // of work. A look is short: one that goes on longer is ended, and says so
 const ROUTINE_LASTS = days(limits.promise.routineDays) // how long a routine's record takes entries. It is released long before
 const AFTER = days(limits.promise.daysAfter) // and one with a date, after it
 const KEPT = "Promise kept", BROKEN = "Promise broken", RELEASED = "You released this promise"
 
-const flat = (words: unknown, most: number) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
+const flat = (words: unknown, most = Infinity) => visible(hideText(String(words ?? ""))).replace(/\s+/g, " ").trim().slice(0, most)
 
 /** A promise's line while it sleeps. */
 export const waiting = (p: Pick<Held, "next" | "paused">, now: number): string =>
@@ -71,7 +70,7 @@ export function openPromises(o: {
   sightings?: { brief(id: Id): string | undefined; looked(id: Id, n: number): void; notes(id: Id, lookAt: (n: number) => number | undefined): PromiseNote[] }
 }) {
   const { jobs, record, private: store, views, now } = o
-  let looking: { id: Id; due: number; missed: number; worked: number } | undefined
+  let looking: { id: Id; due: number; missed: number } | undefined
   let closed = false, off: (() => void) | undefined
   const stops: (() => void)[] = []
   const currency = () => store.get("limits", "limits")!.currency
@@ -130,8 +129,8 @@ export function openPromises(o: {
   function parts(details: Commands["promise"][0]): Parts {
     const given = Object(details) as Commands["promise"][0]
     const made: Parts = {
-      what: flat(given.what, 500), ...(given.by !== undefined && { by: given.by }), ...(given.every !== undefined && { every: given.every }),
-      ...(given.tell !== undefined && flat(given.tell, 300) && { tell: flat(given.tell, 300) }),
+      what: flat(given.what), ...(given.by !== undefined && { by: given.by }), ...(given.every !== undefined && { every: given.every }),
+      ...(given.tell !== undefined && flat(given.tell) && { tell: flat(given.tell) }),
       ...(given.budgetCents !== undefined && { budget: { cents: given.budgetCents, currency: currency() } }),
       ...(given.first !== undefined && { first: given.first }),
     }
@@ -199,7 +198,7 @@ export function openPromises(o: {
   function start(p: PromiseKept) {
     const at = now()
     if (!jobs.look(p.id)) return
-    looking = { id: p.id, due: p.next!.at, missed: missed(p, at), worked: 0 }
+    looking = { id: p.id, due: p.next!.at, missed: missed(p, at) }
     views.changed("promises")
     views.changed(`promise/${p.id}`)
     if (p.room !== undefined) try { o.roomChanged?.(p.room) } catch { /* the room hears of it the next time */ }
@@ -212,7 +211,7 @@ export function openPromises(o: {
    *  what the promise says, and the promise sleeps again or ends. */
   function looked(id: Id, d: Done): string {
     const p = get(id), at = now()
-    const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0, worked: 0 }
+    const mine = looking?.id === id ? looking : { id, due: p.next?.at ?? at, missed: 0 }
     looking = undefined
     const trouble = d.trouble !== undefined && flat(d.trouble, 300) ? flat(d.trouble, 300) : undefined
     const where = d.where !== undefined && flat(d.where, 100) ? flat(d.where, 100) : undefined
@@ -264,7 +263,7 @@ export function openPromises(o: {
     const along = (p.seen ?? []).filter(one => one.at > since).slice(-8).map(one => `- ${dated(one.at, now())}: ${one.found}${one.where ? `, at ${one.where}` : ""}`)
     const trail = p.looks.slice(-8).map(look => `- ${dated(look.at, now())}: ${look.limit ? `couldn't look (${look.trouble})` : look.trouble !== undefined ? `couldn't read (${look.trouble})` : look.found}${look.where ? `, at ${look.where}` : ""}`)
     return [
-      `This job is a promise, and this run is one short look of it. You gave your word: “${p.sentence}”`,
+      `This job is a promise, and this run is one look of it. You gave your word: “${p.sentence}”`,
       p.by !== undefined ? `It is for ${dated(p.by, now())}${p.every ? `, and you look ${rhythm(p.every)} until then` : ""}.` : `It repeats ${rhythm(p.every!)}, with no end.`,
       p.tell && `Tell them at once when: ${p.tell}. Say so with tell in look_done, and only by what you saw.`,
       trail.length ? `Your earlier looks:\n${trail.join("\n")}` : "This is the first look.",
@@ -386,13 +385,9 @@ export function openPromises(o: {
   function beat() {
     if (closed) return
     const at = now()
-    if (looking) {
-      const resting = jobs.resting(looking.id)
-      if (resting !== false) looking = undefined // it ended, or was put to sleep by something else
-      else if (store.get("job", looking.id)?.state === "working" && (looking.worked += BEAT) >= LOOK_MOST) {
-        try { looked(looking.id, { found: "", trouble: "The look took too long, so I stopped it" }) } catch { looking = undefined }
-      }
-    }
+    // a look takes as long as it takes. It is over when its job says so, and it is given up here only by what its job
+    // is: one that ended, or was put to sleep by something else, is at no look any more
+    if (looking && jobs.resting(looking.id) !== false) looking = undefined
     for (const p of all().filter(one => !one.ended).sort((a, b) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity))) {
       try {
         if (jobs.resting(p.id) === undefined) { gone(p, "The job that carried it had ended."); continue }
@@ -445,7 +440,7 @@ export function openPromises(o: {
   })
   views.provide("promises/", name => {
     const many = Number(name.slice("promises/".length))
-    if (!Number.isSafeInteger(many) || many < 1 || many > limits.promise.every) return null
+    if (!Number.isSafeInteger(many) || many < 1) return null
     const done = all().filter(p => p.ended).sort((a, b) => b.ended!.at - a.ended!.at)
     return { list: done.slice(0, many).map(line), total: done.length }
   })
@@ -478,10 +473,10 @@ export function openPromises(o: {
     if (details.next !== undefined && (!whole(details.next, at, Number.MAX_SAFE_INTEGER) || (p.by !== undefined && details.next > p.by))) throw new Sorry("The next look has to be still to come, and before the date.")
     const budget: Money | undefined = details.budgetCents === undefined ? p.budget : details.budgetCents === null ? undefined : { cents: details.budgetCents, currency: currency() }
     const changed: Parts = {
-      what: details.what !== undefined ? flat(details.what, 500) : p.what,
+      what: details.what !== undefined ? flat(details.what) : p.what,
       // one that has a date keeps it, and one that has a rhythm keeps it: either can change, and a rhythm can be given to one with a date
       ...((details.by ?? p.by) !== undefined && { by: details.by ?? p.by! }), ...((details.every ?? p.every) && { every: details.every ?? p.every! }),
-      ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell, 300) ? { tell: flat(details.tell, 300) } : {} : p.tell ? { tell: p.tell } : {}),
+      ...(details.tell === null ? {} : details.tell !== undefined ? flat(details.tell) ? { tell: flat(details.tell) } : {} : p.tell ? { tell: p.tell } : {}),
       ...(budget && { budget }),
     }
     const why = wrong(changed, at)
@@ -535,7 +530,6 @@ export function openPromises(o: {
     const before = get(id), said = visible(hideText(String(given ?? ""))).trim()
     if (before.ended) throw new Sorry("That promise has ended.")
     if (!said) throw new Sorry("Write what should change.")
-    if (said.length > limits.promise.sayLetters) throw new Sorry(`That is too long. Up to ${figure(limits.promise.sayLetters)} letters fit.`)
     let reading: Reading | undefined
     try {
       const answer = await o.read?.(steerQuestion(before, said, now()))

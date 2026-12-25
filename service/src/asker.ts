@@ -10,7 +10,6 @@ import type { PartAsk } from "./parts.ts"
 
 export const MOST_PARTS = limits.list.parts
 export const MOST_WORDS = limits.list.partLetters
-const LONGEST = limits.list.partMinutes
 
 /** One part as an AI suggests it, or as the page sends it back. after: places in the list, from 1. for: a person. */
 export type Suggested = PartAsk & { after?: number[]; from?: number; minutes?: number; for?: string; own?: string[] }
@@ -32,7 +31,7 @@ export function asPart(one: Suggested, after: Id[], people?: (name: string) => I
   if ((one.columns !== undefined && !columns?.length) || (one.rows !== undefined && !rows)) return { no: "A table needs its columns, 20 at most, and 2,000 rows at most." }
   if (rows && !columns) return { no: "A table needs its columns." }
   const minutes = one.minutes ?? 30
-  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > LONGEST) return { no: `A part has 1 to ${shown(LONGEST)} minutes.` }
+  if (!Number.isSafeInteger(minutes) || minutes < 1) return { no: "A part takes at least 1 minute." }
   if (one.from !== undefined && !(Number.isSafeInteger(one.from) && one.from >= 0)) return { no: "That time can't be read." }
   let whom: Id | undefined
   if (one.for !== undefined) {

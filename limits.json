@@ -20,10 +20,7 @@
   },
   "chat": {
     "lines": 500,
-    "letters": 4000,
-    "answersAnHour": 20,
-    "answerSecondsApart": 20,
-    "answerLetters": 1200
+    "letters": 4000
   },
   "sharedJob": {
     "devicesAdded": 20,
@@ -42,7 +39,6 @@
     "versions": 50,
     "offers": 10,
     "takings": 3,
-    "partMinutes": 720,
     "places": 12,
     "perPerson": 200,
     "partLetters": 20000,
@@ -57,17 +53,11 @@
   },
   "promise": {
     "whatLetters": 500,
-    "tellLetters": 300,
-    "sayLetters": 1000,
-    "every": 100000,
     "beatSeconds": 60,
-    "lookMinutes": 20,
     "daysAfter": 7,
     "routineDays": 1825
   },
   "job": {
-    "days": 7,
-    "smallDays": 8,
     "visitMinutes": 240,
     "recipeSteps": 200
   },

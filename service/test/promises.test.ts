@@ -121,7 +121,7 @@ test("a promise is signed by the person when it is given, and its first look sta
   assert.match(sentence, /^I’ll keep looking into this until 15 December/)
   assert.deepEqual(w.kinds(), ["person promise.made"])
   assert.equal(w.state.get(id!), "looking")
-  assert.match(w.brief(id!)!, /one short look of it[\s\S]*Tell them at once when: under \$150[\s\S]*never with `finish`/)
+  assert.match(w.brief(id!)!, /one look of it[\s\S]*Tell them at once when: under \$150[\s\S]*never with `finish`/)
 })
 
 test("a look is signed by the Pact, Pact's own next look is kept with its reason, and nothing is told when nothing matters", async t => {

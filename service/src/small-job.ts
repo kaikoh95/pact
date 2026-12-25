@@ -1,13 +1,11 @@
 // A small job that no AI works on: a share of something bought together, or a friend's question that waits for this
 // person's press. It has a record of its own, like every job, so that what was asked and answered can be proved, and it
 // shows on Now and in the history like the others. The jobs themselves never take it up: it is marked `apart`.
-import { days, limits } from "../../engine/src/limits.ts"
+import { NO_END } from "../../engine/src/state.ts"
 import type { Id, Limits } from "../../engine/src/types.ts"
 import { newId, type Keyring } from "./keys.ts"
 import type { JobKept, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
-
-const LASTS = days(limits.job.smallDays)
 
 export type Small = ReturnType<typeof openSmall>
 
@@ -18,7 +16,7 @@ export function openSmall(o: { record: Ledger; private: Private; keys: Keyring; 
     /** Opens it, with a grant to this person's own Pact under their limits as they are now. */
     open(title: string, line: string, room?: Id): { job: Id; grant: Id } {
       const circle = room === undefined ? undefined : o.circleOf?.(room) // as a job asked for in the room keeps it
-      const job = newId(), grant = newId(), opened = o.now(), lasts = opened + LASTS, { keys } = o
+      const job = newId(), grant = newId(), opened = o.now(), lasts = NO_END, { keys } = o
       o.record.write(job, "person", {
         kind: "pact.opened", terms: { goal: store.keep(title, job), members: [keys.person.id], opened, until: lasts },
         devices: [{ id: keys.person.device, name: "Mac", key: keys.person.key }], gate: keys.gate.key,

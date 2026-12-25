@@ -14,12 +14,12 @@ const NOISE = 65_535 // the longest message the sealed lines' protocol has
 const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends number ? null : (keyof PlatformLimits[Group])[] } = {
   people: null, devices: null, entries: null, lines: null,
   room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "mailedDays", "placeDays", "leftDays"],
-  chat: ["lines", "letters", "answersAnHour", "answerSecondsApart", "answerLetters"],
+  chat: ["lines", "letters"],
   sharedJob: ["devicesAdded", "questionsOpen", "questionsPerKey", "questionsEver", "joinMinutes", "questionMinutes", "days", "chatLines", "entriesAhead", "signedWaiting"],
-  list: ["parts", "versions", "offers", "takings", "partMinutes", "places", "perPerson", "partLetters", "files", "megabytes"],
+  list: ["parts", "versions", "offers", "takings", "places", "perPerson", "partLetters", "files", "megabytes"],
   watch: ["letters", "words", "perPerson", "tipHours"],
-  promise: ["whatLetters", "tellLetters", "sayLetters", "every", "beatSeconds", "lookMinutes", "daysAfter", "routineDays"],
-  job: ["days", "smallDays", "visitMinutes", "recipeSteps"],
+  promise: ["whatLetters", "beatSeconds", "daysAfter", "routineDays"],
+  job: ["visitMinutes", "recipeSteps"],
   app: ["codeSeconds", "codes", "windows", "commandsAtOnce", "saidBytes", "unreadBytes"],
   portal: ["browsers", "visitors", "codes", "codeSeconds", "homeCodeMinutes", "askSeconds"],
   relay: ["passes", "turnedAway", "packetBytes", "signInMinutes", "wrongCodes", "requests", "requestsSeconds"],
@@ -47,7 +47,7 @@ export function readLimits(from: unknown): PlatformLimits {
 
   // Numbers that depend on each other. Each line says the relation and stops the build if it doesn't hold.
   const all = given as PlatformLimits
-  const { people, lines, devices, room, chat, sharedJob, promise, portal, relay } = all
+  const { people, lines, devices, room, sharedJob, portal, relay } = all
   const must = (holds: boolean, why: string) => { if (!holds) throw new Error(`limits.json: ${why}`) }
   must(people >= 2, '"people" has to be at least 2, which is what a shared job takes.')
   must(lines >= people - 1 + OWN, `"lines" has to be at least ${people - 1 + OWN} for ${people} people: one for each other person, and ${OWN} for a Mac's own phones and browsers.`)
@@ -61,8 +61,6 @@ export function readLimits(from: unknown): PlatformLimits {
   must(sharedJob.questionMinutes <= sharedJob.days * 24 * 60, '"sharedJob.questionMinutes" can\'t be longer than "sharedJob.days".')
   must(sharedJob.joinMinutes <= sharedJob.days * 24 * 60, '"sharedJob.joinMinutes" can\'t be longer than "sharedJob.days".')
   must(room.mailedAtOnce <= room.mailedOpen, '"room.mailedAtOnce" can\'t be more than "room.mailedOpen".')
-  must(promise.lookMinutes * 60 >= promise.beatSeconds, '"promise.lookMinutes" can\'t be shorter than "promise.beatSeconds": a look is counted by the beat.')
-  must(chat.answersAnHour * chat.answerSecondsApart <= 3600, '"chat.answersAnHour" times "chat.answerSecondsApart" can\'t be more than an hour.')
   return all
 }
 

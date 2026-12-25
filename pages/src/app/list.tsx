@@ -324,7 +324,7 @@ function Edit({ list, part, people, onClose }: { list: WorkList; part: PartLine 
         </label>
         <label className="labelled">
           At most, in minutes
-          <input className="field" type="number" min={1} max={limits.list.partMinutes} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
+          <input className="field" type="number" min={1} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
         </label>
         <Problem why={why} />
         <div className="buttons end">

@@ -119,6 +119,10 @@ const shaped = (event: Event): boolean =>
 // ---------- What the gate and the rules both ask ----------
 
 /** Whose turn an action under this grant needs: a friend's own, or the Pact's. */
+/** No end. A record's terms and every grant name when they run out, and every Mac that reads them wants a time there.
+ *  A person's own job has none of ours: it carries the last moment a date can name, which never comes. */
+export const NO_END = 8_640_000_000_000_000
+
 export const controller = (state: State, grant: Grant): Id => (own(state.guests, grant.to) ? grant.to : "pact")
 
 function hereStill(state: State, guest: Id, now: number): boolean {

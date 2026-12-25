@@ -27,7 +27,7 @@ Never guess a value. An amount, a date or a rhythm they did not say is not yours
 Examples: {"budget":"200"} for "make it under $200" of a promise that buys something or has a budget. {"often":"hour 12"} for "look twice a day". {"rest":"only black ones"}. {"by":"2027-01-31"} for "until the end of January". {"tell":"it is under $120"} for "tell me when it's under $120". {"ask":"Is $200 the most it may spend, or the price to tell you at?"}`
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
-const clean = (value: unknown, most: number) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
+const clean = (value: unknown, most = Infinity) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
 const two = (n: number) => String(n).padStart(2, "0")
 
 /** This Mac's own date and time, as the AI is given it. */
@@ -120,16 +120,16 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
     parts.every = every
   }
   if (given.tell !== undefined) {
-    const tell = clean(given.tell, 300)
+    const tell = clean(given.tell)
     if (!tell) return { ask: ASK.unread }
     parts.tell = tell.toLowerCase() === "none" ? null : tell
   }
   if (given.what !== undefined) {
-    const what = clean(given.what, 500)
+    const what = clean(given.what)
     if (!what) return { ask: ASK.unread }
     parts.what = what
   }
-  if (clean(given.rest, 1000)) parts.rest = clean(given.rest, 1000)
+  if (clean(given.rest)) parts.rest = clean(given.rest)
   if (!Object.keys(parts).length) return { ask: ASK.unread }
   // the promise as it would stand has to be one that can be kept
   const { rest: _, budget, tell, ...changed } = parts

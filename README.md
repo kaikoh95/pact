@@ -141,9 +141,6 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `room.leftDays` | 30 | Days a room's last words are kept for a Mac that doesn't come. |
 | `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
 | `chat.letters` | 4000 | Letters of one line: in a room's chat, in a shared job and on a call. |
-| `chat.answersAnHour` | 20 | Answers a person's Pact gives in one room's chat in an hour. |
-| `chat.answerSecondsApart` | 20 | Seconds between two of those answers. |
-| `chat.answerLetters` | 1200 | Letters of one of those answers. |
 | `sharedJob.devicesAdded` | 20 | Devices one person adds to a shared job in all, gone ones too. |
 | `sharedJob.questionsOpen` | 10 | Questions of one person open at once. |
 | `sharedJob.questionsPerKey` | 100 | Questions of one person with one Pact key. |
@@ -158,7 +155,6 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `list.versions` | 50 | Times one list is changed. |
 | `list.offers` | 10 | Offers of help from one person for one list. |
 | `list.takings` | 3 | Times one person takes one part. |
-| `list.partMinutes` | 720 | Minutes one part may take. |
 | `list.places` | 12 | Places that a part for someone's own accounts names. |
 | `list.perPerson` | 200 | Lists or new versions one person makes in a shared job, and parts they take. |
 | `list.partLetters` | 20000 | Letters of one part's words. |
@@ -168,16 +164,10 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `watch.words` | 8 | Words in them. |
 | `watch.perPerson` | 200 | Such watches of one person that a room reads. |
 | `watch.tipHours` | 24 | Hours after which a tip says nothing about now. |
-| `promise.whatLetters` | 500 | Letters of what a promise is about. |
-| `promise.tellLetters` | 300 | Letters of when to tell. |
-| `promise.sayLetters` | 1000 | Letters of what a person says to change a promise. |
-| `promise.every` | 100000 | The most minutes or hours from one look to the next. |
+| `promise.whatLetters` | 500 | Letters of what a promise is about that the others in its room are sent. The promise itself has no such bound. |
 | `promise.beatSeconds` | 60 | Seconds between two times Pact checks whether a look is due. |
-| `promise.lookMinutes` | 20 | Minutes of work after which a look is ended, and says so. |
 | `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. |
 | `promise.routineDays` | 1825 | Days a routine's record takes entries. |
-| `job.days` | 7 | Days a job's permission holds. |
-| `job.smallDays` | 8 | Days the permission of a small job holds, such as one opened for something said in a room. |
 | `job.visitMinutes` | 240 | Minutes a visit to a job can be asked for. |
 | `job.recipeSteps` | 200 | Steps of a recipe that someone else shared. |
 | `app.codeSeconds` | 120 | Seconds a code for one of the Mac's own windows works. |
@@ -214,8 +204,6 @@ Some numbers depend on each other, and a build stops with a plain line when one 
 - `sharedJob.questionsOpen` ≤ `sharedJob.questionsPerKey` ≤ `sharedJob.questionsEver`.
 - `sharedJob.joinMinutes` and `sharedJob.questionMinutes` are no longer than `sharedJob.days`.
 - `room.mailedAtOnce` is no more than `room.mailedOpen`.
-- `promise.lookMinutes` is no shorter than `promise.beatSeconds`.
-- `chat.answersAnHour` times `chat.answerSecondsApart` is no more than an hour.
 
 Two numbers can't be read from the file by what uses them, so they are written a second time:
 

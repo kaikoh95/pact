@@ -4,7 +4,7 @@
 // A line is signed by a Mac of whoever wrote it, for one reason: another member may pass it on to someone who was
 // away, and nobody can then put words into another's mouth. It is no part of any signed record, as a job's chat isn't.
 // Only what a current member wrote is taken, and only from a current member's Mac.
-import { limits, seconds } from "../../engine/src/limits.ts"
+import { limits } from "../../engine/src/limits.ts"
 import { createHash } from "node:crypto"
 import { sign, signed } from "../../engine/src/crypto.ts"
 import type { Id } from "../../engine/src/types.ts"
@@ -38,12 +38,21 @@ const APART = 60_000 // two notices of one chat are at least this far apart
 const AHEAD = 5 * 60_000 // a line from further in the future than this is another Mac's wrong clock, or a lie
 const FRESH = 2 * 60_000 // a Pact answers only what was written just now, never what is caught up on
 const HAS_AGAIN = 15_000 // how often one Mac is told every id that is here
-const PACT_APART = seconds(limits.chat.answerSecondsApart) // between two answers of this person's Pact in one chat
-const PACT_HOUR = limits.chat.answersAnHour // and how many it gives in an hour
 const BEFORE = 30 // the lines a Pact is shown to answer one
 
 const real = (s: Signed<Wrote>) => signed(["pact/1 wrote", s.what], s.sig, s.key)
 const order = (a: ChatKeptLine, b: ChatKeptLine) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/** Words as lines of the chat, none longer than a line may be and no letter cut in two. */
+export function linesOf(words: string): string[] {
+  const lines: string[] = []
+  let line = ""
+  for (const letter of words) {
+    if (line.length + letter.length > WORDS) { lines.push(line); line = "" }
+    line += letter
+  }
+  return [...lines, line].map(one => one.trim()).filter(Boolean)
+}
 
 /** Whether these words speak to that Pact: "@pact", or its name as a word of its own. */
 export function addresses(words: string, pact: string): boolean {
@@ -71,7 +80,7 @@ export function openChat(o: {
   const listened = new WeakSet<object>()
   const waits = new Map<Id, { off?: () => void; last: number }>() // by circle: a notice that is on its way, and when the last one went
   const hasSaid = new Map<string, number>() // by Mac: when it was last told every id
-  const answering = new Map<Id, { busy: boolean; at: number[] }>() // by circle: this person's Pact at work, and when it answered
+  const answering = new Map<Id, { busy: boolean }>() // by circle: this person's Pact at work on an answer
   const stops: (() => void)[] = []
   let closed = false
 
@@ -204,20 +213,19 @@ export function openChat(o: {
     if (!o.answer || asked.pact) return
     const c = circleOf(circle), chat = c && store.get("chat", circle), card = c?.cards[c.me]
     if (!c || !chat?.pact || !card || !addresses(asked.words, card.pact.name)) return
-    const mine = answering.get(circle) ?? { busy: false, at: [] }
+    const mine = answering.get(circle) ?? { busy: false }
     answering.set(circle, mine)
-    const now = o.now()
-    mine.at = mine.at.filter(at => at > now - 3_600_000)
-    if (mine.busy || mine.at.length >= PACT_HOUR || (mine.at.at(-1) ?? -PACT_APART) + PACT_APART > now) return
+    // one answer at a time in a room: a line that comes while it is at work on one isn't answered
+    if (mine.busy) return
     mine.busy = true
-    mine.at.push(now)
     o.changed?.(circle)
     try {
       const lines = chat.lines.filter(line => line.signed).slice(-BEFORE).map(line => ({ name: nameOf(c, line.signed!.what.member), words: line.signed!.what.words, pact: !!line.signed!.what.pact }))
       const words = (await o.answer({ room: c.name, owner: card.name, pact: card.pact.name, people: c.members.map(member => nameOf(c, member)), lines, asked: { name: nameOf(c, asked.member), words: asked.words } }))?.trim()
       // still in it, and still allowed to: both can have changed while it thought
       const still = circleOf(circle)
-      if (!closed && words && still && store.get("chat", circle)?.pact) write(circle, still, words.slice(0, WORDS), true)
+      // all of it is written. One line holds what every Mac takes as a line, so a longer answer goes on in the next
+      if (!closed && words && still && store.get("chat", circle)?.pact) for (const line of linesOf(words)) write(circle, still, line, true)
     } catch {
       console.error("Pact: an answer in a room's chat couldn't be given.")
     } finally {

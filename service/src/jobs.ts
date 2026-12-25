@@ -1,6 +1,6 @@
 // The jobs: each one's state, changed here and nowhere else, what the person does to them, the windows they use,
 // and the AI that works on each.
-import { days, limits, shown } from "../../engine/src/limits.ts"
+import { NO_END } from "../../engine/src/state.ts"
 import { existsSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
@@ -167,9 +167,8 @@ export type Seconding = {
   watch(changed: () => void): () => void
 }
 
-const LASTS = days(limits.job.days) // how long a job's permission holds
 const over = (state: string) => state === "done" || state === "stopped" || state === "failed"
-const RAN_OUT = `This job ran out of time after ${shown(limits.job.days)} ${limits.job.days === 1 ? "day" : "days"}`
+const RAN_OUT = "This job ran out of time" // only one whose own record names an end: a part, a promise, or a job begun before jobs had none
 const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
 const DONE: Partial<Record<Went["meaning"], (at: string) => string>> = {
@@ -574,7 +573,7 @@ function openFloor(o: Deps) {
     }
   }
 
-  /** told: the words are in the chat already. expired: its seven days are over. */
+  /** told: the words are in the chat already. expired: the time its record names is over. */
   function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "", how: { told?: boolean; expired?: boolean; again?: NonNullable<JobKept["again"]> } = {}) {
     if (job.end) return
     // Everything stops first, in memory, whatever can be written.
@@ -621,12 +620,13 @@ function openFloor(o: Deps) {
     }
   }
 
-  /** A job's record takes nothing after its seven days, so the job ends then. */
+  /** A record that names an end takes nothing after it, so the job ends then. A person's own job names none. */
   function expire(job: Going) {
     if (now() >= job.until) end(job, "stopped", "gate", job.kept.promise ? "This promise ran out of time" : RAN_OUT, { expired: true, ...(!job.kept.promise && { again: "Start again" as const }) })
   }
   function arm(job: Going) {
-    job.expiry = o.later(Math.max(0, job.until - now()), () => {
+    // no timer waits longer than this, so a far end is looked at again along the way
+    job.expiry = o.later(Math.min(2_147_483_647, Math.max(0, job.until - now())), () => {
       if (now() < job.until) arm(job)
       else expire(job)
     })
@@ -1017,7 +1017,7 @@ function openFloor(o: Deps) {
     const limits = store.get("limits", "limits")!
     const ai = following?.exact ? "the recipe" : o.ais.pick()?.brain.name ?? ""
     const most = mostCents === undefined ? undefined : { cents: mostCents, currency: limits.currency }
-    const opened = now(), lasts = promise ? promise.until : part ? opened + part.minutes * 60_000 : opened + LASTS
+    const opened = now(), lasts = promise ? promise.until : part ? opened + part.minutes * 60_000 : NO_END
     record.write(id, "person", {
       kind: "pact.opened", terms: { goal: store.keep(wish, id), members: [keys.person.id], opened, until: lasts },
       // a proof says nothing of whose Mac it was

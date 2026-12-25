@@ -30,7 +30,6 @@ const parts = limits.list.parts // in one list
 const versions = limits.list.versions
 const offers = limits.list.offers // of one person for one list
 const takings = limits.list.takings // of one part by one person
-const longest = limits.list.partMinutes // minutes: 12 hours today, for one that watches
 const places = limits.list.places // that an own part names
 const inAll = limits.list.perPerson // lists or new versions of one person, and takings of theirs: as many as they may ask questions today
 
@@ -69,7 +68,7 @@ function unfit(all: Part[]): string | null {
     // only after earlier ones, so that there are no rings
     if (one.after.some(a => !before.has(a))) return "A part can only come after earlier ones."
     if (new Set(one.after).size !== one.after.length) return "A part waits for another once."
-    if (one.minutes < 1 || one.minutes > longest) return `A part has 1 to ${shown(longest)} minutes.`
+    if (one.minutes < 1) return "A part takes at least 1 minute."
     if (one.for?.length === 0) return "A part that is for nobody can't be done."
     if (one.own && !one.own.length) return "An own part names what it needs."
     // "com" would be every such site, signed in as the helper
