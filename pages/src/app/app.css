@@ -190,8 +190,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .why li { position: relative; display: flex; gap: 14px; padding-bottom: 16px }
 .why li:not(:last-child)::before { content: ""; position: absolute; left: 19px; top: 38px; bottom: -2px; width: 2px; background: light-dark(#f3cfc0, #5a4146) }
 .why-mark { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--bubble) }
-.why-mark[data-who="you"] { background: var(--warm); color: var(--on-warm) }
-.why-mark[data-who="gate"] { background: var(--mint); color: var(--on-mint) }
+.why li[data-who="you"] .why-mark { background: var(--warm); color: var(--on-warm) }
+.why li[data-who="gate"] .why-mark { background: var(--mint); color: var(--on-mint) }
 .why li > div { min-width: 0 }
 .why-words { font-weight: 650 }
 .labels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }

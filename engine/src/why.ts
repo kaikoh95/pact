@@ -60,7 +60,8 @@ export function why(entries: Entry[], words: Words): Why[] {
   const devices = new Map<string, string>()
   const answered = new Map<string, boolean>()
   let acted = false
-  let looked = { line: -1, times: 0 } // Pact's last line of only looking, which the next look joins if nothing came between
+  // Pact's last line of only looking. The next look joins it if nothing came between and it says the same, so no words are lost
+  let looked: { line: number; times: number; does?: string } = { line: -1, times: 0 }
   const visit = (id: string, to: number) => {
     const from = here.get(id)
     if (from !== undefined && friends.has(id)) lines.push({ words: `${name(id)} watched from ${clock(from)} to ${clock(to)}`, who: "other", at: to })
@@ -130,10 +131,10 @@ export function why(entries: Entry[], words: Words): Why[] {
         }
         if (!told.has(body.action) && body.result === "done") {
           const look = meanings.get(body.action) === "look"
-          if (look && looked.line === lines.length - 1) lines[looked.line]!.words = `Pact looked ${++looked.times} times`
+          if (look && looked.line === lines.length - 1 && looked.does === does) lines[looked.line]!.words = `${does ?? "Pact looked"}, ${++looked.times} times`
           else {
             line("pact", does ?? (look ? "Pact looked" : "Pact did something"))
-            if (look) looked = { line: lines.length - 1, times: 1 }
+            if (look) looked = { line: lines.length - 1, times: 1, ...(does !== undefined && { does }) }
           }
           break
         }
