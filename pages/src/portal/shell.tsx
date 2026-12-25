@@ -14,6 +14,7 @@ import { Button, Loading, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { Menu, type MenuItem } from "../look/menu.tsx"
+import { usePhone } from "../look/narrow.ts"
 import { addMac, adding, addingDone, config, enterMac, finish, link, macs as findMacs, signOut, start, sync, type Returned } from "./account.ts"
 import { nameOfThis } from "./name.ts"
 import { Second } from "./second.tsx"
@@ -379,6 +380,7 @@ function SignIn({ why: first }: { why?: string }) {
 function AddMac({ back }: { back: () => void }) {
   const [code, setCode] = useState<string | null>() // null: it has ended, or none came
   const [turn, setTurn] = useState(0)
+  const phone = usePhone()
   useEffect(() => {
     setCode(undefined)
     return addMac((shown) => setCode(shown ?? null))
@@ -403,9 +405,14 @@ function AddMac({ back }: { back: () => void }) {
       ) : (
         <Loading />
       )}
-      <p>
-        No Pact on that Mac yet? <a className="link" href={RELEASE}>Download Pact for Mac</a>
-      </p>
+      {/* A phone can't put Pact on a Mac: there the download is said, not offered. */}
+      {phone ? (
+        <p>Get Pact on your Mac: open this page there.</p>
+      ) : (
+        <p>
+          No Pact on that Mac yet? <a className="link" href={RELEASE}>Download Pact for Mac</a>
+        </p>
+      )}
       <Button look="quiet" onClick={back}>
         Back
       </Button>

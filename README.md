@@ -48,6 +48,14 @@ mac/install.sh    # puts it in /Applications. With Pact open, it waits for Pact 
 open /Applications/Pact.app
 ```
 
+An owner can also update their Mac from Settings, in the app or in their own paired browser: when a newer Pact is out,
+"Update" is their yes, signed into their own record. The Mac then downloads the `.dmg` of that release (only from the
+releases of the repository `package.json` names, at most `app.updateMegabytes`), checks before anything changes that
+it is sound, is Pact, is the version announced, is newer, and has the same signer as the Pact that runs, and hands it
+to the same `mac/install.sh`, which ships inside the app with `mac/meets.sh` and `mac/update.sh`. No AI has any part in
+it. This needs Pact to be in `/Applications`, and each release to be signed with the same identity as the one before.
+
+
 Pact then asks for two switches in System Settings: to see the screen, and to click and type.
 
 `mac/build.sh` signs the app with a certificate it makes for itself the first time, kept in `mac/dist/signing/`. If
@@ -181,6 +189,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `app.commandsAtOnce` | 50 | Commands of one window under way. |
 | `app.saidBytes` | 1048576 | Bytes a window or a paired browser may say at once. |
 | `app.unreadBytes` | 33554432 | Bytes waiting for a window that isn't reading, after which it starts again. |
+| `app.updateMegabytes` | 500 | Megabytes of a newer Pact that a Mac downloads to update itself. A release larger than this is not taken. |
 | `portal.browsers` | 100 | Browsers paired with one Mac. |
 | `portal.visitors` | 8 | Browsers of one account that are let in for it at once. |
 | `portal.codes` | 5 | Codes of each kind open at once, and so invitations with a code. |

@@ -67,6 +67,7 @@ export function openSettings(o: {
   second?: () => { name: string; here: boolean } | undefined // who says a second yes
   resetKey?: () => void // a new key for their Pact, in place of the one in `keys`
   newer?: () => string | undefined // a newer Pact that is out
+  updates?: () => boolean // this Mac can put it in by itself
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
   /** from: the paired browser that asked. What it loosens is written down with it. */
@@ -191,7 +192,7 @@ export function openSettings(o: {
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
     const second = o.second?.(), newer = o.newer?.()
-    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }) } }
+    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {

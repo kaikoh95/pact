@@ -150,6 +150,7 @@ function route(path: string) {
     if (second === "passport") return <Passport />
     if (second === "limits") return <Limits />
     if (second === "mac") return <Mac />
+    if (second === "update") return <Settings update /> // the card that asks whether to update this Mac, over Settings
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }
   if (first === "screen") return <YourMac />

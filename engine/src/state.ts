@@ -4,7 +4,7 @@ import { partLine } from "./gate.ts"
 import { pressFree } from "./spoken.ts"
 import { acceptsList, applyList, listShapes, type ListState } from "./list.ts"
 import { authentic, learn, openingKeys, signers, type Keys } from "./record.ts"
-import { bool, each, fields, id, maybe, one, signer, str, whole, type Check } from "./shapes.ts"
+import { bool, each, fields, id, maybe, one, signer, str, upTo, whole, type Check } from "./shapes.ts"
 import type { Action, Body, Device, Entry, Event, Grant, Guest, Hex, Id, Outcome, Passport, Reason, Result, Signer, Terms } from "./types.ts"
 
 export type Deed = {
@@ -107,6 +107,8 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "promise.looked": { n: whole, due: whole, found: str, next: maybe(whole), missed: maybe(whole) },
   "promise.seen": { found: str, job: id },
   "promise.ended": { outcome: one("kept", "broken", "released"), why: str },
+  "update.approved": { version: upTo(40), had: upTo(40), from: maybe(id) },
+  "update.ended": { version: upTo(40), had: upTo(40), outcome: one("done", "back", "failed", "refused", "later") },
   "wider.asked": { what: one("device", "mac", "limits", "second", "spoken", "signIn"), from: id },
   ...listShapes,
 }
@@ -158,7 +160,7 @@ export function overJob(state: State, deed: Deed): boolean {
 
 // ---------- What may be written ----------
 
-const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended", "wider.asked"])
+const ownOnly = new Set<Body["kind"]>(["person.made", "device.removed", "limits.set", "recipe.signed", "recipe.ended", "wider.asked", "update.approved", "update.ended"])
 const shared = new Set<Body["kind"]>(["device.added", "passport.added", "passport.paused", "passport.resumed"])
 /** What can still be written once a job is closed or past its time, so that what happened is all told. */
 const afterwards = new Set<Body["kind"]>([

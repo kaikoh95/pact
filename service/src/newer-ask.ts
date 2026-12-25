@@ -1,7 +1,7 @@
 // The Mac asks by itself whether a newer Pact is out: soon after it starts, then once a day, and when its person
 // opens Settings if the last time is more than an hour ago. What it asks is one public address, the newest release of
 // the repository that package.json names. A failure of any kind is silent: it asks again at the next time.
-// It only tells. Nothing is downloaded or installed, and there is no switch for it.
+// It only tells. Nothing is downloaded or installed here: that takes its person's yes (update.ts). There is no switch for it.
 import { newerIn, releaseAnswer } from "./newer.ts"
 
 // How often it asks. A rhythm, not a bound on what a person's Pact may do, so these are here and not in limits.json.
@@ -25,8 +25,8 @@ export function openNewer(o: {
   told: { get(): string | undefined; put(version: string): void } // the newer version its person had a notice of, kept
   changed(): void // what newer() answers is another
   notify(version: string): void // once for each newer version
-}): { newer(): string | undefined; opened(): void; close(): void } {
-  let found: string | undefined, asked: number | undefined, asking = false, closed = false
+}): { newer(): string | undefined; release(): { version: string; dmg: string } | undefined; ask(): Promise<void>; opened(): void; close(): void } {
+  let found: { version: string; dmg: string } | undefined, asked: number | undefined, asking = false, closed = false
   let cancel = o.repository === undefined ? () => {} : o.later(SOON, daily)
 
   function daily() {
@@ -41,9 +41,10 @@ export function openNewer(o: {
     try {
       const answer = await o.get(releaseAnswer(o.repository))
       if (answer.status !== 200 || closed) return // also 403 and 429, when too many have asked from this address
-      const next = newerIn(await answer.json(), o.version)?.version
-      if (next === found) return
-      found = next
+      const release = newerIn(await answer.json(), o.version), next = release?.version
+      const same = next === found?.version
+      found = release // the file's address too, which may be another
+      if (same) return
       o.changed()
       if (next !== undefined && o.told.get() !== next) {
         o.told.put(next)
@@ -53,7 +54,9 @@ export function openNewer(o: {
   }
 
   return {
-    newer: () => found,
+    newer: () => found?.version,
+    release: () => found,
+    ask,
     opened() { if (asked === undefined || o.now() - asked > OPENED) void ask() },
     close() { closed = true; cancel() },
   }

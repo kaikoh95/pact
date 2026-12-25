@@ -60,6 +60,8 @@ import { openRecordings, roomIn, type Room } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import pack from "../../package.json" with { type: "json" }
 import { repositoryOf } from "./newer.ts"
+import { openUpdate } from "./update.ts"
+import { macUpdate } from "./update-mac.ts"
 import { get as askRelease, openNewer, type Get } from "./newer-ask.ts"
 import { openSuggest } from "./suggest.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
@@ -142,6 +144,7 @@ export async function start(o: {
   portal?: string // the portal's address, for letting a phone in. There is none unless one is given
   pretendPush?: string // a push service on this Mac, for tests. The released app is never given one
   voice?: string // 0.5: the program that is the Mac's ears and mouth, or one that stands in for it when all the pieces are tried together
+  update?: ReturnType<typeof macUpdate> // what an update does to the Mac. Without it this Pact can't update itself: tests give none, or one of their own
   newer?: Get // asks for the newest release. Without it nothing is asked: tests give none, or one of their own
   direct?: { stun: string[]; bind?: string } // of the direct line to a phone. Until Pact is online it stays on this Mac
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
@@ -203,6 +206,7 @@ export async function start(o: {
       second: () => browsers?.second.who(),
       resetKey: () => resetPact(home, keys),
       newer: () => newer?.newer(),
+      updates: () => o.update?.able() === true,
     })
 
     let runs = (): number[] => [] // the AIs' own processes, once there are jobs
@@ -302,6 +306,23 @@ export async function start(o: {
       })
       closing.push(() => asks.close())
     }
+    // Their yes to that newer Pact, and what follows it: no AI has any part in this, and no job is opened for it.
+    const repository = repositoryOf((pack as { repository?: unknown }).repository)
+    const update = o.update && openUpdate({
+      ...o.update, version: pack.version, repository,
+      release: () => newer?.release(), ask: async () => newer?.ask(),
+      write: step => void record.write(record.own, step.kind === "update.approved" ? "person" : "gate", step),
+      entries: () => record.entries(record.own).map(entry => ({ at: entry.at, body: entry.event.body })),
+      pending: { get: () => store.get("update", "update"), put: pending => pending ? store.put("update", "update", pending) : store.remove("update", "update") },
+      changed: () => views.changed("update"),
+    })
+    views.provide("update", () => update?.view() ?? { lines: [] })
+    if (update) {
+      update.look() // an update that was under way when this Pact opened: the record says how it ended
+      const looking = setInterval(update.look, 2000)
+      looking.unref()
+      closing.push(() => { clearInterval(looking); update.close() })
+    }
     closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
     const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, room: o.room })
@@ -335,6 +356,7 @@ export async function start(o: {
         limits: settings.limits,
         // what widens power, asked from a paired browser, is written into the person's own record with that browser
         wider: (what, from) => void record.write(record.own, "person", { kind: "wider.asked", what, from }),
+        ...(update && { update: (details, from) => update.handler(details, from) }),
         mac: details => macs.handlers.mac!(details),
         // 0.3: which paired line each of their other Macs came into a circle through, for when one is lost
         async ownMac(details, from) {
@@ -698,6 +720,7 @@ export async function start(o: {
         ...offers.handlers,
         ...eyes.handlers,
         async newer() { newer?.opened() },
+        ...(update && { update: details => update.handler(details) }),
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }
@@ -829,7 +852,7 @@ if (import.meta.main) {
     // A test that starts Pact as a program must not reach for the person's own AIs. Node's test runner sets this.
     const brains = process.env.NODE_TEST_CONTEXT ? [] : [claude({ home }), codex({ home }), local()]
     // PACT_PORTAL is for trying it with a meeting point on this Mac
-    const service = await start({ home, secret, ...(!process.env.NODE_TEST_CONTEXT && { newer: askRelease }), app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
+    const service = await start({ home, secret, ...(!process.env.NODE_TEST_CONTEXT && { newer: askRelease }), ...(withApp && !process.env.NODE_TEST_CONTEXT && { update: macUpdate({ home, resources: fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "") }) }), app: withApp ? process.ppid : undefined, brains, portal: process.env.PACT_PORTAL ?? (withApp ? portalAddress() : undefined) }) // PACT_PORTAL as it is given: for trying it with a meeting point on this Mac
     // For the installer, which opens Pact again after an update and looks whether it is well.
     const running = withApp ? join(home, RUNNING) : undefined
     const stop = () => {

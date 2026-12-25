@@ -25,8 +25,8 @@ export function askNotice(ask: { job: string }): Omit<MacNotice, "id"> {
   return { title: "Pact needs you", thread: "needs", go, here: ["/", go] }
 }
 
-/** A newer Pact is out. Settings says where to get it. */
-export const newerNotice = (version: string): Omit<MacNotice, "id"> => ({ title: `A newer Pact is out: ${version}`, thread: "newer", go: "/settings", here: [] })
+/** A newer Pact is out. Settings asks whether to update. */
+export const newerNotice = (version: string): Omit<MacNotice, "id"> => ({ title: `A newer Pact is out: ${version}`, thread: "newer", go: "/settings/update", here: [] })
 
 export function openMacNews(o: { now(): number; changed(): void }) {
   let list: (MacNotice & { at: number })[] = [], n = 0, waiting = new Set<string>()

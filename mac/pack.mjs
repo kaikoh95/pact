@@ -1,7 +1,7 @@
 // pack.mjs <repository> <Resources>: copies what the service needs at run time, and nothing else: its code and the
 // engine's, the built pages, and the packages that code imports. No tests, no maps, no types, no development packages.
 // It also writes the app's Info.plist, with package.json's version.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs"
 import { isBuiltin } from "node:module"
 import { basename, dirname, join } from "node:path"
 
@@ -43,6 +43,13 @@ const models = existsSync(join(repository, "service/models")) ? ["service/models
 for (const one of [...code, ...models, "pages/dist"]) copy(join(repository, one), join(out, one))
 // The platform's limits, which the engine reads from two folders above its own.
 cpSync(join(repository, "limits.json"), join(out, "limits.json"))
+// What an update of the owner's own needs, since nothing of mac/ is on their Mac: the installer a release install
+// runs, the check that a newer Pact has the same signer, and what starts the two apart from Pact (service/src/update-mac.ts).
+mkdirSync(join(out, "update"), { recursive: true })
+for (const script of ["install.sh", "meets.sh", "update.sh"]) {
+  cpSync(join(repository, "mac", script), join(out, "update", script))
+  chmodSync(join(out, "update", script), 0o755)
+}
 // The portal this app is built for: PORTAL in relay/.env, which is this deployment's own and never committed. Without it the app has none.
 const settings = join(repository, "relay/.env")
 const portal = existsSync(settings) ? /^[ \t]*PORTAL[ \t]*=[ \t]*["']?(https?:\/\/[^\s"']+)/m.exec(readFileSync(settings, "utf8"))?.[1] : undefined

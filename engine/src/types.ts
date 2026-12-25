@@ -124,6 +124,8 @@ export type OwnBody =
   | { kind: "limits.set"; limits: Limits }
   | { kind: "recipe.signed"; recipe: Id; version: number; print: Hex }
   | { kind: "recipe.ended"; recipe: Id }
+  | { kind: "update.approved"; version: string; had: string; from?: Id } // their yes to putting a newer Pact on this Mac. had: the one it has. from: the paired browser of theirs that asked, if it wasn't the Mac's own window
+  | { kind: "update.ended"; version: string; had: string; outcome: "done" | "back" | "failed" | "refused" | "later" } // signed by the gate: how that went. back: the new one didn't start well and the one from before is back. refused: the download didn't check out
   | { kind: "wider.asked"; what: "device" | "mac" | "limits" | "second" | "spoken" | "signIn"; from: Id } // something that widens what can be done, asked from a paired browser. from: which one. signIn: a browser was let in by signing in to the person's account, and from is that browser
 
 export type Body = JobBody | OwnBody

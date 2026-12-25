@@ -83,6 +83,7 @@ export function openBrowsers(o: {
     macName?(): string // this Mac's, as a signed-in browser is shown it
     wider?(what: "device" | "mac" | "second" | "spoken" | "signIn", from: string): void // writes down what a paired browser asked that widens power
     mac?: Handlers["mac"]
+    update?(details: Commands["update"][0], from: string): Promise<void> // their yes to a newer Pact on this Mac, from this paired browser: the record names it
     ownMac?(details: Commands["ownMac"][0], from: string): Promise<Commands["ownMac"][1]> // 0.3: another Mac of theirs asks to come into a circle, over this paired line
     voice?: Handlers["voice"]
     answer(details: Commands["answer"][0], from: Device): void
@@ -320,6 +321,8 @@ export function openBrowsers(o: {
       }
       const { ownMac } = o.mine
       if (ownMac) own.ownMac = details => ownMac(details, who.id)
+      const { update } = o.mine
+      if (update) own.update = details => update(details, who.id)
       if (voice) own.voice = async details => {
         await voice(details)
         if (details.spoken) o.mine.wider?.("spoken", who.id)

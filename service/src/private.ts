@@ -87,6 +87,7 @@ export interface Kinds {
   entry: EntryKept
   pick: PickKept
   learn: LearnKept
+  update: { to: string; had: string; folder?: string; pid?: number } // an update its person said yes to, until the record says how it ended
   newer: { told: string } // the newer Pact its person had a notice of, so that there is one notice for each
 }
 

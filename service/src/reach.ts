@@ -18,6 +18,7 @@ export const VIEWS: Record<string, boolean> = {
   me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
   second: true, friends: true, visit: true, closing: true,
+  update: true, // a newer Pact for this Mac: its owner's windows alone
   "sharing/": true, theirs: true, macs: true, // 0.3
   voices: true, "calls/": true, "roomCall/": true, // 0.5
   account: true, known: true, invites: true,
@@ -40,6 +41,7 @@ export const COMMANDS: Record<keyof Commands, May> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
   look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: details => details.into === undefined, browser: true, // where on the Mac a copy goes is chosen at the Mac
   switch: false, door: false, // see AT_THE_MAC_ONLY
+  update: true, // their yes to a newer Pact on this Mac, from the Mac's window or a paired browser of their own. A second yes's and a friend's reach have no such command
   closing: details => details.ask === undefined, // their own answer from anywhere. Only the app asks, when it is told to quit
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
