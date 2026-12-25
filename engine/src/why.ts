@@ -1,6 +1,9 @@
 // The answer to "Why?", read off the record. The words come from the owner's own store;
 // in someone else's proof there are none, and it says less.
-import type { Entry, Meaning, Reason, Why } from "./types.ts"
+import { written } from "./money.ts"
+import type { Entry, Meaning, Money, Reason, Why } from "./types.ts"
+
+const MONEY = (amount: Money) => written(amount, amount.currency)
 
 type Words = {
   wish?: string
@@ -195,6 +198,7 @@ export function why(entries: Entry[], words: Words): Why[] {
       case "promise.changed": {
         const said = kept(words.said(body.terms))?.sentence
         if (body.kind === "promise.changed" && body.paused !== undefined) line("you", body.paused ? "You paused the promise" : "You let the promise go on")
+        else if (body.kind === "promise.changed" && body.grant !== undefined) line("you", body.budget ? `You changed the promise’s budget to ${MONEY(body.budget)}` : "You took the promise’s budget away", typeof said === "string" ? said : undefined)
         else line(body.kind === "promise.made" ? "pact" : "you", body.kind === "promise.made" ? "Pact gave its word" : "You changed the promise", typeof said === "string" ? said : undefined)
         break
       }

@@ -74,7 +74,7 @@ const limits = fields({
 const shapes: Record<Body["kind"], Record<string, Check>> = {
   "pact.opened": { terms: fields({ goal: str, members: each(id), opened: whole, until: whole }), devices: each(device), gate: str },
   "passport.added": { passport },
-  "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole, part: maybe(fields({ room: maybe(id), list: id, part: id, only: maybe(each(str)) })) }) },
+  "grant.given": { grant: fields({ id, from: id, to: id, parent: maybe(id), most: maybe(money), limits: str, until: whole, part: maybe(fields({ room: maybe(id), list: id, part: id, only: maybe(each(str)) })), after: maybe(id) }) },
   "grant.ended": { grant: id },
   "action.asked": { action: fields({ id, grant: id, act: str, meaning: str, where: fields({ app: str, site: maybe(str) }), money: maybe(money), to: maybe(str), what: str, touch: maybe(id), step: maybe(id), owes: maybe(id) }) },
   "action.answered": { action: id, yes: bool, over: maybe(bool), spoken: maybe(v => v === true) },
@@ -103,7 +103,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "recipe.signed": { recipe: id, version: whole, print: str },
   "recipe.ended": { recipe: id },
   "promise.made": { terms: str, by: maybe(whole) },
-  "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool) },
+  "promise.changed": { terms: str, by: maybe(whole), paused: maybe(bool), grant: maybe(id), budget: maybe(money) },
   "promise.looked": { n: whole, due: whole, found: str, next: maybe(whole), missed: maybe(whole) },
   "promise.ended": { outcome: one("kept", "broken", "released"), why: str },
   "wider.asked": { what: one("device", "mac", "limits", "second", "spoken", "signIn"), from: id },
@@ -142,8 +142,11 @@ export function overJob(state: State, deed: Deed): boolean {
   const price = deed.action.money
   if (!most || !price) return false
   if (most.currency !== price.currency) return true
+  // a grant that took another's place counts what was paid under that one as its own
+  const line = new Set<Id>()
+  for (let id: Id | undefined = deed.action.grant; id !== undefined && !line.has(id); id = own(state.grants, id)?.after) line.add(id)
   const before = Object.values(state.deeds)
-    .filter(d => d.action.grant === deed.action.grant && d.action.id !== deed.action.id && d.outcome === "allow" && d.result !== "failed")
+    .filter(d => line.has(d.action.grant) && d.action.id !== deed.action.id && d.outcome === "allow" && d.result !== "failed")
     .reduce((sum, d) => sum + (d.action.money?.cents ?? 0), 0)
   return !(before + price.cents <= most.cents)
 }
@@ -245,6 +248,14 @@ export function accepts(state: State, event: Event, now: number, vouched = false
       if (own(state.grants, grant.id)) return "That grant is already given."
       if (grant.until > state.terms!.until) return "A grant can't outlast the job."
       if (grant.parent !== undefined && !narrower(grant, own(state.grants, grant.parent))) return "A passed-on grant can't be wider."
+      if (grant.after !== undefined) {
+        // the place of one that its person ended, for the same holder: nothing passed on, no part, and only once
+        const before = own(state.grants, grant.after)
+        if (!before || before.from !== grant.from || before.to !== grant.to) return "A grant takes the place only of one its person gave to the same holder."
+        if (!before.ended) return "The grant before it has to be ended first."
+        if (guest || grant.parent !== undefined || grant.part || before.part || before.parent !== undefined) return "Only a job's own grant can be given anew."
+        if (Object.values(state.grants).some(g => g.after === grant.after)) return "That grant's place is already taken."
+      }
       return null
     }
     case "grant.ended": {
@@ -354,9 +365,16 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "promise.made":
       if (state.promise) return "This job is already a promise."
       return state.terms!.members.includes(by.id) ? null : "Only its own person gives a promise."
-    case "promise.changed":
+    case "promise.changed": {
       if (!state.promise) return "There is no promise here."
-      return state.promise.ended ? "The promise has ended." : null
+      if (state.promise.ended) return "The promise has ended."
+      if (body.grant === undefined) return body.budget === undefined ? null : "A new budget comes with the grant that carries it."
+      // a budget is the person's alone to change, and the grant they gave for it has to say the same amount
+      const grant = own(state.grants, body.grant)
+      if (by.as !== "person" || !grant || grant.from !== by.id) return "Only its own person changes a promise's budget, with a grant they gave."
+      if (!standing(state, grant, now)) return "That grant is gone."
+      return canon(grant.most ?? null) === canon(body.budget ?? null) ? null : "The budget isn't what its grant says."
+    }
     case "promise.looked":
       if (!state.promise) return "There is no promise here."
       if (state.promise.ended) return "The promise has ended."

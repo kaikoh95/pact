@@ -45,7 +45,9 @@ export type Limits = {
 export type Terms = { goal: Print; members: Id[]; opened: number; until: number }
 /** Permission for one job, which everyone in it can see. most: this job's own limit, if it was given one. */
 /** part: this job is one part of somebody's list. only: an own part's places. Without it: the clean window. */
-export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number; part?: { room?: Id; list: Id; part: Id; only?: string[] } }
+/** after: the grant whose place this one takes, which its person ended first: a promise's budget that they changed. What
+ *  was paid under the earlier one counts under this one too, so that a new amount never starts the count again. */
+export type Grant = { id: Id; from: Id; to: Id; parent?: Id; most?: Money; limits: Print; until: number; part?: { room?: Id; list: Id; part: Id; only?: string[] }; after?: Id }
 
 export type Role = "button" | "link" | "field" | "box" | "choice" | "menu" | "tab" | "slider" | "item" | "other"
 export type Act = "open" | "look" | "press" | "choose" | "point" | "type" | "keys" | "scroll" | "wait"
@@ -98,10 +100,11 @@ export type JobBody =
  *  terms: the print of what was promised, in words that stay with the person. by: the date it is for; without one it
  *  is a routine. A look is signed by the Pact that did it: found is the print of what it found and why it looks next
  *  when it does. missed: the looks that fell away before this one, while the Mac slept or was off.
+ *  A budget is never rewritten: the person ends the grant that carried it and gives a fresh one, and the change names it.
  *  kept and broken are the gate's to say, and only about what the Pact did. released is the person's alone. */
 export type PromiseBody =
   | { kind: "promise.made"; terms: Print; by?: number }
-  | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean }
+  | { kind: "promise.changed"; terms: Print; by?: number; paused?: boolean; grant?: Id; budget?: Money } // grant: its budget changed, and this is the fresh grant the person gave for it. budget: the new amount, or none with it
   | { kind: "promise.looked"; n: number; due: number; found: Print; next?: number; missed?: number }
   | { kind: "promise.ended"; outcome: "kept" | "broken" | "released"; why: Print }
 
