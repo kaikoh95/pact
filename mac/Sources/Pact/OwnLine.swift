@@ -120,6 +120,30 @@ struct OwnLine: Sendable {
     return closings
   }
 
+  /// The Mac's own notices of the last minute, now and after every change.
+  func news() -> AsyncStream<[Notice]> {
+    let (news, tell) = AsyncStream<[Notice]>.makeStream()
+    let task = Task {
+      let last = Mutex<Seen>(Seen(nil))
+      _ = await talk(#"{"watch":{"macNews":0}}"#, within: nil) { said -> Bool? in
+        guard said["view"] as? String == "macNews" else { return nil }
+        let now = last.withLock { seen -> [Notice] in
+          seen = Seen(Self.applied(said, to: seen.value))
+          return Self.notices(in: seen.value)
+        }
+        tell.yield(now)
+        return nil
+      }
+      tell.finish()
+    }
+    tell.onTermination = { _ in task.cancel() }
+    return news
+  }
+
+  static func notices(in view: Any?) -> [Notice] {
+    ((view as? [String: Any])?["list"] as? [Any] ?? []).compactMap(Notice.init)
+  }
+
   /// The view `closing`: nil for no question, else whether the person has said yes.
   static func closing(in view: Any?) -> Bool? {
     (view as? [String: Any]).map { $0["go"] as? Bool == true }

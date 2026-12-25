@@ -10,6 +10,7 @@ import Hand
   private(set) var page: Page?
   private var loaded = false
   private var waiting: String? // an address for a page that isn't there yet
+  private var at: String? // the address the page shows now, as it last said
   private var choosing = false // the window for choosing a folder is open
   var shown: () -> Void = {} // the page is there
   private var again: () -> Void = {}
@@ -102,9 +103,15 @@ import Hand
     page?.view.removeFromSuperview()
     page = nil
     loaded = false
+    at = nil
     self.again = again
     cover.isHidden = false
     cover.show(sorry)
+  }
+
+  /// The address the page shows, while this window is the one in front and can be seen. Nil: nobody is looking at it.
+  var inFrontAt: String? {
+    loaded && NSApp.isActive && window.isKeyWindow && window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible) ? at : nil
   }
 
   func go(_ address: String) {
@@ -124,6 +131,7 @@ import Hand
     switch message {
     case .drag: if let press = page?.view.pressed { topPressed(press, held: NSEvent.pressedMouseButtons & 1 == 1) }
     case .folder: Task { [weak self] in await self?.chooseFolder() }
+    case .at(let address): at = address
     case .areas, .go, .typing: break
     }
   }

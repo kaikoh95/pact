@@ -47,6 +47,9 @@ import Hand
   private var calls: Task<Void, Never>?
   private var visits: Task<Void, Never>?
   private var closings: Task<Void, Never>?
+  private var newsOf: Task<Void, Never>?
+  private var notices: Notices!
+  private var updates: Task<Void, Never>?
   // The question before Pact closes under a job: the answer macOS waits for, the sheet that asks at the Mac, and
   // whether the service has it, so that the person's own browsers ask too.
   private var pending: Quitting.Answer?
@@ -87,6 +90,21 @@ import Hand
     main.showsChanged = { [weak self] in self?.switching.windowShows = $0 }
     main.show()
     unseen = Unseen { [weak self] in self?.hidePages($0) }
+    notices = Notices(quiet: quiet, inFrontAt: { [weak self] in self?.main.inFrontAt }) { [weak self] address in
+      self?.main.bringForward()
+      self?.main.go(address)
+    }
+    // An update that waits while the service isn't up: no job can run then, so Pact closes for it without asking.
+    if !quiet {
+      updates = Task { [weak self] in
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(2))
+          guard let self else { return }
+          if case .up = keeper.state { continue }
+          if Update.waits(in: Update.home) { return quitting.agreed() }
+        }
+      }
+    }
 
     keeper.changed = { [weak self] in self?.show($0) }
     // Read beside opening the window. Nothing of Pact's runs before it is known.
@@ -114,6 +132,7 @@ import Hand
     calls?.cancel()
     visits?.cancel()
     closings?.cancel()
+    newsOf?.cancel()
     own = nil
     guests = []
     onCall(nil)
@@ -152,6 +171,9 @@ import Hand
       }
       closings = Task { [weak self] in
         for await go in OwnLine(address: address, secret: secret, life: life).closings() { self?.onClosing(go) }
+      }
+      newsOf = Task { [weak self] in
+        for await list in OwnLine(address: address, secret: secret, life: life).news() { self?.notices.came(list) }
       }
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
@@ -260,7 +282,14 @@ import Hand
   private func onClosing(_ go: Bool?) {
     switch go {
     case true?:
-      if pending != nil { settle(true) } else { quitting.agreed() }
+      if pending != nil { settle(true) } else {
+        // Nobody at this Mac was asked: they said yes in a browser of theirs, or an update waits and no job runs.
+        // A moment first, so that every window of theirs has heard why Pact goes: "Updating Pact…".
+        Task {
+          try? await Task.sleep(for: .seconds(1))
+          quitting.agreed()
+        }
+      }
     case false?: askedAway = true
     case nil:
       if askedAway, sheet != nil { settle(false) } // "Later" in a browser of theirs

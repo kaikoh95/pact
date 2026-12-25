@@ -9,7 +9,7 @@ import { ended } from "../look/words.ts"
 import { CallPage, CallStrip } from "./call.tsx"
 import { ChatStrip, Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
-import { ClosingAsk } from "./closing.tsx"
+import { ClosingAsk, UPDATING, useUpdating } from "./closing.tsx"
 import { FriendStrip } from "./friends.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
@@ -208,9 +208,12 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
     const stop = hear((message) => "go" in message && go(message.go))
     return () => (removeEventListener("pointerdown", drag), stop())
   }, [])
+  // The app's notices of its own are left out while its window is in front on the page that shows the news.
+  useEffect(() => tell({ at: path }), [path])
+  const updating = useUpdating()
   const gone = lost && (
     <p className="away gel" role="status">
-      {away() ? "Your Mac can’t be reached. What you see is old." : "Pact can’t be reached. What you see is as it was."} Trying again.
+      {updating ? `${UPDATING} This page comes back by itself.` : `${away() ? "Your Mac can’t be reached. What you see is old." : "Pact can’t be reached. What you see is as it was."} Trying again.`}
     </p>
   )
   // Until set-up is done it is the only page, whatever the address says.
@@ -233,7 +236,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
             {me.lost} no longer answers for you. <Link to="/settings/limits">Change it in Limits</Link>.
           </p>
         )}
-        <ClosingAsk />
+        {!(lost && updating) && <ClosingAsk />}
         <CallStrip />
         <FriendStrip path={path} />
         <ChatStrip path={path} />

@@ -44,7 +44,7 @@ You need macOS 15 or newer, [Node](https://nodejs.org) 25, [pnpm](https://pnpm.i
 pnpm install
 pnpm build        # the pages
 mac/build.sh      # the app
-mac/install.sh    # puts it in /Applications
+mac/install.sh    # puts it in /Applications. With Pact open, it waits for Pact to close by itself and opens the new one
 open /Applications/Pact.app
 ```
 

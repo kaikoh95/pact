@@ -25,6 +25,11 @@ struct BridgeTests {
       #expect(read(#"{"go":"\#(bad)"}"#) == nil, "\(bad)")
     }
   }
+  @Test func theWindowSaysWhichPageItShows() {
+    #expect(read(#"{"at":"/circles/abc"}"#) == .at("/circles/abc"))
+    #expect(read(#"{"at":"//evil.example"}"#) == nil)
+    #expect(ToApp.at("/").allowed(from: .window) && !ToApp.at("/").allowed(from: .stage))
+  }
   @Test func eachPageMaySayOnlyWhatIsItsOwn() {
     #expect(ToApp.drag.allowed(from: .window) && !ToApp.drag.allowed(from: .stage))
     for one in [ToApp.areas([]), .go("/"), .typing(true)] { #expect(one.allowed(from: .stage) && !one.allowed(from: .window)) }
