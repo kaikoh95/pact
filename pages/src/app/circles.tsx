@@ -1,5 +1,5 @@
 // Circles: the people someone does things with. The list, one circle, and what can be done with it.
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import type { Circle, Person, RoomLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -12,7 +12,7 @@ import { Menu } from "../look/menu.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
-import { ChatSkeleton, CircleChat, Unseen } from "./circle-chat.tsx"
+import { ChatSkeleton, CircleChat, Unseen, unseenIn } from "./circle-chat.tsx"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow } from "./invite-window.tsx"
 import { Pacts } from "./known.tsx"
@@ -23,6 +23,7 @@ import { AVATARS } from "./settings.tsx"
 import { OpenRoom } from "./room.tsx"
 import { go, Link } from "./router.tsx"
 import { TryRoom } from "./practice.tsx"
+import { Tabs } from "./tabs.tsx"
 
 // What a room says to someone who was removed from it. A room kept by Pact 0.1.12 says it in that version's words.
 const REMOVED = "You are no longer in this room."
@@ -86,11 +87,19 @@ function CirclesSkeleton({ wide }: { wide: boolean }) {
   )
 }
 
-export function Circles() {
+/** Two parts: the Pacts of everyone added, and the rooms. Where Pact was given no portal there are no Pacts to list, so only the rooms. */
+export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
   const circles = useView("circles")
+  const known = useView("known")
+  const invites = useView("invites")
   // An invitation that was accepted by email comes here already filled in.
   const [accepted] = useState(takeJoin)
   const [dialog, setDialog] = useState<"new" | "join" | undefined>(accepted ? "join" : undefined)
+  // which is asked on the rooms' part, where what comes of it is shown
+  useEffect(() => {
+    if (accepted && tab !== "rooms") go("/rooms", true)
+  }, []) // once, as the page opens
+  const at = known === null ? "rooms" : tab
   const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
   const none = circles?.length === 0 && !joining?.length
@@ -102,11 +111,30 @@ export function Circles() {
   const chosen = wide ? circles?.find((circle) => circle.id === picked) ?? circles?.[0] : undefined
   const asks = circles?.flatMap((circle) => (inviting && circle.id === chosen?.id ? [] : (circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />)))
   return (
-    <Page
-      wide
-      title="Circle"
-      side={
-        circles ? (
+    <Page wide title="Circles">
+      {known !== null && (
+        <Tabs
+          label="Circles"
+          at={at}
+          tabs={[
+            // someone who confirmed waits for a yes there
+            { id: "pacts", to: "/circles", name: "Pacts", mark: <Unseen count={(invites?.list ?? []).filter((invite) => invite.state === "asks").length} label="waiting for your yes" /> },
+            { id: "rooms", to: "/rooms", name: "Rooms", mark: <Unseen count={unseenIn(circles).lines} /> },
+          ]}
+        />
+      )}
+      {at === "pacts" ? <Pacts /> : rooms()}
+      {dialog === "new" && <NewCircle onClose={() => setDialog(undefined)} />}
+      {dialog === "join" && <Join code={accepted} onClose={() => setDialog(undefined)} />}
+    </Page>
+  )
+
+  function rooms() {
+    return (
+    <>
+      <div className="row">
+        <h2 id="rooms-list">Rooms</h2>
+        {circles ? (
           !none && ways
         ) : (
           <div className="skeleton-shapes" aria-hidden="true">
@@ -115,11 +143,8 @@ export function Circles() {
               <Pill w="11.5em" />
             </div>
           </div>
-        )
-      }
-    >
-      <Pacts />
-      <h2 id="rooms-list">Rooms</h2>
+        )}
+      </div>
       {!circles && (
         <Skeleton>
           <CirclesSkeleton wide={wide} />
@@ -139,7 +164,7 @@ export function Circles() {
       {circles && circles.length > 0 && (
         <div className={chosen ? "circles-beside" : undefined}>
         <div className="circles-list">
-        <Rows items={circles.slice(0, many)} total={circles.length} more={more} label="Your rooms" className="circles" tall={150}>
+        <Rows scroll items={circles.slice(0, many)} total={circles.length} more={more} label="Your rooms" className="circles" tall={150}>
           {(circle) => (
               <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
                 <span className="cluster" aria-hidden="true">
@@ -170,10 +195,9 @@ export function Circles() {
         ) : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
         </div>
       )}
-      {dialog === "new" && <NewCircle onClose={() => setDialog(undefined)} />}
-      {dialog === "join" && <Join code={accepted} onClose={() => setDialog(undefined)} />}
-    </Page>
-  )
+    </>
+    )
+  }
 }
 
 type Asked = "room" | { remove: Person } | { starter: Person } | { join: string }
@@ -197,7 +221,7 @@ export function CirclePage({ id }: { id: string }) {
   const [dialog, setDialog] = useState<Asked>()
   const [inviting, setInviting] = useState(false)
   const close = () => setDialog(undefined)
-  const back = { to: "/circles", words: "Your Circle" }
+  const back = { to: "/rooms", words: "Rooms" }
   if (circle === undefined) {
     return (
       <PageSkeleton wide back sub>
@@ -253,7 +277,7 @@ export function CirclePage({ id }: { id: string }) {
         <Card className="notice">
           <p>{out ? REMOVED : circle.note}</p>
           {out && (
-            <Act onPress={async () => (await send("circle", { id, leave: true }), go("/circles"))}>Take it off your list</Act>
+            <Act onPress={async () => (await send("circle", { id, leave: true }), go("/rooms"))}>Take it off your list</Act>
           )}
         </Card>
       )}
@@ -515,7 +539,7 @@ function Leave({ circle, me, onClose }: { circle: Circle; me: Person; onClose: (
     void run(async () => {
       if (handTo) await send("circle", { id: circle.id, starter: handTo })
       await send("circle", { id: circle.id, leave: true })
-      go("/circles")
+      go("/rooms")
     })
   return (
     <Dialog title={`Leave ${cut(circle.name)}?`} onClose={onClose}>

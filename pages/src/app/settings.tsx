@@ -5,16 +5,16 @@ import { chooseFolder, inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
-import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
+import { Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
-import { Icon } from "../look/icon.tsx"
+import { Icon, type IconName } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
 import { Account } from "./account.tsx"
 import { AT_THE_MAC, offered } from "./here.tsx"
 import { Dialog } from "./dialog.tsx"
 import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
-import { NoticesSetting } from "./notices.tsx"
+import { NoticesSetting, useNotices } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
@@ -327,100 +327,106 @@ function Data() {
   )
 }
 
-function SettingsSkeleton() {
-  const card = (
-    <div className="card this-mac">
-      <Round size={26} />
-      <span>
-        <Line w="8em" />
-        <Line w="60%" />
-      </span>
-    </div>
-  )
+/** The parts of Settings that are a page of their own here. Passport, Limits and the Mac have pages of theirs. */
+const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "remembers", "account", "data"] as const
+type Section = (typeof SECTIONS)[number]
+export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || SECTIONS.some((one) => one === name)
+const BACK = { to: "/settings", words: "Settings" }
+
+function Ais() {
+  const ais = useView("ais")
   return (
-    <>
-      <div className="settings">
-        {[4, 4, 4, 2, 2, 2].map((rows, i) => (
-          <PanelSkeleton key={i} rows={rows} />
-        ))}
+    <section className="panel gel" aria-labelledby="ai">
+      <div className="row">
+        <h2 id="ai">AI</h2>
+        <Act look="quiet" onPress={() => send("look", {})}>
+          Look again
+        </Act>
       </div>
-      {card}
-      {card}
-      <Card className="data">
-        <div>
-          <Line w="6em" />
-          <Line w="10em" />
-        </div>
-        <div className="buttons">
-          <Pill w="8em" />
-        </div>
-      </Card>
-    </>
+      {!ais && (
+        <Skeleton>
+          <LinesSkeleton rows={3} />
+        </Skeleton>
+      )}
+      <ul className="lines">
+        {ais?.map((ai) => (
+          <AiRow key={ai.id} ai={ai} />
+        ))}
+      </ul>
+    </section>
   )
 }
 
-export function Settings() {
+/** One part of Settings on a page of its own. Those that are switches wait for what is chosen. */
+function One({ section }: { section: Section }) {
   const settings = useView("settings")
-  const ais = useView("ais")
-  const me = useView("me")
+  const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", remembers: "What Pact remembers", account: "Account", data: "Your data" }
+  const waits = section === "easier" || section === "jobs" || section === "screen"
   return (
-    <Page wide title="Settings">
-      <Link className="card this-mac limits-line" to="/limits">
-        <Icon name="sliders-horizontal" size={26} />
-        <span>
-          <b>Limits</b>
-          <span className="note">What Pact may spend and send without asking</span>
-        </span>
-        <Icon name="chevron-right" />
-      </Link>
-      {!settings && (
+    <Page title={titles[section]} back={BACK}>
+      {waits && !settings && (
         <Skeleton>
-          <SettingsSkeleton />
+          <PanelSkeleton rows={3} />
         </Skeleton>
       )}
-      {settings && (
-        <>
-          <div className="settings">
-            <section className="panel gel" aria-labelledby="ai">
-              <div className="row">
-                <h2 id="ai">AI</h2>
-                <Act look="quiet" onPress={() => send("look", {})}>
-                  Look again
-                </Act>
-              </div>
-              {!ais && (
-                <Skeleton>
-                  <LinesSkeleton rows={3} />
-                </Skeleton>
-              )}
-              <ul className="lines">
-                {ais?.map((ai) => (
-                  <AiRow key={ai.id} ai={ai} />
-                ))}
-              </ul>
-            </section>
-            <Look />
-            <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />
-            <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />
-            <NoticesSetting />
-            <VoiceSettings />
-            <Screen settings={settings} />
-            <Likes />
-          </div>
-          {me && (
-            <Link className="card this-mac" to="/mac">
-              <Icon name="laptop" size={26} />
-              <span>
-                <b>{me.mac.name}</b>
-                <span className="note">How it’s doing, and what Pact keeps there</span>
-              </span>
-              <Icon name="chevron-right" />
-            </Link>
-          )}
-          <Account />
-          <Data />
-        </>
-      )}
+      {section === "ai" && <Ais />}
+      {section === "look" && <Look />}
+      {section === "easier" && settings && <Choices id="easier" title="Easier to use" settings={settings} rows={[["stillness", "Reduce motion"], ["largerText", "Larger text"], ["readAloud", "Read steps aloud"]]} />}
+      {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />}
+      {section === "notices" && <NoticesSetting />}
+      {section === "voice" && <VoiceSettings />}
+      {section === "screen" && settings && <Screen settings={settings} />}
+      {section === "remembers" && <Likes />}
+      {section === "account" && <Account />}
+      {section === "data" && <Data />}
+    </Page>
+  )
+}
+
+type CardLine = { to: string; icon: IconName; name: string; about: string }
+
+/** Settings: one card for each part, and each part on a page of its own. Passport is first: pausing it stops everything. */
+export function Settings({ section }: { section?: Section | undefined }) {
+  const me = useView("me")
+  const notices = useNotices()
+  const voices = useView("voices")
+  const account = useView("account")
+  if (section) return <One section={section} />
+  const cards: (CardLine | false | null | undefined)[] = [
+    { to: "/settings/passport", icon: "id-card", name: "Passport", about: "Pause everything at once, your name and your key" },
+    { to: "/settings/limits", icon: "sliders-horizontal", name: "Limits", about: "What Pact may spend and send without asking" },
+    { to: "/settings/ai", icon: "bot", name: "AI", about: "Which AI does the work" },
+    { to: "/settings/look", icon: "sun", name: "Look", about: "Theme, avatar and your Pact’s name" },
+    { to: "/settings/easier", icon: "eye", name: "Easier to use", about: "Less motion, larger text, steps read aloud" },
+    { to: "/settings/jobs", icon: "list", name: "Jobs", about: "Recording, and offers to save recipes" },
+    // these three are only where there is something to set
+    notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
+    voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
+    { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
+    { to: "/settings/remembers", icon: "book-open", name: "What Pact remembers", about: "What you like, kept on your Mac" },
+    { to: "/settings/mac", icon: "laptop", name: me?.mac.name ?? "This Mac", about: "How it’s doing, and what Pact keeps there" },
+    account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
+    { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },
+  ]
+  return (
+    <Page title="Settings">
+      <ul className="setting-cards">
+        {cards.map(
+          (card) =>
+            card && (
+              <li key={card.to}>
+                <Link className="card this-mac" to={card.to}>
+                  <Icon name={card.icon} size={26} />
+                  <span>
+                    <b>{card.name}</b>
+                    <span className="note">{card.about}</span>
+                  </span>
+                  <Icon name="chevron-right" />
+                </Link>
+              </li>
+            ),
+        )}
+      </ul>
     </Page>
   )
 }

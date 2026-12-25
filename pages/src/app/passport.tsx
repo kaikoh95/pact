@@ -165,7 +165,7 @@ export function Passport() {
   const [resetting, setResetting] = useState(false)
   const [pausing, setPausing] = useState(false)
   return (
-    <Page wide title="Passport">
+    <Page wide title="Passport" back={{ to: "/settings", words: "Settings" }}>
       {!me && (
         <Skeleton>
           <PassportSkeleton />

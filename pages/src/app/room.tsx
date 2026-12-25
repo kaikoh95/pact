@@ -104,7 +104,7 @@ export function RoomPage({ id }: { id: string }) {
   if (room === undefined) return <RoomSkeleton />
   if (!room) {
     return (
-      <Page title="Shared job" back={{ to: "/circles", words: "Circle" }}>
+      <Page title="Shared job" back={{ to: "/rooms", words: "Rooms" }}>
         <p>That shared job isn’t here any more.</p>
       </Page>
     )

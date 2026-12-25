@@ -243,7 +243,7 @@ export function Join({ code = "", onClose }: { code?: string; onClose: () => voi
     void run(async () => {
       await send("joinCircle", { code: link.trim(), me: { name: mine.name.trim(), avatar: mine.avatar } })
       onClose()
-      go("/circles") // the words, and what comes of it, are there
+      go("/rooms") // the words, and what comes of it, are there
     })
   }
   return (

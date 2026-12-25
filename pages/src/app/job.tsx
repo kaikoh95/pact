@@ -17,6 +17,7 @@ import { Question } from "../look/question.tsx"
 import { about, day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { ForgetJob } from "./forget.tsx"
+import { FromRecipe } from "./from-recipe.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
@@ -209,7 +210,7 @@ function SaveRecipe({ job, onClose }: { job: Job; onClose: () => void }) {
     if (off || !name.trim()) return
     void run(async () => {
       const { recipe } = await send("saveRecipe", { job: job.id, kind, name: name.trim() })
-      go(`/recipes/${recipe}`)
+      go(`/records/recipes/${recipe}`)
     })
   }
   return (
@@ -280,7 +281,7 @@ function Kept({ job }: { job: Job }) {
           {me?.pact ?? "Pact"} used about {about(job.used.in + job.used.out)} tokens{job.ai && ` via ${job.ai}`}
         </p>
       )}
-      <ForgetJob job={job} onDone={() => go("/history")} />
+      <ForgetJob job={job} onDone={() => go("/records/history")} />
     </section>
   )
 }
@@ -295,11 +296,12 @@ function Body({ job }: { job: Job }) {
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
       <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
       {job.part && <ForWhom part={job.part} />}
+      {job.from && <FromRecipe from={job.from} />}
     </div>
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
-    <Page wide title={job.title || "Untitled"} sub={sub} back={over ? { to: "/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
+    <Page wide title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
@@ -360,7 +362,7 @@ function Body({ job }: { job: Job }) {
             </Button>
           )}
           {job.recipe && (
-            <Link className="btn plain" to={`/recipes/${job.recipe}`}>
+            <Link className="btn plain" to={`/records/recipes/${job.recipe}`}>
               <Icon name="layers" size={18} />
               See its recipe
             </Link>
@@ -386,7 +388,7 @@ export function Missing({ title, words }: { title: string; words: string }) {
         <Link className="btn go" to="/">
           Go to Now
         </Link>
-        <Link className="btn plain" to="/history">
+        <Link className="btn plain" to="/records/history">
           History
         </Link>
       </div>

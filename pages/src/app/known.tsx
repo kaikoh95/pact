@@ -6,6 +6,7 @@ import type { Known } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Chip, Problem } from "../look/button.tsx"
+import { Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow, LetIn } from "./invite-window.tsx"
@@ -40,6 +41,7 @@ function FriendsList({ list }: { list: Known[] }) {
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<string>()
   const one = list.find((friend) => friend.id === removing)
+  const [many, more] = useShown()
   // Whoever confirmed a link waits for a yes: asked here too, so that it is seen without opening the window.
   const asks = (invites?.list ?? []).filter((invite) => invite.state === "asks")
   return (
@@ -55,9 +57,9 @@ function FriendsList({ list }: { list: Known[] }) {
       {list.length === 0 ? (
         <p>Nobody yet. Whoever confirms an invitation of yours is listed here.</p>
       ) : (
-        <ul className="mailed friends-list">
-          {list.map((friend) => (
-            <li key={friend.id} className="row small">
+        <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Pacts in your Circle" className="mailed friends-list" tall={96}>
+          {(friend) => (
+            <div className="row small">
               <span className="pact-initial" aria-hidden="true">
                 {[...friend.name][0]?.toLocaleUpperCase()}
               </span>
@@ -88,9 +90,9 @@ function FriendsList({ list }: { list: Known[] }) {
               <Button look="quiet" aria-label={`Remove ${friend.name}`} onClick={() => setRemoving(friend.id)}>
                 Remove
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </Rows>
       )}
       {inviting && <InviteWindow from="circle" onClose={() => setInviting(false)} />}
       {one && <Remove one={one} onClose={() => setRemoving(undefined)} />}
@@ -98,7 +100,7 @@ function FriendsList({ list }: { list: Known[] }) {
   )
 }
 
-/** On the Circle page: everyone who confirmed, and the way to add someone. Nothing where Pact was given no portal. */
+/** On the Circles page, under Pacts: everyone who confirmed, and the way to add someone. Nothing where Pact was given no portal. */
 export function Pacts() {
   const known = useView("known")
   if (known === null) return null
