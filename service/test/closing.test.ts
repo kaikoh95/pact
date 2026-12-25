@@ -9,10 +9,10 @@ import { everything, reachOf } from "../src/reach.ts"
 
 const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
 
-test("only the person answers whether a job is stopped so that Pact can close, and only the app asks", () => {
+test("only the person answers whether a job is stopped so that Pact can close", () => {
   const mine = reachOf(browser("mine"))
   assert.ok(mine.view("closing") && mine.may("closing", { yes: true }) && mine.may("closing", { yes: false }), "their own paired browser answers")
-  assert.ok(!mine.may("closing", { ask: "quit" }) && !mine.may("closing", { ask: "quit", yes: true }), "and never asks")
+  assert.ok(mine.may("closing", { ask: "quit" }), "and may ask, as the Mac's window may")
   assert.ok(everything.may("closing", { ask: "quit" }) && everything.may("closing", { yes: true }), "the Mac's own window and the app")
   for (const what of ["second", "friend"] as const) {
     const theirs = reachOf(browser(what))

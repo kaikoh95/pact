@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
@@ -335,6 +335,7 @@ export async function start(o: {
       friends,
       known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member), invites: { list: () => store.list("invited"), put: one => store.put("invited", one.id, one), remove: id => store.remove("invited", id) } },
       home, at: o.portal, now, later, views, hands, pretendPush: o.pretendPush,
+      openDoor: () => void execFile("/usr/bin/open", [`${address}/#code=${door.code()}`], () => {}),
       mine: {
         person: keys.person.id,
         name: () => store.get("me", "me")!.name,

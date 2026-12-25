@@ -21,18 +21,15 @@ test("every view and command of the contract is in the table", () => {
 
 const browser = (what: Browser["what"]): Browser => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
 
-const CANNOT_WORK_AWAY: Partial<Record<keyof Commands, string>> = {
-  door: "Its address is the Mac's own (127.0.0.1), which opens only in a browser on that Mac.",
-}
-
-test("your own browser may see every view and ask every command, except what cannot work away from the Mac", () => {
+test("your own browser may see every view and ask every command, as the Mac's window may", () => {
   const mine = reachOf(browser("mine"))
   for (const name of namesIn("Views")) assert.ok(mine.view(name.endsWith("/") ? `${name}abc` : name), name)
   for (const command of namesIn("Commands") as (keyof Commands)[]) {
-    assert.equal(mine.may(command, {}), !Object.hasOwn(CANNOT_WORK_AWAY, command), CANNOT_WORK_AWAY[command] ?? command)
+    assert.ok(mine.may(command, {}), command)
     assert.equal(reachOf("mine").may(command, {}), mine.may(command, {}), command)
   }
-  for (const which of ["see", "click", "mic"]) assert.ok(mine.may("switch", { which }), "the Mac's own switches, as its window has them: macOS decides, not Pact")
+  for (const which of ["see", "click", "mic"]) assert.ok(mine.may("switch", { which }), "the Mac's own switches: macOS decides, not Pact")
+  assert.ok(mine.may("door", {}) && mine.may("saveCopy", { into: "/Users/ana/Desktop" }) && mine.may("closing", { ask: "quit" }), "nothing is kept for the Mac's window alone")
   assert.ok(mine.may("limits", { second: null }) && mine.may("voice", { spoken: { cents: 1, also: [] } }) && mine.may("code", { what: "mine" }), "what widens power too: it is written down, not refused")
 })
 

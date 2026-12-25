@@ -204,8 +204,14 @@ function Screen({ settings }: { settings: Chosen }) {
 function Data() {
   const [saved, setSaved] = useState<string>()
   const [address, setAddress] = useState<string>()
+  const [opened, setOpened] = useState(false)
   const me = useView("me")
   const mac = me?.mac.name ?? "this Mac"
+  async function open() {
+    const door = await send("door", {})
+    if (door.address) setAddress(door.address)
+    else setOpened(true)
+  }
   async function save() {
     const into = inApp ? await chooseFolder() : undefined
     if (inApp && !into) return
@@ -224,11 +230,16 @@ function Data() {
       </p>
       <div className="buttons">
         <Act onPress={save}>Save a copy</Act>
-        {!away() && <Act onPress={async () => setAddress((await send("door", {})).address)}>Open in a browser</Act>}
+        <Act onPress={open}>Open in a browser</Act>
       </div>
       {saved && (
         <p className="note full" role="status">
           {saved}
+        </p>
+      )}
+      {opened && (
+        <p className="note full" role="status">
+          Opened in a browser on {mac}.
         </p>
       )}
       {address && (

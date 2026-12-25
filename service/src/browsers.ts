@@ -67,6 +67,7 @@ export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
   pretendPush?: string
+  openDoor?(): void
   mine: {
     person: string
     name(): string
@@ -252,6 +253,8 @@ export function openBrowsers(o: {
     } else {
       own.limits = details => o.mine.limits(details, who.id)
       own.account = details => account.ask(details, false) // the default browser of the Mac is not where they are
+      // The way in carries a code that lets a browser in, so it opens on the Mac and is never sent to where they are.
+      own.door = async () => { o.openDoor?.(); return {} }
       own.browser = async details => {
         const second = id(details?.id) && details.id === o.second.now()?.from
         await handlers.browser!(details)

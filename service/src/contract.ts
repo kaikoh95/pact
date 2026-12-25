@@ -405,7 +405,7 @@ export type Commands = {
   saveCopy: [{ into?: string }, { file: string }]
   show: [{ job: string; what: "recording" | "window" }, void]
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }]
-  door: [Record<string, never>, { address: string }]
+  door: [Record<string, never>, { address?: string }]
   code: [{ what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }]
   pair: [{ id: string; yes: boolean }, void]
   browser: [{ id: string; end: true }, void]

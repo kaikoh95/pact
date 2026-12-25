@@ -9,8 +9,6 @@ export type Reach = {
   whole?(job: string): boolean
 }
 
-type May = boolean | ((details: Record<string, unknown>) => boolean)
-
 // A name ending in "/" stands for all that start with it.
 export const VIEWS: Record<string, boolean> = {
   me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
@@ -28,13 +26,12 @@ export const VIEWS: Record<string, boolean> = {
   macNews: true,
 }
 
-export const COMMANDS: Record<keyof Commands, May> = {
+export const COMMANDS: Record<keyof Commands, true> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
-  look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: details => details.into === undefined, browser: true, // where on the Mac a copy goes is chosen at the Mac
-  switch: true,
-  door: false, // its address is the Mac's own (127.0.0.1): it opens only in a browser on that Mac
+  look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
+  switch: true, door: true,
   update: true,
-  closing: details => details.ask === undefined, // their own answer from anywhere. Only the app asks
+  closing: true,
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
   live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,
@@ -74,11 +71,7 @@ const mine: Reach = {
     return Object.hasOwn(VIEWS, key) && VIEWS[key]!
   },
   show: (_, value) => value,
-  may(command, details) {
-    if (!Object.hasOwn(COMMANDS, command)) return false
-    const may = COMMANDS[command]
-    return typeof may === "function" ? typeof details === "object" && details !== null && may(details as Record<string, unknown>) : may
-  },
+  may: command => Object.hasOwn(COMMANDS, command),
 }
 
 const second = (id: string): Reach => ({
