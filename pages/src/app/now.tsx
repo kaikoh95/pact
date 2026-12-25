@@ -56,7 +56,7 @@ function Notices() {
       )}
       {me.mac.hands && !me.mac.awake && (
         <Card className="notice">
-          <p>{me.mac.name} is asleep or locked. Jobs wait until it wakes.</p>
+          <p>{me.mac.name} is asleep or locked. You can still run jobs: Pact will ask you to unlock it.</p>
         </Card>
       )}
       {ais && !ais.some((ai) => ai.state === "in use" || ai.state === "ready") && (
