@@ -430,9 +430,15 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .tabs a:hover { background: color-mix(in srgb, var(--card) 60%, transparent) }
 .tabs a[aria-current] { background: var(--card); font-weight: 700 }
 .tabs a .unseen { margin-left: 8px }
-@media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 } .tabs a { padding: 0 8px } }
+@media (max-width: 30em) { .tabs ul { width: 100% } .tabs li { flex: 1 } .tabs a { padding: 0 8px } .tabs-row > .tabs { flex: 1 1 100% } }
 .setting-cards { display: grid; gap: 10px }
-.passport-door { color: inherit }
+.rail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 2px }
+.rail-top .brand { align-self: center }
+.passport-door { flex: none; color: inherit }
+/* On a phone the avatar is in the middle of the top edge: the door is left of it, beside the name. */
+@media (max-width: 61.99em) { .rail-top { display: contents } .rail .passport-door { margin: 0 auto 0 -8px } }
+.tabs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px }
+.tabs-row > .history-tools { flex: 1 1 16rem; width: auto }
 .passport-door[aria-current] { border-color: var(--ink) }
 .this-mac { display: flex; align-items: center; gap: 16px; padding: 16px 20px; text-decoration: none }
 .this-mac > span { flex: 1; min-width: 0; display: grid }

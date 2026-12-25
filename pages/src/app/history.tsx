@@ -116,7 +116,7 @@ function MakeRecipes({ jobs, onClose, onDone }: { jobs: Forgotten[]; onClose: ()
         </ul>
         <div className="buttons end">
           <Button look="go" autoFocus onClick={onDone}>
-            Done
+            Close
           </Button>
         </div>
       </Dialog>
@@ -200,7 +200,10 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
       wide
       title="Records"
       back={picked ? { to: HISTORY, words: "All history" } : undefined}
-      side={
+    >
+      {/* The search and Select are History's own, so they stand with its part, not with the page's name. */}
+      <div className="tabs-row">
+        {tabs}
         <div className="history-tools">
           <label className="search gel">
             <Icon name="search" size={18} />
@@ -210,9 +213,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
             Select
           </button>
         </div>
-      }
-    >
-      {tabs}
+      </div>
       {!history && (
         <Skeleton>
           <div className="history" data-picked={picked ? true : undefined}>

@@ -64,9 +64,15 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" ? "/circles" : `/${first}`
   return (
     <header className="rail">
-      <Link to="/" className="brand">
-        <Logo />
-      </Link>
+      <div className="rail-top">
+        <Link to="/" className="brand">
+          <Logo />
+        </Link>
+        {/* Pausing the passport stops everything at once, so its page is one press away at the top of every page. */}
+        <Link to={PASSPORT} className="menu-button passport-door" aria-label="Passport" title="Passport" aria-current={path === PASSPORT ? "page" : undefined}>
+          <Icon name="id-card" size={19} />
+        </Link>
+      </div>
       <nav aria-label="Pages">
         <ul>
           {PLACES.map(([to, name, icon]) => (
@@ -82,10 +88,6 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
         </ul>
       </nav>
       <div className="rail-end">
-        {/* Pausing the passport stops everything at once, so its page is one press away from every page. */}
-        <Link to={PASSPORT} className="menu-button passport-door" aria-label="Passport" title="Passport" aria-current={path === PASSPORT ? "page" : undefined}>
-          <Icon name="id-card" size={19} />
-        </Link>
         <ThemeButton />
         {extra}
       </div>
