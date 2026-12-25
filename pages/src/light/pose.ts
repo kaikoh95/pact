@@ -18,3 +18,10 @@ const LIVELY: Record<Mood, number> = { working: Infinity, asking: 6, "eyes shut"
 
 /** Whether an avatar that has felt this way for so long is still moving. */
 export const lively = (mood: Mood, felt: number) => felt < LIVELY[mood]
+
+/**
+ * Whether an avatar is drawn again and again: while it is seen, nobody asked for stillness and its mood still moves.
+ * Where the pointer or the keyboard is has no say in it: the circle that waits behind the page went still after a
+ * click anywhere else, and read as stuck.
+ */
+export const moves = (mood: Mood, felt: number, seen: boolean, still: boolean) => seen && !still && lively(mood, felt)

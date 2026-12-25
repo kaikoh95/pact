@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react"
-import type { Ai, Like, Settings as Chosen } from "../../../service/src/contract.ts"
+import { useState } from "react"
+import type { Ai, Settings as Chosen } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { chooseFolder, inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
@@ -18,7 +18,6 @@ import { NoticesSetting, useNotices } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { Link } from "./router.tsx"
-import { LEARNINGS } from "./learnings.tsx"
 import { Versions } from "./version.tsx"
 
 export const AVATARS: [Kind, string][] = [
@@ -215,77 +214,6 @@ function Screen({ settings }: { settings: Chosen }) {
   )
 }
 
-function LikeRow({ like }: { like: Like }) {
-  const [words, setWords] = useState<string>()
-  const { busy, why, run } = useAction()
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (words?.trim()) void run(async () => (await send("like", { id: like.id, words: words.trim() }), setWords(undefined)))
-  }
-  return (
-    <li>
-      {words === undefined ? (
-        <>
-          <span>
-            <span>{like.words}</span>
-            <span className="note">{like.from ? `From ${like.from}, ${day(like.at)}` : day(like.at)}</span>
-          </span>
-          <span className="row-links">
-            <button type="button" className="link small" aria-label={`Change “${like.words}”`} onClick={() => setWords(like.words)}>
-              Change
-            </button>
-            <button type="button" className="link small" aria-label={`Forget “${like.words}”`} onClick={() => void run(() => send("like", { id: like.id, words: null }))}>
-              Forget
-            </button>
-          </span>
-        </>
-      ) : (
-        <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" aria-label="Change what it remembers" maxLength={500} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" busy={busy}>
-            Save
-          </Button>
-        </form>
-      )}
-      <Problem why={why} />
-    </li>
-  )
-}
-
-function Likes() {
-  const likes = useView("likes")
-  const [words, setWords] = useState("")
-  const { busy, why, run } = useAction()
-  function add(event: FormEvent) {
-    event.preventDefault()
-    if (words.trim()) void run(async () => (await send("like", { words: words.trim() }), setWords("")))
-  }
-  return (
-    <section className="panel gel" aria-labelledby="likes">
-      <h2 id="likes">What Pact remembers</h2>
-      {/* The AI panel beside it says "Loading" for both. */}
-      {!likes && (
-        <div className="skeleton-shapes" aria-hidden="true">
-          <LinesSkeleton rows={2} />
-        </div>
-      )}
-      {likes?.length === 0 && <p className="note">Nothing yet. What you like stays on your Mac, where you can change or forget it.</p>}
-      <ul className="lines">
-        {likes?.map((like) => (
-          <LikeRow key={like.id} like={like} />
-        ))}
-      </ul>
-      <form className="inline" onSubmit={add}>
-        <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
-        <Button submit busy={busy}>
-          Add
-        </Button>
-      </form>
-      <Problem why={why} />
-    </section>
-  )
-}
-
 function Data() {
   const [saved, setSaved] = useState<string>()
   const [address, setAddress] = useState<string>()
@@ -330,7 +258,7 @@ function Data() {
 }
 
 /** The parts of Settings that are a page of their own here. Passport, Limits and the Mac have pages of theirs. */
-const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "remembers", "account", "data"] as const
+const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "account", "data"] as const
 type Section = (typeof SECTIONS)[number]
 export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || SECTIONS.some((one) => one === name)
 const BACK = { to: "/settings", words: "Settings" }
@@ -362,7 +290,7 @@ function Ais() {
 /** One part of Settings on a page of its own. Those that are switches wait for what is chosen. */
 function One({ section }: { section: Section }) {
   const settings = useView("settings")
-  const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", remembers: "What Pact remembers", account: "Account", data: "Your data" }
+  const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", account: "Account", data: "Your data" }
   const waits = section === "easier" || section === "jobs" || section === "screen"
   return (
     <Page title={titles[section]} back={BACK}>
@@ -380,7 +308,6 @@ function One({ section }: { section: Section }) {
         {section === "notices" && <NoticesSetting />}
         {section === "voice" && <VoiceSettings />}
         {section === "screen" && settings && <Screen settings={settings} />}
-        {section === "remembers" && <Likes />}
         {section === "account" && <Account />}
         {section === "data" && <Data />}
       </div>
@@ -408,9 +335,6 @@ export function Settings({ section, update }: { section?: Section | undefined; u
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
-    { to: "/settings/remembers", icon: "book-open", name: "What Pact remembers", about: "What you like, kept on your Mac" },
-    // lives under Records; this is the one way there from Settings
-    { to: LEARNINGS, icon: "sparkles", name: "Learnings", about: "What Pact has noticed about how you ask, and offering recipes" },
     { to: "/settings/mac", icon: "laptop", name: me?.mac.name ?? "This Mac", about: "How it’s doing, and what Pact keeps there" },
     account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
     { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },

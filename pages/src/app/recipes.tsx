@@ -271,7 +271,7 @@ export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: Re
   const shown = picked ?? recipes?.[0]?.id
   const [many, more] = useShown()
   return (
-    <Page wide title="Records" back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
+    <Page title="Records" back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
       {tabs}
       {!recipes && (
         <Skeleton>

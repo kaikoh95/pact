@@ -22,7 +22,7 @@ export function Records({ tab, picked }: { tab: RecordsTab; picked: string | und
   if (tab === "history") return <History picked={picked} tabs={tabs} />
   if (tab === "recipes") return <Recipes picked={picked} tabs={tabs} />
   return (
-    <Page wide title="Records">
+    <Page title="Records">
       {tabs}
       <Learnings />
     </Page>

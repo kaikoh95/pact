@@ -1,5 +1,6 @@
 // Every round window on a page is drawn by one graphics context, on a canvas nobody sees, and copied into place.
-// One loop serves them all and stops when none of them is both seen and moving. It is calm while they only work, and at
+// One loop serves them all and stops when none of them is both seen and moving. What has the keyboard or was clicked
+// last never stops it. It is calm while they only work, and at
 // most 30 times a second while one of them does something brief.
 import { HUE, light, type Light } from "../../../site/src/journey/light.ts"
 import { createFace } from "../../../site/src/journey/scene.ts"
@@ -7,7 +8,7 @@ import { clamp } from "../../../site/src/journey/path.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import type { Mood } from "../look/face.tsx"
 import { ART, NEST, address, dark, nextFrame, onLook, still } from "./draw.ts"
-import { lively, pose } from "./pose.ts"
+import { moves, pose } from "./pose.ts"
 
 /** The canvas is this much wider than the circle, so its glow has room. */
 export const ROOM = 1.5
@@ -32,7 +33,8 @@ function start(): Promise<Shared> {
     // Kept inside the circle. Clipping goes through here because scene.js draws the face without it.
     const clipped: Light = { ...L, avatar: (kind, x, y, size, look) => L.avatar(kind, x, y, size, { ...look, clip: [0, 0, 99] }) }
     const faces = new Map((["fire", "water", "grass"] as const).map((kind) => [kind, createFace(clipped, kind)]))
-    onLook(() => paint(true))
+    // Stillness taken back starts the loop again: nothing else would, until an avatar came or went.
+    onLook(() => (paint(true), wake()))
     return drawing = { canvas, L: clipped, faces, side: 0 }
   })()
 }
@@ -84,8 +86,8 @@ function paint(all: boolean, only?: Window) {
   for (const face of only ? [only] : windows) if (face.seen && (all || moving(face))) one(drawing, face, now)
 }
 
-// Only what is seen and lively moves. The circle that waits behind the page holds still.
-const moving = (face: Window) => face.seen && !still() && lively(face.mood, performance.now() / 1000 - face.since) && !face.canvas.closest('[data-presence="behind"]')
+// Only what is seen and lively moves, wherever the pointer and the keyboard are.
+const moving = (face: Window) => moves(face.mood, performance.now() / 1000 - face.since, face.seen, still())
 
 // Work and sleep go on for as long as they take, so they are drawn calmly. Opening its eyes, and every mood that soon settles, is not.
 const brief = (face: Window) => (face.mood !== "working" && face.mood !== "resting") || (face.woke && performance.now() / 1000 - face.since < LOOKS)

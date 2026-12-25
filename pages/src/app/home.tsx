@@ -118,6 +118,18 @@ export function useSaying(): { line: string; needs: boolean; mood: Mood; small: 
   }
 }
 
+/** Whether the page has been moved up under the circle. Its first row keeps the circle's height free only at the top. */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const look = () => setScrolled(scrollY > 24)
+    look()
+    addEventListener("scroll", look, { passive: true })
+    return () => removeEventListener("scroll", look)
+  }, [])
+  return scrolled
+}
+
 export function Home() {
   const me = useView("me")
   const now = useView("now")
@@ -129,9 +141,12 @@ export function Home() {
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
+  // Scrolled, the page's words and buttons pass where the circle is, so it steps aside until the page is at its top
+  // again. Only its open list keeps it there.
+  const aside = useScrolled() && !open
   if (!me || !said || shownLarge) return null
   return (
-    <Circle kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle aside={aside} kind={me.avatar} name={me.pact} line={said.line} needs={said.needs} mood={said.mood} small={said.small} quiet={said.idle} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

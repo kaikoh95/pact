@@ -510,7 +510,7 @@ export function Promises({ picked: given }: { picked?: string | undefined }) {
   const empty = all && all.open.length === 0 && all.done === 0
 
   return (
-    <Page wide title="Promises" back={picked ? { to: "/promises", words: "All promises" } : undefined}>
+    <Page title="Promises" back={picked ? { to: "/promises", words: "All promises" } : undefined}>
       {!all && (
         <Skeleton>
           <div className="history">

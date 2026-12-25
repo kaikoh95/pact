@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
@@ -13,11 +13,12 @@ import { ClosingAsk, UPDATING, useUpdating } from "./closing.tsx"
 import { FriendStrip } from "./friends.tsx"
 import { Home } from "./home.tsx"
 import { JobPage } from "./job.tsx"
+import { LEARNINGS } from "./learnings.tsx"
 import { Limits } from "./limits.tsx"
 import { Mac } from "./mac.tsx"
 import { Now } from "./now.tsx"
 import { Page } from "./page.tsx"
-import { Passport } from "./passport.tsx"
+import { Passport, PASSPORT, PassportDialog } from "./passport.tsx"
 import { Promises } from "./promises.tsx"
 import { Records } from "./records.tsx"
 import { Replay } from "./replay.tsx"
@@ -36,7 +37,6 @@ const PLACES: [string, string, IconName][] = [
   ["/records", "Records", "book-open"],
   ["/settings", "Settings", "settings"],
 ]
-const PASSPORT = "/settings/passport"
 
 /** Each circle, under Circles, where there is room for them. */
 function Under({ path }: { path: string }) {
@@ -60,6 +60,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   const now = useView("now")
   const unseen = unseenIn(useView("circles")).lines // what came in the rooms' chats and isn't looked at
   const news = useView("promises")?.news ?? 0 // promises that told something nobody has read yet
+  const [passport, setPassport] = useState(false)
   const [, first, id] = path.split("/")
   // A job is found under Now while it goes on, and under Records once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
@@ -70,10 +71,11 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
         <Link to="/" className="brand">
           <Logo />
         </Link>
-        {/* Pausing the passport stops everything at once, so its page is one press away at the top of every page. */}
-        <Link to={PASSPORT} className="menu-button passport-door" aria-label="Passport" title="Passport" aria-current={path === PASSPORT ? "page" : undefined}>
+        {/* The passport itself is one press away on every page, and its own page, where it is paused, one more. */}
+        <button type="button" className="menu-button passport-door" aria-label="Passport" title="Passport" aria-haspopup="dialog" data-here={path === PASSPORT || undefined} onClick={() => setPassport(true)}>
           <Icon name="id-card" size={19} />
-        </Link>
+        </button>
+        {passport && <PassportDialog onClose={() => setPassport(false)} />}
       </div>
       <nav aria-label="Pages">
         <ul>
@@ -151,6 +153,7 @@ function route(path: string) {
     if (second === "limits") return <Limits />
     if (second === "mac") return <Mac />
     if (second === "update") return <Settings update /> // the card that asks whether to update this Mac, over Settings
+    if (second === "remembers" || second === "learnings") return <Moved to={LEARNINGS} /> // both are Records' Learnings now
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }
   if (first === "screen") return <YourMac />

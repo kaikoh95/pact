@@ -56,7 +56,7 @@ export function YourMac() {
   }
   if (!me) {
     return (
-      <PageSkeleton wide back sub>
+      <PageSkeleton back sub>
         <div className="seen live">
           <div className="live-screen">{picture}</div>
         </div>
@@ -65,7 +65,7 @@ export function YourMac() {
   }
   const name = me.mac.name
   return (
-    <Page wide title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK}>
+    <Page title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK}>
       {!me.mac.hands ? (
         <p className="note">The Pact app on {name} isn’t connected. Open it there to see its screen.</p>
       ) : typeof VideoDecoder === "undefined" ? (

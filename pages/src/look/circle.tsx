@@ -24,12 +24,13 @@ type Props = {
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
+  aside?: boolean // the page was scrolled under it: it is not shown, and takes no press
   /** Its line or circle pressed while it is behind the page. */
   onFront?: () => void
   children?: ReactNode // the list
 }
 
-export function Circle({ kind, name, line, needs, mood, small, quiet, size, presence = "solid", open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, needs, mood, small, quiet, size, presence = "solid", aside, open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -52,7 +53,7 @@ export function Circle({ kind, name, line, needs, mood, small, quiet, size, pres
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
+    <div className="home" ref={root} data-presence={presence} data-aside={aside || undefined} inert={aside || undefined} data-small={small || undefined} data-quiet={(quiet && !open) || undefined}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press} style={size ? { width: size, height: size } : undefined}>
         <Face kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
       </button>

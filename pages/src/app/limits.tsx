@@ -279,7 +279,7 @@ export function Limits() {
   const limits = useView("limits")
   const [stopped, setStopped] = useState(false)
   return (
-    <Page wide title="Limits" sub="These hold whichever AI is working" back={{ to: "/settings", words: "Settings" }}>
+    <Page title="Limits" sub="These hold whichever AI is working" back={{ to: "/settings", words: "Settings" }}>
       {!limits && (
         <Skeleton>
           <LimitsSkeleton />

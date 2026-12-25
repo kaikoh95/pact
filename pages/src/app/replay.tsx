@@ -296,7 +296,7 @@ export function Replay({ id }: { id: string }) {
   const job = useView(`job/${id}`)
   if (job === undefined) {
     return (
-      <PageSkeleton wide back sub>
+      <PageSkeleton back sub>
         <div className="replay">
           <Block />
           <div className="transport panel gel">
@@ -321,7 +321,7 @@ export function Replay({ id }: { id: string }) {
   if (job === null) return <Missing title="That job isn’t here" words="It may have been forgotten, or the address may be wrong." />
   const sub = `${day(job.ended ?? job.started)}${job.recordings.length ? `, ${length(job.recordings.reduce((sum, film) => sum + film.seconds, 0))}, with sound` : ""}`
   return (
-    <Page wide title={job.title || "Untitled"} sub={sub} back={{ to: `/records/history/${id}`, words: "History" }}>
+    <Page title={job.title || "Untitled"} sub={sub} back={{ to: `/records/history/${id}`, words: "History" }}>
       <div className="replay">
         <Player job={job} />
       </div>
