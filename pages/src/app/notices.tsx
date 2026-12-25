@@ -10,7 +10,7 @@ import { AddToHome } from "./home-screen.tsx"
 const OFFERED = "pact.notices.offered"
 const HOME = "An iPhone gives notices only to a page on its Home Screen."
 const HOME_OFFERED = "pact.home.offered"
-const PRIVACY = "If you turn notices on, your Mac asks your phone’s push service to show one, and sends nothing in it. The push service still sees the Mac’s address, which phone is meant, and when."
+const PRIVACY = "If you turn notices on, your Mac asks your phone’s push service to show one. For “Pact needs you” it sends nothing. For a room it sends the room’s name and who wrote, sealed so that only this browser can read them, and never what was written. The push service still sees the Mac’s address, which phone is meant, and when."
 const BLOCKED = "Off. Allow notices for Pact in this browser’s settings."
 
 // Since when the page has been looked at. A question older than that was missed.
@@ -47,11 +47,11 @@ export function NoticesSetting() {
         <ul className="lines">
           <li>
             <span>
-              <span>Tell me when Pact needs me</span>
-              <span className="note">{state === "blocked" ? BLOCKED : "The notice says only “Pact needs you”"}</span>
+              <span>Tell me when Pact or a room needs me</span>
+              <span className="note">{state === "blocked" ? BLOCKED : "A notice says “Pact needs you”, or which room has something new and from whom"}</span>
               <span className="note">{PRIVACY}</span>
             </span>
-            <Switch label="Tell me when Pact needs me" on={state === "on"} onChange={() => void (state === "on" ? turnOff() : turnOn())} />
+            <Switch label="Tell me when Pact or a room needs me" on={state === "on"} onChange={() => void (state === "on" ? turnOff() : turnOn())} />
             <Problem why={why} />
           </li>
         </ul>

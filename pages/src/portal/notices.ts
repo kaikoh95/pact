@@ -29,9 +29,11 @@ export function noticesFor(meet: string): Notices | undefined {
   }
   const registered = () => navigator.serviceWorker.getRegistration(scope)
   const subscription = async () => (await registered())?.pushManager.getSubscription()
-  const tell = async (endpoint: string | null) => {
-    await send("notices", { endpoint })
-    told = endpoint ?? ""
+  // keys: what the push service gave this browser to seal a notice to. With them the Mac can name a room in one
+  const tell = async (sub: PushSubscription | null) => {
+    const keys = sub?.toJSON().keys
+    await send("notices", { endpoint: sub?.endpoint ?? null, ...(keys?.p256dh && keys.auth && { keys: { p256dh: keys.p256dh, auth: keys.auth } }) })
+    told = sub?.endpoint ?? ""
   }
 
   if (!apart) {
@@ -45,7 +47,10 @@ export function noticesFor(meet: string): Notices | undefined {
     navigator.serviceWorker.addEventListener("message", (event) => {
       const asked = event.data === "now" ? meet : (Object(event.data) as { now?: unknown }).now
       if (typeof asked !== "string") return
-      if (asked === meet || !asked) return go("/")
+      // a notice of a room's chat opens that room
+      const room = (Object(event.data) as { room?: unknown }).room
+      const to = typeof room === "string" && /^[\w-]{1,64}$/.test(room) ? `/circles/${room}` : "/"
+      if (asked === meet || !asked) return go(to)
       chooseMac(asked)
       location.assign(import.meta.env.BASE_URL)
     })
@@ -64,7 +69,7 @@ export function noticesFor(meet: string): Notices | undefined {
       if (Notification.permission === "denied") return become("blocked")
       if (Notification.permission !== "granted" || !sub || !same(sub.options.applicationServerKey, key)) return become("off")
       become("on")
-      if (told !== sub.endpoint) await tell(sub.endpoint)
+      if (told !== sub.endpoint) await tell(sub)
     },
     async on(key) {
       // Asked first of all, while the press still counts.
@@ -78,7 +83,7 @@ export function noticesFor(meet: string): Notices | undefined {
         sub = null
       }
       sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
-      await tell(sub.endpoint)
+      await tell(sub)
       become("on")
     },
     async off() {

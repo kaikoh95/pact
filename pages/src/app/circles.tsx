@@ -12,6 +12,7 @@ import { Menu } from "../look/menu.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
+import { ChatSkeleton, CircleChat, Unseen } from "./circle-chat.tsx"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow } from "./invite-window.tsx"
 import { Pacts } from "./known.tsx"
@@ -146,7 +147,10 @@ export function Circles() {
                     <Face key={person.id} kind={person.avatar} size={44} />
                   ))}
                 </span>
-                <b>{circle.name}</b>
+                <b>
+                  {circle.name}
+                  {circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}
+                </b>
                 <span className="note">
                   {count(circle.people.length)}
                   {open(circle).length > 0 && " · Job open"}
@@ -199,6 +203,7 @@ export function CirclePage({ id }: { id: string }) {
       <PageSkeleton wide back sub>
         <div className="circle-columns">
           <div className="job-main">
+            <ChatSkeleton />
             <section>
               <h2>
                 <Line w="4em" />
@@ -269,6 +274,7 @@ export function CirclePage({ id }: { id: string }) {
       {!out && circle.people.length < 2 && <p className="note">Add somebody to start a job together.</p>}
       <div className={out ? "circle-columns alone-column" : "circle-columns"}>
         <div className="job-main">
+          {!out && <CircleChat circle={circle} />}
           {rooms.length > 0 && (
             <section aria-labelledby="rooms">
               <h2 id="rooms">Shared jobs</h2>
