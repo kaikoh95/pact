@@ -95,15 +95,15 @@ declare
   role text;
 begin
   foreach role in array array['anon', 'authenticated'] loop
-    assert not has_schema_privilege(role, 'pact_invite', 'usage');
-    assert not has_table_privilege(role, 'pact_invite.invite', 'select,insert,update,delete');
-    assert not has_table_privilege(role, 'pact_invite.sent', 'select,insert,update,delete');
+    assert not has_table_privilege(role, 'pact.invite', 'select,insert,update,delete');
+    assert not has_table_privilege(role, 'pact.invite_sent', 'select,insert,update,delete');
     assert not has_function_privilege(role, 'pact.invite_send(uuid,text,text,text)', 'execute');
     assert not has_function_privilege(role, 'pact.invite_accept(text,text,text,text)', 'execute');
     assert not has_function_privilege(role, 'pact.invite_state(uuid,text)', 'execute');
     assert not has_function_privilege(role, 'pact.invite_cancel(uuid,text)', 'execute');
   end loop;
-  assert not has_table_privilege('service_role', 'pact_invite.invite', 'select');
+  assert not has_table_privilege('service_role', 'pact.invite', 'select');
+  assert not exists (select 1 from pg_namespace where nspname = 'pact_invite');
 
   set local role service_role;
   assert pact.invite_send(a, 'second', code, bound) = 'ok';

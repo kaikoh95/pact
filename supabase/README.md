@@ -8,7 +8,7 @@ The page adds an address by calling `pact.register_interest` with the project's 
 
 “A second yes” can invite someone by email instead of by a link that you pass on. That needs sign-in (the portal's `SUPABASE_URL`, `SUPABASE_KEY` and `PASSPORT_CLIENT`) and three things from here:
 
-- the migration `pact_invite`, which keeps an open invitation for at most seven days: a hash of its code, a hash of the code with the invited address, the inviting account's id, and after it is accepted the accepting browser's public key and account name. No address is stored. Only the function's role reaches it.
+- the migrations `pact_invite` and `pact_invite_in_pact`, which keep, in the schema `pact`, an open invitation for at most seven days: a hash of its code, a hash of the code with the invited address, the inviting account's id, and after it is accepted the accepting browser's public key and account name. No address is stored. Only the function's role reaches it.
 - the Edge Function [pact-invite](functions/pact-invite), which sends the mail through [Resend](https://resend.com) and lets only the invited address accept. It sends for a signed-in, confirmed account only, its own fixed words only, with a link to the portal named in its own settings, one mail in 30 seconds and five a day for an account, and fifty an hour altogether.
 - the function's settings, as secrets of your project. Their values are yours and belong in no file here.
 
