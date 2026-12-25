@@ -22,6 +22,7 @@ import { useGroupAsks } from "./group-asks.ts"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 import { YourMacRow } from "./your-mac.tsx"
+import { PairPhoneRow } from "./browsers.tsx"
 
 function Notices() {
   const me = useView("me")
@@ -125,6 +126,7 @@ export function Now() {
         </div>
         {askBox}
         <YourMacRow />
+        <PairPhoneRow />
       </div>
     )
   }
@@ -200,6 +202,7 @@ export function Now() {
         </Skeleton>
       )}
       <YourMacRow />
+      <PairPhoneRow />
     </Page>
   )
 }

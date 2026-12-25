@@ -2,6 +2,7 @@ import { useState } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Browser } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
@@ -76,5 +77,27 @@ export function Browsers() {
       {pairing && <Pair asks={asks} onClose={() => setPairing(false)} />}
       {removing && <Remove browser={removing} onClose={() => setRemoving(undefined)} />}
     </section>
+  )
+}
+
+/** At the Mac, until a phone or browser of your own is paired. */
+export function PairPhoneRow() {
+  const view = useView("browsers")
+  const [pairing, setPairing] = useState(false)
+  if (away() || !view) return null
+  const dialog = pairing && <Pair asks={view.asks ?? []} onClose={() => setPairing(false)} />
+  if (view.list.some((browser) => browser.what === "mine")) return dialog || null
+  return (
+    <Card className="job-row your-mac" role="group" aria-labelledby="pair-phone">
+      <span className="still">
+        <Icon name="smartphone" size={28} />
+      </span>
+      <div className="row-words">
+        <h2 id="pair-phone">Use Pact from your phone</h2>
+        <p>Open the portal on your phone and add this Mac.</p>
+      </div>
+      <Button onClick={() => setPairing(true)}>Pair a phone</Button>
+      {dialog}
+    </Card>
   )
 }
