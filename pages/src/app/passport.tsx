@@ -97,9 +97,29 @@ function Reset({ onClose }: { onClose: () => void }) {
 const CHECK = (name: string) => [`It’s acting for ${name}`, "What it’s allowed to do", "Nothing was changed"]
 const PRIVATE = ["What’s on your screen", "The most you’d pay", "Your passwords"]
 
+/** Pausing stops every job at once, so it is asked first. Cancel is where the keyboard starts. Resuming isn't asked. */
+function Pausing({ onClose }: { onClose: () => void }) {
+  const { busy, why, run } = useAction()
+  return (
+    <Dialog title="Pause your passport?" onClose={onClose}>
+      <p>Everything your Pact is doing stops at once, and nothing new starts until you resume it.</p>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button autoFocus onClick={onClose}>
+          Cancel
+        </Button>
+        <Button busy={busy} onClick={() => void run(async () => (await send("pause", { on: true }), onClose()))}>
+          Pause passport
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
 export function Passport() {
   const me = useView("me")
   const [resetting, setResetting] = useState(false)
+  const [pausing, setPausing] = useState(false)
   return (
     <Page wide title="Passport">
       {!me && <Loading />}
@@ -118,7 +138,7 @@ export function Passport() {
               <p className="note">Made on this Mac. The key never leaves it.</p>
               <Named value={me.name} label="Your name" button="Change your name" most={100} onSave={(name) => send("me", { name })} />
             </section>
-            <Act look={me.paused ? "go" : "plain"} icon={me.paused ? "play" : "pause"} onPress={() => send("pause", { on: !me.paused })}>
+            <Act look={me.paused ? "go" : "plain"} icon={me.paused ? "play" : "pause"} onPress={() => (me.paused ? send("pause", { on: false }) : setPausing(true))}>
               {me.paused ? "Resume passport" : "Pause passport"}
             </Act>
             <p className="note">Pausing stops everything at once, until you resume it.</p>
@@ -127,6 +147,7 @@ export function Passport() {
             </Button>
             <p className="note">Resetting gives your Pact a new key and number. It can’t be undone.</p>
             {resetting && <Reset onClose={() => setResetting(false)} />}
+            {pausing && <Pausing onClose={() => setPausing(false)} />}
           </div>
           <div className="passport-lists">
             <section aria-labelledby="check">
