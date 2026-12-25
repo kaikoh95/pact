@@ -352,9 +352,12 @@ export type PromiseLine = {
 /** One line of a promise's trail that is no look. by: who it is from. you: a part they changed, or words they gave the
  *  next look. room: what the room said to something it would buy. pact: Pact's own, such as that it asked the room. */
 export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" }
-/** notes: the newest first, as the trail is. asked: what Pact asked back when it couldn't read what they wrote into a
+/** What another job of the same person saw of what a promise watches, along the way: no look, and no AI call of its
+ *  own. job, title: the job that saw it. told: it met what they asked to be told at once, and they were told. */
+export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
+/** notes: the newest first, as the trail is. seen: sightings, the newest first. asked: what Pact asked back when it couldn't read what they wrote into a
  *  part, until they write again. asking: the shared job that is asked about something it would buy, while that is on. */
-export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string }
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: PromiseLook; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[] }
 /** A promise of somebody in a room, as the room's other members see it: what it is about, how it stands and what its
  *  last look found. They can only read it. next: when it looks again. ended: when it was kept, broken or released. */
 export type RoomPromise = {

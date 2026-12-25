@@ -393,7 +393,8 @@ export function openTools(floor: Floor, actor: Actor) {
       case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
       // a promise's own file answers both: one offers a promise, the other ends a look of one
-      case "promise": case "look_done": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }
+      // and a third notes what a promise of theirs watches, when this job happens to see it
+      case "promise": case "look_done": case "saw_for_promise": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }
       default:
         // a promise is never finished by one look: the look ends, and the promise goes on
         if (job.kept.promise && floor.promise) return floor.promise.tool(job, "finish", d)
