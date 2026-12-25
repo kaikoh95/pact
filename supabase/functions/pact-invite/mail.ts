@@ -1,6 +1,6 @@
-// The email of a Pact invitation. One layout, and each kind's own fixed words: nothing a
-// caller writes reaches it but their own account name, an amount or their circle's name, and
-// the code in the link. A plain invitation, which makes someone a friend, has neither amount nor name.
+// The email of a Pact invitation. One layout and one set of fixed words: nothing a caller writes reaches it but
+// their own account name, their circle's name, an amount, and the token in the link. Every invitation makes a
+// friend. One that also asks into a circle, or for a second yes, says so in a tile of its own.
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** "$100.00", or "NZ$100.00": cents are hundredths of any currency, as in Pact. */
@@ -26,50 +26,19 @@ export function shown(name: unknown) {
 /** What Pact is, under every invitation, above the portal's own address. */
 const about = "Pact is an app that does things on a Mac and asks before it pays."
 
-/** Each kind of invitation: where its link lands in the portal, and its words.
- *  {name} is the sender's account name, {amount} the amount a second yes is about and
- *  {circle} the circle's name. "figure" is the line over the amount or the circle's name,
- *  which the mail shows large on its own. "plain" is both in one line, for the text. */
-export const kinds = {
-  second: {
-    fragment: "second",
-    subject: "{name} asks for your second yes on Pact",
-    heading: "{name} asks for your second yes",
-    body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. For bigger purchases, {name} wants you to say yes as well, after they have.",
-    figure: "Your yes is asked for purchases over",
-    plain: "Your yes is asked for purchases over {amount}.",
-    preview: "For purchases over {amount}, {name} wants you to say yes as well.",
-    button: "Accept",
-    small:
-      "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
-  },
-  circle: {
-    fragment: "circle",
-    subject: "{name} invites you to a circle on Pact",
-    heading: "{name} invites you to their circle",
-    body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. A circle is a group whose Pacts work on things together, and every action is accountable.",
-    figure: "The circle",
-    plain: "The circle: {circle}",
-    preview: "{name} invites you to their circle \u201c{circle}\u201d in Pact.",
-    button: "Join the circle",
-    small:
-      "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. To join you need Pact on a Mac, and {name} lets you in from theirs. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
-  },
-  friend: {
-    fragment: "friend",
-    subject: "{name} invites you to Pact",
-    heading: "{name} invites you to Pact",
-    body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Accept, and you are {name}\u2019s friend in Pact: they can let you in to watch or help with a job. Nothing is shared until then.",
-    figure: "",
-    plain: "",
-    preview: "{name} invites you to Pact. Accept to be their friend there.",
-    button: "Accept",
-    small:
-      "You\u2019ll sign in, or create an account, with this email address. Only this address can accept. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
-  },
+
+/** The words of the mail. {name} is the sender's account name. Each tile is a line over what the mail shows large. */
+export const words = {
+  subject: "{name} invites you to Pact",
+  heading: "{name} invites you to Pact",
+  body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Confirm, and you are {name}\u2019s friend in Pact: they can let you in to watch or help with a job. Nothing is shared until then.",
+  circle: "{name} also invites you to their circle",
+  second: "{name} also asks for your yes on purchases over",
+  preview: "{name} invites you to Pact. Open it to see what they ask, then confirm or decline.",
+  button: "Open the invitation",
+  small:
+    "You\u2019ll sign in, or create an account, with this email address. Only this address can confirm. Nothing happens until you do. The link works for 7 days. Don\u2019t know {name}? Ignore this email and nothing happens.",
 } as const
-export type Kind = keyof typeof kinds
-export const isKind = (kind: unknown): kind is Kind => typeof kind === "string" && Object.hasOwn(kinds, kind)
 
 /** The sender's avatar, if their Mac names one of these. Its colours and its picture are
  *  fixed here: a caller chooses among them and never sends a colour or an address.
@@ -87,30 +56,26 @@ const LOGO = "/icon-192.png"
 const FONT = "Figtree,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 export function invitation(
-  o:
-    & { name: string; portal: string; code: string; avatar?: Avatar }
-    & ({ kind: "second"; cents: number; currency: string } | { kind: "circle"; circle: string } | { kind: "friend" }),
+  o: { name: string; portal: string; token: string; avatar?: Avatar; circle?: string; second?: { cents: number; currency: string } },
 ) {
-  const words = kinds[o.kind]
-  // What the mail shows large: the amount, or the circle's name as a person may read it.
-  const sum = o.kind === "second" ? amount(o.cents, o.currency) : "", circle = o.kind === "circle" ? shown(o.circle) : ""
-  const large = sum || circle
-  const put = (what: string) => what === "name" ? o.name : what === "amount" ? sum : circle
-  const link = `${o.portal}/portal/#${words.fragment}=${o.code}`
+  // What the mail shows large: the circle's name as a person may read it, and the amount.
+  const circle = o.circle === undefined ? "" : shown(o.circle), sum = o.second ? amount(o.second.cents, o.second.currency) : ""
+  const tiles = [...circle ? [{ line: words.circle, large: circle, size: 24 }] : [], ...sum ? [{ line: words.second, large: sum, size: 30 }] : []]
+  const link = `${o.portal}/portal/#invite=${o.token}`
   const home = o.portal.replace(/^https?:\/\//, "")
   const initial = ([...o.name][0] ?? "").toLocaleUpperCase()
   const theirs = o.avatar && avatars[o.avatar]
   const button = theirs
     ? `background-color:${theirs.button};color:#ffffff;`
     : "background-color:#ffc95c;background-image:linear-gradient(#ffe2a6,#ffc95c);color:#2b2524;"
-  // Every word is escaped first, and a name, an amount or a circle's name again as it is put in.
-  const fill = (line: string) => escape(line).replace(/\{(name|amount|circle)\}/g, (_, what) => escape(put(what)))
-  const said = (line: string) => line.replace(/\{(name|amount|circle)\}/g, (_, what) => put(what))
+  // Every word is escaped first, and the name again as it is put in.
+  const fill = (line: string) => escape(line).replace(/\{name\}/g, () => escape(o.name))
+  const said = (line: string) => line.replace(/\{name\}/g, () => o.name)
   const subject = said(words.subject)
   const text = `${said(words.heading)}
 
 ${said(words.body)}
-${words.plain && `\n${said(words.plain)}\n`}
+${tiles.map((tile) => `\n${said(tile.line)}: ${tile.large}\n`).join("")}
 ${words.button}: ${link}
 
 ${said(words.small)}
@@ -180,13 +145,14 @@ ${home}
           <h1 class="ink title" style="color:#2b2524;margin:0 0 12px;font-family:${FONT};font-size:27px;line-height:33px;letter-spacing:-.5px;font-weight:800;">${fill(words.heading)}</h1>
           <p class="soft" style="color:#675b5a;margin:0;font-size:16px;line-height:25px;">${fill(words.body)}</p>
           ${
-    large &&
-    `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:22px 0 0;">
+    tiles.map((tile) =>
+      `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:${tile === tiles[0] ? 22 : 10}px 0 0;">
             <tr><td align="center" class="warm" bgcolor="#ffeccb" style="padding:16px 18px 18px;border-radius:20px;background-color:#ffeccb;">
-              <p class="on-warm" style="margin:0;color:#5a3a00;font-size:14px;line-height:20px;font-weight:600;">${fill(words.figure)}</p>
-              <p class="on-warm" style="margin:4px 0 0;color:#5a3a00;font-size:${sum ? 30 : 24}px;line-height:${sum ? 36 : 30}px;font-weight:800;letter-spacing:-.6px;word-break:break-word;">${escape(large)}</p>
+              <p class="on-warm" style="margin:0;color:#5a3a00;font-size:14px;line-height:20px;font-weight:600;">${fill(tile.line)}</p>
+              <p class="on-warm" style="margin:4px 0 0;color:#5a3a00;font-size:${tile.size}px;line-height:${tile.size + 6}px;font-weight:800;letter-spacing:-.6px;word-break:break-word;">${escape(tile.large)}</p>
             </td></tr>
           </table>`
+    ).join("\n          ")
   }
           <table role="presentation" class="action" align="center" border="0" cellspacing="0" cellpadding="0" style="margin:24px auto 0;">
             <tr><td bgcolor="${theirs?.button ?? "#ffc95c"}" align="center" style="border-radius:999px;mso-padding-alt:16px 52px;">

@@ -1,26 +1,29 @@
-// Pact's invitations by email: "A second yes", a circle's, and the plain one that makes someone a friend. The owner's Mac asks for one to be mailed (send), the
-// invited person accepts it signed in with that very address (accept), and the Mac then sees which browser accepted
-// (state, or waiting for a circle's) and clears up (cancel). It sends for nobody but a signed-in caller, only its own
-// words with a link to the portal named in its own settings, within the limits. An address is used once, to send the
-// mail, and is neither stored nor logged: what is kept is a hash of the code, and one of the code with the address.
-// Nothing a caller sends is trusted for the link or the words of the mail. No provider message is returned or logged.
+// Pact's invitations. One kind: whoever confirms it becomes a friend of whoever sent it, and may besides be asked
+// into a circle or to say a second yes. The owner's Mac makes one (invite), as a mail to an address or as a link, and
+// looks at what became of it (look). The invited person, signed in, sees it (see) and confirms or declines. Nothing
+// is granted here: confirming ties their account to the owner, and from then on any browser signed in to that
+// account leaves its own public keys (register) for the owner's Mac, which alone decides what those keys open.
 //
-// A circle's mail carries a token that opens nothing. The accepting browser gives a public key, the inviting Mac seals
-// the circle's real invitation to that key (offer), and the browser fetches the sealed words (take). They pass through
-// here and can't be opened here: no secret of a circle is ever sent to this function.
+// It acts for nobody but a signed-in caller with a confirmed address, whom the sign-in server itself names. An
+// address is used to send the mail and to tell the inviting Mac who confirmed, sealed to that Mac's key. It is
+// neither stored in the clear nor logged. What is kept: the hash of a link's token, that hash with the invited
+// address, a hash of an account's id, public keys, and sealed words that nothing here can open again. No token of
+// one caller is ever given to another. No provider message is returned or logged.
 import { invitation, isAvatar, shown } from "./mail.ts"
 
 type Environment = (name: string) => string | undefined
 type Fetch = typeof fetch
 
-const MAX_BODY = 8192 // ten addresses, each with its token
-const CODE = /^[\w-]{86}$/ // a Pact code: meeting point, the Mac's key and a secret
+const MAX_BODY = 32_768 // ten invitations, each with its token and its sealed card
+const TOKEN = /^[\w-]{86}$/ // what a link carries: nothing but chance
 const KEY = /^[\w-]{43}$/
+const HEX = /^[a-f0-9]{64}$/
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/
-const SEALED = /^[\w-]{48,1024}$/
-const MOST = 10 // mails in one call
+const SEALED = /^[\w-]{24,2048}$/
+const USES = ["friend", "second", "circle"]
+const MOST = 10 // invitations in one call
 const PAUSE = 550 // ms between two mails of one call, for the provider's own limit
 
 const reply = (status: number, body?: unknown) =>
@@ -53,21 +56,45 @@ async function bodyOf(
   return data && typeof data === "object" && !Array.isArray(data) ? data : null
 }
 
-async function sha(text: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(text),
-  )
-  return Array.from(
-    new Uint8Array(digest),
-    (n) => n.toString(16).padStart(2, "0"),
-  )
-    .join("")
-}
-/** The code with the one address that may accept it. Neither can be read back. */
-const bind = (code: string, address: string) => sha(code + "\n" + address.trim().toLowerCase())
+const text = new TextEncoder()
+const b64 = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(Array.from(new Uint8Array(bytes as ArrayBuffer), (n) => String.fromCharCode(n)).join("")).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+const unb64 = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0))
+const unhex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (pair) => parseInt(pair, 16))
 
-export async function handleSecond(
+async function sha(said: string) {
+  const digest = await crypto.subtle.digest("SHA-256", text.encode(said))
+  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("")
+}
+/** The token with the one address that may confirm it. Neither can be read back. */
+const bind = (token: string, address: string) => sha(token + "\n" + address.trim().toLowerCase())
+/** An account, as the rows name it. */
+export const accountHash = (id: string) => sha("pact/1 account\n" + id)
+
+/** Sealed so that only the holder of that key reads it: a key pair made for this once, and the two together give the key. */
+export async function sealFor(to: string, said: string): Promise<string> {
+  const pair = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]) as CryptoKeyPair
+  const theirs = await crypto.subtle.importKey("raw", unb64(to), { name: "X25519" }, false, [])
+  const shared = await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256)
+  const once = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))
+  const base = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"])
+  const salt = new Uint8Array([...once, ...unb64(to)])
+  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: text.encode("pact/1 who") }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"])
+  // The key is used once, so the nonce is all zeroes.
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12) }, key, text.encode(said))
+  return b64(new Uint8Array([...once, ...new Uint8Array(sealed)]))
+}
+
+/** What this place says, signed with its own key if it was given one (32 bytes, as PACT_INVITE_SIGNING). A Mac that
+ *  knows the public half takes nothing unsigned, so whoever can only write rows can't make up who confirmed. */
+async function signer(seed: string | undefined): Promise<(...lines: string[]) => Promise<string>> {
+  if (!seed || !KEY.test(seed)) return () => Promise.resolve("")
+  const wrapped = new Uint8Array([...unhex("302e020100300506032b657004220420"), ...unb64(seed)])
+  const key = await crypto.subtle.importKey("pkcs8", wrapped, { name: "Ed25519" }, false, ["sign"])
+  return async (...lines) => b64(await crypto.subtle.sign("Ed25519", key, text.encode(lines.join("\n"))))
+}
+
+export async function handle(
   request: Request,
   env: Environment,
   send: Fetch = fetch,
@@ -132,167 +159,223 @@ export async function handleSecond(
       typeof user.email_confirmed_at !== "string" || user.is_anonymous !== false
     ) return reply(401)
     const about = Object(user.user_metadata)
-
-    const { action, code } = said
-    if (action === "cancel" && code === undefined) {
-      await rpc("invite_cancel", { p_owner: user.id, p_code: null })
-      return reply(200, {})
-    }
-    // The inviting Mac: which of its circle invitations were accepted, and with which key.
-    if (action === "waiting") {
-      return reply(200, { waiting: await rpc("invite_waiting", { p_owner: user.id }) })
-    }
-
-    /** One mail. Whether the provider took it. */
-    const post = async (to: string, mail: { subject: string; html: string; text: string }, key: string, from: string) => {
-      const sent = await send("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + key,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ from, to, ...mail }),
-        signal: AbortSignal.timeout(10_000),
-        redirect: "error",
-      }).catch(() => null)
-      await sent?.body?.cancel().catch(() => {})
-      return !!sent?.ok
-    }
     const mine = user.email.toLowerCase()
-    const name = shown(about.display_name ?? about.full_name ?? about.name) ||
-      shown(user.email.split("@")[0])
-    const good = (to: unknown): to is string =>
-      typeof to === "string" && to.length <= 254 && ADDRESS.test(to) && to === to.trim().toLowerCase()
+    const name = shown(about.display_name ?? about.full_name ?? about.name) || shown(user.email.split("@")[0])
+    const them = await accountHash(user.id)
+    const sign = await signer(env("PACT_INVITE_SIGNING"))
+    /** Who the caller is, for one owner's Mac alone: their address and name, with this place's word for it. */
+    const who = async (owner: string, seal: string) =>
+      sealFor(seal, JSON.stringify({ address: mine, name, sig: await sign("pact/1 tie", owner, them, mine, name) }))
 
-    // A circle's, or a plain one: one mail to each address, each with a code of its own. A circle's name is the only
-    // word of the caller's in it, cut and escaped as their own name is. A plain one has no word of theirs at all.
-    if (action === "send" && (said.kind === "circle" || said.kind === "friend")) {
-      const kind = said.kind
+    const { action } = said
+
+    // ---------- The owner's Mac ----------
+
+    if (action === "invite") {
+      const invites = said.invites, seal = said.seal
+      if (!Array.isArray(invites) || invites.length < 1 || invites.length > MOST || typeof seal !== "string" || !KEY.test(seal)) return reply(400)
+      const all = invites.map((one) => Object(one) as { to?: unknown; token?: unknown; card?: unknown })
+      const good = (to: unknown): to is string => typeof to === "string" && to.length <= 254 && ADDRESS.test(to) && to === to.trim().toLowerCase()
+      if (
+        !all.every((one) => (one.to === undefined || good(one.to)) && typeof one.token === "string" && TOKEN.test(one.token) && typeof one.card === "string" && SEALED.test(one.card)) ||
+        new Set(all.map((one) => one.token)).size !== all.length ||
+        new Set(all.filter((one) => one.to !== undefined).map((one) => one.to)).size !== all.filter((one) => one.to !== undefined).length
+      ) return reply(400)
+      const each = all as { to?: string; token: string; card: string }[]
+      // An invitation is for someone else.
+      if (each.some((one) => one.to === mine)) return reply(400, { why: "self" })
+      // The roles, and what the mail says of them: the circle's name, cut and escaped as a name is, and an amount.
+      const circle = said.circle === undefined ? undefined : shown(said.circle)
+      const asks = said.second === undefined ? undefined : Object(said.second) as { cents?: unknown; currency?: unknown }
+      if (circle === "" || (asks && (!Number.isSafeInteger(asks.cents) || (asks.cents as number) < 0 || typeof asks.currency !== "string" || !/^[A-Z]{3}$/.test(asks.currency)))) return reply(400)
+      const second = asks && { cents: asks.cents as number, currency: asks.currency as string }
+      const mailed = each.some((one) => one.to !== undefined)
       const key = env("RESEND_API_KEY"), from = env("PACT_INVITE_FROM")
       const portal = env("PACT_PORTAL")?.replace(/\/$/, "")
-      if (!key || !from || !portal || !ORIGIN.test(portal)) return reply(503)
-      const circle = kind === "circle" ? shown(said.circle) : "", invites = said.invites
-      if ((kind === "circle" && !circle) || !Array.isArray(invites) || invites.length < 1 || invites.length > MOST) return reply(400)
-      const all = invites.map((one) => Object(one) as { to?: unknown; code?: unknown })
-      if (
-        !all.every((one) => good(one.to) && typeof one.code === "string" && CODE.test(one.code)) ||
-        new Set(all.map((one) => one.to)).size !== all.length || new Set(all.map((one) => one.code)).size !== all.length
-      ) return reply(400)
-      const each = all as { to: string; code: string }[]
-      // Both are for other people.
-      if (each.some((one) => one.to === mine)) return reply(400, { why: "self" })
+      if (mailed && (!key || !from || !portal || !ORIGIN.test(portal))) return reply(503)
       const avatar = isAvatar(said.avatar) ? said.avatar : undefined
-      const hashes = await Promise.all(each.map((one) => sha(one.code)))
-      const stood = await rpc("invite_send_many", {
+      let mails: ({ subject: string; html: string; text: string } | undefined)[]
+      try {
+        mails = each.map((one) => one.to === undefined ? undefined : invitation({ name, portal: portal!, token: one.token, avatar, circle, second }))
+      } catch {
+        return reply(400) // no such currency
+      }
+      const hashes = await Promise.all(each.map((one) => sha(one.token)))
+      const stood = await rpc("invitation_send", {
         p_owner: user.id,
-        p_kind: kind,
         p_codes: hashes,
-        p_bounds: await Promise.all(each.map((one) => bind(one.code, one.to))),
+        p_bounds: await Promise.all(each.map((one) => one.to === undefined ? null : bind(one.token, one.to))),
+        p_cards: each.map((one) => one.card),
+        p_circle: circle !== undefined,
+        p_second: second !== undefined,
+        p_seal: seal,
       })
       if (stood !== "ok") return reply(429, { why: stood })
       const sent: boolean[] = []
+      let posted = 0
       for (const [i, one] of each.entries()) {
-        if (i) await pause(PAUSE)
-        const went = await post(one.to, invitation(kind === "circle" ? { kind, name, circle, portal, code: one.code, avatar } : { kind, name, portal, code: one.code, avatar }), key, from)
-        sent.push(went)
-        // Nothing went out, so nothing waits to be accepted.
-        if (!went) await rpc("invite_cancel", { p_owner: user.id, p_code: hashes[i] }).catch(() => {})
+        if (one.to === undefined) {
+          sent.push(true) // a link: the owner passes it on themselves
+          continue
+        }
+        if (posted++) await pause(PAUSE)
+        const went = await send("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: one.to, ...mails[i] }),
+          signal: AbortSignal.timeout(10_000),
+          redirect: "error",
+        }).catch(() => null)
+        await went?.body?.cancel().catch(() => {})
+        sent.push(!!went?.ok)
+        // Nothing went out, so nothing waits to be confirmed.
+        if (!went?.ok) await rpc("invitation_cancel", { p_owner: user.id, p_code: hashes[i] }).catch(() => {})
       }
       return reply(200, { sent })
     }
 
-    if (typeof code !== "string" || !CODE.test(code)) return reply(400)
-    const hashed = await sha(code)
+    if (action === "look") return reply(200, await rpc("invitation_look", { p_owner: user.id }))
 
-    if (action === "send") {
-      const { to, cents, currency, kind } = said
-      if (kind !== "second") return reply(400)
-      const key = env("RESEND_API_KEY"), from = env("PACT_INVITE_FROM")
-      const portal = env("PACT_PORTAL")?.replace(/\/$/, "")
-      if (!key || !from || !portal || !ORIGIN.test(portal)) return reply(503)
-      if (
-        !good(to) ||
-        !Number.isSafeInteger(cents) || (cents as number) < 0 ||
-        typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)
-      ) return reply(400)
-      // A second yes is someone else's.
-      if (to === mine) return reply(400, { why: "self" })
-      let mail
-      try {
-        mail = invitation({
-          kind,
-          name,
-          cents: cents as number,
-          currency,
-          portal,
-          code,
-          // The sender's avatar only picks among the mail's own colours. An older Mac names none.
-          avatar: isAvatar(said.avatar) ? said.avatar : undefined,
-        })
-      } catch {
-        return reply(400) // no such currency
-      }
-      const stood = await rpc("invite_send", {
-        p_owner: user.id,
-        p_kind: kind,
-        p_code: hashed,
-        p_bound: await bind(code, to),
-      })
-      if (stood !== "ok") return reply(429, { why: stood })
-      if (!await post(to, mail, key, from)) {
-        // Nothing went out, so nothing waits to be accepted.
-        await rpc("invite_cancel", { p_owner: user.id, p_code: hashed })
-          .catch(() => {})
-        return reply(502)
-      }
-      return reply(200, {})
-    }
-
-    // The inviting Mac leaves what it sealed to the key that accepted, or says that what it left is over.
-    if (action === "offer") {
-      const { key, offer } = said
-      if (typeof key !== "string" || !KEY.test(key) || (offer !== null && (typeof offer !== "string" || !SEALED.test(offer)))) {
-        return reply(400)
-      }
-      const left = await rpc("invite_offer", { p_owner: user.id, p_code: hashed, p_key: key, p_offer: offer })
-      return left ? reply(200, {}) : reply(404)
-    }
-
-    // The invited person, signed in with the invited address, asks for what was sealed to their browser's key.
-    if (action === "take") {
-      const row = Object(await rpc("invite_take", { p_code: hashed, p_bound: await bind(code, user.email) }))
-      if (row.state === "ok") {
-        return reply(200, { ...typeof row.offer === "string" && typeof row.key === "string" && { key: row.key, offer: row.offer } })
-      }
-      return row.state === "other" ? reply(403, { why: "other" }) : reply(404)
-    }
-
-    if (action === "accept") {
-      if (typeof said.key !== "string" || !KEY.test(said.key)) {
-        return reply(400)
-      }
-      const stood = await rpc("invite_accept", {
-        p_code: hashed,
-        p_bound: await bind(code, user.email),
-        p_key: said.key,
-        p_name: shown(about.full_name ?? about.name),
-      })
-      if (stood === "ok") return reply(200, {})
-      return stood === "other" ? reply(403, { why: "other" }) : reply(404)
-    }
-
-    if (action === "state") {
-      const row = await rpc("invite_state", {
-        p_owner: user.id,
-        p_code: hashed,
-      })
-      return row ? reply(200, row) : reply(404)
-    }
-
+    // Taken back, or done with. An older Mac calls this too, with a code of the kinds that are no more.
     if (action === "cancel") {
-      await rpc("invite_cancel", { p_owner: user.id, p_code: hashed })
+      if (said.code === undefined) {
+        await rpc("invite_cancel", { p_owner: user.id, p_code: null }) // an older Mac's open second yes, which is no more
+        return reply(200, {})
+      }
+      if (typeof said.code !== "string" || !TOKEN.test(said.code)) return reply(400)
+      await rpc("invitation_cancel", { p_owner: user.id, p_code: await sha(said.code) })
       return reply(200, {})
     }
+
+    if (action === "untie") {
+      if (typeof said.them !== "string" || !HEX.test(said.them)) return reply(400)
+      await rpc("tie_end", { p_owner: user.id, p_them: said.them })
+      return reply(200, {})
+    }
+
+    // What the owner's Mac sealed to one of the account's keys: where it is, and what that key is let in for.
+    if (action === "way") {
+      const { key, way } = said
+      if (typeof said.them !== "string" || !HEX.test(said.them) || typeof key !== "string" || !KEY.test(key) || (way !== null && (typeof way !== "string" || !SEALED.test(way)))) return reply(400)
+      return await rpc("device_way", { p_owner: user.id, p_them: said.them, p_key: key, p_way: way }) ? reply(200, {}) : reply(404)
+    }
+
+    // The browsers the owner's Mac knew before there were ties, by the keys they sign with.
+    if (action === "adopt") {
+      const lists = [said.friends, said.seconds].map((list) => Array.isArray(list) ? list : [])
+      if (typeof said.seal !== "string" || !KEY.test(said.seal) || lists.flat().length > 100 || !lists.flat().every((one) => typeof one === "string" && HEX.test(one))) return reply(400)
+      await rpc("adopt_put", { p_owner: user.id, p_friends: lists[0], p_seconds: lists[1], p_seal: said.seal })
+      return reply(200, {})
+    }
+
+    // ---------- The invited person ----------
+
+    if (action === "see" || action === "confirm" || action === "decline") {
+      if (typeof said.token !== "string" || !TOKEN.test(said.token)) return reply(400)
+      const code = await sha(said.token), bound = await bind(said.token, mine)
+      if (action === "decline") {
+        const stood = await rpc("invitation_decline", { p_code: code, p_bound: bound })
+        return stood === "ok" ? reply(200, {}) : stood === "other" ? reply(403, { why: "other" }) : reply(404)
+      }
+      const row = Object(await rpc("invitation_see", { p_code: code, p_bound: bound, p_them: them, p_caller: user.id }))
+      if (typeof row.state !== "string" || row.state === "gone") return reply(404)
+      if (action === "see") {
+        const { state, card, circle, second, link, fits, self, tie } = row
+        return reply(200, { state, card, circle, second, link, fits, self, ...typeof tie === "string" && { tie } })
+      }
+      // Nothing at all is written about who it is before this.
+      if (row.self === true) return reply(400, { why: "self" })
+      if (row.fits !== true) return reply(403, { why: "other" })
+      const done = Object(await rpc("invitation_confirm", {
+        p_code: code,
+        p_bound: bound,
+        p_them: them,
+        p_caller: user.id,
+        p_who: await who(row.owner, row.seal),
+        p_sig: await sign("pact/1 confirm", row.owner, code, them),
+      }))
+      if (done.state === "ok") return reply(200, { tie: done.tie })
+      return done.state === "other" ? reply(403, { why: "other" }) : done.state === "self" ? reply(400, { why: "self" }) : reply(404)
+    }
+
+    // What the caller's account is tied to. The owner's id stays here: a tie is named by its own id.
+    const ties = async () =>
+      (await rpc("tie_mine", { p_them: them }) as unknown[] ?? []).map((one) => Object(one) as { tie: string; owner: string; devices: unknown[] })
+
+    if (action === "ties") {
+      return reply(200, { ties: (await ties()).map(({ tie, devices }) => ({ tie, devices })) })
+    }
+
+    // This browser's own public keys, for one use, under a tie of the caller's account.
+    if (action === "register") {
+      const devices = said.devices
+      if (typeof said.tie !== "string" || !UUID.test(said.tie) || !Array.isArray(devices) || devices.length < 1 || devices.length > 3) return reply(400)
+      const all = devices.map((one) => Object(one) as { use?: unknown; key?: unknown; print?: unknown; sign?: unknown })
+      if (
+        !all.every((one) =>
+          USES.includes(one.use as string) && typeof one.key === "string" && KEY.test(one.key) &&
+          (one.use === "circle" ? one.print === undefined && one.sign === undefined : typeof one.print === "string" && KEY.test(one.print) && typeof one.sign === "string" && HEX.test(one.sign))
+        )
+      ) return reply(400)
+      const tie = (await ties()).find((one) => one.tie === said.tie)
+      if (!tie) return reply(404)
+      for (const one of all as { use: string; key: string; print?: string; sign?: string }[]) {
+        const stood = await rpc("device_put", {
+          p_them: them,
+          p_tie: tie.tie,
+          p_use: one.use,
+          p_key: one.key,
+          p_print: one.print ?? null,
+          p_sign: one.sign ?? null,
+          p_name: shown(said.name),
+          p_sig: await sign("pact/1 device", tie.owner, them, one.use, one.key, one.print ?? "", one.sign ?? ""),
+        })
+        if (stood !== "ok") return reply(404)
+      }
+      return reply(200, {})
+    }
+
+    if (action === "forget") {
+      const keys = said.keys
+      if (!Array.isArray(keys) || keys.length > 64 || !keys.every((one) => typeof one === "string" && KEY.test(one))) return reply(400)
+      await rpc("device_forget", { p_them: them, p_keys: keys })
+      return reply(200, {})
+    }
+
+    // A browser that an owner's Mac knew before there were ties proves that it holds the key it signs with, and is
+    // tied to the account it is signed in to. The Mac is told the address, and checks it against the one it invited.
+    if (action === "claim") {
+      const { sign: theirs, proof, key, print } = said
+      if (
+        typeof theirs !== "string" || !HEX.test(theirs) || typeof proof !== "string" || !/^[\w-]{86}$/.test(proof) ||
+        typeof key !== "string" || !KEY.test(key) || typeof print !== "string" || !KEY.test(print)
+      ) return reply(400)
+      const verify = await crypto.subtle.importKey("raw", unhex(theirs), { name: "Ed25519" }, false, ["verify"])
+      if (!await crypto.subtle.verify("Ed25519", verify, unb64(proof), text.encode(`pact/1 claim\n${user.id}\n${key}\n${print}`))) return reply(403)
+      const waiting = (await rpc("adopt_see", { p_sign: theirs }) as unknown[] ?? []).map((one) => Object(one) as { owner: string; use: string; seal: string })
+      const made: string[] = []
+      for (const one of waiting) {
+        if (one.owner === user.id) continue
+        const done = Object(await rpc("adopt_claim", {
+          p_sign: theirs,
+          p_owner: one.owner,
+          p_them: them,
+          p_who: await who(one.owner, one.seal),
+          p_key: key,
+          p_print: print,
+          p_name: shown(said.name),
+          p_sig: await sign("pact/1 device", one.owner, them, one.use, key, print, theirs),
+        }))
+        if (done.state === "ok" && typeof done.tie === "string") made.push(done.tie)
+      }
+      return reply(200, { ties: made })
+    }
+
+    // What a Mac that hasn't been updated still asks. Its invitations are no more: it is told that none went, in the
+    // way it understands, and nothing of the old kinds is accepted any longer.
+    if (action === "waiting") return reply(200, { waiting: [] })
+    if (action === "send") return reply(410, { why: "old" })
+    if (action === "state" || action === "offer" || action === "take" || action === "accept") return reply(404)
     return reply(400)
   } catch {
     return reply(503)
