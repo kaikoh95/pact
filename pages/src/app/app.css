@@ -601,7 +601,7 @@ label.choice { cursor: pointer }
 
 .second-page { grid-column: 1 / -1; width: 100%; min-width: 0 }
 .second-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 40rem; margin: 0 auto; padding: 18px 20px 0 }
-main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem; margin: 0 auto; padding: 20px 20px 80px }
+main.second { display: flex; flex-direction: column; gap: 16px; max-width: 40rem; margin: 0 auto; padding: 20px 20px calc(96px + env(safe-area-inset-bottom)) }
 .second-ask { display: flex; flex-direction: column; gap: 6px; padding: 22px }
 .second-amount { font-size: 2rem; font-weight: 700 }
 .second-site { font-weight: 600; overflow-wrap: anywhere }
@@ -730,6 +730,10 @@ button.name { min-height: 24px }
 .friend-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
 .friend-line p { margin: 0 }
 .friend h1 { display: flex; align-items: center; gap: 10px }
+.second-page:has(> .friend) > .second-head, main.friend { max-width: max(40rem, calc(80vh + 40px)) }
+.friend .live-screen { margin-inline: 0 }
+.friend .notice { max-width: 37.5rem }
+.second-page > .away { bottom: calc(14px + env(safe-area-inset-bottom)) }
 label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .who-can, .their-mac { margin-top: 16px }
 .who-can { padding: 18px 20px 10px }
