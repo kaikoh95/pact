@@ -133,10 +133,10 @@ export function openSuggest(o: {
   const isPart = (value: unknown): value is TaskPart => PARTS.includes(value as TaskPart)
 
   async function suggest(details: Commands["suggest"][0]): Promise<Commands["suggest"][1]> {
+    if (details.warm) { quick()?.warm(); return null }
     cut?.abort()
     cut = undefined
     if (details.stop) return null
-    if (details.warm) { quick()?.warm(); return null }
     const { words, tags = [], skipped = [] } = details
     if (typeof words !== "string" || words.length > MOST_WORDS || !Array.isArray(tags) || tags.length > PARTS.length || !Array.isArray(skipped) || skipped.length > PARTS.length ||
       !tags.every(tag => isPart(Object(tag).part) && typeof Object(tag).say === "string" && tag.say.length <= 100) || !skipped.every(isPart)) throw new Sorry("Pact didn't understand that.")

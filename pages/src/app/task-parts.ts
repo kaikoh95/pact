@@ -87,7 +87,7 @@ export function openTaskBox(o: {
       if (ask.filled && !removed.includes(ask.part)) tags.push(tagOf(ask, ask.options[0]))
       else open.push({ part: ask.part, label: ask.label, options: ask.options })
     }
-    set({ tags, open, waiting: false })
+    set({ tags: inOrder(tags), open, waiting: false })
   }
 
   return {
@@ -115,7 +115,7 @@ export function openTaskBox(o: {
       note(ask, { took: option.say })
       const { editing: _, ...rest } = box
       box = rest
-      set({ tags: [...box.tags.filter(tag => tag.part !== ask.part), tagOf(ask, option)], open: box.open.filter(one => one.part !== ask.part) })
+      set({ tags: inOrder([...box.tags.filter(tag => tag.part !== ask.part), tagOf(ask, option)]), open: box.open.filter(one => one.part !== ask.part) })
     },
 
     /** Leaves the part out. What is left is asked for again, after the pause. */
