@@ -51,8 +51,13 @@ export function Friend({ of = "Someone", extra }: { of: string | undefined; extr
               {name} let you {visit.may === "control" ? "watch and take control" : "watch"} until {time(visit.until)}.
             </p>
             {visit.asks && <p role="status">Waiting for {name}</p>}
+            {visit.whole && visit.shows === "picture" && (
+              <p role="status">
+                You are seeing {name}’s whole screen. {visit.may === "control" ? `Only ${name} can use it.` : ""}
+              </p>
+            )}
             {visit.shows === "picture" ? (
-              <Live job={visit.job} control={mine ? "you" : "pact"} line={mine ? "You are in control" : visit.control === "other" ? `${visit.who ?? "Someone else"} is in control` : visit.control === "owner" ? `${name} is in control` : `${name}’s Pact is working`} still={<p className="note">The picture is on its way.</p>} sign={sign} />
+              <Live job={visit.job} shown={visit.whole} control={mine && !visit.whole ? "you" : "pact"} line={mine ? "You are in control" : visit.control === "other" ? `${visit.who ?? "Someone else"} is in control` : visit.control === "owner" ? `${name} is in control` : `${name}’s Pact is working`} still={<p className="note">The picture is on its way.</p>} sign={sign} />
             ) : (
               <Card className="notice">
                 <p role="status">
@@ -68,7 +73,7 @@ export function Friend({ of = "Someone", extra }: { of: string | undefined; extr
                   </Act>
                 ) : visit.wait ? (
                   <p role="status">{name} took over. You get control again only if they give it to you.</p>
-                ) : visit.control === "pact" ? (
+                ) : visit.whole ? null : visit.control === "pact" ? (
                   <Act key="take" look="go" icon="hand" onPress={() => send("take", { job: visit.job, signed: signed({ kind: "control.taken", why: "chose" }) })}>
                     Take control
                   </Act>

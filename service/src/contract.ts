@@ -125,6 +125,7 @@ export type Job = JobLine & {
   covered?: true // another window on the Mac hides all of its window, so the live picture may stand still
   unlocking?: true // they are unlocking the Mac: their own live picture is its locked screen, whether or not the job has a window
   whole?: true // they switched to the whole screen: their own live picture is that, and their finger and keys go to it
+  shown?: true // a friend in the job is shown the whole screen: their own live picture is that too
   plan: PlanStep[]
   steps: Step[]
   chat: Message[]
@@ -193,6 +194,7 @@ export type Settings = {
   readAloud: boolean
   record: boolean
   offerRecipes: boolean
+  wholeScreen?: boolean // Pact may look at the whole screen without asking first. Off until they say Always, or turn it on
   askedOnce?: boolean // kept from 0.1.7, where the resting line showed until the list had been opened once; nothing reads it now
 }
 
@@ -375,6 +377,7 @@ export type Commands = {
   browser: [{ id: string; end: true }, void] // removes one, or ends a friend's visit
   give: [{ job: string; to: string }, void] // the owner gives a friend control, or gives it back after taking over
   keepShowing: [{ job: string; to: string; on: boolean }, void] // the owner's tick: this friend goes on seeing the window while the owner is in control
+  showScreen: [{ job: string; to: string; on: boolean }, void] // the owner's switch: this friend sees the whole screen, for this visit only
   newCircle: [{ name: string; me: { name: string; avatar: Kind } }, { circle: string }]
   inviteSecond: [{ email: string; cents: number } | { again: true } | { cancel: true }, void] // a second yes, invited by email. Only that address can accept. again: the same mail once more. cancel: the invitation is taken back
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }] // asked: the starter is asked first, and there is no code yet // person, from: an introduction. code: the whole link
@@ -438,7 +441,7 @@ export type Tell =
 // ---------- Someone else: a friend in one job for a while ----------
 
 /** A friend as the owner sees them. control: they have the window now. wait: the owner took it from them, and only the owner gives it back. */
-export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean } // keep: "Keep showing" is ticked
+export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean; whole: boolean } // keep: "Keep showing" is ticked. whole: "Show them my whole screen" is, for this visit
 
 /**
  * All a friend's browser is told. No chat, wish, amounts, limits, questions' words, recording, proof or files.
@@ -453,5 +456,6 @@ export type Visit = {
   control: "pact" | "you" | "owner" | "other"; wait: boolean
   who?: string // with "other": the friend who is in control, as the owner calls them
   shows: "picture" | "owner" | "private" | "nothing"
+  whole?: true // the owner shows them the whole screen: the picture is that, and nothing of theirs reaches it
   asks: boolean
 }

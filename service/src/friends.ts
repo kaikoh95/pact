@@ -2,6 +2,8 @@
 // are separate, and the owner picks. It ends at its time, with the job, when the owner ends it or when the friend leaves,
 // and is not remembered. Everything a friend does is signed by their browser and written in the job's record under
 // their own key, and what they press goes through the gate as what an AI does: the owner's limits still hold.
+// They see the job's window alone: nothing that lies over it, and the whole screen only while the owner shows it to them,
+// which is for one visit and for looking. Nothing of theirs reaches the whole screen: no gate could weigh it there.
 //
 // A friend's browser is told one view, "visit", and may ask for six things: live, take, back, touch, keys, and browser
 // for itself. With Watch only live and browser. Anything else is not theirs.
@@ -34,7 +36,8 @@ const SETTLE = 1500 // how long the window may take to come to rest before it is
 
 type Why = "time" | "owner" | "left"
 // keep: the owner ticked "Keep showing", so they go on seeing the window while the owner is in control
-type Guest = { id: Id; job: Id; name: string; may: "watch" | "control"; until: number; grant: Id; keep: boolean; lost?: (() => void) | undefined }
+// whole: the owner shows them the whole screen. Never kept: it ends with the visit, and with a restart
+type Guest = { id: Id; job: Id; name: string; may: "watch" | "control"; until: number; grant: Id; keep: boolean; whole?: boolean; lost?: (() => void) | undefined }
 /** What the list of paired browsers does for a visit. */
 export type Door = { list(): Browser[]; end(id: string): void; onChange(listen: () => void): () => void }
 type Invited = { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }
@@ -81,8 +84,11 @@ export function openFriends(o: {
     const going = floor.job(guest.job)
     if (!going || jobs.window(guest.job) === undefined) return "nothing"
     if (jobs.typing(guest.job)) return "private"
-    return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep })
+    return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep || guest.whole === true }) // what the owner shows them, they show while in control too
   }
+
+  /** Whether their picture is the whole screen now. Not while the Mac is locked, or the owner unlocks it. */
+  const sees = (guest: Guest) => guest.whole === true && jobs.whole(guest.job) && !jobs.unlocking(guest.job)
 
   function visit(id: Id): Visit | null {
     const guest = guests.get(id)
@@ -95,7 +101,7 @@ export function openFriends(o: {
       id, owner: { name, avatar }, job: guest.job, may: guest.may, until: guest.until,
       control: holder === id ? "you" : holder !== undefined ? "other" : going?.you ? "owner" : "pact", wait,
       ...(holder !== undefined && holder !== id && guests.has(holder) && { who: guests.get(holder)!.name }), // two friends in one job: both see who
-      shows: shows(guest), asks: floor.questions.of(guest.job) !== undefined,
+      shows: shows(guest), ...(sees(guest) && { whole: true as const }), asks: floor.questions.of(guest.job) !== undefined,
     }
   }
 
@@ -107,7 +113,7 @@ export function openFriends(o: {
         if (!browser) return []
         let wait = false
         try { wait = record.state(guest.job).guests[guest.id]?.wait === true } catch { /* as above */ }
-        return [{ ...browser, name: guest.name, job: guest.job, may: guest.may, until: guest.until, control: held.get(guest.job) === guest.id, wait, keep: guest.keep }]
+        return [{ ...browser, name: guest.name, job: guest.job, may: guest.may, until: guest.until, control: held.get(guest.job) === guest.id, wait, keep: guest.keep, whole: guest.whole === true }]
       }),
     }
   }
@@ -336,6 +342,8 @@ export function openFriends(o: {
     const holding = (job: unknown): Guest => {
       const guest = here(job)
       if (held.get(guest.job) !== id) throw new Sorry("Take control first.")
+      // the whole screen is for looking: where a finger would land there, nothing could say what it means
+      if (guest.whole) throw new Sorry(`You are seeing ${owner().name}'s whole screen. ${only()}`)
       return guest
     }
     const reach: Reach = {
@@ -343,6 +351,7 @@ export function openFriends(o: {
       view: name => name === "visit" || name === "me",
       show: <T>(name: string, _: T): T => (name === "visit" ? visit(id) : name === "me" && guests.has(id) ? { name: owner().name, avatar: owner().avatar, you: "friend" } : null) as T,
       no: only,
+      whole: job => { const guest = guests.get(id); return !!guest && guest.job === job && guest.whole === true },
       may(command, details) {
         const guest = guests.get(id), said = Object(details) as Record<string, unknown>
         if (!guest || o.now() >= guest.until) return false
@@ -383,7 +392,12 @@ export function openFriends(o: {
         if (event.body.what !== touchPrint({ picture: details.picture, finger: details.finger })) throw new Sorry("That wasn't signed by this browser.")
         const spot = (finger.tap ?? finger.hold ?? finger.drag) as [number, number] | undefined
         if (!Array.isArray(spot) || spot.length !== 2 || !spot.every(share => typeof share === "number" && share >= 0 && share <= 1)) throw new Sorry(NOT_UNDERSTOOD)
-        await gated(guest, event, "press", sight => under(sight, spot), () => fingers.touch(details, seen))
+        await gated(guest, event, "press", sight => {
+          // what lies over the window isn't in their picture, so a press there isn't theirs
+          const [, , width, height] = sight.window.frame
+          if (sight.over?.some(one => contains(one.at, [spot[0] * width, spot[1] * height]))) throw new Sorry(only())
+          return under(sight, spot)
+        }, () => fingers.touch(details, seen))
       }) as Handlers["touch"],
       async keys({ job, back = 0, words = "", key, signed }) {
         const guest = holding(job)
@@ -490,7 +504,25 @@ export function openFriends(o: {
         o.private.put("known", `second ${guest.id}`, { name: guest.name, ...(on && { keep: true }) })
         tick()
       },
+      /** The owner's switch "Show them my whole screen", for this visit only. The record says that it was shown, each
+       *  time it is switched on, and never what was on it. */
+      async showScreen({ job, to, on }) {
+        const guest = guests.get(typeof to === "string" ? to : "")
+        if (!guest || guest.job !== job || typeof on !== "boolean") throw new Sorry(NOT_UNDERSTOOD)
+        const going = live(guest.job)
+        if ((guest.whole === true) === on) return
+        if (on) {
+          const step = newId()
+          floor.store.anyway("step", step, { id: step, words: `You showed ${guest.name} your whole screen`, who: "you", at: o.now(), state: "done" }, guest.job)
+        }
+        guest.whole = on
+        floor.save(going)
+        jobs.showsAnew(guest.job) // their own live picture and the friend's are another one now
+        tick()
+      },
     } satisfies Partial<Handlers>,
+    /** Whether a friend in this job is shown the whole screen. */
+    shown: (job: Id): boolean => [...guests.values()].some(guest => guest.job === job && guest.whole === true),
     /** The friend who has this job's window now, by name. Nothing: no friend has it. */
     holder: (job: Id): string | undefined => guests.get(held.get(job) ?? "")?.name ?? (held.has(job) ? "Someone" : undefined),
     /**

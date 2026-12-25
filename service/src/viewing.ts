@@ -39,8 +39,8 @@ export function openViewing(o: {
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
 
     // Whoever may type what is private is the person themselves: while they unlock the Mac, they see its locked screen.
-    // And the whole screen, while they have switched to it, is for them alone in the same way.
-    const wholeOf = (job: string) => !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && reach.may("screen", { job, on: true }) && reach.may("enter", { job })
+    // And the whole screen, while they have switched to it, is for them alone in the same way: but for a friend they show it to.
+    const wholeOf = (job: string) => !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
     const windowOf = (job: string) => (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? LOCK_SCREEN : o.jobs.window(job)
 
     function stop() {

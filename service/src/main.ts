@@ -246,6 +246,7 @@ export async function start(o: {
       till,
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
       friend: job => letIn?.holder(job),
+      shown: job => letIn?.shown(job) ?? false,
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that room first.",
       circleOf: room => rooms?.circleOf(room),
       group: room => rooms!.group(room),

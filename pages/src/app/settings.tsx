@@ -185,7 +185,7 @@ export const SWITCHES = [
   ["click", "Click and type", "So it can do them for you"],
 ] as const
 
-function Screen() {
+function Screen({ settings }: { settings: Chosen }) {
   const me = useView("me")
   if (!me) return null
   return (
@@ -206,6 +206,8 @@ function Screen() {
             </li>
           )
         ))}
+        {/* Pact asks before it looks. This is their "Always", and where they take it back. */}
+        <SwitchRow name="Pact may look at the whole screen" about="Without asking you first" on={settings.wholeScreen === true} onChange={() => send("settings", { wholeScreen: !settings.wholeScreen })} />
       </ul>
     </section>
   )
@@ -402,7 +404,7 @@ export function Settings() {
             <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"], ["offerRecipes", "Offer to save recipes"]]} />
             <NoticesSetting />
             <VoiceSettings />
-            <Screen />
+            <Screen settings={settings} />
             <Likes />
           </div>
           {me && (
