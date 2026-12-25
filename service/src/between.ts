@@ -9,6 +9,8 @@ export type Card = { circle: Id; member: Id; v: number; name: string; avatar: Ki
 export type List = { circle: Id; v: number; name: string; starter: Id; members: { id: Id; root: Hex }[] } // root: the key that signed their first card
 export type Signed<T> = { what: T; key: Hex; sig: Hex } // a card by a key of the card before it. A list by a Mac of the starter in the list before it
 export type Left = { circle: Id; member: Id }
+/** One line of a circle's chat. pact: their Pact wrote it, not they themselves. */
+export type Wrote = { circle: Id; id: Id; member: Id; at: number; words: string; pact?: true }
 
 export type Between =
   | { know: { list: number; cards: Record<Id, number>; rooms: Record<Id, Seen> } }
@@ -18,6 +20,10 @@ export type Between =
   | { contents: { print: Print; salt: string; text: string } }
   | { now: { room: Id; line: string; mood: "working" | "waiting" | "yours" | "resting"; recording: boolean } }
   | { said: { room: Id; id: Id; words: string; at: number } }
+  // A circle's own chat. wrote: one line, signed by a Mac of whoever wrote it, so that another member can pass it on.
+  // chatAt: what this Mac has of it, as one print. chatHas: the lines themselves by id, to one whose print is another.
+  // from: nothing older than this is wanted. back: it answers a chatHas, and wants none in return
+  | { wrote: Signed<Wrote> } | { chatAt: { circle: Id; print: Hex } } | { chatHas: { circle: Id; ids: Id[]; from: number; back?: true } }
   | { call: { room: Id; on: boolean; voice: number; pact: number; recording: boolean } } | { callSaid: { room: Id; id: Id; words: string; at: number; pact?: true } } // a room's call: who is on it, and what each Mac's own person or Pact said
   | { wouldBring: Id } // to the starter's Mac: this member would like to bring someone in. The id is the wish's
   | { callAsk: { room: Id } } // from someone who has just come into the room: who is on its call?
@@ -35,6 +41,7 @@ export const PEOPLE = 30 // in one circle: a meeting point has 32 lines and 100 
 export const NAME = 60
 const MACS = 10
 const WORDS = 4000
+export const CHAT = 500 // the lines of a circle's chat that a Mac keeps
 
 const short: Check = v => id(v) && /^[\w-]{1,64}$/.test(v)
 /** One rule for a name, one's own and everybody else's: what can be shown whole, and nothing more. */
@@ -76,6 +83,9 @@ const said: Record<string, Record<string, Check>> = {
   contents: { contents: fields({ print: hex(64), salt: upTo(64), text: str }) },
   now: { now: v => object(v) && fields(NOW)(Object.fromEntries(Object.entries(v).filter(([key]) => Object.hasOwn(NOW, key)))) },
   said: { said: fields({ room: short, id: short, words: upTo(WORDS), at: whole }) },
+  wrote: { wrote: signed(fields({ circle: short, id: short, member: short, at: whole, words: upTo(WORDS), pact: maybe(v => v === true) })) },
+  chatAt: { chatAt: fields({ circle: short, print: hex(64) }) },
+  chatHas: { chatHas: fields({ circle: short, ids: few(CHAT, short), from: whole, back: maybe(v => v === true) }) },
   call: { call: fields({ room: short, on: bool, voice: whole, pact: whole, recording: bool }) },
   callAsk: { callAsk: fields({ room: short }) },
   callSaid: { callSaid: fields({ room: short, id: short, words: upTo(WORDS), at: whole, pact: maybe(v => v === true) }) },

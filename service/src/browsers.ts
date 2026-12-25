@@ -10,7 +10,7 @@ import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
 import { portalPages } from "./portal-address.ts"
-import { openNotices, pushAllowed } from "./push.ts"
+import { chatPush, openNotices, pushAllowed, sealable, topicOf, wake } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
 import type { Friends } from "./friends.ts"
 import { hkdf } from "@noble/hashes/hkdf.js"
@@ -107,6 +107,7 @@ export function openBrowsers(o: {
   circling(circles: Circling): void
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
+  chatNotice(notice: Parameters<typeof chatPush>[0]): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
   close(): void
 } {
@@ -115,7 +116,7 @@ export function openBrowsers(o: {
     o.views.provide("account", () => null)
     o.views.provide("known", () => null)
     o.views.provide("invites", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, chatNotice: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   let circles: Circling | undefined
@@ -257,9 +258,9 @@ export function openBrowsers(o: {
     const view = who.what === "mine" ? "browsers" : "second"
     const signer = { person: o.mine.person, device: who.id }
     const own: Partial<Handlers> = {
-      async notices({ endpoint }) {
+      async notices({ endpoint, keys }) {
         if (endpoint !== null && (typeof endpoint !== "string" || !pushAllowed(endpoint, o.pretendPush))) throw new Sorry("Pact can't send notices through this browser.")
-        portal.notices(who.id, endpoint)
+        portal.notices(who.id, endpoint, sealable(keys) ? { p256dh: keys.p256dh, auth: keys.auth } : undefined)
       },
     }
     if (who.what === "second") {
@@ -627,6 +628,15 @@ export function openBrowsers(o: {
       audience.showing(window, showing && (!mac || awake), mac)
     },
     came: notices.came,
+    /** A room's chat has something new, and nobody has it open: the person's own paired browsers are told which room
+     *  and by whom, sealed to each. One that gave nothing to seal with is told nothing, rather than something else. */
+    chatNotice(notice: Parameters<typeof chatPush>[0]): void {
+      const words = JSON.stringify(chatPush(notice)), topic = topicOf(notice.circle)
+      for (const one of portal.subscribers()) {
+        if (!one.to) continue
+        void wake(one.endpoint, one.keys, { contact: at, now: o.now(), sealed: { to: one.to, words, topic } }).then(said => { if (said === "gone") portal.notices(one.id, null) }, () => {})
+      }
+    },
     join: line => void portal.onLine((who, sealed) => {
       const wire = wireOf(sealed)
       if (who.what === "second") secondWindows.add(wire)

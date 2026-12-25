@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto"
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
-import { homedir, userInfo } from "node:os"
+import { homedir, hostname, userInfo } from "node:os"
 import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
@@ -23,6 +23,8 @@ import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
+import { openChat } from "./circle-chat.ts"
+import { openChatPact } from "./chat-pact.ts"
 import { cleanup } from "./direct.ts"
 import { openRooms } from "./rooms.ts"
 import { openPractice, PRACTICE, SHOP_WINDOW, withPractice } from "./practice.ts"
@@ -364,9 +366,24 @@ export async function start(o: {
       views.changed(`room/${id}`)
       jobs.roomChanged(id)
     })
+    // A room is a group chat too: lines between its members' Macs, kept here. Practice has nobody to write to.
+    const chatPact = openChatPact({
+      pick: () => ais.pick(), paused: () => store.get("me", "me")?.paused ?? false, later, heard: (id, news) => ais.heard(id, news),
+      own: () => [store.get("me", "me")?.name ?? "", userInfo().username, homedir(), macName(), hostname()].filter(Boolean),
+    })
+    const chat = openChat({
+      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      rooms: { list: () => shared.list(), onChange: shared.onChange },
+      private: store, now, later,
+      changed: id => { views.changed(`chat/${id}`); views.changed("circles"); views.changed(`circle/${id}`) },
+      notify: notice => opened.chatNotice(notice),
+      answer: ask => chatPact.answer(ask),
+    })
+    closing.push(() => { chatPact.close(); chat.close() })
+    views.provide("chat/", name => chat.view(name.slice("chat/".length)))
     const everyCircle = () => {
       const made = practice.circle()
-      return [...circles.list().filter(circle => circle.id !== PRACTICE), ...made ? [made] : []]
+      return [...circles.list().filter(circle => circle.id !== PRACTICE).map(circle => { const mark = chat.mark(circle.id); return mark ? { ...circle, chat: mark } : circle }), ...made ? [made] : []]
     }
     views.provide("circles", everyCircle)
     views.provide("joining", () => circles.joining())
@@ -555,6 +572,7 @@ export async function start(o: {
         ...browsers.handlers,
         ...circles.handlers,
         ...shared.handlers,
+        ...chat.handlers,
         async tryRoom() {
           const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
           if (on) return { circle: PRACTICE, room: on.id }
