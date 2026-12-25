@@ -560,25 +560,25 @@ test(
 )
 
 test("an avatar whose box is out of the window is in the circle", LIMIT, async t => {
-  // So low a window that the steps can leave it before the email field is enough in view to take over.
+  // So low a window that the answers can leave it before the email field is enough in view to take over.
   const page = await open(t, { viewport: { width: 320, height: 260 } })
   await past(page, "fire")
-  while ((await lit(page))[0] !== "setup") {
+  while ((await lit(page))[0] !== "answers") {
     await by(page, 20)
     await page.clock.runFor(100)
   }
-  await standsAt(page, "install")
+  await standsAt(page, "faqs")
   // Beside the circle the whole window is free, down to its top edge. Half the avatar, to bring it out again.
   const half = (await box(page, "#flyer")).width / 2
   assert.ok(
     (await box(page, "#flyer")).right < (await box(page, "#circle")).left,
     "it is beside the circle",
   )
-  /** Scrolls until the steps' box ends so far below the window's top, and lets any flight land. */
+  /** Scrolls until the answers' box ends so far below the window's top, and lets any flight land. */
   const showing = async (px: number) => {
-    await by(page, (await box(page, "#setup")).bottom - px)
+    await by(page, (await box(page, "#answers")).bottom - px)
     await page.clock.runFor(2000)
-    assert.deepEqual(await lit(page), ["setup"], `${px} px showing: the outline`)
+    assert.deepEqual(await lit(page), ["answers"], `${px} px showing: the outline`)
   }
   const inCircle = async (when: string) => {
     assert.equal(await visible(page, "#flyer"), false, `${when}: the flying avatar`)
@@ -593,7 +593,7 @@ test("an avatar whose box is out of the window is in the circle", LIMIT, async t
   await inCircle("less than half an avatar back")
   await showing(Math.round(half) + 4)
   assert.ok(await page.evaluate(landed), "half an avatar back, it is out again")
-  assert.ok((await offSeat(page, "install")) <= 1, "and on its seat")
+  assert.ok((await offSeat(page, "faqs")) <= 1, "and on its seat")
   clean(page)
 })
 
@@ -934,7 +934,7 @@ test("F7: the field being typed in is the current place", LIMIT, async t => {
   await until(page, filmLit)
   const reached = () => {
     const r = document.querySelector("#email")!.getBoundingClientRect()
-    return !!document.querySelector("#setup.lit") && r.top >= 0 && r.bottom <= innerHeight
+    return !!document.querySelector("#answers.lit") && r.top >= 0 && r.bottom <= innerHeight
   }
   while (!(await page.evaluate(reached))) {
     await by(page, 50)
@@ -949,7 +949,7 @@ test("F7: the field being typed in is the current place", LIMIT, async t => {
   await email.evaluate(email => email.blur())
   await by(page, 10)
   await page.clock.runFor(200)
-  assert.deepEqual(await lit(page), ["setup"], "left, and the page has moved")
+  assert.deepEqual(await lit(page), ["answers"], "left, and the page has moved")
 
   // The line the places are measured by goes by the largest window, which the stage's min-height says. Here it is said to
   // be far larger than this one, as a phone's is while its bars show: the line is below every box, and the lowest wins.

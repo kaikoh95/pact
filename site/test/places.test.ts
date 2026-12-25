@@ -102,7 +102,7 @@ const PAGES: Page[] = [
   { name: "C low, very large text", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2336, 73], length: 2700, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
   { name: "D low, large text", h: 390, stage: 1200, film: [1540, 286], faqs: [2046, 138], signup: [2474, 73], length: 2900, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
   { name: "E more than a window of nothing before the email", h: 320, stage: 1000, film: [1462, 216], faqs: [1883, 138], signup: [2420, 73], length: 2784, free: 72, circle: [190, 250], size: 48, across: [16, 424] },
-  { name: "G 1440x900 with the steps to install", h: 900, stage: 900, film: [1207, 630], faqs: [2114, 210], install: [2589, 571], signup: [3537, 48], length: 3910, free: 111, circle: [670.5, 769.5], size: 72, across: [240, 1200] },
+  { name: "G 1440x900 with the steps to install", h: 900, stage: 900, film: [1207, 630], install: [2102, 523], faqs: [2946, 210], signup: [3489, 48], length: 3862, free: 111, circle: [670.5, 769.5], size: 72, across: [192, 1248] },
   { name: "F like A, its film under the circle", h: 900, stage: 900, film: [1207, 630], faqs: [2113, 132], signup: [2578, 48], length: 2906, free: 111, circle: [670.5, 769.5], size: 72, across: [700, 1280] },
 ]
 
@@ -172,8 +172,8 @@ test("each place comes once on the way down and once on the way up", () => {
       }
       const { down, up } = walk(page, offset)
       const got = { down: changes(down), up: changes(up) }
-      const boxes = page.install ? "film,faqs,install,signup" : "film,faqs,signup"
-      const back = page.install ? "install,faqs,film,home" : "faqs,film,home"
+      const boxes = page.install ? "film,install,faqs,signup" : "film,faqs,signup"
+      const back = page.install ? "faqs,install,film,home" : "faqs,film,home"
       const right = got.down.join() === boxes && got.up.join() === back
       if (!right && !wrong.has(page.name)) wrong.set(page.name, got)
     }

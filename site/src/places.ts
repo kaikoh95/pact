@@ -35,7 +35,7 @@ export type Choice = { held: Spot | null; check: boolean }
 export type Now = { gliding: boolean; moved: boolean; gone: boolean; typed?: Boxed | null }
 
 // The boxes, in the order they stand on the page.
-const BOXED: readonly Boxed[] = ["film", "faqs", "install", "signup"]
+const BOXED: readonly Boxed[] = ["film", "install", "faqs", "signup"]
 
 // The list in the round window names a place by what it is for.
 const ITEM: Record<Spot, string> = {
