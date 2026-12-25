@@ -7,7 +7,7 @@ import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry, type Wire } from "./line.ts"
 import { openLive, type Live, type Way } from "./live.ts"
-import type { Reach } from "./reach.ts"
+import { YOUR_MAC, ownScreen, type Reach } from "./reach.ts"
 import { soundWay, unbundle } from "./sound.ts"
 
 const SPREAD = 600_000 // bits a second a line is kept to during a call, until a picture has shown what it can carry
@@ -27,7 +27,7 @@ export type Viewer = {
 }
 
 export function openViewing(o: {
-  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "whole">>
+  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "whole" | "locked" | "onLocked">>
   direct?: { stun: string[]; bind?: string } // none: the pictures stay on the line they were asked on
   /** The window that somebody in a room shows from their Mac, asked for as the job "far/<room>/<person>". */
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
@@ -40,8 +40,11 @@ export function openViewing(o: {
 
     // Whoever may type what is private is the person themselves: while they unlock the Mac, they see its locked screen.
     // And the whole screen, while they have switched to it, is for them alone in the same way: but for a friend they show it to.
-    const wholeOf = (job: string) => !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
-    const windowOf = (job: string) => (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? LOCK_SCREEN : o.jobs.window(job)
+    // Their Mac with no job (YOUR_MAC) is the same two pictures, for them alone: its whole screen, or its locked one to unlock.
+    const wholeOf = (job: string) => job === YOUR_MAC ? ownScreen(reach) && !o.jobs.locked?.()
+      : !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
+    const windowOf = (job: string) => job === YOUR_MAC ? (ownScreen(reach) ? LOCK_SCREEN : undefined)
+      : (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? LOCK_SCREEN : o.jobs.window(job)
 
     function stop() {
       const was = now
@@ -101,9 +104,11 @@ export function openViewing(o: {
           return
         }
         const window = windowOf(job)
-        if (window === undefined) throw new Sorry("This job has no window open.")
+        if (window === undefined) throw new Sorry(job === YOUR_MAC ? "Only you can see your Mac's whole screen, from a browser of your own." : "This job has no window open.")
         if (now?.job === job) return now.live.fresh()
         stop()
+        // Nothing of a display that sleeps can be seen. A locked Mac stays locked: they unlock it in the picture.
+        if (job === YOUR_MAC) void o.hands.ask("wake", {}).catch(() => {})
         let whole = wholeOf(job) // whether window 0 is the whole screen, not the locked one
         const one: NonNullable<typeof now> = {
           job, window, off: [],
@@ -119,6 +124,12 @@ export function openViewing(o: {
             spread: bits => wire.spread?.(bits),
           }),
         }
+        const again = () => {
+          const next = windowOf(job)
+          if (next === undefined) return stop()
+          const is = wholeOf(job)
+          if (next !== one.window || is !== whole) { one.window = next; whole = is; one.live.to(next) }
+        }
         now = one
         pictures = "meeting"
         channel = undefined
@@ -127,13 +138,8 @@ export function openViewing(o: {
           o.jobs.onWindow((other, next) => { if (other === job) { one.window = next; one.live.to(next) } }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
           // to the locked screen and back. A job that has no window of its own shows nothing once the Mac is unlocked
-          o.jobs.onUnlocking?.(other => {
-            if (other !== job) return
-            const next = windowOf(job)
-            if (next === undefined) return stop()
-            const is = wholeOf(job)
-            if (next !== one.window || is !== whole) { one.window = next; whole = is; one.live.to(next) }
-          }) ?? (() => {}),
+          o.jobs.onUnlocking?.(other => { if (other === job) again() }) ?? (() => {}),
+          (job === YOUR_MAC ? o.jobs.onLocked?.(again) : undefined) ?? (() => {}),
         )
         direct(one)
       },

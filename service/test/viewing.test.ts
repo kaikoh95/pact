@@ -133,3 +133,45 @@ test("says when the picture of a number sent to this window was captured", async
   await one.live({ job: "lamp", on: false })
   assert.equal(one.drawn(1), undefined)
 })
+
+test("their Mac's whole screen with no job is for its person's own windows alone, and is the locked screen while it is locked", async () => {
+  const { reachOf, YOUR_MAC } = await import("../src/reach.ts")
+  const { openFingers } = await import("../src/fingers.ts")
+  const w = world()
+  let locked = false
+  const lockings = new Set<() => void>()
+  const jobs = { window: () => undefined, onWindow: () => () => {}, onEnded: () => () => {}, locked: () => locked, onLocked: (l: () => void) => (lockings.add(l), () => void lockings.delete(l)) }
+  const hands = { here: true, onPicture: () => () => {}, onHere: () => () => {}, async ask(what: string, details: unknown) { w.told.push({ do: what, with: details }); return { did: true } } } as unknown as Hands
+  const viewing = openViewing({ hands, jobs })
+  const browser = (what: "mine" | "friend" | "second") => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
+  // a friend's reach as friends.ts makes it: one job, and a whole screen only as its owner shows it
+  const friend = { ...everything, whole: () => true, may: (_: string, details: unknown) => (details as { job?: string }).job === "lamp" }
+  for (const [who, reach] of [["a friend", friend], ["a friend without a visit", reachOf(browser("friend"))], ["a second yes", reachOf(browser("second"))]] as const) {
+    await assert.rejects(viewing(w.wire, reach).live({ job: YOUR_MAC, on: true }), /Only you can see your Mac's whole screen/, who)
+  }
+  assert.equal(w.told.length, 0, "and the hands hear nothing of it")
+
+  const mine = viewing(w.wire, reachOf(browser("mine")))
+  await mine.live({ job: YOUR_MAC, on: true })
+  assert.deepEqual([w.last("live").window, w.last("live").whole], [0, true])
+  assert.ok(w.last("wake"), "a sleeping display is turned on")
+  locked = true
+  for (const listen of lockings) listen()
+  assert.deepEqual([w.last("live").window, w.last("live").whole], [0, undefined], "locked: its locked screen, to unlock")
+  mine.close()
+  assert.equal(lockings.size, 0, "and nothing is left listening")
+
+  // their fingers: the person's own reach the whole screen or the locked one, a friend's never
+  const own = openFingers({ hands, jobs: { window: () => undefined, holds: () => false }, mac: { locked: () => locked } })
+  await own.keys({ job: YOUR_MAC, words: "a" })
+  assert.equal(w.told.at(-1)!.do, "unlock")
+  locked = false
+  await own.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } })
+  assert.deepEqual(w.told.at(-1), { do: "screen", with: { at: [0.5, 0.5] } })
+  const theirs = openFingers({ hands, jobs: { window: () => undefined, holds: () => false } })
+  await assert.rejects(theirs.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } }), { message: "Take over first." })
+  for (const command of ["live", "touch", "keys", "enter", "copy", "paste"] as const) {
+    assert.ok(reachOf(browser("mine")).may(command, { job: YOUR_MAC }), command)
+    assert.ok(!reachOf(browser("second")).may(command, { job: YOUR_MAC }) && !reachOf(browser("friend")).may(command, { job: YOUR_MAC }) && !friend.may(command, { job: YOUR_MAC }), command)
+  }
+})

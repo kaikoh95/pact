@@ -46,6 +46,14 @@ export const COMMANDS: Record<keyof Commands, May> = {
   account: true,
 }
 
+/** Their Mac's whole screen with no job running, asked for as the job of this name: its picture with "live", and their
+ *  finger, keys and clipboard on it with the commands a job's whole screen has. No job has this id. */
+export const YOUR_MAC = "mac"
+
+/** Whether that is this window's to see: its person's own alone, by what gives them the whole screen inside a job. Never
+ *  a friend's, who is shown a whole screen only by its owner and in their one job, nor a second yes's, who may ask neither. */
+export const ownScreen = (reach: Reach): boolean => !reach.whole && reach.may("screen", { job: YOUR_MAC, on: true }) && reach.may("enter", { job: YOUR_MAC })
+
 /** Whether a `circle` command names no signing key, or names it for this very browser. A key goes on the person's card
  *  under the id the Mac knows the browser by that sent it, and under no other: one browser never sets another's key. */
 export function ownPhone(details: unknown, id: string | undefined): boolean {

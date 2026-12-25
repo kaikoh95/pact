@@ -8,6 +8,7 @@ import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry } from "./line.ts"
 import { privateNames } from "./private-fields.ts"
+import { YOUR_MAC } from "./reach.ts"
 
 const bad = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
 const CHANGED = "The window has changed there since that picture. This is how it looks now."
@@ -32,13 +33,16 @@ const spot = (value: unknown, least = 0): [number, number] => {
   return [share(value[0], least), share(value[1], least)]
 }
 
-export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking" | "whole" | "note">>; queues?: Map<string, Promise<unknown>> }) {
+/** `mac`: these are the person's own fingers, which also reach their Mac's whole screen with no job (YOUR_MAC). A friend's have none. */
+export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking" | "whole" | "note">>; mac?: { locked(): boolean }; queues?: Map<string, Promise<unknown>> }) {
   const queues = o.queues ?? new Map<string, Promise<unknown>>() // the last of each job's line, while it has one
   // A scroll that waits for its turn and is last in its job's line: the next one at the same place is added to it.
   const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
   function inTurn<T>(job: unknown, work: (window: number) => Promise<T>): Promise<T> {
     if (typeof job !== "string" || job.length > 100) throw bad()
     const mine = async () => {
+      // Their own Mac with no job: nothing to take over, and it is the locked screen or the whole one, as it is now.
+      if (job === YOUR_MAC && o.mac) return work(o.mac.locked() ? LOCK_SCREEN : WHOLE)
       // Looked at when its turn comes: they may have given it back while it waited.
       if (!o.jobs.holds(job)) throw new Sorry("Take over first.")
       // While they unlock the Mac, what they touch is its locked screen, whatever window the job has.

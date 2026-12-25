@@ -23,6 +23,7 @@ import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
 import { Settings } from "./settings.tsx"
+import { YourMac } from "./your-mac.tsx"
 import { SetUp } from "./setup.tsx"
 
 const PLACES: [string, string, IconName][] = [
@@ -67,7 +68,7 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
   // A job is found under Now while it goes on, and under History once it has ended.
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
   const places = usePlaces()
-  const section = over ? "/history" : first === "job" ? "/" : first === "mac" ? "/settings" : first === "room" ? "/circles" : `/${first}`
+  const section = over ? "/history" : first === "job" || first === "screen" ? "/" : first === "mac" ? "/settings" : first === "room" ? "/circles" : `/${first}`
   return (
     <header className="rail">
       <Link to="/" className="brand">
@@ -129,6 +130,7 @@ function route(path: string) {
   if (first === "limits") return <Limits />
   if (first === "settings") return <Settings />
   if (first === "mac") return <Mac />
+  if (first === "screen") return <YourMac />
   if (first === "call") return <CallPage />
   return <Nowhere />
 }

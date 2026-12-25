@@ -2,6 +2,7 @@
 // it goes to the field the caret is in on the Mac, and then it is emptied.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Private } from "../../../engine/src/types.ts"
+import { YOUR_MAC } from "../../../service/src/reach.ts"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem } from "../look/button.tsx"
@@ -41,7 +42,7 @@ export function PrivateField({ job, what }: { job: string; what: Private }) {
       <Button look="go" busy={busy} onClick={give}>
         Put it in
       </Button>
-      {typed && <p className="note" role="status">It’s in the field. Hand back when you’re ready.</p>}
+      {typed && <p className="note" role="status">{job === YOUR_MAC ? "It’s in the field." : "It’s in the field. Hand back when you’re ready."}</p>}
       <Problem why={why} />
     </div>
   )

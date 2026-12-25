@@ -20,6 +20,7 @@ import { Ask, Wishes } from "./join.tsx"
 import { useGroupAsks } from "./group-asks.ts"
 import { Page } from "./page.tsx"
 import { go, Link } from "./router.tsx"
+import { YourMacRow } from "./your-mac.tsx"
 
 /** What would stop Pact from working, each with the way out of it. */
 function Notices() {
@@ -135,6 +136,7 @@ export function Now() {
             </li>
           ))}
         </ul>
+        <YourMacRow />
       </div>
     )
   }
@@ -199,6 +201,7 @@ export function Now() {
           </section>
         </Skeleton>
       )}
+      <YourMacRow />
     </Page>
   )
 }
