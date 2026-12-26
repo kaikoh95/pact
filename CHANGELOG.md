@@ -2,6 +2,7 @@
 
 ## 0.1.21
 
+- A job's page reads as one conversation: what you asked, what was said and the result, with the box to tell Pact more under it, above Why. Both scroll inside a set height.
 - Buttons such as "Continue roaming" are pressed without a question; a going-onward word no longer counts as agreeing to something.
 
 ## 0.1.20

@@ -127,11 +127,14 @@ function Said({ job }: { job: Job }) {
   }
   const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
   const lines = useRef<HTMLDivElement>(null)
+  const answer = useRef<HTMLLIElement>(null)
   const newest = useRef(true)
+  const said = job.result && !job.chat.some((message) => message.about === "result") ? [...job.chat, { id: "result", from: "pact" as const, words: job.result, at: job.ended ?? job.started, about: "result" as const }] : job.chat
   useLayoutEffect(() => {
-    if (newest.current && lines.current) lines.current.scrollTop = lines.current.scrollHeight
-  }, [job.chat.length])
-  const shown = open || job.chat.length > 0
+    if (!newest.current || !lines.current) return
+    // A finished job opens at the start of what Pact answered, not at its last line.
+    lines.current.scrollTop = !open && answer.current ? answer.current.offsetTop - 12 : lines.current.scrollHeight
+  }, [said.length, open])
   const form = (
     <form className="say gel" onSubmit={say}>
       <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && !job.on && offers.writing())} />
@@ -142,28 +145,38 @@ function Said({ job }: { job: Job }) {
     </form>
   )
   return (
-    <section aria-labelledby={shown ? "said" : undefined}>
-      {shown && <h2 id="said">What was said</h2>}
-      {shown ? (
-        <Card className="said">
-          <div ref={lines} className="said-lines" role="region" aria-labelledby="said" tabIndex={0} onScroll={({ currentTarget: at }) => (newest.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
-            {job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
-            <ol className="chat">
-              {job.chat.map((message: Message) => (
-                <li key={message.id} data-from={message.from}>
+    <section aria-labelledby="said">
+      <h2 id="said" className="hidden">What was said</h2>
+      <Card className="said">
+        <div ref={lines} className="said-lines" role="region" aria-labelledby="said" tabIndex={0} onScroll={({ currentTarget: at }) => (newest.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
+          <ol className="chat">
+            <li data-from="you">
+              <span className="hidden">You asked: </span>
+              <p>{job.wish}</p>
+              <time>{time(job.started)}</time>
+            </li>
+            {said.map((message: Message) => {
+              const result = message.about === "result"
+              return (
+                <li key={message.id} ref={result ? answer : undefined} data-from={message.from} data-result={result || undefined}>
                   <span className="hidden">{message.from === "you" ? "You" : (me?.pact ?? "Pact")}: </span>
-                  <p>{message.words}</p>
+                  {result ? (
+                    <div className="chat-result">
+                      <Markdown text={message.words} theirs={!!job.list} />
+                    </div>
+                  ) : (
+                    <p>{message.words}</p>
+                  )}
                   <time>{time(message.at)}</time>
                 </li>
-              ))}
-            </ol>
-          </div>
-          <OfferLine id={job.id} />
-          {form}
-        </Card>
-      ) : (
-        form
-      )}
+              )
+            })}
+          </ol>
+          {open && job.chat.length === 0 && <p className="note">Tell Pact something at any time, such as “the cheaper one”.</p>}
+        </div>
+        <OfferLine id={job.id} />
+        {form}
+      </Card>
       <Problem why={why} />
       <CallSound job={job} />
     </section>
@@ -332,23 +345,12 @@ function Body({ job }: { job: Job }) {
       )}
       <div className="job-columns">
         <div className="job-main">
-          <Card className="wish">
-            <p className="note">You asked</p>
-            <p>{job.wish}</p>
-          </Card>
           {job.questions.map((question) => (
             <Question key={question.id} question={question} level={2} inJob />
           ))}
           {job.list?.you === "asker" && <YourList list={job.list} />}
           {job.part && <YourPart job={job} />}
-          {job.result && (
-            <section aria-labelledby="result">
-              <h2 id="result">{job.state === "done" && job.ai && job.ai !== "the recipe" ? `What ${me?.pact ?? "Pact"} says` : "Result"}</h2>
-              <Card className="result">
-                <Markdown text={job.result} theirs={!!job.list} />
-              </Card>
-            </section>
-          )}
+          <Said job={job} />
           {job.again && (
             <div className="buttons">
               <Act look="go" onPress={async () => go(`/job/${(await send("ask", { words: job.wish, after: job.id })).job}`)}>
@@ -359,11 +361,12 @@ function Body({ job }: { job: Job }) {
           {over && (
             <section aria-labelledby="why">
               <h2 id="why">Why?</h2>
-              <WhyList job={job} />
+              <div className="why-box" role="region" aria-labelledby="why" tabIndex={0}>
+                <WhyList job={job} />
+              </div>
             </section>
           )}
           <Seen job={job} />
-          <Said job={job} />
         </div>
         <div className="job-side">
           <Plan plan={job.plan} />
