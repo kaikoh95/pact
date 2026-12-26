@@ -6,6 +6,7 @@ import type { Meaning, Role } from "../src/types.ts"
 type More = Partial<NonNullable<Thing["control"]>>
 const press = (name: string, role: Role = "button", more: More = {}, page: string[] = []): Thing =>
   ({ act: "press", app: "com.apple.Safari", control: { role, name, ...more }, page })
+const key = (keys: string, on?: Thing): Thing => ({ act: "keys", app: "com.apple.Safari", keys, ...(on?.control && { control: on.control }), page: [] })
 const means = (thing: Thing) => meaningOf(thing).meaning
 function each(want: Meaning, names: string[], role: Role = "button") {
   for (const name of names) {
@@ -126,7 +127,19 @@ test("an ordinary press is one Pact can read, that agrees to nothing and has no 
     ["letters made to look like others", press("C\u043empare"), false],
     ["a script Pact has no words for", press("Удалить аккаунт"), false],
     ["something unseen in the name", press("Fr\u200bob"), false],
-    ["keys", { ...press("Start roaming"), act: "keys", keys: "return" }, false],
+    ...(["w", "W", "7", "shift+a", "space", " "] as const).map((keys): [string, Thing, boolean] => [`the key ${keys}`, key(keys), true]),
+    ["a letter in a field", key("w", press("Name", "field")), true],
+    ["a letter in a private field", key("w", press("Password", "field", { secret: true })), false],
+    ["a letter on a page with a total", { ...key("w"), page: ["Order total $24.00"] }, false],
+    ["Return on a button it doesn't know", key("return", press("Start roaming")), true],
+    ["Enter on a link it doesn't know", key("Enter", press("Frob", "link")), true],
+    ["Space on a button it doesn't know", key("space", press("Start roaming")), true],
+    ["Return on a button that agrees", key("return", press("OK")), false],
+    ["Space on a button it can't read", key("space", press("Удалить аккаунт")), false],
+    ["Return in a field", key("return", press("Name", "field")), false],
+    ["Return on nothing", key("return"), false],
+    ...(["cmd+w", "cmd+q", "cmd+s", "ctrl+w", "alt+a", "shift+return", "shift+space", "delete", "backspace", "f5", "home", "#", "cmd+shift+a", ""] as const)
+      .map((keys): [string, Thing, boolean] => [`the key ${keys}`, key(keys), false]),
     ["an address", { act: "open", app: "a", url: "https://shop.example/?action=delete", page: [] }, false],
     ["typing", { ...press("Password", "field", { secret: true }), act: "type" }, false],
   ]

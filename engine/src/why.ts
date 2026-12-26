@@ -102,7 +102,7 @@ export function why(entries: Entry[], words: Words): Why[] {
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
         } else if (body.outcome === "allow") {
           const clean = body.reason === "ok" && meaning === "unsure" && "nothing of yours is in that window"
-          const plain = body.reason === "allowed_ahead" && ordinary.has(body.action) && "it is an ordinary button that needs no yes"
+          const plain = body.reason === "allowed_ahead" && ordinary.has(body.action) && "it is an ordinary press that needs no yes"
           const reason = answered.get(body.action) ? "you said yes" : clean || plain || (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
         } else {

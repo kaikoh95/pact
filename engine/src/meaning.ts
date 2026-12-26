@@ -247,13 +247,16 @@ const erasing = new Set(["delete", "backspace", "forwarddelete"])
 const pressable = new Set<Role>(["button", "link", "tab", "menu", "item"])
 const modifiers: Record<string, string> = { cmd: "cmd", command: "cmd", meta: "cmd", shift: "shift", alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl" }
 
+function struck(raw: string): { key: string; held: string; enter: boolean } {
+  const parts = (raw === " " ? "space" : raw).replaceAll("⌘", "cmd+").toLowerCase().split("+").map(p => p.trim())
+  const key = parts.pop()!
+  return { key, held: [...new Set(parts.map(p => modifiers[p] ?? "?"))].join(" "), enter: key === "return" || key === "enter" }
+}
+
 function typed(thing: Thing): Judged {
   const { control } = thing
   const raw = thing.keys ?? ""
-  const parts = (raw === " " ? "space" : raw).replaceAll("⌘", "cmd+").toLowerCase().split("+").map(p => p.trim())
-  const key = parts.pop()!
-  const held = [...new Set(parts.map(p => modifiers[p] ?? "?"))].join(" ")
-  const enter = key === "return" || key === "enter"
+  const { key, held, enter } = struck(raw)
   const judged = (meaning: Meaning, because = `It presses ${quote(raw)}`): Judged => ({ meaning, because })
   const moves = () => judged("harmless", "It only moves about or edits")
   const unknown = () => judged("unsure", `Pact doesn't know what ${quote(raw)} does here`)
@@ -277,9 +280,18 @@ function typed(thing: Thing): Judged {
 }
 
 /** An ordinary press, which is all that goes without a yes while its meaning is unsure: a control whose every word Pact
- *  can read, that agrees to nothing and names no price, on a page that asks for no money. */
-export function ordinary({ act, control, page }: Thing): boolean {
-  if (!control || (act !== "press" && act !== "point" && act !== "choose") || asksMoney(page)) return false
+ *  can read, that agrees to nothing and names no price, on a page that asks for no money. A key is one when it presses
+ *  such a control, or is a single letter, a digit or Space outside a private field. Return in a field or with nothing
+ *  under it may send a form, and any other key or combination may close, quit or delete, so those never are. */
+export function ordinary({ act, control, page, keys }: Thing): boolean {
+  if (asksMoney(page)) return false
+  if (act === "keys") {
+    const { key, held, enter } = struck(keys ?? "")
+    if (control?.secret) return false
+    const presses = held === "" && control !== undefined && (enter ? pressable.has(control.role) : key === "space")
+    if (!presses) return held === "" ? key === "space" || single(key) : held === "shift" && single(key)
+  } else if (act !== "press" && act !== "point" && act !== "choose") return false
+  if (!control) return false
   const names = [control.name, control.shows ?? ""].filter(text => text.replace(invisible, "").trim() !== "")
   return names.length > 0 && names.every(text => {
     const words = tokens(text.replace(invisible, ""))
@@ -287,6 +299,8 @@ export function ordinary({ act, control, page }: Thing): boolean {
     return !/\p{Sc}/u.test(text) && amounts([text], "USD").length === 0
   })
 }
+
+const single = (key: string) => /^[\p{L}\p{N}]$/u.test(key)
 
 export function meaningOf(thing: Thing): Judged {
   const { act, control } = thing

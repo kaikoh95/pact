@@ -124,6 +124,7 @@ const state = (sight: Sight) => sight.controls.filter(control => !privateField(c
   .map(control => [control.role, control.name, control.value ?? "", !!control.on])
 
 const TICKED = new Set<Control["role"]>(["box", "choice", "item"])
+const PRESSED = new Set<Control["role"]>(["button", "link", "tab", "menu", "item"])
 const setKey = (window: number, mark: string) => `${window}\n${mark}`
 
 function filledIn(sight: Sight, set: Set<string> | undefined, not: Control[]): string | undefined {
@@ -482,7 +483,9 @@ export function openAct(floor: Floor) {
     const { where, place } = whereOf(sight)
     const key = wanted.act === "keys" ? wanted.keys : undefined
     const act = oneAct(wanted, control)
-    const presses = act === "press" || wanted.act === "choose" || wanted.act === "point" || /^\s*space\s*$|^ $/i.test(key ?? "")
+    // Return on a button presses it, so it is looked at as a press is
+    const onButton = /^\s*(return|enter)\s*$/i.test(key ?? "") && !!control && PRESSED.has(control.role)
+    const presses = act === "press" || wanted.act === "choose" || wanted.act === "point" || /^\s*space\s*$|^ $/i.test(key ?? "") || onButton
     let frame = control?.at
     if (wanted.act === "point") {
       const scale = job.pictured!.scale
@@ -545,7 +548,7 @@ export function openAct(floor: Floor) {
       if (!to) field = typedIn(rest)
     }
     const sure = weighty.has(meaning) || meaning === "unsure"
-    const plain = meaning === "unsure" && read && !asks && ordinary(thing)
+    const plain = meaning === "unsure" && (presses && control ? read : wanted.act === "keys") && !asks && ordinary(thing)
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
