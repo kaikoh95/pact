@@ -53,6 +53,7 @@ import { openEyes } from "./eyes.ts"
 import { openPromises } from "./promises.ts"
 import { openRoomPromises } from "./room-promises.ts"
 import { openProof } from "./proof.ts"
+import { needsSigning } from "./questions.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
 import { openRecordings } from "./recordings.ts"
@@ -395,7 +396,7 @@ export async function start(o: {
             throw error
           }
         },
-        signed: question => typeof question === "string" && (store.get("question", question) as { kind?: string; sign?: unknown } | undefined)?.kind === "yes",
+        signed: question => typeof question === "string" && needsSigning(store.get("question", question) as { kind?: string; sign?: unknown } | undefined),
       },
       second: {
         now: settings.second, set: settings.setSecond, watch: settings.onSecond, answer: jobs.seconded,

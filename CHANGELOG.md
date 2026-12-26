@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19
+
+- Answering "Let Pact look at your whole screen?" from a paired browser works; it was refused as not signed.
+
 ## 0.1.18
 
 - "Open Pact when you log in": a switch in Settings, on the Mac's row under Pairings and in first setup. Off unless you turn it on.

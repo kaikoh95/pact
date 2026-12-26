@@ -7,6 +7,8 @@ import type { Private } from "./private.ts"
 
 export type Asking = Omit<Question, "id" | "job" | "jobTitle" | "at">
 export type Answer = { yes: boolean; words?: string; ahead?: boolean; signed?: Event; from?: Device; guest?: Id; spoken?: true }
+export const needsSigning = (question: { kind?: string; sign?: unknown } | undefined): boolean => question?.kind === "yes" && question.sign !== undefined
+
 export type Withdrawn = "steered" | "taken" | "paused" | "ended" | "moot"
 export type Reply = Answer | { gone: Withdrawn }
 
