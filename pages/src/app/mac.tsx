@@ -216,7 +216,7 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
             </>
           )}
           {settings && (
-            <ul className="rows">
+            <ul className="lines">
               <SwitchRow name="Keep the display on" about="The display doesn’t go to sleep while Pact is open. Closing the lid still wins." on={settings.displayOn === true} onChange={() => send("settings", { displayOn: !settings.displayOn })} />
             </ul>
           )}
