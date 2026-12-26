@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { Commands, Finger } from "./contract.ts"
 import { SCREEN as LOCK_SCREEN, type Did, type Do } from "./hand.ts"
 import type { Hands } from "./hands.ts"
-import type { Jobs } from "./jobs.ts"
 import { Sorry } from "./line.ts"
 import { privateNames } from "./private-fields.ts"
 import { YOUR_MAC } from "./reach.ts"
@@ -31,7 +30,7 @@ const spot = (value: unknown, least = 0): [number, number] => {
   return [share(value[0], least), share(value[1], least)]
 }
 
-export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "holds"> & Partial<Pick<Jobs, "unlocking" | "whole" | "note">>; mac?: { locked(): boolean } }) {
+export function openFingers(o: { hands: Hands; jobs: { window(job: string): number | undefined; holds(job: string): boolean; unlocking?(job: string): boolean; whole?(job: string): boolean; note?(job: string, words: string): void }; mac?: { locked(): boolean } }) {
   const queues = new Map<string, Promise<unknown>>()
   const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
   function inTurn<T>(job: unknown, work: (window: number) => Promise<T>): Promise<T> {
