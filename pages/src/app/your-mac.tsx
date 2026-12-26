@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
-import { useView } from "../line.ts"
+import { send, useView } from "../line.ts"
 import { Live } from "../live/live.tsx"
-import { Card, Problem } from "../look/button.tsx"
+import { useAction } from "../look/action.ts"
+import { Card, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Block, Row, Skeleton } from "../look/skeleton.tsx"
 import { away } from "../wire.ts"
@@ -11,6 +12,8 @@ import { Link } from "./router.tsx"
 
 export function YourMacRow() {
   const me = useView("me")
+  const settings = useView("settings")
+  const { run } = useAction()
   if (!away() || (me && me.you !== "mine")) return null
   if (!me) {
     return (
@@ -30,6 +33,12 @@ export function YourMacRow() {
         <h2 id="your-mac">Your Mac</h2>
         <p>See and use {me.mac.name}’s whole screen from here.</p>
       </div>
+      {settings && (
+        <span className="display-on">
+          <span className="note">Keep the display on</span>
+          <Switch label="Keep the display on" on={settings.displayOn === true} onChange={() => void run(() => send("settings", { displayOn: !settings.displayOn }))} />
+        </span>
+      )}
       <Link className="btn plain" to="/screen" aria-label="Open your Mac’s whole screen">
         Open
       </Link>

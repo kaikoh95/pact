@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import type { Browser, Machine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Problem } from "../look/button.tsx"
+import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
@@ -13,7 +13,6 @@ import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
-import { SwitchRow } from "./settings.tsx"
 import { Tabs } from "./tabs.tsx"
 
 type Kept = Machine["kept"][number]
@@ -150,6 +149,7 @@ type MachineRow = { id: string; browser?: Browser }
 function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
   const settings = useView("settings")
+  const { why, run } = useAction()
   const [open, setOpen] = useState(false)
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
   const [done, setDone] = useState("")
@@ -187,6 +187,16 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                 <Tile id="memory" name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
                 <Tile id="storage" name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
               </div>
+              {settings && (
+                <section aria-labelledby="display-on">
+                  <div className="row">
+                    <h2 id="display-on">Keep the display on</h2>
+                    <Switch label="Keep the display on" on={settings.displayOn === true} onChange={() => void run(() => send("settings", { displayOn: !settings.displayOn }))} />
+                  </div>
+                  <p className="note">The display doesn’t go to sleep while Pact is open. Closing the lid still wins.</p>
+                  <Problem why={why} />
+                </section>
+              )}
               <section aria-labelledby="keeps">
                 <div className="row">
                   <h2 id="keeps">What Pact keeps here</h2>
@@ -214,11 +224,6 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                 <p className="note centre">Cleaning up moves things to the Mac’s Trash first. The space comes back when you empty it.</p>
               </section>
             </>
-          )}
-          {settings && (
-            <ul className="lines">
-              <SwitchRow name="Keep the display on" about="The display doesn’t go to sleep while Pact is open. Closing the lid still wins." on={settings.displayOn === true} onChange={() => send("settings", { displayOn: !settings.displayOn })} />
-            </ul>
           )}
           <Quit mac={name} />
         </div>

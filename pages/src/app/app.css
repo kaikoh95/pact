@@ -107,6 +107,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .row-words { flex: 1; min-width: 0 }
 .your-mac h2 { font-size: 1.0625rem; font-weight: 650 }
 .your-mac .row-words p { display: block }
+.your-mac { flex-wrap: wrap }
+.your-mac .row-words { flex: 1 1 12rem }
+.display-on { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap }
+.your-mac > .btn { margin-left: auto }
 .hero .your-mac { width: 100%; margin-top: 18px; text-align: start }
 .row-words :is(h2, h3), .row-words p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .row-words p { color: var(--soft); font-size: .9375rem }

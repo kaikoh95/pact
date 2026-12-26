@@ -151,7 +151,7 @@ function Look() {
 
 type Choice = "stillness" | "largerText" | "readAloud" | "record"
 
-export function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
+function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
   const { why, run } = useAction()
   return (
     <li>
