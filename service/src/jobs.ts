@@ -8,8 +8,9 @@ import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
 import { answers, brief, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
-import type { Box, Commands, Message, Question } from "./contract.ts"
-import type { Sight, Told, Window } from "./hand.ts"
+import type { Box, Commands, Message, Question, Stage } from "./contract.ts"
+import { due, standing, turn, yielding, type Screen } from "./desktop.ts"
+import { SCREEN, type Sight, type Told, type Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { arriving, keepsNotes, notesFor, offeredNotes, pickedNotes, tastes } from "./likes.ts"
 import { asking, chosen, type Offered } from "./picking.ts"
@@ -23,7 +24,7 @@ import { openQuestions, type Questions } from "./questions.ts"
 import { follow, type Following, type Recipes } from "./recipes.ts"
 import type { Ledger } from "./record.ts"
 import type { Group } from "./rooms.ts"
-import { openStage, type OnStage } from "./stage.ts"
+import { openStage } from "./stage.ts"
 import { title as shortTitle } from "./title.ts"
 import { openTools } from "./tools.ts"
 import type { Views } from "./views.ts"
@@ -66,6 +67,9 @@ export type Going = {
   you: boolean
   lent?: boolean
   taken: { n: number; why: "taken" | "paused" }
+  /** They only used the Mac, and never said they take over: Pact carries on by itself once they are quiet. */
+  touched?: true
+  joined: number
   seenTaken: number
   said: string[]
   onCall?: true
@@ -77,20 +81,21 @@ export type Going = {
   handing?: Theirs | "other"
   unlock?: "asked" | "theirs"
   unlockAsk?: Id
-  whole?: true
   looks?: true
   noted?: Set<string>
   hinted?: Set<string>
   typed?: string
+  at?: number
+  /** Lane C's seam: what act.ts and tools.ts still read. It holds `at` and nothing else, and goes with their last use of it. */
   windows: number[]
   shownWindow?: number
-  bundles: Map<number, string>
   browser?: number
   sight?: Sight
   text?: string
   knows?: { window: number; page?: string; text: string; all: boolean }
   pictured?: { window: number; scale: number }
   changed: number
+  /** Lane C's seam: act.ts still reads it. Nothing changes it. */
   usable: number
   picturing?: Promise<void>
   stale?: boolean
@@ -121,6 +126,8 @@ export type Going = {
 }
 
 type World = { awake: boolean; locked: boolean; see: boolean; click: boolean }
+/** Lane A's seam: the Mac says when keys may go where its tap hears nothing. It joins `Told` in hand.ts with their change. */
+type Secure = { told: "secure"; on: boolean }
 
 export type Floor = ReturnType<typeof openFloor>["floor"]
 
@@ -212,7 +219,6 @@ export const stillsOf = (job: Id) => `job-${print(job, "still").slice(0, 16)}-`
 function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
-  const owners = new Map<number, Id>()
   const finishing = new Map<Id, Promise<unknown>>()
   // a window that hasn't heard of the newest picture may still ask for one it replaced
   const replaced: { file: string; at: number }[] = []
@@ -228,9 +234,13 @@ function openFloor(o: Deps) {
   let paused = store.get("me", "me")?.paused ?? false
   let closing = false
   let ticks = 0, changes = 0, watched = ""
+  let holding: Id | undefined
+  let screen: Screen = { is: "pact" }
+  let secure = false
+  let quiet: (() => void) | undefined
 
   const questions: Questions = openQuestions({ private: store, now, title: job => store.get("job", job)?.title ?? "" })
-  const stage = openStage({ views, hands, later: o.later, jobs: () => [...jobs.values()].flatMap(onStage) })
+  const stage = openStage({ views, hands, later: o.later, job: () => onStage(jobs.get(holding ?? "")) })
 
   const unwritten = new Map<Id, { outcome: Outcome; write: () => void; error: unknown }>()
   const mark = (id: Id, outcome: Outcome) => join(o.home, `ended.${outcome}.${id}`)
@@ -270,6 +280,7 @@ function openFloor(o: Deps) {
   }
 
   const free = (job: Going) => !job.end && job.asleep === undefined && !job.you && !paused && !closing && hands.here && world.awake && !world.locked && world.see && world.click
+    && holds(job) && !theirs()
 
   function stuck(job: Going): { line: string; carry?: boolean; look?: boolean } | undefined {
     if (job.asleep !== undefined) return { line: job.asleep }
@@ -280,6 +291,8 @@ function openFloor(o: Deps) {
     if (!world.see) return { line: "Pact can't see your screen. Turn that on in your Mac's settings" }
     if (!world.click) return { line: "Pact can't click for you. Turn that on in your Mac's settings" }
     if (job.ai) return job.ai
+    const stands = standing({ holds: holds(job), after: jobs.get(holding ?? "")?.kept.title, screen, begun: job.say !== undefined })
+    if (stands) return stands
     const line = job.held ?? job.waiting
     if (line !== undefined) return { line }
   }
@@ -287,6 +300,7 @@ function openFloor(o: Deps) {
   function save(job: Going) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old, also once the job was taken up again
     if (job.end ? jobs.get(job.id) !== job : closing) return wake(job)
+    settle(job)
     if (!job.end && job.asleep === undefined) askToUnlock(job)
     if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
@@ -295,17 +309,18 @@ function openFloor(o: Deps) {
     const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
     job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : whole(job) ? "You have the whole screen" : job.you ? "You have the window" : hold?.line ?? others ?? job.say ?? "Getting started"
+      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : job.you ? has(job) : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
     else delete job.kept.look
     if (unlocking(job)) job.kept.unlocking = true
     else delete job.kept.unlocking
-    // the whole screen is theirs only for as long as the window is, and never a friend's or a locked Mac's
+    const resumes = !job.end && holds(job) && (!job.you || job.touched) && screen.is === "returning" ? standing({ holds: true, screen, begun: true })!.resumes : undefined
+    if (resumes !== undefined) job.kept.resumes = resumes
+    else delete job.kept.resumes
     const hadWhole = job.kept.whole === true, hadShown = job.kept.shown === true
-    if (job.whole && !whole(job)) delete job.whole
-    if (job.whole) job.kept.whole = true
+    if (whole(job)) job.kept.whole = true
     else delete job.kept.whole
     if (shown(job)) job.kept.shown = true
     else delete job.kept.shown
@@ -333,23 +348,23 @@ function openFloor(o: Deps) {
     store.anyway("message", id, { id, from, words: from === "you" ? words : visible(words), at: now(), ...(about && { about }), ...(spoken && { spoken: true }) }, job.id)
   }
 
-  function onStage(job: Going): OnStage[] {
-    const window = job.windows.at(-1)
-    if (window === undefined || job.end) return []
+  function onStage(job: Going | undefined): Stage {
+    if (!job || job.end) return null
     const out = job.spot && !job.you
     const question = questions.of(job.id), call = o.call?.()
-    return [{
+    return {
       ...(call && { call }),
-      job: job.id, window, moved: job.moved, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
+      job: job.id, window: job.at ?? SCREEN, line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
+      ...(job.kept.resumes !== undefined && { resumes: job.kept.resumes }),
       avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question && !question.waiting ? "asking" : question || stuck(job) ? "resting" : "working" },
       bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
         : question?.kind === "yours" ? { words: "Waiting for you" }
         : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
-    }]
+    }
   }
 
   function watch() {
-    const window = [...jobs.values()].filter(holds).map(at).findLast(one => one !== undefined) ?? null
+    const window = jobs.get(holding ?? "")?.at ?? null
     const list = JSON.stringify(window)
     if (list === watched || !hands.here) return
     watched = list
@@ -389,54 +404,111 @@ function openFloor(o: Deps) {
     })
   }
 
-  const holds = (job: Going) => !job.end
-  const at = (job: Going) => job.windows.at(-1)
-  const theirs = () => false
+  const holds = (job: Going) => holding === job.id && !job.end
+  const at = (job: Going) => job.at
+  const theirs = () => screen.is !== "pact"
+  /** One window is all it reaches: a part of somebody else's job, and a job of a shared job. */
+  const narrow = (job: Going) => job.kept.part !== undefined || job.kept.room !== undefined
+  const has = (job: Going) => narrow(job) ? "You have the window" : "You have the screen"
 
-  function claim(job: Going, window: Window): boolean {
-    const has = owners.get(window.id)
-    if ((has !== undefined && has !== job.id) || job.end) return false
-    owners.set(window.id, job.id)
-    job.bundles.set(window.id, window.bundle)
-    job.windows = [...job.windows.filter(id => id !== window.id), window.id]
+  /** Who has the desktop now. Asked wherever a job is saved, since that is where one ends, sleeps, wakes, or loses or gets an AI. */
+  function settle(saving?: Going) {
+    const next = turn([...jobs.values()].filter(job => !job.end).map(job => ({ id: job.id, joined: job.joined, able: job.asleep === undefined && !job.ai })), holding)
+    if (next === holding) return
+    holding = next
+    // a job that gets the desktop starts as one that is handed it back: after the notice
+    if (next !== undefined && screen.is === "pact") {
+      screen = { is: "returning", used: false, from: now() }
+      wait()
+    }
+    watch()
+    for (const job of jobs.values()) if (job !== saving) save(job)
+  }
+
+  function wait() {
+    quiet?.()
+    quiet = undefined
+    const ms = secure && screen.is === "theirs" ? undefined : due(screen, now())
+    if (ms === undefined || closing) return
+    // a timer that ran its length is believed over a clock that says a little less
+    const at = now() + ms
+    quiet = o.later(ms, () => { quiet = undefined; turned({}, at) })
+  }
+
+  /** The person did something at the Mac, or time went by with nothing from them. */
+  function turned(news: { input?: "move" | "use" }, due = 0) {
+    const was = screen
+    screen = yielding(was, { at: Math.max(now(), due), ...news, secure })
+    if (screen === was) return quiet ? undefined : wait()
+    const job = jobs.get(holding ?? "")
+    if (was.is === "pact" && job) {
+      job.taken = { n: job.taken.n + 1, why: "taken" }
+      delete job.spot
+    }
+    const takes = news.input === "use" && job !== undefined && !job.you
+    if (takes) {
+      const alone = !job.handing && !world.locked
+      try { take(job, job.handing && job.handing !== "other" ? "private" : "touched") } catch (error) {
+        console.error(`Pact couldn't write down that they took over: ${error instanceof Error ? error.name : "unknown"}`)
+      }
+      if (alone && job.you) job.touched = true
+      else delete job.touched
+    }
+    if (screen.is === "pact" && job?.you && job.touched) {
+      try { handBack(job) } catch (error) {
+        console.error(`Pact couldn't write down that they handed back: ${error instanceof Error ? error.name : "unknown"}`)
+      }
+    }
+    if (screen.is !== was.is || !quiet) wait()
+    if (screen.is !== was.is || takes) all()
+  }
+
+  function setSecure(on: boolean) {
+    if (secure === on) return
+    secure = on
+    if (on) turned({})
+    else wait()
+  }
+
+  function moveTo(job: Going, window: Window) {
+    if (job.end) return
+    job.at = window.id
+    job.windows = [window.id]
     job.kept.app = { name: window.app }
     giveIcon(job, window.bundle)
     windows()
     save(job)
     movedOn(job)
-    return true
   }
 
   function movedOn(job: Going) {
-    const window = job.windows.at(-1)
+    const window = job.at
     if (window === undefined || window === job.shownWindow) return
     job.shownWindow = window
     for (const listen of windowed) listen(job.id, window)
   }
 
-  function gone(window: number) {
-    const job = jobs.get(owners.get(window) ?? "")
-    if (!job) return
-    const current = job.windows.at(-1) === window
-    owners.delete(window)
-    job.windows = job.windows.filter(id => id !== window)
-    if (job.browser === window) delete job.browser
-    if (current && job.windows.length) job.notices.push(answers.windowClosed)
-    windows()
-    save(job)
-    movedOn(job)
+  function leave(job: Going) {
+    delete job.at
+    job.windows = []
   }
 
-  function opened(window: Window) {
-    if (owners.has(window.id)) return
-    const job = [...jobs.values()].filter(one => one.bundles.get(one.windows.at(-1) ?? -1) === window.bundle).sort((a, b) => b.moved - a.moved)[0]
-    if (job && claim(job, window)) job.notices.push(answers.otherWindow)
+  function gone(window: number) {
+    let any = false
+    for (const job of jobs.values()) {
+      if (job.browser === window) delete job.browser
+      if (job.at !== window) continue
+      leave(job)
+      any = true
+      save(job)
+    }
+    if (any) windows()
   }
 
   const unlocking = (job: Going) => !job.end && job.you && job.unlock === "theirs" && world.locked
   const tellUnlocking = (job: Going) => { for (const listen of unlockings) listen(job.id) }
 
-  const whole = (job: Going) => !job.end && job.you && job.whole === true && !world.locked && o.friend?.(job.id) === undefined
+  const whole = (job: Going) => !job.end && job.you && !narrow(job) && !world.locked && o.friend?.(job.id) === undefined
   const shown = (job: Going) => !job.end && !world.locked && o.shown?.(job.id) === true
 
   /** Never what was on the screen or in the clipboard. */
@@ -448,13 +520,13 @@ function openFloor(o: Deps) {
   }
 
   function wakeFor(job: Going) {
-    if (world.awake || woken || world.locked || job.you || paused || closing || !hands.here || !world.see || !world.click || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
+    if (!holds(job) || world.awake || woken || world.locked || job.you || paused || closing || !hands.here || !world.see || !world.click || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
     woken = true
     void hands.ask("wake", {}).catch(() => {})
   }
 
   function askToUnlock(job: Going) {
-    if (!world.locked || job.unlock || job.you || paused || !hands.here || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
+    if (!holds(job) || !world.locked || job.unlock || job.you || paused || !hands.here || job.ai || questions.of(job.id) || !store.get("job", job.id)) return
     job.unlock = "asked"
     job.unlockAsk = questions.ask(job.id, { kind: "yours", title: "Your Mac is locked. Unlock it to carry on.", lines: [], yes: "Unlock", no: "Not now", private: "password" },
       { heard: answer => { if (answer.yes) take(job, "private") } }).id
@@ -483,13 +555,14 @@ function openFloor(o: Deps) {
     const was = world.locked
     world.locked = locked
     if (was && !locked) unlocked()
-    if (was !== locked) for (const job of jobs.values()) if (job.whole || o.shown?.(job.id)) save(job)
+    if (was !== locked) for (const job of jobs.values()) if (job.you || o.shown?.(job.id)) save(job)
     if (was !== locked) for (const listen of lockings) listen()
   }
 
   const stays = (job: Going, question: Question) => question.id === job.offer || question.id === job.closing
 
   function take(job: Going, why: "chose" | "touched" | "private") {
+    if (why !== "touched") delete job.touched
     if (job.you || job.end) return
     job.you = true
     job.kept.theirs = job.handing === "other" ? undefined : job.handing
@@ -502,7 +575,7 @@ function openFloor(o: Deps) {
     try {
       record.write(job.id, "person", { kind: "control.taken", why: job.unlock === "theirs" ? "private" : why })
     } catch (error) {
-      throw new Sorry(`You have the window. Pact couldn't write it down, because ${because(error)}.`)
+      throw new Sorry(`${has(job)}. Pact couldn't write it down, because ${because(error)}.`)
     } finally {
       questions.withdraw(job.id, "taken", question => !stays(job, question))
       save(job)
@@ -519,7 +592,7 @@ function openFloor(o: Deps) {
     const was = unlocking(job)
     if (job.unlock === "theirs") job.unlock = "asked"
     delete job.kept.theirs
-    delete job.whole
+    delete job.touched
     delete job.noted
     job.you = false
     job.say = "Having a look"
@@ -573,8 +646,7 @@ function openFloor(o: Deps) {
     delete job.kept.endedWith
     if (how.again) job.kept.again = how.again
     if (outcome === "done" && by === "gate") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
-    for (const window of job.windows) owners.delete(window)
-    job.windows = []
+    leave(job)
     save(job)
     jobs.delete(job.id)
     windows()
@@ -756,7 +828,7 @@ function openFloor(o: Deps) {
     // jobs kept from before a line to an ended job took that job up again
     const before = job.kept.after ? store.get("job", job.kept.after) : undefined
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
-    const notes = [notesFor(store, job.kept), at && job.windows.includes(at.id) ? arriving(store, job, at) : undefined].filter(Boolean).join("\n\n")
+    const notes = [notesFor(store, job.kept), at && job.at === at.id ? arriving(store, job, at) : undefined].filter(Boolean).join("\n\n")
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: tastes(store, job.kept),
@@ -956,15 +1028,10 @@ function openFloor(o: Deps) {
     }
   })
 
-  function told(news: Told) {
-    if (news.told === "theirs") {
-      for (const job of news.how === "use" ? jobs.values() : []) {
-        if (job.you || !holds(job) || at(job) === undefined) continue
-        try { take(job, job.handing && job.handing !== "other" ? "private" : "touched") } catch (error) {
-          console.error(`Pact couldn't write down that they took over: ${error instanceof Error ? error.name : "unknown"}`)
-        }
-      }
-    } else if (news.told === "awake") {
+  function told(news: Told | Secure) {
+    if (news.told === "theirs") turned({ input: news.how })
+    else if (news.told === "secure") setSecure(news.on)
+    else if (news.told === "awake") {
       world.awake = news.awake
       if (news.awake) woken = false
       setLocked(news.locked)
@@ -974,14 +1041,12 @@ function openFloor(o: Deps) {
       Object.assign(world, { see: news.see, click: news.click })
       all()
     } else if (news.told === "changed") {
-      const job = jobs.get(owners.get(news.window) ?? "")
-      if (job && job.windows.at(-1) === news.window) {
+      for (const job of jobs.values()) {
+        if (job.at !== news.window) continue
         job.changed++
         wake(job)
       }
-    } else if (news.told === "front") stage.front(news.window)
-    else if (news.told === "gone") gone(news.window)
-    else if (news.told === "opened") opened(news.window)
+    } else if (news.told === "gone") gone(news.window)
   }
   const offTold = hands.onTold(told)
   const offHere = hands.onHere(here => {
@@ -989,6 +1054,7 @@ function openFloor(o: Deps) {
     woken = false
     setLocked(false)
     watched = ""
+    secure = false
     if (here) {
       hands.ask("switches", {}).then(({ see, click }) => told({ told: "switches", see, click, mic: false }), () => {})
       watch()
@@ -1010,7 +1076,7 @@ function openFloor(o: Deps) {
   function going(id: Id, kept: JobKept, grant: Id, until: number, most?: Money): Going {
     const job: Going = {
       id, grant, kept, until, ...(most && { most }), you: false, taken: { n: 0, why: "taken" }, seenTaken: 0, said: [], heard: [kept.wish], filled: [], notices: [],
-      declined: new Set(), did: new Map(), windows: [], bundles: new Map(), changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
+      declined: new Set(), did: new Map(), windows: [], joined: ++ticks, changed: 0, usable: 0, moved: ++ticks, skip: [], nudged: false,
       generation: 0, signs: 0, calls: 0, lively: false, quiet: { still: 0, seen: 0 }, starting: false, cut: new AbortController(), queue: Promise.resolve(), wake: new Set(),
     }
     jobs.set(id, job)
@@ -1224,17 +1290,11 @@ function openFloor(o: Deps) {
   }
 
   const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show" | "screen"> = {
+    // Lane D's seam: the page still sends this. Whoever has a job's screen has all of it, so there is nothing to switch.
     async screen({ job: id, on }) {
       const job = live(id)
       if (typeof on !== "boolean") throw sorry()
       if (!job.you || o.friend?.(job.id) !== undefined) throw new Sorry("Take over first.")
-      if (on && world.locked) throw new Sorry("Your Mac is locked.")
-      if (on === (job.whole === true)) return
-      if (on) {
-        job.whole = true
-        note(job, "You looked at and used your whole screen")
-      } else delete job.whole
-      save(job)
     },
     async ask(details) {
       const { words, mostCents, after, recipe, blanks, record: recorded, room } = details
@@ -1267,8 +1327,20 @@ function openFloor(o: Deps) {
       if (job.ai?.carry) void carryOn(job)
     },
     async answer(details) { answer(details) },
-    async take({ job }) { take(live(job), "chose") },
-    async back({ job }) { handBack(live(job)) },
+    async take({ job: id }) {
+      const job = live(id), was = job.touched
+      take(job, "chose")
+      if (was) save(job)
+    },
+    async back({ job: id }) {
+      const job = live(id)
+      // they said so themselves: no quiet time and no notice
+      if (job.you && holds(job)) {
+        screen = { is: "pact" }
+        wait()
+      }
+      handBack(job)
+    },
     async stop({ job }) {
       const id = text(job, 100)
       const left = unwritten.get(id)
@@ -1286,7 +1358,7 @@ function openFloor(o: Deps) {
         return void await hands.ask("reveal", { file: film.file })
       }
       if (what !== "window") throw sorry()
-      const window = live(id).windows.at(-1)
+      const window = live(id).at
       if (window === undefined) throw new Sorry("This job has no window open.")
       await hands.ask("front", { window })
     },
@@ -1305,9 +1377,11 @@ function openFloor(o: Deps) {
       if (!o.group) throw new Sorry("That shared job is over.")
       return o.group(room)
     },
-    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
-    holds, at, theirs,
-    moveTo(job: Going, window: Window): void { claim(job, window) },
+    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, gone,
+    holds, at, theirs, moveTo, secure: setSecure,
+    // Lane C's seams, for act.ts as it stands: both go with its last call of them.
+    claim(job: Going, window: Window): boolean { moveTo(job, window); return !job.end },
+    owner: (window: number): Id | undefined => [...jobs.values()].find(job => job.at === window || job.browser === window)?.id,
     several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>),
     theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>),
     job: (id: Id) => jobs.get(id),
@@ -1332,7 +1406,6 @@ function openFloor(o: Deps) {
     allow: o.allow,
     till: () => o.till?.active() ? o.till : undefined,
     firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false,
-    owner: (window: number) => owners.get(window),
     changes: () => changes,
     locked() {
       const was = world.locked
@@ -1415,8 +1488,7 @@ function openFloor(o: Deps) {
       job.taken = { n: job.taken.n + 1, why: "taken" }
       questions.withdraw(job.id, "moot", question => !stays(job, question))
       stopRun(job)
-      for (const window of job.windows) owners.delete(window)
-      job.windows = []
+      leave(job)
       delete job.ai
       delete job.say
       delete job.held
@@ -1429,6 +1501,7 @@ function openFloor(o: Deps) {
       const job = jobs.get(id)
       if (!job || job.end || job.asleep === undefined) return false
       delete job.asleep
+      job.joined = ++ticks
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title }
       job.skip = []
       job.say = "Looking"
@@ -1483,9 +1556,11 @@ function openFloor(o: Deps) {
     secondYes: actor.secondYes,
     use: (job: Id): Use => use(job),
     pids: (): number[] => [...jobs.values()].flatMap(job => job.run?.pid ?? []),
-    window: (job: Id) => jobs.get(job)?.windows.at(-1),
+    window: (job: Id) => jobs.get(job)?.at,
     unlocking: (job: Id) => { const going = jobs.get(job); return !!going && unlocking(going) },
+    // Lane D's seam, for viewing.ts and the fingers as they stand: whoever has a job's screen has all of it.
     whole: (job: Id) => { const going = jobs.get(job); return !!going && (whole(going) || shown(going)) },
+    secure: setSecure,
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },
     showsAnew(job: Id) { const going = jobs.get(job); if (going) tellUnlocking(going) },
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
@@ -1520,6 +1595,7 @@ function openFloor(o: Deps) {
       offTold()
       offHere()
       offPause()
+      quiet?.()
       clearStills(Infinity)
       for (const job of jobs.values()) {
         job.expiry?.()

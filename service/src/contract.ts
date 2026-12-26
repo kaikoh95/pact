@@ -232,6 +232,7 @@ export type Stage = {
   line: string
   bar: { words: string; why?: string } | null
   control: "pact" | "you" | "friend"
+  resumes?: number // as a job's: when Pact carries on by itself
   question?: Question
   recording: boolean
   call?: "listening" | "speaking"

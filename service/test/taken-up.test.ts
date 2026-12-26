@@ -1,3 +1,4 @@
+import { NOTICE } from "../src/desktop.ts"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,11 +34,18 @@ function world(t: TestContext) {
     ask: async what => (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : {}) as never,
   }
   const jobs = openJobs({
-    home, record, private: store, hands, views, keys, ais, now: () => T, later: () => () => {}, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
+    home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
   })
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   const started = async (n: number) => { for (let i = 0; i < 200 && runs.length < n; i++) await new Promise(setImmediate) }
   return { jobs, store, record, runs, started }
+}
+
+// only the notice before a job gets the desktop runs out here
+const soon = (ms: number, done: () => void) => {
+  let on = ms === NOTICE
+  if (on) setImmediate(() => { if (on) done() })
+  return () => { on = false }
 }
 
 test("a line to a job of theirs that has ended takes the same job up again, in the same record", async t => {

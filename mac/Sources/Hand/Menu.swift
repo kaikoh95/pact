@@ -1,4 +1,4 @@
-// An app's shortcuts don't arrive while it is behind, so its menu command is pressed.
+// A new window is asked for by its menu command: that can't land in another app.
 import ApplicationServices
 
 enum Menu {

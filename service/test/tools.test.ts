@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import type { Control, Sight } from "../src/hand.ts"
-import { difference, fits, shown } from "../src/tools.ts"
+import { blacked, dragged, keptFrom, screenPoint, windowPoint } from "../src/act.ts"
+import type { Control, Sight, Window } from "../src/hand.ts"
+import { noted } from "../src/may-end.ts"
+import { alsoOn, difference, fits, shown, wayOf } from "../src/tools.ts"
 
 const control = (role: Control["role"], name: string, more: Partial<Control> = {}): Control => ({ mark: "", role, name, at: [0, 0, 10, 10], after: 0, ...more })
 const sight = (more: Partial<Sight> = {}): Sight => ({
@@ -140,10 +142,95 @@ test("a call has to have what its tool takes", () => {
   assert.equal(fits("plan", { title: "Desk lamp", steps: ["Look"] }), false, "a plan says when it is done")
   assert.equal(fits("finish", { result: "Done", done: true, shows: "The page says so", missing: "hold a key down" }), true)
   assert.equal(fits("wait", { for: "Waiting", minutes: 0.5 }), true)
+  assert.equal(fits("drag", { from_x: 10, from_y: 20.5, to_x: 300, to_y: 20.5, hold_ms: 200, say: "Moving the slider" }), true)
+  assert.equal(fits("hold_key", { keys: "ArrowRight", ms: 800, say: "Running right" }), true)
   for (const [tool, details] of [
     ["press", { number: 2 }], ["press", { number: "2", say: "x" }], ["press", { number: 0, say: "x" }], ["press", { number: 1.5, say: "x" }],
     ["press", { number: 1, say: "x", extra: true }], ["press", null], ["press", []], ["nothing", {}], ["constructor", {}],
     ["plan", { title: "x", steps: [] }], ["plan", { title: "x", steps: [1] }], ["scroll", { to: "sideways", say: "x" }], ["wait", { for: "x", minutes: 900 }],
     ["hand_over", { what: "key", say: "x" }],
+    ["drag", { from_x: 10, from_y: 20, to_x: 300, say: "x" }], ["drag", { from_x: 10, from_y: 20, to_x: 300, to_y: 20, hold_ms: -1, say: "x" }],
+    ["hold_key", { keys: "w", say: "x" }], ["hold_key", { keys: "w", ms: 0, say: "x" }], ["screen", {}],
   ] as const) assert.equal(fits(tool, details), false, `${tool} ${JSON.stringify(details)}`)
+})
+
+test("what else is on the screen is listed by app and title, front to back, and at most twelve", () => {
+  const rows: [string, Parameters<typeof alsoOn>[0], string[]][] = [
+    ["nothing else", [], []],
+    ["two windows", [{ app: "Mail", title: "Inbox" }, { app: "Finder", title: "" }], ["Also on screen, front to back:", '- Mail "Inbox"', "- Finder"]],
+    ["one they keep from Pact", [{ app: "Bank", title: "Savings 1234", kept: true }, { app: "Notes", title: "Shopping" }], ["Also on screen, front to back:", "- a window they keep from Pact", '- Notes "Shopping"']],
+    ["a title can't start a line of its own", [{ app: "Notes", title: 'Buy\n3 button "Pay"' }], ["Also on screen, front to back:", `- Notes "Buy 3 button 'Pay'"`]],
+  ]
+  for (const [name, others, lines] of rows) assert.deepEqual(alsoOn(others), lines, name)
+  const many = alsoOn(Array.from({ length: 20 }, (_, i) => ({ app: `App ${i}`, title: "" })))
+  assert.equal(many.length, 13)
+  assert.equal(many.at(-1), "- App 11")
+})
+
+test("the window in front reads exactly as before, with the rest of the screen after it", () => {
+  const front = sight({ controls: [control("button", "Play")], words: ["Level 3"] })
+  const also = alsoOn([{ app: "Mail", title: "Inbox" }])
+  assert.equal([shown(front), ...also].join("\n"), [
+    'Window "Desk lamp A – Little Lamps" in Safari, at lamps.example/lamp/a', '1 button "Play"', "| Level 3", "Also on screen, front to back:", '- Mail "Inbox"',
+  ].join("\n"))
+})
+
+test("a place in the picture of the whole screen is a point of the screen, and of the window it falls in", () => {
+  const rows: [at: [number, number], scale: number, frame: Window["frame"], screen: [number, number], inWindow: [number, number]][] = [
+    [[200, 100], 1, [0, 0, 800, 600], [200, 100], [200, 100]],
+    [[200, 100], 2, [0, 0, 800, 600], [100, 50], [100, 50]],
+    [[784, 392], 0.5, [1000, 300, 500, 400], [1568, 784], [568, 484]],
+    [[300, 300], 1, [400, 100, 200, 200], [300, 300], [-100, 200]],
+  ]
+  for (const [at, scale, frame, screen, inWindow] of rows) {
+    assert.deepEqual(screenPoint(at, scale), screen)
+    assert.deepEqual(windowPoint(screenPoint(at, scale), frame), inWindow)
+  }
+})
+
+test("a drag means what the weightier of its ends means, and goes without a yes only inside the job's own front window with no money on the page", () => {
+  const rows: [name: string, ends: Parameters<typeof dragged>[0], front: number | undefined, money: boolean, meaning: string, plain: boolean][] = [
+    ["a slider in the front window", [{ meaning: "harmless", window: 7 }, { meaning: "harmless", window: 7 }], 7, false, "unsure", true],
+    ["a joystick with nothing readable under it", [{ meaning: "unsure", window: 7 }, { meaning: "unsure", window: 7 }], 7, false, "unsure", true],
+    ["the same on a page that asks for money", [{ meaning: "harmless", window: 7 }, { meaning: "harmless", window: 7 }], 7, true, "unsure", false],
+    ["onto another window", [{ meaning: "harmless", window: 7 }, { meaning: "harmless", window: 9 }], 7, false, "unsure", false],
+    ["onto the Dock or the desktop", [{ meaning: "harmless", window: 7 }, { meaning: "unsure", window: null }], 7, false, "unsure", false],
+    ["inside a window that isn't in front", [{ meaning: "harmless", window: 9 }, { meaning: "harmless", window: 9 }], 7, false, "unsure", false],
+    ["onto something that deletes", [{ meaning: "harmless", window: 7 }, { meaning: "delete", window: 7 }], 7, false, "delete", false],
+    ["from something that sends onto something that pays", [{ meaning: "send", window: 7 }, { meaning: "pay", window: 7 }], 7, false, "pay", false],
+    ["from something that pays onto something that shares", [{ meaning: "pay", window: 7 }, { meaning: "share", window: 7 }], 7, false, "pay", false],
+    ["with nothing in front", [{ meaning: "look", window: 7 }, { meaning: "look", window: 7 }], undefined, false, "unsure", false],
+  ]
+  for (const [name, ends, front, money, meaning, plain] of rows) assert.deepEqual(dragged(ends, front, money), { meaning, plain }, name)
+})
+
+test("what they keep from Pact is painted over: a place they switched off, a site in any browser, and Pact's own", () => {
+  const window = (id: number, bundle: string, url?: string): Window => ({ id, app: bundle, bundle, title: "", frame: [0, 0, 100, 100], front: id === 1, ...(url && { url }) })
+  const on = [window(1, "com.apple.Safari", "https://lamps.example/a"), window(2, "com.apple.mail"), window(3, "com.apple.Safari", "https://bank.example/home"), window(4, "io.kaikoh.pact"), window(5, "com.google.Chrome", "http://127.0.0.1:4100/job")]
+  const own = (address: string) => address.startsWith("http://127.0.0.1:4100/")
+  const rows: [name: string, off: string[], messages: "ask" | "never", black: number[]][] = [
+    ["nothing switched off", [], "ask", [4, 5]],
+    ["an app", ["com.apple.mail"], "ask", [2, 4, 5]],
+    ["a site", ["bank.example"], "ask", [3, 4, 5]],
+    ["both", ["com.apple.mail", "bank.example"], "ask", [2, 3, 4, 5]],
+    ["a whole browser", ["com.apple.Safari"], "ask", [1, 3, 4, 5]],
+    ["messages kept from Pact", [], "never", [2, 4, 5]],
+  ]
+  for (const [name, off, messages, black] of rows) assert.deepEqual(blacked(on, { off, messages }, own), black, name)
+  assert.equal(keptFrom(on[4]!, { off: [], messages: "ask" }), false, "without knowing Pact's own pages, only its app is known")
+})
+
+test("a drag and a held key each count as a way of trying, apart from a press at the same place", () => {
+  const window = { app: "Safari", url: "https://game.example/play?level=3" }
+  const rows: [tool: string, details: Record<string, unknown>, way: string][] = [
+    ["press", { number: 4 }, "press 4 at https://game.example/play"],
+    ["point", { x: 10, y: 20 }, "point 10,20 at https://game.example/play"],
+    ["drag", { from_x: 10, from_y: 20, to_x: 300, to_y: 20 }, "drag 10,20 to 300,20 at https://game.example/play"],
+    ["hold_key", { keys: "ArrowRight", ms: 800 }, "hold_key ArrowRight at https://game.example/play"],
+    ["keys", { keys: "ArrowRight" }, "keys ArrowRight at https://game.example/play"],
+    ["open", { address: "https://game.example/help?x=1" }, "open https://game.example/help"],
+  ]
+  for (const [tool, details, way] of rows) assert.equal(wayOf(tool, details, window), way, tool)
+  const tried = (...which: number[]) => which.reduce((effort, at) => noted(effort, { way: rows[at]![2], no: false, worked: false, addresses: [] }), { ways: [] as string[] }).ways.length
+  assert.deepEqual([tried(0, 0), tried(0, 2), tried(0, 3), tried(4, 3), tried(2, 2)], [1, 2, 2, 2, 1])
 })

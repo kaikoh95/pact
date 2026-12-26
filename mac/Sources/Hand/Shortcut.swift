@@ -1,9 +1,8 @@
 import CoreGraphics
 
-enum Shortcut: Equatable {
-  case key(CGKeyCode, CGEventFlags)
-  case selectAll // ⌘A doesn't arrive behind, so the caret is moved and the selection stretched
-  case menu(Character, shift: Bool) // an app's shortcuts don't arrive behind, so its menu command is pressed
+struct Shortcut: Equatable {
+  var code: CGKeyCode
+  var flags: CGEventFlags
 
   private static let modifiers: [String: CGEventFlags] = [
     "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "option": .maskAlternate, "ctrl": .maskControl,
@@ -22,6 +21,12 @@ enum Shortcut: Equatable {
     "-": 27, "=": 24, "[": 33, "]": 30, "\\": 42, ";": 41, "'": 39, ",": 43, ".": 47, "/": 44, "`": 50,
   ]
 
+  static func code(_ key: String) -> CGKeyCode? {
+    named[key] ?? (key.count == 1 ? key.first.flatMap { letters[$0] } : nil)
+  }
+
+  init(code: CGKeyCode, flags: CGEventFlags) { (self.code, self.flags) = (code, flags) }
+
   init(_ words: String) throws {
     var parts = words.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
     let key = parts.popLast() ?? ""
@@ -30,24 +35,9 @@ enum Shortcut: Equatable {
       guard let flag = Self.modifiers[part] else { throw Self.unknown }
       flags.insert(flag)
     }
-    if let code = Self.named[key] { self = .key(code, flags); return }
-    guard key.count == 1, let letter = key.first, let code = Self.letters[letter] else { throw Self.unknown }
-    if flags == .maskCommand, letter == "a" { self = .selectAll }
-    else if flags == .maskCommand || flags == [.maskCommand, .maskShift] { self = .menu(letter, shift: flags.contains(.maskShift)) }
-    else { self = .key(code, flags) }
+    guard let code = Self.code(key) else { throw Self.unknown }
+    (self.code, self.flags) = (code, flags)
   }
 
-  static func pressed(_ words: String) throws -> (code: CGKeyCode, flags: CGEventFlags) {
-    var parts = words.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-    let key = parts.popLast() ?? ""
-    var flags: CGEventFlags = []
-    for part in parts {
-      guard let flag = modifiers[part] else { throw unknown }
-      flags.insert(flag)
-    }
-    guard let code = named[key] ?? (key.count == 1 ? key.first.flatMap { letters[$0] } : nil) else { throw unknown }
-    return (code, flags)
-  }
-
-  private static let unknown = Sorry("Pact doesn't know that key.")
+  static let unknown = Sorry("Pact doesn't know that key.")
 }

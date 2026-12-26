@@ -37,18 +37,13 @@ enum Lock {
 
   private static let shift: CGKeyCode = 56, backspace: CGKeyCode = 51, enter: CGKeyCode = 36
 
-  static func post(_ event: CGEvent?) {
-    event?.setIntegerValueField(.eventSourceUserData, value: Touch.mine)
-    event?.post(tap: .cghidEventTap)
-  }
-
   static func key(_ code: CGKeyCode, flags: CGEventFlags = [], words: [UInt16]? = nil) async throws {
     let source = CGEventSource(stateID: .hidSystemState)
     for down in [true, false] {
       let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
       event?.flags = flags
       if let words { event?.keyboardSetUnicodeString(stringLength: words.count, unicodeString: words) }
-      post(event)
+      Touch.post(event)
       try await Task.sleep(for: .milliseconds(8))
     }
   }
@@ -82,7 +77,7 @@ enum Lock {
     func shift(_ down: Bool) async throws {
       let event = CGEvent(keyboardEventSource: source, virtualKey: Self.shift, keyDown: down)
       event?.flags = down ? .maskShift : []
-      post(event)
+      Touch.post(event)
       try await Task.sleep(for: .milliseconds(8))
     }
     for character in words {
@@ -101,7 +96,7 @@ enum Lock {
     for type in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
       let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: place, mouseButton: right ? .right : .left)
       if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: count) }
-      post(event)
+      Touch.post(event)
       try await Task.sleep(for: .milliseconds(30))
     }
   }
@@ -140,22 +135,19 @@ enum Lock {
 /// ScreenCaptureKit can list no display while a Mac is locked, so each picture is the display as the older capture gives it.
 final class LockStream: Frames, @unchecked Sendable {
   static let make: MakeFrames = { profile, sink, stopped in LockStream(profile, sink: sink, stopped: stopped) }
-  static let whole: MakeFrames = { profile, sink, stopped in LockStream(profile, sink: sink, stopped: stopped, whole: true) }
 
   typealias Capture = @convention(c) (CGDirectDisplayID) -> Unmanaged<CGImage>?
   // Looked up by name: the SDK no longer offers it, though the system still has it.
   static let capture: Capture? =
     dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGDisplayCreateImage").map { unsafeBitCast($0, to: Capture.self) }
-  private static let rate = 5, wholeRate = 10
+  private static let rate = 5
 
-  private let whole: Bool
   private let profile: Profile
   private let sink: Sink
   private let stopped: @Sendable () -> Void
   private let loop = OSAllocatedUnfairLock<Task<Void, Never>?>(uncheckedState: nil)
 
-  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void, whole: Bool = false) {
-    self.whole = whole
+  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void) {
     self.profile = profile
     self.sink = sink
     self.stopped = stopped
@@ -164,13 +156,13 @@ final class LockStream: Frames, @unchecked Sendable {
   func start(_ window: Seen) async throws {
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
     guard let capture = Self.capture else { throw Sorry("Your Mac couldn't show its locked screen.") }
-    let (profile, sink, stopped, whole) = (profile, sink, stopped, whole)
+    let (profile, sink, stopped) = (profile, sink, stopped)
     let task = Task {
-      while !Task.isCancelled, Lock.locked != whole {
+      while !Task.isCancelled, Lock.locked {
         if let image = capture(CGMainDisplayID())?.takeRetainedValue(), let picture = Self.buffer(image, profile) {
           sink(.picture(picture, CMClockGetTime(CMClockGetHostTimeClock())))
         }
-        try? await Task.sleep(for: .milliseconds(1000 / (whole ? Self.wholeRate : Self.rate)))
+        try? await Task.sleep(for: .milliseconds(1000 / Self.rate))
       }
       if !Task.isCancelled { stopped() }
     }

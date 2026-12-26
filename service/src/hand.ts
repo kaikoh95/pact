@@ -58,7 +58,7 @@ export type Did =
 export const SCREEN = 0
 
 export type Do = {
-  windows: [{ bundle?: string }, { windows: Window[] }]
+  windows: [{ bundle?: string }, { windows: Window[] }] // front to back. front: the one the keys would reach
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
   open: [{ bundle?: string; url?: string; window?: number; clean?: { part: string; door: number; folder: string } }, { window: Window }]
   cleanEnd: [{ part: string }, void]
@@ -73,7 +73,7 @@ export type Do = {
   type: [{ window: number; mark?: string; words: string; clear?: boolean; secret?: true; blank?: string[] }, Did] // secret: only into a private field, and nothing is said about what was typed
   keys: [{ window: number; keys: string }, Did] // "Return", "cmd+f"
   scroll: [{ window: number; mark?: string; at?: [x: number, y: number]; by: [x: number, y: number] }, Did] // in window heights
-  drag: [{ window: number; from: [x: number, y: number]; to: [x: number, y: number]; hold?: number; seen?: number }, Did] // hold: ms the button stays down before it moves
+  drag: [{ window: number; from: [x: number, y: number]; to: [x: number, y: number]; hold?: number; seen?: number }, Did] // from, to: points of the named window, and to may lie outside it. hold: ms the button stays down before it moves
   hold: [{ window: number; keys: string; ms: number }, Did]
   under: [{ at: [x: number, y: number] }, { window: number | null; system?: true; own?: true }] // at: a point of the screen. system: the Mac's own, like the Dock. own: Pact's
   front: [{ window: number }, Did]
@@ -103,6 +103,7 @@ export type Do = {
 
 export type Told =
   | { told: "theirs"; how: "move" | "use" }
+  | { told: "secure"; on: boolean } // secure input: keys may be typed that nothing here hears
   | { told: "switches"; see: boolean; click: boolean; mic: boolean }
   | { told: "changed"; window: number }
   | { told: "front"; window: number | null }
