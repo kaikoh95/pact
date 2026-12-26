@@ -161,6 +161,7 @@ function watch() {
     if (key === asked) return
     asked = key
     socket!.send(JSON.stringify({ watch: Object.fromEntries(showing.map((name) => [name, views.get(name)?.v ?? 0])), hidden }))
+    socket!.watched?.()
   })
 }
 

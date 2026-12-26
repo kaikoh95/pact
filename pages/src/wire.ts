@@ -11,6 +11,8 @@ export type Wire = {
   onmessage: ((text: string) => void) | null
   onclose: ((why: { code: number }) => void) | null
   close(): void
+  /** The Mac has been told what this window shows. */
+  watched?(): void
   picture(message: Uint8Array, over: Over): void
   onpicture: ((piece: Uint8Array, over: Over) => void) | null
   sound(packet: Uint8Array): void
@@ -54,8 +56,10 @@ export type Way = {
   useFile(address: string | undefined): string | undefined
   piece(url: string, i: number, size: FilmSize, o?: PieceOptions): Promise<ArrayBuffer>
   play?(video: HTMLVideoElement, canvas: HTMLCanvasElement, film: Film): Player
-  /** In a paired browser: the file as it is on the Mac, fetched whole. Gives an address in this browser for it. */
-  whole?(address: string, got: (share: number) => void): Promise<string>
+  /** In a paired browser: the file as it is on the Mac, fetched whole, also over a line that drops. Gives an address in this browser for it. */
+  whole?(find: () => Promise<string>, got: (share: number, waits: boolean) => void): Promise<string>
+  /** Asks again when the line dropped before the answer. Only for what may be asked twice. */
+  through?<T>(work: () => Promise<T>): Promise<T>
   /** In a browser that is paired with another Mac of the person as well: the way to go to that Mac itself. */
   direct?(meet: string): ((path: string) => void) | undefined
   /** In a browser that came in by signing in: sign this browser out, and add a Mac to the account. */
@@ -109,6 +113,7 @@ export const useFile = (address: string | undefined) => way.useFile(address)
 export const piece = (url: string, i: number, size: FilmSize, o?: PieceOptions) => way.piece(url, i, size, o)
 export const plays = () => way.play
 export const wholeFile = () => way.whole
+export const through = <T>(work: () => Promise<T>) => way.through?.(work) ?? work()
 export const notices = () => way.notices
 export const direct = (meet: string) => way.direct?.(meet)
 export const browserAccount = (): Pick<Way, "signOut"> => ({ signOut: way.signOut })

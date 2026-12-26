@@ -429,7 +429,7 @@ export type Commands = {
   saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }]
   saveCopy: [{ into?: string }, { file: string }]
   show: [{ job: string; what: "recording" }, void]
-  joinFilm: [{ job: string }, { url?: string; bytes?: number }] // url: one file of all the job's recordings. None: there is one already, or they can't go into one as they are
+  joinFilm: [{ job: string }, { url?: string; bytes?: number }] // url: one file of all the job's recordings. None: they can't go into one as they are
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }]
   door: [Record<string, never>, { address?: string }]
   code: [{ what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }]

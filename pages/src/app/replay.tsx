@@ -2,7 +2,7 @@ import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
-import { plays, useFile, wholeFile, type NoFilm } from "../wire.ts"
+import { plays, through, useFile, wholeFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Round } from "../look/skeleton.tsx"
@@ -116,18 +116,21 @@ function Player({ job }: { job: Job }) {
   const [deleted, setDeleted] = useState(false)
   const remove = useAction()
   const whole = wholeFile()
-  const [saving, setSaving] = useState<number>()
+  const [saving, setSaving] = useState<{ share: number; waits: boolean }>()
+  const recordings = useRef(job.recordings)
+  recordings.current = job.recordings
   const [saved, setSaved] = useState<{ url: string; name: string }[]>([])
   useEffect(() => () => saved.forEach((one) => URL.revokeObjectURL(one.url)), [saved])
   const save = async () => {
     const all: { url: string; name: string }[] = []
-    const one = await send("joinFilm", { job: job.id })
+    const join = () => send("joinFilm", { job: job.id })
+    const one = await through(join)
     const parts = one.url !== undefined && one.bytes !== undefined ? [{ url: one.url, bytes: one.bytes }] : job.recordings
     const bytes = parts.reduce((sum, film) => sum + film.bytes, 0)
     let before = 0
     try {
       for (const [i, film] of parts.entries()) {
-        const url = await whole!(film.url, (share) => setSaving((before + share * film.bytes) / bytes))
+        const url = await whole!(async () => (await join()).url ?? recordings.current[i]?.url ?? film.url, (share, waits) => setSaving({ share: (before + share * film.bytes) / bytes, waits }))
         before += film.bytes
         all.push({ url, name: filmName(job.title || "", i, parts.length) })
       }
@@ -276,7 +279,7 @@ function Player({ job }: { job: Job }) {
           <div className="buttons">
             {whole ? (
               <Act look="go" icon="download" onPress={save}>
-                {saving === undefined ? `Save, ${size(films.reduce((sum, film) => sum + film.bytes, 0))}` : `Saving, ${Math.round(saving * 100)}%`}
+                {saving === undefined ? `Save, ${size(films.reduce((sum, film) => sum + film.bytes, 0))}` : `${saving.waits ? "Waiting for your Mac" : "Saving"}, ${Math.round(saving.share * 100)}%`}
               </Act>
             ) : (
               <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>

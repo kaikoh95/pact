@@ -357,7 +357,8 @@ export function openRecordings(o: {
       async joinFilm({ job }) {
         const parts = (typeof job === "string" ? films(job) : []).filter(one => one.seconds !== undefined && existsSync(one.file))
         if (!parts.length) throw new Sorry("This job has no recording.")
-        if (parts.length === 1 || !o.address) return {}
+        if (!o.address) return {}
+        if (parts.length === 1) return { url: o.address(parts[0]!.file), bytes: statSync(parts[0]!.file).size }
         const key = parts.map(one => one.file).join("\n")
         // one at a time: making one clears away the one before it
         const made = joining.get(key) ?? (last = last.then(() => oneFilm(parts))).finally(() => joining.delete(key))

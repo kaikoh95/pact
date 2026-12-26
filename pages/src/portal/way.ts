@@ -8,6 +8,7 @@ import { newSigning, signEntry, type Signing } from "../../../sealed/src/sign.ts
 import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
 import { comeBy, NoFilm, type Phone, type PieceOptions, type Way, type Wire } from "../wire.ts"
+import { Dropped, fetchWhole, openCarry } from "./carry.ts"
 import { openDirect } from "./direct.ts"
 import { openSoundBack } from "./sound.ts"
 import { noticesFor } from "./notices.ts"
@@ -22,18 +23,18 @@ type CircleKeys = Record<string, Signing & { told?: true }>
 type Kept = Paired & { circles?: CircleKeys }
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
 
-class Dropped extends Error {
-  constructor() {
-    super("The line dropped.")
-  }
-}
-
 export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}): { there(): There; watch(changed: () => void): () => void } {
   let there: There = "looking"
   let line: Sealed | undefined
   let wire: Wire | undefined
   const watchers = new Set<() => void>()
   const stir = () => watchers.forEach((look) => look())
+
+  const carry = openCarry()
+  function down() {
+    line = undefined
+    carry.down()
+  }
 
   function attach(to: Wire, sealed: Sealed) {
     sound.cameDirect()
@@ -46,7 +47,7 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
     }
     sealed.onclose = () => {
       direct.close()
-      if (line === sealed) line = undefined
+      if (line === sealed) down()
       for (const piece of asked.values()) piece.reject(new Dropped())
       asked.clear()
       if (wire === to) wire = undefined
@@ -64,6 +65,12 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
       onmessage: null,
       onclose: null,
       close: () => bound?.close(),
+      watched: () => {
+        if (!bound || bound !== line || carry.usable()) return
+        carry.up()
+        for (const file of files.values()) file.gone = false
+        pull()
+      },
       picture: (message, over) => (over === "direct" ? direct.send(message) : bound?.send(2, message)),
       onpicture: null,
       sound: (packet) => sound.send(packet),
@@ -104,7 +111,6 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
 
   let flying = 0
   const turns: { spare(): boolean; go(): void }[] = []
-  const onLine = new Set<() => void>()
 
   function turn(spare: () => boolean) {
     return new Promise<void>((go) => {
@@ -124,7 +130,7 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
     for (;;) {
       await turn(o.spare ?? (() => false))
       try {
-        if (!line) await new Promise<void>((back) => onLine.add(back))
+        await carry.ready()
         o.signal?.throwIfAborted()
         const found = await ask(url, i, film)
         if (found.total === undefined) throw new NoFilm("gone")
@@ -170,7 +176,7 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
   }
 
   function pull() {
-    if (!line) return
+    if (!carry.usable()) return
     for (const [address, file] of files) {
       if (loading >= AT_ONCE) return
       if (file.users && !file.url && !file.loading && !file.gone) void load(address, file)
@@ -245,17 +251,9 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
       for (const [at, one] of rest.entries()) take((await one).bytes, at + 1)
       return whole.buffer
     },
-    async whole(address, got) {
-      const parts: Uint8Array<ArrayBuffer>[] = []
-      let total = 0, type = ""
-      for (let i = 0, had = 0; i === 0 || had < total; i++) {
-        const next = await ask(address, i)
-        if (next.total === undefined || !next.bytes.length) throw new NoFilm("gone")
-        if (i === 0) [total, type] = [next.total, next.type]
-        parts.push(next.bytes.slice())
-        had += next.bytes.length
-        got(had / total)
-      }
+    through: (work) => carry.through(work),
+    async whole(find, got) {
+      const { parts, type } = await fetchWhole(carry, ask, find, got)
       return URL.createObjectURL(new Blob(parts, { type }))
     },
     play: openPlayer,
@@ -268,13 +266,10 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
     },
     ready(sealed) {
       line = sealed
-      sealed.onclose = () => { if (line === sealed) line = undefined }
-      for (const file of files.values()) file.gone = false
+      carry.down()
+      sealed.onclose = () => { if (line === sealed) down() }
       again()
       waiting()
-      for (const back of onLine) back()
-      onLine.clear()
-      pull()
     },
   })
 

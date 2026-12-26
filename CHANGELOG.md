@@ -4,6 +4,8 @@
 
 - The avatar and its trail stay where Pact last clicked, also when that button is gone, as when a game’s level opens. It also goes to a place without a button, such as a spot in a game.
 - Why? shows the latest step only. Open it for all of them, newest first, in a list that scrolls.
+- Saving a recording to a phone or another browser goes on where it was when the connection drops, and says when it waits for your Mac. Before, it started from nothing.
+- After a dropped connection Pact no longer says a recording is gone from your Mac when it is still there.
 
 ## 0.1.23
 
