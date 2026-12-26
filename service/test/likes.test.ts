@@ -61,7 +61,7 @@ function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {
     for (let i = 0; i < 200 && runs.length === had; i++) await new Promise(setImmediate)
     const going = floor.job(job)!
     before.push(going)
-    if (sight) { going.sight = sight; going.windows = [sight.window.id] }
+    if (sight) { going.sight = sight; going.at = sight.window.id }
     return { job, going, use: runs.at(-1)!.use, brief: runs.at(-1)!.brief }
   }
   return { store, jobs, like: settings.handlers.like!, working, visiting }
