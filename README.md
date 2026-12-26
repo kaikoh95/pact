@@ -11,25 +11,28 @@ and does it. Everything that was asked, allowed and done is written into a signe
 
 ## What works today
 
-This is early work, and it runs on one Mac. Nothing is online.
+This is early work. The app runs on a Mac, and the portal lets your phone and other browsers reach it.
 
 Works:
 
-- Whole jobs on the screen. The Mac app opens a browser window, reads it, types and presses in it, shows an avatar where
-  it is, and records it. Tried in Chromium, on the pretend shop, clinic and mailbox that come with this repository.
-- Watching a job, answering its questions, telling it something, taking over and stopping.
+- Whole jobs on your Mac's screen, in any app and across windows. Pact shows an avatar where it is, and records the job.
+  When you use the Mac yourself it stops, and goes on once you have been still for a moment.
+- Watching a job, answering its questions, telling it something, taking over and stopping, on the Mac or from a paired
+  phone or browser.
 - Limits, history, Why?, replay and recordings, saving a proof, and forgetting a job.
 - Saving a job as a recipe: steps for an AI to follow, or an exact one that runs again with no AI.
-- Claude Code and Codex, with the sign-in you already have. On the screen, Claude Code has bought a lamp, answered a mail
-  and booked a visit. Codex has bought a lamp with a stand-in for the Mac's hands. What you ask, and what the window
-  shows, is sent to the company that makes the AI.
+- Working with other people: a Circle, rooms, and a second yes from someone you trust.
+- Claude Code and Codex, with the sign-in you already have. What you ask, and what the screen shows, is sent to the
+  company that makes the AI.
 - An AI on your Mac, through Ollama or LM Studio. This was only tried against a pretend server, not with a real local AI.
 
 Not yet:
 
-- Real shops and sites, and Safari, Chrome or another browser you use every day. Nobody has tried Pact there yet.
-- A phone or another computer. Pairing a browser works with a meeting point on the same Mac. Nothing is online.
-- Working with other people.
+- Much use on real shops and sites. Most of the trying so far was on the pretend shop, clinic and mailbox that come with
+  this repository, and working across the whole screen is new.
+- Screens other than the main one.
+- Notes, recipes and promises on more than one Mac: each Mac keeps its own.
+- Windows, Linux and Macs with an Intel processor.
 
 Know this before you try it: Pact goes by what a page shows. A page can be built to do something other than what its
 button says, and nothing can tell that beforehand. When the page then says that something was bought or booked and you

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- The website says which Macs Pact runs on, and that Pact shows your AI what is on the screen. The privacy page says what happens to an invitation by email.
+
 ## 0.1.22
 
 - Pact runs on Node 26, which gets security fixes until 2029; Node 25 no longer did. A fault in Node that could give wrong numbers in long calculations is switched off.
