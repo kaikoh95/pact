@@ -77,7 +77,7 @@ export function openBrowsers(o: {
     macName?(): string
     wider?(what: "device" | "mac" | "second" | "spoken" | "signIn", from: string): void
     mac?: Handlers["mac"]
-    update?(details: Commands["update"][0], from: string): Promise<void>
+    update?(details: Commands["update"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<void>
     ownMac?(details: Commands["ownMac"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<Commands["ownMac"][1]>
     onMac?(details: Commands["onMac"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<unknown>
     macTells?(details: Commands["macTells"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<void>
@@ -303,7 +303,7 @@ export function openBrowsers(o: {
       if (ask) own.ask = ask
       if (promise) own.promise = promise
       const { update } = o.mine
-      if (update) own.update = details => update(details, who.id)
+      if (update) own.update = details => update(details, who)
       if (voice) own.voice = async details => {
         await voice(details)
         if (details.spoken) o.mine.wider?.("spoken", who.id)

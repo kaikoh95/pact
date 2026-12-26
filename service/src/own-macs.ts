@@ -23,6 +23,14 @@ export function ownMacSays(asker: Pick<Browser, "what" | "mac">, given: Pick<Cam
   return lost ? { lost: lost.id } : "yes"
 }
 
+/**
+ * Who may say yes to an update of Pact over a paired line: the person's own browser, or another Mac of theirs, which
+ * is then checked as one. Never a friend, somebody from a room, or who says a second yes.
+ */
+export const updateAsker = (asker: Pick<Browser, "what" | "mac">): "person" | "mac" | undefined =>
+  asker.what !== "mine" ? undefined : asker.mac === true ? "mac" : "person"
+export const NOT_YOURS = "Only you can update Pact on your Mac."
+
 export function openOwnMacs(o: {
   kept: { put(id: Id, value: CameBy): void; remove(id: Id): void; list(): CameBy[] }
   end(browser: string): void

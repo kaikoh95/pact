@@ -276,9 +276,11 @@ export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?:
 
 export type MacHas = { recipes: string[]; apps: string[]; sites: string[] }
 /** What a Mac says of itself to the person's other Macs. meet: where a browser that is paired with it finds it. */
-export type MacCard = { name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; jobs: JobLine[]; asks: Question[] }
+/** The Pact a Mac runs. newer: one it found to be out. updates: it can update itself. at, said: how its update goes. */
+export type MacPact = { version: string; newer?: string; updates?: true; at?: NonNullable<UpdateView["at"]>; said?: string }
+export type MacCard = { name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 /** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
-export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; running: number; has: MacHas; meet?: string; jobs: JobLine[]; asks: Question[] }
+export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: string[] }
 
 export type Sharing = {
@@ -357,7 +359,7 @@ export type Views = {
   circles: Circle[]
   theirs: TheirsLine[]
   macs: Macs
-  myMacs: { macs: MacLine[] }
+  myMacs: { macs: MacLine[]; self: string } // self: the Mac that shows this
   allNow: { jobs: JobLine[]; asks: Question[] }
   forMac: ForMac | null
   promises: { open: PromiseLine[]; done: number; news: number }
@@ -410,7 +412,7 @@ export type Commands = {
   ai: [{ id: string; use: boolean; model?: string | null }, void]
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void]
   settings: [Partial<Settings>, void]
-  update: [{ to: string } | { later: true }, void]
+  update: [({ to: string } | { later: true }) & { mac?: string }, void] // mac: on that Mac of the person
   newer: [Record<string, never>, void]
   like: [{ id?: string; words: string | null }, void]
   suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; id?: string; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]

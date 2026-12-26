@@ -8,7 +8,7 @@ import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
-import type { Browser, Commands, MacCard, Machine, Views as Seen } from "./contract.ts"
+import type { Browser, Commands, MacCard, MacPact, Machine, Views as Seen } from "./contract.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { aiName } from "./ai-name.ts"
@@ -59,7 +59,7 @@ import { openRecordings } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import pack from "../../package.json" with { type: "json" }
 import { repositoryOf } from "./newer.ts"
-import { openUpdate } from "./update.ts"
+import { FROM_MAC, openUpdate } from "./update.ts"
 import { macUpdate } from "./update-mac.ts"
 import { get as askRelease, openNewer, type Get } from "./newer-ask.ts"
 import { openSuggest } from "./suggest.ts"
@@ -72,7 +72,7 @@ import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
 import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, PASSED, pickMac } from "./all-macs.ts"
-import { NOT_A_MAC, openOwnMacs } from "./own-macs.ts"
+import { NOT_A_MAC, NOT_YOURS, openOwnMacs, updateAsker } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
 import { openTill } from "./till.ts"
 import { openSharedRecipes } from "./shared-recipes.ts"
@@ -295,7 +295,7 @@ export async function start(o: {
       const asks = newer = openNewer({
         version: pack.version, repository: repositoryOf((pack as { repository?: unknown }).repository), get: o.newer, now, later,
         told: { get: () => store.get("newer", "newer")?.told, put: told => store.put("newer", "newer", { told }) },
-        changed: () => views.changed("me"), notify: macNews.newer,
+        changed: () => { views.changed("me"); stirMacs() }, notify: macNews.newer,
       })
       closing.push(() => asks.close())
     }
@@ -306,8 +306,13 @@ export async function start(o: {
       write: step => void record.write(record.own, step.kind === "update.approved" ? "person" : "gate", step),
       entries: () => record.entries(record.own).map(entry => ({ at: entry.at, body: entry.event.body })),
       pending: { get: () => store.get("update", "update"), put: pending => pending ? store.put("update", "update", pending) : store.remove("update", "update") },
-      changed: () => views.changed("update"),
+      changed: () => { views.changed("update"); stirMacs() },
     })
+    const updateHere = async (details: Commands["update"][0], from?: string) => {
+      if (!update) throw new Sorry("This Mac can't update Pact by itself. Download the newer Pact and open it.")
+      return update.handler(details, from)
+    }
+    let updateOn: (details: Commands["update"][0], from?: string) => Promise<void> = async () => { throw new Sorry("Pact is still starting. Try again.") }
     views.provide("update", () => update?.view() ?? { lines: [] })
     if (update) {
       update.look()
@@ -347,7 +352,17 @@ export async function start(o: {
         macName,
         limits: settings.limits,
         wider: (what, from) => void record.write(record.own, "person", { kind: "wider.asked", what, from }),
-        ...(update && { update: (details, from) => update.handler(details, from) }),
+        // Security: a friend, a second yes and a room never get here. Another Mac of the person is checked as one
+        // each time it asks, so that one marked lost is refused.
+        async update(details, from) {
+          const by = updateAsker(from)
+          if (!by) throw new Sorry(NOT_YOURS)
+          if (by === "mac") {
+            if (!ownMacs) throw new Sorry("Pact is still starting. Try again.")
+            ownMacs.asks(from)
+          }
+          return updateOn(details, from.id)
+        },
         mac: details => macs.handlers.mac!(details),
         async ownMac(details, from) {
           if (!ownMacs) throw new Sorry("Pact is still starting. Try again.")
@@ -697,7 +712,7 @@ export async function start(o: {
       async onMac() { throw new Sorry(NOT_A_MAC) },
       async macTells() { throw new Sorry(NOT_A_MAC) },
       async newer() { newer?.opened() },
-      ...(update && { update: details => update.handler(details) }),
+      update: details => updateOn(details),
       async tryRoom() {
         const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
         if (on) return { circle: PRACTICE, room: on.id }
@@ -748,8 +763,12 @@ export async function start(o: {
       const now = kept.now()
       return {
         name: macName(), awake: jobs.awake(), locked: jobs.locked(), hands: hands.here, has: hasOf(store.list("recipe")),
-        ...(opened.meet() !== undefined && { meet: opened.meet()! }), jobs: now.jobs, asks: now.asks,
+        ...(opened.meet() !== undefined && { meet: opened.meet()! }), pact: pactOf(), jobs: now.jobs, asks: now.asks,
       }
+    }
+    const pactOf = (): MacPact => {
+      const found = newer?.newer(), going = update?.view()
+      return { version: pack.version, ...(found && { newer: found }), ...(o.update?.able() && { updates: true as const }), ...(going?.at && { at: going.at }), ...(going?.said !== undefined && { said: going.said }) }
     }
     const everywhere = allMacs = openAllMacs({
       later, main: () => !macs.toMain(), mainName: () => store.get("main", "main")?.name, card,
@@ -759,6 +778,7 @@ export async function start(o: {
       async run(what, { mac: _, ...details }) {
         const command = Object.hasOwn(PASSED, what) ? base[what as keyof Commands] as ((details: unknown) => Promise<unknown>) | undefined : undefined
         if (!command) throw new Sorry("Pact didn't understand that.")
+        if (what === "update") return updateHere(details as Commands["update"][0], FROM_MAC)
         if (what === "answer" && (store.get("question", String(details.question)) as { kind?: string } | undefined)?.kind === "yes") {
           throw new Sorry(`Answer this on ${macName()}, or in a browser paired with it. A yes or no like this is signed where it is pressed.`)
         }
@@ -788,6 +808,11 @@ export async function start(o: {
       if ("no" in picked) throw new Sorry(picked.no)
       if (picked.mac === everywhere.self()) return base.ask!(details)
       return farGot(await everywhere.pass(picked.mac, "ask", details), picked.mac) as Commands["ask"][1]
+    }
+    updateOn = async ({ mac, ...details }, from) => {
+      if (mac === undefined || mac === everywhere.self()) return updateHere(details, from)
+      if (typeof mac !== "string") throw new Sorry("Pact didn't understand that.")
+      return everywhere.pass<void>(mac, "update", details)
     }
     promiseOn = async ({ mac, ...details }) => {
       if (mac === undefined || mac === everywhere.self() || details.see) return base.promise!(details)

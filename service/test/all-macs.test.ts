@@ -115,7 +115,7 @@ test("only a job and History are shown to another Mac", () => {
 })
 
 test("each Mac is told which of the Macs it is, and a browser is at none", () => {
-  const view = { macs: [mac(MAIN, { main: true, here: true }), mac("b7")] }
+  const view = { macs: [mac(MAIN, { main: true, here: true }), mac("b7")], self: MAIN }
   assert.deepEqual(seenFrom(view, "b7")!.macs.map(one => [one.id, one.here]), [[MAIN, undefined], ["b7", true]])
   assert.deepEqual(seenFrom(view, undefined)!.macs.map(one => one.here), [undefined, undefined])
   assert.equal(seenFrom(null, "b7"), null)
@@ -129,7 +129,8 @@ test("a friend and a second yes see none of it and can ask none of it", () => {
   const friend = reachOf({ id: "f", name: "Ana", what: "friend", here: true, seen: 0 }), second = reachOf({ id: "s", name: "Ben", what: "second", here: true, seen: 0 })
   for (const reach of [friend, second]) {
     for (const name of ["myMacs", "allNow", "allHistory/20", "forMac", "at/main/job/j1", "job/mini@j1"]) assert.equal(reach.view(name), false, name)
-    for (const command of ["onMac", "macTells"] as const) assert.equal(reach.may(command, {}), false, command)
+    for (const command of ["onMac", "macTells", "update"] as const) assert.equal(reach.may(command, {}), false, command)
+    assert.equal(reach.may("update", { to: "0.1.16", mac: "mini" }), false, "nor an update of any Mac")
   }
 })
 
@@ -139,6 +140,21 @@ test("a card from another Mac is read with care", () => {
   const read = readCard({ name: "Mac mini", awake: true, locked: "yes", hands: true, has: { recipes: ["r", 3], apps: "no" }, meet: "m", jobs: [job("j", 1), { id: "mini@j" }, 4], asks: [ask("q", "j", 1), { id: "q2" }] })!
   assert.deepEqual([read.name, read.awake, read.locked, read.hands, read.has, read.meet], ["Mac mini", true, false, true, { recipes: ["r"], apps: [], sites: [] }, "m"])
   assert.deepEqual([read.jobs.map(one => one.id), read.asks.map(one => one.id)], [["j"], ["q"]])
+})
+
+test("the Pact a Mac says it runs is read with care too", () => {
+  const said = (pact: unknown) => readCard({ ...card("Mac mini"), pact })!.pact
+  const rows: [string, unknown, MacCard["pact"]][] = [
+    ["a version", { version: "0.1.15" }, { version: "0.1.15" }],
+    ["all of it", { version: "0.1.15", newer: "0.1.16", updates: true, at: "checking", said: "The update didn't work. Nothing was changed." }, { version: "0.1.15", newer: "0.1.16", updates: true, at: "checking", said: "The update didn't work. Nothing was changed." }],
+    ["no version", { newer: "0.1.16" }, undefined],
+    ["what is no version", { version: "latest", newer: "0.1.16" }, undefined],
+    ["a newer one that is no version, and a step that is none", { version: "0.1.15", newer: "https://example.com/Pact.dmg", updates: "yes", at: "installing", said: 7 }, { version: "0.1.15" }],
+    ["nothing", undefined, undefined],
+  ]
+  for (const [name, pact, want] of rows) assert.deepEqual(said(pact), want, name)
+  assert.equal(said({ version: "0.1.15", said: "x".repeat(900) })!.said!.length, 300)
+  assert.deepEqual(lineOf("m", card("Mac", { pact: { version: "0.1.15" } }), { gone: true }).pact, { version: "0.1.15" }, "a Mac out of reach keeps the version it said last")
 })
 
 /** A main Mac and a second one, with the line between them as plain calls. */
@@ -257,5 +273,26 @@ test("a Mac that doesn't answer is given up on, and one Mac can't answer for ano
   assert.equal(book.views.at("at/mini/job/never-asked-for"), null, "what the main Mac didn't ask to see isn't kept")
   assert.equal(book.views.at("at/main/limits"), null)
   assert.equal(mini.views.at("at/main/job/b1"), null, "only the main Mac passes things on")
+  state.line = false
+})
+
+test("an update is passed to the Mac it is for, by another Mac of the person only", async () => {
+  const { book, mini, state, ran, settle } = twoMacs()
+  book.present([{ id: "mini", name: "Mac mini", here: true }])
+  mini.lineBack()
+  await settle()
+  assert.deepEqual([book.views.myMacs().self, mini.views.myMacs().self], [MAIN, "mini"])
+
+  assert.equal(await book.pass("mini", "update", { to: "0.1.16" }), null)
+  assert.equal(await mini.pass(MAIN, "update", { to: "0.1.16" }), null)
+  assert.equal(await book.onMac("mini", { mac: MAIN, do: "update", with: { later: true } }), null)
+  assert.deepEqual(ran, [["Mac mini", "update", { to: "0.1.16" }], ["MacBook", "update", { to: "0.1.16" }], ["MacBook", "update", { later: true }]])
+  await assert.rejects(book.onMac("mini", { mac: "mini", do: "update", with: { to: "0.1.16" } }), /didn't understand/, "a Mac asks its own window, not the main Mac, for itself")
+
+  book.present([{ id: "mini", name: "Mac mini", here: false }])
+  await assert.rejects(book.pass("mini", "update", { to: "0.1.16" }), /Pact can't reach Mac mini right now/, "a Mac out of reach is not asked later")
+  book.present([])
+  await assert.rejects(book.pass("mini", "update", { to: "0.1.16" }), /Pact can't reach that Mac right now/, "a Mac that was removed or marked lost is asked nothing")
+  assert.equal(ran.length, 3)
   state.line = false
 })

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Browser } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -56,17 +56,20 @@ export function PairButton({ mac }: { mac?: true }) {
   )
 }
 
-export function Paired({ browser }: { browser: Browser }) {
+/** more: a line under the others. act: a button before Remove. */
+export function Paired({ browser, more, act }: { browser: Browser; more?: string | undefined; act?: ReactNode }) {
   const [removing, setRemoving] = useState(false)
   return (
-    <Card className="kept browser">
+    <Card className={act ? "kept" : "kept browser"}>
       <Icon name={browser.mac ? "laptop" : "monitor"} size={22} />
       <span>
         <b>{browser.name}</b>
         {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
         <span className="note">{browser.by === "account" ? "Added by signing in" : "Paired with a code"}</span>
         <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
+        {more && <span className="note">{more}</span>}
       </span>
+      {act}
       <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(true)}>
         Remove
       </Button>

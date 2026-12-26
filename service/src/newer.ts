@@ -37,3 +37,24 @@ export function versionNews(o: { page: string; away: boolean; mac?: string | und
   if (o.newer !== undefined && older(have, o.newer)) return "newer"
   return
 }
+
+/** The newest Pact known to be out for a Mac that runs `has`: what that Mac found itself, or what another Mac of the person runs or found. */
+export function newerFor(has: string, known: (string | undefined)[]): string | undefined {
+  let best: string | undefined
+  for (const one of known) if (one !== undefined && older(best ?? has, one)) best = one
+  return best
+}
+
+export type MacVersion = { version: string; to?: string; away?: true; at?: "downloading" | "checking" | "going"; said?: string }
+
+/**
+ * What a row says of the Pact on another Mac of the person. to: there is a newer one and that Mac can be asked to
+ * update now. A Mac out of reach keeps its last known version and is never asked.
+ */
+export function macVersion(mac: { reach: "here" | "asleep" | "away"; pact?: { version: string; newer?: string; updates?: true; at?: MacVersion["at"]; said?: string } }, known: (string | undefined)[]): MacVersion | undefined {
+  const pact = mac.pact
+  if (!pact) return
+  if (mac.reach === "away") return { version: pact.version, away: true }
+  const to = pact.updates ? newerFor(pact.version, [pact.newer, ...known]) : undefined
+  return { version: pact.version, ...(to !== undefined && { to }), ...(pact.at && { at: pact.at }), ...(pact.said !== undefined && { said: pact.said }) }
+}

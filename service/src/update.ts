@@ -42,6 +42,9 @@ export function swapRefusal(found: Found, running: { identifier: string | undefi
   return null
 }
 
+/** In the record, for a yes that the person gave on another Mac of theirs. */
+export const FROM_MAC = "another Mac"
+
 export type Outcome = "done" | "back" | "failed" | "refused" | "later"
 export const UPDATE_WORDS = {
   approved: (version: string) => `You approved updating Pact to ${version}`,

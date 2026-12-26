@@ -3,9 +3,10 @@
 // between two Macs, and nothing of a job is stored on a Mac that doesn't hold it.
 import { limits, seconds } from "../../engine/src/limits.ts"
 import type { Recipe } from "../../engine/src/types.ts"
-import type { Commands, ForMac, Job, JobLine, MacCard, MacHas, MacLine, On, Question, Views as Seen } from "./contract.ts"
+import type { Commands, ForMac, Job, JobLine, MacCard, MacHas, MacLine, MacPact, On, Question, Views as Seen } from "./contract.ts"
 import { farId, farOf } from "./mac-id.ts"
 import { Sorry, words } from "./line.ts"
+import { parts } from "./newer.ts"
 
 export const MAIN = "main"
 const ALONE = "this"
@@ -16,7 +17,8 @@ const over = (job: Pick<JobLine, "state">) => job.state === "done" || job.state 
 const newest = (a: JobLine, b: JobLine) => b.started - a.started
 
 // What isn't named here is never done for another Mac, and never shown to one.
-export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, carryOn: true }
+// update: the Mac that updates still looks for the release, checks its signer and writes the yes down itself.
+export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, carryOn: true, update: true }
 const RELAYED = /^(job\/[^/@]+|history\/[1-9]\d{0,6}(\/[^/]*)?)$/
 export const relayed = (name: string): boolean => name.length <= 300 && RELAYED.test(name)
 
@@ -25,14 +27,14 @@ export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: bo
     id, name: card.name, ...(o.main && { main: true as const }), ...(o.here && { here: true as const }),
     reach: o.gone || !card.hands ? "away" : card.awake ? "here" : "asleep", ...(card.locked && { locked: true as const }),
     running: card.jobs.filter(job => !over(job) && !job.promise?.asleep).length, has: card.has, ...(card.meet !== undefined && { meet: card.meet }),
-    jobs: card.jobs, asks: card.asks,
+    ...(card.pact && { pact: card.pact }), jobs: card.jobs, asks: card.asks,
   }
 }
 
 /** The person is at the Mac whose window they typed in, and at none in a browser. */
 export function seenFrom(view: Seen["myMacs"] | null | undefined, at: string | undefined): Seen["myMacs"] | null | undefined {
   if (!view) return view
-  return { macs: view.macs.map(({ here: _, ...mac }) => (mac.id === at ? { ...mac, here: true as const } : mac)) }
+  return { ...view, macs: view.macs.map(({ here: _, ...mac }) => (mac.id === at ? { ...mac, here: true as const } : mac)) }
 }
 
 export const forMacOf = (all: unknown, mac: string): ForMac | null => {
@@ -43,15 +45,26 @@ export const forMacOf = (all: unknown, mac: string): ForMac | null => {
 const text = (value: unknown, most: number): string => (typeof value === "string" ? value.slice(0, most) : "")
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter(one => typeof one === "string").slice(0, 2000) : [])
 
+const STEPS = ["downloading", "checking", "going"] as const
+function readPact(said: unknown): MacPact | undefined {
+  if (!isRecord(said) || typeof said.version !== "string" || !parts(said.version)) return
+  const at = STEPS.find(step => step === said.at)
+  return {
+    version: said.version, ...(typeof said.newer === "string" && parts(said.newer) && { newer: said.newer }), ...(said.updates === true && { updates: true as const }),
+    ...(at && { at }), ...(typeof said.said === "string" && said.said && { said: said.said.slice(0, 300) }),
+  }
+}
+
 /** A card comes from another Mac of the person. Its shape is still checked, so a broken one can't break the lists here. */
 export function readCard(said: unknown): MacCard | undefined {
   if (!isRecord(said) || !isRecord(said.has) || !Array.isArray(said.jobs) || !Array.isArray(said.asks)) return
   const jobs = said.jobs.filter((job): job is JobLine => isRecord(job) && typeof job.id === "string" && !farOf(job.id) && typeof job.started === "number" && typeof job.state === "string" && typeof job.title === "string" && typeof job.line === "string")
   const asks = said.asks.filter((ask): ask is Question => isRecord(ask) && typeof ask.id === "string" && typeof ask.job === "string" && !farOf(ask.id) && !farOf(ask.job) && typeof ask.at === "number" && typeof ask.title === "string" && Array.isArray(ask.lines))
+  const pact = readPact(said.pact)
   return {
     name: text(said.name, 100) || "Mac", awake: said.awake === true, locked: said.locked === true, hands: said.hands === true,
     has: { recipes: texts(said.has.recipes), apps: texts(said.has.apps), sites: texts(said.has.sites) },
-    ...(typeof said.meet === "string" && said.meet.length <= 200 && { meet: said.meet }), jobs, asks,
+    ...(typeof said.meet === "string" && said.meet.length <= 200 && { meet: said.meet }), ...(pact && { pact }), jobs, asks,
   }
 }
 
@@ -247,7 +260,7 @@ export function openAllMacs(o: {
     other.asks.push({ id, do: what, with: details })
     o.changed("forMac")
     return new Promise<T>((done, fail) => {
-      const off = o.later(seconds(limits.app.macAnswerSeconds), () => settle(id, undefined, new Sorry(`${other.name} didn't answer. Look at the job before you try again.`)))
+      const off = o.later(seconds(limits.app.macAnswerSeconds), () => settle(id, undefined, new Sorry(`${other.name} didn't answer. ${what === "update" ? "Try again." : "Look at the job before you try again."}`)))
       waiting.set(id, { mac, done: done as (got: unknown) => void, fail, off })
     })
   }
@@ -284,7 +297,7 @@ export function openAllMacs(o: {
     /** A change on this Mac: to its jobs, to whether it is locked or asleep, or to its line to the main Mac. */
     stir() { stir(); push() },
     views: {
-      myMacs: (): Seen["myMacs"] => ({ macs: lines() }),
+      myMacs: (): Seen["myMacs"] => ({ macs: lines(), self: self() }),
       allNow: (): Seen["allNow"] => mergeNow(o.own("now") as Seen["now"], elsewhere()),
       allHistory(name: string): Seen[`allHistory/${string}`] | null {
         const of = `history/${name.slice(name.indexOf("/") + 1)}`

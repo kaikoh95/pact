@@ -143,7 +143,7 @@ function route(path: string) {
     if (second === "passport") return <Passport />
     if (second === "limits") return <Limits />
     if (second === "mac") return <Pairings tab={third === "browsers" ? "browsers" : "machines"} />
-    if (second === "update") return <Settings update />
+    if (second === "update") return <Settings update={third ?? true} />
     if (second === "remembers" || second === "learnings") return <Moved to={LEARNINGS} />
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }

@@ -6,6 +6,7 @@ import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { browserAccount } from "../wire.ts"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
+import { pactNote, type OtherMac } from "../look/macs.ts"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day, percent, size } from "../look/words.ts"
 import { Browsers, PairButton, Paired } from "./browsers.tsx"
@@ -16,7 +17,7 @@ import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
 import { Link } from "./router.tsx"
 import { Tabs } from "./tabs.tsx"
-import { UPDATE, useVersionNews } from "./version.tsx"
+import { UPDATE, updateOf, useOtherMacs, useVersionNews } from "./version.tsx"
 
 type Kept = Machine["kept"][number]
 
@@ -147,7 +148,31 @@ function MacSkeleton() {
   )
 }
 
-type MachineRow = { id: string; browser?: Browser }
+type MachineRow = { id: string; browser?: Browser; mac?: OtherMac }
+
+function AnotherMac({ browser, mac }: { browser?: Browser | undefined; mac?: OtherMac | undefined }) {
+  const note = mac && pactNote(mac)
+  const update = mac?.pact?.to !== undefined && (
+    <Link className="btn go" to={updateOf(mac.id)} aria-label={`Update ${mac.name}`}>
+      Update
+    </Link>
+  )
+  if (browser) return <Paired browser={browser} more={note} act={update || undefined} />
+  if (!mac) return null
+  return (
+    <Card className={update ? "kept" : "kept browser"}>
+      <Icon name="laptop" size={22} />
+      <span>
+        <b>{mac.name}</b>
+        <span className="note">{mac.main ? "Your main Mac" : "Another Mac of yours"}</span>
+        {mac.reach !== "away" && <span className="note">{mac.reach === "asleep" ? "Asleep" : "Here now"}</span>}
+        {note && <span className="note">{note}</span>}
+        {!mac.pact && mac.reach === "away" && <span className="note">Can’t reach {mac.name} right now</span>}
+      </span>
+      {update}
+    </Card>
+  )
+}
 
 function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
@@ -261,7 +286,13 @@ function Machines() {
   const add = browserAccount().addMac
   const name = machine?.name || me?.mac.name || "This Mac"
   const state = me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")
-  const list: MachineRow[] = [{ id: "this" }, ...(browsers?.list ?? []).filter((one) => one.mac).map((browser) => ({ id: browser.id, browser }))]
+  const others = useOtherMacs()
+  const paired = (browsers?.list ?? []).filter((one) => one.mac)
+  const list: MachineRow[] = [
+    { id: "this" },
+    ...paired.map((browser) => ({ id: browser.id, browser, mac: others.find((one) => one.id === browser.id) })),
+    ...others.filter((mac) => !paired.some((one) => one.id === mac.id)).map((mac) => ({ id: mac.id, mac })),
+  ]
   return (
     <>
       <section aria-labelledby="machines">
@@ -276,7 +307,7 @@ function Machines() {
           <Ask key={ask.id} ask={ask} />
         ))}
         <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Machines" className="rows" tall={84}>
-          {(row) => (row.browser ? <Paired browser={row.browser} /> : <ThisMac name={name} state={state || undefined} />)}
+          {(row) => (row.browser || row.mac ? <AnotherMac browser={row.browser} mac={row.mac} /> : <ThisMac name={name} state={state || undefined} />)}
         </Rows>
       </section>
       <YourMacs />

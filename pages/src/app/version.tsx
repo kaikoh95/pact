@@ -1,10 +1,11 @@
 // A Mac from before it could update itself doesn't say `updates` in the view "me", which is how the page tells.
 import { useEffect } from "react"
 import { older, versionNews } from "../../../service/src/newer.ts"
-import { away } from "../wire.ts"
+import { away, direct } from "../wire.ts"
 import { send, useView } from "../line.ts"
-import { Act } from "../look/button.tsx"
-import { day } from "../look/words.ts"
+import { Act, Button } from "../look/button.tsx"
+import { otherMacs, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
+import { cut, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -21,6 +22,13 @@ export function useVersionNews() {
 }
 
 export const UPDATE = "/settings/update"
+export const updateOf = (mac: string) => `${UPDATE}/${encodeURIComponent(mac)}`
+
+export function useOtherMacs(): OtherMac[] {
+  const me = useView("me")
+  const mine = me?.you === "mine" ? me.mac : undefined
+  return otherMacs(useView("myMacs"), [mine?.version, mine?.newer])
+}
 
 export const VersionLine = () => <p className="note small version">Pact {VERSION}</p>
 
@@ -36,8 +44,6 @@ export function RailVersion() {
   }
   return <span className="rail-version small" aria-label={`Pact ${VERSION}`}>v{VERSION}</span>
 }
-
-const UPDATE_STEPS = { downloading: (to: string) => `Downloading Pact ${to}…`, checking: () => "Checking the download…", going: () => "Updating Pact…" } as const
 
 function UpdateCard({ to, onClose }: { to: string; onClose: () => void }) {
   const update = useView("update")
@@ -63,6 +69,53 @@ function UpdateCard({ to, onClose }: { to: string; onClose: () => void }) {
           </Act>
         )}
         {at !== "going" && <Act onPress={later}>Later</Act>}
+      </div>
+    </Dialog>
+  )
+}
+
+export function MacUpdate({ id, onClose }: { id: string; onClose: () => void }) {
+  const macs = useView("myMacs")
+  const mac = useOtherMacs().find((one) => one.id === id)
+  // A browser that is paired with that Mac goes to it: there its own key says the yes.
+  const hop = mac && mac.reach !== "away" && mac.meet !== undefined ? direct(mac.meet) : undefined
+  const there = !!hop
+  useEffect(() => {
+    if (there) hop!(UPDATE)
+  }, [there])
+  if (!macs || there) return null
+  const name = cut(mac?.name ?? "That Mac"), pact = mac?.pact, to = pact?.to
+  const later = () => {
+    if (pact?.at || pact?.said) void send("update", { later: true, mac: id }).catch(() => {})
+    onClose()
+  }
+  if (!mac || !pact || pact.away || to === undefined) {
+    return (
+      <Dialog title={pact && !pact.away ? `${name} has Pact ${pact.version}` : mac ? `Can’t reach ${name} right now` : "That Mac isn’t one of yours any more"} onClose={onClose}>
+        <p role="status">{pact?.away ? `It had Pact ${pact.version} when it was last here.` : pact ? "No newer Pact is out for it." : mac ? "Its Pact shows here when it is on and within reach." : "Pair it again to see it here."}</p>
+        <div className="buttons">
+          <Button onClick={onClose}>Close</Button>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title={`A newer Pact is out for ${name}: ${to}`} onClose={onClose}>
+      {pact.at ? (
+        <p role="status">{UPDATE_STEPS[pact.at](to)}</p>
+      ) : (
+        <>
+          {pact.said && <p role="alert">{pact.said}</p>}
+          <p>Update {name}? Pact closes there for a moment and opens again by itself.</p>
+        </>
+      )}
+      <div className="buttons">
+        {!pact.at && (
+          <Act look="go" onPress={() => send("update", { to, mac: id })}>
+            {pact.said ? "Try again" : "Update"}
+          </Act>
+        )}
+        {pact.at !== "going" && <Act onPress={later}>Later</Act>}
       </div>
     </Dialog>
   )

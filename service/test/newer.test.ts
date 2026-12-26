@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { openNewer } from "../src/newer-ask.ts"
-import { newerIn, older, parts, releaseAnswer, releasePage, repositoryOf, versionNews } from "../src/newer.ts"
+import { macVersion, newerFor, newerIn, older, parts, releaseAnswer, releasePage, repositoryOf, versionNews } from "../src/newer.ts"
 
 test("versions are compared part by part as numbers, and what is no version is never older or newer", () => {
   const table: [string, string, boolean][] = [
@@ -118,4 +118,30 @@ test("the Mac asks its own repository soon after the start, daily and when Setti
   let none = 0
   openNewer({ version: "0.1.14", repository: undefined, now: () => at, get: async () => { none++; return answer() }, later: () => { none++; return () => {} }, told: { get: () => kept, put() {} }, changed() {}, notify() {} }).opened()
   assert.equal(none, 0, "without a repository nothing is asked")
+})
+
+test("the newest Pact known for a Mac is newer than what it runs", () => {
+  const rows: [string, string, (string | undefined)[], string | undefined][] = [
+    ["nothing known", "0.1.15", [], undefined],
+    ["what it found itself", "0.1.15", ["0.1.16"], "0.1.16"],
+    ["another Mac runs a newer one", "0.1.15", [undefined, "0.1.16", undefined], "0.1.16"],
+    ["the newest of several", "0.1.15", ["0.1.16", "0.1.18", "0.1.17"], "0.1.18"],
+    ["the same or older is not newer", "0.1.16", ["0.1.16", "0.1.15"], undefined],
+    ["what is no version", "0.1.15", ["latest"], undefined],
+  ]
+  for (const [name, has, known, want] of rows) assert.equal(newerFor(has, known), want, name)
+})
+
+test("what a row says of the Pact on another Mac", () => {
+  const rows: [string, Parameters<typeof macVersion>[0], (string | undefined)[], ReturnType<typeof macVersion>][] = [
+    ["a Mac from before it said its version", { reach: "here" }, ["0.1.16"], undefined],
+    ["up to date", { reach: "here", pact: { version: "0.1.16", updates: true } }, ["0.1.16"], { version: "0.1.16" }],
+    ["it found a newer one", { reach: "here", pact: { version: "0.1.15", newer: "0.1.16", updates: true } }, [], { version: "0.1.15", to: "0.1.16" }],
+    ["this Mac runs a newer one", { reach: "asleep", pact: { version: "0.1.15", updates: true } }, ["0.1.16"], { version: "0.1.15", to: "0.1.16" }],
+    ["it can't update itself", { reach: "here", pact: { version: "0.1.15", newer: "0.1.16" } }, ["0.1.16"], { version: "0.1.15" }],
+    ["out of reach: the last known version, and no update", { reach: "away", pact: { version: "0.1.15", newer: "0.1.16", updates: true, at: "going" } }, ["0.1.16"], { version: "0.1.15", away: true }],
+    ["updating", { reach: "here", pact: { version: "0.1.15", newer: "0.1.16", updates: true, at: "downloading" } }, [], { version: "0.1.15", to: "0.1.16", at: "downloading" }],
+    ["it didn't work", { reach: "here", pact: { version: "0.1.15", newer: "0.1.16", updates: true, said: "The update didn't work. Nothing was changed." } }, [], { version: "0.1.15", to: "0.1.16", said: "The update didn't work. Nothing was changed." }],
+  ]
+  for (const [name, mac, known, want] of rows) assert.deepEqual(macVersion(mac, known), want, name)
 })
