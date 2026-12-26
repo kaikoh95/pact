@@ -191,6 +191,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `app.saidBytes` | 1048576 | Bytes a window or a paired browser may say at once. |
 | `app.unreadBytes` | 33554432 | Bytes waiting for a window that isn't reading, after which it starts again. |
 | `app.updateMegabytes` | 500 | Megabytes of a newer Pact that a Mac downloads to update itself. A release larger than this is not taken. |
+| `app.macAnswerSeconds` | 30 | Seconds one Mac waits for another Mac of the same person to answer something passed on to it. |
 | `portal.browsers` | 100 | Browsers paired with one Mac. |
 | `portal.visitors` | 8 | Browsers of one account that are let in for it at once. |
 | `portal.codes` | 5 | Codes of each kind open at once, and so invitations with a code. |

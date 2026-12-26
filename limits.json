@@ -68,7 +68,8 @@
     "commandsAtOnce": 50,
     "saidBytes": 1048576,
     "unreadBytes": 33554432,
-    "updateMegabytes": 500
+    "updateMegabytes": 500,
+    "macAnswerSeconds": 30
   },
   "portal": {
     "browsers": 100,

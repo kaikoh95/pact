@@ -2,6 +2,7 @@ import { days, limits } from "../../engine/src/limits.ts"
 import { PIECE, say, SMALLEST, type Sealed } from "../../sealed/src/seal.ts"
 import type { Device, Kind, Limits } from "../../engine/src/types.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
+import { forMacOf, seenFrom } from "./all-macs.ts"
 import type { Seconding } from "./jobs.ts"
 import type { Hands } from "./hands.ts"
 import { TOGETHER } from "./sound.ts"
@@ -78,8 +79,13 @@ export function openBrowsers(o: {
     mac?: Handlers["mac"]
     update?(details: Commands["update"][0], from: string): Promise<void>
     ownMac?(details: Commands["ownMac"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<Commands["ownMac"][1]>
+    onMac?(details: Commands["onMac"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<unknown>
+    macTells?(details: Commands["macTells"][0], from: Pick<Browser, "id" | "what" | "mac">): Promise<void>
+    /** An ask or a promise from a browser: the person is at no Mac. */
+    ask?: Handlers["ask"]
+    promise?: Handlers["promise"]
     voice?: Handlers["voice"]
-    answer(details: Commands["answer"][0], from: Device): void
+    answer(details: Commands["answer"][0], from: Device): void | Promise<void>
     signed(question: string): boolean
   }
   second: {
@@ -98,6 +104,7 @@ export function openBrowsers(o: {
   circling(circles: Circling): void
   seen(window: object, showing: boolean, mac: boolean): void
   came(): void
+  meet(): string | undefined
   chatNotice(notice: Parameters<typeof chatPush>[0]): void
   promiseNotice(notice: Parameters<typeof promisePush>[0]): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
@@ -108,7 +115,7 @@ export function openBrowsers(o: {
     o.views.provide("account", () => null)
     o.views.provide("known", () => null)
     o.views.provide("invites", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, chatNotice: () => {}, promiseNotice: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, meet: () => undefined, chatNotice: () => {}, promiseNotice: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   let circles: Circling | undefined
@@ -290,6 +297,11 @@ export function openBrowsers(o: {
       }
       const { ownMac } = o.mine
       if (ownMac) own.ownMac = details => ownMac(details, who)
+      const { onMac, macTells, ask, promise } = o.mine
+      if (onMac) own.onMac = details => onMac(details, who)
+      if (macTells) own.macTells = details => macTells(details, who)
+      if (ask) own.ask = ask
+      if (promise) own.promise = promise
       const { update } = o.mine
       if (update) own.update = details => update(details, who.id)
       if (voice) own.voice = async details => {
@@ -299,13 +311,16 @@ export function openBrowsers(o: {
       own.answer = async details => {
         const sign = portal.signsWith(who.id)
         if (!sign || (o.mine.signed(details?.question) && !details.signed)) throw new Sorry("That answer wasn't signed by this browser.")
-        o.mine.answer(details, { id: who.id, name: who.name, key: sign })
+        await o.mine.answer(details, { id: who.id, name: who.name, key: sign })
       }
     }
     return [{
       ...reach,
       show<T>(name: string, value: T): T {
         const seen = reach.show(name, value)
+        // Each Mac of the person is told only what the others want of it, and which of the Macs it is. A browser is at none.
+        if (name === "forMac") return (who.what === "mine" && who.mac ? forMacOf(seen, who.id) : null) as T
+        if (name === "myMacs") return seenFrom(seen as Seen["myMacs"], who.what === "mine" && who.mac ? who.id : undefined) as T
         return name === view && seen ? { ...seen, push: portal.pushKey(who.id), ...(name === "browsers" && { signer }), ...(name === "second" && { guest: who.id }) } : seen
       },
     }, own]
@@ -572,6 +587,7 @@ export function openBrowsers(o: {
       audience.showing(window, showing && (!mac || awake), mac)
     },
     came: notices.came,
+    meet: () => portal.own().meet,
     chatNotice(notice: Parameters<typeof chatPush>[0]): void {
       const words = JSON.stringify(chatPush(notice)), topic = topicOf(notice.circle)
       for (const one of portal.subscribers()) {

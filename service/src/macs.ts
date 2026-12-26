@@ -2,8 +2,9 @@ import { open, pair, type Paired, type Socket } from "../../sealed/src/browser.t
 import { say, type Sealed } from "../../sealed/src/seal.ts"
 import { words as wordList } from "../../sealed/src/words.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Macs } from "./contract.ts"
+import type { Macs, Patch } from "./contract.ts"
 import { Sorry } from "./line.ts"
+import { patch } from "./patch.ts"
 import type { TillAnswer, TillSaid } from "./till.ts"
 
 export type MainKept = { id: "main"; paired: Omit<Paired, "sign">; since: number; name?: string }
@@ -26,12 +27,20 @@ declare module "./private.ts" {
 
 type Dial = (url: string, protocols: string[]) => Socket
 
-export function windowOn(line: Pick<Sealed, "send">, o: { limits?(all: Limits): void; name?(name: string): void; circles?(): void; macs?(view: Macs): void }) {
+export function windowOn(line: Pick<Sealed, "send">, o: { limits?(all: Limits): void; name?(name: string): void; circles?(): void; macs?(view: Macs): void; more?: { names(): string[]; heard(name: string, value: unknown): void } }) {
   const waiting = new Map<number, { done(got: unknown): void; fail(error: Error): void }>()
+  const have = new Map<string, { v: number; value: unknown }>()
   let ids = 0
+  // What is watched already is named with the version this Mac has, so that it isn't all sent again.
+  const watch = () => {
+    const names = [...o.limits ? ["limits"] : [], ...o.name ? ["me"] : [], ...o.circles ? ["circles"] : [], ...o.more?.names() ?? []]
+    for (const name of have.keys()) if (!names.includes(name)) have.delete(name)
+    line.send(0, JSON.stringify({ watch: Object.fromEntries(names.map(name => [name, have.get(name)?.v ?? 0])), hidden: true }))
+  }
   line.send(0, JSON.stringify({ hello: { paired: true } }))
-  line.send(0, JSON.stringify({ watch: { ...o.limits && { limits: 0 }, ...o.name && { me: 0 }, ...o.circles && { circles: 0 } }, hidden: true }))
+  watch()
   return {
+    watch,
     ask<T>(what: string, details: unknown): Promise<T> {
       const id = ++ids
       return new Promise<T>((done, fail) => {
@@ -40,8 +49,14 @@ export function windowOn(line: Pick<Sealed, "send">, o: { limits?(all: Limits): 
       })
     },
     heard(text: string) {
-      let told: { id?: number; ok?: boolean; got?: unknown; why?: string; view?: string; all?: unknown } = {}
+      let told: { id?: number; ok?: boolean; got?: unknown; why?: string; view?: string; v?: number; all?: unknown; set?: Patch } = {}
       try { told = Object(JSON.parse(text)) } catch { return }
+      if (typeof told.view === "string" && typeof told.v === "number") {
+        const had = have.get(told.view)
+        if ("all" in told) have.set(told.view, { v: told.v, value: told.all })
+        else if (had && Array.isArray(told.set)) have.set(told.view, { v: told.v, value: told.set.reduce(patch, had.value) })
+        if (o.more?.names().includes(told.view)) return o.more.heard(told.view, have.get(told.view)?.value)
+      }
       if (told.view === "limits" && told.all && typeof told.all === "object") {
         const limits = { ...told.all as Record<string, unknown> }
         for (const own of ["usedCents", "stopped", "secondName", "secondLeft", "second"]) delete limits[own]
@@ -79,6 +94,7 @@ export function openMacs(o: {
   changed(): void
   circles?(): void
   alone?(): void
+  gone?(): void
   was?: { get(): WasMain | undefined; put(value: WasMain): void; remove(): void }
   both?: { get(): Both | undefined; put(value: Both): void; remove(): void }
 }) {
@@ -87,6 +103,7 @@ export function openMacs(o: {
   let window: ReturnType<typeof windowOn> | undefined
   let found: ReturnType<typeof windowOn> | undefined
   let here = false
+  const watched = new Map<string, Set<(value: unknown) => void>>()
 
   function back() {
     const was = o.was?.get()
@@ -135,6 +152,7 @@ export function openMacs(o: {
         if (!main) return cameBack(line, was!)
         const mine = window = windowOn(line, {
           limits: o.limits, ...o.circles && { circles: o.circles },
+          more: { names: () => [...watched.keys()], heard: (name, value) => { for (const heard of watched.get(name) ?? []) heard(value) } },
           name(name) {
             const main = o.kept.get()
             if (main && main.name !== name) o.kept.put({ ...main, name })
@@ -229,6 +247,19 @@ export function openMacs(o: {
       if (!o.kept.get()) return
       return said => window ? window.ask<TillAnswer>("till", said) : Promise.reject(new Error("away"))
     },
+    /** A view of the main Mac, for as long as it is watched. What was heard last stays when the line drops. */
+    watch(name: string, heard: (value: unknown) => void): () => void {
+      const all = watched.get(name) ?? new Set()
+      watched.set(name, all)
+      all.add(heard)
+      if (all.size === 1) window?.watch()
+      return () => {
+        if (!all.delete(heard) || all.size) return
+        watched.delete(name)
+        window?.watch()
+      }
+    },
+    here: (): boolean => here,
     askMain<T>(what: string, details: unknown): Promise<T> | undefined {
       if (!o.kept.get()) return
       return window ? window.ask<T>(what, details) : Promise.reject(new Error("away"))
