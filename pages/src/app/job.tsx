@@ -352,9 +352,7 @@ function Body({ job }: { job: Job }) {
           {over && (
             <section aria-labelledby="why">
               <h2 id="why">Why?</h2>
-              <div className="why-box" role="region" aria-labelledby="why" tabIndex={0}>
-                <WhyList job={job} />
-              </div>
+              <WhyList job={job} />
             </section>
           )}
           <Seen job={job} />

@@ -7,6 +7,7 @@ import { Logo } from "../look/logo.tsx"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallKeeper, CallPage } from "./call.tsx"
+import { Caught } from "./caught.tsx"
 import { Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { ClosingAsk, UPDATING, useUpdating } from "./closing.tsx"
@@ -225,7 +226,7 @@ function Inside({ lost }: { lost: boolean }) {
       <main>
         {!(lost && updating) && <ClosingAsk />}
         <CallKeeper />
-        {route(path)}
+        <Caught key={path}>{route(path)}</Caught>
       </main>
       {gone}
     </>

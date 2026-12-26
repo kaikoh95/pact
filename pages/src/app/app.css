@@ -141,6 +141,7 @@ textarea.like-text { resize: vertical }
 .alone { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 24px; text-align: center }
 .alone h1 { font-size: 1.75rem; max-width: 18em }
 .alone p { max-width: 34em; color: var(--soft) }
+.failed-why { overflow-wrap: anywhere; user-select: text }
 
 @media (max-width: 61.99em) {
   #root { grid-template-columns: minmax(0, 1fr); align-content: start }

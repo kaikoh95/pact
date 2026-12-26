@@ -2,6 +2,8 @@
 
 ## 0.1.23
 
+- When something on a page of Pact fails, the page says so and what went wrong, with Try again, and the menu stays. Before, the whole window went empty.
+- Why? scrolls inside a set height in History and on a running job too, as it did on a finished one. What was checked stays in sight under it.
 - The website says which Macs Pact runs on, and that Pact shows your AI what is on the screen. The privacy page says what happens to an invitation by email.
 
 ## 0.1.22

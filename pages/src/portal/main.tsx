@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client"
 import "../look/look.css"
 import "../app/app.css"
+import { Caught } from "../app/caught.tsx"
 import { ready } from "../look/logo.tsx"
 import { chooseMac } from "./notices.ts"
 import { invited, returned } from "./account.ts"
@@ -27,7 +28,7 @@ const root = createRoot(document.getElementById("root")!)
 const logo = ready()
 const show = (code: ReturnType<typeof takeCode>) =>
   void logo.then(() =>
-    root.render(code?.old ? <OldInvite /> : code?.invite !== undefined ? <Invite key={code.invite} token={code.invite} back={back} /> : code?.join === undefined ? <Portal key={code?.pair} code={code?.pair} back={back} /> : <Invitation code={code.join} />),
+    root.render(<Caught alone>{code?.old ? <OldInvite /> : code?.invite !== undefined ? <Invite key={code.invite} token={code.invite} back={back} /> : code?.join === undefined ? <Portal key={code?.pair} code={code?.pair} back={back} /> : <Invitation code={code.join} />}</Caught>),
   )
 const first = takeCode(), waiting = first ? undefined : invited()
 if (first) invited(first.invite ?? null)
