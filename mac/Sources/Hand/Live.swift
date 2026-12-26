@@ -37,7 +37,7 @@ actor Live {
   private var shown: [(ms: Double, look: Look, window: CGSize)] = []
   private var wake: AsyncStream<Void>.Continuation?
   private var pump: Task<Void, Never>?
-  private var turn = 0
+  private var turn = 0, opened = 0
 
   init(make: @escaping MakeFrames = WindowStream.make, find: @escaping @Sendable (Int) throws -> Seen = { try Lock.seen($0) ?? Windows.find($0) },
        places: @escaping Places = Live.places, over: @escaping @Sendable (Seen) -> [CGWindowID] = { Windows.over($0).map(\.entry.id) },
@@ -79,13 +79,16 @@ actor Live {
     guard mine == turn, let window else { return }
     watched = Watched(window: window, longest: longest, rate: rate, hidden: try Private(blank), whole: whole, over: over, off: Off(off))
     if window == Lock.window, !whole { Lock.wake() }
-    try await open()
+    // In the moment a Mac is unlocked it lists no display yet, so what fails here is tried again.
+    var failed = false
+    do { try await open() } catch { failed = true }
     guard mine == turn else { return }
     let (stream, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     pump = Task { [weak self] in
       for await _ in stream { await self?.go() }
     }
+    if failed { later() }
   }
 
   func next() {
@@ -134,17 +137,29 @@ actor Live {
     self.encoder = encoder
     (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
+    opened += 1
+    let this = opened
     let made = (!watched.screen ? make : watched.whole ? (watched.over ? WindowStream.mine : WindowStream.display) : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
       latest.withLockUnchecked { $0 = $0.suffix(2) + [Latest(buffer: buffer, at: at.seconds, number: ($0.last?.number ?? 0) + 1)] }
       poke.now()
-    }, { [weak self] in Task { await self?.close() } })
+    }, { [weak self] in Task { await self?.ended(this) } })
     frames = made
     aimed = seen.frame
     aimedOver = seen.over
     sent = 0
-    try await made.start(seen)
+    do { try await made.start(seen) } catch {
+      if this == opened { await close() }
+      throw error
+    }
     if mine != turn { await made.stop() }
+  }
+
+  /// One that was closed already may say so late, when another has taken its place.
+  private func ended(_ one: Int) async {
+    guard one == opened else { return }
+    await close()
+    wake?.yield()
   }
 
   private func poked() { wake?.yield() }
