@@ -90,7 +90,7 @@ test("an unsure thing that may or may not have happened says so", () => {
   log.add(gatekeeper, { kind: "action.done", action: "a7", result: "unknown", evidence: words })
   assert.deepEqual(lines(log).slice(1), [
     "ai: Its AI chose something Pact didn't know",
-    "gate: Allowed, because you had allowed it ahead",
+    "gate: Allowed, because it is an ordinary button that needs no yes",
     "gate: It may or may not have happened",
     "gate: Nobody else has checked it yet",
   ])

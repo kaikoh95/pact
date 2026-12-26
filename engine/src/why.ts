@@ -49,6 +49,7 @@ const ended = { stopped: "The job was stopped", failed: "The job didn't work", e
 export function why(entries: Entry[], words: Words): Why[] {
   const bodies = entries.map(e => e.event.body)
   const meanings = new Map(bodies.flatMap(b => (b.kind === "action.asked" ? [[b.action.id, b.action.meaning] as const] : [])))
+  const ordinary = new Set(bodies.flatMap(b => (b.kind === "action.asked" && b.action.meaning === "unsure" && !b.action.money ? [b.action.id] : [])))
   const told = new Set(
     [...meanings].filter(([id, meaning]) => (meaning !== "look" && meaning !== "harmless") || words.deed(id)?.because !== undefined).map(([id]) => id),
   )
@@ -101,7 +102,8 @@ export function why(entries: Entry[], words: Words): Why[] {
           line("pact", "Pact asked you first", about ? `It always asks before ${about}` : sentence(reasons[body.reason] ?? "it had to"))
         } else if (body.outcome === "allow") {
           const clean = body.reason === "ok" && meaning === "unsure" && "nothing of yours is in that window"
-          const reason = answered.get(body.action) ? "you said yes" : clean || (reasons[body.reason] ?? "it may")
+          const plain = body.reason === "allowed_ahead" && ordinary.has(body.action) && "it is an ordinary button that needs no yes"
+          const reason = answered.get(body.action) ? "you said yes" : clean || plain || (reasons[body.reason] ?? "it may")
           line("gate", `Allowed, because ${reason}`)
         } else {
           const room = body.reason === "declined" && answered.get(body.action) !== false && roomNo.has(body.action)

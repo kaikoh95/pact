@@ -4,7 +4,8 @@ import { spokenCovers } from "./spoken.ts"
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Action, Grant, Limits, Outcome, Reason, Where } from "./types.ts"
 
-export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null }, now: number): { outcome: Outcome; reason: Reason; also?: "month_unknown" } {
+/** plain: what only its Pact can see of an unsure press: that it is an ordinary one, in full view, on a page that asks for no money. */
+export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null; plain?: boolean }, now: number): { outcome: Outcome; reason: Reason; also?: "month_unknown" } {
   const allow = (reason: Reason) => ({ outcome: "allow" as const, reason })
   const ask = (reason: Reason) => ({ outcome: "ask" as const, reason })
   const refuse = (reason: Reason) => ({ outcome: "refuse" as const, reason })
@@ -61,7 +62,9 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
 
   if (trouble) return ask(trouble)
   const friend = own(state.guests, grant.to) !== undefined
-  if (!friend && !second && (pays ? owes === undefined && price! <= limits.freeCents && limits.freeCents > 0 : ahead())) return proven("allowed_ahead")
+  // a person's own job asks only for what matters. A room, a promise and a part keep to asking
+  const ordinary = meaning === "unsure" && mine.plain === true && deed.action.step === undefined && !state.promise && !grant.part
+  if (!friend && !second && (pays ? owes === undefined && price! <= limits.freeCents && limits.freeCents > 0 : ordinary || ahead())) return proven("allowed_ahead")
   return ask(meaning === "unsure" ? "unsure" : "needs_yes")
 
   function ahead(): boolean {

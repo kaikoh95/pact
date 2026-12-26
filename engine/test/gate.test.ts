@@ -221,6 +221,41 @@ test("sending to someone in people is allowed only when messages go to people", 
 test("unsure asks as unsure, and limits.free does not cover it", () => {
   is(asked("unsure"), "ask", "unsure", { limits: { free: [{ what: "unsure" as never, until: 100 }] } })
 })
+test("on a person's own job an ordinary press goes without a yes, and nothing else that is unsure does", () => {
+  const plainly = (log: Log, change: (state: State) => void = () => {}, o: Opts = {}) => {
+    const state = read(log.entries)
+    change(state)
+    return decide(state, "a1", { ...mine(o), plain: true }, 10)
+  }
+  const part = { ...grant, part: { list: "l1", part: "p1", only: ["shop.example"] } }
+  const promised = asked("unsure", {}, false)
+  put(promised, person, { kind: "promise.made", terms: fingerprint })
+  promised.checkpoint()
+  const table: [string, ReturnType<typeof decide>, string, string][] = [
+    ["an ordinary press", plainly(asked("unsure")), "allow", "allowed_ahead"],
+    ["one its Pact doesn't call ordinary", judge(asked("unsure")), "ask", "unsure"],
+    ["with an amount", plainly(asked("unsure", { money: usd(100) })), "ask", "unsure"],
+    ["with a debt", plainly(asked("unsure", { owes: "ben" })), "ask", "amount_unclear"],
+    ["before the record is signed", plainly(asked("unsure", {}, false)), "refuse", "unproven"],
+    ["of a friend", plainly(asked("unsure"), state => { state.guests.ember = { id: "ember", key: "", may: "control", until: 900_000, ended: false }; state.control = "ember" }), "ask", "unsure"],
+    ["once the room said yes", plainly(asked("unsure", { step: "s1" }), state => { state.deeds.a1!.heard = true }), "ask", "unsure"],
+    ["in a promise", plainly(promised), "ask", "unsure"],
+    ["in an own part", plainly(asked("unsure", { where: { app: "com.apple.Safari", site: "shop.example" } }), state => { state.grants.g1 = { ...part, ended: false } }), "ask", "unsure"],
+    ["where a second yes is needed", plainly(asked("unsure"), state => { state.deeds.a1!.second = true }), "ask", "unsure"],
+    ...(["pay", "book", "send", "delete", "share", "sign_in"] as const).map((meaning): [string, ReturnType<typeof decide>, string, string] =>
+      [meaning, plainly(asked(meaning, meaning === "pay" ? { money: usd(100) } : {})), "ask", "needs_yes"]),
+  ]
+  for (const [what, got, outcome, reason] of table) assert.deepEqual(got, { outcome, reason }, what)
+})
+test("the record takes an ordinary press allowed without a yes on a person's own job only", () => {
+  const allowed = (log: Log) => accepts(read(log.entries), log.event(gatekeeper, { kind: "action.decided", action: "a1", outcome: "allow", reason: "allowed_ahead" }), 10)
+  assert.equal(allowed(asked("unsure")), null)
+  const promised = asked("unsure", {}, false)
+  put(promised, person, { kind: "promise.made", terms: fingerprint })
+  promised.checkpoint()
+  assert.match(allowed(promised) ?? "(accepted)", /without a yes/)
+  assert.match(allowed(asked("unsure", { step: "s1" })) ?? "(accepted)", /without/)
+})
 for (const meaning of ["book", "send", "delete", "share", "sign_in"] as const) {
   test(`${meaning} asks`, () => is(asked(meaning), "ask", "needs_yes"))
 }

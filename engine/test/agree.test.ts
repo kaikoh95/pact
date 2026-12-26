@@ -110,7 +110,7 @@ test("whatever the gate allows the record takes, and whatever the record takes t
   for (let i = 0; i < 4000; i++) {
     const state = job()
     for (const [id, deed] of Object.entries(state.deeds)) {
-      const said = decide(state, id, { limits: anyLimits(), spentCents: pick([0, 40]) }, 10)
+      const said = decide(state, id, { limits: anyLimits(), spentCents: pick([0, 40]), plain: true }, 10)
       if (said.outcome === "allow") assert.equal(taken(state, id, said.reason), null, `job ${i}: the gate allows ${JSON.stringify([deed, said])}`)
       for (const reason of ["ok", "allowed_ahead"] as const) {
         // left out: a payment with no amount, "allowed ahead". The gate never writes it, but the record of 0.1 takes it, and its tests say so
@@ -125,7 +125,7 @@ test("whatever the gate allows the record takes, and whatever the record takes t
         if (deed.second) seen.second++
         if (deed.action.touch) seen.friend++
         const agrees = kindest.some(mine => {
-          const found = decide(state, id, { limits: mine, spentCents: 0 }, 10)
+          const found = decide(state, id, { limits: mine, spentCents: 0, plain: true }, 10)
           return found.outcome === "allow" && found.reason === reason
         })
         assert.ok(agrees, `job ${i}: the record takes ${reason}, which no gate would say, for ${JSON.stringify([deed, state.control, state.grants[deed.action.grant]])}`)

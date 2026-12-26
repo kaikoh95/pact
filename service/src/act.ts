@@ -1,7 +1,7 @@
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { decide, placeOff } from "../../engine/src/gate.ts"
-import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
+import { aboutPast, meaningOf, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import { counted, notPaid } from "./paid.ts"
@@ -96,6 +96,7 @@ type Reading = {
   filled?: string
   asks?: Money
   priced?: boolean
+  plain?: boolean
   returns?: boolean
   where: Where
   place: string
@@ -487,13 +488,14 @@ export function openAct(floor: Floor) {
       const scale = job.pictured!.scale
       frame ??= [wanted.at[0] / scale - 60, wanted.at[1] / scale - 20, 120, 40]
     }
-    let drawn = ""
+    let drawn = "", read = false
     let hidden = presses && !!frame && control?.role !== "field" && sight.controls.some(one => privateField(one) && overlaps(one.at, frame!))
     // only what is on a button and the like: what is typed in a field is not to be read, least of all a private one
     if (presses && frame && control?.role !== "field" && !hidden) {
       const seen = await drawnOn(job, sight, control, frame, signal)
       if (seen) {
         drawn = seen.words
+        read = true
         if (seen.at !== frame) job.spot = box(sight, frame = seen.at)
       } else hidden = true
     }
@@ -503,12 +505,11 @@ export function openAct(floor: Floor) {
     const named: Thing["control"] = control && {
       role: control.role, name: control.name, shows: same(drawn, control.name) ? "" : drawn, search: control.search, many: control.many, opens: control.opens, secret: control.secret || !!privateField(control),
     }
-    const known = (name: string) => !!floor.store.get("known", knownId(place, name))
     const thing: Thing = {
       act: act === "press" ? "press" : wanted.act, app: where.app, page: [...words, ...fields], ...(where.site && { site: where.site }), ...(key !== undefined && { keys: key }),
       ...(named && { control: wanted.act === "choose" ? { role: "item", name: wanted.option } : named }),
     }
-    let meaning = meaningOf(thing, known).meaning
+    let meaning = meaningOf(thing).meaning
     if (wanted.act === "point" && !control && drawn) {
       const seen = meaningOf({ ...thing, control: { role: "other", name: "", shows: drawn } }).meaning
       if (weighty.has(seen)) meaning = seen
@@ -544,6 +545,7 @@ export function openAct(floor: Floor) {
       if (!to) field = typedIn(rest)
     }
     const sure = weighty.has(meaning) || meaning === "unsure"
+    const plain = meaning === "unsure" && read && !asks && ordinary(thing)
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -555,7 +557,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   async function closer(job: Going, wanted: Wanted, mark: string | undefined, signal: AbortSignal): Promise<Reading | undefined> {
@@ -588,8 +590,6 @@ export function openAct(floor: Floor) {
     }
   }
 
-  const knownId = (place: string, name: string) => print(`${place}\n${name}`, "known")
-
   const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
 
   type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true; unpaid?: true }
@@ -610,10 +610,10 @@ export function openAct(floor: Floor) {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
     const limits = floor.limits()
     const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
-    let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent() }, floor.now())
+    let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain: reading.plain }, floor.now())
     if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
-      reason = "needs_yes"
+      reason = reading.meaning === "unsure" ? "unsure" : "needs_yes"
     }
     floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason, ...(also && { also }) })
     return { outcome, reason }
@@ -679,14 +679,12 @@ export function openAct(floor: Floor) {
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
-      : meaning === "unsure" ? (control?.name && wanted.act === "press" && !disguised(control.name) ? "Don't ask again about this button here" : undefined)
-        : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
+      : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
   function allowAhead(reading: Reading) {
-    const { meaning, control, place, where } = reading
-    if (meaning === "unsure" && control?.name && !disguised(control.name)) return floor.store.put("known", knownId(place, control.name), { name: control.name })
+    const { meaning, where } = reading
     if (!weighty.has(meaning) || meaning === "pay" || reading.money) return
     const tonight = new Date(floor.now())
     tonight.setHours(23, 59, 59, 999)

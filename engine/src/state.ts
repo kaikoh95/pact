@@ -434,7 +434,9 @@ function unjustified(state: State, deed: Deed, reason: Reason): string | undefin
   const over = overJob(state, deed)
   if (reason === "allowed_ahead") {
     if (grant && own(state.guests, grant.to)) return "An action of someone who was let in was allowed without a yes."
-    if ((meaning === "unsure" && !money) || over || owes) return "It was allowed without a yes."
+    if (over || owes) return "It was allowed without a yes."
+    // an ordinary press goes without a yes only on a person's own job
+    if (meaning === "unsure" && !money && (deed.action.step !== undefined || state.promise || grant?.part)) return "It was allowed without a yes."
   } else if (reason === "ok") {
     if (deed.answer !== "yes" && deed.answer !== "over") return "It was allowed without a yes."
     // what the limits let a spoken yes cover is private. Where only a press can count, the record shows it by itself

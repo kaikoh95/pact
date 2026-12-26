@@ -15,7 +15,6 @@ export type Thing = {
 }
 type Judged = { meaning: Meaning; because: string }
 type Control = NonNullable<Thing["control"]>
-type Known = (name: string) => boolean
 
 const invisible = /(?![\ufe00-\ufe0f])\p{Default_Ignorable_Code_Point}|\u2800/gu
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
@@ -173,7 +172,7 @@ function agrees(words: string[]): boolean {
   return carefulWithin.some(p => places(words, p).some(word => !inside.some(span => within(word, span))))
 }
 
-function reading(text: string, control: Control, paying: boolean, total: boolean, known: Known | undefined): Meaning {
+function reading(text: string, control: Control, paying: boolean, total: boolean): Meaning {
   const words = tokens(text.replace(invisible, ""))
   const versions = [text.replace(invisible, ""), text.replace(invisible, " ")].flatMap(v => [tokens(v), tokens(v, true)])
   const anyLength = total || amounts([text], "USD").length > 0
@@ -190,7 +189,7 @@ function reading(text: string, control: Control, paying: boolean, total: boolean
   if (doubt) return "unsure"
   if (onlyGoesOn(words)) return "harmless"
   if (!button) return "harmless"
-  if (control.opens || !paying && known?.(text) || onlyPicks(text, words)) return "harmless"
+  if (control.opens || onlyPicks(text, words)) return "harmless"
   const priced = /\p{Sc}/u.test(text) || amounts([text], "USD").length > 0
   if (!priced && says(words.filter(w => !/^\p{N}+$/u.test(w)), harmless)) return "harmless"
   return fillsBasket(words) ? "harmless" : "unsure"
@@ -217,17 +216,16 @@ const weight = (meaning: Meaning) => (meaning === "harmless" ? 0 : meaning === "
 
 const asksMoney = (page: string[]) => page.some(line => cardWords.some(p => places(tokens(line), p).length > 0)) || showsTotal(page)
 
-function pressed(thing: Thing, control: Control | undefined, known: Known | undefined): Judged {
+function pressed(thing: Thing, control: Control | undefined): Judged {
   if (!control) return { meaning: "unsure", because: "Pact can't tell what it would press" }
   const paying = asksMoney(thing.page)
   const total = showsTotal(thing.page)
   const readings = [control.name, control.shows ?? ""]
-    .map((text, i) => ({ text, shown: i === 1 }))
-    .filter(r => r.text.replace(invisible, "").trim() !== "")
-    .flatMap(r => {
-      const plain = { text: r.text, meaning: reading(r.text, control, paying, total, r.shown ? undefined : known) }
-      const other = unmasked(r.text)
-      return other === r.text.normalize("NFKC") ? [plain] : [plain, { text: r.text, meaning: reading(other, control, paying, total, undefined) }]
+    .filter(text => text.replace(invisible, "").trim() !== "")
+    .flatMap(text => {
+      const plain = { text, meaning: reading(text, control, paying, total) }
+      const other = unmasked(text)
+      return other === text.normalize("NFKC") ? [plain] : [plain, { text, meaning: reading(other, control, paying, total) }]
     })
   const [first, ...rest] = readings
   if (!first) return { meaning: "unsure", because: "It has no words on it" }
@@ -249,7 +247,7 @@ const erasing = new Set(["delete", "backspace", "forwarddelete"])
 const pressable = new Set<Role>(["button", "link", "tab", "menu", "item"])
 const modifiers: Record<string, string> = { cmd: "cmd", command: "cmd", meta: "cmd", shift: "shift", alt: "alt", option: "alt", ctrl: "ctrl", control: "ctrl" }
 
-function typed(thing: Thing, known: Known | undefined): Judged {
+function typed(thing: Thing): Judged {
   const { control } = thing
   const raw = thing.keys ?? ""
   const parts = (raw === " " ? "space" : raw).replaceAll("⌘", "cmd+").toLowerCase().split("+").map(p => p.trim())
@@ -261,12 +259,12 @@ function typed(thing: Thing, known: Known | undefined): Judged {
   const unknown = () => judged("unsure", `Pact doesn't know what ${quote(raw)} does here`)
   if (held === "") {
     if (enter) {
-      if (control && pressable.has(control.role)) return pressed(thing, control, known)
+      if (control && pressable.has(control.role)) return pressed(thing, control)
       if (control?.search) return judged("harmless", "It presses Return in a search box")
       if (control?.many) return judged("send", "It presses Return in a chat box")
       return asksMoney(thing.page) ? judged("pay", "It presses Return on a page that asks for money") : unknown()
     }
-    if (key === "space") return control ? pressed(thing, control, known) : unknown()
+    if (key === "space") return control ? pressed(thing, control) : unknown()
     if (erasing.has(key)) return control?.role === "field" ? moves() : unknown()
   }
   if ((held === "" || held === "shift") && moving.has(key)) return moves()
@@ -278,7 +276,19 @@ function typed(thing: Thing, known: Known | undefined): Judged {
   return unknown()
 }
 
-export function meaningOf(thing: Thing, known?: Known): Judged {
+/** An ordinary press, which is all that goes without a yes while its meaning is unsure: a control whose every word Pact
+ *  can read, that agrees to nothing and names no price, on a page that asks for no money. */
+export function ordinary({ act, control, page }: Thing): boolean {
+  if (!control || (act !== "press" && act !== "point" && act !== "choose") || asksMoney(page)) return false
+  const names = [control.name, control.shows ?? ""].filter(text => text.replace(invisible, "").trim() !== "")
+  return names.length > 0 && names.every(text => {
+    const words = tokens(text.replace(invisible, ""))
+    if (disguised(text) || doubtful(text, words) || says(words, careful) || agrees(words)) return false
+    return !/\p{Sc}/u.test(text) && amounts([text], "USD").length === 0
+  })
+}
+
+export function meaningOf(thing: Thing): Judged {
   const { act, control } = thing
   switch (act) {
     case "look":
@@ -297,12 +307,12 @@ export function meaningOf(thing: Thing, known?: Known): Judged {
         ? { meaning: "unsure", because: "It types into a private field" }
         : { meaning: "harmless", because: "It only types" }
     case "keys":
-      return typed(thing, known)
+      return typed(thing)
     case "press":
     case "point":
-      return pressed(thing, control, known)
+      return pressed(thing, control)
     case "choose":
-      return pressed(thing, control && { ...control, role: "item" }, known)
+      return pressed(thing, control && { ...control, role: "item" })
     default:
       return { meaning: "unsure", because: "Pact doesn't know what this does" }
   }

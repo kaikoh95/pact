@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { aboutPast, disguised, meaningOf, receiptsOn, type Thing } from "../src/meaning.ts"
+import { aboutPast, disguised, meaningOf, ordinary, receiptsOn, type Thing } from "../src/meaning.ts"
 import type { Meaning, Role } from "../src/types.ts"
 
 type More = Partial<NonNullable<Thing["control"]>>
@@ -108,12 +108,29 @@ test("a button that only opens something is harmless, unless it says something w
   assert.equal(means(press("\u0420ay", "button", { opens: true })), "pay")
   assert.equal(means(press("", "button", { opens: true })), "unsure")
 })
-test("a name the person's Pact knows is harmless, but knowing never outweighs what it says", () => {
-  const known = (name: string) => ["Compare", "Pay now", "Continue"].includes(name)
-  assert.equal(meaningOf(press("Compare"), known).meaning, "harmless")
-  assert.equal(meaningOf(press("Pay now"), known).meaning, "pay")
-  assert.equal(meaningOf(press("Compare", "button", { shows: "Frob" }), known).meaning, "unsure")
-  assert.equal(meaningOf(press("Continue", "button", {}, ["Card number"]), known).meaning, "pay")
+test("an ordinary press is one Pact can read, that agrees to nothing and has no price, on a page asking for no money", () => {
+  const table: [string, Thing, boolean][] = [
+    ["a name Pact doesn't know", press("Start roaming"), true],
+    ["the same in a link", press("Frob", "link"), true],
+    ["drawn words it doesn't know either", press("Compare", "button", { shows: "Frob" }), true],
+    ["a point at it", { ...press("Start roaming"), act: "point" }, true],
+    ["an option", { ...press("Blue", "item"), act: "choose" }, true],
+    ["no control", { act: "press", app: "a", page: [] }, false],
+    ["no words", press(""), false],
+    ["a page with a total", press("Start roaming", "button", {}, ["Order total $24.00"]), false],
+    ["a page with a card form", press("Start roaming", "button", {}, ["Card number"]), false],
+    ["a price in the name", press("Upgrade $5"), false],
+    ["a price in what is drawn", press("Upgrade", "button", { shows: "5,00 €" }), false],
+    ["a bare assent", press("OK"), false],
+    ["an assent in a longer name", press("Yes, I'm sure"), false],
+    ["letters made to look like others", press("C\u043empare"), false],
+    ["a script Pact has no words for", press("Удалить аккаунт"), false],
+    ["something unseen in the name", press("Fr\u200bob"), false],
+    ["keys", { ...press("Start roaming"), act: "keys", keys: "return" }, false],
+    ["an address", { act: "open", app: "a", url: "https://shop.example/?action=delete", page: [] }, false],
+    ["typing", { ...press("Password", "field", { secret: true }), act: "type" }, false],
+  ]
+  for (const [what, thing, want] of table) assert.equal(ordinary(thing), want, what)
 })
 test("no control at all is unsure", () => assert.equal(means({ act: "press", app: "a", page: [] }), "unsure"))
 test("point reads as press, and choose reads the option as an item", () => {
@@ -254,12 +271,6 @@ test("Return anywhere else on a page that asks for money pays", () => {
   }
   assert.equal(means(enter("field", {}, ["Total", "Lamps"])), "unsure")
   assert.equal(means(enter("field", { many: true }, [], "cmd+Return")), "send")
-})
-
-test("a button they said not to ask about again is asked about where money is asked for", () => {
-  const known = () => true
-  assert.equal(meaningOf(press("Let's go"), known).meaning, "harmless")
-  for (const page of [total, ["Card number"]]) assert.equal(meaningOf(press("Let's go", "button", {}, page), known).meaning, "unsure")
 })
 
 test("a long link that says it pays counts, where there is a total or it names an amount", () => {
