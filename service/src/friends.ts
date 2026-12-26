@@ -17,6 +17,7 @@ import { counted, notPaid } from "./paid.ts"
 import type { Reach } from "./reach.ts"
 import { shown } from "./tools.ts"
 import { touchPrint } from "./touched.ts"
+import { pictureFor } from "./viewing.ts"
 import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
 
@@ -72,7 +73,7 @@ export function openFriends(o: {
     return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep || guest.whole === true })
   }
 
-  const sees = (guest: Guest) => guest.whole === true && jobs.whole(guest.job) && !jobs.unlocking(guest.job)
+  const sees = (guest: Guest) => pictureFor(guest.whole ? "shown" : "guest", { window: jobs.window(guest.job) !== undefined, locked: jobs.locked(), unlocking: jobs.unlocking(guest.job) }) === "screen"
 
   function visit(id: Id): Visit | null {
     const guest = guests.get(id)

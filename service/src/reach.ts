@@ -28,7 +28,7 @@ export const VIEWS: Record<string, boolean> = {
 
 export const COMMANDS: Record<keyof Commands, true> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
-  look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
+  look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, joinFilm: true, browser: true,
   switch: true, login: true, door: true,
   update: true,
   closing: true,

@@ -23,8 +23,21 @@ export type Viewer = {
   sounded(message: Uint8Array): void
 }
 
+/** you: the person, at the Mac's window or a browser of their own. shown: someone they show the whole screen for this visit. guest: anyone else they let in. */
+export type Who = "you" | "shown" | "guest"
+/** screen: the whole main display, without Pact's own windows. lock: the locked screen, to unlock it. window: only the job's window. */
+export type Picture = "screen" | "lock" | "window" | "nothing"
+
+/** What one viewer's live picture is. mac: the Mac with no job, which has no window to fall back to. */
+export function pictureFor(who: Who, at: { mac?: true; window: boolean; locked: boolean; unlocking: boolean }): Picture {
+  if (at.mac) return who !== "you" ? "nothing" : at.locked ? "lock" : "screen"
+  if (who === "you" && at.locked && at.unlocking) return "lock"
+  if (!at.window) return "nothing"
+  return at.locked || who === "guest" ? "window" : "screen"
+}
+
 export function openViewing(o: {
-  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "whole" | "locked" | "onLocked">>
+  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "locked" | "onLocked">>
   direct?: { stun: string[]; bind?: string }
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
 }) {
@@ -34,10 +47,18 @@ export function openViewing(o: {
     let calling = false
     let now: { job: string; window: number; live: Live; direct?: ReturnType<typeof openDirect> | undefined; off: (() => void)[] } | undefined
 
-    const wholeOf = (job: string) => job === YOUR_MAC ? ownScreen(reach) && !o.jobs.locked?.()
-      : !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
-    const windowOf = (job: string) => job === YOUR_MAC ? (ownScreen(reach) ? SCREEN : undefined)
-      : (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? SCREEN : o.jobs.window(job)
+    // Only the person's own reach lets a private field be typed into; a guest's says for itself whether the screen is shown.
+    const who = (job: string): Who => reach.whole ? (reach.whole(job) ? "shown" : "guest") : reach.may("enter", { job }) ? "you" : "guest"
+    const pictureOf = (job: string): Picture => {
+      const locked = o.jobs.locked?.() ?? false
+      return job === YOUR_MAC ? pictureFor(ownScreen(reach) ? "you" : "guest", { mac: true, window: false, locked, unlocking: false })
+        : pictureFor(who(job), { window: o.jobs.window(job) !== undefined, locked: locked || !!o.jobs.unlocking?.(job), unlocking: !!o.jobs.unlocking?.(job) })
+    }
+    const wholeOf = (job: string) => pictureOf(job) === "screen"
+    const windowOf = (job: string) => {
+      const picture = pictureOf(job)
+      return picture === "nothing" ? undefined : picture === "window" ? o.jobs.window(job) : SCREEN
+    }
 
     function stop() {
       const was = now
@@ -105,7 +126,7 @@ export function openViewing(o: {
           live: openLive({
             hands: o.hands, window,
             may: () => reach.may("live", details) && windowOf(job) === one.window && wholeOf(job) === whole,
-            own: reach.may("screen", { job, on: true }),
+            own: job === YOUR_MAC || who(job) === "you",
             whole: () => whole,
             far: wire.signal !== undefined,
             meeting: piece => wire.picture?.(piece),
@@ -125,10 +146,10 @@ export function openViewing(o: {
         channel = undefined
         if (calling) one.live.calling(true)
         one.off.push(
-          o.jobs.onWindow((other, next) => { if (other === job) { one.window = next; one.live.to(next) } }),
+          o.jobs.onWindow(other => { if (other === job) again() }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
           o.jobs.onUnlocking?.(other => { if (other === job) again() }) ?? (() => {}),
-          (job === YOUR_MAC ? o.jobs.onLocked?.(again) : undefined) ?? (() => {}),
+          o.jobs.onLocked?.(again) ?? (() => {}),
         )
         direct(one)
       },

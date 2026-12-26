@@ -7,7 +7,8 @@ import Hand
   private let quiet: Bool
   private let say: (FromApp) -> Void
 
-  private var target: Seen?
+  private var on = false
+  private var pacts = false
   private var frame = CGRect.zero
   private var areas = Areas(frames: [])
   private var pointing = Pointing()
@@ -21,12 +22,13 @@ import Hand
     panel.keyboardChanged = { [weak self] in self?.tellHands() }
   }
 
+  /// Over the display while a job has it, whichever window the job is at.
   func over(_ window: Seen?) {
-    if window?.id != target?.id {
+    if (window != nil) != on {
       hide()
       unfollow?()
-      target = window
-      unfollow = window.map { desk.follow($0) { [weak self] in self?.saw($0) } }
+      on = window != nil
+      unfollow = on ? desk.follow { [weak self] in self?.saw($0) } : nil
     }
     look(order: false)
   }
@@ -39,32 +41,32 @@ import Hand
 
   func typing(_ on: Bool) {
     panel.takesKeys = on
-    guard !quiet, let target, unlisten != nil else { return }
+    guard !quiet, unlisten != nil else { return }
     if on {
       panel.makeKey()
     } else if panel.hasKeyboard {
       desk.remove(panel)
-      desk.order(panel, target.id)
+      desk.order(panel)
     }
   }
 
   func pointer(_ at: NSPoint?) {
     guard unlisten != nil, let at else { return }
     let own = inside(at)
-    if !desk.buttonDown() { panel.ignoresMouseEvents = !(own.map(areas.takes) ?? false) }
+    // Only the person's pointer is ever the layer's. What Pact presses lies under it, so the layer lets Pact's through.
+    if pacts { panel.ignoresMouseEvents = true }
+    else if !desk.buttonDown() { panel.ignoresMouseEvents = !(own.map(areas.takes) ?? false) }
     tell(own)
   }
 
   func clicked(_ at: NSPoint) {
     guard unlisten != nil else { return }
     let own = inside(at)
-    if let what = areas.clicked(own ?? .zero, inWindow: own != nil) { say(.clicked(what)) }
+    if let what = areas.clicked(own ?? .zero, inWindow: own != nil && !desk.ours(at)) { say(.clicked(what)) }
   }
 
   private func inside(_ at: NSPoint) -> CGPoint? {
-    guard let target, let own = Screen.inside(at, of: frame, tall: desk.tall()) else { return nil }
-    let top = desk.top(at)
-    return top == Int(target.id) || top == panel.windowNumber ? own : nil
+    on ? Screen.inside(at, of: frame, tall: desk.tall()) : nil
   }
 
   private func tell(_ point: CGPoint?) {
@@ -84,16 +86,16 @@ import Hand
     switch what {
     case .moved: look(order: false)
     case .changed: look(order: true)
-    case .pointer:
-      if desk.buttonDown() { look(order: false) }
+    case .pointer(let pacts):
+      self.pacts = pacts
       pointer(desk.pointer())
     case .clicked(let at): clicked(at)
     }
   }
 
   private func look(order: Bool) {
-    guard let target else { return }
-    guard let place = desk.place(target.id) else { return hide() }
+    guard on else { return }
+    guard let place = desk.place() else { return hide() }
     let shifted = place != frame
     frame = place
     let new = Screen.cocoa(place, tall: desk.tall())
@@ -101,13 +103,14 @@ import Hand
     if moved { panel.setFrame(new, display: false) }
     let appeared = unlisten == nil
     if appeared { unlisten = desk.listen { [weak self] in self?.saw($0) } }
-    if appeared || order { desk.order(panel, target.id) }
+    if appeared || order { desk.order(panel) }
     if appeared || shifted { tellHands() }
     if appeared || moved || order { pointer(desk.pointer()) }
   }
 
   private func hide() {
     guard unlisten != nil else { return }
+    pacts = false
     tell(nil)
     unlisten?()
     unlisten = nil

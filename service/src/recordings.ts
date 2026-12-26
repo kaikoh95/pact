@@ -1,15 +1,16 @@
 import { createHash, randomBytes } from "node:crypto"
-import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs"
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
 import { statfs } from "node:fs/promises"
-import { homedir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
+import { ALL_FORMATS, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, FilePathTarget, Input, Mp4OutputFormat, Output } from "mediabunny"
 import type { Id, Print } from "../../engine/src/types.ts"
 import type { Recording } from "./contract.ts"
 import type { Do } from "./hand.ts"
 import { Away, TooLong, type Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { newId } from "./keys.ts"
-import { Sorry } from "./line.ts"
+import { Sorry, type Handlers } from "./line.ts"
 import type { JobKept, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -62,9 +63,74 @@ export async function filePrint(file: string, salt: string): Promise<Print> {
   return head.digest("hex")
 }
 
+/** record: what this job was told, where it was told. setting: what jobs are told otherwise. */
+export type Readiness = { closing: boolean; awake: boolean; here: boolean; running: boolean; window: boolean; record: boolean | undefined; setting: boolean }
+/** Whether a recording of a job's stretch of work begins now. Each stretch is one file of the whole screen. */
+export const mayBegin = (at: Readiness): boolean => !at.closing && at.awake && at.here && !at.running && at.window && (at.record ?? at.setting)
+
+type Track = { codec: string; shape: string; description: string }
+function trackOf({ codec, description: how }: { codec: string; description?: AllowSharedBufferSource | undefined }, shape: unknown[]): Track {
+  const bytes = !how ? Buffer.alloc(0) : ArrayBuffer.isView(how) ? Buffer.from(how.buffer, how.byteOffset, how.byteLength) : Buffer.from(how)
+  return { codec, shape: shape.join("x"), description: bytes.toString("hex") }
+}
+
+/** Films go into one file as they are only when every one was made the same way: the same pictures' size and codec, and the same sound where there is sound. */
+export function fitTogether(films: { video: Track; audio?: Track | undefined }[]): boolean {
+  const same = (tracks: Track[]) => tracks.every(one => one.codec === tracks[0]!.codec && one.shape === tracks[0]!.shape && one.description === tracks[0]!.description)
+  return films.length > 0 && same(films.map(one => one.video)) && same(films.flatMap(one => one.audio ?? []))
+}
+
+/** One film of several, one after the other, their pictures and sound copied as they are. False: they don't fit together, and nothing is written. */
+export async function joinFilms(parts: string[], to: string): Promise<boolean> {
+  const inputs = parts.map(file => new Input({ formats: ALL_FORMATS, source: new FilePathSource(file) }))
+  try {
+    const films = await Promise.all(inputs.map(async input => {
+      const video = (await input.getPrimaryVideoTrack())!, audio = await input.getPrimaryAudioTrack()
+      const how = (await video.getDecoderConfig())!, howSound = audio && (await audio.getDecoderConfig())!
+      return {
+        video, audio, how, howSound, seconds: await input.computeDuration(),
+        tracks: { video: trackOf(how, [video.codedWidth, video.codedHeight]), ...(howSound && { audio: trackOf(howSound, [howSound.numberOfChannels, howSound.sampleRate]) }) },
+      }
+    }))
+    if (!fitTogether(films.map(one => one.tracks))) return false
+    const out = new Output({ format: new Mp4OutputFormat(), target: new FilePathTarget(to) })
+    const withSound = films.find(one => one.audio)
+    const seen = new EncodedVideoPacketSource(films[0]!.video.codec!), heard = withSound && new EncodedAudioPacketSource(withSound.audio!.codec!)
+    out.addVideoTrack(seen)
+    if (heard) out.addAudioTrack(heard)
+    await out.start()
+    let from = 0, firstSeen = true, firstHeard = true
+    for (const film of films) {
+      const sounds = film.audio && new EncodedPacketSink(film.audio).packets()[Symbol.asyncIterator]()
+      let sound = await sounds?.next()
+      const soundUpTo = async (until: number) => {
+        for (; sound && !sound.done && sound.value.timestamp <= until; sound = await sounds!.next()) {
+          if (sound.value.timestamp < 0) continue
+          await heard!.add(sound.value.clone({ timestamp: sound.value.timestamp + from }), firstHeard ? { decoderConfig: film.howSound! } : undefined)
+          firstHeard = false
+        }
+      }
+      for await (const picture of new EncodedPacketSink(film.video).packets()) {
+        await soundUpTo(picture.timestamp)
+        await seen.add(picture.clone({ timestamp: picture.timestamp + from }), firstSeen ? { decoderConfig: film.how } : undefined)
+        firstSeen = false
+      }
+      await soundUpTo(Infinity)
+      from += film.seconds
+    }
+    await out.finalize()
+    return true
+  } finally {
+    for (const input of inputs) input.dispose()
+  }
+}
+
 export function openRecordings(o: {
   folder: string; private: Private; record: Ledger; hands: Hands; jobs: Jobs; now: () => number
+  /** Where a job's films put together wait to be fetched, and the address a browser fetches a file by. */
+  joined?: string; address?: (file: string) => string
 }): {
+  handlers: Pick<Handlers, "joinFilm">
   on(job: Id): boolean
   settled(job: Id): Promise<void>
   idle(): Promise<void>
@@ -102,16 +168,14 @@ export function openRecordings(o: {
     told.add(job)
   }
 
-  function wanted(job: Id): boolean {
+  function ready(job: Id): boolean {
     const kept = store.get("job", job)
     if (!kept) return false
-    if (kept.record !== undefined) return kept.record
-    const record = setting
-    jobs.keep(job, one => { one.record = record })
-    return record
+    const at = { closing, awake, here: hands.here, running: running.has(job), window: jobs.window(job) !== undefined, record: kept.record, setting }
+    // told once, at the first stretch that could be recorded: a change of the setting is for the jobs after it
+    if (kept.record === undefined && mayBegin({ ...at, record: true })) jobs.keep(job, one => { one.record = setting })
+    return mayBegin(at)
   }
-
-  const ready = (job: Id) => !closing && awake && hands.here && !running.has(job) && jobs.window(job) !== undefined && wanted(job)
 
   async function begin(job: Id) {
     if (!ready(job)) return
@@ -257,7 +321,46 @@ export function openRecordings(o: {
 
   takeUp()
 
+  const folder = o.joined ?? join(tmpdir(), "pact-films")
+  const joining = new Map<string, Promise<string | undefined>>()
+  let last: Promise<string | undefined> = Promise.resolve(undefined)
+
+  /** Kept until another one is asked for, so that it is made once however often it is fetched. */
+  async function oneFilm(parts: Film[]): Promise<string | undefined> {
+    const name = `${createHash("sha256").update(JSON.stringify(parts.map(one => [one.file, one.bytes, one.started]))).digest("hex").slice(0, 32)}.mp4`
+    const to = join(folder, name)
+    if (existsSync(to)) return to
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    for (const old of readdirSync(folder)) rmSync(join(folder, old), { force: true })
+    const { free, total } = await roomIn(folder)
+    if (free - parts.reduce((sum, one) => sum + (one.bytes ?? 0), 0) < roomNeeded(total)) return
+    const making = `${to}.making`
+    try {
+      if (!await joinFilms(parts.map(one => one.file), making)) return
+      renameSync(making, to)
+      return to
+    } catch (error) {
+      failed(error)
+      return
+    } finally {
+      rmSync(making, { force: true })
+    }
+  }
+
   return {
+    handlers: {
+      async joinFilm({ job }) {
+        const parts = (typeof job === "string" ? films(job) : []).filter(one => one.seconds !== undefined && existsSync(one.file))
+        if (!parts.length) throw new Sorry("This job has no recording.")
+        if (parts.length === 1 || !o.address) return {}
+        const key = parts.map(one => one.file).join("\n")
+        // one at a time: making one clears away the one before it
+        const made = joining.get(key) ?? (last = last.then(() => oneFilm(parts))).finally(() => joining.delete(key))
+        joining.set(key, made)
+        const file = await made
+        return file ? { url: o.address(file), bytes: statSync(file).size } : {}
+      },
+    },
     on: job => running.has(job),
     async settled(job) { await queues.get(job) },
     async idle() { await Promise.all(queues.values()) },

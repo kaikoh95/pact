@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { openPieces } from "../src/pieces.ts"
+import { fitTogether, joinFilms, mayBegin, type Readiness } from "../src/recordings.ts"
 import { cutOff, FILM, inside, remake } from "./films.ts"
 
 const folder = (t: TestContext) => {
@@ -104,4 +105,49 @@ test("piece 200 of the trial's ten minutes", { skip: existsSync(TRIAL) ? false :
   assert.equal(piece.pictures.length, 20)
   near(piece.pictures[0]!, 393.9)
   assert.ok(piece.sounds.length > 80)
+})
+
+test("a stretch of a job's work is recorded when nothing stands in the way", () => {
+  const ready: Readiness = { closing: false, awake: true, here: true, running: false, window: true, record: undefined, setting: true }
+  const rows: [Partial<Readiness>, boolean, string][] = [
+    [{}, true, "the setting is on and the job was told nothing else"],
+    [{ setting: false }, false, "the setting is off"],
+    [{ setting: false, record: true }, true, "this job was told to be recorded"],
+    [{ record: false }, false, "this job was told not to be"],
+    [{ running: true }, false, "a stretch is one file: none begins while one runs"],
+    [{ window: false }, false, "the job has opened nothing yet"],
+    [{ awake: false }, false, "the Mac sleeps or is locked"],
+    [{ here: false }, false, "the hands are away"],
+    [{ closing: true }, false, "Pact is closing"],
+  ]
+  for (const [change, begins, why] of rows) assert.equal(mayBegin({ ...ready, ...change }), begins, why)
+})
+
+test("films go into one file only when they were made the same way", () => {
+  const video = { codec: "avc1.640028", shape: "1280x800", description: "01" }, audio = { codec: "mp4a.40.2", shape: "2x48000", description: "02" }
+  const rows: [Parameters<typeof fitTogether>[0], boolean, string][] = [
+    [[{ video, audio }, { video, audio }], true, "the same pictures and sound"],
+    [[{ video }, { video }], true, "no sound in any"],
+    [[{ video, audio }, { video }], true, "sound in some: where there is none, none is heard"],
+    [[{ video }, { video: { ...video, shape: "1440x900" } }], false, "another size"],
+    [[{ video }, { video: { ...video, description: "03" } }], false, "pictures packed another way"],
+    [[{ video, audio }, { video, audio: { ...audio, shape: "1x48000" } }], false, "another sound"],
+    [[], false, "none at all"],
+  ]
+  for (const [films, fits, why] of rows) assert.equal(fitTogether(films), fits, why)
+})
+
+test("a job's films are joined into one, each after the one before, with nothing made anew", async t => {
+  const home = folder(t), to = join(home, "one.mp4")
+  const short = await remake(join(home, "short.mp4"), { seconds: 10 })
+  assert.equal(await joinFilms([FILM, short], to), true)
+  const [whole, first, second] = await Promise.all([to, FILM, short].map(async file => inside(readFileSync(file))))
+  assert.equal(whole!.pictures.length, first!.pictures.length + second!.pictures.length)
+  near(whole!.pictures[first!.pictures.length]!, 40, 0.15)
+  near(whole!.pictures.at(-1)!, 49.9, 0.15)
+  assert.ok(whole!.sounds.length >= first!.sounds.length + second!.sounds.length - 2)
+  assert.ok(whole!.pictures.every((at, i, all) => i === 0 || at > all[i - 1]!), "in order")
+  const film = await open(t, to)
+  near(film.seconds, 50, 0.2)
+  assert.equal(film.keys.length, 25, "and every fresh picture is still one")
 })

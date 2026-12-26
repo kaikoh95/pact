@@ -327,7 +327,7 @@ export async function start(o: {
     }
     closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
-    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now })
+    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, address: files.address })
     const proof = openProof({
       home, folder, private: store, record, hands, now,
       copies: home === usual ? join(homedir(), "Documents", "Pact copies") : join(home, "copies"),
@@ -750,6 +750,7 @@ export async function start(o: {
       ...suggest.handlers,
       ...recipes.handlers,
       ...proof.handlers,
+      ...films.handlers,
       ...sharing.handlers,
       ...theirs.handlers,
       ...macs.handlers,

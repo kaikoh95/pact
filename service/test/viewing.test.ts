@@ -4,7 +4,7 @@ import type { Hands } from "../src/hands.ts"
 import type { Wire } from "../src/line.ts"
 import { everything } from "../src/reach.ts"
 import { bundle, unbundle, writePacket } from "../src/sound.ts"
-import { openViewing } from "../src/viewing.ts"
+import { openViewing, pictureFor, type Picture, type Who } from "../src/viewing.ts"
 
 function world() {
   const told: { do: string; with: any }[] = [], shots: ((p: Buffer) => void)[] = []
@@ -29,10 +29,54 @@ function world() {
   }
 }
 const number = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
+const guest = { ...everything, whole: () => false }
+
+test("who sees the whole screen and who the job's window", () => {
+  const open = { window: true, locked: false, unlocking: false }, locked = { ...open, locked: true }, unlocking = { ...locked, unlocking: true }
+  const none = { ...open, window: false }, mac = { mac: true as const, window: false, locked: false, unlocking: false }
+  const rows: [Who, Parameters<typeof pictureFor>[1], Picture, string][] = [
+    ["you", open, "screen", "their own job, at the Mac's window or a browser of their own"],
+    ["guest", open, "window", "a friend, or whoever gives a second yes"],
+    ["shown", open, "screen", "a friend they show the whole screen for this visit"],
+    ["you", locked, "window", "a locked Mac shows nobody its screen"],
+    ["shown", locked, "window", "nor a friend who was shown it"],
+    ["guest", locked, "window", "and a friend keeps the window"],
+    ["you", unlocking, "lock", "unlocking it themself, they see the locked screen"],
+    ["shown", unlocking, "window", "which no friend sees"],
+    ["guest", unlocking, "window", "shown the screen or not"],
+    ["you", none, "nothing", "a job that has opened nothing yet"],
+    ["shown", none, "nothing", "for a friend too"],
+    ["you", { ...unlocking, window: false }, "lock", "the locked screen needs no window"],
+    ["you", mac, "screen", "their Mac with no job"],
+    ["you", { ...mac, locked: true }, "lock", "locked"],
+    ["shown", mac, "nothing", "is never a friend's"],
+    ["guest", mac, "nothing", "nor anyone else's"],
+  ]
+  for (const [who, at, picture, why] of rows) assert.equal(pictureFor(who, at), picture, why)
+})
+
+test("the person's own picture is the whole screen, whichever window the job is at, and a friend's goes with the window", async () => {
+  const w = world()
+  const own = w.viewing(w.wire, everything)
+  await own.live({ job: "lamp", on: true })
+  assert.deepEqual([w.last("live").window, w.last("live").whole], [0, true])
+  const asked = w.told.length
+  w.move(9)
+  assert.equal(w.told.filter(one => one.do === "live").length, w.told.slice(0, asked).filter(one => one.do === "live").length, "the screen is asked for once")
+  own.close()
+  const shown = w.viewing(w.wire, { ...everything, whole: () => true })
+  await shown.live({ job: "lamp", on: true })
+  assert.deepEqual([w.last("live").window, w.last("live").whole], [0, true], "a friend who is shown it")
+  shown.close()
+  const friend = w.viewing(w.wire, guest)
+  await friend.live({ job: "lamp", on: true })
+  assert.deepEqual([w.last("live").window, w.last("live").whole], [9, undefined])
+  friend.close()
+})
 
 test("live on sends the pictures of the job's window, and off stops them", async () => {
   const w = world()
-  const one = w.viewing(w.wire, everything)
+  const one = w.viewing(w.wire, guest)
   await one.live({ job: "lamp", on: true })
   assert.equal(w.last("live").window, 7)
   w.shoot()
@@ -53,7 +97,7 @@ test("a job with no window, or words that aren't the command's, are said plainly
 
 test("it follows the job to another window with the numbers going on, and stops when the job ends or the line does", async () => {
   const w = world()
-  const one = w.viewing(w.wire, everything)
+  const one = w.viewing(w.wire, guest)
   await one.live({ job: "lamp", on: true })
   w.shoot()
   w.move(9)
@@ -63,7 +107,7 @@ test("it follows the job to another window with the numbers going on, and stops 
   assert.deepEqual(w.sent.map((p) => new DataView(p.buffer, p.byteOffset).getUint32(1)), [1, 2], "nothing of the old window")
   w.end()
   assert.equal(w.last("live").window, null)
-  await w.viewing(w.wire, everything).live({ job: "lamp", on: true }).catch(() => {})
+  await w.viewing(w.wire, guest).live({ job: "lamp", on: true }).catch(() => {})
   w.move(7)
   await one.live({ job: "lamp", on: true })
   one.close()
@@ -74,7 +118,7 @@ test("it follows the job to another window with the numbers going on, and stops 
 test("whoever may no longer see it gets nothing more", async () => {
   const w = world()
   let may = true
-  const one = w.viewing(w.wire, { ...everything, may: () => may })
+  const one = w.viewing(w.wire, { ...guest, may: () => may })
   await one.live({ job: "lamp", on: true })
   may = false
   w.shoot()
@@ -123,7 +167,7 @@ test("while a call is on the window's line is kept to a pace, with a picture or 
 
 test("says when the picture of a number sent to this window was captured", async () => {
   const w = world()
-  const one = w.viewing(w.wire, everything)
+  const one = w.viewing(w.wire, guest)
   await one.live({ job: "lamp", on: true })
   w.shoot()
   assert.equal(one.drawn(1), 0)
