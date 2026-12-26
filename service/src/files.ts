@@ -13,7 +13,7 @@ const FILMS = 4
 const CUTS = 4
 const no = (why: "gone" | "changed" | "broken"): Found => ({ total: 0, type: why, bytes: new Uint8Array() })
 export const smallOf = (path: string) => `${path.replace(/\.mp4$/i, "")} small.mp4`
-const stampOf = (path: string) => {
+export const stampOf = (path: string) => {
   const stat = statSync(path, { throwIfNoEntry: false })
   return stat?.isFile() ? `${stat.size}-${Math.round(stat.mtimeMs)}` : undefined
 }

@@ -6,6 +6,7 @@
 // own pass, in two places that share nothing. What was kept before there were friends is where it was, and is read as it was.
 import type { Paired } from "./browser.ts"
 import type { Account, Tokens } from "./passport.ts"
+import { forgetSaving } from "./saving.ts"
 
 export type SignedIn = Account & { tokens: Tokens }
 
@@ -34,9 +35,9 @@ function store<T>(name: "macs" | "account" | "friends" | "ties", mode: IDBTransa
 
 export const keep = (paired: Paired) => store(placeOf(paired), "readwrite", macs => macs.put(paired)).then(() => {})
 export const kept = () => store("macs", "readonly", macs => macs.getAll() as IDBRequest<Paired[]>).then(all => all.filter(one => !one.known))
-export const forget = (meet: string) => store("macs", "readwrite", macs => macs.delete(meet)).then(() => {})
+export const forget = (meet: string) => store("macs", "readwrite", macs => macs.delete(meet)).then(() => forgetSaving({ meet }).catch(() => {}))
 export const keptAsFriend = () => store("friends", "readonly", macs => macs.getAll() as IDBRequest<Paired[]>).then(all => all.filter(one => one.known === true && one.as === "friend"))
-export const forgetFriend = (meet: string) => store("friends", "readwrite", macs => macs.delete(meet)).then(() => {})
+export const forgetFriend = (meet: string) => store("friends", "readwrite", macs => macs.delete(meet)).then(() => forgetSaving({ meet }).catch(() => {}))
 
 export const signedIn = () => store("account", "readonly", account => account.get("me") as IDBRequest<SignedIn | undefined>)
 export const keepSignedIn = (account: SignedIn) => store("account", "readwrite", kept => kept.put(account, "me")).then(() => {})

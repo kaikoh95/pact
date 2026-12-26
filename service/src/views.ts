@@ -4,7 +4,7 @@ import { why } from "../../engine/src/why.ts"
 import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { titleOf } from "./likes.ts"
-import { asRead } from "./recordings.ts"
+import { asRead, smaller } from "./recordings.ts"
 import { PRACTICE } from "./practice.ts"
 import { howOf, NO_RUNS, runsOf, type RecipeRuns } from "./recipe-runs.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
@@ -206,7 +206,7 @@ export function storeViews(views: Views, o: {
     const using = usingOf(store, job)
     const deeds = new Map(steps.map(step => [step.id, step]))
     const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended }) =>
-      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
+      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, ...smaller(file), file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),

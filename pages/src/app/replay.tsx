@@ -2,7 +2,7 @@ import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
-import { plays, through, useFile, wholeFile, type NoFilm } from "../wire.ts"
+import { begun, plays, through, unkeep, useFile, wholeFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Round } from "../look/skeleton.tsx"
@@ -108,6 +108,9 @@ function Film({ url, still, steps, failed, ref, ...rest }: Filmed & VideoHTMLAtt
   )
 }
 
+const savingWords = ({ share, waits }: { share: number; waits: boolean }) => `${waits ? "Waiting for your Mac" : "Saving"}, ${Math.round(share * 100)}%`
+const saveWords = (what: string, bytes: string, begun?: number) => (begun ? `${what}: go on from ${Math.floor(begun * 100)}%` : `${what}, ${bytes}`)
+
 function Player({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
@@ -116,23 +119,43 @@ function Player({ job }: { job: Job }) {
   const [deleted, setDeleted] = useState(false)
   const remove = useAction()
   const whole = wholeFile()
-  const [saving, setSaving] = useState<{ share: number; waits: boolean }>()
+  const [saving, setSaving] = useState<{ share: number; waits: boolean; small: boolean }>()
   const recordings = useRef(job.recordings)
   recordings.current = job.recordings
-  const [saved, setSaved] = useState<{ url: string; name: string }[]>([])
-  useEffect(() => () => saved.forEach((one) => URL.revokeObjectURL(one.url)), [saved])
-  const save = async () => {
-    const all: { url: string; name: string }[] = []
-    const join = () => send("joinFilm", { job: job.id })
-    const one = await through(join)
+  const [saved, setSaved] = useState<{ url: string; name: string; kept: string }[]>([])
+  // What this browser kept of it is let go only now: Safari reads it while it saves the file.
+  useEffect(() => () => saved.forEach((one) => (URL.revokeObjectURL(one.url), unkeep(one.kept))), [saved])
+  const [share, setShare] = useState<{ full?: number | undefined; small?: number | undefined }>({})
+  const partOf = (small: boolean, i = 0) => `${job.id} ${small ? "small" : "full"} ${i}`
+  useEffect(() => {
+    if (whole && !saving) void Promise.all([begun(partOf(false)), begun(partOf(true))]).then(([full, small]) => setShare({ full, small }))
+  }, [job.id, !saving])
+  const save = async (small: boolean) => {
+    const all: { url: string; name: string; kept: string }[] = []
+    const join = () => send("joinFilm", { job: job.id, ...(small && { small: true as const }) })
+    setSaved([])
+    setSaving({ share: 0, waits: false, small })
+    const one = await through(join).catch((error) => {
+      setSaving(undefined)
+      throw error
+    })
+    if (small && one.url === undefined) {
+      setSaving(undefined)
+      throw new Error("The parts of this recording don’t fit into one smaller file. Use Save.")
+    }
     const parts = one.url !== undefined && one.bytes !== undefined ? [{ url: one.url, bytes: one.bytes }] : job.recordings
     const bytes = parts.reduce((sum, film) => sum + film.bytes, 0)
     let before = 0
     try {
       for (const [i, film] of parts.entries()) {
-        const url = await whole!(async () => (await join()).url ?? recordings.current[i]?.url ?? film.url, (share, waits) => setSaving({ share: (before + share * film.bytes) / bytes, waits }))
+        const kept = partOf(small, i)
+        const find = async () => {
+          const now = await join()
+          return now.url !== undefined ? { url: now.url, stamp: now.stamp } : { url: recordings.current[i]?.url ?? film.url }
+        }
+        const url = await whole!(kept, find, (share, waits) => setSaving({ share: (before + share * film.bytes) / bytes, waits, small }))
         before += film.bytes
-        all.push({ url, name: filmName(job.title || "", i, parts.length) })
+        all.push({ url, name: filmName(job.title || "", i, parts.length), kept })
       }
     } catch (error) {
       all.forEach((one) => URL.revokeObjectURL(one.url))
@@ -146,6 +169,7 @@ function Player({ job }: { job: Job }) {
   const films = job.recordings
   const recorded = films.length > 0
   const last = films.at(-1)
+  const smallBytes = films.every((film) => film.small) ? films.reduce((sum, film) => sum + film.small!, 0) : 0
   const steps = job.steps.filter((step): step is Timed => step.second !== undefined).sort((a, b) => a.second - b.second)
   const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films)
 
@@ -278,9 +302,18 @@ function Player({ job }: { job: Job }) {
           </div>
           <div className="buttons">
             {whole ? (
-              <Act look="go" icon="download" onPress={save}>
-                {saving === undefined ? `Save, ${size(films.reduce((sum, film) => sum + film.bytes, 0))}` : `${saving.waits ? "Waiting for your Mac" : "Saving"}, ${Math.round(saving.share * 100)}%`}
-              </Act>
+              <>
+                {(saving === undefined || !saving.small) && (
+                  <Act look="go" icon="download" onPress={() => save(false)}>
+                    {saving ? savingWords(saving) : saveWords("Save", size(films.reduce((sum, film) => sum + film.bytes, 0)), share.full)}
+                  </Act>
+                )}
+                {smallBytes > 0 && (saving === undefined || saving.small) && (
+                  <Act icon="download" onPress={() => save(true)}>
+                    {saving ? savingWords(saving) : saveWords("Save smaller", size(smallBytes), share.small)}
+                  </Act>
+                )}
+              </>
             ) : (
               <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
                 Show in folder
@@ -307,6 +340,7 @@ function Player({ job }: { job: Job }) {
               onClick={() =>
                 void remove.run(async () => {
                   await send("tidy", { what: "recordings", ids: [job.id] })
+                  for (const small of [false, true]) job.recordings.forEach((_, i) => unkeep(partOf(small, i)))
                   setDeleted(true)
                   setAsking(false)
                 })

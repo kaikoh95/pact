@@ -8,6 +8,8 @@ import { newSigning, signEntry, type Signing } from "../../../sealed/src/sign.ts
 import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
 import { comeBy, NoFilm, type Phone, type PieceOptions, type Way, type Wire } from "../wire.ts"
+import { limits } from "../../../engine/src/limits.ts"
+import { forgetSaving, saving } from "../../../sealed/src/saving.ts"
 import { Dropped, fetchWhole, openCarry } from "./carry.ts"
 import { openDirect } from "./direct.ts"
 import { openSoundBack } from "./sound.ts"
@@ -224,6 +226,7 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
     }
   }
 
+  void forgetSaving({ before: Date.now() - limits.portal.savingDays * 86_400_000 }).catch(() => {})
   comeBy({
     ...browser,
     away: true,
@@ -252,8 +255,13 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
       return whole.buffer
     },
     through: (work) => carry.through(work),
-    async whole(find, got) {
-      const { parts, type } = await fetchWhole(carry, ask, find, got)
+    async begun(name) {
+      const here = await saving(mac.meet, name).begun().catch(() => undefined)
+      return here && here.bytes / here.total
+    },
+    unkeep: (name) => saving(mac.meet, name).clear().catch(() => {}),
+    async whole(name, find, got) {
+      const { parts, type } = await fetchWhole(carry, ask, find, got, saving(mac.meet, name))
       return URL.createObjectURL(new Blob(parts, { type }))
     },
     play: openPlayer,

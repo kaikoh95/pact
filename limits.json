@@ -79,7 +79,8 @@
     "codes": 5,
     "codeSeconds": 120,
     "homeCodeMinutes": 10,
-    "askSeconds": 120
+    "askSeconds": 120,
+    "savingDays": 7
   },
   "relay": {
     "passes": 100,

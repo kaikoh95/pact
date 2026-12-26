@@ -203,6 +203,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `portal.codeSeconds` | 120 | Seconds a pairing code works. |
 | `portal.homeCodeMinutes` | 10 | Minutes the code for a Home Screen copy works. |
 | `portal.askSeconds` | 120 | Seconds a browser's "let me in?" waits for an answer. |
+| `portal.savingDays` | 7 | Days a browser keeps the part it has of a recording that was not saved to the end. |
 | `relay.passes` | 100 | Passes the meeting point keeps for one Mac. |
 | `relay.turnedAway` | 64 | Connections turned away and still there, at once. |
 | `relay.packetBytes` | 65535 | Bytes of one sealed packet. |

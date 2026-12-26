@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
 import { ALL_FORMATS, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, FilePathTarget, Input, Mp4OutputFormat, Output } from "mediabunny"
 import type { Id, Print } from "../../engine/src/types.ts"
+import { smallOf, stampOf } from "./files.ts"
 import type { Recording } from "./contract.ts"
 import type { Do } from "./hand.ts"
 import { Away, TooLong, type Hands } from "./hands.ts"
@@ -43,6 +44,8 @@ export function freeFile(folder: string, name: string, ending: string, taken = n
 
 export const inside = (folder: string, path: string) => resolve(path).startsWith(resolve(folder) + sep)
 export const asRead = (path: string) => inside(homedir(), path) ? `~${resolve(path).slice(resolve(homedir()).length)}` : path
+
+export const smaller = (file: string): { small?: number } => { const stat = statSync(smallOf(file), { throwIfNoEntry: false }); return stat?.size ? { small: stat.size } : {} }
 
 export const roomIn: Room = async folder => {
   const disk = await statfs(folder)
@@ -354,17 +357,20 @@ export function openRecordings(o: {
 
   return {
     handlers: {
-      async joinFilm({ job }) {
-        const parts = (typeof job === "string" ? films(job) : []).filter(one => one.seconds !== undefined && existsSync(one.file))
-        if (!parts.length) throw new Sorry("This job has no recording.")
+      async joinFilm({ job, small }) {
+        const all = (typeof job === "string" ? films(job) : []).filter(one => one.seconds !== undefined && existsSync(one.file))
+        if (!all.length) throw new Sorry("This job has no recording.")
+        const parts = small !== true ? all : all.map(one => ({ ...one, file: smallOf(one.file), bytes: smaller(one.file).small ?? 0 }))
+        if (parts.some(one => !existsSync(one.file))) throw new Sorry("This recording has no smaller copy.")
         if (!o.address) return {}
-        if (parts.length === 1) return { url: o.address(parts[0]!.file), bytes: statSync(parts[0]!.file).size }
+        const given = (file: string) => ({ url: o.address!(file), bytes: statSync(file).size, stamp: stampOf(file)! })
+        if (parts.length === 1) return given(parts[0]!.file)
         const key = parts.map(one => one.file).join("\n")
         // one at a time: making one clears away the one before it
         const made = joining.get(key) ?? (last = last.then(() => oneFilm(parts))).finally(() => joining.delete(key))
         joining.set(key, made)
         const file = await made
-        return file ? { url: o.address(file), bytes: statSync(file).size } : {}
+        return file ? given(file) : {}
       },
     },
     on: job => running.has(job),

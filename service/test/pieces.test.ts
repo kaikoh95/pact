@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
+import { smallOf } from "../src/files.ts"
 import { openPieces } from "../src/pieces.ts"
-import { fitTogether, joinFilms, mayBegin, type Readiness } from "../src/recordings.ts"
+import { fitTogether, joinFilms, mayBegin, openRecordings, type Readiness } from "../src/recordings.ts"
 import { cutOff, FILM, inside, remake } from "./films.ts"
 
 const folder = (t: TestContext) => {
@@ -151,4 +152,28 @@ test("a job's films are joined into one, each after the one before, with nothing
   const film = await open(t, to)
   near(film.seconds, 50, 0.2)
   assert.equal(film.keys.length, 25, "and every fresh picture is still one")
+})
+
+test("a recording is given whole or as its smaller copy, with a stamp that tells one from the other", async t => {
+  const home = folder(t), parts = ["one.mp4", "two.mp4"].map(name => join(home, name))
+  for (const file of parts) writeFileSync(file, readFileSync(FILM))
+  const kept: Record<string, unknown[]> = { one: [parts[0]], two: parts, running: [] }
+  const off = () => () => {}, any = new Proxy({}, { get: () => off }) as never
+  const store = { get: (kind: string, id: string) => (kind === "job" ? { recordings: kept[id]!.map(file => ({ file, from: 0, started: 0, seconds: 40, bytes: 1 })) } : undefined), list: () => [], onChange: off } as never
+  const films = openRecordings({ folder: home, joined: join(home, "joined"), private: store, record: any, hands: any, jobs: any, now: () => 0, address: file => file })
+  t.after(() => films.close())
+  const give = (job: string, small?: true) => films.handlers.joinFilm({ job, ...(small && { small }) })
+  const full = await give("one")
+  assert.equal(full.url, parts[0])
+  await assert.rejects(give("one", true), /no smaller copy/)
+  await assert.rejects(give("running"), /no recording/)
+  await remake(smallOf(parts[0]!), { seconds: 10 })
+  await assert.rejects(give("two", true), /no smaller copy/, "one part of two has none")
+  await remake(smallOf(parts[1]!), { seconds: 10 })
+  const small = await give("one", true)
+  assert.equal(small.url, smallOf(parts[0]!))
+  assert.notEqual(small.stamp, full.stamp)
+  const joined = await give("two", true)
+  near((await open(t, joined.url!)).seconds, 20, 0.2)
+  assert.deepEqual(await give("two", true), joined, "asked again it is the same file")
 })
