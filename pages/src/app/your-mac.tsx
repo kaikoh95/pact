@@ -3,12 +3,13 @@ import { YOUR_MAC } from "../../../service/src/reach.ts"
 import { send, useView } from "../line.ts"
 import { Live } from "../live/live.tsx"
 import { useAction } from "../look/action.ts"
-import { Card, Problem, Switch } from "../look/button.tsx"
+import { Act, Card, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useCounted } from "../look/resumes.ts"
 import { Block, Row, Skeleton } from "../look/skeleton.tsx"
 import { away } from "../wire.ts"
 import { Page, PageSkeleton } from "./page.tsx"
-import { Link } from "./router.tsx"
+import { go, Link } from "./router.tsx"
 
 export function YourMacRow() {
   const me = useView("me")
@@ -47,6 +48,21 @@ export function YourMacRow() {
 }
 
 const BACK = { to: "/", words: "Now" }
+
+function JobNow() {
+  const stage = useView("stage")
+  const said = useCounted(stage?.line ?? "", stage?.resumes)
+  if (!stage) return null
+  return (
+    <p className="note your-mac-job" role="status">
+      {stage.control === "you" && stage.resumes === undefined ? "Pact’s job is paused while you use your Mac" : `Pact’s job: ${said}`}
+    </p>
+  )
+}
+
+// The picture itself stops as the page is left. A Mac with an older Pact knows no End, and goes on by itself after the quiet.
+const end = () => send("back", { job: YOUR_MAC }).catch(() => {}).then(() => go("/"))
+
 const picture = <Block shape="16 / 10" round={20} />
 
 export function YourMac() {
@@ -70,7 +86,7 @@ export function YourMac() {
   }
   const name = me.mac.name
   return (
-    <Page title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK}>
+    <Page title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK} side={<Act look="danger" className="your-mac-end" icon="x" onPress={end}>End</Act>}>
       {!me.mac.hands ? (
         <p className="note">The Pact app on {name} isn’t connected. Open it there to see its screen.</p>
       ) : typeof VideoDecoder === "undefined" ? (
@@ -82,6 +98,7 @@ export function YourMac() {
               {name} is asleep or locked. To unlock it, press Private field and type your Mac’s password. Pact doesn’t see or keep it.
             </p>
           )}
+          <JobNow />
           <Live mac job={YOUR_MAC} control="you" line="" still={why ? null : <Skeleton>{picture}</Skeleton>} no={setWhy} />
           <Problem why={why} />
         </>

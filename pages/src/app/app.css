@@ -20,6 +20,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .page-title, .page-side { min-width: 0 }
 .page-side { display: flex; justify-content: flex-end; margin-left: auto }
 .page-side .buttons { justify-content: flex-end }
+.page-head:has(.your-mac-end) { flex-wrap: nowrap }
+.page-side:has(.your-mac-end) { flex: none }
 #root > .home { top: max(12px, env(safe-area-inset-top)) }
 @media (min-width: 62em) {
   #root > .home { left: calc(50% + var(--rail) / 2); max-width: calc(100vw - var(--rail) - 24px) }

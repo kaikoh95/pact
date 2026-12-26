@@ -117,7 +117,7 @@ const now = () => {
 }
 export const again = now
 if (typeof window !== "undefined") {
-  takeCode() // before the page is loaded: the Mac app clears the address then
+  takeCode()
   addEventListener("online", now)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") now()

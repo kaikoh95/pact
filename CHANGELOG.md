@@ -2,7 +2,9 @@
 
 ## 0.1.23
 
-- When something on a page of Pact fails, the page says so and what went wrong, with Try again, and the menu stays. Before, the whole window went empty.
+- Pact’s window on the Mac no longer opens black, or goes empty when it changes from one page to another.
+- When something on a page of Pact fails, the page says so and what went wrong, with Try again and Go to Now, and the menu stays. Where the whole window fails it goes back to Now by itself. Before, it went empty.
+- Your Mac, in your phone or browser, has an End button. It closes the picture and lets a job that waited for you go on at once. The page says when a job is paused for you and counts down to it going on.
 - Why? scrolls inside a set height in History and on a running job too, as it did on a finished one. What was checked stays in sight under it.
 - The website says which Macs Pact runs on, and that Pact shows your AI what is on the screen. The privacy page says what happens to an invitation by email.
 

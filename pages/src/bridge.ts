@@ -15,11 +15,12 @@ export type FromApp =
   | { folder: string | null }
   | { call: "mute" | "end" }
 
-type Handler = { postMessage(message: ToApp): void }
+type Handler = { postMessage(message: ToApp): unknown }
 const app = (globalThis as { webkit?: { messageHandlers?: { pact?: Handler } } }).webkit?.messageHandlers?.pact
 
 export const inApp = Boolean(app)
-export const tell = (message: ToApp) => app?.postMessage(message)
+/** WebKit gives a promise back here, whatever its types say. An effect that returned it would have React call it to clean up. */
+export const tell = (message: ToApp): void => void app?.postMessage(message)
 export function hear(listen: (message: FromApp) => void) {
   const heard = (event: Event) => listen((event as CustomEvent<FromApp>).detail)
   addEventListener("pact", heard)

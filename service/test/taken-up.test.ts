@@ -12,6 +12,7 @@ import { openJobs } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
 import { endWords } from "../src/may-end.ts"
 import { openPrivate } from "../src/private.ts"
+import { YOUR_MAC } from "../src/reach.ts"
 import { openRecord } from "../src/record.ts"
 import { openViews } from "../src/views.ts"
 
@@ -115,4 +116,19 @@ test("a job is at work, and filmed, only while the person isn't using the Mac", 
   assert.equal(jobs.acting(job), true)
   await jobs.handlers.stop({ job })
   assert.deepEqual(heard, [true, false, true, false])
+})
+
+test("End on Your Mac lets the job go on at once, but not one they took over", async t => {
+  const { jobs, started } = world(t)
+  const { job } = await jobs.handlers.ask({ words: "Find a lamp" })
+  await started(1)
+  jobs.used(YOUR_MAC)
+  assert.equal(jobs.acting(job), false)
+  await jobs.handlers.back({ job: YOUR_MAC })
+  assert.equal(jobs.acting(job), true)
+  await jobs.handlers.take({ job })
+  jobs.used(YOUR_MAC)
+  await jobs.handlers.back({ job: YOUR_MAC })
+  assert.equal(jobs.acting(job), false)
+  await jobs.handlers.stop({ job })
 })

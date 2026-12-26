@@ -14,18 +14,23 @@ export function turn(waiting: Waiting[], holder: Id | undefined): Id | undefined
   return next?.id
 }
 
-/** used: they pressed a button or a key, which the record is told, and not only moved the pointer. */
-export type Screen = { is: "pact" } | { is: "theirs"; used: boolean; last: number } | { is: "returning"; used: boolean; from: number }
+/** used: they pressed a button or a key, which the record is told, and not only moved the pointer.
+ *  afar: all of it came from Your Mac in a browser of theirs, and nothing from the Mac itself. */
+export type Screen = { is: "pact" } | { is: "theirs"; used: boolean; last: number; afar?: true } | { is: "returning"; used: boolean; from: number; afar?: true }
 
 /** Whose the screen is after one piece of news: something the person did, or only the time. The same value comes back where nothing changed.
  *  secure: the Mac says keys may go where no tap hears them, so quiet proves nothing and the screen is not handed back. */
-export function yielding(was: Screen, news: { at: number; input?: "move" | "use"; secure?: boolean }): Screen {
-  if (news.input) return { is: "theirs", used: (was.is !== "pact" && was.used) || news.input === "use", last: news.at }
-  if (news.secure) return was.is === "returning" ? { is: "theirs", used: was.used, last: news.at } : was
-  if (was.is === "theirs") return news.at - was.last >= QUIET ? { is: "returning", used: was.used, from: news.at } : was
+export function yielding(was: Screen, news: { at: number; input?: "move" | "use"; afar?: boolean; secure?: boolean }): Screen {
+  const afar = was.is !== "pact" && was.afar && { afar: true as const }
+  if (news.input) return { is: "theirs", used: (was.is !== "pact" && was.used) || news.input === "use", last: news.at, ...(news.afar && (was.is === "pact" || was.afar) && { afar: true as const }) }
+  if (news.secure) return was.is === "returning" ? { is: "theirs", used: was.used, last: news.at, ...afar } : was
+  if (was.is === "theirs") return news.at - was.last >= QUIET ? { is: "returning", used: was.used, from: news.at, ...afar } : was
   if (was.is === "returning") return news.at - was.from >= NOTICE ? { is: "pact" } : was
   return was
 }
+
+/** They ended Your Mac: Pact may go on at once, unless somebody is at the Mac itself or keys may go where no tap hears them. */
+export const endsAfar = (screen: Screen, secure: boolean): boolean => screen.is !== "pact" && screen.afar === true && !secure
 
 /** How long until the time alone could change whose the screen is. */
 export function due(screen: Screen, at: number): number | undefined {

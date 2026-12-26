@@ -10,7 +10,7 @@ import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
 import { answers, brief, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question, Stage } from "./contract.ts"
 import { share } from "./places.ts"
-import { due, standing, turn, yielding, type Screen } from "./desktop.ts"
+import { due, endsAfar, standing, turn, yielding, type Screen } from "./desktop.ts"
 import { SCREEN, type Sight, type Told, type Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { arriving, keepsNotes, notesFor, offeredNotes, pickedNotes, tastes } from "./likes.ts"
@@ -18,6 +18,7 @@ import { asking, chosen, type Offered } from "./picking.ts"
 import { learning } from "./suggest.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
+import { YOUR_MAC } from "./reach.ts"
 import { regrant } from "./regrant.ts"
 import type { JobKept, Private, Went } from "./private.ts"
 import { hideText, visible } from "./private-fields.ts"
@@ -452,7 +453,7 @@ function openFloor(o: Deps) {
   }
 
   /** The person did something at the Mac, or time went by with nothing from them. */
-  function turned(news: { input?: "move" | "use" }, due = 0) {
+  function turned(news: { input?: "move" | "use"; afar?: boolean }, due = 0) {
     const was = screen
     screen = yielding(was, { at: Math.max(now(), due), ...news, secure })
     if (screen === was) return quiet ? undefined : wait()
@@ -1350,6 +1351,13 @@ function openFloor(o: Deps) {
       if (was) save(job)
     },
     async back({ job: id }) {
+      if (id === YOUR_MAC) {
+        if (!endsAfar(screen, secure)) return
+        screen = { is: "pact" }
+        wait()
+        const held = jobs.get(holding ?? "")
+        return held?.you && held.touched ? handBack(held) : all()
+      }
       const job = live(id)
       // they said so themselves: no quiet time and no notice
       if (holds(job)) {
@@ -1583,7 +1591,7 @@ function openFloor(o: Deps) {
     /** The person's own hand on the Mac from afar, which the Mac itself takes for Pact's. After they chose to take over nothing hands back by itself. */
     used(id: Id) {
       const job = jobs.get(id)
-      if (!job?.you || job.touched) turned({ input: "use" })
+      if (!job?.you || job.touched) turned({ input: "use", afar: id === YOUR_MAC })
     },
     secure: setSecure,
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },

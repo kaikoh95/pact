@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { due, NOTICE, QUIET, standing, turn, yielding, type Screen, type Waiting } from "../src/desktop.ts"
+import { due, endsAfar, NOTICE, QUIET, standing, turn, yielding, type Screen, type Waiting } from "../src/desktop.ts"
 
 test("the desktop stays with the job that holds it, and then goes to the one that joined first and can go", () => {
   const a: Waiting = { id: "a", joined: 1, able: true }, b: Waiting = { id: "b", joined: 2, able: true }, c: Waiting = { id: "c", joined: 3, able: true }
@@ -70,4 +70,19 @@ test("a job that could go and doesn't says why, and when it carries on", () => {
     ["it just got the desktop", { holds: true, screen: returning, begun: false }, { line: "Starting in a moment", resumes: 9000 + NOTICE }],
   ]
   for (const [name, o, want] of rows) assert.deepEqual(standing(o), want, name)
+})
+
+test("End lets Pact go on only where all of it came from afar", () => {
+  const pact: Screen = { is: "pact" }
+  const after = (...news: Parameters<typeof yielding>[1][]) => news.reduce(yielding, pact)
+  const far = { at: 1000, input: "use", afar: true } as const, near = { at: 1500, input: "move" } as const
+  const rows: [string, Screen, boolean, boolean][] = [
+    ["nothing to end", pact, false, false],
+    ["only from afar", after(far, { ...far, at: 2000 }), false, true],
+    ["during the notice", after(far, { at: 1000 + QUIET }), false, true],
+    ["somebody at the Mac since", after(far, near), false, false],
+    ["somebody at the Mac first", after(near, { ...far, at: 2000 }), false, false],
+    ["keys may go unheard", after(far), true, false],
+  ]
+  for (const [name, screen, secure, ends] of rows) assert.equal(endsAfar(screen, secure), ends, name)
 })

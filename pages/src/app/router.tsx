@@ -21,7 +21,9 @@ export function go(to: string, replace = false) {
   listeners.forEach((listener) => listener())
 }
 
-export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname.slice(BASE.length) || "/")
+const path = () => location.pathname.slice(BASE.length) || "/"
+export const atHome = () => path() === "/"
+export const usePath = () => useSyncExternalStore(subscribe, path)
 
 export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
   function follow(event: MouseEvent<HTMLAnchorElement>) {

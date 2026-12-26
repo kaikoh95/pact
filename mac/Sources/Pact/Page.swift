@@ -69,8 +69,8 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    // The page has its code by now. Out of the address it goes, and with it out of the history.
-    view.evaluateJavaScript("if (location.hash.startsWith('#code=')) history.replaceState(history.state, '', location.pathname + location.search)")
+    // The page takes its code out of the address itself. Done from here it could come first: WebKit can say this
+    // before the page's own script has run, which then finds no code and is shut out.
     loaded()
   }
 
