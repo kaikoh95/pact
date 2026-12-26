@@ -11,7 +11,7 @@ import { go, Link } from "./router.tsx"
 const VERSION = __PACT_VERSION__
 export const RELEASE = __PACT_RELEASE__
 
-function useNews() {
+export function useVersionNews() {
   const me = useView("me")
   const mine = me?.you === "mine" ? me.mac : undefined
   const mac = away() ? mine?.version : undefined, newer = mine?.newer
@@ -25,7 +25,7 @@ export const UPDATE = "/settings/update"
 export const VersionLine = () => <p className="note small version">Pact {VERSION}</p>
 
 export function RailVersion() {
-  const { news, newer, to } = useNews()
+  const { news, newer, to } = useVersionNews()
   if (news) {
     return (
       <Link className="rail-version small" to={to ? UPDATE : "/settings"} aria-label={`Pact ${VERSION}. ${news === "newer" ? `A newer Pact is out: ${newer}` : "Your Mac has an older Pact"}: see Settings`}>
@@ -69,7 +69,7 @@ function UpdateCard({ to, onClose }: { to: string; onClose: () => void }) {
 }
 
 export function Versions({ open = false }: { open?: boolean }) {
-  const { mac, newer, news, to } = useNews()
+  const { mac, newer, news, to } = useVersionNews()
   const update = useView("update")
   useEffect(() => void send("newer", {}).catch(() => {}), [])
   const here = away() ? <>This page {VERSION}{mac && ` · Your Mac ${mac}`}</> : <>Pact {VERSION}</>

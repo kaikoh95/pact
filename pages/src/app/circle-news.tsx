@@ -4,6 +4,7 @@ import type { Told } from "../look/circle.tsx"
 import { cut, time } from "../look/words.ts"
 import { useCallNews } from "./call.tsx"
 import { newLines, roomNews } from "./news.ts"
+import { UPDATE, useVersionNews } from "./version.tsx"
 
 /** Someone else's Mac that this browser can open: a job they let it into, or one it says a second yes for. */
 export type Theirs = { id: string; name: string; second?: true; open: () => void }
@@ -28,8 +29,10 @@ export function useNews(path: string, open: (path: string) => void): { list: Tol
   const promises = useView("promises")
   const others = useTheirs()
   const call = useCallNews(path, open)
+  const version = useVersionNews()
   const [, first, id] = path.split("/")
   const fresh: Told[] = [
+    ...(version.to && path !== UPDATE ? [{ id: "newer", title: version.news === "newer" ? `A newer Pact is out: ${version.newer}` : `${cut(me?.mac.name ?? "Your Mac")} has an older Pact: ${version.mac}`, note: "Update", open: () => open(UPDATE) }] : []),
     ...others.filter((one) => !one.second).map((one) => ({ id: `let in ${one.id}`, title: `${cut(one.name)} let you into a job`, note: `on ${cut(one.name)}’s Mac`, open: one.open })),
     ...(promises?.open ?? []).filter((one) => one.news && path !== `/promises/${one.id}`).map((one) => ({ id: `promise ${one.id}`, title: cut(one.title), note: one.news?.words, open: () => open(`/promises/${one.id}`) })),
     ...roomNews(circles, path).map((one) => ({ id: `room ${one.circle}`, title: one.words, note: newLines(one.lines), open: () => open(`/circles/${one.circle}`) })),

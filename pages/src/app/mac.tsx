@@ -14,7 +14,9 @@ import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
+import { Link } from "./router.tsx"
 import { Tabs } from "./tabs.tsx"
+import { UPDATE, useVersionNews } from "./version.tsx"
 
 type Kept = Machine["kept"][number]
 
@@ -150,6 +152,8 @@ type MachineRow = { id: string; browser?: Browser }
 function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
   const settings = useView("settings")
+  const version = useVersionNews()
+  const pact = useView("me")?.mac.version
   const { why, run } = useAction()
   const [open, setOpen] = useState(false)
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
@@ -162,12 +166,26 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
         <Icon name="laptop" size={22} />
         <span>
           <b>{name}</b>
-          <span className="note">This Mac{state ? `. ${state}` : ""}</span>
+          <span className="note">
+            This Mac{state ? `. ${state}` : ""}
+            {pact ? ` · Pact ${pact}` : ""}
+            {version.to ? " · Update ready" : ""}
+          </span>
         </span>
         <Icon name={open ? "chevron-down" : "chevron-right"} size={20} />
       </button>
       {open && (
         <div className="machine-more">
+          {version.to && (
+            <section aria-labelledby="newer">
+              <div className="row">
+                <h2 id="newer">{version.news === "newer" ? `A newer Pact is out: ${version.newer}` : `This Mac has an older Pact: ${version.mac}`}</h2>
+                <Link className="btn go" to={UPDATE}>
+                  Update
+                </Link>
+              </div>
+            </section>
+          )}
           {!machine && (
             <Skeleton>
               <MacSkeleton />
