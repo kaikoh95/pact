@@ -48,7 +48,7 @@ export const signers: Record<Body["kind"], readonly As[]> = {
   "question.asked": ["pact"], "question.answered": ["person"], "steer.given": ["person"],
   "control.taken": ["person", "guest"], "control.returned": ["person", "guest"], "private.done": ["person"],
   "passport.paused": ["person"], "passport.resumed": ["person"], "recording.kept": ["gate"],
-  "checkpoint.signed": ["person", "gate"], "pact.closed": ["person", "gate"],
+  "checkpoint.signed": ["person", "gate"], "pact.closed": ["person", "gate"], "pact.reopened": ["person"],
   "person.made": ["person"], "device.added": ["person"], "device.removed": ["person"],
   "limits.set": ["person"], "recipe.signed": ["person"], "recipe.ended": ["person"], "wider.asked": ["person"],
   "update.approved": ["person"], "update.ended": ["gate"],

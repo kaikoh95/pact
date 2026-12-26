@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { append, check, write } from "../src/record.ts"
 import { hash, sign, signed } from "../src/crypto.ts"
+import { verdict } from "../src/verify.ts"
 import type { Entry, Kept } from "../src/types.ts"
 import { action, device, gate, gatekeeper, job, Log, mac, opened, other, pact, passport, person } from "./fixtures.test.ts"
 
@@ -182,6 +183,25 @@ test("the rules are read with each entry's own time", () => {
   assert.equal(check(log.entries).ok, true)
   const late = append(log.entries.at(-1), log.event(pact, { kind: "action.asked", action: action("a2", "harmless") }), 100, gate.secret)
   assert.deepEqual(check([...log.entries, late]), { ok: false, n: 5, problem: "rule", why: "The job ran out." })
+})
+test("closed, taken up again and closed again is one whole record, and nothing follows a close but that", () => {
+  const closed = { kind: "pact.closed", outcome: "done", result: "a".repeat(64) } as const
+  const steer = { kind: "steer.given", words: "a".repeat(64) } as const
+  const log = sample()
+  log.add(gatekeeper, closed)
+  log.checkpoint()
+  const first = log.entries.length
+  assert.deepEqual(check([...log.entries, append(log.entries.at(-1), log.event(person, steer), 10, gate.secret)]), { ok: false, n: first + 1, problem: "rule", why: "The job is closed." })
+  log.add(person, { kind: "pact.reopened", until: 1_000_000 })
+  assert.match(verdict({ pact: 1, entries: log.entries }).lines[0]!, /has no end/)
+  log.add(person, steer)
+  log.add(person, closed)
+  log.checkpoint()
+  assert.deepEqual(check(log.entries, log.kept()), { ok: true, upTo: log.entries.length - 1 })
+  assert.equal(verdict({ pact: 1, entries: log.entries }).lines[0], `${log.entries.length} entries. Nothing was changed.`)
+  const edited = copy(log.entries)
+  edited[first - 2]!.event.body = { ...closed, outcome: "failed" }
+  assert.equal(check(edited, log.kept()).ok, false)
 })
 test("another problem with the same entry comes before the rule it breaks", () => {
   const log = cheat(false)

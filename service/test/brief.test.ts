@@ -13,9 +13,9 @@ test("it says who it works for, and when and where that is", () => {
 
 test("only what there is gets a line", () => {
   const words = brief(plain)
-  for (const part of ["at most", "Ana likes", "Ana said since", "recipe", "earlier job", "interrupted"]) assert.ok(!words.includes(part), part)
-  const all = brief({ ...plain, most: "$30.00", likes: ["Brass"], recipe: { name: "Lamp", steps: ["Open the shop"] }, before: { wish: "A lamp", result: "Bought" }, soFar: ["Opened the shop"], said: ["the cheaper one"] })
-  for (const part of ["at most $30.00", "- Brass", "“Lamp”", "- Open the shop", "They asked: A lamp", "It ended with: Bought", "- Opened the shop", "- the cheaper one"]) assert.ok(all.includes(part), part)
+  for (const part of ["at most", "Ana likes", "Ana said since", "recipe", "earlier job", "had ended", "interrupted"]) assert.ok(!words.includes(part), part)
+  const all = brief({ ...plain, most: "$30.00", likes: ["Brass"], recipe: { name: "Lamp", steps: ["Open the shop"] }, before: { wish: "A lamp", result: "Bought" }, ended: "Lamp B costs $24", soFar: ["Opened the shop"], said: ["the cheaper one"] })
+  for (const part of ["at most $30.00", "- Brass", "“Lamp”", "- Open the shop", "They asked: A lamp", "It ended with: Bought", "This job had ended", "It ended with: Lamp B costs $24", "- Opened the shop", "- the cheaper one"]) assert.ok(all.includes(part), part)
 })
 
 test("what somebody wrote stays on its own line, so it can't pose as a heading or a line of the brief", () => {

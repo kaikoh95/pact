@@ -165,6 +165,8 @@ export function silence(was: Quiet, signs: number | undefined, at: number): Quie
   return { ...(signs !== undefined && { signs }), still, seen: at, hung: still >= SILENT }
 }
 const RAN_OUT = "This job ran out of time"
+const NO_RESULT = "Nothing was written down."
+const PUT_BACK = "Your limits had been changed outside Pact, so it went back to the ones you signed."
 const RECIPE_STOPPED: Record<Stuck, string> = { gone: "the page has changed", unknown: "that may or may not have happened", refused: "that wasn't allowed", same: "nothing changed", said: "you said something" }
 
 const DONE: Partial<Record<Went["meaning"], (at: string) => string>> = {
@@ -279,8 +281,8 @@ function openFloor(o: Deps) {
   }
 
   function save(job: Going) {
-    // one that has ended is only changed where it is kept, by keep(): what this holds of it is old
-    if (job.end ? !jobs.has(job.id) : closing) return wake(job)
+    // one that has ended is only changed where it is kept, by keep(): what this holds of it is old, also once the job was taken up again
+    if (job.end ? jobs.get(job.id) !== job : closing) return wake(job)
     if (!job.end && job.asleep === undefined) askToUnlock(job)
     if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
@@ -563,6 +565,7 @@ function openFloor(o: Deps) {
       if (!how.told) say(job, words, "pact", "result")
     }
     job.kept.ended = now()
+    delete job.kept.endedWith
     if (how.again) job.kept.again = how.again
     if (outcome === "done" && by === "gate") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
     for (const window of job.windows) owners.delete(window)
@@ -718,13 +721,15 @@ function openFloor(o: Deps) {
   function briefing(job: Going, browser: string) {
     const me = store.get("me", "me")!
     const { currency } = store.get("limits", "limits")!
+    // jobs kept from before a line to an ended job took that job up again
     const before = job.kept.after ? store.get("job", job.kept.after) : undefined
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words),
       ...(job.most && { most: written(job.most, currency) }),
-      ...(before && { before: { wish: before.wish, result: before.result ?? "Nothing was written down." } }),
+      ...(before && { before: { wish: before.wish, result: before.result ?? NO_RESULT } }),
+      ...(job.kept.endedWith !== undefined && { ended: job.kept.endedWith }),
       ...(done.length && { soFar: done }),
       ...(job.kept.follows && { recipe: { name: job.kept.follows.name, steps: job.kept.follows.steps, ...(job.kept.follows.stuck && { stuck: job.kept.follows.stuck }), ...(o.theirs?.quoted(job.kept.follows.recipe) !== undefined && { quoted: o.theirs.quoted(job.kept.follows.recipe)! }) } }),
       ...(job.kept.asked && { asked: job.kept.asked }),
@@ -808,7 +813,7 @@ function openFloor(o: Deps) {
       const rest = before && kept.result?.startsWith(before) ? kept.result.slice(before.length).trim() : kept.result
       kept.line = now
       kept.result = [now, rest].filter(Boolean).join("\n\n")
-      const old = store.list("message", id).find(message => message.about === "result")
+      const old = store.list("message", id).findLast(message => message.about === "result")
       const message: Message = { id: old?.id ?? newId(), from: "pact", at: old?.at ?? o.now(), about: "result", words: kept.result }
       store.put("message", message.id, message, id)
     })
@@ -1022,7 +1027,7 @@ function openFloor(o: Deps) {
     }
     const job = going(id, kept, grant, lasts, most)
     arm(job)
-    if (putBack) say(job, "Your limits had been changed outside Pact, so it went back to the ones you signed.", "pact")
+    if (putBack) say(job, PUT_BACK, "pact")
     if (following) job.filled = Object.values(following.filled)
     if (promise?.asleep !== undefined) job.asleep = promise.asleep
     save(job)
@@ -1043,10 +1048,58 @@ function openFloor(o: Deps) {
     return id
   }
 
+  const theirLines = (id: Id) => store.list("message", id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words)
+
+  /** A line to a job of their own that has ended takes that same job up again. What ended with something else stays
+   *  ended and is followed by a new job: a promise, a part of a list, a job of a shared job, a small job. */
+  const goesOn = (kept: JobKept) => over(kept.state) && !kept.apart && !kept.part && !kept.promise && kept.room === undefined
+
+  function takeUp(kept: JobKept, words: string, spoken = false) {
+    const id = kept.id
+    const left = unwritten.get(id)
+    if (left) writeDown(id, left.outcome, left.write)
+    const still = unwritten.get(id)
+    if (still) throw new Sorry(`Pact couldn't go on with this job, because ${because(still.error)}.`)
+    const putBack = o.limitsPutBack?.()
+    const ended = record.state(id)
+    // the record is only added to: its end stays where it is, and this says that the same job goes on after it
+    if (ended.status === "closed") record.write(id, "person", { kind: "pact.reopened", until: NO_END })
+    if (ended.control === "person") record.write(id, "person", { kind: "control.returned" })
+    // a passport that was reset since has another key, and a pause since was never written into a job that had ended
+    if (!Object.hasOwn(ended.passports, keys.pact.id)) {
+      record.write(id, "person", { kind: "passport.added", passport: { pact: keys.pact.id, person: keys.person.id, key: keys.pact.key, avatar: store.get("me", "me")!.avatar, ai: o.ais.pick()?.brain.name ?? "" } })
+    }
+    const state = record.state(id)
+    if (state.passports[keys.pact.id]!.paused !== paused) record.write(id, "person", { kind: paused ? "passport.paused" : "passport.resumed" })
+    // a fresh grant, as a new job gets one, under the limits as they are now. What was paid before still counts under it.
+    const old = state.grants[kept.grant ?? ""] ?? Object.values(state.grants)[0]
+    const grant = newId()
+    const carries = old !== undefined && old.to === keys.pact.id && !Object.values(state.grants).some(one => one.after === old.id)
+    if (old && !old.ended) record.write(id, "person", { kind: "grant.ended", grant: old.id })
+    record.write(id, "person", {
+      kind: "grant.given",
+      grant: { id: grant, from: keys.person.id, to: keys.pact.id, ...(old?.most && { most: old.most }), limits: store.keep(JSON.stringify(store.get("limits", "limits")!), id), until: NO_END, ...(carries && { after: old.id }) },
+    })
+    kept.endedWith = kept.result ?? NO_RESULT
+    delete kept.result
+    delete kept.ended
+    delete kept.again
+    kept.grant = grant
+    if (kept.follows) kept.follows.alone = false
+    const job = going(id, kept, grant, NO_END, old?.most)
+    job.heard.push(...theirLines(id))
+    for (const step of store.list("step", id)) {
+      if (step.what && (step.state === "done" || step.state === "unknown")) job.did.set(step.what, { at: step.at, result: step.state })
+    }
+    arm(job)
+    if (putBack) say(job, PUT_BACK, "pact")
+    try { steer(job, words, spoken) } finally { void start(job) }
+  }
+
   function restore(kept: JobKept) {
     const state = record.state(kept.id)
     // cut off between writing that it ended and noting it in the list
-    const closed = record.entries(kept.id).map(entry => entry.event.body).find(body => body.kind === "pact.closed")
+    const closed = state.status === "closed" ? record.entries(kept.id).map(entry => entry.event.body).findLast(body => body.kind === "pact.closed") : undefined
     if (closed?.kind === "pact.closed") {
       const outcome = closed.outcome === "done" || closed.outcome === "stopped" ? closed.outcome : closed.outcome === "expired" ? "stopped" : "failed"
       const line = wentWords(outcome, kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[outcome]
@@ -1056,7 +1109,7 @@ function openFloor(o: Deps) {
     if (!grant) throw new Error("no grant")
     const job = going(kept.id, kept, grant.id, grant.until, grant.most)
     job.you = state.control === "person"
-    job.heard.push(...store.list("message", job.id).filter(message => message.about === "steer" || message.about === "answer").map(message => message.words))
+    job.heard.push(...theirLines(job.id))
     if (job.kept.promise) {
       job.asleep = job.kept.promise.asleep ? job.kept.line : "Waiting for its look"
       job.kept.promise = { ...job.kept.promise, asleep: true }
@@ -1178,6 +1231,7 @@ function openFloor(o: Deps) {
       const before = jobs.get(text(id, 100))
       if (before) expire(before)
       const kept = store.get("job", id)
+      if (kept && goesOn(kept)) return void takeUp(kept, said)
       if (kept && over(kept.state)) return { job: create({ words: said, after: id, ...(kept.room !== undefined && !o.mayWork?.(kept.room) && { room: kept.room }) }) }
       const job = live(id)
       const question = questions.of(job.id)
@@ -1411,6 +1465,7 @@ function openFloor(o: Deps) {
     onLocked(listen: () => void) { lockings.add(listen); return () => { lockings.delete(listen) } },
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)
+      if (kept && goesOn(kept)) return void takeUp(kept, hideText(words.trim()), true)
       if (id === undefined || !kept || over(kept.state)) {
         return { job: create({ words, ...(kept && { after: id }) }, undefined, true) }
       }

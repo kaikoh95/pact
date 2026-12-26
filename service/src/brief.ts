@@ -19,6 +19,7 @@ export type Briefing = {
     quoted?: string
   }
   before?: { wish: string; result: string }
+  ended?: string
   soFar?: string[]
   said?: string[]
   onCall?: true
@@ -49,6 +50,7 @@ export function brief(o: Briefing): string {
     o.recipe && !o.recipe.quoted && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,
     o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
     o.before && `This goes on from an earlier job.\nThey asked: ${flat(o.before.wish)}\nIt ended with: ${flat(o.before.result)}`,
+    o.ended !== undefined && `This job had ended, and ${name} has said more since, so it goes on.\nIt ended with: ${flat(o.ended)}`,
     o.soFar?.length && `This job was interrupted, and you are carrying it on. Look at how things are before you go on, because some of this may not have worked. Done so far:\n${listed(o.soFar)}`,
     o.asked && `The AI before you stopped and told them: ${flat(o.asked)}`,
     o.said?.length && `What ${name} said since, in this order. The latest counts most:\n${listed(o.said)}`,

@@ -211,6 +211,9 @@ export function why(entries: Entry[], words: Words): Why[] {
         if (body.outcome === "stopped" && by.as === "person") line("you", "You stopped it")
         else if (body.outcome !== "done") line("pact", ended[body.outcome] ?? "The job ended")
         break
+      case "pact.reopened":
+        line("you", "You took it up again")
+        break
     }
   }
   for (const [id, from] of here) {

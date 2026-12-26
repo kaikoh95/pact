@@ -251,6 +251,44 @@ test("after it is closed, only what was allowed gets done, plus the recording an
   const last = log.entries.at(-1)!
   put(log, person, { kind: "checkpoint.signed", n: last.n, head: last.hash })
 })
+const reopen = (until = 1_000_000) => ({ kind: "pact.reopened", until }) as const
+const noReopen: [string, Signer, Body, RegExp, boolean][] = [
+  ["of a job that hasn't ended", person, reopen(), /has ended/, false],
+  ["by its Pact", pact, reopen(), /signed/, true],
+  ["by the gate", gatekeeper, reopen(), /signed/, true],
+  ["by a guest", { as: "guest", id: "ben" }, reopen(), /signed/, true],
+  ["by somebody else", stranger, reopen(), /signed/, true],
+  ["to an end that has passed", person, reopen(10), /still to come/, true],
+]
+for (const [name, by, body, pattern, closed] of noReopen) {
+  test(`there is no taking up again ${name}`, () => {
+    const log = busy()
+    if (closed) put(log, gatekeeper, close)
+    refused(log, by, body, pattern)
+  })
+}
+test("a closed job is taken up again by its person, acts, and is closed and taken up again", () => {
+  const log = busy()
+  put(log, gatekeeper, close)
+  refused(log, pact, ask("a4"), /closed/)
+  assert.equal(put(log, person, reopen(100)).status, "open")
+  put(log, pact, ask("a4"))
+  put(log, person, { kind: "steer.given", words })
+  assert.equal(put(log, person, close).status, "closed")
+  refused(log, person, { kind: "steer.given", words }, /closed/)
+  assert.equal(put(log, person, reopen(100)).status, "open")
+  assert.equal(log.entries[4]!.event.body.kind, "action.asked", "what came before stays")
+})
+test("a job that ran out gets a fresh span when it is taken up again", () => {
+  const log = busy()
+  put(log, gatekeeper, { ...close, outcome: "expired" }, 200)
+  assert.equal(put(log, person, reopen(1000), 200).terms!.until, 1000)
+  refused(log, pact, ask("a4"), /grant ran out/, 200)
+  put(log, person, { kind: "grant.ended", grant: "g1" }, 200)
+  put(log, person, { kind: "grant.given", grant: { ...grant, id: "g2", until: 1000, after: "g1" } }, 200)
+  put(log, pact, { kind: "action.asked", action: action("a4", "harmless", { grant: "g2" }) }, 200)
+  refused(log, person, { kind: "steer.given", words }, /ran out/, 1000)
+})
 test("after it ran out, a refusal and the closing can still be written", () => {
   const log = busy()
   put(log, gatekeeper, done("a1"), 200)
