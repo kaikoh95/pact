@@ -6,6 +6,7 @@ import { useAction } from "./action.ts"
 import { Act, Button, Problem } from "./button.tsx"
 import { OwnFace, type Mood } from "./face.tsx"
 import { Icon } from "./icon.tsx"
+import { onMac } from "./macs.ts"
 import { ended, STATES } from "./words.ts"
 
 export type Presence = "solid" | "see" | "behind"
@@ -148,8 +149,14 @@ export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: 
             <button type="button" className="list-job" onClick={() => onJob(job.id)}>
               <b>{job.title || "Untitled"}</b>
               <span>{job.state === "asking" || job.state === "yours" ? STATES[job.state] : job.line}</span>
+              {job.on && (
+                <span className="on-mac" data-away={job.on.away || undefined}>
+                  <Icon name="laptop" size={14} />
+                  {onMac(job.on)}
+                </span>
+              )}
             </button>
-            {i < 4 && <Steps id={job.id} />}
+            {i < 4 && !job.on && <Steps id={job.id} />}
           </li>
         ))}
       </ul>

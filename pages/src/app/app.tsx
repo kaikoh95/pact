@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
@@ -53,8 +53,8 @@ function Under({ path }: { path: string }) {
   )
 }
 
-function Rail({ path, extra }: { path: string; extra: ReactNode }) {
-  const now = useView("now")
+function Rail({ path }: { path: string }) {
+  const now = useView("allNow")
   const unseen = unseenIn(useView("circles")).lines
   const news = useView("promises")?.news ?? 0
   const [passport, setPassport] = useState(false)
@@ -90,7 +90,6 @@ function Rail({ path, extra }: { path: string; extra: ReactNode }) {
       <div className="rail-end">
         <ThemeButton />
         <RailVersion />
-        {extra}
       </div>
     </header>
   )
@@ -153,7 +152,7 @@ function route(path: string) {
   return <Nowhere />
 }
 
-export function App({ extra }: { extra?: ReactNode }) {
+export function App() {
   const line = useLine()
   if (line === "shut out") {
     return (
@@ -164,7 +163,7 @@ export function App({ extra }: { extra?: ReactNode }) {
       </main>
     )
   }
-  return <Inside lost={line === "coming back"} extra={extra} />
+  return <Inside lost={line === "coming back"} />
 }
 
 function useLookAgain() {
@@ -184,7 +183,7 @@ function useLookAgain() {
   }, [unready])
 }
 
-function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
+function Inside({ lost }: { lost: boolean }) {
   const path = usePath()
   useLook()
   useLookAgain()
@@ -221,7 +220,7 @@ function Inside({ lost, extra }: { lost: boolean; extra: ReactNode }) {
   return (
     <>
       <Home />
-      <Rail path={path} extra={extra} />
+      <Rail path={path} />
       <main>
         {!(lost && updating) && <ClosingAsk />}
         <CallKeeper />

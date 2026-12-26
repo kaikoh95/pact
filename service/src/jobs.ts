@@ -1407,6 +1407,7 @@ function openFloor(o: Deps) {
     showsAnew(job: Id) { const going = jobs.get(job); if (going) tellUnlocking(going) },
     onUnlocking(listen: (job: Id) => void) { unlockings.add(listen); return () => { unlockings.delete(listen) } },
     locked: () => world.locked,
+    awake: () => world.awake,
     onLocked(listen: () => void) { lockings.add(listen); return () => { lockings.delete(listen) } },
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)

@@ -9,6 +9,7 @@ import { useAction } from "./action.ts"
 import { Act, Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
 import { useKeepPlace } from "./keep.ts"
+import { onMac } from "./macs.ts"
 import { time } from "./words.ts"
 import { WhoPays, type Shares } from "./shares.tsx"
 
@@ -38,6 +39,8 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
     return send("answer", { question: question.id, yes, ...more, ...(signed && { signed }) })
   }
   const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
+  // A yes or no that is signed belongs to the device it is pressed on, so it is pressed on the Mac that holds the job.
+  const there = question.on && (question.kind === "yes" || question.kind === "yours" || !!question.private) ? question.on.name : undefined
 
   const answer = (work: () => Promise<unknown>) =>
     void run(async () => {
@@ -69,6 +72,12 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
         ) : (
           <p className="ask-job">{question.jobTitle}</p>
         ))}
+      {question.on && !inJob && (
+        <span className="on-mac" data-away={question.on.away || undefined}>
+          <Icon name="laptop" size={14} />
+          {onMac(question.on)}
+        </span>
+      )}
       <Title className="ask-title">{question.title}</Title>
       {question.lines.slice(0, theirs === undefined ? undefined : -1).map((line, i) => (
         <p key={i} className="ask-line">
@@ -98,41 +107,57 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           <span>{KEPT[question.private]}</span>
         </p>
       )}
-      {question.choices && (
-        <div className="ask-choices">
-          {question.choices.map((choice) => (
-            <Button key={choice} busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, words: choice }))}>
-              {choice}
-            </Button>
-          ))}
-        </div>
+      {!there && (
+        <>
+          {question.choices && (
+            <div className="ask-choices">
+              {question.choices.map((choice) => (
+                <Button key={choice} busy={stuck} onClick={() => answer(() => send("answer", { question: question.id, words: choice }))}>
+                  {choice}
+                </Button>
+              ))}
+            </div>
+          )}
+          {question.kind === "open" && (
+            <form className="ask-say" onSubmit={say}>
+              <input className="field" aria-label="Your answer" placeholder="Your answer" value={words} onChange={(event) => setWords(event.target.value)} />
+              <Button submit look="go" busy={stuck}>
+                {question.yes}
+              </Button>
+            </form>
+          )}
+          {question.ahead && (
+            <label className="tick">
+              <input type="checkbox" checked={ahead} onChange={(event) => setAhead(event.target.checked)} />
+              <span>{question.ahead}</span>
+            </label>
+          )}
+          <div className="ask-buttons">
+            {question.no && (
+              <Button busy={stuck} onClick={() => answer(() => decide(false))}>
+                {question.no}
+              </Button>
+            )}
+            {question.kind !== "open" && question.kind !== "second" && !(question.kind === "yes" && question.choices) && (
+              <Button look="go" busy={stuck} disabled={shares === undefined} onClick={yes}>
+                {here ? "Type it here" : question.yes}
+              </Button>
+            )}
+          </div>
+        </>
       )}
-      {question.kind === "open" && (
-        <form className="ask-say" onSubmit={say}>
-          <input className="field" aria-label="Your answer" placeholder="Your answer" value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" busy={stuck}>
-            {question.yes}
-          </Button>
-        </form>
+      {there && (
+        <>
+          <p className="note">This one is answered on {there}, the Mac that does the job.</p>
+          {open && (
+            <div className="ask-buttons">
+              <Button look="go" onClick={open}>
+                Open
+              </Button>
+            </div>
+          )}
+        </>
       )}
-      {question.ahead && (
-        <label className="tick">
-          <input type="checkbox" checked={ahead} onChange={(event) => setAhead(event.target.checked)} />
-          <span>{question.ahead}</span>
-        </label>
-      )}
-      <div className="ask-buttons">
-        {question.no && (
-          <Button busy={stuck} onClick={() => answer(() => decide(false))}>
-            {question.no}
-          </Button>
-        )}
-        {question.kind !== "open" && question.kind !== "second" && !(question.kind === "yes" && question.choices) && (
-          <Button look="go" busy={stuck} disabled={shares === undefined} onClick={yes}>
-            {here ? "Type it here" : question.yes}
-          </Button>
-        )}
-      </div>
       <Problem why={why} />
     </div>
   )

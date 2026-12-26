@@ -7,7 +7,7 @@ import { keep, kept } from "../../../sealed/src/keep.ts"
 import { newSigning, signEntry, type Signing } from "../../../sealed/src/sign.ts"
 import { again } from "../line.ts"
 import { openPlayer } from "../look/player.ts"
-import { comeBy, NoFilm, type Phone, type PieceOptions, type Wire } from "../wire.ts"
+import { comeBy, NoFilm, type Phone, type PieceOptions, type Way, type Wire } from "../wire.ts"
 import { openDirect } from "./direct.ts"
 import { openSoundBack } from "./sound.ts"
 import { noticesFor } from "./notices.ts"
@@ -28,7 +28,7 @@ class Dropped extends Error {
   }
 }
 
-export function enter(mac: Paired): { there(): There; watch(changed: () => void): () => void } {
+export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut" | "addMac"> = {}): { there(): There; watch(changed: () => void): () => void } {
   let there: There = "looking"
   let line: Sealed | undefined
   let wire: Wire | undefined
@@ -219,6 +219,7 @@ export function enter(mac: Paired): { there(): There; watch(changed: () => void)
   }
 
   comeBy({
+    ...browser,
     away: true,
     sign: (log, by, body) => signEntry(mac.sign, log, by, body),
     phone,

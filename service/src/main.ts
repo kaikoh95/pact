@@ -8,7 +8,7 @@ import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
-import type { Machine, Views as Seen } from "./contract.ts"
+import type { Browser, Commands, MacCard, Machine, Views as Seen } from "./contract.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { aiName } from "./ai-name.ts"
@@ -71,6 +71,7 @@ import { openMemberHands } from "./member-hands.ts"
 import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
+import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, PASSED, pickMac } from "./all-macs.ts"
 import { NOT_A_MAC, openOwnMacs } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
 import { openTill } from "./till.ts"
@@ -227,12 +228,19 @@ export async function start(o: {
     closing.push(() => recipes.close())
     const month = () => { const from = new Date(now()); from.setDate(1); from.setHours(0, 0, 0, 0); return from.getTime() }
     let ownCircles: (() => void) | undefined
+    let allMacs: ReturnType<typeof openAllMacs> | undefined
+    let stirring = false
+    const stirMacs = () => {
+      if (stirring) return
+      stirring = true
+      later(0, () => { stirring = false; allMacs?.stir() })
+    }
     const macs = openMacs({
       at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
       kept: { get: () => store.get("main", "main"), put: value => store.put("main", "main", value), remove: () => store.remove("main", "main") },
       limits: all => void settings.limits(all).catch(() => {}),
-      line: () => { till.line(); ownCircles?.() },
-      changed: () => views.changed("macs"),
+      line: () => { till.line(); ownCircles?.(); allMacs?.lineBack() },
+      changed: () => { views.changed("macs"); stirMacs() },
       circles: () => ownCircles?.(),
       alone: () => till.alone(),
       was: { get: () => store.get("wasMain", "wasMain"), put: value => store.put("wasMain", "wasMain", value), remove: () => store.remove("wasMain", "wasMain") },
@@ -274,7 +282,7 @@ export async function start(o: {
     runs = jobs.pids
     let promiseOf: Pick<ReturnType<typeof openPromises>, "is" | "rest"> | undefined
     let stopJob: Handlers["stop"] | undefined
-    const running = () => ((views.value("now") as Seen["now"] | undefined)?.jobs ?? []).filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed" && !job.promise?.asleep).map(job => job.id)
+    const running = () => kept.now().jobs.filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed" && !job.promise?.asleep).map(job => job.id)
     const closingAsk = openClosing({
       running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home), now, changed: () => views.changed("closing"),
       putOff: () => { try { writeFileSync(join(home, UPDATE_LATER), "") } catch {} },
@@ -348,9 +356,23 @@ export async function start(o: {
           if ("circle" in details && got.start) ownMacs.came(details.circle, details.mac.id, from.id)
           return got
         },
+        async onMac(details, from) {
+          if (!ownMacs || !allMacs) throw new Sorry("Pact is still starting. Try again.")
+          ownMacs.asks(from)
+          return allMacs.onMac(from.id, details)
+        },
+        async macTells(details, from) {
+          if (!ownMacs || !allMacs) throw new Sorry("Pact is still starting. Try again.")
+          ownMacs.asks(from)
+          allMacs.told(from.id, details)
+        },
+        ask: details => askOn(details, false),
+        promise: details => promiseOn(details),
         voice: details => voices.handlers.voice(details),
         // A yes that this browser signs as spoken counts only if the call on it heard that yes. No window can claim one.
         answer: (details, from) => {
+          const far = farIn(details)
+          if (far) return allMacs!.pass<void>(far.mac, "answer", far.details)
           const aloud = (details?.signed?.body as { spoken?: unknown } | undefined)?.spoken === true
           if (aloud && !calls.signs(from.id, details.question)) throw new Sorry("Pact didn't hear a yes to that. Please press it instead.")
           try { jobs.answer(details, from, aloud || undefined) } catch (error) {
@@ -367,6 +389,8 @@ export async function start(o: {
     })
     closing.push(() => opened.close())
     let ownMacs: ReturnType<typeof openOwnMacs> | undefined
+    let askOn: (details: Commands["ask"][0], here: boolean) => Promise<Commands["ask"][1]> = async () => { throw new Sorry("Pact is still starting. Try again.") }
+    let promiseOn: (details: Commands["promise"][0]) => Promise<Commands["promise"][1]> = async () => { throw new Sorry("Pact is still starting. Try again.") }
     const circles = openCircles({ home, at: o.portal, private: store, now, befriended: opened.befriend })
     closing.push(() => circles.close())
     circleOf = circles.memberIn
@@ -385,6 +409,7 @@ export async function start(o: {
       const list = (value as { list?: { id: string; what: string }[] } | null | undefined)?.list
       if (!list) return
       const now = new Set(list.filter(one => one.what === "mine").map(one => one.id))
+      allMacs?.present((list as Browser[]).filter(one => one.what === "mine" && one.mac).map(one => ({ id: one.id, name: one.name, here: one.here })))
       const removed = [...paired ?? []].filter(id => !now.has(id))
       paired = now
       if (removed.length) {
@@ -660,6 +685,123 @@ export async function start(o: {
     views.provide("theirs", () => theirs.list())
     jobs.onEnded((job, outcome) => { if (outcome !== "stopped") theirs.ended(store.get("job", job)?.recipe, outcome === "done") })
 
+    const base: Partial<Handlers> = {
+      ...browsers.handlers,
+      ...circles.handlers,
+      ...shared.handlers,
+      ...chat.handlers,
+      ...promises.handlers,
+      ...offers.handlers,
+      ...eyes.handlers,
+      async ownMac() { throw new Sorry(NOT_A_MAC) },
+      async onMac() { throw new Sorry(NOT_A_MAC) },
+      async macTells() { throw new Sorry(NOT_A_MAC) },
+      async newer() { newer?.opened() },
+      ...(update && { update: details => update.handler(details) }),
+      async tryRoom() {
+        const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
+        if (on) return { circle: PRACTICE, room: on.id }
+        const people = practice.start()
+        const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try an example", people, rule: { by: "all" }, minutes: 120 })
+        return { circle: PRACTICE, room }
+      },
+      async invite(details) {
+        if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
+        return circles.handlers.invite!(details)
+      },
+      async circle(details) {
+        if (details.id !== PRACTICE) {
+          if (details.lostMac !== undefined && macs.toMain()) {
+            try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch {}
+          }
+          await circles.handlers.circle!(details)
+          if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
+          return
+        }
+        if (details.phone !== undefined && !details.leave) return practice.phone(details.phone)
+        if (!details.leave) throw new Sorry("Practice can only be removed.")
+        shared.forget(PRACTICE)
+        practice.remove()
+      },
+      ...settings.handlers,
+      ...jobs.handlers,
+      ...openFingers({ hands, jobs: { window: jobs.window, unlocking: jobs.unlocking, whole: jobs.whole, note: jobs.note, holds: job => jobs.holds(job) && friends.holder(job) === undefined }, mac: { locked: jobs.locked } }),
+      ...ais.handlers,
+      ...suggest.handlers,
+      ...recipes.handlers,
+      ...proof.handlers,
+      ...sharing.handlers,
+      ...theirs.handlers,
+      ...macs.handlers,
+      till: said => till.take(said),
+      limits: details => macs.toMain() ? till.limits(details as Partial<Limits>) : settings.handlers.limits!(details),
+      keepRecipe: details => theirs.keep(details),
+      ...voices.handlers,
+      tidy: ({ what, ids }) => machine.tidy(what, ids),
+      door: async () => ({ address: `${address}/#code=${door.code()}` }),
+      ...friends.handlers, // after the jobs' own
+      ...several.handlers, // after the others
+      closing: closingAsk.handler,
+    }
+
+    const card = (): MacCard => {
+      const now = kept.now()
+      return {
+        name: macName(), awake: jobs.awake(), locked: jobs.locked(), hands: hands.here, has: hasOf(store.list("recipe")),
+        ...(opened.meet() !== undefined && { meet: opened.meet()! }), jobs: now.jobs, asks: now.asks,
+      }
+    }
+    const everywhere = allMacs = openAllMacs({
+      later, main: () => !macs.toMain(), mainName: () => store.get("main", "main")?.name, card,
+      own: name => name === "now" ? kept.now() : name.startsWith("job/") ? kept.job(name.slice("job/".length)) : kept.history(name),
+      // What another Mac of the person passes on is done as this Mac's own window would do it, except a yes or no that
+      // must be signed: that is signed by the device it was pressed on, and no other Mac can stand in for it.
+      async run(what, { mac: _, ...details }) {
+        const command = Object.hasOwn(PASSED, what) ? base[what as keyof Commands] as ((details: unknown) => Promise<unknown>) | undefined : undefined
+        if (!command) throw new Sorry("Pact didn't understand that.")
+        if (what === "answer" && (store.get("question", String(details.question)) as { kind?: string } | undefined)?.kind === "yes") {
+          throw new Sorry(`Answer this on ${macName()}, or in a browser paired with it. A yes or no like this is signed where it is pressed.`)
+        }
+        return command(details)
+      },
+      toMain: { here: macs.here, ask: (what, details) => macs.ask(what, details), watch: macs.watch },
+      changed: name => views.changed(name),
+    })
+    closing.push(macs.watch("myMacs", view => everywhere.heardMacs(view)), macs.watch("forMac", slice => everywhere.heardForMac(slice)))
+    closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message") stirMacs() }), record.onWrite(stirMacs))
+    closing.push(hands.onTold(told => { if (told.told === "awake") stirMacs() }), hands.onHere(stirMacs), jobs.onLocked(stirMacs))
+    views.provide("myMacs", everywhere.views.myMacs)
+    views.provide("allNow", everywhere.views.allNow)
+    views.provide("allHistory/", everywhere.views.allHistory, everywhere.views.liveHistory)
+    views.provide("job/", name => farOf(name.slice("job/".length)) ? everywhere.views.job(name) : kept.job(name.slice("job/".length)), everywhere.views.liveJob)
+    views.provide("at/", everywhere.views.at, everywhere.views.liveAt)
+    views.provide("forMac", everywhere.views.forMac)
+
+    // Pact picks the Mac for a new ask, unless the person named one for it. What follows another job, or is for a
+    // shared job, stays on the Mac that holds that.
+    askOn = async ({ mac, ...details }, here) => {
+      const all = everywhere.lines()
+      if (mac !== undefined && typeof mac !== "string") throw new Sorry("Pact didn't understand that.")
+      if (all.length < 2 || details.room !== undefined || details.after !== undefined) return base.ask!(details)
+      const recipe = typeof details.recipe === "string" ? store.get("recipe", details.recipe) : undefined
+      const picked = pickMac(here ? all : all.map(({ here: _, ...one }) => one), needsOf(recipe), mac)
+      if ("no" in picked) throw new Sorry(picked.no)
+      if (picked.mac === everywhere.self()) return base.ask!(details)
+      return farGot(await everywhere.pass(picked.mac, "ask", details), picked.mac) as Commands["ask"][1]
+    }
+    promiseOn = async ({ mac, ...details }) => {
+      if (mac === undefined || mac === everywhere.self() || details.see) return base.promise!(details)
+      const picked = pickMac(everywhere.lines(), undefined, String(mac))
+      if ("no" in picked) throw new Sorry(picked.no)
+      return farGot(await everywhere.pass(picked.mac, "promise", details), picked.mac) as Commands["promise"][1]
+    }
+    const passing = (commands: Partial<Handlers>): Partial<Handlers> => Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (details: unknown, ...more: unknown[]) => {
+      const far = farIn(details)
+      if (!far) return (command as (...all: unknown[]) => Promise<unknown>)(details, ...more)
+      if (!Object.hasOwn(PASSED, name)) throw new Sorry(`That is done on ${everywhere.nameOf(far.mac)}, where the job is.`)
+      return everywhere.pass(far.mac, name as keyof Commands, far.details).then(got => farGot(got, far.mac))
+    }]))
+
     let address = ""
     const line = openLine({
       calls,
@@ -667,62 +809,7 @@ export async function start(o: {
       viewing: openViewing({ hands, jobs, direct: { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
       seen: browsers.seen,
       came: browsers.came,
-      commands: {
-        ...browsers.handlers,
-        ...circles.handlers,
-        ...shared.handlers,
-        ...chat.handlers,
-        ...promises.handlers,
-        ...offers.handlers,
-        ...eyes.handlers,
-        async ownMac() { throw new Sorry(NOT_A_MAC) },
-        async newer() { newer?.opened() },
-        ...(update && { update: details => update.handler(details) }),
-        async tryRoom() {
-          const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
-          if (on) return { circle: PRACTICE, room: on.id }
-          const people = practice.start()
-          const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try an example", people, rule: { by: "all" }, minutes: 120 })
-          return { circle: PRACTICE, room }
-        },
-        async invite(details) {
-          if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
-          return circles.handlers.invite!(details)
-        },
-        async circle(details) {
-          if (details.id !== PRACTICE) {
-            if (details.lostMac !== undefined && macs.toMain()) {
-              try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch {}
-            }
-            await circles.handlers.circle!(details)
-            if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
-            return
-          }
-          if (details.phone !== undefined && !details.leave) return practice.phone(details.phone)
-          if (!details.leave) throw new Sorry("Practice can only be removed.")
-          shared.forget(PRACTICE)
-          practice.remove()
-        },
-        ...settings.handlers,
-        ...jobs.handlers,
-        ...openFingers({ hands, jobs: { window: jobs.window, unlocking: jobs.unlocking, whole: jobs.whole, note: jobs.note, holds: job => jobs.holds(job) && friends.holder(job) === undefined }, mac: { locked: jobs.locked } }),
-        ...ais.handlers,
-        ...suggest.handlers,
-        ...recipes.handlers,
-        ...proof.handlers,
-        ...sharing.handlers,
-        ...theirs.handlers,
-        ...macs.handlers,
-        till: said => till.take(said),
-        limits: details => macs.toMain() ? till.limits(details as Partial<Limits>) : settings.handlers.limits!(details),
-        keepRecipe: details => theirs.keep(details),
-        ...voices.handlers,
-        tidy: ({ what, ids }) => machine.tidy(what, ids),
-        door: async () => ({ address: `${address}/#code=${door.code()}` }),
-        ...friends.handlers, // after the jobs' own
-        ...several.handlers, // after the others
-        closing: closingAsk.handler,
-      },
+      commands: { ...passing(base), ask: details => askOn(details, true), promise: details => promiseOn(details) },
     })
     stopJob = several.handlers.stop
     browsers.join(line)

@@ -4,6 +4,7 @@ import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { macChips } from "../look/macs.ts"
 import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
 import { CallButton } from "./call.tsx"
@@ -89,6 +90,10 @@ export function AskBox({ task, wish, change, held }: Props) {
   const { busy, why, run, say } = useAction()
   const currency = useView("me")?.currency ?? ""
   const form = useRef<HTMLFormElement>(null)
+  const chips = macChips(useView("myMacs")?.macs)
+  // For this one ask only: it is never kept.
+  const [named, setNamed] = useState<string>()
+  const mac = chips.find((chip) => chip.id === named && !chip.off)?.id
   const box = task.state()
   const ask = current(box)
   const after = ghost(box)
@@ -118,10 +123,11 @@ export function AskBox({ task, wish, change, held }: Props) {
     if (wish.most.trim() && mostCents === undefined) return say(HOW_MUCH)
     void run(async () => {
       const picks = task.picks()
-      const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }) })
+      const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }), ...(mac !== undefined && { mac }) })
+      setNamed(undefined)
       if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
       task.clear()
-      if (job !== undefined) go(made && made.first > Date.now() + 5000 ? `/promises/${job}` : `/job/${job}`)
+      if (job !== undefined) go(made && made.first > Date.now() + 5000 && mac === undefined ? `/promises/${job}` : `/job/${job}`)
     })
   }
 
@@ -229,6 +235,19 @@ export function AskBox({ task, wish, change, held }: Props) {
         </Button>
       </div>
       {wish.options && <Options wish={wish} change={change} say={say} />}
+      {chips.length > 0 && (
+        <div className="task-macs" role="radiogroup" aria-label="Which Mac does this">
+          <button type="button" role="radio" className="task-chip" aria-checked={mac === undefined} onClick={() => setNamed(undefined)}>
+            Pact picks
+          </button>
+          {chips.map((chip) => (
+            <button key={chip.id} type="button" role="radio" className="task-chip" aria-checked={mac === chip.id} disabled={!!chip.off} onClick={() => setNamed(chip.id)}>
+              {chip.name}
+              {chip.off && <span className="task-mac-off">{chip.off}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <Problem why={why} />
     </form>
   )

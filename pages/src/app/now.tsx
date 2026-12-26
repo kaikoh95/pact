@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { asks } from "../../../engine/src/asks.ts"
 import type { Limits } from "../../../engine/src/types.ts"
-import type { JobLine } from "../../../service/src/contract.ts"
+import type { JobLine, On } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { NoticesOffer } from "./notices.tsx"
@@ -13,9 +13,10 @@ import { OwnFace } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Question } from "../look/question.tsx"
+import { onMac } from "../look/macs.ts"
 import { STATES } from "../look/words.ts"
 import { AskBox, NO_WISH, useTaskBox, type Wish } from "./ask-box.tsx"
-import { useNews } from "./circle-news.tsx"
+import { useLetIn, useNews } from "./circle-news.tsx"
 import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
@@ -73,6 +74,36 @@ function Notices() {
   )
 }
 
+export function OnMac({ on }: { on: On }) {
+  return (
+    <span className="on-mac" data-away={on.away || undefined}>
+      <Icon name="laptop" size={14} />
+      {onMac(on)}
+    </span>
+  )
+}
+
+function LetInRows() {
+  const letIn = useLetIn()
+  return letIn.map((one) => (
+    <Card as="li" key={one.id} className="job-row">
+      <span className="still">
+        <Icon name="app-window" size={28} />
+      </span>
+      <div className="row-words">
+        <h3>{one.name} let you into a job</h3>
+        <span className="on-mac">
+          <Icon name="laptop" size={14} />
+          on {one.name}’s Mac
+        </span>
+      </div>
+      <button type="button" className="btn plain" onClick={one.open} aria-label={`Open the job on ${one.name}’s Mac`}>
+        Open
+      </button>
+    </Card>
+  ))
+}
+
 export function JobRow({ job }: { job: JobLine }) {
   const title = job.title || "Untitled"
   return (
@@ -81,9 +112,10 @@ export function JobRow({ job }: { job: JobLine }) {
       <div className="row-words">
         <h3>{title}</h3>
         <p>{job.line}</p>
+        {job.on && <OnMac on={job.on} />}
       </div>
       {!job.promise?.asleep && job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
-      <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
+      <Link className="btn plain" to={job.promise?.asleep && !job.on ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
       </Link>
     </Card>
@@ -93,8 +125,9 @@ export function JobRow({ job }: { job: JobLine }) {
 const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
 
 export function Now() {
-  const now = useView("now")
+  const now = useView("allNow")
   const limits = useView("limits")
+  const letIn = useLetIn().length > 0
   const me = useView("me")
   const circles = useCircles()
   const group = useGroupAsks()
@@ -109,7 +142,7 @@ export function Now() {
   const joins = circles?.flatMap((circle) => [...(circle.asks ?? []).map((ask) => <Ask key={ask.id} circle={circle} ask={ask} />), ...(circle.wishes?.length ? [<Wishes key={circle.id} circle={circle} />] : [])]) ?? []
   const rooms = circles?.flatMap((circle) => circle.rooms.filter((room) => room.state !== "over").map((room) => ({ room, circle: circle.name }))) ?? []
 
-  if ((!now || (now.jobs.length === 0 && now.asks.length === 0)) && !joins.length && !rooms.length) {
+  if ((!now || (now.jobs.length === 0 && now.asks.length === 0)) && !joins.length && !rooms.length && !letIn) {
     return (
       <div className="page hero">
         {!now && (
@@ -169,13 +202,14 @@ export function Now() {
           </div>
         </section>
       )}
-      {working.length > 0 && (
+      {(working.length > 0 || letIn) && (
         <section aria-labelledby="working">
           <h2 id="working">Working</h2>
           <ul className="rows">
             {working.map((job) => (
               <JobRow key={job.id} job={job} />
             ))}
+            <LetInRows />
           </ul>
         </section>
       )}

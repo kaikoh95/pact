@@ -59,7 +59,7 @@ export function NoticesSetting() {
 
 export function NoticesOffer() {
   const mine = useNotices()
-  const asks = useView("now")?.asks
+  const asks = useView("allNow")?.asks
   const [offered, setOffered] = useState(() => !!localStorage.getItem(OFFERED))
   const [missed, setMissed] = useState(false)
   useEffect(() => {

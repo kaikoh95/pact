@@ -29,7 +29,11 @@ export type JobLine = {
   room?: string
   from?: { name: string; how: RunHow; recipe?: string }
   promise?: { what: string; asleep?: true; next?: number }
+  on?: On
 }
+
+/** On another Mac of the person. The id of such a job or question is that Mac's id here, "@", and its id there. away: as it was last known. */
+export type On = { mac: string; name: string; away?: true }
 
 export type PartLine = { id: string; n: number; title: string; state: "waiting" | "open" | "working" | "checking" | "right" | "used" | "disputed" | "stuck"
   minutes: number; who?: string; mac?: string; ai?: string; found?: number; of?: number; after: number[]; from?: number; for?: string; own?: string[]; checks: { by: string; how: "form" | "looked" | "read" | "person"; right: boolean; why?: string; ai?: string; at?: number }[]; note?: string; times: { taken?: number; done?: number; used?: number }
@@ -91,6 +95,7 @@ export type Question = {
   at: number
   sign?: { log: string; action: string; asked: string; over?: true }
   entry?: Entry
+  on?: On
 }
 
 export type Recording = {
@@ -269,6 +274,13 @@ export type Room = Omit<RoomLine, "people"> & {
 
 export type Macs = { role: "main" | "other"; here?: boolean; joining?: { words?: string[]; note?: string }; missing?: string; both?: { name: string; picked?: true } }
 
+export type MacHas = { recipes: string[]; apps: string[]; sites: string[] }
+/** What a Mac says of itself to the person's other Macs. meet: where a browser that is paired with it finds it. */
+export type MacCard = { name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; jobs: JobLine[]; asks: Question[] }
+/** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
+export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; running: number; has: MacHas; meet?: string; jobs: JobLine[]; asks: Question[] }
+export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: string[] }
+
 export type Sharing = {
   room: string
   gave: Record<string, { watch: boolean; control: boolean; until: number; says: string; changed?: string }>
@@ -345,6 +357,9 @@ export type Views = {
   circles: Circle[]
   theirs: TheirsLine[]
   macs: Macs
+  myMacs: { macs: MacLine[] }
+  allNow: { jobs: JobLine[]; asks: Question[] }
+  forMac: ForMac | null
   promises: { open: PromiseLine[]; done: number; news: number }
   eyes: EyesOfPromises
   account: { name?: string; asked?: true; why?: string; with?: string } | null
@@ -356,6 +371,8 @@ export type Views = {
   & { [done: `promises/${string}`]: { list: PromiseLine[]; total: number } } // promises/<how many>
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>
+  & { [history: `allHistory/${string}`]: { jobs: JobLine[]; total: number; away?: string[] } } // as history/, over all the person's Macs. away: the Macs whose jobs are missing or old
+  & { [at: `at/${string}`]: unknown } // at/<mac>/<view>: one Mac's own job/ or history/, asked for by another Mac of the person
   & { [sharing: `sharing/${string}`]: Sharing }
   & { [calls: `calls/${string}`]: CallFile[] }
   & { [call: `roomCall/${string}`]: RoomCall }
@@ -364,7 +381,7 @@ export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot
 export type Spot = [x: number, y: number]
 
 export type Commands = {
-  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string }, { job: string }]
+  ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string; mac?: string }, { job: string }] // mac: on that Mac, for this ask only
   say: [{ job: string; words: string }, { job: string } | void]
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event; shares?: { pays: string; cents: Record<string, number> } }, void]
   second: [{ ask: string; yes: boolean; signed: Event }, void]
@@ -431,7 +448,7 @@ export type Commands = {
   circle: [{ id: string; name?: string; rule?: Exclude<Rule, { by: "own" }>; me?: { name?: string; avatar?: Kind }; shows?: Circle["shows"]; remove?: string; starter?: string; leave?: true; uninvite?: string; unmail?: string; lostMac?: string; phone?: { id: string; key: string }; wish?: { id: string; yes: boolean } }, void]
   chat: [{ circle: string; say?: string; seen?: true; mute?: boolean; pact?: boolean; before?: string }, { lines: ChatLine[]; more: boolean } | void]
   eyes: [{ circle: string; ask?: boolean; help?: boolean } | { promise: string; off?: boolean; words?: string | null }, void]
-  promise: [PromiseParts & { recipe?: string; blanks?: Record<string, string>; room?: string; after?: string; see?: true },
+  promise: [PromiseParts & { recipe?: string; blanks?: Record<string, string>; room?: string; after?: string; see?: true; mac?: string },
     { promise?: string; sentence: string; first: number }]
   changePromise: [{ id: string; what?: string; by?: number | null; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; budgetCents?: number | null }, void]
   steerPromise: [{ id: string; words: string }, { changed: string[]; ask?: string; unread?: true }]
@@ -453,6 +470,8 @@ export type Commands = {
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }]
   mac: [{ join: string } | { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }]
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
+  onMac: [{ mac: string; do: string; with: unknown }, unknown]
+  macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } } | { shows: { name: string; all: unknown } }, void]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 

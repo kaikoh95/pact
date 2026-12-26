@@ -5,35 +5,31 @@ import { readCode } from "../../../sealed/src/seal.ts"
 import { forget, idOf, keep, kept, keptAsFriend, signedIn } from "../../../sealed/src/keep.ts"
 import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
-import { tellLetIn } from "../app/circle-news.tsx"
+import { tellTheirs, type Theirs } from "../app/circle-news.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { RELEASE, VersionLine } from "../app/version.tsx"
-import { useSlow, useView } from "../line.ts"
+import { useSlow } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Loading, Problem } from "../look/button.tsx"
-import { Icon } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
-import { Menu, type MenuItem } from "../look/menu.tsx"
 import { usePhone } from "../look/narrow.ts"
 import { addMac, adding, addingDone, config, enterMac, finish, link, macs as findMacs, signOut, start, sync, type Returned } from "./account.ts"
 import { nameOfThis } from "./name.ts"
 import { Second } from "./second.tsx"
 import { Friend } from "./friend.tsx"
 import { enter } from "./way.ts"
+import { nextOwn } from "./which.ts"
 
 const CHOSEN = "pact.mac"
 const HOME = import.meta.env.BASE_URL
-const OUT = "sign out", ADD = "add a mac"
 
 async function bring(): Promise<Paired[] | undefined> {
   const here = await findMacs()
   if (!here) return
   const have = new Set((await kept()).map((mac) => mac.meet))
   const let_ = await Promise.all(here.filter((mac) => !have.has(mac.meet)).map((mac) => enterMac(mac).catch(() => undefined)))
-  store(NAMES, JSON.stringify({ ...Object.fromEntries(here.map((mac) => [mac.meet, mac.name])), ...names() }))
   return let_.filter((mac) => mac !== undefined)
 }
-const NAMES = "pact.names"
 
 export const choose = (meet: string) => store(CHOSEN, meet)
 const all = async (): Promise<Paired[]> => [...(await kept()), ...(await keptAsFriend().catch(() => []))]
@@ -51,7 +47,23 @@ const store = (key: string, value: string) => {
   } catch {
   }
 }
-const names = (): Record<string, string> => JSON.parse(stored(NAMES) ?? "{}")
+const TRIED = "pact.tried"
+const tried = (): string[] => {
+  try {
+    return JSON.parse(sessionStorage.getItem(TRIED) ?? "[]") as string[]
+  } catch {
+    return []
+  }
+}
+const setTried = (meets: string[]) => {
+  try {
+    if (meets.length) sessionStorage.setItem(TRIED, JSON.stringify(meets))
+    else sessionStorage.removeItem(TRIED)
+  } catch {
+  }
+}
+// The page's own buttons outlive the first render they were made in, so they call what is current here.
+const account: { out?: (() => void) | undefined; add?: (() => void) | undefined } = {}
 
 export function Alone({ title, children }: { title: string; children?: ReactNode }) {
   useEffect(() => {
@@ -130,12 +142,7 @@ function Pairing({ code, done }: { code: string; done: (mac: Paired) => void }) 
 }
 
 function Notes() {
-  const me = useView("me")
   const slow = useSlow()
-  useEffect(() => {
-    const meet = stored(CHOSEN)
-    if (me?.mac && meet) store(NAMES, JSON.stringify({ ...names(), [meet]: me.mac.name }))
-  }, [me?.mac?.name])
   return slow ? (
     <p className="away gel" role="status">
       Your Mac hasn’t answered yet.
@@ -143,35 +150,18 @@ function Notes() {
   ) : null
 }
 
-function WhichMac({ macs, chosen, out, add }: { macs: Paired[]; chosen: Paired; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
-  const me = useView("me")
-  const known = { ...names(), ...(me?.mac && { [idOf(chosen)]: me.mac.name }), ...Object.fromEntries(macs.flatMap((mac) => (mac.as ? [[idOf(mac), mac.known ? `${mac.of || "Someone"}’s job` : `${mac.of}’s Mac`]] : []))) }
-  const items: MenuItem[] = [...macs.map((mac, i) => ({ id: idOf(mac), label: known[idOf(mac)] ?? `Mac ${i + 1}`, checked: idOf(mac) === idOf(chosen) })), ...(add ? [{ id: ADD, label: "Add a Mac" }] : []), ...(out ? [{ id: OUT, label: "Sign out of this browser" }] : [])]
-  return (
-    <Menu
-      className="which-mac"
-      label={`Which Mac: ${items.find((item) => item.checked)!.label}`}
-      button={<Icon name="laptop" size={19} />}
-      items={items}
-      onPick={(meet) => {
-        if (meet === OUT) return out!()
-        if (meet === ADD) return add!()
-        store(CHOSEN, meet)
-        location.assign(HOME)
-      }}
-    />
-  )
-}
+const open = (mac: Paired) => () => (choose(idOf(mac)), location.assign(HOME))
 
-function LetIn({ friends, circle }: { friends: Paired[]; circle: boolean }) {
-  const [open, setOpen] = useState<Paired>()
+/** Other people's Macs this browser can open are told through the avatar circle's list: a job a friend let it into, and a Mac it says a second yes for. */
+function TheirMacs({ friends, seconds, circle }: { friends: Paired[]; seconds: Paired[]; circle: boolean }) {
+  const [letIn, setLetIn] = useState<Paired[]>([])
   useEffect(() => {
     if (!friends.length) return
     let over = false, last = 0
     const look = () => {
       if (document.visibilityState === "hidden" || Date.now() - last < 30_000) return
       last = Date.now()
-      void Promise.all(friends.map((mac) => listed(mac).then((yes) => (yes ? mac : undefined)))).then((found) => { if (!over) setOpen(found.find((mac) => mac !== undefined)) })
+      void Promise.all(friends.map((mac) => listed(mac).then((yes) => (yes ? mac : undefined)))).then((found) => { if (!over) setLetIn(found.filter((mac) => mac !== undefined)) })
     }
     look()
     document.addEventListener("visibilitychange", look)
@@ -180,17 +170,20 @@ function LetIn({ friends, circle }: { friends: Paired[]; circle: boolean }) {
       document.removeEventListener("visibilitychange", look)
     }
   }, [])
-  const enter = () => (choose(idOf(open!)), location.assign(HOME))
   useEffect(() => {
-    if (!circle || !open) return
-    tellLetIn({ name: open.of || "Someone", open: enter })
-    return () => tellLetIn(undefined)
-  }, [circle, open])
-  if (!open || circle) return null
+    if (!circle) return
+    tellTheirs([
+      ...letIn.map((mac): Theirs => ({ id: idOf(mac), name: mac.of || "Someone", open: open(mac) })),
+      ...seconds.map((mac): Theirs => ({ id: idOf(mac), name: mac.of || "Someone", second: true, open: open(mac) })),
+    ])
+    return () => tellTheirs([])
+  }, [circle, letIn])
+  const first = letIn[0]
+  if (!first || circle) return null
   return (
     <p className="away gel let-in" role="status">
-      {open.of || "Someone"} let you into a job.{" "}
-      <button type="button" className="link" onClick={enter}>
+      {first.of || "Someone"} let you into a job.{" "}
+      <button type="button" className="link" onClick={open(first)}>
         Open it
       </button>
     </p>
@@ -207,10 +200,29 @@ export function takeBack<T>(back: T | undefined): T | undefined {
 const added = adding("linked")
 
 function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]; removed: () => void; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
-  session ??= enter(mac)
+  account.out = out
+  account.add = add
+  session ??= enter(mac, {
+    direct: (meet) => (macs.some((one) => !one.as && !one.known && one.meet === meet && one.meet !== mac.meet) ? (path) => (choose(meet), location.assign(HOME.replace(/\/$/, "") + path)) : undefined),
+    ...(out && { signOut: () => account.out?.() }),
+    ...(add && { addMac: () => account.add?.() }),
+  })
   const there = useSyncExternalStore(session.watch, session.there)
   const seen = useRef(false)
   seen.current ||= there === "here"
+  // There is no picking a Mac: when the one this browser went to is away, it goes to the person's next Mac by itself.
+  useEffect(() => {
+    if (there === "here") return setTried([])
+    if (seen.current || there !== "away" || mac.as || mac.known) return
+    const next = nextOwn(macs.filter((one) => !one.as && !one.known).map((one) => one.meet), mac.meet, tried())
+    if (!next) return
+    const timer = setTimeout(() => {
+      setTried([...tried(), mac.meet])
+      choose(next)
+      location.reload()
+    }, 4000)
+    return () => clearTimeout(timer)
+  }, [there])
   useEffect(() => {
     if (there === "removed" && !mac.known) void forget(mac.meet).then(removed)
   }, [there])
@@ -261,12 +273,31 @@ function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]
       </Alone>
     )
   }
-  const which = (macs.length > 1 || out) && <WhichMac macs={macs} chosen={mac} out={out} add={add} />
+  const mine = macs.find((one) => !one.as && !one.known)
+  const corner = mac.as && (
+    <>
+      {mine && (
+        <Button look="quiet" onClick={open(mine)}>
+          Back to your Pact
+        </Button>
+      )}
+      {!mine && add && (
+        <Button look="quiet" onClick={add}>
+          Add a Mac
+        </Button>
+      )}
+      {out && (
+        <Button look="quiet" onClick={out}>
+          Sign out
+        </Button>
+      )}
+    </>
+  )
   return (
     <>
-      {mac.as === "friend" ? <Friend of={mac.of} extra={which} /> : mac.as === "second" ? <Second extra={which} of={mac.of} /> : <App extra={which} />}
+      {mac.as === "friend" ? <Friend of={mac.of} extra={corner} /> : mac.as === "second" ? <Second extra={corner} of={mac.of} /> : <App />}
       <Notes />
-      {!mac.known && <LetIn friends={macs.filter((one) => one.known)} circle={!mac.as} />}
+      {!mac.known && <TheirMacs friends={macs.filter((one) => one.known)} seconds={mac.as ? [] : macs.filter((one) => one.as === "second" && !one.known)} circle={!mac.as} />}
     </>
   )
 }

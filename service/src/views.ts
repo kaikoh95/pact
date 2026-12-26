@@ -48,7 +48,7 @@ function diffList(before: unknown[], after: unknown[], path: Path): Patch {
 }
 
 type Work = (name: string) => unknown // undefined: not ready yet. null: there is no such thing
-type Live = (changed: () => void) => () => void
+type Live = (changed: () => void, name: string) => () => void
 type Send = (tell: Tell, value: unknown) => void
 type View = { v: number; text?: string; value?: unknown; past: { v: number; set: Patch }[]; watchers: Set<Send>; stop?: () => void }
 
@@ -117,7 +117,7 @@ export function openViews(): Views {
         if (source(name)) open.set(name, view)
       }
       const looking = view
-      if (!looking.watchers.size) looking.stop = source(name)?.live?.(() => mark(name))
+      if (!looking.watchers.size) looking.stop = source(name)?.live?.(() => mark(name), name)
       update(name, looking)
       looking.watchers.add(send)
       if (looking.text !== undefined && have !== looking.v) {
@@ -176,7 +176,7 @@ export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined
   guest?: (id: string) => string | undefined
-}): { jobsIn(room: string): JobLine[]; job(id: string): Job | null; now(): Views_["now"] } {
+}): { jobsIn(room: string): JobLine[]; job(id: string): Job | null; now(): Views_["now"]; history(name: string): Views_[`history/${string}`] | null } {
   const { record, private: store, files } = o
 
   function line(job: JobKept): JobLine {
@@ -223,7 +223,7 @@ export function storeViews(views: Views, o: {
     return { jobs: going.map(line), asks: open().filter(one => !one.waiting).sort((a, b) => a.at - b.at) }
   }
   views.provide("now", nowView)
-  views.provide("history/", name => {
+  const history = (name: string) => {
     const [count = "", search = ""] = rest(name).split("/")
     const many = Number(count)
     if (!Number.isSafeInteger(many) || many < 1) return null
@@ -231,7 +231,8 @@ export function storeViews(views: Views, o: {
     try { wanted = decodeURIComponent(search).toLocaleLowerCase() } catch { return null }
     const found = store.list("job").filter(job => over(job) && job.circle !== PRACTICE && job.title.toLocaleLowerCase().includes(wanted)).sort(newest)
     return { jobs: found.slice(0, many).map(line), total: found.length }
-  })
+  }
+  views.provide("history/", history)
   const jobsIn = (room: string) => store.list("job").filter(job => job.room === room).sort(newest).map(line)
   views.provide("job/", name => one(rest(name)))
   views.provide("recipes", () => {
@@ -248,5 +249,5 @@ export function storeViews(views: Views, o: {
   })
   views.provide("ais", () => store.list("ai"))
   views.provide("stage", () => null)
-  return { jobsIn, job: one, now: nowView }
+  return { jobsIn, job: one, now: nowView, history }
 }

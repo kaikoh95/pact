@@ -3,7 +3,7 @@ import type { Commands } from "../../../service/src/contract.ts"
 import { send } from "../line.ts"
 import { sentence, type Tag } from "./task-parts.ts"
 
-type TaskParts = { what: string; tags: Tag[]; mostCents?: number; record?: boolean }
+type TaskParts = { what: string; tags: Tag[]; mostCents?: number; record?: boolean; mac?: string }
 type Give = Omit<Commands["promise"][0], "see">
 export type Promised = { give: Give }
 
@@ -40,11 +40,11 @@ type Send = (command: string, details: unknown) => Promise<unknown>
 export async function startTask(parts: TaskParts, ask: Send = send as Send): Promise<{ job?: string; promise?: { first: number } }> {
   const promise = promised(parts)
   if (promise) {
-    const got = await ask("promise", promise.give) as Commands["promise"][1]
+    const got = await ask("promise", { ...promise.give, ...(parts.mac !== undefined && { mac: parts.mac }) }) as Commands["promise"][1]
     if (got.promise === undefined) return {}
     return { job: got.promise, promise: { first: got.first } }
   }
   const most = parts.mostCents ?? of(parts.tags, "budget")?.cents
-  const details: Commands["ask"][0] = { words: sentence(parts.what, parts.tags), ...(most !== undefined && { mostCents: most }), ...(parts.record !== undefined && { record: parts.record }) }
+  const details: Commands["ask"][0] = { words: sentence(parts.what, parts.tags), ...(most !== undefined && { mostCents: most }), ...(parts.record !== undefined && { record: parts.record }), ...(parts.mac !== undefined && { mac: parts.mac }) }
   return await ask("ask", details) as Commands["ask"][1]
 }
