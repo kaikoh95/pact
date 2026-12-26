@@ -4,18 +4,12 @@
 import { limits, seconds } from "../../engine/src/limits.ts"
 import type { Recipe } from "../../engine/src/types.ts"
 import type { Commands, ForMac, Job, JobLine, MacCard, MacHas, MacLine, On, Question, Views as Seen } from "./contract.ts"
+import { farId, farOf } from "./mac-id.ts"
 import { Sorry, words } from "./line.ts"
 
 export const MAIN = "main"
 const ALONE = "this"
-const AT = "@"
-
-export const farId = (mac: string, id: string): string => `${mac}${AT}${id}`
-export function farOf(id: unknown): { mac: string; id: string } | undefined {
-  if (typeof id !== "string") return
-  const at = id.indexOf(AT)
-  return at > 0 && at < id.length - 1 ? { mac: id.slice(0, at), id: id.slice(at + 1) } : undefined
-}
+export { farId, farOf }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const over = (job: Pick<JobLine, "state">) => job.state === "done" || job.state === "stopped" || job.state === "failed"

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { JobLine } from "../../../service/src/contract.ts"
+import { farOf } from "../../../service/src/mac-id.ts"
 import { send, useView } from "../line.ts"
 import { Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
+import { OnMac } from "./now.tsx"
 import { Dialog } from "./dialog.tsx"
 import { ForgetDialog, ForgetJob, leftWords, type Forgotten, type Left } from "./forget.tsx"
 import { FromRecipe } from "./from-recipe.tsx"
@@ -39,6 +41,8 @@ function PickedSkeleton() {
 
 function Picked({ id }: { id: string }) {
   const job = useView(`job/${id}`)
+  const far = farOf(id)
+  const mac = useView(far ? "myMacs" : undefined)?.macs.find((one) => one.id === far!.mac)?.name
   return (
     <section className="history-why panel gel" aria-labelledby="why">
       <h2 id="why">Why?</h2>
@@ -47,7 +51,7 @@ function Picked({ id }: { id: string }) {
           <PickedSkeleton />
         </Skeleton>
       )}
-      {job === null && <p>That job isn’t here any more.</p>}
+      {job === null && <p>{far ? `Pact can’t reach ${mac ?? "that Mac"} right now.` : "That job isn’t here any more."}</p>}
       {job && (
         <>
           <Link className="link" to={`/job/${job.id}`}>
@@ -55,14 +59,20 @@ function Picked({ id }: { id: string }) {
           </Link>
           {job.from && <FromRecipe from={job.from} />}
           <WhyList job={job} />
-          <div className="buttons">
-            <Link className="btn plain" to={`/job/${job.id}/replay`}>
-              <Icon name="play" size={18} />
-              Replay
-            </Link>
-            <SaveProof job={job.id} look="go" />
-          </div>
-          <ForgetJob job={job} onDone={() => go(HISTORY)} />
+          {job.on ? (
+            <p className="note">Its recording and its proof are kept on {job.on.name}.</p>
+          ) : (
+            <>
+              <div className="buttons">
+                <Link className="btn plain" to={`/job/${job.id}/replay`}>
+                  <Icon name="play" size={18} />
+                  Replay
+                </Link>
+                <SaveProof job={job.id} look="go" />
+              </div>
+              <ForgetJob job={job} onDone={() => go(HISTORY)} />
+            </>
+          )}
         </>
       )}
     </section>
@@ -167,7 +177,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   const [search, setSearch] = useState("")
   const wanted = search.trim().toLocaleLowerCase()
   const [many, more] = useShown(wanted)
-  const sent = useView(`history/${many}${wanted && `/${encodeURIComponent(wanted)}`}`)
+  const sent = useView(`allHistory/${many}${wanted && `/${encodeURIComponent(wanted)}`}`)
   const last = useRef(sent)
   if (sent) last.current = sent
   const history = sent ?? last.current
@@ -179,7 +189,8 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   const [making, setMaking] = useState<Forgotten[]>()
   const [left, setLeft] = useState<string>()
   const select = useRef<HTMLButtonElement>(null)
-  const jobs = history?.jobs ?? []
+  // A job on another Mac is forgotten, or made a recipe of, on that Mac.
+  const jobs = (history?.jobs ?? []).filter((job) => !job.on)
   const all = jobs.length > 0 && jobs.every((job) => selected.has(job.id))
   const none = new Map<string, string>()
   const leave = () => {
@@ -254,6 +265,11 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
             <p className="empty">Nothing with that name.</p>
           ) : (
             <div className="history-list">
+              {history.away && (
+                <p className="note" role="status">
+                  Pact can’t reach {history.away.join(" or ")} right now, so {history.away.length > 1 ? "their" : "its"} finished jobs are missing or old.
+                </p>
+              )}
               {left && (
                 <p className="problem" role="status">
                   <Icon name="triangle-alert" size={18} />
@@ -292,12 +308,13 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
                         <span>{when(job, me?.currency ?? "")}</span>
                         {job.promise && <span>For your promise: {job.promise.what}</span>}
                         {job.from && <span className="note">{`${fromWords(job.from)}. ${HOW[job.from.how]}.`}</span>}
+                        {job.on && <OnMac on={job.on} />}
                       </span>
                     </>
                   )
                   return selecting ? (
                     <label className="card history-row tick">
-                      <input type="checkbox" checked={selected.has(job.id)} onChange={(event) => tick(job, event.target.checked)} />
+                      <input type="checkbox" disabled={!!job.on} checked={selected.has(job.id)} onChange={(event) => tick(job, event.target.checked)} />
                       {words}
                     </label>
                   ) : (

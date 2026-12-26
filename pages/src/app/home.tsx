@@ -12,7 +12,7 @@ import { useGroupAsks } from "./group-asks.ts"
 import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
 
-export function saying(now: Views["now"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean; idle?: true } {
+export function saying(now: Views["allNow"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean; idle?: true } {
   if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
   const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
   const waiting = new Set([...(now?.asks.map((ask) => ask.job) ?? []), ...carried.map((job) => job.id)])
@@ -89,7 +89,7 @@ export function useLargeAvatar() {
 
 export function useSaying(): { line: string; needs: boolean; mood: Mood; small: boolean; idle: boolean; rooms: RoomLine[] } | undefined {
   const me = useView("me")
-  const now = useView("now")
+  const now = useView("allNow")
   const stage = useView("stage")
   const circles = useCircles()
   const group = useGroupAsks()
@@ -123,7 +123,7 @@ function useScrolled() {
 
 export function Home() {
   const me = useView("me")
-  const now = useView("now")
+  const now = useView("allNow")
   const [open, setOpen] = useState(false)
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)

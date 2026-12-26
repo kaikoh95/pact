@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { farGot, farId, farIn, farJob, farOf, forMacOf, hasOf, lineOf, MAIN, mergeHistory, mergeNow, needsOf, openAllMacs, pickMac, readCard, relayed, seenFrom, type Needs } from "../src/all-macs.ts"
-import type { Job, JobLine, MacCard, MacLine, Question, Views } from "../src/contract.ts"
+import type { Job, JobLine, MacCard, MacLine, Question } from "../src/contract.ts"
 import { reachOf } from "../src/reach.ts"
 
 const job = (id: string, started: number, more: Partial<JobLine> = {}): JobLine => ({ id, title: id, line: "Working", state: "working", started, ...more })

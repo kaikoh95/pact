@@ -1,12 +1,13 @@
 import { CallButton, CallSound } from "./call.tsx"
 import { ForWhom, usePart, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
 import { Live } from "../live/live.tsx"
 import { send, useView } from "../line.ts"
-import { away } from "../wire.ts"
+import { farOf } from "../../../service/src/mac-id.ts"
+import { away, direct } from "../wire.ts"
 import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
@@ -22,11 +23,27 @@ import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
 import { OfferLine, useOffers } from "./offer.tsx"
+import { OnMac } from "./now.tsx"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends } from "./friends.tsx"
 
 function Controls({ job }: { job: Job }) {
+  // The window of a job on another Mac is on that Mac: here it can be carried on and stopped.
+  if (job.on) {
+    return (
+      <div className="buttons">
+        {job.carry && (
+          <Act look="go" icon="play" onPress={() => send("carryOn", { job: job.id })}>
+            Carry on
+          </Act>
+        )}
+        <Act look="danger" icon="square" onPress={() => send("stop", { job: job.id })}>
+          Stop
+        </Act>
+      </div>
+    )
+  }
   return (
     <div className="buttons">
       {job.control === "you" ? (
@@ -105,7 +122,7 @@ function Said({ job }: { job: Job }) {
         const started = await send("say", { job: job.id, words: said })
         setWords("")
         if (started) go(`/job/${started.job}`)
-        else if (!job.promise) offers.wrote()
+        else if (!job.promise && !job.on) offers.wrote()
       })
   }
   const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
@@ -117,11 +134,11 @@ function Said({ job }: { job: Job }) {
   const shown = open || job.chat.length > 0
   const form = (
     <form className="say gel" onSubmit={say}>
-      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
+      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && !job.on && offers.writing())} />
       <Button submit look="go" className="round" busy={busy} aria-label="Send">
         <Icon name="arrow-up" />
       </Button>
-      {open && <CallButton job={job.id} />}
+      {open && !job.on && <CallButton job={job.id} />}
     </form>
   )
   return (
@@ -155,6 +172,7 @@ function Said({ job }: { job: Job }) {
 
 function Seen({ job }: { job: Job }) {
   const { why, run } = useAction()
+  if (job.on) return ended(job.state) ? null : <p className="note">The picture of this job shows on {job.on.name}.</p>
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
   if (job.shown && !away()) return <p className="note" role="status">Whoever you let in sees your whole screen, so there is no picture of it here.</p>
   return (
@@ -292,6 +310,7 @@ function Body({ job }: { job: Job }) {
       <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
       {job.part && <ForWhom part={job.part} />}
       {job.from && <FromRecipe from={job.from} />}
+      {job.on && <OnMac on={job.on} />}
     </div>
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
@@ -302,7 +321,7 @@ function Body({ job }: { job: Job }) {
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
         </Card>
       )}
-      {!over && <Friends job={job.id} />}
+      {!over && !job.on && <Friends job={job.id} />}
       {offered && (
         <Card className="notice">
           <p>This has worked twice. Save it, and next time is quicker.</p>
@@ -348,9 +367,10 @@ function Body({ job }: { job: Job }) {
         </div>
         <div className="job-side">
           <Plan plan={job.plan} />
-          {!over && !job.list && !job.part && <GetHelp job={job.id} />}
-          {over && <Kept job={job} />}
-          {over && !job.recipe && !offered && (
+          {!over && !job.list && !job.part && !job.on && <GetHelp job={job.id} />}
+          {over && !job.on && <Kept job={job} />}
+          {over && job.on && <p className="note">Its recording and its proof are kept on {job.on.name}.</p>}
+          {over && !job.recipe && !offered && !job.on && (
             <Button icon="layers" onClick={() => setSaving(true)} hidden={job.state !== "done"}>
               Save as a recipe
             </Button>
@@ -457,8 +477,18 @@ function JobSkeleton() {
 }
 
 export function JobPage({ id }: { id: string }) {
-  const job = useView(`job/${id}`)
-  if (job === undefined) return <JobSkeleton />
+  const far = farOf(id)
+  const mac = useView(far ? "myMacs" : undefined)?.macs.find((one) => one.id === far!.mac)
+  // A browser that is paired with the Mac that holds the job goes to that Mac itself: there it has the picture, and
+  // signs its own yes.
+  const hop = mac && !mac.here && mac.reach !== "away" && mac.meet !== undefined ? direct(mac.meet) : undefined
+  const there = hop && far ? `/job/${far.id}` : undefined
+  useEffect(() => {
+    if (there) hop!(there)
+  }, [there])
+  const job = useView(there ? undefined : `job/${id}`)
+  if (there || job === undefined) return <JobSkeleton />
+  if (job === null && far) return <Missing title={`Pact can’t reach ${mac?.name ?? "that Mac"} right now`} words="Its jobs show again when it is on and within reach." />
   if (job === null) return <Missing title="That job isn’t here" words="It may have been forgotten, or the address may be wrong." />
   return <Body job={job} />
 }
