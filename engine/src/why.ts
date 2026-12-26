@@ -65,7 +65,6 @@ export function why(entries: Entry[], words: Words): Why[] {
   const lines: Why[] = []
   const devices = new Map<string, string>()
   const answered = new Map<string, boolean>()
-  let acted = false
   let looked: { line: number; times: number; does?: string } = { line: -1, times: 0 }
   const visit = (id: string, to: number) => {
     const from = here.get(id)
@@ -125,7 +124,6 @@ export function why(entries: Entry[], words: Words): Why[] {
         break
       }
       case "action.done": {
-        acted = true
         const does = words.deed(body.action)?.does
         const finger = fingers.get(body.action)
         if (finger !== undefined) {
@@ -221,6 +219,5 @@ export function why(entries: Entry[], words: Words): Why[] {
   for (const [id, from] of here) {
     if (friends.has(id)) lines.push({ words: `${name(id)} has been watching since ${clock(from)}`, who: "other", at: entries.at(-1)!.at })
   }
-  if (acted) lines.push({ words: "Nobody else has checked it yet", who: "gate", at: entries.at(-1)!.at })
   return lines
 }

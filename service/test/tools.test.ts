@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { box } from "../src/places.ts"
+import { box, follow } from "../src/places.ts"
 import { blacked, dragged, keptFrom, screenPoint, windowPoint } from "../src/act.ts"
 import type { Control, Sight, Window } from "../src/hand.ts"
 import { noted } from "../src/may-end.ts"
@@ -244,4 +244,14 @@ test("a place in a window is told in shares of the picture it is shown on", () =
     [[{ window: { ...window, frame: [1000, 0, 400, 200] }, screen: [1000, 500] }, [0, 0, 50, 50], true], undefined, "on another display it is nowhere in the picture"],
   ]
   for (const [ask, at, why] of rows) assert.deepEqual(box(...ask)?.map(n => Math.round(n * 1000) / 1000), at, why)
+})
+
+test("the avatar goes to a control or a bare place, and stays there when that is gone", () => {
+  const sight = { window: { frame: [100, 100, 800, 600] }, screen: [1000, 1000] } as unknown as Parameters<typeof follow>[1]
+  const button = follow({}, sight, { control: [0, 0, 100, 50], place: [10, 10] }, true)
+  assert.deepEqual(button, { spot: [0.1, 0.1, 0.1, 0.05], used: false })
+  assert.deepEqual(follow(button, sight, {}, true), { spot: button.spot, used: true })
+  assert.deepEqual(follow(button, sight, { place: [400, 300] }, true), { spot: [0.488, 0.388, 0.024, 0.024], used: false })
+  assert.equal(follow(button, sight, {}, false).spot, undefined, "a job in one window")
+  assert.equal(follow({}, sight, {}, true).spot, undefined)
 })

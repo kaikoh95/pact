@@ -234,7 +234,8 @@ textarea.like-text { resize: vertical }
 .chat > li[data-from="you"] > p { border-radius: 18px 18px 6px; background: var(--warm); color: var(--on-warm) }
 .chat > li[data-result] { max-width: 100% }
 .chat-result { padding: 12px 16px; border-radius: 18px 18px 18px 6px; background: var(--bubble); min-width: 0 }
-.why-box { max-height: min(30rem, 60dvh); overflow-y: auto; overscroll-behavior: contain; border-radius: 12px }
+.why-box { max-height: min(30rem, 60dvh); overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; border-radius: 12px }
+.why-box .why li { content-visibility: auto; contain-intrinsic-size: auto 64px }
 .why-box:focus-visible { outline-offset: 3px }
 .chat time { padding: 0 6px; font-size: .75rem; color: var(--soft) }
 .say { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px }
@@ -251,7 +252,7 @@ textarea.like-text { resize: vertical }
 
 .why { display: flex; flex-direction: column }
 .why li { position: relative; display: flex; gap: 14px; padding-bottom: 16px }
-.why li:not(:last-child)::before { content: ""; position: absolute; left: 19px; top: 38px; bottom: -2px; width: 2px; background: light-dark(#f3cfc0, #5a4146) }
+.why li:not(:last-child)::before { content: ""; position: absolute; left: 19px; top: 38px; bottom: 0; width: 2px; background: light-dark(#f3cfc0, #5a4146) }
 .why-mark { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--bubble) }
 .why li[data-who="you"] .why-mark { background: var(--warm); color: var(--on-warm) }
 .why li[data-who="gate"] .why-mark { background: var(--mint); color: var(--on-mint) }

@@ -35,13 +35,12 @@ test("why a lamp was bought, in order", () => {
     "you: You said yes (On A MacBook)",
     "gate: Allowed, because you said yes",
     "gate: Done: Buy Lamp B for $18.00",
-    "gate: Nobody else has checked it yet",
   ])
 })
 test("each line has when it happened, and nothing changes the entries", () => {
   const log = bought()
   const before = structuredClone(log.entries)
-  assert.deepEqual(why(log.entries, store).map(l => l.at), [1, 6, 7, 8, 9, 11, 12, 13])
+  assert.deepEqual(why(log.entries, store).map(l => l.at), [1, 6, 7, 8, 9, 11, 12])
   assert.deepEqual(log.entries, before)
 })
 test("in someone else's proof there are no words, and it says less", () => {
@@ -53,7 +52,6 @@ test("in someone else's proof there are no words, and it says less", () => {
     "you: You said yes (On A MacBook)",
     "gate: Allowed, because you said yes",
     "gate: It was done",
-    "gate: Nobody else has checked it yet",
   ])
 })
 test("taking over, steering, saying no and stopping show as the person's own lines", () => {
@@ -92,7 +90,6 @@ test("an unsure thing that may or may not have happened says so", () => {
     "ai: Its AI chose something Pact didn't know",
     "gate: Allowed, because it is an ordinary press that needs no yes",
     "gate: It may or may not have happened",
-    "gate: Nobody else has checked it yet",
   ])
 })
 test("no entries, no lines", () => assert.deepEqual(why([], store), []))

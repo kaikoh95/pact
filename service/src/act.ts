@@ -8,7 +8,7 @@ import { counted, notPaid } from "./paid.ts"
 import type { Act, Action, Body, Device, Event, Find, Id, Limits, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
-import { box } from "./places.ts"
+import { box, follow } from "./places.ts"
 import { SCREEN, type Control, type Did, type Frame, type Sight, type Window } from "./hand.ts"
 import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
@@ -408,7 +408,8 @@ export function openAct(floor: Floor) {
   function stay(job: Going, mark: string | undefined, sight: Sight) {
     if (!job.spot || job.you) return
     const there = mark !== undefined && sight.controls.find(one => one.mark === mark)
-    job.spot = there ? box(sight, there.at, wide(job)) : undefined
+    if (there) job.spot = box(sight, there.at, wide(job))
+    else Object.assign(job, follow(job, sight, {}, wide(job)))
     floor.save(job)
   }
 
@@ -778,7 +779,7 @@ export function openAct(floor: Floor) {
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
       : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
-    return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
+    return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
   function allowAhead(reading: Reading) {
@@ -1275,7 +1276,7 @@ export function openAct(floor: Floor) {
     if (why) return notDone("refused", why, from)
     const window = from.window.id
 
-    let control: Control | undefined
+    let control: Control | undefined, place: [number, number] | undefined
     if (on !== undefined) {
       if (typeof on === "number") {
         const numbered = (sight?: Sight) => sight?.window.id === window ? sight.controls.find(one => one.mark === String(on)) : undefined
@@ -1305,15 +1306,18 @@ export function openAct(floor: Floor) {
       if (read && "from" in read) {
         from = read.from.sight
         control = read.from.control
+        place = read.from.spot
       } else if (read) {
         from = read.sight
         control = read.control
+        place = read.spot
       } else if (wanted.act === "point") {
         if (!wanted.touch && job.pictured?.window !== window) return notDone("gone", answers.noPicture)
         const spot = spotIn(job, wanted.at, from)
         // a prompt for a passkey, a password or the Mac's own is never answered by an AI
         if (from.over?.some(one => contains(one.at, spot) && onlyTheirs(one))) return notDone("refused", answers.private, from)
         control = pointed(from, spot)
+        place = spot
       }
     }
     if (wanted.act === "keys" || wanted.act === "type" || wanted.act === "hold") control ??= from.controls.find(one => one.focused)
@@ -1330,8 +1334,7 @@ export function openAct(floor: Floor) {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    job.spot = control && box(from, control.at, wide(job))
-    job.used = false
+    Object.assign(job, follow(job, from, { control: control?.at, place }, wide(job)))
     floor.moved(job, wanted)
     const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
     const mark = control?.mark
