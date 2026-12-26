@@ -8,6 +8,7 @@ import { counted, notPaid } from "./paid.ts"
 import type { Act, Action, Body, Device, Event, Find, Id, Limits, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
+import { box } from "./places.ts"
 import { SCREEN, type Control, type Did, type Frame, type Sight, type Window } from "./hand.ts"
 import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
@@ -194,6 +195,7 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
 }
 
 const SETTLE = 1500
+const ANSWER = 30_000 // beside the time the act itself takes
 const PICTURE = 1568
 const OWN_APP = "io.kaikoh.pact"
 const CLEAN_APP = "pact.clean"
@@ -265,10 +267,6 @@ const at = (controls: Control[], point: [number, number]) =>
   controls.filter(control => contains(control.at, point)).sort((a, b) => a.at[2] * a.at[3] - b.at[2] * b.at[3])[0]
 const pointed = (sight: Sight, point: [number, number]) => sight.over?.some(one => contains(one.at, point)) ? undefined : at(sight.controls, point)
 
-export function box(sight: Sight, frame: Frame): Box {
-  const [, , width, height] = sight.window.frame
-  return [frame[0] / width, frame[1] / height, frame[2] / width, frame[3] / height]
-}
 
 export const handWords: Record<Theirs, string> = {
   password: "Type your password", card: "Enter your card details", code: "Enter the code", check: "Show that you are a person",
@@ -276,7 +274,7 @@ export const handWords: Record<Theirs, string> = {
 
 const apart = ([x, y, w, h]: Frame, [a, b, c, d]: Frame) => Math.hypot(Math.max(0, a - x - w, x - a - c), Math.max(0, b - y - h, y - b - d))
 
-function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark: string | undefined, mine: string): Box[] {
+function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark: string | undefined, mine: string, wide: boolean): Box[] {
   const says = (words: string) => amounts([words], mine).some(one => one.cents === cents && one.currency === currency)
   const lines = (sight.figures ?? []).filter(({ line }) => {
     const words = sight.words[line]
@@ -286,7 +284,7 @@ function standsAt(sight: Sight, { cents, currency }: Money, button: Frame, mark:
   const controls = sight.controls.filter(one => one.mark !== mark && (says(one.name) || says(one.value ?? "")))
   const [, , width, height] = sight.window.frame
   return [...lines, ...controls].map(one => one.at).filter(([x, y, w, h]) => overlaps([x, y, w, h], [0, 0, width, height]))
-    .sort((a, b) => apart(a, button) - apart(b, button)).slice(0, 3).map(frame => box(sight, frame))
+    .sort((a, b) => apart(a, button) - apart(b, button)).slice(0, 3).map(frame => box(sight, frame, wide)).filter(one => one !== undefined)
 }
 
 export function openAct(floor: Floor) {
@@ -332,12 +330,12 @@ export function openAct(floor: Floor) {
     return { ...rest, window: { ...sight.window, title: "" }, controls: [], words: [why], more: { up: false, down: false } }
   }
 
-  /** The windows on the screen, front to back. The one in front becomes the job's, unless it is Pact's own. */
+  /** The windows on the screen, front to back. The one in front becomes the job's, unless they keep it from Pact or it is Pact's own. */
   async function inFront(job: Going, signal: AbortSignal): Promise<Window | undefined> {
     const { windows } = await floor.hands.ask("windows", {}, { signal })
     onScreen.set(job, windows)
     const front = windows.find(one => one.front)
-    if (front && front.id !== floor.at(job) && front.bundle !== OWN_APP && !job.end) floor.moveTo(job, front)
+    if (front && front.id !== floor.at(job) && !keeps(front) && !job.end) floor.moveTo(job, front, "front")
     return front
   }
 
@@ -410,7 +408,7 @@ export function openAct(floor: Floor) {
   function stay(job: Going, mark: string | undefined, sight: Sight) {
     if (!job.spot || job.you) return
     const there = mark !== undefined && sight.controls.find(one => one.mark === mark)
-    job.spot = there ? box(sight, there.at) : undefined
+    job.spot = there ? box(sight, there.at, wide(job)) : undefined
     floor.save(job)
   }
 
@@ -453,7 +451,7 @@ export function openAct(floor: Floor) {
     const forget = () => floor.store.remove("step", step)
     record("doing")
     const sight = there?.sight ?? job.sight
-    const spot = job.spot = there && box(there.sight, there.control.at)
+    const spot = job.spot = there && box(there.sight, there.control.at, wide(job))
     job.used = false
     job.handing = what
     const url = sight?.window.url
@@ -555,7 +553,7 @@ export function openAct(floor: Floor) {
       if (seen) {
         drawn = seen.words
         read = true
-        if (seen.at !== frame) job.spot = box(sight, frame = seen.at)
+        if (seen.at !== frame) job.spot = box(sight, frame = seen.at, wide(job))
       } else hidden = true
     }
     const words = sight.words
@@ -596,7 +594,7 @@ export function openAct(floor: Floor) {
       asks = atLeast(words, currency)
     }
     const sum = money ?? (meaning === "unsure" ? toPay(button, words, currency) : undefined)
-    const prices = sum && frame ? standsAt(sight, sum, frame, control?.mark, currency) : undefined
+    const prices = sum && frame ? standsAt(sight, sum, frame, control?.mark, currency, wide(job)) : undefined
     if (meaning === "send" || meaning === "share") recipients = everybody(sight)
     if (meaning === "send") {
       to = recipient(sight)
@@ -938,17 +936,19 @@ export function openAct(floor: Floor) {
           })
             : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add })
               : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys })
-                : wanted.act === "hold" ? hands.ask("hold", { window, keys: wanted.keys, ms: wanted.ms })
-                  : wanted.act === "drag" ? hands.ask("drag", { window, from: deed.reading.spot!, to: deed.reading.drop!, ...(wanted.hold && { hold: wanted.hold }) })
+                : wanted.act === "hold" ? hands.ask("hold", { window, keys: wanted.keys, ms: wanted.ms }, { ms: ANSWER + wanted.ms })
+                  : wanted.act === "drag" ? hands.ask("drag", { window, from: deed.reading.spot!, to: deed.reading.drop!, ...(wanted.hold && { hold: wanted.hold }) }, { ms: ANSWER + (wanted.hold ?? 0) })
                     : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
     deed.sent = true
+    floor.worked(job, window)
     if (wanted.act === "type") job.typed = mark
     const chose = wanted.act === "type" || wanted.act === "choose" || TICKED.has(deed.reading.control?.role!)
     step(job, deed.id, { state: "doing" })
     floor.save(job)
     let did: Did
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
-    const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
+    // what a drag had already picked up is let go wherever it was
+    const result: Result = did.did ? "done" : did.why === "unsure" || did.why === "theirs" && wanted.act === "drag" ? "unknown" : "failed"
     if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, mark)))
     return { result, ...(!did.did && { why: did.why, ...(did.options && { options: did.options }) }) }
   }
@@ -1018,10 +1018,11 @@ export function openAct(floor: Floor) {
 
   function newStep(job: Going, wanted: Wanted, deed: Deed, words: string) {
     const frame = deed.reading.at
+    const spot = frame && job.sight?.window.id === deed.reading.window ? box(job.sight!, frame, wide(job)) : undefined
     floor.store.put("step", deed.id, {
       id: deed.id, words, who: "pact", at: floor.now(), state: deed.outcome === "ask" ? "asked" : "doing", app: deed.reading.where.app,
       ...(wanted.why && { why: wanted.why }), ...(deed.reading.where.site && { site: deed.reading.where.site }),
-      ...(frame && job.sight && job.sight.window.id === deed.reading.window && { spot: box(job.sight, frame) }), what: print(deed.reading.same, ""),
+      ...(spot && { spot }), what: print(deed.reading.same, ""),
     }, job.id)
   }
 
@@ -1329,7 +1330,7 @@ export function openAct(floor: Floor) {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    job.spot = control && box(from, control.at)
+    job.spot = control && box(from, control.at, wide(job))
     job.used = false
     floor.moved(job, wanted)
     const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
@@ -1376,7 +1377,7 @@ export function openAct(floor: Floor) {
         : why ? { gone: answers.gone, theirs: answers.tookOver, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
-      const because: Why | undefined = how !== "not done" ? undefined : why === "secret" || why === "not allowed" ? "refused" : "gone"
+      const because: Why | undefined = how !== "not done" ? undefined : why === "theirs" ? "taken" : why === "secret" || why === "not allowed" ? "refused" : "gone"
       return { how, ...(because && { why: because }), ...(words && { words }), ...(told && { sight: told }), ...(listed && { listed }) }
     })
   }
@@ -1427,7 +1428,7 @@ export function openAct(floor: Floor) {
       }
       const sight = await after(job, deed, result, signal, result === "done")
       if (job.end) return { how: "done", words: answers.ended }
-      if (result === "failed") return notDone("refused", answers.notAllowed)
+      if (result === "failed") return job.taken.n !== taken ? interrupted(job, taken, signal) : notDone("refused", answers.notAllowed)
       if (result === "unknown") return { how: "unknown", words: answers.unknown }
       return { how: "done", ...(job.taken.n !== taken && { words: answers.handedBack }), ...(sight && { sight }) }
     })

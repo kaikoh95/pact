@@ -145,12 +145,17 @@ public actor Hands {
     case .stay(let ask): Stay.shared.set(ask.on, display: ask.display ?? false); return Nothing()
     case .login(let ask): return ["on": try Login.set(ask.on)]
     case .live(let ask):
-      try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank, whole: ask.whole == true, over: ask.over == true)
+      try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank, whole: ask.whole == true, over: ask.over == true, off: ask.off ?? [])
       return Nothing()
     case .liveNext: await living.next(); return Nothing()
     case .liveChange(let ask): await living.change(rate: ask.rate, fresh: ask.fresh == true); return Nothing()
     case .unlock(let ask): return try await Lock.act(ask)
-    case .screen(let ask): return try await Whole.act(ask)
+    case .screen(let ask):
+      // Their own hand, from afar: it ends what Pact was doing, as the hand at the Mac does.
+      Mine.shared.theirs(used: true)
+      let display = CGDisplayBounds(CGMainDisplayID())
+      let at = ask.at.map { zip($0, [display.width, display.height]).map(*) } ?? []
+      return try await act { try await self.stillThere(Lock.window, ask.seen, at) ? Whole.act(ask) : .not(.gone) }
     case .screenLook(let ask): return try await Whole.look(ask, marks: marks)
     case .clipGet: return ["text": Clip.get()]
     case .clipSet(let ask): Clip.set(ask.text); return Nothing()

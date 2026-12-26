@@ -121,13 +121,15 @@ function Player({ job }: { job: Job }) {
   useEffect(() => () => saved.forEach((one) => URL.revokeObjectURL(one.url)), [saved])
   const save = async () => {
     const all: { url: string; name: string }[] = []
-    const bytes = job.recordings.reduce((sum, film) => sum + film.bytes, 0)
+    const one = await send("joinFilm", { job: job.id })
+    const parts = one.url !== undefined && one.bytes !== undefined ? [{ url: one.url, bytes: one.bytes }] : job.recordings
+    const bytes = parts.reduce((sum, film) => sum + film.bytes, 0)
     let before = 0
     try {
-      for (const [i, film] of job.recordings.entries()) {
+      for (const [i, film] of parts.entries()) {
         const url = await whole!(film.url, (share) => setSaving((before + share * film.bytes) / bytes))
         before += film.bytes
-        all.push({ url, name: filmName(job.title || "", i, job.recordings.length) })
+        all.push({ url, name: filmName(job.title || "", i, parts.length) })
       }
     } catch (error) {
       all.forEach((one) => URL.revokeObjectURL(one.url))

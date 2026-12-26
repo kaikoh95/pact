@@ -136,7 +136,9 @@ export function openLine(o: {
       if (mac && !BY_ITSELF.includes(name)) o.came?.()
       asked++
       try {
-        tell({ id, ok: true, got: await command(details) ?? null })
+        const got = await command(details) ?? null
+        if (wire.file) addresses(got, shown)
+        tell({ id, ok: true, got })
       } catch (error) {
         tell({ id, ok: false, why: words(error) })
       } finally {

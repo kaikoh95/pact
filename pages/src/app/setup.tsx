@@ -194,6 +194,7 @@ function Switches({ me }: { me: Me }) {
           <Switch label="Open Pact when you log in" on={me.login} onChange={() => void run(() => send("login", { on: !me.login }))} />
         </div>
       )}
+      <p className="note">While a job runs, Pact sees your whole screen and uses the pointer and keyboard. Touch your Mac and it pauses.</p>
       {SWITCHES.map(([which, name, about]) => (
         <div key={which} className="choice card">
           <span>

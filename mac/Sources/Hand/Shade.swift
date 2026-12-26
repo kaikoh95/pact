@@ -72,9 +72,10 @@ enum Shade {
   }
 
   /// Every ordinary window on the screen is read at once, each within `limit`.
-  static func read(on screen: CGRect, black: Set<CGWindowID>, hidden: Private, within limit: Duration) async -> Read {
+  static func read(on screen: CGRect, black: Set<CGWindowID>, off: Off = Off([]), hidden: Private, within limit: Duration) async -> Read {
     let entries = Windows.everything(), apps = Windows.apps(of: entries), own = getpid()
     let listed = Set(Windows.listed(entries, apps: apps, own: own, bundle: nil).map(\.id)), layers = Windows.layer()
+    let black = black.union(entries.filter { off.has(app: apps[$0.pid]?.bundle ?? "", site: nil) }.map(\.id))
     let planned = entries.map { ($0, kind($0, app: apps[$0.pid], listed: listed.contains($0.id), own: own, layers: layers, black: black, on: screen)) }
     typealias Got = (seen: Seen, nodes: [Node], controls: [Named])
     var windows: [CGWindowID: Got] = [:]
@@ -83,7 +84,7 @@ enum Shade {
         let seen = Seen(id: entry.id, pid: entry.pid, bundle: apps[entry.pid]?.bundle ?? "", frame: entry.frame)
         group.addTask {
           let got = await within(limit) { () -> Got? in
-            guard let nodes = try? await Tree.read(seen, all: false) else { return nil }
+            guard !off.shows(seen), let nodes = try? await Tree.read(seen, all: false) else { return nil }
             return (seen, nodes, Naming.controls(nodes, in: seen.frame, all: false))
           }
           return (seen.id, got ?? nil)

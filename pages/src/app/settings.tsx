@@ -185,7 +185,7 @@ export const SWITCHES = [
   ["click", "Click and type", "So it can do them for you"],
 ] as const
 
-function Screen({ settings }: { settings: Chosen }) {
+function Screen() {
   const me = useView("me")
   if (!me) return null
   return (
@@ -196,7 +196,6 @@ function Screen({ settings }: { settings: Chosen }) {
           <SwitchRow key={which} name={name} about={me.switches[which] ? about : `Off. Turn it on in the Mac’s settings.${away() ? ` ${OPENS_ON_MAC}` : ""}`} on={me.switches[which]} onChange={() => send("switch", { which })} />
         ))}
         {me.login !== undefined && <SwitchRow name="Open Pact when you log in" about="So your phone can reach this Mac after a restart" on={me.login} onChange={() => send("login", { on: !me.login })} />}
-        <SwitchRow name="Pact may look at the whole screen" about="Without asking you first" on={settings.wholeScreen === true} onChange={() => send("settings", { wholeScreen: !settings.wholeScreen })} />
       </ul>
     </section>
   )
@@ -302,7 +301,7 @@ function One({ section }: { section: Section }) {
         {section === "jobs" && settings && <Choices id="jobs" title="Jobs" settings={settings} rows={[["record", "Record jobs", "Video with sound, kept on your Mac"]]} />}
         {section === "notices" && <NoticesSetting />}
         {section === "voice" && <VoiceSettings />}
-        {section === "screen" && settings && <Screen settings={settings} />}
+        {section === "screen" && <Screen />}
         {section === "account" && <Account />}
         {section === "data" && <Data />}
       </div>

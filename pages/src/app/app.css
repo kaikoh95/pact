@@ -187,7 +187,6 @@ textarea.like-text { resize: vertical }
 .who[data-who="you"]::before { background: #f3a81a }
 .seen { display: grid; gap: 10px; justify-items: start }
 .live-screen { position: relative; width: min(100%, calc(70vh * var(--shape, 1.5))); margin-inline: auto }
-.live-screen[data-press] { cursor: pointer }
 .live-screen > img, .live-screen > canvas { display: block; width: 100%; height: auto; border-radius: 20px; background: var(--bubble); box-shadow: 0 0 0 1px var(--line), 0 10px 26px -20px light-dark(rgba(120, 70, 50, .4), rgba(0, 0, 0, .8)) }
 .live-screen[data-fingers] { overflow: hidden; border-radius: 20px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 .live-screen[data-fingers] > canvas { transform-origin: 0 0 }

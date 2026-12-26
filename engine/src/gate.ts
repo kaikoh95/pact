@@ -80,6 +80,9 @@ export function partLine(part: NonNullable<Grant["part"]>, { meaning, where, mon
   return free ? "ok" : "for_asker"
 }
 
+/** Every app and site they keep from Pact, by name. */
+export const placesOff = ({ off, messages }: Pick<Limits, "off" | "messages">): string[] => [...off, ...(messages === "never" ? messagePlaces : [])]
+
 export function placeOff(where: Where, { off, messages }: Pick<Limits, "off" | "messages">): "switched_off" | "messages_off" | undefined {
   if (off.some(name => isAt(where, name))) return "switched_off"
   if (messages === "never" && messagePlaces.some(name => isAt(where, name))) return "messages_off"

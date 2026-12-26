@@ -64,9 +64,9 @@ export async function filePrint(file: string, salt: string): Promise<Print> {
 }
 
 /** record: what this job was told, where it was told. setting: what jobs are told otherwise. */
-export type Readiness = { closing: boolean; awake: boolean; here: boolean; running: boolean; window: boolean; record: boolean | undefined; setting: boolean }
-/** Whether a recording of a job's stretch of work begins now. Each stretch is one file of the whole screen. */
-export const mayBegin = (at: Readiness): boolean => !at.closing && at.awake && at.here && !at.running && at.window && (at.record ?? at.setting)
+export type Readiness = { closing: boolean; awake: boolean; here: boolean; running: boolean; desktop: boolean; window: boolean; record: boolean | undefined; setting: boolean }
+/** Whether a recording of a job's stretch of work begins now. A stretch lasts from its first window until another job gets the desktop, or this one sleeps or ends, and is one file of the whole screen. */
+export const mayBegin = (at: Readiness): boolean => !at.closing && at.awake && at.here && !at.running && at.desktop && at.window && (at.record ?? at.setting)
 
 type Track = { codec: string; shape: string; description: string }
 function trackOf({ codec, description: how }: { codec: string; description?: AllowSharedBufferSource | undefined }, shape: unknown[]): Track {
@@ -171,7 +171,7 @@ export function openRecordings(o: {
   function ready(job: Id): boolean {
     const kept = store.get("job", job)
     if (!kept) return false
-    const at = { closing, awake, here: hands.here, running: running.has(job), window: jobs.window(job) !== undefined, record: kept.record, setting }
+    const at = { closing, awake, here: hands.here, running: running.has(job), desktop: jobs.desktop(job), window: jobs.window(job) !== undefined, record: kept.record, setting }
     // told once, at the first stretch that could be recorded: a change of the setting is for the jobs after it
     if (kept.record === undefined && mayBegin({ ...at, record: true })) jobs.keep(job, one => { one.record = setting })
     return mayBegin(at)
@@ -275,6 +275,11 @@ export function openRecordings(o: {
   const offs = [
     jobs.onWindow(job => turn(job, async () => {
       if (!running.has(job)) await begin(job)
+    })),
+    jobs.onDesktop((job, on) => turn(job, async () => {
+      const file = running.get(job)
+      if (on) await begin(job)
+      else if (file && !jobs.desktop(job)) await finish(job, file)
     })),
     jobs.onEnded(job => turn(job, async () => {
       told.delete(job)

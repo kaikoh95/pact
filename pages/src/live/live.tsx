@@ -3,6 +3,7 @@ import { answerPicture, onPicture, send, useLine, useView } from "../line.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
+import { useCounted } from "../look/resumes.ts"
 import { away } from "../wire.ts"
 import { fingers, keyboard } from "./fingers.ts"
 import { FullKeyboard, type Struck } from "./keys.tsx"
@@ -38,10 +39,11 @@ function Bar({ job, line }: { job: string; line: string }) {
   const stage = useView("stage")
   const me = useView("me")
   const here = stage?.job === job ? stage : undefined
+  const said = useCounted(here?.avatar.mood === "resting" ? here.line : here?.bar?.words ?? line, here?.resumes)
   return (
     <div className="live-bar">
       {me && <Face kind={me.avatar} mood={here?.avatar.mood ?? "working"} size={34} />}
-      <p>{here?.bar?.words ?? line}</p>
+      <p>{said}</p>
     </div>
   )
 }
@@ -73,7 +75,7 @@ async function toClipboard(text: Promise<string>) {
   }
 }
 
-function Hands({ job, box, canvas, shown, sign, old, whole, toFriend, mac }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean; whole: boolean; toFriend: boolean; mac: boolean }) {
+function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
@@ -117,11 +119,6 @@ function Hands({ job, box, canvas, shown, sign, old, whole, toFriend, mac }: { j
             Private field
           </Button>
         )}
-        {!sign && !toFriend && !mac && (
-          <Button icon="monitor" aria-pressed={whole} onClick={() => tell(send("screen", { job, on: !whole }))}>
-            Whole screen
-          </Button>
-        )}
         {!sign && (
           <Button icon="copy" onClick={copy}>
             Copy from Mac
@@ -140,7 +137,7 @@ function Hands({ job, box, canvas, shown, sign, old, whole, toFriend, mac }: { j
   )
 }
 
-export function Live({ job, line: words, still, onPress, control, sign, whole = false, shown: toFriend = false, mac = false, no }: { job: string; line: string; still: ReactNode; onPress?: (() => void) | undefined; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; no?: (why: string | undefined) => void }) {
+export function Live({ job, line: words, still, control, sign, shown: toFriend = false, mac = false, no }: { job: string; line: string; still: ReactNode; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; no?: (why: string | undefined) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -185,7 +182,7 @@ export function Live({ job, line: words, still, onPress, control, sign, whole = 
 
   return (
     <div className="seen live">
-      <div ref={box} className="live-screen" data-press={onPress ? true : undefined} data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={onPress ?? (away() && control === "pact" && !sign ? () => setOffer(true) : undefined)} onLoad={shape}>
+      <div ref={box} className="live-screen" data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={away() && control === "pact" && !sign ? () => setOffer(true) : undefined} onLoad={shape}>
         {!drawn && still}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
         {drawn && !paused && !toFriend && !mac && <Avatar job={job} />}
@@ -199,9 +196,8 @@ export function Live({ job, line: words, still, onPress, control, sign, whole = 
           </Act>
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} whole={whole} toFriend={toFriend} mac={mac} />}
+      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
       {fingering && what && <PrivateField job={job} what={what} />}
-      {toFriend && !sign && <p className="note" role="status">This is your whole screen, as whoever you let in sees it.</p>}
       {drawn && (
         <>
           {!mac && <Bar job={job} line={words} />}

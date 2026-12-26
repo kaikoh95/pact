@@ -59,4 +59,13 @@ struct ShadeTests {
     let two = Shade.pieces(of: rect, without: [CGRect(x: 0, y: 0, width: 50, height: 100), CGRect(x: 50, y: 0, width: 50, height: 50)])
     #expect(two == [CGRect(x: 50, y: 50, width: 50, height: 50)])
   }
+
+  @Test func aPlaceSwitchedOffIsKnownByItsNameAsTheGateKnowsIt() {
+    let off = Off(["https://www.Bank.example/login", "com.apple.mail", " "])
+    let rows: [(String, String?, Bool)] = [
+      ("com.apple.Safari", "bank.example", true), ("com.apple.Safari", "www.bank.example", true), ("com.apple.Safari", "my.bank.example", true),
+      ("com.apple.Safari", "notbank.example", false), ("com.apple.Safari", nil, false), ("com.apple.Mail", nil, true), ("", nil, false),
+    ]
+    for (app, site, known) in rows { #expect(off.has(app: app, site: site) == known, "\(app) \(site ?? "")") }
+  }
 }

@@ -30,6 +30,8 @@ export type Watch = {
   may(): boolean
   own?: boolean
   whole?: () => boolean
+  /** The places nobody but the person is shown on the whole screen. */
+  off?: () => string[]
   far?: boolean
   meeting(piece: Uint8Array): void
   behind?(): boolean
@@ -74,7 +76,8 @@ function openCamera(hands: Hands, o: Watch): Camera {
     got = now()
     rate = watching().at(-1)?.pace.rate ?? rate
     withOver = allOwn()
-    tellHands("live", { window, longest: LONGEST, rate, blank: privateNames, ...(watching().at(-1)?.whole?.() && { whole: true }), ...(withOver && { over: true }) })
+    const whole = watching().at(-1)?.whole?.() === true, off = whole && !withOver ? watching().flatMap(v => v.own ? [] : v.off?.() ?? []) : []
+    tellHands("live", { window, longest: LONGEST, rate, blank: privateNames, ...(whole && { whole: true }), ...(off.length && { off: [...new Set(off)] }), ...(withOver && { over: true }) })
     for (const v of watching()) v.wants = true
     ask()
   }

@@ -90,6 +90,7 @@ public struct Sight: Codable, Sendable {
   public var more: More
   public var figures: [Figure]?
   public var over: [Over]?
+  public var screen: [Double]?
   public init(window: Window, picture: String? = nil, scale: Double, controls: [Control], words: [String], more: More) {
     self.window = window; self.picture = picture; self.scale = scale; self.controls = controls; self.words = words; self.more = more
   }
@@ -212,8 +213,8 @@ public enum Ask {
   public struct Still: Decodable, Sendable { public var window, longest: Int; public var blank: [String] }
   public struct Icon: Decodable, Sendable { public var bundle: String }
   public struct Trash: Decodable, Sendable { public var files: [String] }
-  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool? }
-  public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String? }
+  public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool?; public var off: [String]? }
+  public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String?; public var seen: Double? }
   public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var blank: [String]; public var tags: Int? }
   public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }

@@ -13,6 +13,7 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useCounted } from "../look/resumes.ts"
 import { Question } from "../look/question.tsx"
 import { about, day, ended, size, STATES, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
@@ -44,6 +45,7 @@ function Controls({ job }: { job: Job }) {
       </div>
     )
   }
+  if (job.queued) return <div className="buttons"><StopJob job={job} /></div>
   return (
     <div className="buttons">
       {job.control === "you" ? (
@@ -62,11 +64,6 @@ function Controls({ job }: { job: Job }) {
       )}
       {job.look && (
         <Act onPress={() => send("look", {})}>Look again</Act>
-      )}
-      {job.app && (
-        <Act icon="app-window" onPress={() => send("show", { job: job.id, what: "window" })}>
-          Show window
-        </Act>
       )}
       <StopJob job={job} />
     </div>
@@ -185,16 +182,9 @@ function Said({ job }: { job: Job }) {
 }
 
 function Seen({ job }: { job: Job }) {
-  const { why, run } = useAction()
   if (job.on) return ended(job.state) ? null : <p className="note">The picture of this job shows on {job.on.name}.</p>
   if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
-  if (job.shown && !away()) return <p className="note" role="status">Whoever you let in sees your whole screen, so there is no picture of it here.</p>
-  return (
-    <>
-      <Live job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} whole={job.whole} shown={job.shown} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} onPress={!away() ? () => void run(() => send("show", { job: job.id, what: "window" })) : undefined} />
-      <Problem why={why} />
-    </>
-  )
+  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
 }
 
 function Holds({ draft }: { draft: Draft | null | undefined }) {
@@ -317,10 +307,11 @@ function Body({ job }: { job: Job }) {
   const settings = useView("settings")
   const [saving, setSaving] = useState(false)
   const over = ended(job.state)
+  const line = useCounted(job.line, job.resumes)
   const sub = (
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
-      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.line}</span>
+      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : line}</span>
       {job.part && <ForWhom part={job.part} />}
       {job.from && <FromRecipe from={job.from} />}
       {job.on && <OnMac on={job.on} />}

@@ -79,6 +79,8 @@ enum See {
     let figures = Naming.figures(nodes, in: seen.frame, all: all)
     if !figures.isEmpty { sight.figures = figures }
     if !above.isEmpty { sight.over = above.map { Windows.describe($0, in: seen) } }
+    let display = CGDisplayBounds(CGMainDisplayID())
+    sight.screen = [display.width, display.height]
     return sight
   }
 

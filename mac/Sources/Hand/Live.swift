@@ -7,7 +7,7 @@ import VideoToolbox
 import os
 
 actor Live {
-  typealias Places = @Sendable (Seen, Private) async throws -> [Frame]
+  typealias Places = @Sendable (Seen, Private, Off) async throws -> [Frame]
 
   private static let rate = 15, mostAsked = 6, kept = 120
   private static let readWithin = 0.25
@@ -23,7 +23,7 @@ actor Live {
 
   private struct Watched {
     var window: Int, longest, rate: Int, hidden: Private
-    var whole = false, over = false
+    var whole = false, over = false, off = Off([])
     var screen: Bool { window == Lock.window }
   }
   private var watched: Watched?
@@ -49,10 +49,10 @@ actor Live {
     self.send = send
   }
 
-  static let places: Places = { seen, hidden in
+  static let places: Places = { seen, hidden, off in
     if seen.id == Lock.window {
       if Lock.locked { return [] } // the locked screen shows dots by itself
-      return await Shade.read(on: seen.frame, black: [], hidden: hidden, within: .milliseconds(150)).black.map {
+      return await Shade.read(on: seen.frame, black: [], off: off, hidden: hidden, within: .milliseconds(150)).black.map {
         Frame(x: $0.minX - seen.frame.minX, y: $0.minY - seen.frame.minY, w: $0.width, h: $0.height)
       }
     }
@@ -68,12 +68,12 @@ actor Live {
     return seen
   }
 
-  func start(window: Int?, longest: Int, rate: Int, blank: [String], whole: Bool = false, over: Bool = false) async throws {
+  func start(window: Int?, longest: Int, rate: Int, blank: [String], whole: Bool = false, over: Bool = false, off: [String] = []) async throws {
     turn += 1
     let mine = turn
     await stop()
     guard mine == turn, let window else { return }
-    watched = Watched(window: window, longest: longest, rate: rate, hidden: try Private(blank), whole: whole, over: over)
+    watched = Watched(window: window, longest: longest, rate: rate, hidden: try Private(blank), whole: whole, over: over, off: Off(off))
     if window == Lock.window, !whole { Lock.wake() }
     try await open()
     guard mine == turn else { return }
@@ -123,7 +123,7 @@ actor Live {
     let mine = turn
     let seen = try found(watched)
     let size = Self.size(of: seen.frame, longest: watched.longest)
-    let fields = try await places(seen, watched.hidden), then = Self.now
+    let fields = try await places(seen, watched.hidden, watched.off), then = Self.now
     let encoder = try await aside { try Encoder(width: size.width, height: size.height, rate: watched.rate) }
     guard mine == turn else { return }
     if let rate = self.watched?.rate, rate != watched.rate { encoder.set(rate: rate) }
@@ -173,7 +173,7 @@ actor Live {
         let ready = latest.withLockUnchecked({ $0.last { Self.now - $0.at >= hold && ($0.number > sent || fresh) } }) ?? oldest
         let one = ready
         let began = Self.now
-        let now = try await places(seen, watched.hidden)
+        let now = try await places(seen, watched.hidden, watched.off)
         try Task.checkCancellation()
         guard Self.now - began <= Self.readWithin else { return later() }
         // Where they were before the picture and where they are after it are both covered.

@@ -4,14 +4,20 @@ import type { Hands } from "../src/hands.ts"
 import type { Wire } from "../src/line.ts"
 import { everything } from "../src/reach.ts"
 import { bundle, unbundle, writePacket } from "../src/sound.ts"
-import { openViewing, pictureFor, type Picture, type Who } from "../src/viewing.ts"
+import { macPicture, macSeen, openViewing, pictureFor, type Picture, type Who } from "../src/viewing.ts"
+
+const still = {
+  window: (): number | undefined => undefined, shared: (): number | undefined => undefined, desktop: () => false, narrow: () => false, locked: () => false, unlocking: () => false,
+  onWindow: () => () => {}, onEnded: () => () => {}, onUnlocking: () => () => {}, onLocked: () => () => {}, onDesktop: () => () => {},
+}
 
 function world() {
   const told: { do: string; with: any }[] = [], shots: ((p: Buffer) => void)[] = []
   const hands = { here: true, onPicture: (l: (p: Buffer) => void) => (shots.push(l), () => {}), onHere: () => () => {}, async ask(what: string, details: unknown) { told.push({ do: what, with: details }) } } as unknown as Hands
   let window: number | undefined = 7
   const moved = new Set<(job: string, window: number) => void>(), ended = new Set<(job: string, outcome: never) => void>()
-  const jobs = { window: (job: string) => (job === "lamp" ? window : undefined), onWindow: (l: (job: string, window: number) => void) => (moved.add(l), () => void moved.delete(l)), onEnded: (l: (job: string, outcome: never) => void) => (ended.add(l), () => void ended.delete(l)) }
+  const at = (job: string) => (job === "lamp" ? window : undefined)
+  const jobs = { ...still, window: at, shared: at, desktop: (job: string) => job === "lamp" && window !== undefined, onWindow: (l: (job: string, window: number) => void) => (moved.add(l), () => void moved.delete(l)), onEnded: (l: (job: string, outcome: never) => void) => (ended.add(l), () => void ended.delete(l)) }
   const viewing = openViewing({ hands, jobs })
   const sent: Uint8Array[] = [], signals: string[] = []
   const wire = { behind: false, picture: (piece: Uint8Array) => void sent.push(piece), signal: (text: string) => void signals.push(text) } as unknown as Wire
@@ -32,8 +38,8 @@ const number = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); r
 const guest = { ...everything, whole: () => false }
 
 test("who sees the whole screen and who the job's window", () => {
-  const open = { window: true, locked: false, unlocking: false }, locked = { ...open, locked: true }, unlocking = { ...locked, unlocking: true }
-  const none = { ...open, window: false }, mac = { mac: true as const, window: false, locked: false, unlocking: false }
+  const open = { desktop: true, narrow: false, window: true, locked: false, unlocking: false }, locked = { ...open, locked: true }, unlocking = { ...locked, unlocking: true }
+  const none = { ...open, window: false }, queued = { ...open, desktop: false }, narrow = { ...open, narrow: true }
   const rows: [Who, Parameters<typeof pictureFor>[1], Picture, string][] = [
     ["you", open, "screen", "their own job, at the Mac's window or a browser of their own"],
     ["guest", open, "window", "a friend, or whoever gives a second yes"],
@@ -44,15 +50,18 @@ test("who sees the whole screen and who the job's window", () => {
     ["you", unlocking, "lock", "unlocking it themself, they see the locked screen"],
     ["shown", unlocking, "window", "which no friend sees"],
     ["guest", unlocking, "window", "shown the screen or not"],
-    ["you", none, "nothing", "a job that has opened nothing yet"],
-    ["shown", none, "nothing", "for a friend too"],
+    ["you", none, "screen", "a job that has opened nothing yet is still about the screen"],
+    ["guest", none, "nothing", "of which a friend sees nothing"],
+    ["you", queued, "nothing", "a job that waits its turn: the screen is about another one"],
+    ["shown", queued, "nothing", "for a friend too"],
+    ["guest", queued, "window", "who keeps the window it worked in"],
+    ["you", narrow, "window", "a part, and a shared job's, keep to one window"],
+    ["you", { ...narrow, window: false }, "nothing", "and show nothing without it"],
+    ["guest", narrow, "window", "for a friend too"],
     ["you", { ...unlocking, window: false }, "lock", "the locked screen needs no window"],
-    ["you", mac, "screen", "their Mac with no job"],
-    ["you", { ...mac, locked: true }, "lock", "locked"],
-    ["shown", mac, "nothing", "is never a friend's"],
-    ["guest", mac, "nothing", "nor anyone else's"],
   ]
   for (const [who, at, picture, why] of rows) assert.equal(pictureFor(who, at), picture, why)
+  assert.deepEqual([macPicture("you", false), macPicture("you", true), macPicture("shown", false), macPicture("guest", false)], ["screen", "lock", "nothing", "nothing"], "their Mac with no job is theirs alone")
 })
 
 test("the person's own picture is the whole screen, whichever window the job is at, and a friend's goes with the window", async () => {
@@ -90,7 +99,7 @@ test("live on sends the pictures of the job's window, and off stops them", async
 test("a job with no window, or words that aren't the command's, are said plainly", async () => {
   const w = world()
   const one = w.viewing(w.wire, everything)
-  await assert.rejects(one.live({ job: "other", on: true }), { message: "This job has no window open." })
+  await assert.rejects(one.live({ job: "other", on: true }), { message: "There is nothing of this job to see just now." })
   await assert.rejects(one.live({ job: 3 as never, on: true }), /couldn't use that/)
   assert.equal(w.told.length, 0)
 })
@@ -183,7 +192,7 @@ test("their Mac's whole screen with no job is for its person's own windows alone
   const w = world()
   let locked = false
   const lockings = new Set<() => void>()
-  const jobs = { window: () => undefined, onWindow: () => () => {}, onEnded: () => () => {}, locked: () => locked, onLocked: (l: () => void) => (lockings.add(l), () => void lockings.delete(l)) }
+  const jobs = { ...still, locked: () => locked, onLocked: (l: () => void) => (lockings.add(l), () => void lockings.delete(l)) }
   const hands = { here: true, onPicture: () => () => {}, onHere: () => () => {}, async ask(what: string, details: unknown) { w.told.push({ do: what, with: details }); return { did: true } } } as unknown as Hands
   const viewing = openViewing({ hands, jobs })
   const browser = (what: "mine" | "friend" | "second") => ({ id: "b", name: "A phone", what, here: true, seen: 0 })
@@ -203,13 +212,16 @@ test("their Mac's whole screen with no job is for its person's own windows alone
   mine.close()
   assert.equal(lockings.size, 0, "and nothing is left listening")
 
-  const own = openFingers({ hands, jobs: { window: () => undefined, holds: () => false }, mac: { locked: () => locked } })
+  const used: string[] = []
+  const own = openFingers({ hands, jobs: { seen: () => macSeen(jobs, "you"), holds: job => job === YOUR_MAC, used: job => void used.push(job) } })
   await own.keys({ job: YOUR_MAC, words: "a" })
   assert.equal(w.told.at(-1)!.do, "unlock")
   locked = false
-  await own.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } })
-  assert.deepEqual(w.told.at(-1), { do: "screen", with: { at: [0.5, 0.5] } })
-  const theirs = openFingers({ hands, jobs: { window: () => undefined, holds: () => false } })
+  await own.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } }, 40)
+  assert.deepEqual(w.told.at(-1), { do: "screen", with: { at: [0.5, 0.5], seen: 40 } })
+  await assert.rejects(own.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } }), /has changed there/, "a tap on a picture nobody knows of")
+  assert.equal(used.length, 3, "each is their hand on the Mac, which a job waits for")
+  const theirs = openFingers({ hands, jobs: { seen: () => macSeen(jobs, "guest"), holds: () => false } })
   await assert.rejects(theirs.touch({ job: YOUR_MAC, picture: 1, finger: { tap: [0.5, 0.5] } }), { message: "Take over first." })
   for (const command of ["live", "touch", "keys", "enter", "copy", "paste"] as const) {
     assert.ok(reachOf(browser("mine")).may(command, { job: YOUR_MAC }), command)

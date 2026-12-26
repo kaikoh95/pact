@@ -17,7 +17,7 @@ import { counted, notPaid } from "./paid.ts"
 import type { Reach } from "./reach.ts"
 import { shown } from "./tools.ts"
 import { touchPrint } from "./touched.ts"
-import { pictureFor } from "./viewing.ts"
+import { seenBy, type Seen } from "./viewing.ts"
 import type { Ledger } from "./record.ts"
 import type { Views } from "./views.ts"
 
@@ -68,12 +68,12 @@ export function openFriends(o: {
 
   function shows(guest: Guest): Visit["shows"] {
     const going = floor.job(guest.job)
-    if (!going || jobs.window(guest.job) === undefined) return "nothing"
+    if (!going || seen(guest).picture === "nothing") return "nothing"
     if (jobs.typing(guest.job)) return "private"
     return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep || guest.whole === true })
   }
 
-  const sees = (guest: Guest) => pictureFor(guest.whole ? "shown" : "guest", { window: jobs.window(guest.job) !== undefined, locked: jobs.locked(), unlocking: jobs.unlocking(guest.job) }) === "screen"
+  const seen = (guest: Guest): Seen => seenBy(jobs, guest.whole ? "shown" : "guest", guest.job)
 
   function visit(id: Id): Visit | null {
     const guest = guests.get(id)
@@ -86,7 +86,7 @@ export function openFriends(o: {
       id, owner: { name, avatar }, job: guest.job, may: guest.may, until: guest.until,
       control: holder === id ? "you" : holder !== undefined ? "other" : going?.you ? "owner" : "pact", wait,
       ...(holder !== undefined && holder !== id && guests.has(holder) && { who: guests.get(holder)!.name }),
-      shows: shows(guest), ...(sees(guest) && { whole: true as const }), asks: floor.questions.of(guest.job) !== undefined,
+      shows: shows(guest), ...(seen(guest).picture === "screen" && { whole: true as const }), asks: floor.questions.of(guest.job) !== undefined,
     }
   }
 
@@ -168,8 +168,7 @@ export function openFriends(o: {
 
   const offEnded = jobs.onEnded(job => { for (const guest of [...guests.values()]) if (guest.job === job) leave(guest, "time") })
 
-  const offTold = hands.onTold(told => {
-    if (told.told !== "theirs" || told.how !== "use") return
+  function ownerUsed() {
     for (const job of held.keys()) {
       const going = floor.job(job)
       if (!going || !release(job)) continue
@@ -180,7 +179,9 @@ export function openFriends(o: {
       }
     }
     tick()
-  })
+  }
+  const offTold = hands.onTold(told => { if (told.told === "theirs" && told.how === "use") ownerUsed() })
+  const offLocked = jobs.onLocked(tick), offDesktop = jobs.onDesktop(tick)
 
   function their<K extends Body["kind"]>(signed: unknown, guest: Guest, kind: K): Event<Extract<Body, { kind: K }>> {
     const event = Object(signed) as Partial<Event>
@@ -219,7 +220,7 @@ export function openFriends(o: {
 
   async function gated(guest: Guest, event: Event<Extract<Body, { kind: "touch.made" }>>, act: Act, pick: (sight: Sight) => Control | undefined, perform: () => Promise<void>) {
     const going = live(guest.job), job = guest.job
-    const window = jobs.window(job)
+    const { window } = seenBy(jobs, "guest", job)
     if (window === undefined) throw new Sorry("This job has no window open.")
     record.add(job, event)
     let sight: Sight
@@ -294,7 +295,7 @@ export function openFriends(o: {
     }
   }
 
-  const fingers = openFingers({ hands, jobs: { window: jobs.window, holds: job => held.has(job) } })
+  const fingers = openFingers({ hands, jobs: { seen: job => seenBy(jobs, "guest", job), holds: job => held.has(job) } })
 
   function window(who: Browser): [Reach, Partial<Handlers>] {
     const id = who.id
@@ -330,6 +331,7 @@ export function openFriends(o: {
       async take({ job, signed }) {
         const guest = here(job), going = live(guest.job)
         if (held.get(guest.job) === id) return
+        if (floor.busy(going) !== undefined) throw new Sorry("Pact is busy with another job on that Mac. Try again in a while.")
         if (going.you || held.has(guest.job)) throw new Sorry(`${guests.get(held.get(guest.job) ?? "")?.name ?? (held.has(guest.job) ? "Someone else" : owner().name)} is in control.`)
         record.add(guest.job, their(signed, guest, "control.taken"))
         grab(going, id)
@@ -448,6 +450,8 @@ export function openFriends(o: {
         const going = live(guest.job)
         if (held.get(guest.job) === guest.id) return
         if (going.kept.theirs) throw new Sorry("Finish the private step first.")
+        const busy = floor.busy(going)
+        if (busy !== undefined) throw new Sorry(busy)
         record.write(guest.job, "person", { kind: "control.returned", to: guest.id })
         if (going.you) {
           held.set(guest.job, guest.id)
@@ -477,7 +481,7 @@ export function openFriends(o: {
         tick()
       },
     } satisfies Partial<Handlers>,
-    shown: (job: Id): boolean => [...guests.values()].some(guest => guest.job === job && guest.whole === true),
+    ownerUsed,
     holder: (job: Id): string | undefined => guests.get(held.get(job) ?? "")?.name ?? (held.has(job) ? "Someone" : undefined),
     ending(id: string): (() => void) | undefined {
       const guest = guests.get(id)
@@ -494,6 +498,8 @@ export function openFriends(o: {
       offWrite()
       offEnded()
       offTold()
+      offLocked()
+      offDesktop()
       for (const guest of guests.values()) guest.lost?.()
     },
   }

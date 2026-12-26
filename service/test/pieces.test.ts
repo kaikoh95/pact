@@ -108,13 +108,14 @@ test("piece 200 of the trial's ten minutes", { skip: existsSync(TRIAL) ? false :
 })
 
 test("a stretch of a job's work is recorded when nothing stands in the way", () => {
-  const ready: Readiness = { closing: false, awake: true, here: true, running: false, window: true, record: undefined, setting: true }
+  const ready: Readiness = { closing: false, awake: true, here: true, running: false, desktop: true, window: true, record: undefined, setting: true }
   const rows: [Partial<Readiness>, boolean, string][] = [
     [{}, true, "the setting is on and the job was told nothing else"],
     [{ setting: false }, false, "the setting is off"],
     [{ setting: false, record: true }, true, "this job was told to be recorded"],
     [{ record: false }, false, "this job was told not to be"],
     [{ running: true }, false, "a stretch is one file: none begins while one runs"],
+    [{ desktop: false }, false, "another job has the desktop, or this one sleeps"],
     [{ window: false }, false, "the job has opened nothing yet"],
     [{ awake: false }, false, "the Mac sleeps or is locked"],
     [{ here: false }, false, "the hands are away"],

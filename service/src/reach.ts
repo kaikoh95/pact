@@ -34,7 +34,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   closing: true,
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
-  live: true, touch: true, keys: true, enter: true, screen: true, copy: true, paste: true,
+  live: true, touch: true, keys: true, enter: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
   code: true, pair: true, invitePeople: true, invitation: true, friend: true, letFriendIn: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
@@ -52,7 +52,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
 // No job has this id: it stands for the Mac's whole screen with no job running.
 export const YOUR_MAC = "mac"
 
-export const ownScreen = (reach: Reach): boolean => !reach.whole && reach.may("screen", { job: YOUR_MAC, on: true }) && reach.may("enter", { job: YOUR_MAC })
+export const ownScreen = (reach: Reach): boolean => !reach.whole && reach.may("live", { job: YOUR_MAC, on: true }) && reach.may("enter", { job: YOUR_MAC })
 
 // A key goes on the card only under the id of the browser that sent it: one browser never sets another's key.
 export function ownPhone(details: unknown, id: string | undefined): boolean {

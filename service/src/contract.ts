@@ -114,8 +114,8 @@ export type Job = JobLine & {
   control: "pact" | "you" | "friend"
   resumes?: number // ms since 1970 when Pact carries on by itself, while it counts down to that
   unlocking?: true
-  whole?: true
-  shown?: true
+  desktop?: true // it has the Mac's desktop
+  queued?: true // another job has the Mac's desktop, and this one waits its turn
   plan: PlanStep[]
   goal?: string
   using?: { id: string; kind: "note" | "recipe"; title: string }[]
@@ -193,7 +193,6 @@ export type Settings = {
   readAloud: boolean
   record: boolean
   offerRecipes: boolean
-  wholeScreen?: boolean
   displayOn?: boolean
 }
 
@@ -232,6 +231,7 @@ export type Stage = {
   line: string
   bar: { words: string; why?: string } | null
   control: "pact" | "you" | "friend"
+  frame?: Box // a job that keeps to one window: where that window is, in shares of the display. Every spot is then in shares of the window
   resumes?: number // as a job's: when Pact carries on by itself
   question?: Question
   recording: boolean
@@ -397,7 +397,6 @@ export type Commands = {
   keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void]
   back: [{ job: string; signed?: Event }, void]
-  screen: [{ job: string; on: boolean }, void]
   copy: [{ job: string }, { text: string }]
   paste: [{ job: string; text: string }, void]
   stop: [{ job: string }, void]
@@ -429,7 +428,7 @@ export type Commands = {
   forget: [{ job: string; record?: boolean }, void]
   saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }]
   saveCopy: [{ into?: string }, { file: string }]
-  show: [{ job: string; what: "recording" | "window" }, void]
+  show: [{ job: string; what: "recording" }, void]
   joinFilm: [{ job: string }, { url?: string; bytes?: number }] // url: one file of all the job's recordings. None: there is one already, or they can't go into one as they are
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }]
   door: [Record<string, never>, { address?: string }]

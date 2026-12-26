@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { box } from "../src/places.ts"
 import { blacked, dragged, keptFrom, screenPoint, windowPoint } from "../src/act.ts"
 import type { Control, Sight, Window } from "../src/hand.ts"
 import { noted } from "../src/may-end.ts"
@@ -233,4 +234,14 @@ test("a drag and a held key each count as a way of trying, apart from a press at
   for (const [tool, details, way] of rows) assert.equal(wayOf(tool, details, window), way, tool)
   const tried = (...which: number[]) => which.reduce((effort, at) => noted(effort, { way: rows[at]![2], no: false, worked: false, addresses: [] }), { ways: [] as string[] }).ways.length
   assert.deepEqual([tried(0, 0), tried(0, 2), tried(0, 3), tried(4, 3), tried(2, 2)], [1, 2, 2, 2, 1])
+})
+
+test("a place in a window is told in shares of the picture it is shown on", () => {
+  const window = { id: 3, app: "Safari", bundle: "com.apple.Safari", title: "", frame: [200, 100, 400, 200] as [number, number, number, number], front: true }
+  const rows: [Parameters<typeof box>, ReturnType<typeof box>, string][] = [
+    [[{ window, screen: [1000, 500] }, [100, 50, 200, 100], true], [0.3, 0.3, 0.2, 0.2], "their own job: of the display"],
+    [[{ window, screen: [1000, 500] }, [100, 50, 200, 100], false], [0.25, 0.25, 0.5, 0.5], "a job that keeps to one window: of that window"],
+    [[{ window: { ...window, frame: [1000, 0, 400, 200] }, screen: [1000, 500] }, [0, 0, 50, 50], true], undefined, "on another display it is nowhere in the picture"],
+  ]
+  for (const [ask, at, why] of rows) assert.deepEqual(box(...ask)?.map(n => Math.round(n * 1000) / 1000), at, why)
 })

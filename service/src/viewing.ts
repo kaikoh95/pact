@@ -28,16 +28,37 @@ export type Who = "you" | "shown" | "guest"
 /** screen: the whole main display, without Pact's own windows. lock: the locked screen, to unlock it. window: only the job's window. */
 export type Picture = "screen" | "lock" | "window" | "nothing"
 
-/** What one viewer's live picture is. mac: the Mac with no job, which has no window to fall back to. */
-export function pictureFor(who: Who, at: { mac?: true; window: boolean; locked: boolean; unlocking: boolean }): Picture {
-  if (at.mac) return who !== "you" ? "nothing" : at.locked ? "lock" : "screen"
+/** What one viewer's picture of a job is, and so what their finger reaches.
+ *  desktop: the job has the Mac's desktop, so the whole screen is about it. narrow: a part, or a shared job's, which keeps to one window.
+ *  window: there is one this viewer may see. */
+export function pictureFor(who: Who, at: { desktop: boolean; narrow: boolean; window: boolean; locked: boolean; unlocking: boolean }): Picture {
+  const window = at.window ? "window" : "nothing"
   if (who === "you" && at.locked && at.unlocking) return "lock"
-  if (!at.window) return "nothing"
-  return at.locked || who === "guest" ? "window" : "screen"
+  if (at.locked || who === "guest" || (who === "you" && at.narrow)) return window
+  return at.desktop ? "screen" : "nothing"
+}
+
+/** The Mac with no job, which is the person's alone. */
+export const macPicture = (who: Who, locked: boolean): Picture => who !== "you" ? "nothing" : locked ? "lock" : "screen"
+
+export type Seen = { picture: Picture; window: number | undefined }
+type Watched = Pick<Jobs, "window" | "shared" | "desktop" | "narrow" | "locked" | "unlocking">
+
+/** The one answer that the live picture, a friend's visit and every finger on the picture go by. */
+export function seenBy(jobs: Watched, who: Who, job: string): Seen {
+  const own = who === "you" ? jobs.window(job) : jobs.shared(job), unlocking = jobs.unlocking(job)
+  const picture = pictureFor(who, { desktop: jobs.desktop(job), narrow: jobs.narrow(job), window: own !== undefined, locked: jobs.locked() || unlocking, unlocking })
+  return { picture, window: picture === "nothing" ? undefined : picture === "window" ? own : SCREEN }
+}
+export const macSeen = (jobs: Pick<Jobs, "locked">, who: Who): Seen => {
+  const picture = macPicture(who, jobs.locked())
+  return { picture, window: picture === "nothing" ? undefined : SCREEN }
 }
 
 export function openViewing(o: {
-  hands: Hands; jobs: Pick<Jobs, "window" | "onWindow" | "onEnded"> & Partial<Pick<Jobs, "unlocking" | "onUnlocking" | "locked" | "onLocked">>
+  hands: Hands; jobs: Watched & Pick<Jobs, "onWindow" | "onEnded" | "onUnlocking" | "onLocked" | "onDesktop">
+  /** The places they switched off, which nobody they let in is shown. */
+  off?: { places(): string[]; changed(listen: () => void): () => void }
   direct?: { stun: string[]; bind?: string }
   far?(room: string, person: string, take: (piece: Uint8Array) => void): Pick<Live, "arrived" | "fresh" | "stop"> | undefined
 }) {
@@ -49,16 +70,9 @@ export function openViewing(o: {
 
     // Only the person's own reach lets a private field be typed into; a guest's says for itself whether the screen is shown.
     const who = (job: string): Who => reach.whole ? (reach.whole(job) ? "shown" : "guest") : reach.may("enter", { job }) ? "you" : "guest"
-    const pictureOf = (job: string): Picture => {
-      const locked = o.jobs.locked?.() ?? false
-      return job === YOUR_MAC ? pictureFor(ownScreen(reach) ? "you" : "guest", { mac: true, window: false, locked, unlocking: false })
-        : pictureFor(who(job), { window: o.jobs.window(job) !== undefined, locked: locked || !!o.jobs.unlocking?.(job), unlocking: !!o.jobs.unlocking?.(job) })
-    }
-    const wholeOf = (job: string) => pictureOf(job) === "screen"
-    const windowOf = (job: string) => {
-      const picture = pictureOf(job)
-      return picture === "nothing" ? undefined : picture === "window" ? o.jobs.window(job) : SCREEN
-    }
+    const seen = (job: string): Seen => job === YOUR_MAC ? macSeen(o.jobs, ownScreen(reach) ? "you" : "guest") : seenBy(o.jobs, who(job), job)
+    const wholeOf = (job: string) => seen(job).picture === "screen"
+    const windowOf = (job: string) => seen(job).window
 
     function stop() {
       const was = now
@@ -116,7 +130,7 @@ export function openViewing(o: {
           return
         }
         const window = windowOf(job)
-        if (window === undefined) throw new Sorry(job === YOUR_MAC ? "Only you can see your Mac's whole screen, from a browser of your own." : "This job has no window open.")
+        if (window === undefined) throw new Sorry(job === YOUR_MAC ? "Only you can see your Mac's whole screen, from a browser of your own." : "There is nothing of this job to see just now.")
         if (now?.job === job) return now.live.fresh()
         stop()
         if (job === YOUR_MAC) void o.hands.ask("wake", {}).catch(() => {})
@@ -128,6 +142,7 @@ export function openViewing(o: {
             may: () => reach.may("live", details) && windowOf(job) === one.window && wholeOf(job) === whole,
             own: job === YOUR_MAC || who(job) === "you",
             whole: () => whole,
+            ...(o.off && { off: o.off.places }),
             far: wire.signal !== undefined,
             meeting: piece => wire.picture?.(piece),
             behind: () => wire.behind,
@@ -148,8 +163,10 @@ export function openViewing(o: {
         one.off.push(
           o.jobs.onWindow(other => { if (other === job) again() }),
           o.jobs.onEnded(other => { if (other === job) stop() }),
-          o.jobs.onUnlocking?.(other => { if (other === job) again() }) ?? (() => {}),
-          o.jobs.onLocked?.(again) ?? (() => {}),
+          o.jobs.onUnlocking(other => { if (other === job) again() }),
+          o.jobs.onLocked(again),
+          o.jobs.onDesktop(again),
+          o.off?.changed(() => { if (whole && who(job) !== "you") one.live.to(one.window) }) ?? (() => {}),
         )
         direct(one)
       },

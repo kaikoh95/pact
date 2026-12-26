@@ -51,10 +51,11 @@ export function clickable(state: Presence, pieces: Pieces): [number, number, num
   return taking.filter((r) => r !== undefined).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)])
 }
 
-export function lineWords(stage: { line: string; mood: string; control: "pact" | "you" | "friend" }, asks: { job: string; kind: Question["kind"] }[], card: Question["kind"] | null): { words: string; needs: boolean } {
+export function lineWords(stage: { line: string; counts?: boolean; control: "pact" | "you" | "friend" }, asks: { job: string; kind: Question["kind"] }[], card: Question["kind"] | null): { words: string; needs: boolean } {
   const tasks = new Set(asks.map((ask) => ask.job)).size
   if (tasks > 1) return { words: `${tasks} need you`, needs: true }
   if (tasks === 1) return { words: card === "yes" ? "Waiting for your yes" : card === "open" ? "Waiting for your answer" : card === "yours" ? "Needs you" : "1 needs you", needs: true }
+  if (stage.counts) return { words: stage.line, needs: false }
   if (stage.control === "you") return { words: "You’re in control", needs: false }
-  return { words: stage.mood === "resting" ? "Ask Pact" : stage.line, needs: false }
+  return { words: stage.line, needs: false }
 }

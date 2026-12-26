@@ -34,9 +34,9 @@ struct ContractTests {
     #"{"id":28,"do":"cleanEnd","with":{"part":"one"}}"#,
     #"{"id":29,"do":"stay","with":{"on":true}}"#,
     #"{"id":30,"do":"open","with":{"url":"http://a.example/","clean":{"part":"one","door":5,"folder":"/x"}}}"#,
-    #"{"id":31,"do":"live","with":{"window":0,"longest":1280,"rate":1000000,"blank":[],"whole":true}}"#,
+    #"{"id":31,"do":"live","with":{"window":0,"longest":1280,"rate":1000000,"blank":[],"whole":true,"off":["bank.example"]}}"#,
     #"{"id":32,"do":"live","with":{"window":3,"longest":1280,"rate":1000000,"blank":[],"over":true}}"#,
-    #"{"id":33,"do":"screen","with":{"at":[0.5,0.25],"right":true}}"#,
+    #"{"id":33,"do":"screen","with":{"at":[0.5,0.25],"right":true,"seen":5}}"#,
     #"{"id":34,"do":"screen","with":{"at":[0.5,0.25],"to":[0.6,0.3]}}"#,
     #"{"id":35,"do":"screen","with":{"words":"hi","keys":"cmd+v"}}"#,
     #"{"id":36,"do":"screenLook","with":{"longest":1568,"black":[4],"blank":["card"],"tags":3}}"#,
@@ -55,9 +55,9 @@ struct ContractTests {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
     #expect(read.map(\.id) == Array(1...45))
     guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
-    #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil)
+    #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil && screen.seen == 5)
     guard case .live(let live) = read[30].1 else { return #expect(Bool(false), "not a live") }
-    #expect(live.window == 0 && live.whole == true && live.over == nil)
+    #expect(live.window == 0 && live.whole == true && live.over == nil && live.off == ["bank.example"])
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }
     #expect(point.window == 3 && point.at == [10, 20] && point.times == 2 && point.right == nil && point.mark == "4")
     guard case .watch(let watch) = read[7].1 else { return #expect(Bool(false), "not a watch") }

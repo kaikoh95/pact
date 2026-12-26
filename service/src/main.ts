@@ -38,7 +38,9 @@ import { openHands } from "./hands.ts"
 import { openFriends } from "./friends.ts"
 import { openFingers } from "./fingers.ts"
 import { openJobs, type Floor } from "./jobs.ts"
-import { openViewing } from "./viewing.ts"
+import { placesOff } from "../../engine/src/gate.ts"
+import { YOUR_MAC } from "./reach.ts"
+import { macSeen, openViewing, seenBy } from "./viewing.ts"
 import { openDoor, openKeys, ours, resetPact } from "./keys.ts"
 import { openLine, Sorry, type Handlers } from "./line.ts"
 import { openMachine } from "./machine.ts"
@@ -271,7 +273,6 @@ export async function start(o: {
       till,
       second: { who: () => browsers?.second.who(), watch: listen => browsers?.second.watch(listen) ?? (() => {}) },
       friend: job => letIn?.holder(job),
-      shown: job => letIn?.shown(job) ?? false,
       mayWork: room => rooms ? rooms.mayWork(room) : "Join that shared job first.",
       circleOf: room => rooms?.circleOf(room),
       group: room => rooms!.group(room),
@@ -745,7 +746,15 @@ export async function start(o: {
       },
       ...settings.handlers,
       ...jobs.handlers,
-      ...openFingers({ hands, jobs: { window: jobs.window, unlocking: jobs.unlocking, whole: jobs.whole, note: jobs.note, holds: job => jobs.holds(job) && friends.holder(job) === undefined }, mac: { locked: jobs.locked } }),
+      ...openFingers({ hands, jobs: {
+        seen: job => job === YOUR_MAC ? macSeen(jobs, "you") : seenBy(jobs, "you", job),
+        holds: job => job === YOUR_MAC || jobs.holds(job) && friends.holder(job) === undefined,
+        used(job) {
+          if (job === YOUR_MAC) friends.ownerUsed()
+          jobs.used(job)
+        },
+        note: jobs.note,
+      } }),
       ...ais.handlers,
       ...suggest.handlers,
       ...recipes.handlers,
@@ -837,7 +846,7 @@ export async function start(o: {
     const line = openLine({
       calls,
       server, door, views, files,
-      viewing: openViewing({ hands, jobs, direct: { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
+      viewing: openViewing({ hands, jobs, off: { places: () => placesOff(store.get("limits", "limits")!), changed: listen => store.onChange(kind => { if (kind === "limits") listen() }) }, direct: { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
       seen: browsers.seen,
       came: browsers.came,
       commands: { ...passing(base), ask: details => askOn(details, true), promise: details => promiseOn(details) },

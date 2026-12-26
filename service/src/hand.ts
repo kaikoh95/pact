@@ -47,6 +47,7 @@ export type Sight = {
   figures?: { line: number; at: Frame }[]
   more: { up: boolean; down: boolean }
   over?: Over[]
+  screen?: [w: number, h: number] // the main display, in points
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
@@ -89,11 +90,11 @@ export type Do = {
   reveal: [{ file: string }, void]
   stay: [{ on: boolean; display: boolean }, void]
   login: [{ on?: boolean }, { on: boolean }]
-  live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true }, void]
+  live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true; off?: string[] }, void] // off: apps and sites to paint over in a picture of the whole screen
   liveNext: [Record<string, never>, void]
   liveChange: [{ rate?: number; fresh?: true }, void] // rate: bits a second
   unlock: [{ at?: [x: number, y: number]; words?: string; keys?: "return" | "backspace"; password?: string }, Did] // at: shares of the screen, from 0 to 1
-  screen: [{ at?: [x: number, y: number]; to?: [x: number, y: number]; by?: [x: number, y: number]; right?: true; again?: true; words?: string; keys?: string }, Did] // at, to, by: shares of the screen
+  screen: [{ at?: [x: number, y: number]; to?: [x: number, y: number]; by?: [x: number, y: number]; right?: true; again?: true; words?: string; keys?: string; seen?: number }, Did] // at, to, by: shares of the screen
   screenLook: [{ longest: number; black: number[]; blank: string[]; tags?: number }, { picture: string; scale: number; windows: Window[] }]
   // black: windows to paint over. tags: the window whose controls are numbered in the picture. windows: front to back
   clipGet: [Record<string, never>, { text: string }]

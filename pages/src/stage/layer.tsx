@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react"
 import type { Kind } from "../../../engine/src/types.ts"
+import type { Box } from "../../../service/src/contract.ts"
 import { hear, inApp, tell } from "../bridge.ts"
 import { watchTyping } from "./typing.ts"
 import { send, useLine, useView } from "../line.ts"
@@ -13,12 +14,19 @@ import { Question } from "../look/question.tsx"
 import { useLook } from "../look/theme.tsx"
 import { useAreas } from "./areas.ts"
 import { Bar } from "./bar.tsx"
-import { askAt, barAt, circleAt, pillAt, stand, targetAt, tieAt, yields, type Rect, type Stand } from "./geometry.ts"
+import { askAt, barAt, circleAt, pillAt, placeOn, stand, tieAt, yields, type Rect, type Stand } from "./geometry.ts"
 import { lineWords, look, presence, start } from "./presence.ts"
+import { useCounted } from "../look/resumes.ts"
 import { useReturning, useSize, useWindow } from "./use.ts"
 
 const stills = import.meta.glob<string>("../../../site/public/assets/{fire,water,grass}.webp", { eager: true, query: "?url", import: "default" })
 const at = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
+
+/** The whole main display, in points from this layer's top left: the layer fills what the menu bar and the Dock leave free. */
+const display = (): Rect => {
+  const { availLeft = 0, availTop = 0 } = screen as Screen & { availLeft?: number; availTop?: number }
+  return { x: -availLeft, y: -availTop, w: screen.width, h: screen.height }
+}
 
 function picture() {
   const asked = !inApp && new URLSearchParams(location.search).get("over")
@@ -77,12 +85,13 @@ export function Layer() {
   const circle = circleAt(win, resting)
   const disc = { x: circle.cx - circle.r, y: 0, w: circle.r * 2, h: circle.r * 2 }
   const pill = pillAt(win, circle, lineSize.w)
-  const target = stage && control === "pact" && stage.avatar.at === "out" && stage.avatar.spot ? targetAt(win, stage.avatar.spot) : null
-  const about = question?.spot ? targetAt(win, question.spot) : target ?? undefined
+  const on = (box: Box) => placeOn(inApp ? display() : { x: 0, y: 0, ...win }, box, stage?.frame)
+  const target = stage && control === "pact" && stage.avatar.at === "out" && stage.avatar.spot ? on(stage.avatar.spot) : null
+  const about = question?.spot ? on(question.spot) : target ?? undefined
   const place = stage?.bar ? barAt(win, target ?? about) : null
   const floor = place ?? { x: 0, y: win.h, w: win.w, h: 0, compact: false }
   const shown = question && state.card === question.id ? question : undefined
-  const prices = shown?.spot ? (shown.keep ?? []).map(box => targetAt(win, box)) : []
+  const prices = shown?.spot ? (shown.keep ?? []).map(on) : []
   const shared = theirs_ && state.card === asking ? theirs_ : undefined
   const card = shown || shared ? askAt(win, shown?.spot && about, target ?? undefined, { w: 340, h: cardSize.h + 2 }, [disc, pill, ...prices], floor) : null
   const held = useRef<Stand | null>(null)
@@ -132,9 +141,10 @@ export function Layer() {
     happen({ steered: true })
   }
 
+  const said = useCounted(stage?.line ?? "", stage?.resumes)
   const carried = (now?.jobs ?? []).filter((job) => job.carry && job.state === "waiting").map((job) => ({ job: job.id, kind: "open" as const }))
   const asks = [...(now?.asks ?? []).filter((one) => one.id !== question?.id), ...(question && !question.waiting ? [question] : []), ...carried, ...group.map(({ step }) => ({ job: step.step, kind: "yes" as const }))]
-  const { words, needs } = stage ? lineWords({ line: stage.line, mood, control: stage.control }, asks, shown?.kind ?? (shared ? "yes" : null)) : { words: "", needs: false }
+  const { words, needs } = stage ? lineWords({ line: said, counts: stage.resumes !== undefined, control: stage.control }, asks, shown?.kind ?? (shared ? "yes" : null)) : { words: "", needs: false }
   const news = roomNews(useView("circles"), "")
   const open = useCallback((next: boolean) => happen(next ? { line: true } : { escape: true }), [])
   const over = picture()

@@ -1,4 +1,5 @@
 // In points from the window's top left.
+import type { Box } from "../../../service/src/contract.ts"
 import { curve, type Point } from "../../../site/src/journey/path.ts"
 
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -16,6 +17,12 @@ const apart = (a: Rect, b: Rect) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a
 const has = (r: Rect, x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h
 
 export const targetAt = (win: Win, [x, y, w, h]: [number, number, number, number]): Rect => ({ x: x * win.w, y: y * win.h, w: w * win.w, h: h * win.h })
+
+/** A place in shares of the display, or of `frame` where that is one window on it, for a layer that lies at `display` in its own points. */
+export function placeOn(display: Rect, [x, y, w, h]: Box, frame: Box = [0, 0, 1, 1]): Rect {
+  const at = targetAt(display, [frame[0] + x * frame[2], frame[1] + y * frame[3], w * frame[2], h * frame[3]])
+  return { ...at, x: at.x + display.x, y: at.y + display.y }
+}
 
 export function circleAt(win: Win, resting: boolean): Circle {
   const r = resting ? 28 : 36 // the circle in look.css: 56 across when resting, 72 otherwise
