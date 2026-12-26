@@ -11,7 +11,7 @@ import { answers, brief, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
-import { arriving } from "./hows.ts"
+import { arriving, notesFor, tastes } from "./likes.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import { regrant } from "./regrant.ts"
@@ -728,11 +728,11 @@ function openFloor(o: Deps) {
     // jobs kept from before a line to an ended job took that job up again
     const before = job.kept.after ? store.get("job", job.kept.after) : undefined
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
-    const hows = at && job.windows.includes(at.id) ? arriving(store, job, at) : undefined
+    const notes = [notesFor(store, job.kept), at && job.windows.includes(at.id) ? arriving(store, job, at) : undefined].filter(Boolean).join("\n\n")
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
-      likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words),
-      ...(hows !== undefined && { hows }),
+      likes: tastes(store, job.kept),
+      ...(notes && { notes }),
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? NO_RESULT } }),
       ...(job.kept.endedWith !== undefined && { ended: job.kept.endedWith }),

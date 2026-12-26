@@ -10,12 +10,11 @@ import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
 import type { FriendKept } from "./known.ts"
 import type { InviteKept } from "./invites.ts"
-import type { Ai, How, Like, Me, Message, Question, Recording, Settings, Step, Job, TaskPick } from "./contract.ts"
+import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job, TaskPick } from "./contract.ts"
 
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
 export interface KnownKept { name: string; keep?: boolean }
-export interface LikeKept extends Like { job?: Id }
-export interface HowKept extends How { job?: Id }
+export type LikeKept = Omit<Like, "long">
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
 export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "covered" | "unlocking" | "whole" | "shown" | "plan" | "started" | "used"> {
   ended?: number
@@ -61,7 +60,6 @@ export interface Kinds {
   limits: Limits
   ai: Ai
   like: LikeKept
-  how: HowKept
   known: KnownKept
   friend: FriendKept
   invited: InviteKept

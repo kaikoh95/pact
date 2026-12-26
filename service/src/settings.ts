@@ -2,10 +2,10 @@ import { createHash } from "node:crypto"
 import pack from "../../package.json" with { type: "json" }
 import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Commands, How, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
+import type { Commands, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
-import { howsShown, MOST_WHERE, MOST_WORDS, placeNamed } from "./hows.ts"
 import { newId, type Keyring } from "./keys.ts"
+import { likeShown, likesShown, MOST_TITLE, MOST_WHERE, placeNamed } from "./likes.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import type { MeKept, Private } from "./private.ts"
 import { Refused, type Ledger } from "./record.ts"
@@ -190,11 +190,8 @@ export function openSettings(o: {
     return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, ...(login !== undefined && { login }), print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
-  views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {
-    const from = job && store.get("job", job)?.title
-    return { ...like, ...(from && { from }) }
-  }))
-  views.provide("hows", (): How[] => howsShown(store))
+  views.provide("likes", (): Like[] => likesShown(store))
+  views.provide("like/", name => likeShown(store, name.slice("like/".length)))
   const month = (next = 0) => {
     const at = new Date(o.now())
     return new Date(at.getFullYear(), at.getMonth() + next, 1).getTime()
@@ -253,29 +250,18 @@ export function openSettings(o: {
     },
     limits: details => changeLimits(details),
     async like(details) {
-      fits(details?.words, 500, "What you wrote")
-      const { id, words } = checked(details, { id: text(100), words: value => value === null || text(500)(value) })
-      const old = id === undefined ? undefined : store.get("like", id)
-      if (words === undefined || (id !== undefined && !old)) throw new Sorry("Pact no longer remembers that.")
-      if (words === null) return store.remove("like", old!.id)
-      const like = old ? { ...old, words: words.trim() } : { id: newId(), words: words.trim(), at: o.now() }
-      store.put("like", like.id, like)
-    },
-    async how(details) {
-      fits(details?.words, MOST_WORDS, "What you wrote")
       fits(details?.where, MOST_WHERE, "That name")
-      const { id, where, words, clear } = checked(details, { id: text(100), where: text(MOST_WHERE), words: value => value === null || text(MOST_WORDS)(value), clear: value => value === true })
-      if (clear) {
-        for (const one of store.list("how")) store.remove("how", one.id)
-        return
-      }
-      const old = id === undefined ? undefined : store.get("how", id)
-      if (words === undefined || (id !== undefined && !old)) throw new Sorry("Pact no longer has that note.")
-      if (words === null) return store.remove("how", old!.id)
-      const place = old ? old.where : placeNamed(where ?? "")
-      if (!place) throw new Sorry("Say which site or app it is about.")
-      const how = old ? { ...old, words: words.trim() } : { id: newId(), words: words.trim(), where: place, at: o.now() }
-      store.put("how", how.id, how)
+      fits(details?.title, MOST_TITLE, "That name")
+      const orNone = (check: Check): Check => value => value === null || check(value)
+      const { id, words, where, title } = checked(details, { id: text(100), words: orNone(text(Infinity)), where: orNone(text(MOST_WHERE)), title: orNone(text(MOST_TITLE)) })
+      const old = id === undefined ? undefined : store.get("like", id)
+      if ((id === undefined ? typeof words !== "string" : !old)) throw new Sorry("Pact no longer remembers that.")
+      if (words === null) return store.remove("like", old!.id)
+      const { where: _, title: __, ...rest } = old ?? { id: newId(), words: "", at: o.now() }
+      const place = where === undefined ? old?.where : where === null ? undefined : placeNamed(where)
+      const named = title === undefined ? old?.title : title === null ? undefined : title.trim()
+      const like = { ...rest, ...(words !== undefined && { words: words.replace(/\r\n?/g, "\n").trim() }), ...(place && { where: place }), ...(named && { title: named }) }
+      store.put("like", like.id, like)
     },
     async switch(details) {
       const { which } = checked(details, { which: oneOf("see", "click", "mic") })

@@ -3,7 +3,7 @@
 ## 0.1.21
 
 - A job's page reads as one conversation: what you asked, what was said and the result, with the box to tell Pact more under it, above Why. Both scroll inside a set height.
-- Pact learns how things work: when a job of yours ends, it notes what it found out about the site or app, and the next job there starts from those notes. They are under Records, Learnings, "How things work", where you can add, change and remove them. "Learn from my jobs" switches the noting off.
+- "What you told Pact" takes more than a line: a longer note, or a text file you upload, each for everywhere or for one site or app. A row shows its title and one line; tap it to read, change or forget it. Pact adds what it finds out about a site or app at the end of a job of yours, marked "Noted by Pact", and the next job there starts from it. "Learn from my jobs" switches that noting off.
 - Buttons such as "Continue roaming" are pressed without a question; a going-onward word no longer counts as agreeing to something.
 
 ## 0.1.20

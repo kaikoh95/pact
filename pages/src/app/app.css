@@ -103,7 +103,10 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task > .problem { margin-top: 10px }
 .learnings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: 18px }
 .learnings .lines li > span:first-child { flex: 1; display: grid }
-.learnings .hows { grid-column: 1 / -1 }
+.learnings .likes { grid-column: 1 / -1 }
+.like-row { flex: 1 1 14rem; display: grid; gap: 2px; min-width: 0; min-height: 44px; padding: 4px 0; text-align: left; color: inherit; background: none }
+.like-row > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.like-text { min-height: 8rem; max-height: 50dvh; overflow: auto; resize: vertical }
 .learnings .panel > h2, .learnings .panel > .row:first-child { display: flex; align-items: center; min-height: 44px }
 .ask-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; width: 100%; padding: 4px 18px 8px }
 .ask-options label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600 }

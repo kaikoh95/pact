@@ -1,10 +1,13 @@
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
+import { limits } from "../../../engine/src/limits.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { day } from "../look/words.ts"
-import type { How, Learning, Like } from "../../../service/src/contract.ts"
+import type { Learning, Like } from "../../../service/src/contract.ts"
+import { Dialog } from "./dialog.tsx"
 import { LinesSkeleton } from "./page.tsx"
+import { Link } from "./router.tsx"
 
 export const LEARNINGS = "/records/learnings"
 
@@ -38,159 +41,135 @@ function Line({ line }: { line: Learning }) {
   )
 }
 
-function LikeRow({ like }: { like: Like }) {
-  const [words, setWords] = useState<string>()
-  const { busy, why, run } = useAction()
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (words?.trim()) void run(async () => (await send("like", { id: like.id, words: words.trim() }), setWords(undefined)))
-  }
+function LikeRow({ like, onOpen }: { like: Like; onOpen: () => void }) {
   return (
     <li>
-      {words === undefined ? (
-        <>
-          <span>
-            <span>{like.words}</span>
-            <span className="note">{like.from ? `From ${like.from}, ${day(like.at)}` : day(like.at)}</span>
-          </span>
-          <span className="row-links">
-            <button type="button" className="link small" aria-label={`Change “${like.words}”`} onClick={() => setWords(like.words)}>
-              Change
-            </button>
-            <button type="button" className="link small" aria-label={`Forget “${like.words}”`} onClick={() => void run(() => send("like", { id: like.id, words: null }))}>
-              Forget
-            </button>
-          </span>
-        </>
-      ) : (
-        <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" aria-label="Change what it remembers" maxLength={500} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" busy={busy}>
-            Save
-          </Button>
-        </form>
+      <button type="button" className="like-row" onClick={onOpen}>
+        <b>{like.title || like.words}</b>
+        {like.title && like.words && <span className="note">{like.words}</span>}
+        <span className="note">{[like.where && `For ${like.where}`, day(like.at)].filter(Boolean).join(" · ")}</span>
+      </button>
+      {(like.noted || like.from) && (
+        <span className="note">
+          {like.noted ? "Noted by Pact" : "From"}
+          {like.from && like.job && (
+            <>
+              {like.noted && " in"}{" "}
+              <Link className="link" to={`/job/${like.job}`}>
+                {like.from}
+              </Link>
+            </>
+          )}
+        </span>
       )}
-      <Problem why={why} />
     </li>
   )
 }
 
+function LikeWindow({ id, onClose }: { id: string | undefined; onClose: () => void }) {
+  const kept = useView(id === undefined ? undefined : `like/${id}`)
+  const [words, setWords] = useState<string | undefined>(id === undefined ? "" : undefined)
+  const [where, setWhere] = useState<string>()
+  const { busy, why, run } = useAction()
+  const text = words ?? kept?.words ?? ""
+  const place = where ?? kept?.where ?? ""
+  function save(event: FormEvent) {
+    event.preventDefault()
+    if (!text.trim()) return
+    void run(async () => (await send("like", { ...(id !== undefined && { id }), words: text, where: place.trim() || null }), onClose()))
+  }
+  return (
+    <Dialog title={kept?.title ?? (id === undefined ? "A longer note" : "What you told Pact")} onClose={onClose}>
+      {id !== undefined && kept === null ? (
+        <p className="note">Pact no longer remembers this.</p>
+      ) : id !== undefined && !kept ? (
+        <div className="skeleton-shapes" aria-hidden="true">
+          <LinesSkeleton rows={3} />
+        </div>
+      ) : (
+        <form onSubmit={save}>
+          {kept?.noted && <p className="note">Noted by Pact{kept.from ? ` in ${kept.from}` : ""}, {day(kept.at)}.</p>}
+          <textarea className="field like-text" aria-label="What Pact should know" rows={10} autoFocus={id === undefined} value={text} onChange={(event) => setWords(event.target.value)} />
+          <label>
+            <span className="note">Only for one site or app. Leave it empty to use it everywhere.</span>
+            <input className="field" maxLength={253} placeholder="Such as shop.example or Mail" value={place} onChange={(event) => setWhere(event.target.value)} />
+          </label>
+          <Problem why={why} />
+          <div className="buttons end">
+            {id !== undefined && (
+              <Button look="danger" onClick={() => void run(async () => (await send("like", { id, words: null }), onClose()))}>
+                Forget
+              </Button>
+            )}
+            <Button onClick={onClose}>Cancel</Button>
+            <Button submit look="go" busy={busy}>
+              Save
+            </Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  )
+}
+
+const FIRST = 3
+const MORE = 10
+const ROOM = 4096
+
 function Likes() {
   const likes = useView("likes")
   const [words, setWords] = useState("")
+  const [many, setMany] = useState(FIRST)
+  const [open, setOpen] = useState<{ id: string | undefined }>()
+  const file = useRef<HTMLInputElement>(null)
   const { busy, why, run } = useAction()
   function add(event: FormEvent) {
     event.preventDefault()
     if (words.trim()) void run(async () => (await send("like", { words: words.trim() }), setWords("")))
   }
+  async function upload(chosen: File | undefined) {
+    if (!chosen) return
+    const text = await chosen.text()
+    if (text.includes("\0") || !text.trim()) throw new Error("Pact can keep only a file of plain text, such as .md or .txt.")
+    if (new Blob([JSON.stringify(text)]).size > limits.app.saidBytes - ROOM) throw new Error(`That file is too large to send to your Mac in one go. About ${Math.floor(limits.app.saidBytes / 1024)} KB of text fits.`)
+    await send("like", { title: chosen.name.slice(0, 255), words: text })
+  }
   return (
-    <section className="panel gel" aria-labelledby="likes">
+    <section className="panel gel likes" aria-labelledby="likes">
       <h2 id="likes">What you told Pact</h2>
       {!likes && (
         <div className="skeleton-shapes" aria-hidden="true">
           <LinesSkeleton rows={2} />
         </div>
       )}
-      {likes?.length === 0 && <p className="note">Nothing yet. What you like stays on your Mac, where you can change or forget it.</p>}
+      {likes?.length === 0 && <p className="note">Nothing yet. What you like and how you want things done stays on your Mac, where you can change or forget it. Pact adds what it finds out about a site or app while it works for you.</p>}
       <ul className="lines">
-        {likes?.map((like) => (
-          <LikeRow key={like.id} like={like} />
+        {likes?.slice(0, many).map((like) => (
+          <LikeRow key={like.id} like={like} onOpen={() => setOpen({ id: like.id })} />
         ))}
       </ul>
+      {likes && likes.length > many && (
+        <Button className="show-more" onClick={() => setMany(many + MORE)}>
+          Load more
+        </Button>
+      )}
       <form className="inline" onSubmit={add}>
         <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
         <Button submit busy={busy}>
           Add
         </Button>
       </form>
-      <Problem why={why} />
-    </section>
-  )
-}
-
-function HowRow({ how }: { how: How }) {
-  const [words, setWords] = useState<string>()
-  const { busy, why, run } = useAction()
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (words?.trim()) void run(async () => (await send("how", { id: how.id, words: words.trim() }), setWords(undefined)))
-  }
-  return (
-    <li>
-      {words === undefined ? (
-        <>
-          <span>
-            <span>{how.words}</span>
-            <span className="note">{how.from ? `Pact noted this in ${how.from}, ${day(how.at)}` : `You added this, ${day(how.at)}`}</span>
-          </span>
-          <span className="row-links">
-            <button type="button" className="link small" aria-label={`Change “${how.words}”`} onClick={() => setWords(how.words)}>
-              Change
-            </button>
-            <button type="button" className="link small" aria-label={`Remove “${how.words}”`} onClick={() => void run(() => send("how", { id: how.id, words: null }))}>
-              Remove
-            </button>
-          </span>
-        </>
-      ) : (
-        <form className="inline" onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setWords(undefined)}>
-          <input className="field" aria-label="Change this note" maxLength={500} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
-          <Button submit look="go" busy={busy}>
-            Save
-          </Button>
-        </form>
-      )}
-      <Problem why={why} />
-    </li>
-  )
-}
-
-function Hows() {
-  const hows = useView("hows")
-  const [where, setWhere] = useState("")
-  const [words, setWords] = useState("")
-  const { busy, why, run } = useAction()
-  const places = [...new Set(hows?.map((how) => how.where))]
-  function add(event: FormEvent) {
-    event.preventDefault()
-    if (where.trim() && words.trim()) void run(async () => (await send("how", { where: where.trim(), words: words.trim() }), setWords("")))
-  }
-  return (
-    <section className="panel gel hows" aria-labelledby="hows">
-      <div className="row">
-        <h2 id="hows">How things work</h2>
-        {!!hows?.length && (
-          <Act look="quiet" onPress={() => send("how", { clear: true })}>
-            Clear all
-          </Act>
-        )}
-      </div>
-      {!hows && (
-        <div className="skeleton-shapes" aria-hidden="true">
-          <LinesSkeleton rows={2} />
-        </div>
-      )}
-      {hows?.length === 0 && <p className="note">Nothing yet. When a job of yours ends, Pact notes what it found out about the site or app, so the next job there starts from it. The notes stay on your Mac and go only to your own AI.</p>}
-      {places.map((place) => (
-        <div key={place}>
-          <h3>{place}</h3>
-          <ul className="lines">
-            {hows!
-              .filter((how) => how.where === place)
-              .map((how) => (
-                <HowRow key={how.id} how={how} />
-              ))}
-          </ul>
-        </div>
-      ))}
-      <form className="inline" onSubmit={add}>
-        <input className="field" aria-label="Site or app" maxLength={253} placeholder="Site or app, such as shop.example" value={where} onChange={(event) => setWhere(event.target.value)} />
-        <input className="field" aria-label="How it works there" maxLength={500} placeholder="How it works there" value={words} onChange={(event) => setWords(event.target.value)} />
-        <Button submit busy={busy}>
-          Add
+      <div className="buttons">
+        <Button icon="plus" onClick={() => setOpen({ id: undefined })}>
+          Add a longer note
         </Button>
-      </form>
+        <Button icon="plus" onClick={() => file.current?.click()}>
+          Upload a file
+        </Button>
+        <input ref={file} type="file" hidden accept=".md,.txt,.markdown,text/*" onChange={(event) => { const chosen = event.target.files?.[0]; event.target.value = ""; void run(() => upload(chosen)) }} />
+      </div>
       <Problem why={why} />
+      {open && <LikeWindow key={open.id ?? "new"} id={open.id} onClose={() => setOpen(undefined)} />}
     </section>
   )
 }
@@ -230,7 +209,6 @@ export function Learnings() {
           ))}
         </ul>
       </section>
-      <Hows />
     </div>
   )
 }

@@ -149,9 +149,10 @@ export function openViews(): Views {
 }
 
 export function followStore(views: Views, store: Private, record: Ledger): void {
-  const touched: Record<string, string> = { me: "me", settings: "settings", limits: "limits", like: "likes", how: "hows", ai: "ais" }
+  const touched: Record<string, string> = { me: "me", settings: "settings", limits: "limits", ai: "ais" }
   store.onChange((kind, id, job) => {
     if (Object.hasOwn(touched, kind)) return views.changed(touched[kind])
+    if (kind === "like") { views.changed("likes"); return views.changed(`like/${id}`) }
     if (kind === "known") return
     if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); views.changed("history/"); views.changed("now"); return views.changed("job/") }
     const of = kind === "job" ? id : job
@@ -161,7 +162,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
       views.changed("recipes")
       views.changed("recipe/")
       views.changed("likes")
-      views.changed("hows")
+      views.changed("like/")
       const room = store.get("job", id)?.room
       if (room !== undefined) views.changed(`room/${room}`)
     }
