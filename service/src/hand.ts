@@ -103,6 +103,7 @@ export type Do = {
 
 export type Told =
   | { told: "theirs"; how: "move" | "use" }
+  | { told: "secure"; on: boolean } // secure input: keys may be typed that nothing here hears
   | { told: "switches"; see: boolean; click: boolean; mic: boolean }
   | { told: "changed"; window: number }
   | { told: "front"; window: number | null }

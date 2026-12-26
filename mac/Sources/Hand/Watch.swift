@@ -45,8 +45,7 @@ actor Watch {
     await recordings.whenChanged { [weak self] in await self?.reconcile() }
     listenToTheMac()
     guard person else { return }
-    let watched = watched
-    let made = Person(watched: { watched.withLock { $0 } }, tell: say, clicked: { [weak self] in Task { await self?.lookSoon() } })
+    let made = Person(tell: say, clicked: { [weak self] in Task { await self?.lookSoon() } })
     made.start(on: loop)
     self.person = made
   }
@@ -228,12 +227,6 @@ actor Watch {
     return !browser || subrole == kAXStandardWindowSubrole
   }
 
-  private static func sinceTheirs() -> Double {
-    [CGEventSourceStateID.hidSystemState, .combinedSessionState].flatMap { table in
-      [CGEventType.keyDown, .leftMouseDown, .rightMouseDown].map { CGEventSource.secondsSinceLastEventType(table, eventType: $0) }
-    }.min() ?? 0
-  }
-
   private func opened(_ pid: pid_t) async {
     for wait in [100, 400, 1000] {
       try? await Task.sleep(for: .milliseconds(wait))
@@ -247,7 +240,7 @@ actor Watch {
         let subrole = Screen.window(id).flatMap(Windows.element).map(Element.init)?.get(kAXSubroleAttribute, as: String.self)
         if browser, subrole == nil { continue }
         guard apps[pid]?.known.insert(id).inserted == true else { continue }
-        guard Self.tells(sinceAct: deeds.since(pid), front: Borrow.isActive(pid), sinceTheirs: Self.sinceTheirs(),
+        guard Self.tells(sinceAct: deeds.since(pid), front: Front.pid() == pid, sinceTheirs: Mine.shared.sinceUsed(),
                          browser: browser, subrole: subrole) else { continue }
         told = true
         say(.opened(window: window))

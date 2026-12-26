@@ -18,17 +18,19 @@ extension Acts {
     return trusted && mayPost ? nil : .notAllowed
   }
 
-  static func ready(_ window: Int) throws -> Seen {
+  /// The window is brought to the front, from the Dock or another Space if need be, and found again where it then is.
+  static func ready(_ window: Int) async throws -> Seen {
     if let why = refusal(session: CGSessionCopyCurrentDictionary() as? [String: Any], trusted: AXIsProcessTrusted(), mayPost: CGPreflightPostEventAccess()) {
       throw Refused.no(.not(why))
     }
-    do { return try Windows.find(window) }
-    catch let error as Sorry where error == Windows.away { throw Refused.no(.not(.away)) }
-    catch { throw Refused.no(.not(.gone)) }
+    try Mine.pass()
+    guard window > 0, let id = CGWindowID(exactly: window), let there = Windows.there(id), !Front.isPact(there.pid),
+          let seen = try await Front.shown(there) else { throw Refused.no(.not(.gone)) }
+    return seen
   }
 
   static func target(_ window: Int, mark: String, marks: Marks, typing: Bool = false) async throws -> Target {
-    let seen = try ready(window)
+    let seen = try await ready(window)
     for scrolled in [false, true] {
       guard let node = try await marks.find(mark, window: seen) else { throw Refused.no(.not(.gone)) }
       if !node.enabled { throw Refused.no(.not(.off)) }
@@ -36,7 +38,7 @@ extension Acts {
       let shown = visible(node.element, in: seen)
       if shown.width >= 2, shown.height >= 2 {
         let target = Target(window: seen, node: node, name: await marks.kept(mark, window: window)?.was.name ?? "", shown: shown)
-        guard try await onTop(target) else { throw Refused.no(.not(.covered)) }
+        guard try await onTop(target) else { throw Refused.no(.not(.gone)) }
         return target
       }
       if !scrolled {
@@ -44,7 +46,7 @@ extension Acts {
         try await Task.sleep(for: .milliseconds(200))
       }
     }
-    throw Refused.no(.not(.covered))
+    throw Refused.no(.not(.gone))
   }
 
   static func chain(_ element: Element) -> [Element] {

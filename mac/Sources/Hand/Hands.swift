@@ -2,11 +2,6 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-private final class Token: @unchecked Sendable {
-  let value: any NSObjectProtocol
-  init(_ value: any NSObjectProtocol) { self.value = value }
-}
-
 struct Nothing: Encodable, Sendable {
   func encode(to encoder: any Encoder) throws {
     var value = encoder.singleValueContainer()
@@ -25,7 +20,6 @@ public actor Hands {
   private var stage: (@Sendable (Seen?) async -> Void)?
   var live: Live?
   var picture: (@Sendable (Data) async -> Void)?
-  private var usable: Usable?
   private var made: Watching?
   private lazy var cleans = Cleans(say: say)
 
@@ -90,36 +84,23 @@ public actor Hands {
   }
 
   private func done(_ request: Request) async throws -> Got {
-    let got: Got
     note(request)
     defer { note(request) }
-    do { got = try await answered(request) }
-    catch let error as Sorry where error == Windows.away {
-      if let window = request.window { await waitForReturn(window) }
-      throw error
-    }
-    if let did = got as? Did, case .not(.away, _) = did, let window = request.window { await waitForReturn(window) }
-    return got
+    return try await answered(request)
   }
 
   private func note(_ request: Request) {
     switch request {
-    case .press, .choose, .point, .type, .keys, .scroll, .front, .open:
+    case .press, .choose, .point, .drag, .hold, .type, .keys, .scroll, .front, .open:
       guard let id = request.window.flatMap(CGWindowID.init(exactly:)), let seen = Screen.window(id) else { return }
       Deeds.shared.acted(seen.pid, window: id)
     default: break
     }
   }
 
-  private func waitForReturn(_ window: Int) async {
-    guard let id = CGWindowID(exactly: window) else { return }
-    let waits = usable ?? Usable(say: say, listen: Self.listen)
-    usable = waits
-    await waits.waitForReturn(window) { Windows.isOnScreen(id) }
-  }
-
   private func answered(_ request: Request) async throws -> Got {
     if let doing { return try await doing(request) }
+    let marks = marks
     switch request {
     case .windows(let ask): return ["windows": Windows.list(bundle: ask.bundle)]
     case .see(let ask):
@@ -128,30 +109,22 @@ public actor Hands {
     case .glance(let ask): return try await See.glance(ask)
     case .still(let ask): return try await See.still(ask)
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
-    case .choose(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.choose(ask, marks: marks) })
-    case .point(let ask): return try await act { try await stillThere(ask.window, ask.seen, ask.at) ? Acts.point(ask, marks: marks) : .not(.gone) }
-    case .drag(let ask):
-      guard ask.hold == nil else { return Did.not(.unsure) }
-      return try await act { try await stillThere(ask.window, ask.seen, ask.from) ? Acts.drag(ask) : .not(.gone) }
-    case .hold: return Did.not(.unsure)
-    case .under: throw Self.notYet
-    case .type(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.type(ask, marks: marks) })
-    case .keys(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.keys(ask) })
+    case .choose(let ask): return try await act { try await Acts.choose(ask, marks: marks) }
+    case .point(let ask): return try await act { try await self.stillThere(ask.window, ask.seen, ask.at) ? Acts.point(ask, marks: marks) : .not(.gone) }
+    case .drag(let ask): return try await act { try await self.stillThere(ask.window, ask.seen, ask.from) ? Acts.drag(ask) : .not(.gone) }
+    case .hold(let ask): return try await act { try await Acts.hold(ask) }
+    case .under(let ask): return try await Desk.under(ask)
+    case .type(let ask): return try await act { try await Acts.type(ask, marks: marks) }
+    case .keys(let ask): return try await act { try await Acts.keys(ask) }
     case .scroll(let ask): return try await act { try await Acts.scroll(ask, marks: marks) }
-    case .front(let ask): return try await act { try Acts.front(ask) }
+    case .front(let ask): return try await act { try await Acts.front(ask) }
 
     case .apps: return Apps(Opening.apps())
     case .open(let ask):
       if let clean = ask.clean { return ["window": try await open(clean: clean, ask.url ?? "", in: ask.window)] }
-      do {
-        let opened = try await Opening.open(ask)
-        if let id = CGWindowID(exactly: opened.id), let seen = Screen.window(id) { Deeds.shared.acted(seen.pid, window: id) }
-        return ["window": opened]
-      }
-      catch let busy as Opening.Busy {
-        await waitFor(Int(busy.window), focusedCounts: busy.given)
-        throw Sorry("busy") // exactly this: there is no window to answer with
-      }
+      let opened = try await Turns.desktop.take { try await Mine.during { try await Opening.open(ask) } }
+      if let id = CGWindowID(exactly: opened.id), let seen = Screen.window(id) { Deeds.shared.acted(seen.pid, window: id) }
+      return ["window": opened]
     case .cleanEnd(let ask): await cleans.end(part: ask.part); return Nothing()
     case .pick: return ["files": await Files.pick()]
     case .textOf(let ask): return ["pages": try Files.text(of: ask.file)]
@@ -162,7 +135,7 @@ public actor Hands {
     case .stage(let ask):
       try await layer(on: ask.on)
       return Nothing()
-    case .record: throw Self.notYet
+    case .record(let ask): return ["started": try await watching.record(file: ask.file)]
     case .recordEnd(let ask): return try await watching.recordings.end(ask.file)
     case .switches: return await watching.state()
     case .openSwitch(let ask): await watching.switches.open(ask.which); return Nothing()
@@ -178,46 +151,18 @@ public actor Hands {
     case .liveChange(let ask): await living.change(rate: ask.rate, fresh: ask.fresh == true); return Nothing()
     case .unlock(let ask): return try await Lock.act(ask)
     case .screen(let ask): return try await Whole.act(ask)
-    case .screenLook(let ask): return try await Whole.look(ask)
+    case .screenLook(let ask): return try await Whole.look(ask, marks: marks)
     case .clipGet: return ["text": Clip.get()]
     case .clipSet(let ask): Clip.set(ask.text); return Nothing()
     case .wake: return ["woke": await Lock.wakeForWork()]
     }
   }
 
-  private func act(_ work: @Sendable () async throws -> Did) async throws -> Did {
-    do { return try await work() }
-    catch Refused.no(let why) { return why }
-  }
-
-  private func tellWhenUsable(_ window: Int, after did: Did) async -> Did {
-    if case .not(.busy, _) = did { await waitFor(window) } else { await usable?.forget(window) }
-    return did
-  }
-
-  private func waitFor(_ window: Int, focusedCounts: Bool = true) async {
-    guard let seen = try? Windows.find(window) else { return }
-    let app = await Borrow.App.of(seen)
-    let waits = usable ?? Usable(say: say, listen: Self.listen)
-    usable = waits
-    await waits.wait(for: window, app: app) { (focusedCounts && Acts.isFocused(seen), Borrow.isActive(seen.pid), Borrow.idle()) }
-  }
-
-  private static let listen: @Sendable (Int, @escaping @Sendable () -> Void) -> @Sendable () -> Void = { window, again in
-    guard let seen = CGWindowID(exactly: window).flatMap(Windows.there) else { return {} }
-    let loop = Loop()
-    let notices = Notices(pid: seen.pid, loop: loop) { _, _ in again() }
-    notices.listen([kAXFocusedWindowChangedNotification, kAXApplicationDeactivatedNotification,
-                    kAXWindowDeminiaturizedNotification, kAXApplicationShownNotification], to: Element.app(seen.pid))
-    // The window server needs a moment before it says the window is there.
-    let token = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: nil) { _ in
-      DispatchQueue.global().asyncAfter(deadline: .now() + 0.3, execute: again)
-    }
-    let heard = Token(token)
-    return {
-      NSWorkspace.shared.notificationCenter.removeObserver(heard.value)
-      notices.stop()
-      loop.stop()
+  /// One at a time, and ended by the person's hand on the Mac from the moment it began.
+  private func act(_ work: @escaping @Sendable () async throws -> Did) async throws -> Did {
+    try await Turns.desktop.take {
+      do { return try await Mine.during(work) }
+      catch Refused.no(let why) { return why }
     }
   }
 

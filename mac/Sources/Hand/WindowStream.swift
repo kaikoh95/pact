@@ -1,5 +1,5 @@
-// The display with only that window on it, cut to the window: ScreenCaptureKit's filter for a single window
-// stalls after about a second.
+// One window: the display with only that window on it, cut to the window, since ScreenCaptureKit's filter for a single
+// window stalls after about a second. The whole main display: everything on it but Pact's own app.
 import AppKit
 import CoreMedia
 import CoreVideo
@@ -29,16 +29,19 @@ typealias MakeFrames = @Sendable (Profile, @escaping Sink, _ stopped: @escaping 
 
 final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   static let make: MakeFrames = { profile, sink, stopped in WindowStream(profile, sink: sink, stopped: stopped) }
+  static let display: MakeFrames = { profile, sink, stopped in WindowStream(profile, sink: sink, stopped: stopped, whole: true) }
 
   private let profile: Profile
+  private let whole: Bool
   private let sink: Sink
   private let stopped: @Sendable () -> Void
   private let queue = DispatchQueue(label: "pact.stream")
   private let stream = OSAllocatedUnfairLock<SCStream?>(uncheckedState: nil)
   private let stops = OSAllocatedUnfairLock(initialState: 0)
 
-  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void) {
+  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void, whole: Bool = false) {
     self.profile = profile
+    self.whole = whole
     self.sink = sink
     self.stopped = stopped
   }
@@ -83,25 +86,49 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     try? await made?.stopCapture()
   }
 
+  /// The main display without Pact's own app, whichever process of Pact this is.
+  static func withoutPact() async throws -> SCContentFilter {
+    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    guard let display = all.displays.first(where: { $0.displayID == CGMainDisplayID() }) else { throw Sorry("Pact couldn't find the screen.") }
+    let own = all.applications.filter { $0.processID == getpid() || $0.bundleIdentifier == Windows.pact }
+    return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+  }
+
+  static func picture(longest: Int) async throws -> (image: CGImage, scale: Double) {
+    let filter = try await withoutPact()
+    let size = filter.contentRect.size
+    let scale = min(Double(filter.pointPixelScale), Double(max(1, longest)) / max(size.width, size.height, 1))
+    let configuration = SCStreamConfiguration()
+    configuration.width = max(2, Int(size.width * scale))
+    configuration.height = max(2, Int(size.height * scale))
+    configuration.showsCursor = true
+    configuration.scalesToFit = true
+    return (try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration), scale)
+  }
+
   private func target(_ window: Seen) async throws -> (SCContentFilter, SCStreamConfiguration) {
-    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-    guard let now = all.windows.first(where: { $0.windowID == window.id }),
-          let cut = Self.cut(now.frame, displays: all.displays.map(\.frame)) else { throw Windows.gone }
     let configuration = SCStreamConfiguration()
     configuration.width = profile.width
     configuration.height = profile.height
-    configuration.sourceRect = cut.source
     configuration.scalesToFit = true
     configuration.preservesAspectRatio = true
     configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(profile.rate))
     configuration.queueDepth = 5
-    configuration.includeChildWindows = false
     configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    configuration.showsCursor = Windows.order().first == window.id
     configuration.capturesAudio = profile.sound
     configuration.sampleRate = 48000
     configuration.channelCount = 1
     configuration.excludesCurrentProcessAudio = true
+    if whole {
+      configuration.showsCursor = true
+      return (try await Self.withoutPact(), configuration)
+    }
+    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+    guard let now = all.windows.first(where: { $0.windowID == window.id }),
+          let cut = Self.cut(now.frame, displays: all.displays.map(\.frame)) else { throw Windows.gone }
+    configuration.sourceRect = cut.source
+    configuration.includeChildWindows = false
+    configuration.showsCursor = Windows.order().first == window.id
     let over = window.over.isEmpty ? [] : all.windows.filter { window.over.contains($0.windowID) }
     return (SCContentFilter(display: all.displays[cut.display], including: [now] + over), configuration)
   }

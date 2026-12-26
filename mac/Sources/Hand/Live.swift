@@ -50,7 +50,12 @@ actor Live {
   }
 
   static let places: Places = { seen, hidden in
-    if seen.id == Lock.window { return [] } // the locked screen shows dots by itself
+    if seen.id == Lock.window {
+      if Lock.locked { return [] } // the locked screen shows dots by itself
+      return await Shade.read(on: seen.frame, black: [], hidden: hidden, within: .milliseconds(150)).black.map {
+        Frame(x: $0.minX - seen.frame.minX, y: $0.minY - seen.frame.minY, w: $0.width, h: $0.height)
+      }
+    }
     return Naming.controls(try await Tree.read(seen, all: false), in: seen.frame, all: false).filter(hidden.hides).map(\.control.at)
   }
 
@@ -125,7 +130,7 @@ actor Live {
     self.encoder = encoder
     (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
-    let made = (!watched.screen ? make : watched.whole ? LockStream.whole : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
+    let made = (!watched.screen ? make : watched.whole ? WindowStream.display : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
       latest.withLockUnchecked { $0 = $0.suffix(2) + [Latest(buffer: buffer, at: at.seconds, number: ($0.last?.number ?? 0) + 1)] }
       poke.now()
@@ -190,7 +195,7 @@ actor Live {
         asked -= 1
         fresh = false
         let ms = Self.since1970(one.at)
-        if !watched.screen { shown = shown.suffix(Self.kept - 1) + [(ms, Look(one.buffer), aimed.size)] }
+        if !watched.screen || watched.whole { shown = shown.suffix(Self.kept - 1) + [(ms, Look(one.buffer), aimed.size)] }
         await send(message(h264, window: watched.window, ms: ms))
       } catch is CancellationError {
         return
@@ -231,8 +236,14 @@ actor Live {
 
   private static func since1970(_ drawn: Double) -> Double { ((Date().timeIntervalSince1970 - (now - drawn)) * 1000).rounded() }
 
+  /// `at` is in the window. While the whole screen is watched, the window is looked for on it.
   func unchanged(window: Int, since ms: Double, at: CGPoint) -> Bool {
-    guard watched?.window == window, let then = shown.last(where: { $0.ms == ms }), then.window == aimed.size,
+    var at = at
+    if let watched, watched.screen, watched.whole, window != Lock.window {
+      guard let frame = try? find(window).frame else { return false }
+      at = CGPoint(x: at.x + frame.minX - aimed.minX, y: at.y + frame.minY - aimed.minY)
+    } else if watched?.window != window { return false }
+    guard let then = shown.last(where: { $0.ms == ms }), then.window == aimed.size,
           let now = latest.withLockUnchecked({ $0.last }) else { return false }
     return then.look.same(as: Look(now.buffer), around: at, in: aimed.size, but: read)
   }
