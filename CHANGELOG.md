@@ -8,6 +8,8 @@
 - Save smaller gives a smaller copy of a recording, for a phone or a slow connection. Small text in it is less sharp.
 - After a dropped connection Pact no longer says a recording is gone from your Mac when it is still there.
 - On your own phone or browser you see and can answer your Mac’s own pop-ups. Before, a black box lay over them. The Pact window is in that picture too. Your AI and people you let in still see neither.
+- After you unlock your Mac from your phone, its picture goes on by itself. Before, it could stay on the locked screen until you refreshed the page.
+- When Pact asks about a press it is unsure of, you can allow ordinary presses on that site for the rest of the job. Paying, booking, sending, sharing, deleting, signing in and confirming still ask.
 
 ## 0.1.23
 

@@ -315,6 +315,12 @@ export function ordinary({ act, control, page, keys }: Thing): boolean {
   })
 }
 
+/** Whether a control's words agree to something or confirm it, or can't be told. */
+export const confirms = (control: { name: string; shows?: string }): boolean => [control.name, control.shows ?? ""].some(text => {
+  const words = tokens(text.replace(invisible, ""))
+  return disguised(text) || says(words, confirm) || agrees(words, confirmWithin)
+})
+
 const single = (key: string) => /^[\p{L}\p{N}]$/u.test(key)
 
 export function meaningOf(thing: Thing): Judged {

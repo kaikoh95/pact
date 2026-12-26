@@ -1,7 +1,7 @@
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { decide, placeOff } from "../../engine/src/gate.ts"
-import { aboutPast, meaningOf, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
+import { aboutPast, confirms, meaningOf, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import { counted, notPaid } from "./paid.ts"
@@ -96,6 +96,8 @@ type Reading = {
   asks?: Money
   priced?: boolean
   plain?: boolean
+  /** An unsure press on a page that asks for no money, which they may allow for the rest of the job. */
+  easy?: boolean
   returns?: boolean
   where: Where
   place: string
@@ -607,6 +609,7 @@ export function openAct(floor: Floor) {
     const sure = weighty.has(meaning) || meaning === "unsure"
     const plain = meaning === "unsure" && !asks && (wanted.act === "hold" ? wide(job) && (calm ? noMoney(thing.page) : ordinary(thing))
       : (presses && control ? read : wanted.act === "keys") && ordinary(thing))
+    const easy = meaning === "unsure" && presses && !plain && !asks && !hidden && noMoney(thing.page) && !confirms({ name: control?.name ?? "", shows: drawn })
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -618,7 +621,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** window: the one a point reached into, or a member's finger is in. Otherwise the job's own. */
@@ -673,7 +676,7 @@ export function openAct(floor: Floor) {
     const money = !!(near.asks || far?.asks) || [from.sight, ...(to === "outside" ? [] : [to.sight])].some(sight => !noMoney(pageOf(sight)))
     const { meaning, plain } = dragged([{ meaning: near.meaning, window: near.window! }, { meaning: far?.meaning ?? "unsure", window: far?.window ?? null }], floor.at(job), money)
     const shutAs = near.closed ?? far?.closed
-    const { plain: _, closed: __, hidden: ___, keep, ...rest } = heavy
+    const { plain: _, easy: ____, closed: __, hidden: ___, keep, ...rest } = heavy
     const hidden = near.hidden || far?.hidden
     // where it starts, in the parts every action is kept by, and where it ends as a print beside them
     const identity = identify({ ...readWhat(near.identity), act: "drag", page: print(JSON.stringify([near.identity, far?.identity ?? ""]), "page") })
@@ -700,7 +703,7 @@ export function openAct(floor: Floor) {
 
   const sentId = (where: Where, to: string) => print(`${where.site ?? where.app}\n${to.normalize("NFKC").trim().toLowerCase()}`, "sent to")
 
-  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; sent?: true; unpaid?: true }
+  type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; may?: true | undefined; sent?: true; unpaid?: true }
 
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
     const id = newId()
@@ -714,18 +717,24 @@ export function openAct(floor: Floor) {
     return { id, reading, ...settle(job, id, reading) }
   }
 
-  function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason } {
+  function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason; may?: true | undefined } {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
     const limits = floor.limits()
     const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
-    let { outcome, reason, also } = decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain: reading.plain }, floor.now())
+    const told = (plain: boolean | undefined) => decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain }, floor.now())
+    const eased = reading.easy && job.eased?.has(siteOf(reading))
+    let { outcome, reason, also } = told(reading.plain || eased)
+    // asked of the gate itself, so that it is never offered where the gate would ask all the same
+    const may = reading.easy && !eased && outcome === "ask" && !floor.firstRun(job) && told(true).outcome === "allow" ? true as const : undefined
     if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
       reason = reading.meaning === "unsure" ? "unsure" : "needs_yes"
     }
     floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason, ...(also && { also }) })
-    return { outcome, reason }
+    return { outcome, reason, may }
   }
+
+  const siteOf = ({ where }: Reading) => (where.site ?? where.app).toLowerCase()
 
   function paidBefore(job: Going, { money, where }: Reading): number | undefined {
     if (!money) return
@@ -778,7 +787,8 @@ export function openAct(floor: Floor) {
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
-      : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today` : undefined
+      : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
+        : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job`
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
@@ -804,7 +814,8 @@ export function openAct(floor: Floor) {
           floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "ask", reason: "needs_press" })
           throw new Sorry("Please press it instead.")
         }
-        if (yes && ahead) allowAhead(deed.reading)
+        if (yes && ahead && deed.may) (job.eased ??= new Set()).add(siteOf(deed.reading))
+        else if (yes && ahead) allowAhead(deed.reading)
         const { meaning, to, where } = deed.reading
         if (yes && meaning === "send" && to) floor.store.put("known", sentId(where, to), { name: to })
       },

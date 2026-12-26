@@ -80,6 +80,8 @@ export type Going = {
   notices: string[]
   declined: Set<string>
   did: Map<string, { at: number; result: Result }>
+  /** Where they allowed ordinary presses for the rest of this job. */
+  eased?: Set<string>
   handing?: Theirs | "other"
   unlock?: "asked" | "theirs"
   unlockAsk?: Id
