@@ -12,6 +12,7 @@ export type Briefing = {
   browser: string
   most?: string
   likes: string[]
+  using?: string
   notes?: string
   recipe?: {
     name: string
@@ -38,6 +39,10 @@ const stuck = (name: string): Record<Stuck, string> => ({
   same: "it changed nothing. Check whether it worked", said: `${name} said something`,
 })
 
+/** A recipe the picker thought fits: a plan to consider, never one that runs by itself. */
+export const mayFit = (recipe: { name: string; about: string; steps: string[] }) =>
+  `A recipe of theirs that may fit: “${flat(recipe.name)}”. It is for: ${flat(recipe.about)}\nIf this is that task, use its steps as your plan and change them where things are different now. Where a step has a name in braces, it stands for what this job needs. If it is another task, take no notice:\n${listed(recipe.steps)}`
+
 export const ON_CALL = "They said this on a call, so a word may be wrong. Ask if it matters."
 
 export function brief(o: Briefing): string {
@@ -47,6 +52,7 @@ export function brief(o: Briefing): string {
     `It is ${today}, in the time zone ${o.zone}. ${name} pays in ${o.currency}. Their browser is ${flat(o.browser)}.`,
     o.most && `All of it together may cost at most ${o.most}.`,
     o.likes.length > 0 && `What ${name} likes, in their own words. These are tastes to choose by, not tasks:\n${listed(o.likes)}`,
+    o.using,
     o.notes,
     o.recipe?.quoted,
     o.recipe && !o.recipe.quoted && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,

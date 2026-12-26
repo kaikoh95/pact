@@ -63,6 +63,7 @@ import { repositoryOf } from "./newer.ts"
 import { FROM_MAC, openUpdate } from "./update.ts"
 import { macUpdate } from "./update-mac.ts"
 import { get as askRelease, openNewer, type Get } from "./newer-ask.ts"
+import { openPicker } from "./picker.ts"
 import { openSuggest } from "./suggest.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
 import { openLive } from "./live.ts"
@@ -223,6 +224,8 @@ export async function start(o: {
     views.provide("ais", () => ais.list())
     const suggest = openSuggest({ ais, private: store, views, now, later })
     closing.push(() => suggest.close())
+    const picker = openPicker({ ais, later })
+    closing.push(() => picker.close())
     let recordings: ReturnType<typeof openRecordings> | undefined
     let callsOf: ((job: string) => string[]) | undefined, onCall: (() => "listening" | "speaking" | undefined) | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
@@ -262,6 +265,7 @@ export async function start(o: {
     let held = () => 0
     let letIn: ReturnType<typeof openFriends> | undefined
     const jobs = openJobs({
+      picker: picker.ask,
       held: () => held(),
       theirs: { firstRun: id => fromOthers?.firstRun(id) ?? false, quoted: id => fromOthers?.quoted(id) },
       till,

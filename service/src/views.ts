@@ -3,6 +3,7 @@ import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
 import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./contract.ts"
 import type { openFiles } from "./files.ts"
+import { titleOf } from "./likes.ts"
 import { asRead } from "./recordings.ts"
 import { PRACTICE } from "./practice.ts"
 import { howOf, NO_RUNS, runsOf, type RecipeRuns } from "./recipe-runs.ts"
@@ -171,6 +172,11 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
 }
 
+const usingOf = (store: Private, job: JobKept): NonNullable<Job["using"]> => [
+  ...(job.using?.notes ?? []).flatMap(id => { const like = store.get("like", id); return like ? [{ id, kind: "note" as const, title: titleOf(like) }] : [] }),
+  ...(job.using?.recipes ?? []).flatMap(id => { const recipe = store.get("recipe", id); return recipe ? [{ id, kind: "recipe" as const, title: recipe.name }] : [] }),
+]
+
 const over = (job: JobKept) => job.state === "done" || job.state === "stopped" || job.state === "failed"
 const newest = (a: JobKept, b: JobKept) => b.started - a.started
 
@@ -197,12 +203,13 @@ export function storeViews(views: Views, o: {
     if (!job) return null
     const entries = record.entries(id)
     const steps = store.list("step", id)
+    const using = usingOf(store, job)
     const deeds = new Map(steps.map(step => [step.id, step]))
     const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended }) =>
       seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
-      wish: job.wish, ai: job.ai, control: job.control, ...(job.covered && { covered: true as const }), ...(job.unlocking && { unlocking: true as const }), ...(job.whole && { whole: true as const }), ...(job.shown && { shown: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), steps, chat: store.list("message", id), questions: open(id),
+      wish: job.wish, ai: job.ai, control: job.control, ...(job.covered && { covered: true as const }), ...(job.unlocking && { unlocking: true as const }), ...(job.whole && { whole: true as const }), ...(job.shown && { shown: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
       result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: why(entries, {
         wish: job.wish,

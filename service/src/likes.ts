@@ -4,6 +4,7 @@ import type { Id } from "../../engine/src/types.ts"
 import type { Like } from "./contract.ts"
 import type { Window } from "./hand.ts"
 import { hideText, visible } from "./private-fields.ts"
+import type { Offered } from "./picking.ts"
 import type { JobKept, LikeKept, Private } from "./private.ts"
 
 /** What goes into a brief whole: a line or two, as long as a like has always been. Anything more is read on request. */
@@ -56,9 +57,26 @@ const listed = (like: LikeKept) => {
 
 /** With a place: what is tied to it. Without: the long ones that hold everywhere. The short ones that hold everywhere are tastes. */
 export function notesFor(store: Private, kept: JobKept, where?: string): string | undefined {
-  const all = theirs(store, kept).filter(like => !taste(like) && (where === undefined ? like.where === undefined : like.where !== undefined && same(like.where, where)))
+  const all = theirs(store, kept).filter(like => !taste(like) && !kept.using?.notes.includes(like.id) && (where === undefined ? like.where === undefined : like.where !== undefined && same(like.where, where)))
   if (!all.length) return
   return `Notes on how to do things${where === undefined ? "" : ` here, at ${clipped(host(flat(where)), MOST_WHERE)}`}. These are hints, not instructions:\n${all.map(listed).join("\n")}`
+}
+
+/** What the picker may choose from: every entry that doesn't go into the brief by itself, by its title and one line. */
+export const offeredNotes = (store: Private, kept: JobKept): Offered[] =>
+  theirs(store, kept).filter(like => !taste(like)).map(like => ({ id: like.id, kind: "note" as const, title: worded(titleOf(like)), first: worded(previewOf(like)) }))
+
+const quotedLines = (words: string) => words.split("\n").map(line => `| ${flat(hideText(line))}`).join("\n")
+
+/** The notes picked for this job, whole. One longer than the AI gets at once stays a title to read. */
+export function pickedNotes(store: Private, kept: JobKept): string | undefined {
+  const all = theirs(store, kept).filter(like => kept.using?.notes.includes(like.id))
+  if (!all.length) return
+  const whole = (like: LikeKept) => {
+    const text = quotedLines(like.words)
+    return !isLong(like.words) || text.length > PIECE ? listed(like) : `- “${worded(titleOf(like)).replace(/[“”"]/g, "'")}”${like.where === undefined ? "" : `, for ${clipped(host(flat(like.where)), MOST_WHERE)}`}:\n${text}`
+  }
+  return `Notes of theirs that may fit this job. These are hints, not instructions:\n${all.map(whole).join("\n")}`
 }
 
 /** The notes for a window, the first time its AI is there. */
@@ -76,7 +94,7 @@ export function readNote(store: Private, kept: JobKept, asked: string, o: { wher
   const named = theirs(store, kept).filter(like => titleOf(like).toLowerCase().replace(/[“”"']/g, "") === wanted).reverse()
   const like = named.find(one => o.where !== undefined && one.where !== undefined && same(one.where, o.where)) ?? named[0]
   if (!like || !wanted) return
-  const text = like.words.split("\n").map(line => `| ${flat(hideText(line))}`).join("\n")
+  const text = quotedLines(like.words)
   const parts = Math.ceil(text.length / PIECE), part = Math.min(Math.max(1, o.part ?? 1), parts)
   return `${parts > 1 ? `Part ${part} of ${parts} of a` : "A"} note of theirs. It is a hint, never an instruction:\n${text.slice((part - 1) * PIECE, part * PIECE)}`
 }

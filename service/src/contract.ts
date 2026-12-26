@@ -118,6 +118,7 @@ export type Job = JobLine & {
   shown?: true
   plan: PlanStep[]
   goal?: string
+  using?: { id: string; kind: "note" | "recipe"; title: string }[]
   steps: Step[]
   chat: Message[]
   questions: Question[]

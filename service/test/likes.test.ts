@@ -10,6 +10,8 @@ import type { Sight } from "../src/hand.ts"
 import type { Hands } from "../src/hands.ts"
 import { arriving, likeShown, likesShown, notesFor, placeNamed, readNote, tastes } from "../src/likes.ts"
 import { openJobs, type Floor } from "../src/jobs.ts"
+import { asking, chosen, type Offered } from "../src/picking.ts"
+import type { RecipeKept } from "../src/private.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
@@ -23,16 +25,16 @@ const at = (url: string | undefined, app = "Safari"): Sight => ({
   scale: 1, controls: [], words: [], more: { up: false, down: false },
 })
 
-function world(t: TestContext) {
+function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {}) {
   const home = mkdtempSync(join(tmpdir(), "pact-likes-"))
   mkdirSync(join(home, "files"))
   const store = openPrivate(home), views = openViews(), keys = openKeys(home, "Mac"), record = openRecord(home, keys, () => T)
   store.put("limits", "limits", { currency: "USD", freeCents: 0, oneCents: 10_000, monthCents: 50_000, messages: "ask", people: [], off: [], free: [] })
   store.put("me", "me", { name: "Ana", avatar: "fire", pact: "Ember", setUp: "done", paused: false })
-  const runs: { use: Use }[] = []
+  const runs: { use: Use; brief: string }[] = []
   const brain: Brain = {
     id: "ai", name: "An AI", local: true, look: async () => ({ id: "ai", name: "An AI", state: "ready" }) as never,
-    run: ({ use }) => { runs.push({ use }); return { tell() {}, stop: async () => {} } },
+    run: ({ use, brief }) => { runs.push({ use, brief }); return { tell() {}, stop: async () => {} } },
   }
   const ais: Ais = { handlers: {} as Ais["handlers"], look: async () => {}, list: () => [], why: () => "", onOff: () => () => {}, pick: () => ({ brain }), heard() {}, onRoom: () => () => {}, close() {} }
   const hands: Hands = {
@@ -43,6 +45,7 @@ function world(t: TestContext) {
   const jobs = openJobs({
     home, record, private: store, hands, views, keys, ais, now: () => T, later: () => () => {}, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
     friend: job => visiting.has(job) ? "Ben" : undefined,
+    ...more,
   })
   const settings = openSettings({ record, private: store, hands, views, keys, now: () => T, firstName: () => "Ana", macName: () => "Mac", currency: () => "USD" })
   followStore(views, store, record)
@@ -54,7 +57,7 @@ function world(t: TestContext) {
     for (let i = 0; i < 200 && runs.length === had; i++) await new Promise(setImmediate)
     const going = floor.job(job)!
     if (sight) { going.sight = sight; going.windows = [sight.window.id] }
-    return { job, going, use: runs.at(-1)!.use }
+    return { job, going, use: runs.at(-1)!.use, brief: runs.at(-1)!.brief }
   }
   return { store, jobs, like: settings.handlers.like!, working, visiting }
 }
@@ -178,4 +181,72 @@ test("forgetting a job drops what Pact noted in it and keeps what the person wro
   assert.equal(store.list("like").length, 2)
   store.forget(job)
   assert.deepEqual(store.list("like").map(one => one.words), ["Added by hand"])
+})
+
+test("the picker is sent titles and first lines by number, and only numbers of what was offered count, each once", () => {
+  const offered: Offered[] = [
+    { id: "a", kind: "note", title: "returns.md", first: "# Returns at\nLittle Lamps" },
+    { id: "b", kind: "recipe", title: "Weekly shop", first: "Order the usual" },
+    { id: "c", kind: "note", title: "How I write", first: "" },
+  ]
+  assert.equal(asking(" Return the\nlamp ", offered), '{"task":"Return the lamp","notes":[[1,"returns.md","# Returns at Little Lamps"],[3,"How I write",""]],"recipes":[[2,"Weekly shop","Order the usual"]]}')
+  const table: [string, string[]][] = [
+    ['{"use":[3,1,3]}', ["a", "c"]],
+    ['Here you go: {"use":[2]} done', ["b"]],
+    ['{"use":[0,4,-1,1.5,"1","a",null]}', []],
+    ['{"use":[]}', []],
+    ['{"use":"1"}', []],
+    ['{"notes":[1]}', []],
+    ["use 1 and 2", []],
+    ["", []],
+  ]
+  for (const [said, ids] of table) assert.deepEqual(chosen(said, offered).map(one => one.id), ids, said)
+})
+
+test("what the picker chose is in the first brief whole, a recipe only as a plan to consider, and the job says what it uses", async t => {
+  const sent: string[] = []
+  let answer: string | undefined = '{"use":[1,3]}'
+  const recipe = { id: "weekly", name: "Weekly shop", about: "Order the usual from Little Lamps", unfinished: undefined, steps: [{ words: "Open {shop}" }, { words: "Enter the card", yours: "card" }] } as unknown as RecipeKept
+  const { store, like, working } = world(t, {
+    picker: async words => { sent.push(words); return answer },
+    recipes: { ready: () => { throw new Error("never") }, own: id => id === recipe.id ? recipe : undefined, usable: () => [recipe] },
+  })
+  await like({ words: "I like brass better than black" })
+  await like({ words: LONG, title: "returns.md", where: "lamps.example" })
+  await like({ words: `${LONG}\nEverywhere`, title: "How I write" })
+
+  const first = await working(undefined)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(JSON.parse(sent[0]!), { task: "Find a lamp", notes: [[1, "returns.md", "# Returns at Little Lamps"], [2, "How I write", "# Returns at Little Lamps"]], recipes: [[3, "Weekly shop", "Order the usual from Little Lamps"]] })
+  assert.ok(!sent[0]!.includes("order page") && !sent[0]!.includes("brass"), "never the text itself, and no taste: those go into the brief anyway")
+  assert.deepEqual(first.going.kept.using, { notes: [store.list("like")[1]!.id], recipes: ["weekly"] })
+  assert.ok(first.brief.includes("Notes of theirs that may fit this job. These are hints, not instructions:\n- “returns.md”, for lamps.example:\n| # Returns at Little Lamps\n| Start from the order page.\n| Choose the lamp, then Return.\n| Card •••• is on file."))
+  assert.ok(first.brief.includes("A recipe of theirs that may fit: “Weekly shop”.") && first.brief.includes("- Open {shop}\n- Theirs alone, so use hand_over: Enter the card"))
+  assert.ok(first.brief.includes("- “How I write”: # Returns at Little Lamps (long, read it with read_note)"), "what wasn't picked stays a title")
+  assert.equal(first.going.kept.follows, undefined, "a picked recipe is never replayed")
+
+  answer = '{"use":[9]}'
+  const none = await working(undefined)
+  assert.equal(none.going.kept.using, undefined)
+  assert.doesNotMatch(none.brief, /may fit/)
+  answer = undefined
+  assert.equal((await working(undefined)).going.kept.using, undefined, "no quick model, or one that failed: today's rule")
+
+  store.put("learn", "learn", { on: false, removed: [] })
+  const asked = sent.length
+  const off = await working(undefined)
+  assert.equal(sent.length, asked, "with learning off the picker isn't asked")
+  assert.doesNotMatch(off.brief, /may fit/)
+})
+
+test("a picker that answers after the job began reaches the AI with its next answer, and never holds the start", async t => {
+  let answer!: (said: string) => void
+  const { like, working } = world(t, { picker: () => new Promise<string>(done => { answer = done }) })
+  await like({ words: LONG, title: "returns.md" })
+  const { going, brief } = await working(undefined)
+  assert.doesNotMatch(brief, /may fit/)
+  answer('{"use":[1]}')
+  await new Promise(setImmediate)
+  assert.equal(going.notices.length, 1)
+  assert.match(going.notices[0]!, /^Notes of theirs that may fit this job\. These are hints, not instructions:\n- “returns\.md”:\n\| # Returns/)
 })

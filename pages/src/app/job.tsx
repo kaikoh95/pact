@@ -371,6 +371,19 @@ function Body({ job }: { job: Job }) {
         </div>
         <div className="job-side">
           <Plan plan={job.plan} goal={job.goal} />
+          {!!job.using?.length && (
+            <p className="note using">
+              Using:{" "}
+              {job.using.map((one, i) => (
+                <span key={one.id}>
+                  {i > 0 && ", "}
+                  <Link className="link" to={one.kind === "recipe" ? `/records/recipes/${one.id}` : "/records/learnings"}>
+                    {one.title}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          )}
           {!over && !job.list && !job.part && !job.on && <GetHelp job={job.id} />}
           {over && !job.on && <Kept job={job} />}
           {over && job.on && <p className="note">Its recording and its proof are kept on {job.on.name}.</p>}

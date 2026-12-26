@@ -7,11 +7,13 @@ import type { Device, Hex, Id, Limits, Money, Print, Private as Theirs, Result }
 import { openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
-import { answers, brief, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
+import { answers, brief, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
-import { arriving, notesFor, tastes } from "./likes.ts"
+import { arriving, keepsNotes, notesFor, offeredNotes, pickedNotes, tastes } from "./likes.ts"
+import { asking, chosen, type Offered } from "./picking.ts"
+import { learning } from "./suggest.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import { regrant } from "./regrant.ts"
@@ -126,7 +128,8 @@ type Deps = {
   home: string; record: Ledger; private: Private; hands: Hands; views: Views; keys: Keyring; now: () => number
   later: (ms: number, done: () => void) => () => void
   ais: Ais
-  recipes?: Pick<Recipes, "ready">
+  recipes?: Pick<Recipes, "ready" | "own" | "usable">
+  picker?: (sent: string, signal: AbortSignal) => Promise<string | undefined>
   looked: Promise<unknown>
   allow(free: Limits["free"][number]): void
   mayWork?(room: Id): string | undefined
@@ -722,6 +725,31 @@ function openFloor(o: Deps) {
     save(job)
   }
 
+  const recipeHint = (id: Id) => {
+    const recipe = o.recipes?.own(id)
+    return recipe && mayFit({ name: recipe.name, about: recipe.about, steps: recipe.steps.map(step => step.yours ? theirsAlone(step.words) : step.words) })
+  }
+  const usingNow = (job: Going) => [pickedNotes(store, job.kept), ...(job.kept.using?.recipes ?? []).map(recipeHint)].filter(Boolean).join("\n\n")
+
+  /** Asked beside the start, never before it: what comes back in time is in the first brief, and what comes later with the next answer. */
+  function pick(job: Going) {
+    if (!o.picker || !keepsNotes(job.kept) || job.kept.follows || !learning(store).on) return
+    const offered: Offered[] = [
+      ...offeredNotes(store, job.kept),
+      ...(o.recipes?.usable() ?? []).map(recipe => ({ id: recipe.id, kind: "recipe" as const, title: visible(hideText(recipe.name)), first: visible(hideText(recipe.about)) })),
+    ]
+    if (!offered.length) return
+    void o.picker(asking(job.kept.wish, offered), job.cut.signal).then(said => {
+      const took = said === undefined || job.end ? [] : chosen(said, offered)
+      if (!took.length) return
+      const of = (kind: Offered["kind"]) => took.filter(one => one.kind === kind).map(one => one.id)
+      job.kept.using = { notes: of("note"), recipes: of("recipe") }
+      const late = job.run ? usingNow(job) : ""
+      if (late) job.notices.push(late)
+      save(job)
+    }, () => {})
+  }
+
   function briefing(job: Going, browser: string, at?: Sight["window"]) {
     const me = store.get("me", "me")!
     const { currency } = store.get("limits", "limits")!
@@ -732,6 +760,7 @@ function openFloor(o: Deps) {
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: tastes(store, job.kept),
+      ...(usingNow(job) && { using: usingNow(job) }),
       ...(notes && { notes }),
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? NO_RESULT } }),
@@ -1049,6 +1078,7 @@ function openFloor(o: Deps) {
       })
     } else {
       if (onCall) job.onCall = true
+      pick(job)
       void start(job)
     }
     return id

@@ -242,7 +242,9 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
     return recipe && genuine(recipe) ? recipe : undefined
   }
 
-  return { handlers, ready, ended, adopt, own, async idle() { await offering }, close() { closed = true } }
+  const usable = (): RecipeKept[] => store.list("recipe").filter(recipe => !recipe.unfinished && genuine(recipe))
+
+  return { handlers, ready, ended, adopt, own, usable, async idle() { await offering }, close() { closed = true } }
 }
 
 export type Followed = { is: "done"; shows: string[] } | { is: "stopped"; at: number } | { is: "ended" } | { is: "stuck"; at: number; why: Stuck }

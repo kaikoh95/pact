@@ -5,7 +5,8 @@
 - A job's page reads as one conversation: what you asked, what was said and the result, with the box to tell Pact more under it, above Why. Both scroll inside a set height.
 - Keyboard shortcuts go ahead without a question, except those that can quit, close, save, print, paste, undo or cut.
 - Pact stays with a job until its goal is reached. The plan says "Done when: …". Before it may give up it has to try another way, look up how it is done and ask you. An ability it lacks is named as "Pact can't do this yet: …".
-- "What you told Pact" takes more than a line: a longer note, or a text file you upload, each for everywhere or for one site or app. A row shows its title and one line; tap it to read, change or forget it. Pact adds what it finds out about a site or app at the end of a job of yours, marked "Noted by Pact", and the next job there starts from it. "Learn from my jobs" switches that noting off.
+- "What you told Pact" takes more than a line: a longer note with a title, or a text file you upload, each for everywhere or for one site or app. The list shows the newest three, with Load more. A row shows its title and one line; tap it to read it, and Edit to change its title, text or place, or forget it. Pact adds what it finds out about a site or app at the end of a job of yours, marked "Noted by Pact", and the next job there starts from it. "Learn from my jobs" switches that noting off.
+- When a job of yours starts, Pact picks the notes and recipes that fit it and gives them to its AI: a note whole, a recipe as a plan to consider, never run by itself. The job's page says "Using: …". The picking is done by your own AI from titles and first lines, and not at all with "Learn from my jobs" off.
 - Buttons such as "Continue roaming" are pressed without a question; a going-onward word no longer counts as agreeing to something.
 
 ## 0.1.20

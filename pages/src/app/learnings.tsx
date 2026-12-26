@@ -6,6 +6,7 @@ import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { day } from "../look/words.ts"
 import type { Learning, Like } from "../../../service/src/contract.ts"
 import { Dialog } from "./dialog.tsx"
+import { Markdown } from "./markdown.tsx"
 import { LinesSkeleton } from "./page.tsx"
 import { Link } from "./router.tsx"
 
@@ -68,16 +69,24 @@ function LikeRow({ like, onOpen }: { like: Like; onOpen: () => void }) {
 
 function LikeWindow({ id, onClose }: { id: string | undefined; onClose: () => void }) {
   const kept = useView(id === undefined ? undefined : `like/${id}`)
-  const [words, setWords] = useState<string | undefined>(id === undefined ? "" : undefined)
+  const [editing, setEditing] = useState(id === undefined)
+  const [title, setTitle] = useState<string>()
+  const [words, setWords] = useState<string>()
   const [where, setWhere] = useState<string>()
   const { busy, why, run } = useAction()
+  const name = title ?? kept?.title ?? ""
   const text = words ?? kept?.words ?? ""
   const place = where ?? kept?.where ?? ""
   function save(event: FormEvent) {
     event.preventDefault()
     if (!text.trim()) return
-    void run(async () => (await send("like", { ...(id !== undefined && { id }), words: text, where: place.trim() || null }), onClose()))
+    void run(async () => (await send("like", { ...(id !== undefined && { id }), words: text, title: name.trim() || null, where: place.trim() || null }), onClose()))
   }
+  const forget = id !== undefined && (
+    <Button look="danger" onClick={() => void run(async () => (await send("like", { id, words: null }), onClose()))}>
+      Forget
+    </Button>
+  )
   return (
     <Dialog title={kept?.title ?? (id === undefined ? "A longer note" : "What you told Pact")} onClose={onClose}>
       {id !== undefined && kept === null ? (
@@ -86,21 +95,35 @@ function LikeWindow({ id, onClose }: { id: string | undefined; onClose: () => vo
         <div className="skeleton-shapes" aria-hidden="true">
           <LinesSkeleton rows={3} />
         </div>
+      ) : !editing ? (
+        <>
+          <p className="note">{[kept!.noted ? `Noted by Pact${kept!.from ? ` in ${kept!.from}` : ""}` : kept!.from && `From ${kept!.from}`, kept!.where && `For ${kept!.where}`, day(kept!.at)].filter(Boolean).join(" · ")}</p>
+          <div className="like-text" role="region" aria-label="The note" tabIndex={0}>
+            <Markdown text={kept!.words} theirs />
+          </div>
+          <Problem why={why} />
+          <div className="buttons end">
+            {forget}
+            <Button onClick={onClose}>Close</Button>
+            <Button look="go" autoFocus onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          </div>
+        </>
       ) : (
         <form onSubmit={save}>
-          {kept?.noted && <p className="note">Noted by Pact{kept.from ? ` in ${kept.from}` : ""}, {day(kept.at)}.</p>}
-          <textarea className="field like-text" aria-label="What Pact should know" rows={10} autoFocus={id === undefined} value={text} onChange={(event) => setWords(event.target.value)} />
+          <label>
+            <span className="note">Title. Leave it empty to use the first line.</span>
+            <input className="field" maxLength={255} value={name} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <textarea className="field like-text" aria-label="What Pact should know" rows={10} autoFocus value={text} onChange={(event) => setWords(event.target.value)} />
           <label>
             <span className="note">Only for one site or app. Leave it empty to use it everywhere.</span>
             <input className="field" maxLength={253} placeholder="Such as shop.example or Mail" value={place} onChange={(event) => setWhere(event.target.value)} />
           </label>
           <Problem why={why} />
           <div className="buttons end">
-            {id !== undefined && (
-              <Button look="danger" onClick={() => void run(async () => (await send("like", { id, words: null }), onClose()))}>
-                Forget
-              </Button>
-            )}
+            {forget}
             <Button onClick={onClose}>Cancel</Button>
             <Button submit look="go" busy={busy}>
               Save
