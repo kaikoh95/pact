@@ -48,8 +48,6 @@ function header({ title, app, url }: Sight["window"]): string {
   return `Window ${quoted(title)} in ${flat(app, 100)}${address ? `, at ${address}` : ""}`
 }
 
-/** A browser stops drawing a window that another hides, while presses still reach it. */
-
 function above(over: NonNullable<Sight["over"]>[number]): string {
   const title = over.title.trim() ? ` ${quoted(over.title)}` : ""
   const says = over.words.length ? ` It says: ${over.words.slice(0, 12).map(words => quoted(words, 120)).join(", ")}.` : ""
@@ -58,7 +56,14 @@ function above(over: NonNullable<Sight["over"]>[number]): string {
   return `A smaller window of ${flat(over.app, 100)}${title} lies over this window.${says} Nothing in it has a number: get a picture with look, and point to what you need in it.`
 }
 
-const SCREEN_ONCE = "This once", SCREEN_JOB = "For this job", SCREEN_ALWAYS = "Always"
+const MOST_ALSO = 12
+
+/** What else is on the screen, front to back, by app and title only. kept: a place they switched off or Pact's own, which is never named. */
+export function alsoOn(others: { app: string; title: string; kept?: boolean }[]): string[] {
+  if (!others.length) return []
+  return ["Also on screen, front to back:", ...others.slice(0, MOST_ALSO).map(one =>
+    one.kept ? "- a window they keep from Pact" : `- ${flat(hideText(one.app), 100)}${one.title.trim() ? ` ${quoted(hideText(one.title), 120)}` : ""}`)]
+}
 
 type One = { control: Control } | { words: string }
 
@@ -191,6 +196,14 @@ function ownWords(passed: string, said: string[]): string | undefined {
   return best
 }
 
+/** One way of trying, for counting how many were tried: what was used, on what, and where. */
+export function wayOf(tool: string, d: Call, window?: { url?: string; app: string }): string {
+  const place = (window?.url ?? window?.app ?? "").replace(/[?#].*$/, "")
+  const on = tool === "open" ? String(d.app ?? d.address).replace(/[?#].*$/, "") : tool === "point" ? `${d.x},${d.y}` : tool === "drag" ? `${d.from_x},${d.from_y} to ${d.to_x},${d.to_y}`
+    : tool === "keys" || tool === "hold_key" ? d.keys : tool === "scroll" ? d.to : d.number ?? ""
+  return tool === "open" ? `open ${on}` : `${tool} ${on} at ${place}`
+}
+
 export function openTools(floor: Floor, actor: Actor) {
   function answer(job: Going, acted: Pick<Acted, "words" | "sight" | "listed">, how: { all?: boolean; changes?: boolean } = {}): Got {
     if (job.end) return { words: answers.ended, ended: true }
@@ -223,6 +236,8 @@ export function openTools(floor: Floor, actor: Actor) {
       case "point": return { ...read, act: "point", at: [d.x, d.y], ...(d.double && { times: 2 as const }), ...(d.right && { right: true }) }
       case "type": return { ...read, act: "type", words: d.words, ...(d.number !== undefined && { on: d.number }), ...(d.add && { add: true }) }
       case "keys": return { ...read, act: "keys", keys: d.keys }
+      case "drag": return { ...read, act: "drag", from: [d.from_x, d.from_y], to: [d.to_x, d.to_y], ...(d.hold_ms && { hold: d.hold_ms }) }
+      case "hold_key": return { ...read, act: "hold", keys: d.keys, ms: d.ms }
       default: return { ...read, act: "scroll", to: d.to, ...(d.much !== undefined && { much: d.much }), ...(d.number !== undefined && { on: d.number }) }
     }
   }
@@ -247,11 +262,9 @@ export function openTools(floor: Floor, actor: Actor) {
 
   async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
-    const place = (job.sight?.window.url ?? job.sight?.window.app ?? "").replace(/[?#].*$/, "")
-    const on = tool === "open" ? String(d.app ?? d.address).replace(/[?#].*$/, "") : tool === "point" ? `${d.x},${d.y}` : tool === "keys" ? d.keys : tool === "scroll" ? d.to : d.number ?? ""
-    const way = tool === "open" ? `open ${on}` : `${tool} ${on} at ${place}`
+    const way = wayOf(tool, d, job.sight?.window)
     const first = await actor.act(job.id, wanted(tool, d, knew), signal)
-    const told = () => tried(job, way, d.address, first, tool === "open" || tool === "point" ? answer(job, first) : after(job, first))
+    const told = () => tried(job, way, d.address, first, tool === "open" || tool === "point" || tool === "drag" ? answer(job, first) : after(job, first))
     if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return told()
     job.sight = first.sight // Return goes by the window as it is once typed, which the AI hasn't been told of
     const typed = d.number === undefined ? undefined : first.sight.controls.find(one => one.mark === job.typed)
@@ -260,7 +273,7 @@ export function openTools(floor: Floor, actor: Actor) {
   }
 
   async function wait(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
-    if (!job.windows.length) return { words: answers.nothingOpen }
+    if (floor.at(job) === undefined) return { words: answers.nothingOpen }
     const taken = job.taken.n
     const until: string | undefined = d.until?.toLowerCase(), during: string | undefined = d.during?.toLowerCase()
     const over = (sight: Sight) => {
@@ -316,33 +329,8 @@ export function openTools(floor: Floor, actor: Actor) {
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
 
-  async function mayScreen(job: Going, signal: AbortSignal): Promise<boolean | "gone"> {
-    if (job.looks || floor.store.get("settings", "settings")?.wholeScreen === true) return true
-    const asked = floor.questions.ask(job.id, {
-      kind: "yes", title: "Let Pact look at your whole screen?", lines: ["It sees every window that is open, not only the one it works in. It can't click outside its window."],
-      yes: SCREEN_ONCE, no: "Not now", choices: [SCREEN_ONCE, SCREEN_JOB, SCREEN_ALWAYS],
-    }, {
-      heard: ({ yes, words }) => {
-        if (!yes) return
-        // a yes without one of the choices, as when it is said aloud, is the least of them
-        if (words === SCREEN_JOB) job.looks = true
-        else if (words === SCREEN_ALWAYS) floor.store.put("settings", "settings", { ...floor.store.get("settings", "settings")!, wholeScreen: true })
-        const id = newId(), how = words === SCREEN_JOB ? "for this job" : words === SCREEN_ALWAYS ? "always" : "this once"
-        floor.store.anyway("step", id, { id, words: `You let Pact look at your whole screen, ${how}`, who: "you", at: floor.now(), state: "done" }, job.id)
-      },
-    })
-    floor.save(job)
-    const cut = () => floor.questions.withdraw(job.id, "moot", one => one.id === asked.id)
-    signal.addEventListener("abort", cut)
-    const reply = await asked.reply
-    signal.removeEventListener("abort", cut)
-    if ("gone" in reply) return "gone"
-    floor.save(job)
-    return reply.yes
-  }
-
   async function run(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
-    if (["open", "press", "choose", "point", "type", "keys", "scroll"].includes(tool)) return action(job, tool, d, knew, signal)
+    if (["open", "press", "choose", "point", "type", "keys", "scroll", "drag", "hold_key"].includes(tool)) return action(job, tool, d, knew, signal)
     const held = await actor.ready(job, signal)
     if (held) return answer(job, held)
     floor.reached(job, d.step)
@@ -360,22 +348,9 @@ export function openTools(floor: Floor, actor: Actor) {
         return { words: answers.planned }
       }
       case "look": {
-        if (!job.windows.length) return { words: answers.nothingOpen }
+        if (floor.at(job) === undefined) return { words: answers.nothingOpen }
         const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
         return sight ? answer(job, { sight }, { all: d.all }) : answer(job, { words: answers.nothingOpen })
-      }
-      case "screen": {
-        // what is on their screen stays with them: never for a part of somebody else's job, or a job that a room sees
-        if (job.kept.part || job.kept.room !== undefined) return { words: answers.screenTheirs }
-        const taken = job.taken.n
-        const may = await mayScreen(job, signal)
-        if (may === "gone") return answer(job, await actor.interrupted(job, taken, signal))
-        if (!may) return { words: answers.screenNo }
-        const seen = await actor.screen(job, signal)
-        if (seen === "taken") return answer(job, await actor.interrupted(job, taken, signal))
-        if (seen === "failed") return { words: answers.noScreen }
-        const front = seen.front.slice(0, 12).map(one => `- ${flat(hideText(one.app), 100)}${one.title.trim() ? ` ${quoted(hideText(one.title), 120)}` : ""}`)
-        return { words: [...job.notices.splice(0), answers.screen, ...front].join("\n"), picture: seen.picture }
       }
       case "wait": return wait(job, d, signal)
       case "ask": return question(job, d, signal)
@@ -389,7 +364,7 @@ export function openTools(floor: Floor, actor: Actor) {
       }
       case "note_how": {
         if (!keepsNotes(job.kept) || floor.friend(job.id) !== undefined || !learning(floor.store).on) return { words: answers.notKept }
-        if (!job.sight || !job.windows.length) return { words: answers.nowhere }
+        if (!job.sight || floor.at(job) === undefined) return { words: answers.nowhere }
         return { words: noteHow(floor.store, { id: newId(), job: job.id, window: job.sight.window, words: d.words, at: floor.now() }) ? answers.noted : answers.unreadable }
       }
       case "read_note": {

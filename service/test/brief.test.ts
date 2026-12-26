@@ -25,7 +25,7 @@ test("what somebody wrote stays on its own line, so it can't pose as a heading o
 })
 
 test("every tool says what it does and takes only what it names", () => {
-  assert.deepEqual(tools.map(tool => tool.name), ["plan", "look", "screen", "open", "press", "choose", "point", "type", "keys", "scroll", "wait", "ask", "hand_over", "remember", "note_how", "read_note", "finish", "their_window", "split", "parts", "found", "hand_in", "read", "checked", "promise", "look_done", "saw_for_promise", "tip"])
+  assert.deepEqual(tools.map(tool => tool.name), ["plan", "look", "open", "press", "choose", "point", "type", "keys", "drag", "hold_key", "scroll", "wait", "ask", "hand_over", "remember", "note_how", "read_note", "finish", "their_window", "split", "parts", "found", "hand_in", "read", "checked", "promise", "look_done", "saw_for_promise", "tip"])
   for (const { name, about, takes } of tools) {
     assert.ok(about.length > 20 && about.endsWith("."), name)
     assert.equal(takes.additionalProperties, false, name)
@@ -65,4 +65,11 @@ test("only what is theirs alone is handed over, and the rest a form needs is ask
   const text = brief({ name: "Ana", pact: "Pact", at: 0, zone: "Asia/Singapore", currency: "USD", browser: "Safari", likes: [] })
   assert.match(text, /`hand_over` is only for passwords, cards, codes and "are you human\?" checks/)
   assert.match(text, /full name, an address or a phone number, ask for in one single `ask`, all together, and type it yourself/)
+})
+
+test("it is told that it works the whole desktop, that they may take the screen, and to leave their windows open", () => {
+  const words = brief(plain)
+  for (const part of ["Ana's whole desktop", "One job has the desktop at a time", "Ana may take the screen at any moment", "Never close, quit or tidy away a window", "a window they keep from Pact", "`drag` for sliders, joysticks", "`hold_key` for a key that has to stay down"]) assert.ok(words.includes(part), part)
+  assert.ok(!tools.some(tool => tool.name === "screen"))
+  assert.ok(!Object.keys(answers).some(name => /screen/i.test(name)))
 })
