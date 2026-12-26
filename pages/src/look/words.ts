@@ -50,3 +50,9 @@ export const STATES: Record<JobState, string> = {
 export const ended = (state: JobState) => state === "done" || state === "stopped" || state === "failed"
 
 export const cut = (name: string) => (Array.from(name).length > 24 ? `${Array.from(name).slice(0, 24).join("").trimEnd()}…` : name)
+
+/** What a saved recording is called: the job's title without what a file name can't hold, and which part it is when there are several. */
+export function filmName(title: string, part: number, parts: number) {
+  const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Pact recording"
+  return `${name}${parts > 1 ? ` ${part + 1}` : ""}.mp4`
+}

@@ -2,13 +2,13 @@ import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
-import { plays, useFile, type NoFilm } from "../wire.ts"
+import { plays, useFile, wholeFile, type NoFilm } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Round } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
-import { day, length, size } from "../look/words.ts"
+import { day, filmName, length, size } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
@@ -115,6 +115,29 @@ function Player({ job }: { job: Job }) {
   const [asking, setAsking] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const remove = useAction()
+  const whole = wholeFile()
+  const [saving, setSaving] = useState<number>()
+  const [saved, setSaved] = useState<{ url: string; name: string }[]>([])
+  useEffect(() => () => saved.forEach((one) => URL.revokeObjectURL(one.url)), [saved])
+  const save = async () => {
+    const all: { url: string; name: string }[] = []
+    const bytes = job.recordings.reduce((sum, film) => sum + film.bytes, 0)
+    let before = 0
+    try {
+      for (const [i, film] of job.recordings.entries()) {
+        const url = await whole!(film.url, (share) => setSaving((before + share * film.bytes) / bytes))
+        before += film.bytes
+        all.push({ url, name: filmName(job.title || "", i, job.recordings.length) })
+      }
+    } catch (error) {
+      all.forEach((one) => URL.revokeObjectURL(one.url))
+      throw new Error("The recording couldn’t be fetched from your Mac. Try again.", { cause: error })
+    } finally {
+      setSaving(undefined)
+    }
+    setSaved(all)
+    for (const one of all) Object.assign(document.createElement("a"), { href: one.url, download: one.name }).click()
+  }
   const films = job.recordings
   const recorded = films.length > 0
   const last = films.at(-1)
@@ -249,9 +272,20 @@ function Player({ job }: { job: Job }) {
             </p>
           </div>
           <div className="buttons">
-            <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
-              Show in folder
-            </Act>
+            {whole ? (
+              <Act look="go" icon="download" onPress={save}>
+                {saving === undefined ? `Save, ${size(films.reduce((sum, film) => sum + film.bytes, 0))}` : `Saving, ${Math.round(saving * 100)}%`}
+              </Act>
+            ) : (
+              <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
+                Show in folder
+              </Act>
+            )}
+            {saved.map((one) => (
+              <a key={one.url} className="link" href={one.url} download={one.name}>
+                {one.name}
+              </a>
+            ))}
             <Button onClick={() => setAsking(true)}>Delete…</Button>
           </div>
         </Card>

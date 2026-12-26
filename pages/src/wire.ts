@@ -54,6 +54,8 @@ export type Way = {
   useFile(address: string | undefined): string | undefined
   piece(url: string, i: number, size: FilmSize, o?: PieceOptions): Promise<ArrayBuffer>
   play?(video: HTMLVideoElement, canvas: HTMLCanvasElement, film: Film): Player
+  /** In a paired browser: the file as it is on the Mac, fetched whole. Gives an address in this browser for it. */
+  whole?(address: string, got: (share: number) => void): Promise<string>
   /** In a browser that is paired with another Mac of the person as well: the way to go to that Mac itself. */
   direct?(meet: string): ((path: string) => void) | undefined
   /** In a browser that came in by signing in: sign this browser out, and add a Mac to the account. */
@@ -106,6 +108,7 @@ export const hello = () => way.hello()
 export const useFile = (address: string | undefined) => way.useFile(address)
 export const piece = (url: string, i: number, size: FilmSize, o?: PieceOptions) => way.piece(url, i, size, o)
 export const plays = () => way.play
+export const wholeFile = () => way.whole
 export const notices = () => way.notices
 export const direct = (meet: string) => way.direct?.(meet)
 export const browserAccount = (): Pick<Way, "signOut"> => ({ signOut: way.signOut })

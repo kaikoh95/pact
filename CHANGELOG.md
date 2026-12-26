@@ -2,6 +2,7 @@
 
 ## 0.1.19
 
+- In a paired browser, a recording has Save: it downloads the video from your Mac to the device you hold.
 - Answering "Let Pact look at your whole screen?" from a paired browser works; it was refused as not signed.
 
 ## 0.1.18

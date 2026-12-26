@@ -245,6 +245,19 @@ export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}
       for (const [at, one] of rest.entries()) take((await one).bytes, at + 1)
       return whole.buffer
     },
+    async whole(address, got) {
+      const parts: Uint8Array<ArrayBuffer>[] = []
+      let total = 0, type = ""
+      for (let i = 0, had = 0; i === 0 || had < total; i++) {
+        const next = await ask(address, i)
+        if (next.total === undefined || !next.bytes.length) throw new NoFilm("gone")
+        if (i === 0) [total, type] = [next.total, next.type]
+        parts.push(next.bytes.slice())
+        had += next.bytes.length
+        got(had / total)
+      }
+      return URL.createObjectURL(new Blob(parts, { type }))
+    },
     play: openPlayer,
   })
 
