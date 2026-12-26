@@ -3,7 +3,6 @@ import type { Browser, Machine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem, Switch } from "../look/button.tsx"
-import { browserAccount } from "../wire.ts"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { pactNote, type OtherMac } from "../look/macs.ts"
@@ -283,7 +282,6 @@ function Machines() {
   const macs = useView("macs")
   const browsers = useView("browsers")
   const [many, more] = useShown()
-  const add = browserAccount().addMac
   const name = machine?.name || me?.mac.name || "This Mac"
   const state = me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")
   const others = useOtherMacs()
@@ -300,7 +298,6 @@ function Machines() {
           <h2 id="machines">Machines</h2>
           <div className="buttons">
             {macs?.role === "main" && <PairButton mac />}
-            {add && <Button onClick={add}>Add a Mac</Button>}
           </div>
         </div>
         {(browsers?.asks ?? []).map((ask) => (

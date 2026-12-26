@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- Machines has one button for another Mac: Pair a Machine.
+
 ## 0.1.16
 
 - Every Mac of yours shows its Pact version under Pairings, in the app and the portal. A Mac with an older Pact has an Update button there, and its own line in the avatar circle's list.

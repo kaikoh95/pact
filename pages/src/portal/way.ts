@@ -28,7 +28,7 @@ class Dropped extends Error {
   }
 }
 
-export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut" | "addMac"> = {}): { there(): There; watch(changed: () => void): () => void } {
+export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut"> = {}): { there(): There; watch(changed: () => void): () => void } {
   let there: There = "looking"
   let line: Sealed | undefined
   let wire: Wire | undefined

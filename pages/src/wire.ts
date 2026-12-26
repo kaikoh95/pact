@@ -58,7 +58,6 @@ export type Way = {
   direct?(meet: string): ((path: string) => void) | undefined
   /** In a browser that came in by signing in: sign this browser out, and add a Mac to the account. */
   signOut?: (() => void) | undefined
-  addMac?: (() => void) | undefined
 }
 
 function marked(packet: Uint8Array) {
@@ -109,4 +108,4 @@ export const piece = (url: string, i: number, size: FilmSize, o?: PieceOptions) 
 export const plays = () => way.play
 export const notices = () => way.notices
 export const direct = (meet: string) => way.direct?.(meet)
-export const browserAccount = (): Pick<Way, "signOut" | "addMac"> => ({ signOut: way.signOut, addMac: way.addMac })
+export const browserAccount = (): Pick<Way, "signOut"> => ({ signOut: way.signOut })

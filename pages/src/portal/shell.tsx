@@ -63,7 +63,7 @@ const setTried = (meets: string[]) => {
   }
 }
 // The page's own buttons outlive the first render they were made in, so they call what is current here.
-const account: { out?: (() => void) | undefined; add?: (() => void) | undefined } = {}
+const account: { out?: (() => void) | undefined } = {}
 
 export function Alone({ title, children }: { title: string; children?: ReactNode }) {
   useEffect(() => {
@@ -201,11 +201,9 @@ const added = adding("linked")
 
 function Through({ mac, macs, removed, out, add }: { mac: Paired; macs: Paired[]; removed: () => void; out?: (() => void) | undefined; add?: (() => void) | undefined }) {
   account.out = out
-  account.add = add
   session ??= enter(mac, {
     direct: (meet) => (macs.some((one) => !one.as && !one.known && one.meet === meet && one.meet !== mac.meet) ? (path) => (choose(meet), location.assign(HOME.replace(/\/$/, "") + path)) : undefined),
     ...(out && { signOut: () => account.out?.() }),
-    ...(add && { addMac: () => account.add?.() }),
   })
   const there = useSyncExternalStore(session.watch, session.there)
   const seen = useRef(false)
