@@ -33,15 +33,15 @@ export function YourMacRow() {
         <h2 id="your-mac">Your Mac</h2>
         <p>See and use {me.mac.name}’s whole screen from here.</p>
       </div>
+      <Link className="btn plain" to="/screen" aria-label="Open your Mac’s whole screen">
+        Open
+      </Link>
       {settings && (
         <span className="display-on">
           <span className="note">Keep the display on</span>
           <Switch label="Keep the display on" on={settings.displayOn === true} onChange={() => void run(() => send("settings", { displayOn: !settings.displayOn }))} />
         </span>
       )}
-      <Link className="btn plain" to="/screen" aria-label="Open your Mac’s whole screen">
-        Open
-      </Link>
     </Card>
   )
 }
