@@ -12,4 +12,8 @@
 - A phone card on Now helps you pair a phone.
 - A Mac marked lost stays out of your rooms until you add it again.
 - One Pact over all your Macs: Now, the avatar circle's list and History show the jobs of every Mac of yours, marked with the Mac they are on. Pact picks the Mac for a new ask, or you name one under the ask box. The portal has no Mac switcher any more.
+- Settings has a Pairings page with two tabs: Machines, where this Mac's row opens to show how it is doing and what Pact keeps there, and Browsers. Pair a Machine and Pair a Browser start there.
+- A "Keep the display on" switch, in the Mac's row and on the Your Mac card, stops the display from sleeping while Pact is open.
+- The Account card opens your Passport.
+- Releases carry these notes.
 - The landing page has an install section with a short clip.
