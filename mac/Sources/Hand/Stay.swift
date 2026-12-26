@@ -5,17 +5,21 @@ final class Stay: @unchecked Sendable {
   static let shared = Stay()
   private let lock = NSLock()
   private var held: NSObjectProtocol?
+  private var lit: NSObjectProtocol?
 
-  @discardableResult
-  func set(_ on: Bool) -> Bool {
+  func set(_ on: Bool, display: Bool) {
     lock.lock()
     defer { lock.unlock() }
-    if on, held == nil {
-      held = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A shared job this Mac opened is on")
-    } else if !on, let activity = held {
-      ProcessInfo.processInfo.endActivity(activity)
-      held = nil
+    hold(&held, on, .idleSystemSleepDisabled, "A shared job this Mac opened is on")
+    hold(&lit, display, [.idleDisplaySleepDisabled, .idleSystemSleepDisabled], "Its person asked Pact to keep the display on")
+  }
+
+  private func hold(_ activity: inout NSObjectProtocol?, _ on: Bool, _ options: ProcessInfo.ActivityOptions, _ reason: String) {
+    if on, activity == nil {
+      activity = ProcessInfo.processInfo.beginActivity(options: options, reason: reason)
+    } else if !on, let one = activity {
+      ProcessInfo.processInfo.endActivity(one)
+      activity = nil
     }
-    return held != nil
   }
 }

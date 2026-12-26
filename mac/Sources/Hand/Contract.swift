@@ -209,7 +209,7 @@ public enum Ask {
   public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
   public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? }
-  public struct Stay: Decodable, Sendable { public var on: Bool }
+  public struct Stay: Decodable, Sendable { public var on: Bool; public var display: Bool? }
 }
 
 public struct Unread: Error { public let id: Int? }

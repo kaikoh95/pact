@@ -13,6 +13,7 @@ import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
+import { SwitchRow } from "./settings.tsx"
 import { Tabs } from "./tabs.tsx"
 
 type Kept = Machine["kept"][number]
@@ -148,6 +149,7 @@ type MachineRow = { id: string; browser?: Browser }
 
 function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
+  const settings = useView("settings")
   const [open, setOpen] = useState(false)
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
   const [done, setDone] = useState("")
@@ -212,6 +214,11 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                 <p className="note centre">Cleaning up moves things to the Mac’s Trash first. The space comes back when you empty it.</p>
               </section>
             </>
+          )}
+          {settings && (
+            <ul className="rows">
+              <SwitchRow name="Keep the display on" about="The display doesn’t go to sleep while Pact is open. Closing the lid still wins." on={settings.displayOn === true} onChange={() => send("settings", { displayOn: !settings.displayOn })} />
+            </ul>
           )}
           <Quit mac={name} />
         </div>

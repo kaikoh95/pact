@@ -398,14 +398,16 @@ export async function start(o: {
     const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
-    let stays = false
+    let stays = false, lit = false
     const stay = (again = false) => {
       const on = shared.list().some(room => room.circle !== PRACTICE) && shared.keepsOne()
-      if (on === stays && !again) return
+      const display = store.get("settings", "settings")?.displayOn === true
+      if (on === stays && display === lit && !again) return
       stays = on
-      void hands.ask("stay", { on }).catch(() => {})
+      lit = display
+      void hands.ask("stay", { on, display }).catch(() => {})
     }
-    closing.push(shared.onChange(() => stay()), hands.onHere(here => { if (here) stay(true) }))
+    closing.push(shared.onChange(() => stay()), store.onChange(kind => { if (kind === "settings") stay() }), hands.onHere(here => { if (here) stay(true) }))
     stay()
     shared.onChange(id => {
       views.changed(`room/${id}`)

@@ -41,7 +41,7 @@ const only = (value: unknown, shape: Record<string, Check>): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, part]) => Object.hasOwn(shape, key) && shape[key]!(part))
 
 const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "done") }
-const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, wholeScreen: bool }
+const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, wholeScreen: bool, displayOn: bool }
 const freeShape = { what: oneOf("book", "send", "delete", "share", "sign_in"), where: text(200), until: whole }
 const limitsShape = {
   currency: (value: unknown) => typeof value === "string" && /^[A-Z]{3}$/.test(value),

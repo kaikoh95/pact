@@ -186,6 +186,7 @@ export type Settings = {
   record: boolean
   offerRecipes: boolean
   wholeScreen?: boolean
+  displayOn?: boolean
 }
 
 export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true }
