@@ -3,9 +3,11 @@ import type { Acted, Actor, Wanted } from "./act.ts"
 import type { Got, Use } from "./brains/brain.ts"
 import { answers, refused, tools } from "./brief.ts"
 import type { Control, Sight } from "./hand.ts"
+import { arriving, keepsHows, noteHow } from "./hows.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
+import { learning } from "./suggest.ts"
 import { asksPrivate, clean, hide, hideText, privateField, onlyTheirs, visible } from "./private-fields.ts"
 import { title } from "./title.ts"
 
@@ -195,6 +197,8 @@ export function openTools(floor: Floor, actor: Actor) {
     const told = [...job.notices.splice(0), acted.words]
     if (!acted.sight) return { words: told.filter(Boolean).join("\n") }
     if (job.kept.part) floor.part?.saw(job, acted.sight)
+    const hints = arriving(floor.store, job, acted.sight.window)
+    if (hints) told.push(hints)
     const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
     if (window === "" && acted.words !== answers.same) told.push(answers.same)
     return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
@@ -355,6 +359,11 @@ export function openTools(floor: Floor, actor: Actor) {
         const id = newId()
         floor.store.put("like", id, { id, words, at: floor.now(), job: job.id, ...job.kept.circle !== undefined && { circle: job.kept.circle } })
         return { words: answers.remembered }
+      }
+      case "note_how": {
+        if (!keepsHows(job.kept) || floor.friend(job.id) !== undefined || !learning(floor.store).on) return { words: answers.notKept }
+        if (!job.sight || !job.windows.length) return { words: answers.nowhere }
+        return { words: noteHow(floor.store, { id: newId(), job: job.id, window: job.sight.window, words: d.words, at: floor.now() }) ? answers.noted : answers.unreadable }
       }
       case "split": case "parts": return floor.several ? floor.several(job.id, tool, d, signal) : { words: "Nobody can help here yet. Go on by yourself." }
       case "their_window": return floor.theirWindow ? floor.theirWindow(job.id, d, signal) : { words: "Nobody has given you a window to use." }

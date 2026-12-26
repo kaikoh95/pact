@@ -220,6 +220,7 @@ export type CallFile = { url: string; started: number; seconds: number; bytes: n
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
 export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true }
 export type Like = { id: string; words: string; at: number; from?: string; circle?: string }
+export type How = { id: string; words: string; where: string; at: number; from?: string }
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
 export type Stage = {
@@ -341,6 +342,7 @@ export type Views = {
   machine: Machine
   ais: Ai[]
   likes: Like[]
+  hows: How[]
   settings: Settings
   learnings: { on: boolean; lines: Learning[] }
   suggestion: { id: string; parts: TaskAsk[] }
@@ -417,6 +419,7 @@ export type Commands = {
   update: [({ to: string } | { later: true }) & { mac?: string }, void] // mac: on that Mac of the person
   newer: [Record<string, never>, void]
   like: [{ id?: string; words: string | null }, void]
+  how: [{ id?: string; where?: string; words?: string | null; clear?: true }, void]
   suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; id?: string; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
   learn: [{ on?: boolean; remove?: string; clear?: true; picks?: TaskPick[]; job?: string }, void]
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string; unfinished?: true }]

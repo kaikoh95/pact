@@ -11,7 +11,7 @@ import type { JobKept, Kinds, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 import { asRead, day, freeFile, inside, roomIn, roomNeeded, safeName } from "./recordings.ts"
 
-const copied: (keyof Kinds)[] = ["me", "settings", "limits", "ai", "like", "job", "step", "message", "question", "recipe"]
+const copied: (keyof Kinds)[] = ["me", "settings", "limits", "ai", "like", "how", "job", "step", "message", "question", "recipe"]
 
 const clock = (at: number) => {
   const time = new Date(at)

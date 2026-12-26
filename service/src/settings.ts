@@ -2,8 +2,9 @@ import { createHash } from "node:crypto"
 import pack from "../../package.json" with { type: "json" }
 import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Commands, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
+import type { Commands, How, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
+import { howsShown, MOST_WHERE, MOST_WORDS, placeNamed } from "./hows.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import type { MeKept, Private } from "./private.ts"
@@ -193,6 +194,7 @@ export function openSettings(o: {
     const from = job && store.get("job", job)?.title
     return { ...like, ...(from && { from }) }
   }))
+  views.provide("hows", (): How[] => howsShown(store))
   const month = (next = 0) => {
     const at = new Date(o.now())
     return new Date(at.getFullYear(), at.getMonth() + next, 1).getTime()
@@ -258,6 +260,22 @@ export function openSettings(o: {
       if (words === null) return store.remove("like", old!.id)
       const like = old ? { ...old, words: words.trim() } : { id: newId(), words: words.trim(), at: o.now() }
       store.put("like", like.id, like)
+    },
+    async how(details) {
+      fits(details?.words, MOST_WORDS, "What you wrote")
+      fits(details?.where, MOST_WHERE, "That name")
+      const { id, where, words, clear } = checked(details, { id: text(100), where: text(MOST_WHERE), words: value => value === null || text(MOST_WORDS)(value), clear: value => value === true })
+      if (clear) {
+        for (const one of store.list("how")) store.remove("how", one.id)
+        return
+      }
+      const old = id === undefined ? undefined : store.get("how", id)
+      if (words === undefined || (id !== undefined && !old)) throw new Sorry("Pact no longer has that note.")
+      if (words === null) return store.remove("how", old!.id)
+      const place = old ? old.where : placeNamed(where ?? "")
+      if (!place) throw new Sorry("Say which site or app it is about.")
+      const how = old ? { ...old, words: words.trim() } : { id: newId(), words: words.trim(), where: place, at: o.now() }
+      store.put("how", how.id, how)
     },
     async switch(details) {
       const { which } = checked(details, { which: oneOf("see", "click", "mic") })

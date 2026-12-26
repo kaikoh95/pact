@@ -11,6 +11,7 @@ import { answers, brief, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Box, Commands, Message, Question } from "./contract.ts"
 import type { Sight, Told, Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
+import { arriving } from "./hows.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
 import { regrant } from "./regrant.ts"
@@ -77,6 +78,7 @@ export type Going = {
   whole?: true
   looks?: true
   noted?: Set<string>
+  hinted?: Set<string>
   typed?: string
   windows: number[]
   shownWindow?: number
@@ -636,12 +638,14 @@ function openFloor(o: Deps) {
       job.signs = job.calls = 0
       job.lively = !brain.local
       job.quiet = { still: 0, seen: now() }
+      const was = job.sight?.window
       delete job.sight
       delete job.knows
+      delete job.hinted
       job.seenTaken = job.taken.n
       // a part of somebody else's job has a brief of its own, which says nothing of whose Mac this is
       const part = job.kept.part && floor.part ? floor.part.brief(job) : undefined
-      const told = part?.brief ?? brief(briefing(job, browser))
+      const told = part?.brief ?? brief(briefing(job, browser, was))
       job.said = []
       job.run = brain.run({
         job: job.id, wish: part?.wish ?? job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
@@ -718,15 +722,17 @@ function openFloor(o: Deps) {
     save(job)
   }
 
-  function briefing(job: Going, browser: string) {
+  function briefing(job: Going, browser: string, at?: Sight["window"]) {
     const me = store.get("me", "me")!
     const { currency } = store.get("limits", "limits")!
     // jobs kept from before a line to an ended job took that job up again
     const before = job.kept.after ? store.get("job", job.kept.after) : undefined
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
+    const hows = at && job.windows.includes(at.id) ? arriving(store, job, at) : undefined
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: store.list("like").filter(like => like.circle === job.kept.circle).map(like => like.words),
+      ...(hows !== undefined && { hows }),
       ...(job.most && { most: written(job.most, currency) }),
       ...(before && { before: { wish: before.wish, result: before.result ?? NO_RESULT } }),
       ...(job.kept.endedWith !== undefined && { ended: job.kept.endedWith }),
@@ -1283,6 +1289,7 @@ function openFloor(o: Deps) {
     several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>),
     theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>),
     job: (id: Id) => jobs.get(id),
+    friend: (job: Id) => o.friend?.(job),
     paused: () => paused,
     own: (address: string) => o.own?.(address) ?? false,
     limits: () => store.get("limits", "limits")!,

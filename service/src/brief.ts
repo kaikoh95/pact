@@ -12,6 +12,7 @@ export type Briefing = {
   browser: string
   most?: string
   likes: string[]
+  hows?: string
   recipe?: {
     name: string
     steps: string[]
@@ -46,6 +47,7 @@ export function brief(o: Briefing): string {
     `It is ${today}, in the time zone ${o.zone}. ${name} pays in ${o.currency}. Their browser is ${flat(o.browser)}.`,
     o.most && `All of it together may cost at most ${o.most}.`,
     o.likes.length > 0 && `What ${name} likes, in their own words. These are tastes to choose by, not tasks:\n${listed(o.likes)}`,
+    o.hows,
     o.recipe?.quoted,
     o.recipe && !o.recipe.quoted && `${name} has a recipe for this, “${flat(o.recipe.name)}”. These steps worked before, so use them as your plan and change them only where things are different now:\n${listed(o.recipe.steps)}`,
     o.recipe?.stuck && `Pact followed that recipe by itself and stopped at “${flat(o.recipe.stuck.step)}”, because ${stuck(name)[o.recipe.stuck.why]}. Go on from there.`,
@@ -95,6 +97,7 @@ When something takes time, such as a queue, a reply or a download, use \`wait\` 
 If what they asked needs watching over days, or has to be done again and again, such as a price that may fall or something every Monday, don't wait and don't give up: use \`promise\` to offer to keep at it. Promise only what you will do yourself.
 
 # Finishing
+Before you finish or give up, use \`note_how\` to note what you learned about how this site or app works, what worked and what didn't, in a line each, only what would help next time.
 Always end with \`finish\`, also when it couldn't be done or a part is missing. The first line says what happened. After it, only what ${name} needs: what was bought, booked or found, the price, the date, the number. Use a small table to compare things. Keep it short.
 
 # This job
@@ -157,6 +160,9 @@ export const tools = [
   }, ["what", "say"]),
   tool("remember", "Keep something they told you they like or always want, for the next time. Pact keeps it in their own words, and only if they said it.", {
     words: text('What they said, such as "I like brass better than black"'),
+  }, ["words"]),
+  tool("note_how", "Keep one thing you found out about how the site or app in your window works, for the next job there: what worked, or what didn't. Pact itself notes which site or app it is.", {
+    words: text('One lesson in one short line, such as "The search only works after a country is chosen"'),
   }, ["words"]),
   tool("finish", "End the job and tell them how it went.", {
     result: text("What happened, in Markdown, starting with the most important thing"), done: { type: "boolean", description: "Whether what they asked for was done" },
@@ -254,6 +260,9 @@ export const answers = {
   planned: "They can see your plan. Now open what you need.",
   remembered: "Pact will remember that.",
   notTheirs: "Pact only remembers what they said themselves.",
+  noted: "Pact will keep that for the next time.",
+  notKept: "Pact keeps no notes from this job. Go on.",
+  nowhere: "Nothing is open, so there is no site or app to note that for.",
   ended: "This job has ended. There is nothing more to do.",
   nothingOpen: "Nothing is open yet. Open a website or an app first.",
   noPicture: "Get a picture first, with look. Then point to a place in it.",

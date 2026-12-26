@@ -11,7 +11,7 @@ export type Reach = {
 
 // A name ending in "/" stands for all that start with it.
 export const VIEWS: Record<string, boolean> = {
-  me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, settings: true,
+  me: true, now: true, "history/": true, recipes: true, limits: true, machine: true, ais: true, likes: true, hows: true, settings: true,
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
   second: true, friends: true, visit: true, closing: true,
   update: true,
@@ -28,7 +28,7 @@ export const VIEWS: Record<string, boolean> = {
 
 export const COMMANDS: Record<keyof Commands, true> = {
   ask: true, say: true, answer: true, take: true, back: true, stop: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
-  look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
+  look: true, settings: true, newer: true, like: true, how: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, browser: true,
   switch: true, login: true, door: true,
   update: true,
   closing: true,

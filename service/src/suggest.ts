@@ -163,13 +163,15 @@ function clock(at: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}, ${d.toLocaleDateString("en-GB", { weekday: "long" })}`
 }
 
+export const learning = (store: Private): LearnKept => store.get("learn", "learn") ?? { on: true, removed: [] }
+
 export function openSuggest(o: {
   ais: Pick<Ais, "pick">; private: Private; views: Views; now(): number
   later?: (ms: number, done: () => void) => () => void
 }): { handlers: Pick<Handlers, "suggest" | "learn">; close(): void } {
   const store = o.private
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
-  const learn = (): LearnKept => store.get("learn", "learn") ?? { on: true, removed: [] }
+  const learn = () => learning(store)
 
   let known: Habit[] | undefined
   const all = () => known ??= habits({ jobs: store.list("job"), recipes: store.list("recipe"), picks: store.list("pick"), learn: learn() })
