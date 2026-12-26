@@ -87,6 +87,7 @@ export type JobBody =
   | { kind: "recording.kept"; print: Hex; seconds: number }
   | { kind: "checkpoint.signed"; n: number; head: Hex }
   | { kind: "pact.closed"; outcome: "done" | "stopped" | "failed" | "expired"; result: Print }
+  | { kind: "pact.reopened"; until: number } // only after pact.closed, by its person: the same job goes on. until: the terms' end from here on
   | PromiseBody
   | Exclude<ListBody, { kind: "help.offered" | "help.ended" }>
 

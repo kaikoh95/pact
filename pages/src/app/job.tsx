@@ -122,7 +122,7 @@ function Said({ job }: { job: Job }) {
         const started = await send("say", { job: job.id, words: said })
         setWords("")
         if (started) go(`/job/${started.job}`)
-        else if (!job.promise && !job.on) offers.wrote()
+        else if (open && !job.promise && !job.on) offers.wrote()
       })
   }
   const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"

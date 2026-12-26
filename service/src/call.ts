@@ -37,7 +37,6 @@ export type Ear = {
 
 export type CallJobs = {
   handlers: {
-    ask(details: Commands["ask"][0]): Promise<{ job: string }>
     answer(details: Commands["answer"][0]): Promise<void>
     take(details: { job: string }): Promise<void>
     back(details: { job: string }): Promise<void>
@@ -386,7 +385,11 @@ export function openCalls(o: {
         if ((what === "wait" || what === "mine") && running) return await o.jobs.handlers.take({ job: view.id }), answer(what === "wait" ? say.waiting : say.yoursNow)
         if (what === "go") {
           if (view.control === "you") return await o.jobs.handlers.back({ job: view.id }), answer(say.goingOn)
-          if (view.state === "stopped") return follow((await o.jobs.handlers.ask({ words: heard, after: view.id })).job), answer(say.goingOn)
+          if (view.state === "stopped") {
+            const made = await o.jobs.spoke(view.id, heard)
+            if (made) follow(made.job)
+            return answer(say.goingOn)
+          }
         }
         if (what === "doing" || what === "price" || what === "why" || what === "left") {
           const told = answerTo(what, view, language)

@@ -91,6 +91,7 @@ const shapes: Record<Body["kind"], Record<string, Check>> = {
   "recording.kept": { print: str, seconds: whole },
   "checkpoint.signed": { n: whole, head: str },
   "pact.closed": { outcome: one("done", "stopped", "failed", "expired"), result: str },
+  "pact.reopened": { until: whole },
   "person.made": { person: id, device, gate: str },
   "device.added": { device },
   "device.removed": { device: id },
@@ -174,9 +175,10 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     if (!ownOnly.has(body.kind) && !shared.has(body.kind)) return "This doesn't belong in a person's own log."
   } else {
     if (ownOnly.has(body.kind) && body.kind !== "person.made") return "This doesn't belong in a job."
-    if (state.status === "closed" && !afterwards.has(body.kind)) return "The job is closed."
+    const reopens = body.kind === "pact.reopened"
+    if (state.status === "closed" && !afterwards.has(body.kind) && !reopens) return "The job is closed."
     const refusal = body.kind === "action.decided" && body.outcome === "refuse"
-    if (now >= state.terms!.until && !afterwards.has(body.kind) && !refusal && body.kind !== "pact.closed") return "The job ran out."
+    if (now >= state.terms!.until && !afterwards.has(body.kind) && !refusal && body.kind !== "pact.closed" && !reopens) return "The job ran out."
   }
 
   const keyTaken = (key: Hex) => key === state.gate || state.devices.some(d => d.key === key) ||
@@ -352,6 +354,9 @@ export function accepts(state: State, event: Event, now: number, vouched = false
     case "device.removed":
       if (!state.devices.some(d => d.id === body.device)) return "There is no such device."
       return state.devices.length > 1 ? null : "The last device can't be removed."
+    case "pact.reopened":
+      if (state.status !== "closed") return "Only a job that has ended is taken up again."
+      return body.until > now ? null : "A job's new end has to be still to come."
     case "promise.made":
       if (state.promise) return "This job is already a promise."
       return state.terms!.members.includes(by.id) ? null : "Only its own person gives a promise."
@@ -587,6 +592,10 @@ export function apply(state: State, entry: Entry): void {
     }
     case "pact.closed":
       state.status = "closed"
+      break
+    case "pact.reopened":
+      state.status = "open"
+      state.terms = { ...state.terms!, until: body.until }
       break
     case "promise.made":
       state.promise = { ...(body.by !== undefined && { by: body.by }), looks: 0, paused: false }

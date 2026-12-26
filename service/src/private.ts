@@ -33,6 +33,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   offer?: boolean
   look?: boolean
   again?: Job["again"]
+  endedWith?: string // while a job that had ended goes on: what it had come to, for its AI
   asked?: string
   labels?: Job["labels"]
   grant?: Id

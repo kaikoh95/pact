@@ -118,7 +118,8 @@ export function verdict(proof: unknown, kept?: unknown): { ok: boolean; lines: s
     : found.upTo ? `It matches your kept copy up to entry ${found.upTo}.`
     : "Your kept copy has its keys but no checkpoint of it, so it could have been rewritten."
   // without its end or a kept copy, a record cut short reads like a whole one
-  const ended = found.upTo > 0 || entries.some(entry => ["pact.closed", "room.closed"].includes(entry.event.body.kind))
+  const kinds: string[] = entries.map(entry => entry.event.body.kind)
+  const ended = found.upTo > 0 || kinds.includes("room.closed") || kinds.lastIndexOf("pact.closed") > kinds.lastIndexOf("pact.reopened")
   const said = ended
     ? `${entries.length} ${entries.length === 1 ? "entry" : "entries"}. Nothing was changed.`
     : "Each entry is as it was signed. The record has no end, so later entries may be missing."
