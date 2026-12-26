@@ -1,40 +1,47 @@
-// The tap only listens, and nothing about which key it was is ever read. What Pact posts to a process never reaches it.
+// The tap only listens, and nothing about which key it was is ever read. What Pact posts carries its tag and is not
+// the person's; everything else is.
 import AppKit
 import ApplicationServices
 import os
 
 struct Noticing {
-  enum Kind { case button, key, wheel }
-  private enum Touch { case click, type, scroll }
-  struct Layer: Sendable { var areas: [CGRect] = []; var hasKeyboard = false }
-  struct Around {
-    var watched: Set<CGWindowID>
-    var under: (CGPoint) -> CGWindowID?
-    var typingIn: () -> CGWindowID?
-    var layer: Layer
+  enum Kind { case button, key, wheel, move }
+  struct Heard: Equatable {
+    /// Pact's own act ends here and lets go of what it holds.
+    var stops = false
+    var tells: Told.Theirs?
   }
-  private struct Same: Hashable { let window: CGWindowID; let how: Touch }
-  private var told: [Same: Duration] = [:]
-  private var wheelLookedUp: Duration?
+  struct Layer: Sendable { var areas: [CGRect] = []; var hasKeyboard = false }
 
-  mutating func heard(_ kind: Kind, at: CGPoint, time: Duration, _ around: Around) -> Told? {
-    let how: Touch = switch kind { case .button: .click; case .key: .type; case .wheel: .scroll }
-    let told = told
-    func recent(_ window: CGWindowID) -> Bool { told[Same(window: window, how: how)].map { time - $0 < .milliseconds(500) } ?? false }
-    guard !around.watched.allSatisfy(recent) else { return nil }
-    if kind == .wheel {
-      if let last = wheelLookedUp, time - last < .milliseconds(250) { return nil }
-      wheelLookedUp = time
+  /// Points the pointer has to travel before it counts: a mouse that is only nudged, or settles, is nobody's wish.
+  static let threshold = 4.0
+  static let again = Duration.milliseconds(250)
+
+  private var from: CGPoint?
+  private var told: [Told.Theirs: Duration] = [:]
+
+  /// `own`: the place is Pact's own, or for a key, Pact has the keyboard. Asked only for a button or a key.
+  mutating func heard(_ kind: Kind, mine: Bool, at: CGPoint, time: Duration, own: () -> Bool) -> Heard {
+    if mine {
+      if kind == .button || kind == .move { from = at }
+      return Heard()
     }
-    let window: CGWindowID?
-    if kind == .key {
-      window = around.layer.hasKeyboard ? nil : around.typingIn()
-    } else {
-      window = around.layer.areas.contains { $0.contains(at) } ? nil : around.under(at)
+    let how: Told.Theirs
+    switch kind {
+    case .move:
+      guard let from else { self.from = at; return Heard() }
+      guard hypot(at.x - from.x, at.y - from.y) >= Self.threshold else { return Heard() }
+      self.from = at
+      how = .move
+    case .button:
+      from = at
+      how = own() ? .move : .use
+    case .key: how = own() ? .move : .use
+    case .wheel: how = .move
     }
-    guard let window, around.watched.contains(window), !recent(window) else { return nil }
-    self.told[Same(window: window, how: how)] = time
-    return kind == .wheel ? nil : .theirs(how: .use)
+    if let last = told[how], time - last < Self.again { return Heard(stops: true) }
+    told[how] = time
+    return Heard(stops: true, tells: how)
   }
 }
 
@@ -43,17 +50,18 @@ public final class Person: @unchecked Sendable {
   public static func layer(areas: [CGRect], hasKeyboard: Bool) {
     layer.withLock { $0 = Noticing.Layer(areas: areas, hasKeyboard: hasKeyboard) }
   }
+  static var layerHasKeyboard: Bool { layer.withLock { $0.hasKeyboard } }
 
-  private let watched: @Sendable () -> Set<CGWindowID>
   private let tell: @Sendable (Told) -> Void
   private let clicked: @Sendable () -> Void
   private let began = ContinuousClock.now
   private var noticing = Noticing() // only on the tap's thread
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
+  private var secure: (any DispatchSourceTimer)?
+  private var wasSecure = false
 
-  init(watched: @escaping @Sendable () -> Set<CGWindowID>, tell: @escaping @Sendable (Told) -> Void, clicked: @escaping @Sendable () -> Void) {
-    self.watched = watched
+  init(tell: @escaping @Sendable (Told) -> Void, clicked: @escaping @Sendable () -> Void) {
     self.tell = tell
     self.clicked = clicked
   }
@@ -62,26 +70,28 @@ public final class Person: @unchecked Sendable {
   func start(on loop: Loop) {
     loop.perform { [self] in
       guard tap == nil, AXIsProcessTrusted() else { return }
-      let types: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]
+      let types: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .flagsChanged, .scrollWheel,
+                                  .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
       let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
       let made = CGEvent.tapCreate(
         tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask,
         callback: { _, type, event, info in
-          // Their finger on the locked screen is posted by Pact for the whole system, and is no touch at this Mac.
-          if event.getIntegerValueField(.eventSourceUserData) != Touch.mine {
-            Unmanaged<Person>.fromOpaque(info!).takeUnretainedValue().heard(type, at: event.location)
-          }
+          Unmanaged<Person>.fromOpaque(info!).takeUnretainedValue()
+            .heard(type, mine: event.getIntegerValueField(.eventSourceUserData) == Touch.mine, at: event.location)
           return Unmanaged.passUnretained(event)
         }, userInfo: Unmanaged.passUnretained(self).toOpaque())
       guard let made else { return }
       tap = made
       source = CFMachPortCreateRunLoopSource(nil, made, 0)
       CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+      watchSecureInput()
     }
   }
 
   func stop(on loop: Loop) {
     loop.perform { [self] in
+      secure?.cancel()
+      secure = nil
       guard let tap else { return }
       CGEvent.tapEnable(tap: tap, enable: false)
       CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
@@ -90,36 +100,49 @@ public final class Person: @unchecked Sendable {
     }
   }
 
-  private func heard(_ type: CGEventType, at place: CGPoint) {
+  /// While secure input is on, keys go to a password field without passing the tap. macOS sends no news of it.
+  private func watchSecureInput() {
+    let timer = DispatchSource.makeTimerSource(queue: .global())
+    timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+    timer.setEventHandler { [weak self] in
+      guard let self else { return }
+      let now = Desk.secure
+      guard now != wasSecure else { return }
+      wasSecure = now
+      tell(.secure(on: now))
+    }
+    timer.resume()
+    secure = timer
+  }
+
+  private func heard(_ type: CGEventType, mine: Bool, at place: CGPoint) {
     let kind: Noticing.Kind
     switch type {
     case .leftMouseDown, .rightMouseDown, .otherMouseDown: kind = .button
-    case .keyDown: kind = .key
+    case .keyDown, .flagsChanged: kind = .key
     case .scrollWheel: kind = .wheel
+    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: kind = .move
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       return
     default: return
     }
-    if kind == .button { clicked() }
-    let watched = watched()
-    let around = Noticing.Around(watched: watched, under: Self.topmost, typingIn: { Self.focused(among: watched) },
-                                 layer: Self.layer.withLock { $0 })
-    if let news = noticing.heard(kind, at: place, time: ContinuousClock.now - began, around) { tell(news) }
-  }
-
-  private static func topmost(at place: CGPoint) -> CGWindowID? {
-    let order = Windows.order()
-    let frames = Screen.frames()
-    return order.first { frames[$0]?.contains(place) == true }
-  }
-
-  private static func focused(among watched: Set<CGWindowID>) -> CGWindowID? {
-    guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-          let focused = Element.app(front).element(kAXFocusedWindowAttribute) else { return nil }
-    return watched.first { id in
-      guard let window = Screen.window(id), window.pid == front, let element = Windows.element(window) else { return false }
-      return CFEqual(element, focused.ref)
+    if kind == .button, !mine { clicked() }
+    let heard = noticing.heard(kind, mine: mine, at: place, time: ContinuousClock.now - began) {
+      kind == .key ? Self.hasKeyboard() : Self.own(at: place)
     }
+    if heard.stops { Mine.shared.theirs(used: kind == .button || kind == .key) }
+    if let how = heard.tells { tell(.theirs(how: how)) }
+  }
+
+  private static func hasKeyboard() -> Bool {
+    if layerHasKeyboard { return true }
+    guard let front = NSWorkspace.shared.frontmostApplication else { return false }
+    return front.processIdentifier == getpid() || front.bundleIdentifier == Windows.pact
+  }
+
+  private static func own(at place: CGPoint) -> Bool {
+    let entries = Windows.everything()
+    return Desk.own(at: place, in: entries, apps: Windows.apps(of: entries), own: getpid(), layers: Windows.layer(), areas: layer.withLock { $0.areas })
   }
 }

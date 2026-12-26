@@ -5,7 +5,7 @@ import os
 
 actor Recordings {
   private let limits: Recording.Limits
-  private let make: MakeFrames
+  private let make, display: MakeFrames
   private let say: @Sendable (Told) -> Void
   /// Inside a struct: a bare closure in a lock is wrapped once more each time it is read, and every call goes that much deeper.
   private struct Listener { var told: @Sendable (CGWindowID, Sample) -> Void = { _, _ in } }
@@ -15,9 +15,11 @@ actor Recordings {
   private var closed = false
   private var changed: @Sendable () async -> Void = {}
 
-  init(limits: Recording.Limits = Recording.Limits(), frames: @escaping MakeFrames, say: @escaping @Sendable (Told) -> Void) {
+  init(limits: Recording.Limits = Recording.Limits(), frames: @escaping MakeFrames, display: @escaping MakeFrames = WindowStream.display,
+       say: @escaping @Sendable (Told) -> Void) {
     self.limits = limits
     self.make = frames
+    self.display = display
     self.say = say
   }
 
@@ -31,7 +33,7 @@ actor Recordings {
     guard file.hasPrefix("/") else { throw Sorry("A recording needs the whole path of its file.") }
     guard all[file] == nil else { throw Sorry("That recording is already under way.") }
     let seen = seen
-    let recording = Recording(file: URL(fileURLWithPath: file), limits: limits, frames: make) { id, sample in
+    let recording = Recording(file: URL(fileURLWithPath: file), limits: limits, frames: window.id == Lock.window ? display : make) { id, sample in
       seen.withLock { $0.told }(id, sample)
     }
     all[file] = recording
@@ -48,13 +50,6 @@ actor Recordings {
       await over(file)
       throw error
     }
-  }
-
-  func next(_ file: String, _ window: Seen) async throws {
-    guard let recording = all[file] else { throw Self.unknown }
-    try await recording.next(window)
-    windowOf[file] = window.id
-    await changed()
   }
 
   func end(_ file: String) async throws -> Recorded {

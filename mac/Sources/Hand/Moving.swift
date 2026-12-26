@@ -13,19 +13,14 @@ extension Acts {
     return false
   }
 
-  /// `by` is in window heights. Down is positive.
+  /// `by` is in window heights. Down is positive. The wheel turns what the pointer is over, so the pointer goes there.
   static func scroll(_ ask: Ask.Scroll, marks: Marks) async throws -> Did {
-    let seen = try ready(ask.window)
+    let seen = try await ready(ask.window)
     guard ask.by.count == 2 else { throw Sorry("Pact couldn't tell which way to scroll.") }
     let point: CGPoint
     if let at = ask.at, at.count == 2 {
       point = CGPoint(x: seen.frame.minX + at[0], y: seen.frame.minY + at[1])
-      guard seen.frame.contains(point) else { return .not(.covered) }
-      if let above = over(seen, at: point) {
-        guard let window = above else { return .not(.secret) }
-        Touch.wheel(window, at: point, by: CGVector(dx: ask.by[0] * seen.frame.height, dy: ask.by[1] * seen.frame.height))
-        return .did(.scroll)
-      }
+      guard seen.frame.contains(point) else { return .not(.gone) }
     } else if let mark = ask.mark {
       point = try await target(ask.window, mark: mark, marks: marks).middle
     } else {
@@ -35,9 +30,13 @@ extension Acts {
     }
     var left = CGVector(dx: ask.by[0] * seen.frame.height, dy: ask.by[1] * seen.frame.height)
     let before = try await places(seen)
+    try Mine.pass()
+    Touch.mouse(.mouseMoved, at: point)
+    try await Task.sleep(for: .milliseconds(30))
     for _ in 0..<50 where left != .zero {
+      try await reaches(seen, at: point)
       let step = CGVector(dx: max(-400, min(400, left.dx)), dy: max(-400, min(400, left.dy)))
-      Touch.wheel(seen, at: point, by: step)
+      Touch.wheel(by: step)
       left = CGVector(dx: left.dx - step.dx, dy: left.dy - step.dy)
       try await Task.sleep(for: .milliseconds(20))
     }
@@ -60,17 +59,8 @@ extension Acts {
     return false
   }
 
-  /// The only thing in Hand that brings an app forward, and only when asked.
-  static func front(_ ask: Ask.OneWindow, activate: (pid_t) -> Bool = { Running.app($0)?.activate() == true }) throws -> Did {
-    var seen: Seen, away = false
-    do { seen = try ready(ask.window) } catch Refused.no(.not(.away, _)) {
-      guard let id = CGWindowID(exactly: ask.window), let found = Screen.away(id) else { return .not(.gone) }
-      (seen, away) = (found, true)
-    }
-    let window = Windows.element(seen).map(Element.init)
-    if away { window?.set(kAXMinimizedAttribute, kCFBooleanFalse) }
-    guard away && window == nil || window?.perform(kAXRaiseAction) == .success,
-          activate(seen.pid) else { return .not(.unsure) }
+  static func front(_ ask: Ask.OneWindow) async throws -> Did {
+    _ = try await ready(ask.window)
     return .did(.press)
   }
 }

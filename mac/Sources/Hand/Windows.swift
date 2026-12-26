@@ -20,10 +20,8 @@ public enum Windows {
 
   public static func list(bundle: String?) -> [Window] {
     let entries = onScreen(), apps = apps(of: entries)
-    let first = front(entries, apps: apps, own: getpid()), layers = layers.withLock { $0 }
-    return listed(entries, apps: apps, own: getpid(), bundle: bundle).map {
-      describe($0, apps[$0.pid]!, front: $0.id == first, covered: covered($0.id, in: entries, without: layers))
-    }
+    let first = front(entries, apps: apps, own: getpid())
+    return listed(entries, apps: apps, own: getpid(), bundle: bundle).map { describe($0, apps[$0.pid]!, front: $0.id == first) }
   }
 
   private static let clean = App(bundle: Cleans.bundle, name: Cleans.name, regular: true)
@@ -70,40 +68,14 @@ public enum Windows {
     let seen = try find(id)
     guard let entry = entry(seen.id), let app = app(seen.pid) else { throw gone }
     let entries = onScreen()
-    return describe(entry, app, front: front(entries, apps: apps(of: entries), own: getpid()) == entry.id,
-                    covered: covered(entry.id, in: entries, without: layers.withLock { $0 }))
-  }
-
-  static func covered(among windows: Set<CGWindowID>) -> Set<CGWindowID> {
-    let entries = onScreen(), layers = layers.withLock { $0 }
-    return windows.filter { covered($0, in: entries, without: layers) }
-  }
-
-  static func uncover(_ id: CGWindowID) {
-    let entries = onScreen()
-    guard let own = entries.first(where: { $0.id == id }) else { return }
-    let layers = layers.withLock { $0 }
-    let others = entries.filter { $0.id != id && covers($0, without: layers) }.map(\.frame)
-    guard var place = peeking(own.frame, from: others, on: display(of: own.frame))?.origin,
-          let value = AXValueCreate(.cgPoint, &place),
-          let window = element(Seen(id: id, pid: own.pid, bundle: "", frame: own.frame)) else { return }
-    Element(window).set(kAXPositionAttribute, value)
-  }
-
-  private static func display(of frame: CGRect) -> CGRect {
-    var ids = [CGDirectDisplayID](repeating: 0, count: 16), count: UInt32 = 0
-    CGGetActiveDisplayList(16, &ids, &count)
-    func shared(_ display: CGRect) -> CGFloat {
-      let both = display.intersection(frame)
-      return both.isNull ? 0 : both.width * both.height
-    }
-    return ids.prefix(Int(count)).map(CGDisplayBounds).max { shared($0) < shared($1) } ?? CGDisplayBounds(CGMainDisplayID())
+    return describe(entry, app, front: front(entries, apps: apps(of: entries), own: getpid()) == entry.id)
   }
 
   public static func order() -> [CGWindowID] { ordered(onScreen(), without: layers.withLock { $0 }) }
 
   private static let layers = OSAllocatedUnfairLock(initialState: Set<CGWindowID>())
   public static func isLayer(_ window: CGWindowID) { layers.withLock { _ = $0.insert(window) } }
+  static func layer() -> Set<CGWindowID> { layers.withLock { $0 } }
 
   private typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
   // Private, so looked up by name: without it windows are matched by process, place and title.
@@ -135,33 +107,11 @@ public enum Windows {
     listed(entries, apps: apps, own: own, bundle: nil).first?.id
   }
 
-  private static func covers(_ entry: Entry, without layers: Set<CGWindowID>) -> Bool {
-    entry.layer == 0 && entry.alpha >= 1 && !layers.contains(entry.id)
-  }
-
-  /// A Chromium stops drawing a window of its own that one window in front holds all of, so every picture of it is
-  /// the old one. Chromium's own check goes by the frame of one window, as this does (its
-  /// window_occlusion_checker_mac.mm). `entries` are front to back.
-  static func covered(_ id: CGWindowID, in entries: [Entry], without layers: Set<CGWindowID>) -> Bool {
-    guard let at = entries.firstIndex(where: { $0.id == id }) else { return false }
-    return entries[..<at].contains { covers($0, without: layers) && $0.frame.contains(entries[at].frame) }
-  }
-
-  static func peeking(_ frame: CGRect, from others: [CGRect], on display: CGRect, by step: CGFloat = 8) -> CGRect? {
-    let around = others.filter { $0.contains(frame) }
-    guard let right = around.map(\.maxX).max(), let left = around.map(\.minX).min(), let bottom = around.map(\.maxY).max() else { return nil }
-    let places = [
-      frame.offsetBy(dx: right - frame.maxX + step, dy: 0), frame.offsetBy(dx: left - frame.minX - step, dy: 0),
-      frame.offsetBy(dx: 0, dy: bottom - frame.maxY + step),
-    ].filter { place in !others.contains { $0.contains(place) } }
-    return places.first(where: display.contains) ?? places.first { $0.minX >= display.minX }
-  }
-
   static let prompts: Set<String> = [
     "com.apple.LocalAuthentication.UIAgent", "com.apple.LocalAuthenticationRemoteService", "com.apple.SecurityAgent",
     "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.UserNotificationCenter", "com.apple.coreservices.uiagent",
   ]
-  private static let promptNames: Set<String> = ["coreautha", "SecurityAgent", "AuthenticationServicesAgent", "UserNotificationCenter", "CoreServicesUIAgent"]
+  static let promptNames: Set<String> = ["coreautha", "SecurityAgent", "AuthenticationServicesAgent", "UserNotificationCenter", "CoreServicesUIAgent"]
 
   /// Another ordinary window of the same app is never one: that may be the person's own, or another job's.
   static func over(_ id: CGWindowID, in entries: [Entry], apps: [pid_t: App], own: pid_t, without layers: Set<CGWindowID>,
@@ -208,7 +158,7 @@ public enum Windows {
     return over(seen.id, in: entries, apps: apps(of: entries), own: getpid(), without: layers.withLock { $0 }, standard: standard)
   }
 
-  private static func standard(_ pid: pid_t) -> Set<CGWindowID>? {
+  static func standard(_ pid: pid_t) -> Set<CGWindowID>? {
     guard let getWindow else { return nil }
     let all = Element.app(pid).elements(kAXWindowsAttribute)
     guard !all.isEmpty else { return nil }
@@ -256,15 +206,6 @@ public enum Windows {
     return one
   }
 
-  static func blackOnWholeScreen(_ black: Set<CGWindowID>) -> [CGRect] {
-    let entries = onScreen(), apps = apps(of: entries), layers = layers.withLock { $0 }
-    var hidden: [CGRect] = []
-    for entry in entries where entry.alpha > 0 && !layers.contains(entry.id) {
-      if black.contains(entry.id) || entry.pid == getpid() || apps[entry.pid]?.bundle == pact { hidden.append(entry.frame) }
-    }
-    return hidden
-  }
-
   private static func app(_ pid: pid_t) -> App? { Cleans.has(pid) ? clean : Running.app(pid).map(App.init) }
 
   private static func entries(_ options: CGWindowListOption, _ window: CGWindowID) -> [Entry] {
@@ -276,10 +217,12 @@ public enum Windows {
                    frame: frame, title: info[kCGWindowName as String] as? String ?? "", owner: info[kCGWindowOwnerName as String] as? String ?? "")
     }
   }
+  /// Front to back, of every layer.
+  static func everything() -> [Entry] { onScreen() }
   private static func onScreen() -> [Entry] { entries([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) }
   private static func entry(_ id: CGWindowID) -> Entry? { onScreen().first { $0.id == id } }
 
-  private static func describe(_ entry: Entry, _ app: App, front: Bool, covered: Bool) -> Window {
+  private static func describe(_ entry: Entry, _ app: App, front: Bool) -> Window {
     let seen = Seen(id: entry.id, pid: entry.pid, bundle: app.bundle, frame: entry.frame)
     let element = element(seen).map(Element.init)
     var window = Window(id: Int(entry.id), app: app.name, bundle: app.bundle, title: element?.get(kAXTitleAttribute) ?? entry.title,

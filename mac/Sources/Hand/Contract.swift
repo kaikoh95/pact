@@ -96,19 +96,7 @@ public struct Sight: Codable, Sendable {
 }
 
 public enum How: String, Codable, Sendable { case press, pointer, value, keys, scroll }
-public enum WhyNot: String, Codable, Sendable {
-  case gone, off, secret, notAllowed = "not allowed", locked, unsure, theirs
-  // Not in the contract any more, and never sent: what acts on a window that isn't in front still tells them apart.
-  case covered, busy, away
-
-  var sent: WhyNot {
-    switch self {
-    case .covered, .away: .gone
-    case .busy: .theirs
-    default: self
-    }
-  }
-}
+public enum WhyNot: String, Codable, Sendable { case gone, off, secret, notAllowed = "not allowed", locked, unsure, theirs }
 
 public enum Did: Codable, Equatable, Sendable {
   case did(How)
@@ -131,7 +119,7 @@ public enum Did: Codable, Equatable, Sendable {
       try values.encode(how, forKey: .how)
     case .not(let why, let options):
       try values.encode(false, forKey: .did)
-      try values.encode(why.sent, forKey: .why)
+      try values.encode(why, forKey: .why)
       try values.encodeIfPresent(options, forKey: .options)
     }
   }
@@ -142,6 +130,7 @@ public enum Told: Codable, Equatable, Sendable {
   public enum Ended: String, Codable, Sendable { case disk, sleep, gone }
 
   case theirs(how: Theirs)
+  case secure(on: Bool)
   case switches(see: Bool, click: Bool, mic: Bool)
   case changed(window: Int)
   case front(window: Int?)
@@ -151,15 +140,16 @@ public enum Told: Codable, Equatable, Sendable {
   case recordingEnded(file: String, why: Ended)
   case downloaded(part: String, file: String, from: String)
 
-  private enum Kind: String, Codable, CaseIterable { case theirs, switches, changed, front, gone, opened, awake, recordingEnded, downloaded }
+  private enum Kind: String, Codable, CaseIterable { case theirs, secure, switches, changed, front, gone, opened, awake, recordingEnded, downloaded }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
 
-  private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why, part, from }
+  private enum Key: String, CodingKey { case told, window, how, on, see, click, mic, awake, locked, file, why, part, from }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: Key.self)
     func read<T: Decodable>(_ key: Key) throws -> T { try values.decode(T.self, forKey: key) }
     switch try read(.told) as Kind {
     case .theirs: self = .theirs(how: try read(.how))
+    case .secure: self = .secure(on: try read(.on))
     case .switches: self = .switches(see: try read(.see), click: try read(.click), mic: try read(.mic))
     case .changed: self = .changed(window: try read(.window))
     case .front: self = .front(window: try values.decodeIfPresent(Int.self, forKey: .window))
@@ -175,6 +165,7 @@ public enum Told: Codable, Equatable, Sendable {
     func write(_ kind: Kind) throws { try values.encode(kind, forKey: .told) }
     switch self {
     case .theirs(let how): try write(.theirs); try values.encode(how, forKey: .how)
+    case .secure(let on): try write(.secure); try values.encode(on, forKey: .on)
     case .switches(let see, let click, let mic):
       try write(.switches); try values.encode(see, forKey: .see); try values.encode(click, forKey: .click); try values.encode(mic, forKey: .mic)
     case .changed(let window): try write(.changed); try values.encode(window, forKey: .window)

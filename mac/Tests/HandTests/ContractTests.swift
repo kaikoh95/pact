@@ -88,13 +88,11 @@ struct ContractTests {
     #expect(try json(Did.not(.gone, options: ["Peru"])) == #"{"did":false,"options":["Peru"],"why":"gone"}"#)
     #expect(try json(Did.did(.press)) == #"{"did":true,"how":"press"}"#)
     #expect(try json(Did.not(.theirs)) == #"{"did":false,"why":"theirs"}"#)
-    for (inside, sent) in [(WhyNot.covered, "gone"), (.away, "gone"), (.busy, "theirs")] {
-      #expect(try json(Did.not(inside)) == #"{"did":false,"why":"\#(sent)"}"#)
-    }
     #expect(try json(Under(window: nil)) == #"{"window":null}"#)
     #expect(try json(Under(window: 4, own: true)) == #"{"own":true,"window":4}"#)
     #expect(try json(Told.front(window: nil)) == #"{"told":"front","window":null}"#)
     #expect(try json(Told.theirs(how: .use)) == #"{"how":"use","told":"theirs"}"#)
+    #expect(try json(Told.secure(on: true)) == #"{"on":true,"told":"secure"}"#)
     #expect(try json(Frame(x: 1, y: 2, w: 3, h: 4)) == "[1,2,3,4]")
     let control = Control(mark: "m", role: .button, name: "Buy", at: Frame(x: 1, y: 2, w: 3, h: 4))
     #expect(try json(control) == #"{"after":0,"at":[1,2,3,4],"mark":"m","name":"Buy","role":"button"}"#)
@@ -103,7 +101,7 @@ struct ContractTests {
   }
 
   @Test func comesBackAsItWent() throws {
-    let all: [Told] = [.theirs(how: .move), .switches(see: true, click: false, mic: true), .changed(window: 2),
+    let all: [Told] = [.theirs(how: .move), .secure(on: false), .switches(see: true, click: false, mic: true), .changed(window: 2),
       .front(window: 4), .gone(window: 5), .downloaded(part: "one", file: "/x/a", from: "http://a.example/a"), .awake(awake: true, locked: false), .recordingEnded(file: "/x", why: .disk),
       .opened(window: Window(id: 1, app: "A", bundle: "b", title: "t", url: "u", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: false))]
     for one in all { #expect(try JSONDecoder().decode(Told.self, from: Data(try json(one).utf8)) == one) }

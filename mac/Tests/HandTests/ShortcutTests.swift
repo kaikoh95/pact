@@ -4,17 +4,12 @@ import Testing
 
 struct ShortcutTests {
   @Test func keys() throws {
-    #expect(try Shortcut("Return") == .key(36, []))
-    #expect(try Shortcut("shift+Tab") == .key(48, .maskShift))
-    #expect(try Shortcut("cmd+a") == .selectAll)
-    #expect(try Shortcut("cmd+f") == .menu("f", shift: false))
-    #expect(try Shortcut("Cmd+Shift+T") == .menu("t", shift: true))
-    #expect(try Shortcut("cmd+Return") == .key(36, .maskCommand))
-    #expect(try Shortcut("cmd+ArrowDown") == .key(125, .maskCommand))
-    #expect(try Shortcut("ctrl+alt+Escape") == .key(53, [.maskControl, .maskAlternate]))
-    #expect(try Shortcut("PageDown") == .key(121, []))
-    #expect(try Shortcut("escape") == .key(53, []))
-    #expect(try Shortcut("j") == .key(38, []))
+    let table: [(String, CGKeyCode, CGEventFlags)] = [
+      ("Return", 36, []), ("shift+Tab", 48, .maskShift), ("cmd+a", 0, .maskCommand), ("cmd+f", 3, .maskCommand),
+      ("Cmd+Shift+T", 17, [.maskCommand, .maskShift]), ("cmd+Return", 36, .maskCommand), ("cmd+ArrowDown", 125, .maskCommand),
+      ("ctrl+alt+Escape", 53, [.maskControl, .maskAlternate]), ("PageDown", 121, []), ("escape", 53, []), ("j", 38, []),
+    ]
+    for (words, code, flags) in table { #expect(try Shortcut(words) == Shortcut(code: code, flags: flags), "\(words)") }
   }
 
   @Test(arguments: ["hyper+x", "", "cmd+", "Returns", "cmd+é"])

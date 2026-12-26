@@ -1,4 +1,4 @@
-// For its person alone. Pact presses nothing here.
+// The whole main display: a picture of it for a job, and its person's own hand on it from afar.
 import AppKit
 import ApplicationServices
 import CoreGraphics
@@ -16,9 +16,7 @@ enum Whole {
   }
 
   private static func mouse(_ type: CGEventType, at place: CGPoint) async throws {
-    let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: place, mouseButton: .left)
-    if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
-    Lock.post(event)
+    Touch.mouse(type, at: place, count: 1)
     try await Task.sleep(for: .milliseconds(16))
   }
 
@@ -48,9 +46,7 @@ enum Whole {
         var left = CGVector(dx: by[0] * screen.width, dy: by[1] * screen.height)
         for _ in 0..<50 where left != .zero {
           let step = CGVector(dx: max(-400, min(400, left.dx)), dy: max(-400, min(400, left.dy)))
-          let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 2, wheel1: Int32(-step.dy), wheel2: Int32(-step.dx), wheel3: 0)
-          event?.location = from
-          Lock.post(event)
+          Touch.wheel(by: step)
           left = CGVector(dx: left.dx - step.dx, dy: left.dy - step.dy)
           try await Task.sleep(for: .milliseconds(20))
         }
@@ -60,44 +56,41 @@ enum Whole {
       return .did(.pointer)
     }
     if let keys = ask.keys {
-      let pressed = try Shortcut.pressed(keys)
+      let pressed = try Shortcut(keys)
       try await Lock.key(pressed.code, flags: pressed.flags)
     }
     if let words = ask.words, !(try await Lock.type(words, while: { !Lock.locked })) { return .not(.locked) }
     return .did(.keys)
   }
 
-  static func look(_ ask: Ask.ScreenLook) async throws -> ScreenSight {
+  /// The fields are read before the picture and after it, and both readings are black: a field that moved meanwhile
+  /// is covered where it was and where it is.
+  static func look(_ ask: Ask.ScreenLook, marks: Marks) async throws -> ScreenSight {
     guard !Lock.locked else { throw Sorry("Your Mac is locked.") }
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
-    var fields: [CGRect] = []
-    if let window = ask.tags, let seen = try? Windows.find(window) {
-      let hidden = try Private(ask.blank)
-      if let nodes = try? await Tree.read(seen, all: false) {
-        fields = Naming.controls(nodes, in: seen.frame, all: false).filter(hidden.hides).map {
-          CGRect(x: seen.frame.minX + $0.control.at.x, y: seen.frame.minY + $0.control.at.y, width: $0.control.at.w, height: $0.control.at.h).insetBy(dx: -4, dy: -4)
-        }
-      } else { fields = [seen.frame] }
+    let hidden = try Private(ask.blank)
+    let screen = CGDisplayBounds(CGMainDisplayID()), black = Set(ask.black.compactMap(CGWindowID.init(exactly:)))
+    let before = await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin)
+    let (image, scale) = try await WindowStream.picture(longest: ask.longest)
+    let after = await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin)
+    func place(_ rect: CGRect) -> Frame { Frame(x: rect.minX - screen.minX, y: rect.minY - screen.minY, w: rect.width, h: rect.height) }
+    var tags: [(number: String, at: Frame)] = []
+    if let window = ask.tags, let id = CGWindowID(exactly: window), let got = after.windows[id], !black.contains(id) {
+      let names = await marks.keep(got.controls, nodes: got.nodes, window: window)
+      let cover = after.cover[id] ?? []
+      for (named, name) in zip(got.controls, names) {
+        let at = CGRect(x: got.seen.frame.minX + named.control.at.x, y: got.seen.frame.minY + named.control.at.y, width: named.control.at.w, height: named.control.at.h)
+        if !cover.contains(where: { $0.contains(CGPoint(x: at.midX, y: at.midY)) }) { tags.append((name, place(at))) }
+      }
     }
-    let display = CGMainDisplayID(), screen = CGDisplayBounds(display)
-    let black = Windows.blackOnWholeScreen(Set(ask.black.compactMap(CGWindowID.init(exactly:))))
-    guard let image = LockStream.capture?(display)?.takeRetainedValue() else { throw Sorry("Pact couldn't take a picture of the screen.") }
-    let scale = min(Double(image.width) / screen.width, Double(max(1, ask.longest)) / max(screen.width, screen.height))
-    let width = max(2, Int(screen.width * scale)), height = max(2, Int(screen.height * scale))
-    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
-      throw Sorry("Pact couldn't take a picture of the screen.")
+    let drawn = Picture.draw(image, scale: scale, tags: tags, black: (before.black + after.black).map(place))
+    let shown = Windows.list(bundle: nil).filter {
+      CGRect(x: $0.frame.x, y: $0.frame.y, width: $0.frame.w, height: $0.frame.h).intersects(screen)
     }
-    context.interpolationQuality = .medium
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
-    // Core Graphics counts from the bottom.
-    for frame in black + fields {
-      let part = frame.offsetBy(dx: -screen.minX, dy: -screen.minY)
-      context.fill(CGRect(x: part.minX * scale, y: Double(height) - part.maxY * scale, width: part.width * scale, height: part.height * scale).integral)
-    }
-    return ScreenSight(picture: Picture.jpeg(context.makeImage()!).base64EncodedString(), scale: scale, windows: Windows.list(bundle: nil))
+    return ScreenSight(picture: Picture.jpeg(drawn).base64EncodedString(), scale: scale, windows: shown)
   }
+
+  private static let readWithin = Duration.milliseconds(1500)
 }
 
 /// Nothing of the clipboard is kept, logged or said anywhere here.

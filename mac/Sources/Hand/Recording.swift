@@ -76,17 +76,6 @@ actor Recording {
     return (first ?? nil) ?? limits.wall()
   }
 
-  func next(_ window: Seen) async throws {
-    guard movie != nil, ending == nil else { throw Sorry("That recording has ended.") }
-    self.window = window
-    showing.withLock { $0 = window.id }
-    away = false
-    goneTimer?.cancel()
-    goneTimer = nil
-    let moved = turn { recording in await recording.aim() }
-    await moved.value
-  }
-
   func follow(_ now: Seen) async {
     guard now.id == window?.id, ending == nil else { return }
     window = now

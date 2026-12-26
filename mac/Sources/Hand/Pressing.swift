@@ -1,10 +1,10 @@
-// AXPress first: it needs no pointer and no focus. The pointer only where there is no other way.
+// AXPress first: it can't land anywhere else. The real pointer only where there is no other way, and only when the
+// press will hit the window the act names.
 import ApplicationServices
 
 extension Acts {
   /// Pressing a list opens the Mac's own menu, which brings the window up.
   private static func isList(_ node: Node) -> Bool { node.role == "AXPopUpButton" && node.value?.isEmpty == false }
-  private static func isLink(_ element: Element) -> Bool { chain(element).contains { $0.role == "AXLink" } }
   private static func isField(_ role: String?) -> Bool { role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" }
 
   /// Only a menu that opened nothing is worth a second press. A dialog may only be slow, and a second press could pay twice.
@@ -19,7 +19,7 @@ extension Acts {
     let before = opens ? try await pressable(target.window) : []
     let did = try await press(target.element, role: target.node.role, at: target.middle, of: target.window)
     // In WebKit a menu that opens on the pointer going down gets no such event from a press.
-    if did == .did(.press), opens, try await !opened(target, since: before), !isLink(target.element) {
+    if did == .did(.press), opens, try await !opened(target, since: before) {
       return try await click(target.window, at: target.middle)
     }
     return did
@@ -29,8 +29,8 @@ extension Acts {
     switch element.perform(kAXPressAction) {
     case .success: return .did(.press)
     case .actionUnsupported:
-      if isField(role) { return try await focus(element, of: window) ? .did(.press) : .not(.covered) }
-      return isLink(element) ? .not(.off) : try await click(window, at: middle)
+      if isField(role) { return try await focus(element, of: window) ? .did(.press) : .not(.gone) }
+      return try await click(window, at: middle)
     default: return .not(.unsure)
     }
   }
@@ -58,35 +58,18 @@ extension Acts {
     return try await click(window, at: at)
   }
 
+  /// The far end may lie anywhere: only where the press begins has to be in the window named.
   static func drag(_ ask: Ask.Drag) async throws -> Did {
-    let seen = try ready(ask.window)
+    let seen = try await ready(ask.window)
     guard ask.from.count == 2, ask.to.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let from = CGPoint(x: seen.frame.minX + ask.from[0], y: seen.frame.minY + ask.from[1])
     let to = CGPoint(x: seen.frame.minX + ask.to[0], y: seen.frame.minY + ask.to[1])
-    if let above = over(seen, at: from) {
-      guard let window = above else { return .not(.secret) }
-      guard Touch.hasPointer else { return .not(.notAllowed) }
-      try await Touch.drag(window, from: from, to: to)
-      return .did(.pointer)
-    }
-    guard seen.frame.contains(from), seen.frame.contains(to), var hit = try await element(at: from, of: seen) else { return .not(.covered) }
-    if inAnotherWindow(chain(hit), than: seen) {
-      guard let own = try await ownElement(at: from, of: seen) else { return .not(.covered) }
-      hit = own
-    }
-    guard let window = Windows.element(seen).map(Element.init), chain(hit).contains(window) else { return .not(.covered) }
-    guard Touch.hasPointer else { return .not(.notAllowed) }
-    // A page sees no button held while we move (the system says none is), so a slider is only pressed where the finger
-    // was lifted, which takes it there.
-    if chain(hit).contains(where: { $0.role == "AXSlider" }) { return try await click(seen, at: to) }
-    try await Touch.drag(seen, from: from, to: to)
+    try await Touch.drag(Plan.drag(from: from, to: to, hold: ask.hold ?? 0)) { try await reaches(seen, at: from) }
     return .did(.pointer)
   }
 
-  /// A link never gets a mouse event: the page would see ⌘ and open it in a new tab.
   private static func click(_ window: Seen, at: CGPoint, times: Int = 1, right: Bool = false, again: Bool = false) async throws -> Did {
-    guard Touch.hasPointer else { return .not(.notAllowed) }
-    try await Touch.click(window, at: at, times: times, right: right, again: again)
+    try await Touch.click(at: at, times: times, right: right, again: again) { try await reaches(window, at: at) }
     return .did(.pointer)
   }
 
@@ -104,13 +87,6 @@ extension Acts {
     return false
   }
 
-  private static func ownElement(at: CGPoint, of window: Seen) async throws -> Element? {
-    let nodes = try await Tree.read(window, all: false)
-    guard let found = nodes.filter({ $0.frame.contains(at) }).enumerated()
-      .max(by: { ($0.element.depth, $0.offset) < ($1.element.depth, $1.offset) })?.element.element else { return nil }
-    return hasDialog(nodes, without: chain(found), over: at) ? nil : found
-  }
-
   static func isThere<E: Equatable>(_ around: [E], _ meant: E, named: String, title: E?, group: E?, role: String?, words: String?) -> Bool {
     if around.contains(meant) { return true }
     guard role == "AXStaticText", let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return false }
@@ -120,7 +96,7 @@ extension Acts {
   }
 
   static func point(_ ask: Ask.Point, marks: Marks) async throws -> Did {
-    let seen = try ready(ask.window)
+    let seen = try await ready(ask.window)
     guard ask.at.count == 2 else { throw Sorry("That isn't a place in the window.") }
     let at = CGPoint(x: seen.frame.minX + ask.at[0], y: seen.frame.minY + ask.at[1])
     if ask.mark == nil, let above = over(seen, at: at) {
@@ -133,28 +109,22 @@ extension Acts {
       guard let node = try await marks.find(mark, window: seen) else { return .not(.gone) }
       meant = (node, await marks.kept(mark, window: ask.window)?.was.name ?? "")
     }
-    guard seen.frame.contains(at), var hit = try await element(at: at, of: seen) else { return .not(.covered) }
-    // Under another window of the app, our own tree says what is there. The pointer reaches it all the same, since it
-    // goes to our window's number (measured).
-    if inAnotherWindow(chain(hit), than: seen) {
-      guard let own = try await ownElement(at: at, of: seen) else { return .not(.covered) }
-      hit = own
-    }
+    guard seen.frame.contains(at), let hit = try await element(at: at, of: seen) else { return .not(.gone) }
+    if inAnotherWindow(chain(hit), than: seen) { return .not(.gone) }
     let around = chain(hit)
-    guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.covered) }
+    guard let window = Windows.element(seen).map(Element.init), around.contains(window) else { return .not(.gone) }
     if let meant, !isThere(around, meant.node.element, named: meant.name,
                            title: meant.node.element.element(kAXTitleUIElementAttribute), group: meant.node.element.element(kAXParentAttribute),
                            role: hit.role, words: hit.get(kAXValueAttribute, as: String.self)) { return .not(.gone) }
     let within = around.prefix { !["AXWebArea", "AXScrollArea", "AXWindow"].contains($0.role ?? "") }
-    let link = within.contains { $0.role == "AXLink" }
     let times = ask.times ?? 1, right = ask.right ?? false, again = ask.again ?? false
-    if times > 1 || right || again { return link ? .not(.off) : try await click(seen, at: at, times: times, right: right, again: again) }
+    if times > 1 || right || again { return try await click(seen, at: at, times: times, right: right, again: again) }
     for element in within {
       guard let role = element.role, Naming.hasRole(role) else { continue }
       if element.get(kAXEnabledAttribute, as: Bool.self) == false { return .not(.off) }
       if role == "AXPopUpButton", element.get(kAXValueAttribute, as: String.self)?.isEmpty == false { return .not(.off) }
       return try await press(element, role: role, at: at, of: seen)
     }
-    return link ? .not(.unsure) : try await click(seen, at: at)
+    return try await click(seen, at: at)
   }
 }
