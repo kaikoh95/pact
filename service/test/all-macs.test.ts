@@ -45,6 +45,7 @@ test("Pact picks the Mac for a new ask", () => {
     ["the one known to have the app and the sign-in", [book, has({ ...mini, running: 2 }, { apps: ["com.apple.Safari"], sites: ["gym.example.com"] })], needs, undefined, { mac: "mini" }],
     ["where nothing is known of what a Mac has, none is left out", [{ ...book, running: 1 }, mini], needs, undefined, { mac: "mini" }],
     ["the fewest running jobs", [{ ...book, running: 2 }, { ...mini, running: 1 }], undefined, undefined, { mac: "mini" }],
+    ["a Mac whose desktop is free, before the one the person is at where a job has it", [{ ...book, here: true, running: 1 }, mini], undefined, undefined, { mac: "mini" }],
     ["a tie goes to the Mac the person is at", [book, { ...mini, here: true }], undefined, undefined, { mac: "mini" }],
     ["a tie in a browser goes to the main Mac", [mini, book], undefined, undefined, { mac: "book" }],
     ["a tie between two second Macs, from a browser, goes to the first by id", [{ ...book, reach: "away" }, mac("zed"), mini], undefined, undefined, { mac: "mini" }],

@@ -1,3 +1,4 @@
+import { NOTICE } from "../src/desktop.ts"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -9,7 +10,7 @@ import { answers, brief } from "../src/brief.ts"
 import type { Sight } from "../src/hand.ts"
 import type { Hands } from "../src/hands.ts"
 import { arriving, likeShown, likesShown, notesFor, placeNamed, readNote, tastes } from "../src/likes.ts"
-import { openJobs, type Floor } from "../src/jobs.ts"
+import { openJobs, type Floor, type Going } from "../src/jobs.ts"
 import { asking, chosen, type Offered } from "../src/picking.ts"
 import type { RecipeKept } from "../src/private.ts"
 import { openKeys } from "../src/keys.ts"
@@ -43,7 +44,7 @@ function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {
   }
   const visiting = new Set<string>()
   const jobs = openJobs({
-    home, record, private: store, hands, views, keys, ais, now: () => T, later: () => () => {}, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
+    home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
     friend: job => visiting.has(job) ? "Ben" : undefined,
     ...more,
   })
@@ -51,11 +52,15 @@ function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {
   followStore(views, store, record)
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   const floor = (jobs as unknown as { floor: Floor }).floor
+  const before: Going[] = []
   async function working(sight: Sight | undefined) {
     const had = runs.length
+    // one job has the desktop at a time, so those before give it up as one without an AI does
+    for (const one of before) one.ai ??= { line: "Waiting for an AI", carry: true }
     const { job } = await jobs.handlers.ask({ words: "Find a lamp" })
     for (let i = 0; i < 200 && runs.length === had; i++) await new Promise(setImmediate)
     const going = floor.job(job)!
+    before.push(going)
     if (sight) { going.sight = sight; going.windows = [sight.window.id] }
     return { job, going, use: runs.at(-1)!.use, brief: runs.at(-1)!.brief }
   }
@@ -63,6 +68,13 @@ function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {
 }
 
 const LONG = ["# Returns at Little Lamps", "Start from the order page.", "Choose the lamp, then Return.", "Card 4242 4242 4242 4242 is on file.\u202e"].join("\n")
+
+// only the notice before a job gets the desktop runs out here
+const soon = (ms: number, done: () => void) => {
+  let on = ms === NOTICE
+  if (on) setImmediate(() => { if (on) done() })
+  return () => { on = false }
+}
 
 test("one list holds a line, a long note and a file's text, with or without a place, and each is changed and forgotten", async t => {
   const { store, like } = world(t)
