@@ -177,7 +177,8 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
   const settings = useView("settings")
   const version = useVersionNews()
-  const pact = useView("me")?.mac.version
+  const me = useView("me")
+  const pact = me?.mac.version
   const { why, run } = useAction()
   const [open, setOpen] = useState(false)
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
@@ -238,6 +239,15 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                   </div>
                   <p className="note">The display doesn’t go to sleep while Pact is open. Closing the lid still wins.</p>
                   <Problem why={why} />
+                </section>
+              )}
+              {me?.login !== undefined && (
+                <section aria-labelledby="at-login">
+                  <div className="row">
+                    <h2 id="at-login">Open Pact when you log in</h2>
+                    <Switch label="Open Pact when you log in" on={me.login} onChange={() => void run(() => send("login", { on: !me.login }))} />
+                  </div>
+                  <p className="note">So your phone can reach this Mac after a restart.</p>
                 </section>
               )}
               <section aria-labelledby="keeps">

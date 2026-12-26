@@ -155,6 +155,7 @@ export type Me = {
   pact: string
   setUp: "avatar" | "ai" | "switches" | "done"
   switches: Switches
+  login?: boolean
   paused: boolean
   print: string
   currency: string
@@ -409,6 +410,7 @@ export type Commands = {
   resetPassport: [Record<string, never>, void]
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void]
+  login: [{ on: boolean }, void]
   ai: [{ id: string; use: boolean; model?: string | null }, void]
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void]
   settings: [Partial<Settings>, void]

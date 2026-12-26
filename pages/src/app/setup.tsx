@@ -168,7 +168,7 @@ function Switches({ me }: { me: Me }) {
   return (
     <Step
       step="switches"
-      title="Turn on two switches"
+      title="Configure Pact’s switches"
       back="ai"
       waiting={!both}
       go={done}
@@ -185,6 +185,15 @@ function Switches({ me }: { me: Me }) {
         )
       }
     >
+      {me.login !== undefined && (
+        <div className="choice card">
+          <span>
+            <b>Open Pact when you log in</b>
+            <span className="note">If you like. So your phone can reach this Mac after a restart</span>
+          </span>
+          <Switch label="Open Pact when you log in" on={me.login} onChange={() => void run(() => send("login", { on: !me.login }))} />
+        </div>
+      )}
       {SWITCHES.map(([which, name, about]) => (
         <div key={which} className="choice card">
           <span>

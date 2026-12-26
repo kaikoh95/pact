@@ -78,6 +78,7 @@ export function openSettings(o: {
   const { record, private: store, hands, views, keys } = o
   const paused = new Set<(on: boolean) => void>()
   let switches: Switches = { see: false, click: false, mic: false }
+  let login: boolean | undefined
   let awake = true
 
   if (!store.get("me", "me")) store.put("me", "me", { name: o.firstName().slice(0, 100), avatar: "fire", pact: "Pact", setUp: "avatar", paused: false })
@@ -185,7 +186,7 @@ export function openSettings(o: {
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
     const second = o.second?.(), newer = o.newer?.()
-    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
+    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, ...(login !== undefined && { login }), print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => store.list("like").reverse().map(({ job, ...like }) => {
@@ -222,6 +223,7 @@ export function openSettings(o: {
     show()
     if (here && store.get("limits", "limits")!.off.length) void lookForApps()
     if (here) hands.ask("switches", {}).then(now => { switches = { see: now.see, click: now.click, mic: now.mic }; show() }, () => {})
+    if (here) hands.ask("login", {}).then(now => { login = now.on; show() }, () => {})
   })
   hands.onTold(told => {
     if (told.told === "switches") switches = { see: told.see, click: told.click, mic: told.mic }
@@ -260,6 +262,11 @@ export function openSettings(o: {
     async switch(details) {
       const { which } = checked(details, { which: oneOf("see", "click", "mic") })
       await hands.ask("openSwitch", { which })
+    },
+    async login(details) {
+      const { on } = checked(details, { on: bool })
+      login = (await hands.ask("login", { on: on === true })).on
+      show()
     },
     async pause(details) {
       const { on } = checked(details, { on: bool })

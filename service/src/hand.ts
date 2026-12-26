@@ -87,6 +87,7 @@ export type Do = {
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
   stay: [{ on: boolean; display: boolean }, void]
+  login: [{ on?: boolean }, { on: boolean }]
   live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true }, void]
   liveNext: [Record<string, never>, void]
   liveChange: [{ rate?: number; fresh?: true }, void] // rate: bits a second

@@ -210,6 +210,7 @@ public enum Ask {
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
   public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? }
   public struct Stay: Decodable, Sendable { public var on: Bool; public var display: Bool? }
+  public struct Login: Decodable, Sendable { public var on: Bool? }
 }
 
 public struct Unread: Error { public let id: Int? }
@@ -220,7 +221,7 @@ public enum Request: Sendable {
   case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
   case cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
-  case stay(Ask.Stay)
+  case stay(Ask.Stay), login(Ask.Login)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
   case unlock(Ask.Unlock)
   case screen(Ask.Screen), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
@@ -239,7 +240,7 @@ public enum Request: Sendable {
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
-    "stay": with(Request.stay), "unlock": with(Request.unlock),
+    "stay": with(Request.stay), "login": with(Request.login), "unlock": with(Request.unlock),
     "screen": with(Request.screen), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
   ]
   static var kinds: [String] { Array(readers.keys) }
@@ -271,7 +272,7 @@ public enum Request: Sendable {
     case .front(let a): a.window
     case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
+    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

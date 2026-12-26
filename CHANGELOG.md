@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18
+
+- "Open Pact when you log in": a switch in Settings, on the Mac's row under Pairings and in first setup. Off unless you turn it on.
+
 ## 0.1.17
 
 - Machines has one button for another Mac: Pair a Machine.

@@ -195,6 +195,7 @@ function Screen({ settings }: { settings: Chosen }) {
         {SWITCHES.map(([which, name, about]) => (
           <SwitchRow key={which} name={name} about={me.switches[which] ? about : `Off. Turn it on in the Mac’s settings.${away() ? ` ${OPENS_ON_MAC}` : ""}`} on={me.switches[which]} onChange={() => send("switch", { which })} />
         ))}
+        {me.login !== undefined && <SwitchRow name="Open Pact when you log in" about="So your phone can reach this Mac after a restart" on={me.login} onChange={() => send("login", { on: !me.login })} />}
         <SwitchRow name="Pact may look at the whole screen" about="Without asking you first" on={settings.wholeScreen === true} onChange={() => send("settings", { wholeScreen: !settings.wholeScreen })} />
       </ul>
     </section>
