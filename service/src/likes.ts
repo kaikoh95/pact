@@ -96,8 +96,7 @@ const from = (store: Private, { job, ...like }: LikeKept): Like => {
 
 /** The list never carries a long entry whole: its row is a title and one line, and the entry itself is read by its id. */
 export const likesShown = (store: Private): Like[] => store.list("like").reverse().map(like => {
-  const { words, title: _, ...row } = from(store, like)
-  return { ...row, title: titleOf(like), words: previewOf(like), ...(isLong(like.words) && { long: true as const }) }
+  return { ...from(store, like), title: titleOf(like), words: previewOf(like), ...(isLong(like.words) && { long: true as const }) }
 })
 
 export const likeShown = (store: Private, id: Id): Like | null => {
