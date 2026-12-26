@@ -281,17 +281,30 @@ function typed(thing: Thing): Judged {
   return unknown()
 }
 
+/** Fails closed: a shortcut that may quit, close, save over, print, send, delete, cut, paste, redo or stop what runs keeps
+ *  asking, and so does the same key with more held, since ⌘Q with Shift or Option only quits harder. A bare key is listed
+ *  for every combination. Ctrl with a letter is a control character in a terminal or a text field. */
+const weightyShortcuts = ["q", "w", "cmd+s", "cmd+p", "cmd+d", "cmd+e", "cmd+x", "cmd+z", "cmd+v", ...[..."cdhjkmopsuvxyz"].map(letter => `ctrl+${letter}`)].map(struck)
+const plainKeys = new Set(["space", "tab", "up", "down", "left", "right", "arrowup", "arrowdown", "arrowleft", "arrowright", "pageup", "pagedown", "home", "end"])
+
 /** An ordinary press, which is all that goes without a yes while its meaning is unsure: a control whose every word Pact
  *  can read, that agrees to nothing and names no price, on a page that asks for no money. A key is one when it presses
- *  such a control, or is a single letter, a digit or Space outside a private field. Return in a field or with nothing
- *  under it may send a form, and any other key or combination may close, quit or delete, so those never are. */
+ *  such a control, or is a single letter, a digit or Space outside a private field, or is a shortcut: Cmd, Ctrl or Alt
+ *  with a letter, a digit or a key that only moves, unless it is one of weightyShortcuts. Return in a field or with
+ *  nothing under it may send a form, and Delete, Escape, a function key or any key Pact has no name for may close, quit
+ *  or delete, so those never are, whatever is held. */
 export function ordinary({ act, control, page, keys }: Thing): boolean {
   if (asksMoney(page)) return false
   if (act === "keys") {
     const { key, held, enter } = struck(keys ?? "")
     if (control?.secret) return false
     const presses = held === "" && control !== undefined && (enter ? pressable.has(control.role) : key === "space")
-    if (!presses) return held === "" ? key === "space" || single(key) : held === "shift" && single(key)
+    if (!presses) {
+      if (held === "") return key === "space" || single(key)
+      if (held === "shift") return single(key)
+      const listed = weightyShortcuts.some(one => one.key === key && one.held.split(" ").every(part => held.includes(part)))
+      return !held.includes("?") && (single(key) || plainKeys.has(key)) && !listed
+    }
   } else if (act !== "press" && act !== "point" && act !== "choose") return false
   if (!control) return false
   const names = [control.name, control.shows ?? ""].filter(text => text.replace(invisible, "").trim() !== "")
