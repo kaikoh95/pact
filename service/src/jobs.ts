@@ -1090,6 +1090,8 @@ function openFloor(o: Deps) {
     delete kept.result
     delete kept.ended
     delete kept.again
+    delete kept.missing
+    delete kept.effort
     kept.grant = grant
     if (kept.follows) kept.follows.alone = false
     const job = going(id, kept, grant, NO_END, old?.most)

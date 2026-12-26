@@ -202,7 +202,7 @@ export function storeViews(views: Views, o: {
       seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
-      wish: job.wish, ai: job.ai, control: job.control, ...(job.covered && { covered: true as const }), ...(job.unlocking && { unlocking: true as const }), ...(job.whole && { whole: true as const }), ...(job.shown && { shown: true as const }), plan: job.plan, steps, chat: store.list("message", id), questions: open(id),
+      wish: job.wish, ai: job.ai, control: job.control, ...(job.covered && { covered: true as const }), ...(job.unlocking && { unlocking: true as const }), ...(job.whole && { whole: true as const }), ...(job.shown && { shown: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), steps, chat: store.list("message", id), questions: open(id),
       result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: why(entries, {
         wish: job.wish,

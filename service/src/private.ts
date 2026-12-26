@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 import { print, toHex } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Limits, Meaning, Money, Print, Private as Private_, Recipe } from "../../engine/src/types.ts"
 import type { Briefing } from "./brief.ts"
+import type { Effort } from "./may-end.ts"
 import type { CircleKept, Coming } from "./circles.ts"
 import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
@@ -16,7 +17,7 @@ export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["s
 export interface KnownKept { name: string; keep?: boolean }
 export type LikeKept = Omit<Like, "long">
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
-export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "covered" | "unlocking" | "whole" | "shown" | "plan" | "started" | "used"> {
+export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "covered" | "unlocking" | "whole" | "shown" | "plan" | "goal" | "started" | "used"> {
   ended?: number
   carry?: boolean
   app?: { name: string; icon?: string }
@@ -26,6 +27,8 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   went?: Went[]
   theirs?: Private_
   result?: string
+  missing?: string
+  effort?: Effort
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string
   stood?: Record<Id, Record<string, string>>

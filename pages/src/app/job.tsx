@@ -84,11 +84,12 @@ function StopJob({ job }: { job: Job }) {
 
 const WHEN: Record<PlanStep["state"], string> = { done: "done", doing: "now", next: "next" }
 
-function Plan({ plan }: { plan: PlanStep[] }) {
+function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
   const me = useView("me")
   return (
     <section className="panel gel" aria-labelledby="plan">
       <h2 id="plan">Plan</h2>
+      {goal && <p className="note">Done when: {goal}</p>}
       {plan.length === 0 && <p className="note">The steps show up here as Pact works them out.</p>}
       <ol className="plan">
         {plan.map((step, i) => (
@@ -369,7 +370,7 @@ function Body({ job }: { job: Job }) {
           <Seen job={job} />
         </div>
         <div className="job-side">
-          <Plan plan={job.plan} />
+          <Plan plan={job.plan} goal={job.goal} />
           {!over && !job.list && !job.part && !job.on && <GetHelp job={job.id} />}
           {over && !job.on && <Kept job={job} />}
           {over && job.on && <p className="note">Its recording and its proof are kept on {job.on.name}.</p>}

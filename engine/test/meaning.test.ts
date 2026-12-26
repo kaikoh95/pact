@@ -140,8 +140,21 @@ test("an ordinary press is one Pact can read, that agrees to nothing and has no 
     ["Space on a button it can't read", key("space", press("Удалить аккаунт")), false],
     ["Return in a field", key("return", press("Name", "field")), false],
     ["Return on nothing", key("return"), false],
-    ...(["cmd+w", "cmd+q", "cmd+s", "ctrl+w", "alt+a", "shift+return", "shift+space", "delete", "backspace", "f5", "home", "#", "cmd+shift+a", ""] as const)
-      .map((keys): [string, Thing, boolean] => [`the key ${keys}`, key(keys), false]),
+    ...(["cmd+shift+m", "cmd+option+i", "cmd+r", "ctrl+tab", "cmd+h", "cmd+m", "alt+a", "cmd+shift+a", "⌘L", "cmd+1", "ctrl+2", "cmd+alt+left", "cmd+space", "cmd+ctrl+f", "ctrl+a"] as const)
+      .map((keys): [string, Thing, boolean] => [`the shortcut ${keys}`, key(keys), true]),
+    ["a shortcut in a field", key("cmd+b", press("Name", "field")), true],
+    ["a shortcut in a private field", key("cmd+b", press("Password", "field", { secret: true })), false],
+    ["a shortcut on a page with a total", { ...key("cmd+shift+m"), page: ["Order total $24.00"] }, false],
+    ["a shortcut on a page with a card form", { ...key("cmd+r"), page: ["Card number"] }, false],
+    ...([
+      "cmd+q", "cmd+shift+q", "cmd+option+q", "cmd+ctrl+q", "ctrl+q", "cmd+w", "cmd+shift+w", "cmd+option+w", "ctrl+w", "ctrl+shift+w",
+      "cmd+option+esc", "cmd+option+escape", "cmd+esc", "cmd+delete", "cmd+backspace", "cmd+shift+delete", "alt+delete", "ctrl+forwarddelete",
+      "cmd+return", "cmd+enter", "ctrl+return", "cmd+shift+enter", "alt+return", "cmd+s", "cmd+shift+s", "cmd+p", "cmd+shift+p", "cmd+d", "cmd+shift+d",
+      "cmd+e", "cmd+x", "cmd+shift+z", "cmd+shift+v", "cmd+option+v", "ctrl+c", "ctrl+d", "ctrl+k", "ctrl+m", "ctrl+s", "ctrl+v", "ctrl+z", "ctrl+shift+c",
+      "cmd+f5", "alt+f4", "ctrl+f2", "cmd+,", "cmd++", "cmd+", "fn+a", "hyper+a", "cmd+ab",
+      "shift+return", "shift+space", "delete", "backspace", "f5", "home", "#", "",
+    ] as const).map((keys): [string, Thing, boolean] => [`the key ${keys}`, key(keys), false]),
+    ["paste into a private field", key("cmd+v", press("Password", "field", { secret: true })), false],
     ["an address", { act: "open", app: "a", url: "https://shop.example/?action=delete", page: [] }, false],
     ["typing", { ...press("Password", "field", { secret: true }), act: "type" }, false],
   ]

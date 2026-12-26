@@ -5,6 +5,7 @@ import { answers, refused, tools } from "./brief.ts"
 import type { Control, Sight } from "./hand.ts"
 import { arriving, keepsNotes, noteHow, placeOf, readNote } from "./likes.ts"
 import { newId } from "./keys.ts"
+import { mayEnd, noted, type Effort } from "./may-end.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
 import { learning } from "./suggest.ts"
@@ -227,15 +228,36 @@ export function openTools(floor: Floor, actor: Actor) {
     }
   }
 
+  const own = (job: Going) => !job.kept.part && !job.kept.promise && job.kept.room === undefined && !job.kept.follows
+  const STOPPED: string[] = [...Object.values(refused).filter(words => words !== refused.unproven), answers.roomNo, answers.notNow]
+
+  function tried(job: Going, way: string, address: string | undefined, acted: Acted, got: Got): Got {
+    if (!own(job) || job.end || (acted.how === "not done" && ["taken", "said", "ended"].includes(acted.why!))) return got
+    const no = acted.how === "not done" && (acted.why === "no" || STOPPED.includes(acted.words ?? ""))
+    const before = job.kept.effort ?? { ways: [] }
+    const next = noted(before, {
+      way, no, worked: acted.how !== "not done" && !got.words.includes(answers.same),
+      addresses: [acted.how === "done" && address, acted.sight?.window.url].filter(one => typeof one === "string"),
+    })
+    if (JSON.stringify(next) !== JSON.stringify(before)) {
+      job.kept.effort = next
+      floor.save(job)
+    }
+    return got
+  }
+
   async function action(job: Going, tool: string, d: Call, knew: number, signal: AbortSignal): Promise<Got> {
     if (tool === "open" && (d.address === undefined) === (d.app === undefined)) return { words: answers.unreadable }
+    const place = (job.sight?.window.url ?? job.sight?.window.app ?? "").replace(/[?#].*$/, "")
+    const on = tool === "open" ? String(d.app ?? d.address).replace(/[?#].*$/, "") : tool === "point" ? `${d.x},${d.y}` : tool === "keys" ? d.keys : tool === "scroll" ? d.to : d.number ?? ""
+    const way = tool === "open" ? `open ${on}` : `${tool} ${on} at ${place}`
     const first = await actor.act(job.id, wanted(tool, d, knew), signal)
-    const told = () => tool === "open" || tool === "point" ? answer(job, first) : after(job, first)
+    const told = () => tried(job, way, d.address, first, tool === "open" || tool === "point" ? answer(job, first) : after(job, first))
     if (tool !== "type" || !d.enter || first.how !== "done" || !first.sight) return told()
     job.sight = first.sight // Return goes by the window as it is once typed, which the AI hasn't been told of
     const typed = d.number === undefined ? undefined : first.sight.controls.find(one => one.mark === job.typed)
     const then = await actor.act(job.id, { act: "keys", keys: "Return", knew, ...telling(d), ...(typed && { on: Number(typed.mark) }) }, signal)
-    return after(job, then)
+    return tried(job, way, undefined, then, after(job, then))
   }
 
   async function wait(job: Going, d: Call, signal: AbortSignal): Promise<Got> {
@@ -290,6 +312,7 @@ export function openTools(floor: Floor, actor: Actor) {
     const reply = await asked.reply
     signal.removeEventListener("abort", cut)
     if ("gone" in reply) return answer(job, await actor.interrupted(job, taken, signal))
+    if (job.kept.effort?.told !== undefined) job.kept.effort.asked = true
     floor.save(job)
     return { words: reply.yes ? answers.answered(reply.words ?? "") : answers.notNow }
   }
@@ -328,6 +351,11 @@ export function openTools(floor: Floor, actor: Actor) {
       case "plan": {
         job.kept.title = title(visible(hideText(d.title)).trim(), 60) || job.kept.title
         for (const one of job.kept.privates ?? []) one.at = -1
+        const goal = said(d.goal, 300)
+        if (goal !== job.kept.goal) {
+          job.kept.goal = goal
+          delete job.kept.effort
+        }
         job.kept.plan = hide(d.steps).map((words, i) => ({ words: visible(words).trim().slice(0, 200), state: i ? "next" : "doing", who: d.yours?.includes(i + 1) ? "you" : "pact" }))
         floor.save(job)
         return { words: answers.planned }
@@ -374,11 +402,26 @@ export function openTools(floor: Floor, actor: Actor) {
       case "found": case "hand_in": case "read": case "checked": return { words: "That is only for a part of somebody else's job. End this one with finish." }
       case "tip": return floor.eyes ? floor.eyes.tool(job.id, d, { sight: job.sight, text: job.text }) : { words: "Noted. Go on with your job." }
       case "promise": case "look_done": case "saw_for_promise": return floor.promise ? floor.promise.tool(job, tool, d) : { words: "Promises aren't here yet. End this job with finish." }
-      default:
+      default: {
         if (job.kept.promise && floor.promise) return floor.promise.tool(job, "finish", d)
+        const effort: Effort = job.kept.effort ?? { ways: [] }
+        const may = mayEnd({
+          own: own(job), done: d.done, goal: job.kept.goal, shows: d.shows, ways: effort.ways.length, searched: !!effort.searched, blocked: !!effort.blocked,
+          asked: !!effort.asked || (effort.told !== undefined && job.heard.length > effort.told),
+        })
+        if (!may.ok) {
+          if (may.ask && effort.told === undefined) {
+            job.kept.effort = { ...effort, told: job.heard.length }
+            floor.save(job)
+          }
+          return { words: may.say }
+        }
+        const missing = d.missing === undefined ? "" : said(d.missing, 200)
+        if (missing) job.kept.missing = missing
         await job.picturing
-        floor.end(job, d.done ? "done" : "failed", "gate", d.result === undefined ? d.result : visible(d.result))
+        floor.end(job, d.done ? "done" : "failed", "gate", [d.result === undefined ? d.result : visible(d.result), missing && `Pact can't do this yet: ${missing}`].filter(Boolean).join("\n\n") || undefined)
         return { words: answers.ended, ended: true }
+      }
     }
   }
 

@@ -136,7 +136,9 @@ test("with more above or below, what went may only have moved out of view, and t
 
 test("a call has to have what its tool takes", () => {
   assert.equal(fits("press", { number: 2, say: "Adding Lamp B" }), true)
-  assert.equal(fits("plan", { title: "Desk lamp", steps: ["Look"], yours: [1] }), true)
+  assert.equal(fits("plan", { title: "Desk lamp", steps: ["Look"], yours: [1], goal: "A lamp is named" }), true)
+  assert.equal(fits("plan", { title: "Desk lamp", steps: ["Look"] }), false, "a plan says when it is done")
+  assert.equal(fits("finish", { result: "Done", done: true, shows: "The page says so", missing: "hold a key down" }), true)
   assert.equal(fits("wait", { for: "Waiting", minutes: 0.5 }), true)
   for (const [tool, details] of [
     ["press", { number: 2 }], ["press", { number: "2", say: "x" }], ["press", { number: 0, say: "x" }], ["press", { number: 1.5, say: "x" }],
