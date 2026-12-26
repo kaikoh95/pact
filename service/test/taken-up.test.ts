@@ -100,3 +100,19 @@ test("a job of their own doesn't end as done without a goal and what shows it, n
   const kept = store.get("job", job)!
   assert.deepEqual([kept.state, kept.result, kept.missing], ["done", "Lamp B costs $24.\n\nPact can't do this yet: hold a key down", "hold a key down"])
 })
+
+test("a job is at work, and filmed, only while the person isn't using the Mac", async t => {
+  const { jobs, started } = world(t)
+  const heard: boolean[] = []
+  jobs.onActing((_, on) => heard.push(on))
+  const { job } = await jobs.handlers.ask({ words: "Find a lamp" })
+  assert.equal(jobs.acting(job), false, "not before the notice has run out")
+  await started(1)
+  assert.equal(jobs.acting(job), true)
+  await jobs.handlers.take({ job })
+  assert.equal(jobs.acting(job), false)
+  await jobs.handlers.back({ job })
+  assert.equal(jobs.acting(job), true)
+  await jobs.handlers.stop({ job })
+  assert.deepEqual(heard, [true, false, true, false])
+})

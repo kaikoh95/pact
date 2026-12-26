@@ -226,6 +226,8 @@ function openFloor(o: Deps) {
   const unlockings = new Set<(job: Id) => void>()
   const lockings = new Set<() => void>()
   const desktops = new Set<(job: Id, on: boolean) => void>()
+  const actings = new Set<(job: Id, on: boolean) => void>()
+  let atWork: Id | undefined
   const ended = new Set<(job: Id, outcome: Outcome) => void>()
   let paused = store.get("me", "me")?.paused ?? false
   let closing = false
@@ -297,6 +299,7 @@ function openFloor(o: Deps) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old, also once the job was taken up again
     if (job.end ? jobs.get(job.id) !== job : closing) return wake(job)
     settle(job)
+    toldActing()
     if (!job.end && job.asleep === undefined) askToUnlock(job)
     if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
@@ -407,6 +410,15 @@ function openFloor(o: Deps) {
   const holds = (job: Going) => holding === job.id && !job.end
   const at = (job: Going) => job.at
   const theirs = () => screen.is !== "pact"
+  /** It has the desktop and the person isn't using the Mac, so what the screen shows is Pact's work and not theirs. */
+  const acting = (job: Going) => holds(job) && !theirs() && !job.you
+  function toldActing() {
+    const holder = jobs.get(holding ?? ""), next = holder && acting(holder) ? holder.id : undefined, was = atWork
+    if (next === was) return
+    atWork = next
+    if (was !== undefined) for (const listen of actings) listen(was, false)
+    if (next !== undefined) for (const listen of actings) listen(next, true)
+  }
   const elsewhere = (job: Going) => holding !== undefined && holding !== job.id && !jobs.get(holding)?.end
   /** One window is all it reaches: a part of somebody else's job, and a job of a shared job. */
   const narrow = (job: Going) => job.kept.part !== undefined || job.kept.room !== undefined
@@ -1580,6 +1592,8 @@ function openFloor(o: Deps) {
     locked: () => world.locked,
     awake: () => world.awake,
     onDesktop(listen: (job: Id, on: boolean) => void) { desktops.add(listen); return () => { desktops.delete(listen) } },
+    acting: (job: Id) => { const going = jobs.get(job); return going !== undefined && acting(going) },
+    onActing(listen: (job: Id, on: boolean) => void) { actings.add(listen); return () => { actings.delete(listen) } },
     onLocked(listen: () => void) { lockings.add(listen); return () => { lockings.delete(listen) } },
     async spoke(id: Id | undefined, words: string): Promise<{ job: Id } | void> {
       const kept = id === undefined ? undefined : store.get("job", id)

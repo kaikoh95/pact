@@ -3,12 +3,11 @@
 ## 0.1.21
 
 - Pact works on your whole desktop, in any app and across windows, instead of in one window at a time. One job uses the Mac at a time. The others wait in a queue and say which job they are after.
-- When you use the Mac yourself, Pact stops at once and lets go of what it held. When you have been still for a moment it says "Carrying on in 3" and goes on. "Hand back" goes on straight away.
+- When you use the Mac yourself, Pact stops at once and lets go of what it held. When you have been still for a moment it says "Carrying on in 3" and goes on. "Hand back" goes on straight away. The recording stops while you use the Mac and goes on with Pact.
 - Pact can drag, and hold keys down.
 - The live picture and the recording of your own jobs show your whole screen, without Pact's own windows. From a paired browser you can take over and use anything on it. Someone you let in still sees only the window the job works in, unless you show them your whole screen, and then apps and sites you switched off are black.
 - Save on a recording gives one file, also when the job was recorded in parts. Older recordings of different sizes are still saved part by part.
 - "Pact may look at the whole screen", "Whole screen" and "Show window" are gone, as nothing needs them now.
-
 - A job's page reads as one conversation: what you asked, what was said and the result, with the box to tell Pact more under it, above Why. Both scroll inside a set height.
 - Keyboard shortcuts go ahead without a question, except those that can quit, close, save, print, paste, undo or cut.
 - Pact stays with a job until its goal is reached. The plan says "Done when: …". Before it may give up it has to try another way, look up how it is done and ask you. An ability it lacks is named as "Pact can't do this yet: …".
