@@ -14,7 +14,7 @@ import type { InviteKept } from "./invites.ts"
 import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job, TaskPick } from "./contract.ts"
 
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
-export interface KnownKept { name: string; keep?: boolean }
+export interface KnownKept { name: string; keep?: boolean; times?: number }
 export type LikeKept = Omit<Like, "long">
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
 export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "resumes" | "unlocking" | "desktop" | "queued" | "plan" | "goal" | "started" | "used"> {

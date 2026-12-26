@@ -223,7 +223,7 @@ export function openTools(floor: Floor, actor: Actor) {
   const said = (words: string, most: number) => visible(hideText(words)).trim().slice(0, most)
 
   const telling = (d: Call) => ({
-    ...(d.say !== undefined && { say: said(d.say, 120) }), ...(d.why !== undefined && { why: said(d.why, 200) }),
+    ...(d.say !== undefined && { say: said(d.say, 120) }), ...(d.why !== undefined && { why: said(d.why, 200) }), ...(d.ordinary !== undefined && { ordinary: d.ordinary }),
     ...(d.step !== undefined && { step: d.step as number }),
   })
 

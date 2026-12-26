@@ -26,17 +26,17 @@ function world(t: TestContext) {
   const uses: Use[] = [], pressed: string[] = []
   const brain: Brain = { id: "ai", name: "An AI", local: true, look: async () => ({}) as never, run: ({ use }) => { uses.push(use); return { tell() {}, stop: async () => {} } } }
   const ais: Ais = { handlers: {} as Ais["handlers"], look: async () => {}, list: () => [], why: () => "", onOff: () => () => {}, pick: () => ({ brain }), heard() {}, onRoom: () => () => {}, close() {} }
-  const page = { name: "Settings", drawn: GEAR, words: ["Level 1-1"], url: "https://game.example/" }
+  const page = { name: "Settings", drawn: GEAR, words: ["Level 1-1"], url: "https://game.example/", at: [10, 10, 40, 20] as [number, number, number, number], did: { did: true, how: "press" } as object }
   const sight = (): Sight => ({
     window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Game", url: page.url, frame: [0, 0, 800, 600], front: true },
-    scale: 1, controls: [{ mark: "1", role: "button", name: page.name, at: [10, 10, 40, 20], after: 0 }], words: page.words, more: { up: false, down: false },
+    scale: 1, controls: [{ mark: "1", role: "button", name: page.name, at: page.at, after: 0 }], words: page.words, more: { up: false, down: false },
   })
   const hands: Hands = {
     here: true, mac: undefined, onTold: () => () => {}, onHere: () => () => {}, onPicture: () => () => {}, close() {},
     ask: async (what: string) => {
       if (what === "press" || what === "point") pressed.push(page.name)
       return (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : what === "see" ? sight() : what === "glance" ? { words: page.drawn }
-        : what === "windows" ? { windows: [sight().window] } : { did: true, how: "press" }) as never
+        : what === "windows" ? { windows: [sight().window] } : what === "press" ? page.did : {}) as never
     },
   }
   const later = (ms: number, done: () => void) => {
@@ -59,10 +59,10 @@ function world(t: TestContext) {
       return { use: uses.at(-1)!, end: () => jobs.handlers.stop({ job }) }
     },
     /** One press. The tick it was asked with, or undefined where it went without a question. */
-    async press(use: Use, tick = false): Promise<{ ahead: string | undefined } | undefined> {
+    async press(use: Use, tick = false, ordinary?: boolean): Promise<{ ahead: string | undefined } | undefined> {
       const signal = new AbortController().signal, before = pressed.length
       let over = false
-      const going = use("look", {}, signal).then(() => use("press", { number: 1, say: "Opening it" }, signal)).finally(() => { over = true })
+      const going = use("look", {}, signal).then(() => use("press", { number: 1, say: "Opening it", ...(ordinary !== undefined && { ordinary }) }, signal)).finally(() => { over = true })
       await quiet(() => over || !!asked())
       const question = asked()
       if (question) done.add(question.id)
@@ -92,6 +92,32 @@ test("a press Pact is unsure of can be allowed for the rest of the job, on that 
   assert.match((await w.press(first.use))!.ahead!, /^Don't ask again/, "deleting has its own tick")
 
   await first.end()
-  Object.assign(w.page, { name: "Settings", drawn: GEAR })
+  Object.assign(w.page, { name: "Map", drawn: GEAR })
   assert.ok((await w.press((await w.job()).use))?.ahead, "and the next job asks")
+})
+
+test("the AI that sees the page says whether a press is ordinary, and never where money or a confirmation is", async t => {
+  const w = world(t), { use } = await w.job()
+  assert.equal(await w.press(use, false, true), undefined, "an icon it calls ordinary isn't asked")
+  Object.assign(w.page, { name: "I agree", drawn: "I agree" })
+  assert.ok(await w.press(use, false, false), "what it says agrees to something is")
+  for (const [name, words] of [["Confirm", ["Level 1-1"]], ["Send", ["Level 1-1"]], ["Map", ["Card number", "Total $12.00"]]] as const) {
+    Object.assign(w.page, { name, drawn: name === "Map" ? GEAR : name, words })
+    assert.ok(await w.press(use, false, true), `${name}: whatever it says`)
+  }
+  Object.assign(w.page, { name: "Map", drawn: "", words: ["Level 1-1"], at: [10, 900, 40, 20] })
+  assert.ok((await w.press(use, false, true))?.ahead, "nor does its word count for what Pact can't look at, though theirs does")
+})
+
+test("after two yeses the same press isn't asked again, in another job too, also when Pact couldn't tell what it did", async t => {
+  const w = world(t), first = await w.job()
+  Object.assign(w.page, { name: "One more creature", did: { did: false, why: "unsure" } })
+  assert.ok(await w.press(first.use))
+  assert.ok(await w.press(first.use))
+  assert.equal(await w.press(first.use), undefined)
+  await first.end()
+  const { use } = await w.job()
+  assert.equal(await w.press(use), undefined)
+  Object.assign(w.page, { name: "Confirm" })
+  for (let i = 0; i < 3; i++) assert.ok(await w.press(use), "a confirmation always asks")
 })

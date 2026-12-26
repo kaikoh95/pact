@@ -9,7 +9,8 @@
 - After a dropped connection Pact no longer says a recording is gone from your Mac when it is still there.
 - On your own phone or browser you see and can answer your Mac’s own pop-ups. Before, a black box lay over them. The Pact window is in that picture too. Your AI and people you let in still see neither.
 - After you unlock your Mac from your phone, its picture goes on by itself. Before, it could stay on the locked screen until you refreshed the page.
-- When Pact asks about a press it is unsure of, you can allow ordinary presses on that site for the rest of the job. Paying, booking, sending, sharing, deleting, signing in and confirming still ask.
+- Pact asks less about ordinary presses, such as Settings or adding a player in a game. The AI that sees the page judges them, two yeses to the same press are enough, and you can allow ordinary presses on a site for the rest of the job. None of this covers paying, booking, sending, sharing, deleting, signing in or confirming.
+- Pact asks before it agrees to terms, signs out or resets something, where the AI sees that a press does that.
 
 ## 0.1.23
 

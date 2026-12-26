@@ -20,7 +20,7 @@ import type { Asking } from "./questions.ts"
 import { alsoOn, difference, shown } from "./tools.ts"
 
 export type On = number | Find
-export type Wanted = { say?: string; why?: string; step?: number; knew?: number; touch?: { id: Id; grant: Id } } & (
+export type Wanted = { say?: string; why?: string; ordinary?: boolean; step?: number; knew?: number; touch?: { id: Id; grant: Id } } & (
   | { act: "open"; address?: string; app?: string }
   | { act: "press"; on: On }
   | { act: "choose"; on: On; option: string }
@@ -98,6 +98,8 @@ type Reading = {
   plain?: boolean
   /** An unsure press on a page that asks for no money, which they may allow for the rest of the job. */
   easy?: boolean
+  /** The AI that saw the page calls it ordinary, and Pact could look at what is pressed. */
+  vouched?: boolean
   returns?: boolean
   where: Where
   place: string
@@ -197,6 +199,7 @@ function sameThing(what: What, wanted: Wanted, controls: Control[], control: Con
 }
 
 const SETTLE = 1500
+const ENOUGH = 2 // yeses to the same press on the same site, after which it isn't asked again
 const ANSWER = 30_000 // beside the time the act itself takes
 const PICTURE = 1568
 const OWN_APP = "io.kaikoh.pact"
@@ -548,7 +551,7 @@ export function openAct(floor: Floor) {
     let frame = control?.at
     const spot = wanted.act === "point" ? spotIn(job, wanted.at, sight) : undefined
     if (spot) frame ??= [spot[0] - 60, spot[1] - 20, 120, 40]
-    let drawn = "", read = false
+    let drawn = "", read = false, unseen = false
     let hidden = presses && !!frame && control?.role !== "field" && sight.controls.some(one => privateField(one) && overlaps(one.at, frame!))
     // only what is on a button and the like: what is typed in a field is not to be read, least of all a private one
     if (presses && frame && control?.role !== "field" && !hidden) {
@@ -557,7 +560,7 @@ export function openAct(floor: Floor) {
         drawn = seen.words
         read = true
         if (seen.at !== frame) job.spot = box(sight, frame = seen.at, wide(job))
-      } else hidden = true
+      } else hidden = unseen = true
     }
     const words = sight.words
     const same = (a: string, b: string) => a.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase() === b.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase()
@@ -607,9 +610,9 @@ export function openAct(floor: Floor) {
       if (!to) field = typedIn(rest)
     }
     const sure = weighty.has(meaning) || meaning === "unsure"
-    const plain = meaning === "unsure" && !asks && (wanted.act === "hold" ? wide(job) && (calm ? noMoney(thing.page) : ordinary(thing))
+    const plain = meaning === "unsure" && !asks && !(presses && wanted.ordinary === false) && (wanted.act === "hold" ? wide(job) && (calm ? noMoney(thing.page) : ordinary(thing))
       : (presses && control ? read : wanted.act === "keys") && ordinary(thing))
-    const easy = meaning === "unsure" && presses && !plain && !asks && !hidden && noMoney(thing.page) && !confirms({ name: control?.name ?? "", shows: drawn })
+    const easy = meaning === "unsure" && presses && !plain && !asks && (!hidden || unseen) && noMoney(thing.page) && !confirms({ name: control?.name ?? "", shows: drawn })
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -621,7 +624,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** window: the one a point reached into, or a member's finger is in. Otherwise the job's own. */
@@ -676,7 +679,7 @@ export function openAct(floor: Floor) {
     const money = !!(near.asks || far?.asks) || [from.sight, ...(to === "outside" ? [] : [to.sight])].some(sight => !noMoney(pageOf(sight)))
     const { meaning, plain } = dragged([{ meaning: near.meaning, window: near.window! }, { meaning: far?.meaning ?? "unsure", window: far?.window ?? null }], floor.at(job), money)
     const shutAs = near.closed ?? far?.closed
-    const { plain: _, easy: ____, closed: __, hidden: ___, keep, ...rest } = heavy
+    const { plain: _, easy: ____, vouched: _____, closed: __, hidden: ___, keep, ...rest } = heavy
     const hidden = near.hidden || far?.hidden
     // where it starts, in the parts every action is kept by, and where it ends as a print beside them
     const identity = identify({ ...readWhat(near.identity), act: "drag", page: print(JSON.stringify([near.identity, far?.identity ?? ""]), "page") })
@@ -722,11 +725,11 @@ export function openAct(floor: Floor) {
     const limits = floor.limits()
     const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
     const told = (plain: boolean | undefined) => decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain }, floor.now())
-    const eased = reading.easy && job.eased?.has(siteOf(reading))
+    const eased = reading.easy && (reading.vouched || job.eased?.has(siteOf(reading)) || (floor.store.get("known", yesId(reading))?.times ?? 0) >= ENOUGH)
     let { outcome, reason, also } = told(reading.plain || eased)
     // asked of the gate itself, so that it is never offered where the gate would ask all the same
     const may = reading.easy && !eased && outcome === "ask" && !floor.firstRun(job) && told(true).outcome === "allow" ? true as const : undefined
-    if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
+    if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || reading.meaning !== "unsure" && job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
       reason = reading.meaning === "unsure" ? "unsure" : "needs_yes"
     }
@@ -734,6 +737,7 @@ export function openAct(floor: Floor) {
     return { outcome, reason, may }
   }
 
+  const yesId = ({ same }: Reading) => print(same, "said yes to")
   const siteOf = ({ where }: Reading) => (where.site ?? where.app).toLowerCase()
 
   function paidBefore(job: Going, { money, where }: Reading): number | undefined {
@@ -786,8 +790,8 @@ export function openAct(floor: Floor) {
       [reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, "found"], [reading.returns && "Pressing Return can pay here.", "found"],
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
-    const ahead = money || meaning === "pay" || reading.hidden || reading.priced ? undefined
-      : weighty.has(meaning) ? `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
+    const ahead = money || meaning === "pay" || reading.priced ? undefined
+      : weighty.has(meaning) ? reading.hidden ? undefined : `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
         : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job`
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
@@ -814,6 +818,7 @@ export function openAct(floor: Floor) {
           floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "ask", reason: "needs_press" })
           throw new Sorry("Please press it instead.")
         }
+        if (deed.may) floor.store.put("known", yesId(deed.reading), { name: "", times: yes ? (floor.store.get("known", yesId(deed.reading))?.times ?? 0) + 1 : 0 })
         if (yes && ahead && deed.may) (job.eased ??= new Set()).add(siteOf(deed.reading))
         else if (yes && ahead) allowAhead(deed.reading)
         const { meaning, to, where } = deed.reading
