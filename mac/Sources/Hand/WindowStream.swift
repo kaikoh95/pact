@@ -30,18 +30,21 @@ typealias MakeFrames = @Sendable (Profile, @escaping Sink, _ stopped: @escaping 
 final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   static let make: MakeFrames = { profile, sink, stopped in WindowStream(profile, sink: sink, stopped: stopped) }
   static let display: MakeFrames = { profile, sink, stopped in WindowStream(profile, sink: sink, stopped: stopped, whole: true) }
+  /// The same for the person themselves, with Pact's window, which a tap of theirs from afar can land on.
+  static let mine: MakeFrames = { profile, sink, stopped in WindowStream(profile, sink: sink, stopped: stopped, whole: true, mine: true) }
 
   private let profile: Profile
-  private let whole: Bool
+  private let whole, mine: Bool
   private let sink: Sink
   private let stopped: @Sendable () -> Void
   private let queue = DispatchQueue(label: "pact.stream")
   private let stream = OSAllocatedUnfairLock<SCStream?>(uncheckedState: nil)
   private let stops = OSAllocatedUnfairLock(initialState: 0)
 
-  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void, whole: Bool = false) {
+  private init(_ profile: Profile, sink: @escaping Sink, stopped: @escaping @Sendable () -> Void, whole: Bool = false, mine: Bool = false) {
     self.profile = profile
     self.whole = whole
+    self.mine = mine
     self.sink = sink
     self.stopped = stopped
   }
@@ -94,6 +97,13 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
   }
 
+  /// The main display without Pact's layer, which their own page draws for itself.
+  private static func withoutLayer() async throws -> SCContentFilter {
+    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false), layer = Windows.layer()
+    guard let display = all.displays.first(where: { $0.displayID == CGMainDisplayID() }) else { throw Sorry("Pact couldn't find the screen.") }
+    return SCContentFilter(display: display, excludingWindows: all.windows.filter { layer.contains($0.windowID) })
+  }
+
   static func picture(longest: Int) async throws -> (image: CGImage, scale: Double) {
     let filter = try await withoutPact()
     let size = filter.contentRect.size
@@ -121,7 +131,7 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     configuration.excludesCurrentProcessAudio = true
     if whole {
       configuration.showsCursor = true
-      return (try await Self.withoutPact(), configuration)
+      return (try await mine ? Self.withoutLayer() : Self.withoutPact(), configuration)
     }
     let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     guard let now = all.windows.first(where: { $0.windowID == window.id }),

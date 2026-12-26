@@ -62,7 +62,11 @@ actor Live {
   private static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
   private func found(_ watched: Watched) throws -> Seen {
-    if watched.screen, watched.whole { return try Whole.seen() }
+    if watched.screen, watched.whole {
+      var seen = try Whole.seen()
+      if watched.over { seen.over = Windows.layer().sorted() } // so that a layer that comes later is left out too
+      return seen
+    }
     var seen = try find(watched.window)
     if watched.over, !watched.screen { seen.over = over(seen) }
     return seen
@@ -130,7 +134,7 @@ actor Live {
     self.encoder = encoder
     (read, since, fresh) = (fields, then, true)
     let latest = latest, poke = Poke { [weak self] in Task { await self?.poked() } }
-    let made = (!watched.screen ? make : watched.whole ? WindowStream.display : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
+    let made = (!watched.screen ? make : watched.whole ? (watched.over ? WindowStream.mine : WindowStream.display) : LockStream.make)(Profile(width: size.width, height: size.height, rate: Self.rate, sound: false), { sample in
       guard case .picture(let buffer, let at) = sample else { return }
       latest.withLockUnchecked { $0 = $0.suffix(2) + [Latest(buffer: buffer, at: at.seconds, number: ($0.last?.number ?? 0) + 1)] }
       poke.now()

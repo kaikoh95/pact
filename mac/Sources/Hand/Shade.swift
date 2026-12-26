@@ -20,7 +20,8 @@ enum Shade {
 
   static func kind(_ entry: Windows.Entry, app: Windows.App?, listed: Bool, own: pid_t, layers: Set<CGWindowID>, black: Set<CGWindowID>, on screen: CGRect, mine: Bool = false) -> Kind {
     if entry.alpha <= 0 || !entry.frame.intersects(screen) || layers.contains(entry.id) { return .skip }
-    if entry.pid == own || app?.bundle == Windows.pact || black.contains(entry.id) { return .black }
+    if black.contains(entry.id) { return .black }
+    if entry.pid == own || app?.bundle == Windows.pact { return mine ? .shown : .black }
     // The Mac's own: its Dock and menu bar are shown, its prompts only to the person themselves, who may have to answer one from afar.
     guard let app, app.regular else {
       return !mine && (Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner)) ? .black : .shown

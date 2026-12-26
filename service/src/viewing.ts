@@ -25,7 +25,7 @@ export type Viewer = {
 
 /** you: the person, at the Mac's window or a browser of their own. shown: someone they show the whole screen for this visit. guest: anyone else they let in. */
 export type Who = "you" | "shown" | "guest"
-/** screen: the whole main display, without Pact's own windows. lock: the locked screen, to unlock it. window: only the job's window. */
+/** screen: the whole main display, without Pact's own window for all but the person. lock: the locked screen, to unlock it. window: only the job's window. */
 export type Picture = "screen" | "lock" | "window" | "nothing"
 
 /** What one viewer's picture of a job is, and so what their finger reaches.
