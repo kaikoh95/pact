@@ -117,6 +117,7 @@ export type Job = JobLine & {
   whole?: true
   shown?: true
   plan: PlanStep[]
+  goal?: string
   steps: Step[]
   chat: Message[]
   questions: Question[]

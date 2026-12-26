@@ -4,6 +4,7 @@
 
 - A job's page reads as one conversation: what you asked, what was said and the result, with the box to tell Pact more under it, above Why. Both scroll inside a set height.
 - Keyboard shortcuts go ahead without a question, except those that can quit, close, save, print, paste, undo or cut.
+- Pact stays with a job until its goal is reached. The plan says "Done when: …". Before it may give up it has to try another way, look up how it is done and ask you. An ability it lacks is named as "Pact can't do this yet: …".
 - Buttons such as "Continue roaming" are pressed without a question; a going-onward word no longer counts as agreeing to something.
 
 ## 0.1.20
