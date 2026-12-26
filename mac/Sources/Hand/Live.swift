@@ -7,7 +7,7 @@ import VideoToolbox
 import os
 
 actor Live {
-  typealias Places = @Sendable (Seen, Private, Off) async throws -> [Frame]
+  typealias Places = @Sendable (Seen, Private, Off, _ mine: Bool) async throws -> [Frame]
 
   private static let rate = 15, mostAsked = 6, kept = 120
   private static let readWithin = 0.25
@@ -49,10 +49,10 @@ actor Live {
     self.send = send
   }
 
-  static let places: Places = { seen, hidden, off in
+  static let places: Places = { seen, hidden, off, mine in
     if seen.id == Lock.window {
       if Lock.locked { return [] } // the locked screen shows dots by itself
-      return await Shade.read(on: seen.frame, black: [], off: off, hidden: hidden, within: .milliseconds(150)).black.map {
+      return await Shade.read(on: seen.frame, black: [], off: off, hidden: hidden, within: .milliseconds(150), mine: mine).black.map {
         Frame(x: $0.minX - seen.frame.minX, y: $0.minY - seen.frame.minY, w: $0.width, h: $0.height)
       }
     }
@@ -123,7 +123,7 @@ actor Live {
     let mine = turn
     let seen = try found(watched)
     let size = Self.size(of: seen.frame, longest: watched.longest)
-    let fields = try await places(seen, watched.hidden, watched.off), then = Self.now
+    let fields = try await places(seen, watched.hidden, watched.off, watched.over), then = Self.now
     let encoder = try await aside { try Encoder(width: size.width, height: size.height, rate: watched.rate) }
     guard mine == turn else { return }
     if let rate = self.watched?.rate, rate != watched.rate { encoder.set(rate: rate) }
@@ -173,7 +173,7 @@ actor Live {
         let ready = latest.withLockUnchecked({ $0.last { Self.now - $0.at >= hold && ($0.number > sent || fresh) } }) ?? oldest
         let one = ready
         let began = Self.now
-        let now = try await places(seen, watched.hidden, watched.off)
+        let now = try await places(seen, watched.hidden, watched.off, watched.over)
         try Task.checkCancellation()
         guard Self.now - began <= Self.readWithin else { return later() }
         // Where they were before the picture and where they are after it are both covered.

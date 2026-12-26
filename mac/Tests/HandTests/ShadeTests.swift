@@ -29,6 +29,14 @@ struct ShadeTests {
     #expect(kind(entry(2, 7, layer: 20), .init(bundle: "com.apple.dock", name: "Dock", regular: false)) == .shown)
   }
 
+  @Test func theMacsOwnPromptsAreShownOnlyToThePersonThemselves() {
+    let alert = Windows.App(bundle: "com.apple.UserNotificationCenter", name: "", regular: false)
+    for mine in [true, false] {
+      #expect(Shade.kind(entry(2, 6), app: alert, listed: false, own: 1, layers: [], black: [], on: screen, mine: mine) == (mine ? .shown : .black))
+      #expect(Shade.kind(entry(2, 6), app: safari, listed: true, own: 1, layers: [], black: [], on: screen, mine: mine) == .read)
+    }
+  }
+
   @Test func aWindowThatCouldNotBeReadIsBlackAndSoAreItsAppsMenus() {
     let window = entry(2, 5), menu = entry(3, 5, layer: 101, CGRect(x: 500, y: 0, width: 100, height: 100))
     #expect(Shade.black([(menu, .part), (window, .read)], fields: [:]) == [menu.frame, window.frame])

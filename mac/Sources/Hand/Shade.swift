@@ -18,12 +18,12 @@ enum Shade {
   /// How far a window in front is trusted to hide what is behind it: its corners are round.
   static let corner = 12.0
 
-  static func kind(_ entry: Windows.Entry, app: Windows.App?, listed: Bool, own: pid_t, layers: Set<CGWindowID>, black: Set<CGWindowID>, on screen: CGRect) -> Kind {
+  static func kind(_ entry: Windows.Entry, app: Windows.App?, listed: Bool, own: pid_t, layers: Set<CGWindowID>, black: Set<CGWindowID>, on screen: CGRect, mine: Bool = false) -> Kind {
     if entry.alpha <= 0 || !entry.frame.intersects(screen) || layers.contains(entry.id) { return .skip }
     if entry.pid == own || app?.bundle == Windows.pact || black.contains(entry.id) { return .black }
-    // The Mac's own: its prompts are black, its Dock and menu bar are shown.
+    // The Mac's own: its Dock and menu bar are shown, its prompts only to the person themselves, who may have to answer one from afar.
     guard let app, app.regular else {
-      return Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner) ? .black : .shown
+      return !mine && (Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner)) ? .black : .shown
     }
     return listed ? .read : .part
   }
@@ -72,11 +72,11 @@ enum Shade {
   }
 
   /// Every ordinary window on the screen is read at once, each within `limit`.
-  static func read(on screen: CGRect, black: Set<CGWindowID>, off: Off = Off([]), hidden: Private, within limit: Duration) async -> Read {
+  static func read(on screen: CGRect, black: Set<CGWindowID>, off: Off = Off([]), hidden: Private, within limit: Duration, mine: Bool = false) async -> Read {
     let entries = Windows.everything(), apps = Windows.apps(of: entries), own = getpid()
     let listed = Set(Windows.listed(entries, apps: apps, own: own, bundle: nil).map(\.id)), layers = Windows.layer()
     let black = black.union(entries.filter { off.has(app: apps[$0.pid]?.bundle ?? "", site: nil) }.map(\.id))
-    let planned = entries.map { ($0, kind($0, app: apps[$0.pid], listed: listed.contains($0.id), own: own, layers: layers, black: black, on: screen)) }
+    let planned = entries.map { ($0, kind($0, app: apps[$0.pid], listed: listed.contains($0.id), own: own, layers: layers, black: black, on: screen, mine: mine)) }
     typealias Got = (seen: Seen, nodes: [Node], controls: [Named])
     var windows: [CGWindowID: Got] = [:]
     await withTaskGroup(of: (CGWindowID, Got?).self) { group in

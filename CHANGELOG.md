@@ -6,6 +6,7 @@
 - Why? shows the latest step only. Open it for all of them, newest first, in a list that scrolls.
 - Saving a recording to a phone or another browser goes on where it was when the connection drops, and says when it waits for your Mac. Before, it started from nothing.
 - After a dropped connection Pact no longer says a recording is gone from your Mac when it is still there.
+- On your own phone or browser you see and can answer your Mac’s own pop-ups. Before, a black box lay over them. Your AI and people you let in still don’t see them.
 
 ## 0.1.23
 
