@@ -58,7 +58,8 @@ actor Service {
     let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
     process.executableURL = node
     // SIGUSR1 would open Node's inspector to any program of the same person. And it looks for packages in the app only.
-    process.arguments = ["--disable-sigusr1", "--no-global-search-paths", folder.appending(path: "service/src/main.ts").path, "--app"]
+    // Until Node ships V8 15.2, --maglev-osr can give wrong numbers from hot loops (nodejs/node#66457).
+    process.arguments = ["--no-maglev-osr", "--disable-sigusr1", "--no-global-search-paths", folder.appending(path: "service/src/main.ts").path, "--app"]
     process.currentDirectoryURL = folder
     process.environment = Surroundings.of(ProcessInfo.processInfo.environment, home: Surroundings.accountHome, pactHome: home)
     process.standardInput = input

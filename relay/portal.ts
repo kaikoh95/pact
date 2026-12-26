@@ -19,7 +19,7 @@ const client = process.env.PACT_PASSPORT_CLIENT
 const { PORTAL: _, ...signIn } = readSettings() ?? {}
 const local = await startLocal({ assets: served, ...client && { name: "localhost", port: 4281, vars: { ...signIn, PASSPORT_CLIENT: client } } })
 console.log(`The portal is at ${local.at}. ${client ? "Sign in there, or in" : "In"} Pact's pages, pair a browser to get a link to it.`)
-const service = spawn(process.execPath, [fileURLToPath(new URL("../service/src/main.ts", import.meta.url))], { cwd: root, stdio: "inherit", env: { ...process.env, PACT_PORTAL: local.at, ...(made.status === 0 && { PACT_VOICE: process.env.PACT_VOICE ?? voice }) } })
+const service = spawn(process.execPath, ["--no-maglev-osr", fileURLToPath(new URL("../service/src/main.ts", import.meta.url))], { cwd: root, stdio: "inherit", env: { ...process.env, PACT_PORTAL: local.at, ...(made.status === 0 && { PACT_VOICE: process.env.PACT_VOICE ?? voice }) } })
 // Ctrl-C reaches the service too, which closes by itself. The meeting point goes once it has.
 process.on("SIGINT", () => {})
 process.on("SIGTERM", () => service.kill("SIGTERM"))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- Pact runs on Node 26, which gets security fixes until 2029; Node 25 no longer did. A fault in Node that could give wrong numbers in long calculations is switched off.
+
 ## 0.1.21
 
 - Pact works on your whole desktop, in any app and across windows, instead of in one window at a time. One job uses the Mac at a time. The others wait in a queue and say which job they are after.

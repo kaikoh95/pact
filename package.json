@@ -8,21 +8,21 @@
   "author": "Kai Koh (https://kaikoh.io)",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=25"
+    "node": ">=26"
   },
   "scripts": {
-    "start": "node service/src/main.ts",
+    "start": "node --no-maglev-osr service/src/main.ts",
     "shop": "node shop/serve.ts",
     "portal": "node relay/portal.ts",
     "deploy:portal": "node relay/deploy.ts",
     "build": "vite build pages",
     "types": "tsc --noEmit",
-    "test": "node --test --test-timeout=60000 'engine/test/*.test.ts' 'sealed/test/*.test.ts' 'service/test/*.test.ts' 'pages/test/*.test.ts'",
+    "test": "node --no-maglev-osr --test --test-timeout=60000 'engine/test/*.test.ts' 'sealed/test/*.test.ts' 'service/test/*.test.ts' 'pages/test/*.test.ts'",
     "lint": "oxlint engine service pages/src pages/test relay sealed shop",
     "check": "pnpm types && pnpm lint && pnpm test"
   },
   "devDependencies": {
-    "@types/node": "^25.9.13",
+    "@types/node": "^26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/ws": "8.18.2",

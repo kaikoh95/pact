@@ -2,7 +2,7 @@
 
 One page: pick Dew, Ember or Fern, watch a job go from asking to done, then watch the film. TypeScript and CSS in `src/`, static files in `public/`. It is all static: the site has no server code of its own. The email form posts from the page straight to a Supabase function, [`pact.register_interest`](../supabase/README.md).
 
-It needs Node 25 or newer and pnpm.
+It needs Node 26 or newer and pnpm.
 
     pnpm install
     node serve.ts    # http://127.0.0.1:4173

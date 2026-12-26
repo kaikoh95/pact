@@ -18,14 +18,14 @@ esac
 node=""
 while IFS= read -r candidate; do
   [[ -x "$candidate" ]] || continue
-  [[ "$("$candidate" -p 'process.versions.node.split(".")[0]')" == 25 ]] || continue
+  [[ "$("$candidate" -p 'process.versions.node.split(".")[0]')" == 26 ]] || continue
   real="$("$candidate" -p 'process.execPath')"
   if otool -L "$real" | tail -n +2 | grep -Eqv '^[[:space:]]+/(usr/lib|System)/'; then continue; fi
   [[ -s "$(dirname "$real")/../LICENSE" ]] || continue
   node="$real"
   break
 done < <(if [[ -n "${PACT_NODE:-}" ]]; then echo "$PACT_NODE"; else type -ap node; fi)
-[[ -n "$node" ]] || { echo "No Node 25 that uses only the Mac's own libraries and has its LICENSE. Set PACT_NODE to one from nodejs.org." >&2; exit 1; }
+[[ -n "$node" ]] || { echo "No Node 26 that uses only the Mac's own libraries and has its LICENSE. Set PACT_NODE to one from nodejs.org." >&2; exit 1; }
 
 stage="$out/.build"
 rm -rf "$stage"
@@ -59,10 +59,10 @@ plist_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' 
 pack_version="$("$contents/MacOS/node" -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$resources/package.json")"
 [[ -n "$plist_version" && "$plist_version" == "$pack_version" ]] || { echo "The app says two versions: Info.plist $plist_version, package.json $pack_version." >&2; exit 1; }
 
-said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths "$resources/service/src/main.ts" --app)" || true
+said="$(printf '{"secret":"only-to-see-that-it-starts"}\n' | PACT_HOME="$stage/home" "$contents/MacOS/node" --no-maglev-osr --disable-sigusr1 --no-global-search-paths "$resources/service/src/main.ts" --app)" || true
 [[ "$said" == *'"ready"'* ]] || { echo "The packed service doesn't start." >&2; exit 1; }
 
-"$contents/MacOS/node" --disable-sigusr1 --no-global-search-paths --experimental-import-meta-resolve "$here/check-native.mjs" "$resources"
+"$contents/MacOS/node" --no-maglev-osr --disable-sigusr1 --no-global-search-paths --experimental-import-meta-resolve "$here/check-native.mjs" "$resources"
 
 # macOS goes by the app's requirement: a new app has to meet the old one's, or the permissions are lost.
 if [[ -d "$out/Pact.app" ]]; then

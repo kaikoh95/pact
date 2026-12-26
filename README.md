@@ -37,7 +37,7 @@ weren't asked to pay, Pact tells you.
 
 ## Build and start it on a Mac
 
-You need macOS 15 or newer, [Node](https://nodejs.org) 25, [pnpm](https://pnpm.io) 10 and, for the app, Swift 6.2
+You need macOS 15 or newer, [Node](https://nodejs.org) 26, [pnpm](https://pnpm.io) 10 and, for the app, Swift 6.2
 (Xcode or its command line tools).
 
 ```sh
