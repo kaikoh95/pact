@@ -110,15 +110,19 @@ export function useSaying(): { line: string; needs: boolean; mood: Mood; small: 
   }
 }
 
-function useScrolled() {
-  const [scrolled, setScrolled] = useState(false)
+export function useScrolledDown() {
+  const [down, setDown] = useState(false)
   useEffect(() => {
-    const look = () => setScrolled(scrollY > 24)
-    look()
+    let last = scrollY
+    const look = () => {
+      if (Math.abs(scrollY - last) < 8) return
+      setDown(scrollY > last && scrollY > 80)
+      last = scrollY
+    }
     addEventListener("scroll", look, { passive: true })
     return () => removeEventListener("scroll", look)
   }, [])
-  return scrolled
+  return down
 }
 
 export function Home() {
@@ -132,12 +136,11 @@ export function Home() {
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
-  const aside = useScrolled() && !open
   const news = useNews(usePath(), (path) => (setOpen(false), go(path)))
   if (!me || !said || shownLarge) return null
   const words = pill(said, news.lasting)
   return (
-    <Circle aside={aside} kind={me.avatar} name={me.pact} line={words.line} more={newCount(news.fresh)} needs={said.needs} mood={said.mood} small={said.small} quiet={words.quiet} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={words.line} more={newCount(news.fresh)} needs={said.needs} mood={said.mood} small={said.small} quiet={words.quiet} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}

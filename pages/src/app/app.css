@@ -139,8 +139,13 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 
 @media (max-width: 61.99em) {
   #root { grid-template-columns: minmax(0, 1fr); align-content: start }
-  .rail { position: static; flex-direction: row; justify-content: space-between; align-items: center; height: auto; overflow: visible; padding: 14px 12px 0; border: 0 }
+  .rail { position: sticky; z-index: 9; top: 0; background: var(--sheet); flex-direction: row; justify-content: space-between; align-items: center; height: auto; overflow: visible; padding: 14px 12px 0; border: 0 }
   .rail-end { margin: 0; padding: 0 }
+  .rail { padding-bottom: 8px; transition: background-color .2s }
+  .rail > .rail-top > *, .rail > .rail-end { transition: translate .2s, opacity .2s }
+  .rail[data-away] { background: transparent; pointer-events: none }
+  .rail[data-away] > .rail-top > *, .rail[data-away] > .rail-end { translate: 0 -120%; opacity: 0 }
+  .rail[data-away] nav { pointer-events: auto }
   .rail .menu-list, .rail .theme > .problem { top: calc(100% + 8px); bottom: auto; left: auto; right: 0 }
   .rail nav { position: fixed; z-index: 12; inset: auto 0 0; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet) }
   .rail nav ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) }

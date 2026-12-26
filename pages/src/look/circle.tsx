@@ -27,12 +27,11 @@ type Props = {
   presence?: Presence
   open: boolean
   onOpen: (open: boolean) => void
-  aside?: boolean
   onFront?: () => void
   children?: ReactNode
 }
 
-export function Circle({ kind, name, line, more, needs, mood, small, quiet, size, presence = "solid", aside, open, onOpen, onFront, children }: Props) {
+export function Circle({ kind, name, line, more, needs, mood, small, quiet, size, presence = "solid", open, onOpen, onFront, children }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const press = () => {
     if (presence === "behind" && onFront) return onFront()
@@ -55,7 +54,7 @@ export function Circle({ kind, name, line, more, needs, mood, small, quiet, size
   }, [open, onOpen])
 
   return (
-    <div className="home" ref={root} data-presence={presence} data-aside={aside || undefined} inert={aside || undefined} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} style={{ "--face": `${size ?? (small ? 56 : 72)}px` } as CSSProperties}>
+    <div className="home" ref={root} data-presence={presence} data-small={small || undefined} data-quiet={(quiet && !open) || undefined} style={{ "--face": `${size ?? (small ? 56 : 72)}px` } as CSSProperties}>
       <button type="button" className="circle" data-kind={kind} data-out={mood === "away" || undefined} aria-label={`${name}, open the list`} aria-expanded={open} onClick={press} style={size ? { width: size, height: size } : undefined}>
         <OwnFace kind={kind} mood={mood} size={size ? size - 6 : small ? 52 : 68} />
       </button>

@@ -10,7 +10,7 @@ import { CallKeeper, CallPage } from "./call.tsx"
 import { Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
 import { ClosingAsk, UPDATING, useUpdating } from "./closing.tsx"
-import { Home } from "./home.tsx"
+import { Home, useScrolledDown } from "./home.tsx"
 import { JobPage } from "./job.tsx"
 import { LEARNINGS } from "./learnings.tsx"
 import { Limits } from "./limits.tsx"
@@ -58,11 +58,12 @@ function Rail({ path }: { path: string }) {
   const unseen = unseenIn(useView("circles")).lines
   const news = useView("promises")?.news ?? 0
   const [passport, setPassport] = useState(false)
+  const away = useScrolledDown()
   const [, first, id] = path.split("/")
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
   const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" ? "/circles" : `/${first}`
   return (
-    <header className="rail">
+    <header className="rail" data-away={away || undefined}>
       <div className="rail-top">
         <Link to="/" className="brand">
           <Logo />
