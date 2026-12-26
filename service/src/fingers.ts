@@ -1,7 +1,7 @@
 // The clipboard goes straight through: never kept, logged or said to anyone here.
 import { setTimeout as sleep } from "node:timers/promises"
 import type { Commands, Finger } from "./contract.ts"
-import { LOCK_SCREEN, type Did, type Do } from "./hand.ts"
+import { SCREEN as LOCK_SCREEN, type Did, type Do } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry } from "./line.ts"
@@ -149,7 +149,7 @@ export function openFingers(o: { hands: Hands; jobs: Pick<Jobs, "window" | "hold
           return
         }
         const answer = await o.hands.ask("type", { window, words, secret: true, blank: privateNames }).catch(() => undefined)
-        if (!answer?.did) throw new Sorry(answer?.why === "covered" ? PROMPT : PRIVATE)
+        if (!answer?.did) throw new Sorry(answer?.why === "gone" ? PROMPT : PRIVATE)
       })
     },
 

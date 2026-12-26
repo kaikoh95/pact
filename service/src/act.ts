@@ -872,21 +872,20 @@ export function openAct(floor: Floor) {
   }
 
   /** The request is sent before this function first waits, so nothing can come between the last check and the hands. */
-  async function perform(job: Going, wanted: Wanted, deed: Deed, borrow: boolean): Promise<Performed> {
+  async function perform(job: Going, wanted: Wanted, deed: Deed): Promise<Performed> {
     const window = deed.reading.window!
     const mark = deed.reading.control?.mark
     const hands = floor.hands
     const press = wanted.act === "press" || (wanted.act === "point" && mark !== undefined && wanted.times !== 2 && !wanted.right)
-    const lent = borrow ? { borrow } : {}
     const sent: Promise<Did> =
       press ? hands.ask("press", { window, mark: mark! })
-        : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option, ...lent })
+        : wanted.act === "choose" ? hands.ask("choose", { window, mark: mark!, option: wanted.option })
           : wanted.act === "point" ? hands.ask("point", {
             window, ...(mark !== undefined && { mark }), at: place(job, wanted.at, deed.reading),
             ...(wanted.times && { times: wanted.times }), ...(wanted.right && { right: true }),
           })
-            : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add, ...lent })
-              : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys, ...lent })
+            : wanted.act === "type" ? hands.ask("type", { window, ...(mark !== undefined && { mark }), words: wanted.words, clear: !wanted.add })
+              : wanted.act === "keys" ? hands.ask("keys", { window, keys: wanted.keys })
                 : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
     deed.sent = true
     if (wanted.act === "type") job.typed = mark
@@ -895,10 +894,6 @@ export function openAct(floor: Floor) {
     floor.save(job)
     let did: Did
     try { did = await sent } catch { did = { did: false, why: "unsure" } }
-    if (!did.did && (did.why === "busy" || did.why === "away")) {
-      delete deed.sent
-      return { did: false, why: did.why }
-    }
     const result: Result = did.did ? "done" : did.why === "unsure" ? "unknown" : "failed"
     if (did.did && chose && mark !== undefined) setHere.set(job, (setHere.get(job) ?? new Set()).add(setKey(window, mark)))
     return { result, ...(!did.did && { why: did.why as Exclude<typeof did.why, Waits>, ...(did.options && { options: did.options }) }) }
@@ -1296,7 +1291,7 @@ export function openAct(floor: Floor) {
 
     const before = job.text
     return go(job, wanted, reading, taken, signal, async (deed, still) => {
-      const sent = await borrowing(job, taken, signal, from.window.app, borrow => perform(job, wanted, deed, borrow), still)
+      const sent = await borrowing(job, taken, signal, from.window.app, () => perform(job, wanted, deed), still)
       if ("stop" in sent) return abandoned(job, deed, sent.stop)
       const { result, why, options } = sent.got as Exclude<Performed, { did: false }>
       if (why === "locked") floor.locked()
@@ -1311,7 +1306,7 @@ export function openAct(floor: Floor) {
       const mark = deed.reading.control?.mark
       const listed = options && sight?.controls.some(one => one.mark === mark) ? mark : undefined
       const words = deed.unpaid ? answers.notPaid : listed ? answers.noOption : result === "unknown" ? answers.unknown
-        : why ? { gone: answers.gone, covered: answers.covered, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
+        : why ? { gone: answers.gone, theirs: answers.tookOver, off: answers.off, secret: answers.private, "not allowed": answers.notAllowed, locked: answers.gone, unsure: answers.unknown }[why]
           : job.taken.n !== taken ? answers.handedBack : sight && shown(sight) === before ? answers.same : undefined
       const told = listed ? clean({ ...sight!, controls: sight!.controls.map(one => one.mark === listed ? { ...one, options } : one) }) : sight
       const because: Why | undefined = how !== "not done" ? undefined : why === "secret" || why === "not allowed" ? "refused" : "gone"
@@ -1367,9 +1362,9 @@ export function openAct(floor: Floor) {
       let result: Result = "done"
       try {
         // the hands say busy or away by failing, since there is no window to answer with
-        const open = (borrow: boolean) => {
+        const open = () => {
           deed.sent = true
-          return floor.hands.ask("open", { ...details, ...(borrow && { borrow }) })
+          return floor.hands.ask("open", details)
             .catch((error: unknown) => {
               if (error instanceof Sorry && (error.message === "busy" || error.message === "away")) {
                 delete deed.sent
@@ -1424,11 +1419,11 @@ export function openAct(floor: Floor) {
       const { windows } = await floor.hands.ask("windows", {}, { signal })
       const shut = windows.filter(one => closed({ app: one.bundle, ...(hostOf(one.url) && { site: hostOf(one.url)! }) }, one.url))
       const window = job.windows.at(-1)
-      const seen = await floor.hands.ask("screenLook", { longest: PICTURE, black: shut.map(one => one.id), ...(window !== undefined && { window }), blank: privateNames }, { signal })
+      const seen = await floor.hands.ask("screenLook", { longest: PICTURE, black: shut.map(one => one.id), blank: privateNames, ...(window !== undefined && { tags: window }) }, { signal })
       if (job.taken.n !== taken || theirs(job)) return "taken"
       const id = newId()
       floor.store.anyway("step", id, { id, words: "Looked at the whole screen", who: "pact", at: floor.now(), state: "done" }, job.id)
-      return seen
+      return { picture: seen.picture, front: seen.windows.map(({ app, title }) => ({ app, title })) }
     } catch {
       return signal.aborted || job.taken.n !== taken ? "taken" : "failed"
     }

@@ -25,7 +25,6 @@ public struct Window: Codable, Equatable, Sendable {
   public var url: String?
   public var frame: Frame
   public var front: Bool
-  public var covered: Bool?
   public init(id: Int, app: String, bundle: String, title: String, url: String? = nil, frame: Frame, front: Bool) {
     self.id = id; self.app = app; self.bundle = bundle; self.title = title; self.url = url; self.frame = frame; self.front = front
   }
@@ -64,9 +63,22 @@ public struct Over: Codable, Equatable, Sendable {
 }
 
 public struct ScreenSight: Codable, Sendable {
-  public struct Front: Codable, Sendable { public var app, title: String }
   public var picture: String
-  public var front: [Front]
+  public var scale: Double
+  public var windows: [Window]
+}
+
+public struct Under: Codable, Equatable, Sendable {
+  public var window: Int?
+  public var system, own: Bool?
+  public init(window: Int?, system: Bool? = nil, own: Bool? = nil) { (self.window, self.system, self.own) = (window, system, own) }
+  private enum Key: String, CodingKey { case window, system, own }
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: Key.self)
+    try values.encode(window, forKey: .window) // null is part of the answer
+    try values.encodeIfPresent(system, forKey: .system)
+    try values.encodeIfPresent(own, forKey: .own)
+  }
 }
 
 public struct Sight: Codable, Sendable {
@@ -84,7 +96,19 @@ public struct Sight: Codable, Sendable {
 }
 
 public enum How: String, Codable, Sendable { case press, pointer, value, keys, scroll }
-public enum WhyNot: String, Codable, Sendable { case gone, covered, off, secret, notAllowed = "not allowed", locked, unsure, busy, away }
+public enum WhyNot: String, Codable, Sendable {
+  case gone, off, secret, notAllowed = "not allowed", locked, unsure, theirs
+  // Not in the contract any more, and never sent: what acts on a window that isn't in front still tells them apart.
+  case covered, busy, away
+
+  var sent: WhyNot {
+    switch self {
+    case .covered, .away: .gone
+    case .busy: .theirs
+    default: self
+    }
+  }
+}
 
 public enum Did: Codable, Equatable, Sendable {
   case did(How)
@@ -107,17 +131,17 @@ public enum Did: Codable, Equatable, Sendable {
       try values.encode(how, forKey: .how)
     case .not(let why, let options):
       try values.encode(false, forKey: .did)
-      try values.encode(why, forKey: .why)
+      try values.encode(why.sent, forKey: .why)
       try values.encodeIfPresent(options, forKey: .options)
     }
   }
 }
 
 public enum Told: Codable, Equatable, Sendable {
-  public enum Touch: String, Codable, Sendable { case click, type, scroll }
+  public enum Theirs: String, Codable, Sendable { case move, use }
   public enum Ended: String, Codable, Sendable { case disk, sleep, gone }
 
-  case touched(window: Int, how: Touch)
+  case theirs(how: Theirs)
   case switches(see: Bool, click: Bool, mic: Bool)
   case changed(window: Int)
   case front(window: Int?)
@@ -126,18 +150,16 @@ public enum Told: Codable, Equatable, Sendable {
   case awake(awake: Bool, locked: Bool)
   case recordingEnded(file: String, why: Ended)
   case downloaded(part: String, file: String, from: String)
-  case usable(window: Int)
-  case covered(window: Int, covered: Bool)
 
-  private enum Kind: String, Codable, CaseIterable { case touched, switches, changed, front, gone, opened, awake, recordingEnded, usable, downloaded, covered }
+  private enum Kind: String, Codable, CaseIterable { case theirs, switches, changed, front, gone, opened, awake, recordingEnded, downloaded }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
 
-  private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why, part, from, covered }
+  private enum Key: String, CodingKey { case told, window, how, see, click, mic, awake, locked, file, why, part, from }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: Key.self)
     func read<T: Decodable>(_ key: Key) throws -> T { try values.decode(T.self, forKey: key) }
     switch try read(.told) as Kind {
-    case .touched: self = .touched(window: try read(.window), how: try read(.how))
+    case .theirs: self = .theirs(how: try read(.how))
     case .switches: self = .switches(see: try read(.see), click: try read(.click), mic: try read(.mic))
     case .changed: self = .changed(window: try read(.window))
     case .front: self = .front(window: try values.decodeIfPresent(Int.self, forKey: .window))
@@ -145,8 +167,6 @@ public enum Told: Codable, Equatable, Sendable {
     case .opened: self = .opened(window: try read(.window))
     case .awake: self = .awake(awake: try read(.awake), locked: try read(.locked))
     case .recordingEnded: self = .recordingEnded(file: try read(.file), why: try read(.why))
-    case .usable: self = .usable(window: try read(.window))
-    case .covered: self = .covered(window: try read(.window), covered: try read(.covered))
     case .downloaded: self = .downloaded(part: try read(.part), file: try read(.file), from: try read(.from))
     }
   }
@@ -154,16 +174,13 @@ public enum Told: Codable, Equatable, Sendable {
     var values = encoder.container(keyedBy: Key.self)
     func write(_ kind: Kind) throws { try values.encode(kind, forKey: .told) }
     switch self {
-    case .touched(let window, let how):
-      try write(.touched); try values.encode(window, forKey: .window); try values.encode(how, forKey: .how)
+    case .theirs(let how): try write(.theirs); try values.encode(how, forKey: .how)
     case .switches(let see, let click, let mic):
       try write(.switches); try values.encode(see, forKey: .see); try values.encode(click, forKey: .click); try values.encode(mic, forKey: .mic)
     case .changed(let window): try write(.changed); try values.encode(window, forKey: .window)
     case .front(let window): try write(.front); try values.encode(window, forKey: .window) // null is part of the news
     case .gone(let window): try write(.gone); try values.encode(window, forKey: .window)
     case .downloaded(let part, let file, let from): try write(.downloaded); try values.encode(part, forKey: .part); try values.encode(file, forKey: .file); try values.encode(from, forKey: .from)
-    case .usable(let window): try write(.usable); try values.encode(window, forKey: .window)
-    case .covered(let window, let covered): try write(.covered); try values.encode(window, forKey: .window); try values.encode(covered, forKey: .covered)
     case .opened(let window): try write(.opened); try values.encode(window, forKey: .window)
     case .awake(let awake, let locked):
       try write(.awake); try values.encode(awake, forKey: .awake); try values.encode(locked, forKey: .locked)
@@ -176,7 +193,7 @@ public enum Told: Codable, Equatable, Sendable {
 public enum Ask {
   public struct Windows: Decodable, Sendable { public var bundle: String? }
   public struct Nothing: Decodable, Sendable {}
-  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var borrow: Bool?; public var clean: Clean? }
+  public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var clean: Clean? }
   public struct Clean: Decodable, Sendable { public var part: String; public var door: Int; public var folder: String }
   public struct CleanEnd: Decodable, Sendable { public var part: String }
   public struct See: Decodable, Sendable {
@@ -185,16 +202,17 @@ public enum Ask {
   }
   public struct Glance: Decodable, Sendable { public var window: Int; public var at: Frame }
   public struct Press: Decodable, Sendable { public var window: Int; public var mark: String }
-  public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String; public var borrow: Bool? }
+  public struct Choose: Decodable, Sendable { public var window: Int; public var mark, option: String }
   public struct Point: Decodable, Sendable { public var window: Int; public var at: [Double]; public var times: Int?; public var again: Bool?; public var right: Bool?; public var seen: Double?; public var mark: String? }
-  public struct Drag: Decodable, Sendable { public var window: Int; public var from, to: [Double]; public var seen: Double? }
-  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear, borrow: Bool?; public var secret: Bool?; public var blank: [String]? }
-  public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String; public var borrow: Bool? }
+  public struct Drag: Decodable, Sendable { public var window: Int; public var from, to: [Double]; public var hold, seen: Double? }
+  public struct Hold: Decodable, Sendable { public var window: Int; public var keys: String; public var ms: Double }
+  public struct Under: Decodable, Sendable { public var at: [Double] }
+  public struct Type_: Decodable, Sendable { public var window: Int; public var mark: String?; public var words: String; public var clear: Bool?; public var secret: Bool?; public var blank: [String]? }
+  public struct Keys: Decodable, Sendable { public var window: Int; public var keys: String }
   public struct Scroll: Decodable, Sendable { public var window: Int; public var mark: String?; public var by: [Double]; public var at: [Double]? }
   public struct OneWindow: Decodable, Sendable { public var window: Int }
-  public struct Watch: Decodable, Sendable { public var windows: [Int] }
-  public struct Stage: Decodable, Sendable { public var window: Int? }
-  public struct Record: Decodable, Sendable { public var window: Int; public var file: String }
+  public struct Watch: Decodable, Sendable { public var window: Int? }
+  public struct Stage: Decodable, Sendable { public var on: Bool }
   public struct File: Decodable, Sendable { public var file: String }
   public struct OpenSwitch: Decodable, Sendable {
     public enum Which: String, Decodable, Sendable { case see, click, mic }
@@ -205,7 +223,7 @@ public enum Ask {
   public struct Trash: Decodable, Sendable { public var files: [String] }
   public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool? }
   public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String? }
-  public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var window: Int?; public var blank: [String] }
+  public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var blank: [String]; public var tags: Int? }
   public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
   public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? }
@@ -218,11 +236,11 @@ public struct Unread: Error { public let id: Int? }
 public enum Request: Sendable {
   case windows(Ask.Windows), apps, open(Ask.Open), see(Ask.See), glance(Ask.Glance), press(Ask.Press), choose(Ask.Choose)
   case point(Ask.Point), type(Ask.Type_), keys(Ask.Keys), scroll(Ask.Scroll), front(Ask.OneWindow), watch(Ask.Watch), stage(Ask.Stage)
-  case record(Ask.Record), recordNext(Ask.Record), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
+  case record(Ask.File), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
   case cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
   case stay(Ask.Stay), login(Ask.Login)
-  case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag)
+  case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag), hold(Ask.Hold), under(Ask.Under)
   case unlock(Ask.Unlock)
   case screen(Ask.Screen), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
 
@@ -235,7 +253,7 @@ public enum Request: Sendable {
     "windows": with(Request.windows), "apps": with { (_: Ask.Nothing) in .apps }, "open": with(Request.open), "see": with(Request.see),
     "glance": with(Request.glance), "press": with(Request.press), "choose": with(Request.choose), "point": with(Request.point),
     "type": with(Request.type), "keys": with(Request.keys), "scroll": with(Request.scroll), "front": with(Request.front),
-    "watch": with(Request.watch), "stage": with(Request.stage), "record": with(Request.record), "recordNext": with(Request.recordNext),
+    "watch": with(Request.watch), "stage": with(Request.stage), "record": with(Request.record), "hold": with(Request.hold), "under": with(Request.under),
     "recordEnd": with(Request.recordEnd), "switches": with { (_: Ask.Nothing) in .switches }, "openSwitch": with(Request.openSwitch),
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
@@ -266,13 +284,13 @@ public enum Request: Sendable {
     case .choose(let a): a.window
     case .point(let a): a.window
     case .drag(let a): a.window
+    case .hold(let a): a.window
     case .type(let a): a.window
     case .keys(let a): a.window
     case .scroll(let a): a.window
     case .front(let a): a.window
-    case .record(let a), .recordNext(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .recordEnd, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
+    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

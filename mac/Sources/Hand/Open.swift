@@ -67,7 +67,7 @@ extension Opening {
       let opened = window, was = theirs
       let giveBack: @Sendable () -> Void = { if let was, was.window != opened, mac.front() == was.pid { mac.makeMain(was.window) } }
       do {
-        try await go(url, in: window, ask.borrow ?? false, mac.name(bundle), mac, sent: giveBack)
+        try await go(url, in: window, false, mac.name(bundle), mac, sent: giveBack)
       } catch let error {
         giveBack()
         if error is BusyThere { throw Busy(window: given ?? typingIn ?? window, given: given != nil) }

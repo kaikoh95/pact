@@ -17,7 +17,6 @@ actor Watch {
   private var showingRecording: Set<CGWindowID> = []
   private var apps: [pid_t: App] = [:]
   private var front = FrontNews()
-  private var covered = CoveredNews()
   private var pace = Pace(gap: .milliseconds(250))
   private var lookingSoon = false
   private var turns: Task<Void, Never>?
@@ -287,7 +286,6 @@ actor Watch {
 
   private func lookAtFront() {
     let top = Windows.order().first.map(Int.init), watched = watched.withLock { $0 }, numbers = Set(watched.map(Int.init))
-    covered.saw(covered: Set(Windows.covered(among: watched).map(Int.init)), watched: numbers).forEach(say)
     guard let news = front.saw(top: top, watched: numbers) else { return }
     say(news)
     for id in watched { follow(id) }

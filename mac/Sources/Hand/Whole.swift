@@ -71,7 +71,7 @@ enum Whole {
     guard !Lock.locked else { throw Sorry("Your Mac is locked.") }
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
     var fields: [CGRect] = []
-    if let window = ask.window, let seen = try? Windows.find(window) {
+    if let window = ask.tags, let seen = try? Windows.find(window) {
       let hidden = try Private(ask.blank)
       if let nodes = try? await Tree.read(seen, all: false) {
         fields = Naming.controls(nodes, in: seen.frame, all: false).filter(hidden.hides).map {
@@ -80,7 +80,7 @@ enum Whole {
       } else { fields = [seen.frame] }
     }
     let display = CGMainDisplayID(), screen = CGDisplayBounds(display)
-    let (black, front) = Windows.onWholeScreen(black: Set(ask.black.compactMap(CGWindowID.init(exactly:))))
+    let black = Windows.blackOnWholeScreen(Set(ask.black.compactMap(CGWindowID.init(exactly:))))
     guard let image = LockStream.capture?(display)?.takeRetainedValue() else { throw Sorry("Pact couldn't take a picture of the screen.") }
     let scale = min(Double(image.width) / screen.width, Double(max(1, ask.longest)) / max(screen.width, screen.height))
     let width = max(2, Int(screen.width * scale)), height = max(2, Int(screen.height * scale))
@@ -96,7 +96,7 @@ enum Whole {
       let part = frame.offsetBy(dx: -screen.minX, dy: -screen.minY)
       context.fill(CGRect(x: part.minX * scale, y: Double(height) - part.maxY * scale, width: part.width * scale, height: part.height * scale).integral)
     }
-    return ScreenSight(picture: Picture.jpeg(context.makeImage()!).base64EncodedString(), front: front)
+    return ScreenSight(picture: Picture.jpeg(context.makeImage()!).base64EncodedString(), scale: scale, windows: Windows.list(bundle: nil))
   }
 }
 

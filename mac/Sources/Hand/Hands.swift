@@ -130,7 +130,11 @@ public actor Hands {
     case .press(let ask): return try await act { try await Acts.press(ask, marks: marks) }
     case .choose(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.choose(ask, marks: marks) })
     case .point(let ask): return try await act { try await stillThere(ask.window, ask.seen, ask.at) ? Acts.point(ask, marks: marks) : .not(.gone) }
-    case .drag(let ask): return try await act { try await stillThere(ask.window, ask.seen, ask.from) ? Acts.drag(ask) : .not(.gone) }
+    case .drag(let ask):
+      guard ask.hold == nil else { return Did.not(.unsure) }
+      return try await act { try await stillThere(ask.window, ask.seen, ask.from) ? Acts.drag(ask) : .not(.gone) }
+    case .hold: return Did.not(.unsure)
+    case .under: throw Self.notYet
     case .type(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.type(ask, marks: marks) })
     case .keys(let ask): return try await tellWhenUsable(ask.window, after: act { try await Acts.keys(ask) })
     case .scroll(let ask): return try await act { try await Acts.scroll(ask, marks: marks) }
@@ -152,14 +156,13 @@ public actor Hands {
     case .pick: return ["files": await Files.pick()]
     case .textOf(let ask): return ["pages": try Files.text(of: ask.file)]
     case .watch(let ask):
-      if ask.windows.isEmpty { await marks.reset() }
-      await watching.watch(ask.windows)
+      if ask.window == nil { await marks.reset() }
+      await watching.watch(ask.window.map { [$0] } ?? [])
       return Nothing()
     case .stage(let ask):
-      try await layer(over: ask.window)
+      try await layer(on: ask.on)
       return Nothing()
-    case .record(let ask): return ["started": try await watching.record(try Windows.find(ask.window), file: ask.file)]
-    case .recordNext(let ask): try await watching.recordings.next(ask.file, try Windows.find(ask.window)); return Nothing()
+    case .record: throw Self.notYet
     case .recordEnd(let ask): return try await watching.recordings.end(ask.file)
     case .switches: return await watching.state()
     case .openSwitch(let ask): await watching.switches.open(ask.which); return Nothing()
@@ -224,14 +227,9 @@ public actor Hands {
 extension Hands {
   public func onStage(_ show: @escaping @Sendable (Seen?) async -> Void) { stage = show }
 
-  private func layer(over window: Int?) async throws {
+  private func layer(on: Bool) async throws {
     guard let stage else { throw Self.notYet }
-    do {
-      await stage(try window.map(Windows.find))
-    } catch {
-      await stage(nil)
-      throw error
-    }
+    await stage(on ? Seen(id: 0, pid: 0, bundle: "", frame: CGDisplayBounds(CGMainDisplayID())) : nil)
   }
 }
 

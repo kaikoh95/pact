@@ -1,6 +1,6 @@
 // The window answers each picture with its number (u32). An empty message asks whether the Mac is there, and gets one back.
 import { openDirect } from "./direct.ts"
-import { LOCK_SCREEN } from "./hand.ts"
+import { SCREEN } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { Sorry, type Wire } from "./line.ts"
@@ -36,8 +36,8 @@ export function openViewing(o: {
 
     const wholeOf = (job: string) => job === YOUR_MAC ? ownScreen(reach) && !o.jobs.locked?.()
       : !o.jobs.unlocking?.(job) && !!o.jobs.whole?.(job) && (reach.whole ? reach.whole(job) : reach.may("screen", { job, on: true }) && reach.may("enter", { job }))
-    const windowOf = (job: string) => job === YOUR_MAC ? (ownScreen(reach) ? LOCK_SCREEN : undefined)
-      : (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? LOCK_SCREEN : o.jobs.window(job)
+    const windowOf = (job: string) => job === YOUR_MAC ? (ownScreen(reach) ? SCREEN : undefined)
+      : (o.jobs.unlocking?.(job) && reach.may("enter", { job })) || wholeOf(job) ? SCREEN : o.jobs.window(job)
 
     function stop() {
       const was = now

@@ -59,7 +59,9 @@
   },
   "job": {
     "visitMinutes": 240,
-    "recipeSteps": 200
+    "recipeSteps": 200,
+    "quietSeconds": 5,
+    "noticeSeconds": 3
   },
   "app": {
     "codeSeconds": 120,

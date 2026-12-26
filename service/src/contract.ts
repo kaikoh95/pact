@@ -112,7 +112,7 @@ export type Job = JobLine & {
   wish: string
   ai: string
   control: "pact" | "you" | "friend"
-  covered?: true
+  resumes?: number // ms since 1970 when Pact carries on by itself, while it counts down to that
   unlocking?: true
   whole?: true
   shown?: true

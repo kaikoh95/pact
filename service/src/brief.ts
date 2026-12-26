@@ -286,7 +286,6 @@ export const answers = {
   gone: "That was no longer there, so nothing was done. Here is the window now.",
   roomNo: "The group said no. Don't look for another way to do the same thing. Go on with the rest, or finish.",
   changed: "That changed just before it was used, so nothing was done. Here is the window now.",
-  covered: "Something covers that, so nothing was done. Here is the window now.",
   off: "That can't be used right now. Something may have to be filled in first.",
   notAllowed: "The Mac doesn't let Pact do that here. Try another way, or hand over.",
   noOption: "That is not one of its options, so nothing was done. The ones Pact saw are in the window's list.",

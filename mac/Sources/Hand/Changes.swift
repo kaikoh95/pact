@@ -59,16 +59,6 @@ struct FrontNews {
   }
 }
 
-struct CoveredNews {
-  private var told: Set<Int> = []
-  mutating func saw(covered: Set<Int>, watched: Set<Int>) -> [Told] {
-    let now = covered.intersection(watched), was = told.intersection(watched)
-    told = now
-    return now.subtracting(was).sorted().map { .covered(window: $0, covered: true) }
-      + was.subtracting(now).sorted().map { .covered(window: $0, covered: false) }
-  }
-}
-
 struct Pace {
   let gap: Duration
   private var began: [CGWindowID: Duration] = [:]

@@ -119,14 +119,13 @@ export function openRecordings(o: {
     const { free, total } = await roomIn(o.folder)
     if (!ready(job)) return
     if (free < roomNeeded(total)) return cantStart(job, films(job).length ? FULL : "This job isn't being recorded: your disk is nearly full.")
-    const window = jobs.window(job)!
     const started = o.now()
     const claimed = new Set(store.list("job").flatMap(one => one.recordings ?? []).map(one => one.file.toLowerCase()))
     const file = freeFile(o.folder, `${day(started)} ${safeName(store.get("job", job)!.title)}`, ".mp4", claimed)
     // noted before it starts, so that no film is ever one that Pact doesn't know of
     keep(job, list => [...list, { file, started, from: 0 }])
     try {
-      const got = await hands.ask("record", { window, file })
+      const got = await hands.ask("record", { file })
       if (closing) return
       change(job, file, { started: got.started })
       running.set(job, file)
@@ -210,10 +209,8 @@ export function openRecordings(o: {
   const owner = (file: string) => store.list("job").find(job => job.recordings?.some(one => one.file === file))?.id
 
   const offs = [
-    jobs.onWindow((job, window) => turn(job, async () => {
-      const file = running.get(job)
-      if (file) await hands.ask("recordNext", { file, window })
-      else await begin(job)
+    jobs.onWindow(job => turn(job, async () => {
+      if (!running.has(job)) await begin(job)
     })),
     jobs.onEnded(job => turn(job, async () => {
       told.delete(job)

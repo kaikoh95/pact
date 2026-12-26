@@ -17,7 +17,7 @@ export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["s
 export interface KnownKept { name: string; keep?: boolean }
 export type LikeKept = Omit<Like, "long">
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
-export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "covered" | "unlocking" | "whole" | "shown" | "plan" | "goal" | "started" | "used"> {
+export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "resumes" | "unlocking" | "whole" | "shown" | "plan" | "goal" | "started" | "used"> {
   ended?: number
   using?: { notes: Id[]; recipes: Id[] }
   carry?: boolean

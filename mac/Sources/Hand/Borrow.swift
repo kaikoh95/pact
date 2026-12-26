@@ -181,7 +181,6 @@ actor Usable {
     let now = one.look()
     guard Borrow.way(focused: now.focused, active: now.active, asked: false, idle: now.idle, app: one.app) != .busy else { return }
     forget(window)
-    say(.usable(window: window))
   }
 
   func forget(_ window: Int) {

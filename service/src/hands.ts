@@ -13,7 +13,7 @@ export class TooLong extends Sorry {
   constructor() { super("Your Mac took too long to answer. Try again.") }
 }
 
-const toldKinds: Record<Told["told"], true> = { touched: true, switches: true, changed: true, front: true, gone: true, opened: true, usable: true, covered: true, awake: true, recordingEnded: true, downloaded: true }
+const toldKinds: Record<Told["told"], true> = { theirs: true, switches: true, changed: true, front: true, gone: true, opened: true, awake: true, recordingEnded: true, downloaded: true }
 const BIGGEST = 32 * 1024 * 1024
 
 export type Hands = {

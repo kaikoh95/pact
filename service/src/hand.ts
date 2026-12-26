@@ -12,7 +12,6 @@ export type Window = {
   url?: string
   frame: Frame // on the screen, in points
   front: boolean
-  covered?: true
 }
 
 export type Control = {
@@ -51,16 +50,17 @@ export type Sight = {
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }
-  | { did: false; why: "gone" | "covered" | "off" | "secret" | "not allowed" | "locked" | "unsure" | "busy" | "away"; options?: string[] }
-  // unsure: it may have happened. Never try again blindly.
+  | { did: false; why: "gone" | "off" | "secret" | "not allowed" | "locked" | "unsure" | "theirs"; options?: string[] }
+  // unsure: it may have happened. Never try again blindly. gone: the pointer or keys would have reached another window than
+  // the one named. theirs: the person used the Mac while it was being done.
 
-/** Stands for the Mac's locked screen where a live picture names a window. No window has this number. */
-export const LOCK_SCREEN = 0
+/** Stands for the whole screen, locked or not, where a live picture names a window. No window has this number. */
+export const SCREEN = 0
 
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }]
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
-  open: [{ bundle?: string; url?: string; window?: number; borrow?: boolean; clean?: { part: string; door: number; folder: string } }, { window: Window }]
+  open: [{ bundle?: string; url?: string; window?: number; clean?: { part: string; door: number; folder: string } }, { window: Window }]
   cleanEnd: [{ part: string }, void]
   pick: [Record<string, never>, { files: string[] }]
   textOf: [{ file: string }, { pages: string[] }]
@@ -68,17 +68,18 @@ export type Do = {
   // blank: names of private fields, as patterns. settle: ms to wait for it to stop changing.
   glance: [{ window: number; at: Frame }, { words: string }]
   press: [{ window: number; mark: string }, Did]
-  choose: [{ window: number; mark: string; option: string; borrow?: boolean }, Did]
+  choose: [{ window: number; mark: string; option: string }, Did]
   point: [{ window: number; mark?: string; at: [x: number, y: number]; times?: 1 | 2; again?: true; right?: boolean; seen?: number }, Did]
-  type: [{ window: number; mark?: string; words: string; clear?: boolean; borrow?: boolean; secret?: true; blank?: string[] }, Did] // secret: only into a private field, and nothing is said about what was typed
-  keys: [{ window: number; keys: string; borrow?: boolean }, Did] // "Return", "cmd+f"
+  type: [{ window: number; mark?: string; words: string; clear?: boolean; secret?: true; blank?: string[] }, Did] // secret: only into a private field, and nothing is said about what was typed
+  keys: [{ window: number; keys: string }, Did] // "Return", "cmd+f"
   scroll: [{ window: number; mark?: string; at?: [x: number, y: number]; by: [x: number, y: number] }, Did] // in window heights
-  drag: [{ window: number; from: [x: number, y: number]; to: [x: number, y: number]; seen?: number }, Did]
+  drag: [{ window: number; from: [x: number, y: number]; to: [x: number, y: number]; hold?: number; seen?: number }, Did] // hold: ms the button stays down before it moves
+  hold: [{ window: number; keys: string; ms: number }, Did]
+  under: [{ at: [x: number, y: number] }, { window: number | null; system?: true; own?: true }] // at: a point of the screen. system: the Mac's own, like the Dock. own: Pact's
   front: [{ window: number }, Did]
-  watch: [{ windows: number[] }, void]
-  stage: [{ window: number | null }, void]
-  record: [{ window: number; file: string }, { started: number }]
-  recordNext: [{ file: string; window: number }, void]
+  watch: [{ window: number | null }, void]
+  stage: [{ on: boolean }, void]
+  record: [{ file: string }, { started: number }]
   recordEnd: [{ file: string }, { seconds: number; bytes: number; gaps?: [from: number, to: number][]; small?: string }]
   switches: [Record<string, never>, { see: boolean; click: boolean; mic: boolean }]
   openSwitch: [{ which: "see" | "click" | "mic" }, void]
@@ -93,21 +94,20 @@ export type Do = {
   liveChange: [{ rate?: number; fresh?: true }, void] // rate: bits a second
   unlock: [{ at?: [x: number, y: number]; words?: string; keys?: "return" | "backspace"; password?: string }, Did] // at: shares of the screen, from 0 to 1
   screen: [{ at?: [x: number, y: number]; to?: [x: number, y: number]; by?: [x: number, y: number]; right?: true; again?: true; words?: string; keys?: string }, Did] // at, to, by: shares of the screen
-  screenLook: [{ longest: number; black: number[]; window?: number; blank: string[] }, { picture: string; front: { app: string; title: string }[] }]
+  screenLook: [{ longest: number; black: number[]; blank: string[]; tags?: number }, { picture: string; scale: number; windows: Window[] }]
+  // black: windows to paint over. tags: the window whose controls are numbered in the picture. windows: front to back
   clipGet: [Record<string, never>, { text: string }]
   clipSet: [{ text: string }, void]
   wake: [Record<string, never>, { woke: boolean }]
 }
 
 export type Told =
-  | { told: "touched"; window: number; how: "click" | "type" | "scroll" }
+  | { told: "theirs"; how: "move" | "use" }
   | { told: "switches"; see: boolean; click: boolean; mic: boolean }
   | { told: "changed"; window: number }
   | { told: "front"; window: number | null }
   | { told: "gone"; window: number }
   | { told: "opened"; window: Window }
-  | { told: "covered"; window: number; covered: boolean }
-  | { told: "usable"; window: number }
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" }
   | { told: "downloaded"; part: string; file: string; from: string }

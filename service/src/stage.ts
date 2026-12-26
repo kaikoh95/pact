@@ -8,7 +8,7 @@ const TRIP = 400
 
 export function openStage(o: { views: Views; hands: Hands; later: (ms: number, done: () => void) => () => void; jobs: () => OnStage[] }) {
   let front: number | null = null
-  let over: number | null = null
+  let over: boolean | null = null
 
   function shown(): Stage {
     const jobs = o.jobs()
@@ -21,10 +21,10 @@ export function openStage(o: { views: Views; hands: Hands; later: (ms: number, d
 
   function change() {
     o.views.changed("stage")
-    const window = shown()?.window ?? null
-    if (window === over || !o.hands.here) return
-    over = window
-    o.hands.ask("stage", { window }).catch(() => { over = null })
+    const on = shown() !== null
+    if (on === over || !o.hands.here) return
+    over = on
+    o.hands.ask("stage", { on }).catch(() => { over = null })
   }
 
   return {

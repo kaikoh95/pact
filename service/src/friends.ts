@@ -168,13 +168,15 @@ export function openFriends(o: {
   const offEnded = jobs.onEnded(job => { for (const guest of [...guests.values()]) if (guest.job === job) leave(guest, "time") })
 
   const offTold = hands.onTold(told => {
-    if (told.told !== "touched" || told.how === "scroll") return
-    const job = floor.owner(told.window), going = job === undefined ? undefined : floor.job(job)
-    if (!going || !release(going.id)) return
-    going.you = false
-    try { floor.take(going, "touched") } catch (error) {
-      going.you = true
-      logged("write down that they took over", error)
+    if (told.told !== "theirs" || told.how !== "use") return
+    for (const job of held.keys()) {
+      const going = floor.job(job)
+      if (!going || !release(job)) continue
+      going.you = false
+      try { floor.take(going, "touched") } catch (error) {
+        going.you = true
+        logged("write down that they took over", error)
+      }
     }
     tick()
   })

@@ -49,7 +49,6 @@ function header({ title, app, url }: Sight["window"]): string {
 }
 
 /** A browser stops drawing a window that another hides, while presses still reach it. */
-export const COVERED = "Another window covers all of this one, so its app may have stopped drawing it: the picture and this list may be old."
 
 function above(over: NonNullable<Sight["over"]>[number]): string {
   const title = over.title.trim() ? ` ${quoted(over.title)}` : ""
@@ -86,7 +85,7 @@ function inTurn(controls: Control[], words: string[]): One[] {
 export function shown(sight: Sight, all = false, whole?: string): string {
   const { window, controls, words, more, over } = clean(sight)
   const most = all ? 60_000 : 12_000
-  const lines = [header(window), ...(window.covered ? [COVERED] : []), ...(over ?? []).slice(0, 4).map(above), ...(more.up ? ["More above."] : [])]
+  const lines = [header(window), ...(over ?? []).slice(0, 4).map(above), ...(more.up ? ["More above."] : [])]
   for (const one of inTurn(controls, words)) {
     if ("control" in one) lines.push(`${one.control.mark} ${describe(one.control, all || one.control.mark === whole)}`)
     else if (flat(one.words, 1000)) lines.push(`| ${flat(one.words, 1000)}`)

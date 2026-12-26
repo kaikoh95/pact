@@ -28,7 +28,7 @@ extension Acts {
     let target = try await target(ask.window, mark: ask.mark, marks: marks, typing: true)
     let element = target.element, window = target.window
     try await Lists.shared.waitFor(element)
-    return try await withKeys(window, asked: ask.borrow ?? false) { gate in
+    return try await withKeys(window, asked: false) { gate in
       guard try await focus(element, of: window) else { return .not(.covered) }
       var held = gate
       defer { gate = held }
@@ -87,7 +87,7 @@ extension Acts {
     let seen = try ready(ask.window)
     let no: @Sendable () -> Did = { Windows.over(seen).contains(where: \.system) ? .not(.covered) : .not(.secret) }
     do {
-      return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+      return try await withKeys(seen, asked: false) { gate in
         guard let element = try await focused(in: seen) else { return no() }
         if !isSecret(element) {
           let nodes = try await Tree.read(seen, all: false)
@@ -120,7 +120,7 @@ extension Acts {
     let replace = clear || !rich
     let words = replace ? new : ask.words, before = replace ? "" : old
     do {
-      return try await withKeys(window, asked: ask.borrow ?? false) { gate in
+      return try await withKeys(window, asked: false) { gate in
         guard try await focus(element, of: window) else { return .not(.covered) }
         if replace { try await clearByKeys(window.pid, &gate) } else { try gate.pass(); try await Touch.key(window.pid, 125, .maskCommand) }
         try await Touch.type(words, to: window.pid, oneAtATime: Touch.oneAtATime(window)) { try gate.pass() }
@@ -133,7 +133,7 @@ extension Acts {
 
   private static func typeWhereTheCaretIs(_ ask: Ask.Type_) async throws -> Did {
     let seen = try ready(ask.window)
-    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+    return try await withKeys(seen, asked: false) { gate in
       let element = try await focused(in: seen)
       if let no = mayNotWrite(element) { return no }
       let old = element.flatMap(value) ?? ""
@@ -160,7 +160,7 @@ extension Acts {
   static func keys(_ ask: Ask.Keys) async throws -> Did {
     let shortcut = try Shortcut(ask.keys)
     let seen = try ready(ask.window)
-    return try await withKeys(seen, asked: ask.borrow ?? false) { gate in
+    return try await withKeys(seen, asked: false) { gate in
       if changes(shortcut) {
         let element = try await focused(in: seen)
         if element != nil || ask.keys.count == 1, let no = mayNotWrite(element) { return no }

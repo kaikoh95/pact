@@ -5,6 +5,7 @@ import os
 
 struct Noticing {
   enum Kind { case button, key, wheel }
+  private enum Touch { case click, type, scroll }
   struct Layer: Sendable { var areas: [CGRect] = []; var hasKeyboard = false }
   struct Around {
     var watched: Set<CGWindowID>
@@ -12,12 +13,12 @@ struct Noticing {
     var typingIn: () -> CGWindowID?
     var layer: Layer
   }
-  private struct Same: Hashable { let window: CGWindowID; let how: Told.Touch }
+  private struct Same: Hashable { let window: CGWindowID; let how: Touch }
   private var told: [Same: Duration] = [:]
   private var wheelLookedUp: Duration?
 
   mutating func heard(_ kind: Kind, at: CGPoint, time: Duration, _ around: Around) -> Told? {
-    let how: Told.Touch = switch kind { case .button: .click; case .key: .type; case .wheel: .scroll }
+    let how: Touch = switch kind { case .button: .click; case .key: .type; case .wheel: .scroll }
     let told = told
     func recent(_ window: CGWindowID) -> Bool { told[Same(window: window, how: how)].map { time - $0 < .milliseconds(500) } ?? false }
     guard !around.watched.allSatisfy(recent) else { return nil }
@@ -33,7 +34,7 @@ struct Noticing {
     }
     guard let window, around.watched.contains(window), !recent(window) else { return nil }
     self.told[Same(window: window, how: how)] = time
-    return .touched(window: Int(window), how: how)
+    return kind == .wheel ? nil : .theirs(how: .use)
   }
 }
 

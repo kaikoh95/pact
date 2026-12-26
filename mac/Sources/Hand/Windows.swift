@@ -256,17 +256,13 @@ public enum Windows {
     return one
   }
 
-  static func onWholeScreen(black: Set<CGWindowID>) -> (black: [CGRect], front: [ScreenSight.Front]) {
+  static func blackOnWholeScreen(_ black: Set<CGWindowID>) -> [CGRect] {
     let entries = onScreen(), apps = apps(of: entries), layers = layers.withLock { $0 }
-    var hidden: [CGRect] = [], front: [ScreenSight.Front] = []
+    var hidden: [CGRect] = []
     for entry in entries where entry.alpha > 0 && !layers.contains(entry.id) {
-      let app = apps[entry.pid]
-      if black.contains(entry.id) || entry.pid == getpid() || app?.bundle == pact { hidden.append(entry.frame); continue }
-      let prompt = app?.regular != true && (prompts.contains(app?.bundle ?? "") || app == nil && promptNames.contains(entry.owner))
-      guard prompt || entry.layer == 0 && app?.regular == true && entry.frame.width >= 80 && entry.frame.height >= 80, front.count < 20 else { continue }
-      front.append(ScreenSight.Front(app: app?.name ?? entry.owner, title: String(entry.title.prefix(200))))
+      if black.contains(entry.id) || entry.pid == getpid() || apps[entry.pid]?.bundle == pact { hidden.append(entry.frame) }
     }
-    return (hidden, front)
+    return hidden
   }
 
   private static func app(_ pid: pid_t) -> App? { Cleans.has(pid) ? clean : Running.app(pid).map(App.init) }
@@ -288,7 +284,6 @@ public enum Windows {
     let element = element(seen).map(Element.init)
     var window = Window(id: Int(entry.id), app: app.name, bundle: app.bundle, title: element?.get(kAXTitleAttribute) ?? entry.title,
                         frame: Frame(x: entry.frame.minX, y: entry.frame.minY, w: entry.frame.width, h: entry.frame.height), front: front)
-    if covered { window.covered = true }
     if isBrowser(entry.pid), let page = element?.webAreas().first, let address: URL = page.get(kAXURLAttribute) {
       window.url = clean(address.absoluteString)
     }

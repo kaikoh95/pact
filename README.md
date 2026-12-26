@@ -184,6 +184,8 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. A promise without a date has no end: it runs until its person releases it. |
 | `job.visitMinutes` | 240 | Minutes a visit to a job can be asked for. |
 | `job.recipeSteps` | 200 | Steps of a recipe that someone else shared. |
+| `job.quietSeconds` | 5 | Seconds without a touch of the mouse or keyboard after which a job that stopped for its person gets ready to carry on. |
+| `job.noticeSeconds` | 3 | Seconds a job says that it is about to carry on, before it does. |
 | `app.codeSeconds` | 120 | Seconds a code for one of the Mac's own windows works. |
 | `app.codes` | 20 | Such codes at once. |
 | `app.windows` | 100 | Windows on the Mac that are remembered. |

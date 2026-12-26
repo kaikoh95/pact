@@ -213,7 +213,6 @@ function openFloor(o: Deps) {
   const { record, private: store, hands, views, keys, now } = o
   const jobs = new Map<Id, Going>()
   const owners = new Map<number, Id>()
-  const covered = new Set<number>()
   const finishing = new Map<Id, Promise<unknown>>()
   // a window that hasn't heard of the newest picture may still ask for one it replaced
   const replaced: { file: string; at: number }[] = []
@@ -310,8 +309,6 @@ function openFloor(o: Deps) {
     else delete job.kept.whole
     if (shown(job)) job.kept.shown = true
     else delete job.kept.shown
-    if (!job.end && covered.has(job.windows.at(-1) ?? -1)) job.kept.covered = true
-    else delete job.kept.covered
     store.anyway("job", job.id, job.kept, job.id)
     wake(job)
     stage.change()
@@ -352,11 +349,11 @@ function openFloor(o: Deps) {
   }
 
   function watch() {
-    const windows = [...owners.keys()]
-    const list = JSON.stringify(windows)
+    const window = [...jobs.values()].filter(holds).map(at).findLast(one => one !== undefined) ?? null
+    const list = JSON.stringify(window)
     if (list === watched || !hands.here) return
     watched = list
-    hands.ask("watch", { windows }).catch(() => { watched = "" })
+    hands.ask("watch", { window }).catch(() => { watched = "" })
   }
 
   function windows() {
@@ -392,6 +389,10 @@ function openFloor(o: Deps) {
     })
   }
 
+  const holds = (job: Going) => !job.end
+  const at = (job: Going) => job.windows.at(-1)
+  const theirs = () => false
+
   function claim(job: Going, window: Window): boolean {
     const has = owners.get(window.id)
     if ((has !== undefined && has !== job.id) || job.end) return false
@@ -418,7 +419,6 @@ function openFloor(o: Deps) {
     if (!job) return
     const current = job.windows.at(-1) === window
     owners.delete(window)
-    covered.delete(window)
     job.windows = job.windows.filter(id => id !== window)
     if (job.browser === window) delete job.browser
     if (current && job.windows.length) job.notices.push(answers.windowClosed)
@@ -957,9 +957,9 @@ function openFloor(o: Deps) {
   })
 
   function told(news: Told) {
-    if (news.told === "touched") {
-      const job = jobs.get(owners.get(news.window) ?? "")
-      if (job && news.how !== "scroll") {
+    if (news.told === "theirs") {
+      for (const job of news.how === "use" ? jobs.values() : []) {
+        if (job.you || !holds(job) || at(job) === undefined) continue
         try { take(job, job.handing && job.handing !== "other" ? "private" : "touched") } catch (error) {
           console.error(`Pact couldn't write down that they took over: ${error instanceof Error ? error.name : "unknown"}`)
         }
@@ -979,17 +979,6 @@ function openFloor(o: Deps) {
         job.changed++
         wake(job)
       }
-    } else if (news.told === "usable") {
-      const owner = jobs.get(owners.get(news.window) ?? "")
-      for (const job of owner ? [owner] : jobs.values()) {
-        job.usable++
-        wake(job)
-      }
-    } else if (news.told === "covered") {
-      if (news.covered) covered.add(news.window)
-      else covered.delete(news.window)
-      const job = jobs.get(owners.get(news.window) ?? "")
-      if (job) save(job)
     } else if (news.told === "front") stage.front(news.window)
     else if (news.told === "gone") gone(news.window)
     else if (news.told === "opened") opened(news.window)
@@ -1000,7 +989,6 @@ function openFloor(o: Deps) {
     woken = false
     setLocked(false)
     watched = ""
-    covered.clear()
     if (here) {
       hands.ask("switches", {}).then(({ see, click }) => told({ told: "switches", see, click, mic: false }), () => {})
       watch()
@@ -1318,6 +1306,8 @@ function openFloor(o: Deps) {
       return o.group(room)
     },
     record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, claim, gone,
+    holds, at, theirs,
+    moveTo(job: Going, window: Window): void { claim(job, window) },
     several: undefined as undefined | ((job: Id, tool: string, details: unknown, signal: AbortSignal) => Promise<Got>),
     theirWindow: undefined as undefined | ((job: Id, details: unknown, signal: AbortSignal) => Promise<Got>),
     job: (id: Id) => jobs.get(id),
