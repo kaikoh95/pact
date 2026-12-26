@@ -122,6 +122,8 @@ test("an ordinary press is one Pact can read, that agrees to nothing and has no 
     ["a page with a card form", press("Start roaming", "button", {}, ["Card number"]), false],
     ["a price in the name", press("Upgrade $5"), false],
     ["a price in what is drawn", press("Upgrade", "button", { shows: "5,00 €" }), false],
+    ["going onward in a longer name", press("Continue roaming"), true],
+    ["going onward where the page asks for money", press("Continue roaming", "button", {}, ["Order total $24.00"]), false],
     ["a bare assent", press("OK"), false],
     ["an assent in a longer name", press("Yes, I'm sure"), false],
     ["letters made to look like others", press("C\u043empare"), false],

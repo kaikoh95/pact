@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21
+
+- Buttons such as "Continue roaming" are pressed without a question; a going-onward word no longer counts as agreeing to something.
+
 ## 0.1.20
 
 - Telling Pact more on a finished job continues that same job: same page, same chat, one row in History.

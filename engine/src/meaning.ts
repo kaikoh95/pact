@@ -167,10 +167,12 @@ function onlyGoesOn(words: string[]): boolean {
   return says(words.filter(w => !count(w)), nextPage)
 }
 
-function agrees(words: string[]): boolean {
+function agrees(words: string[], phrases = carefulWithin): boolean {
   const inside = settled(words)
-  return carefulWithin.some(p => places(words, p).some(word => !inside.some(span => within(word, span))))
+  return phrases.some(p => places(words, p).some(word => !inside.some(span => within(word, span))))
 }
+/** Going onward agrees to nothing where the page asks for no money, so only a confirming word keeps a press from being ordinary. */
+const confirmWithin = carefulWithin.filter(p => confirm.includes(p))
 
 function reading(text: string, control: Control, paying: boolean, total: boolean): Meaning {
   const words = tokens(text.replace(invisible, ""))
@@ -295,7 +297,7 @@ export function ordinary({ act, control, page, keys }: Thing): boolean {
   const names = [control.name, control.shows ?? ""].filter(text => text.replace(invisible, "").trim() !== "")
   return names.length > 0 && names.every(text => {
     const words = tokens(text.replace(invisible, ""))
-    if (disguised(text) || doubtful(text, words) || says(words, careful) || agrees(words)) return false
+    if (disguised(text) || doubtful(text, words) || says(words, confirm) || agrees(words, confirmWithin)) return false
     return !/\p{Sc}/u.test(text) && amounts([text], "USD").length === 0
   })
 }
