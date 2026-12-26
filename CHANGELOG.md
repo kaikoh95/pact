@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20
+
+- Telling Pact more on a finished job continues that same job: same page, same chat, one row in History.
+- On your own jobs Pact asks only before sensitive actions; ordinary buttons and keys are pressed without a question.
+- On a phone the header leaves when you scroll down and returns when you scroll up; the circle stays.
+
 ## 0.1.19
 
 - In a paired browser, a recording has Save: it downloads the video from your Mac to the device you hold.
