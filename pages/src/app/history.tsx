@@ -5,6 +5,7 @@ import { farOf } from "../../../service/src/mac-id.ts"
 import { send, useView } from "../line.ts"
 import { Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useNarrow } from "../look/narrow.ts"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
@@ -39,7 +40,7 @@ function PickedSkeleton() {
   )
 }
 
-function Picked({ id }: { id: string }) {
+function Picked({ id, alone }: { id: string; alone: boolean }) {
   const job = useView(`job/${id}`)
   const far = farOf(id)
   const mac = useView(far ? "myMacs" : undefined)?.macs.find((one) => one.id === far!.mac)?.name
@@ -55,7 +56,7 @@ function Picked({ id }: { id: string }) {
       {job && (
         <>
           <Link className="link" to={`/job/${job.id}`}>
-            {job.title || "Untitled"}
+            {alone ? "See the whole job" : job.title || "Untitled"}
           </Link>
           {job.from && <FromRecipe from={job.from} />}
           <WhyList job={job} />
@@ -170,6 +171,9 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   if (sent) last.current = sent
   const history = sent ?? last.current
   const shown = picked ?? history?.jobs[0]?.id
+  // Without the list beside it, one job is a page of its own.
+  const alone = useNarrow() && !!picked
+  const one = useView(alone ? `job/${picked}` : undefined) ?? history?.jobs.find((job) => job.id === picked)
 
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
@@ -207,21 +211,23 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
 
   return (
     <Page
-      title="Records"
+      title={alone ? (one ? one.title || "Untitled" : "History") : "Records"}
       back={picked ? { to: HISTORY, words: "All history" } : undefined}
     >
-      <div className="tabs-row">
-        {tabs}
-        <div className="history-tools">
-          <label className="search gel">
-            <Icon name="search" size={18} />
-            <input type="search" aria-label="Search" placeholder="Search" value={search} onChange={(event) => (setSearch(event.target.value), setSelected(none))} />
-          </label>
-          <button ref={select} type="button" className="btn plain" aria-pressed={selecting} aria-disabled={!jobs.length || undefined} onClick={() => (selecting ? leave() : jobs.length && (setLeft(undefined), setSelecting(true)))}>
-            Select
-          </button>
+      {!alone && (
+        <div className="tabs-row">
+          {tabs}
+          <div className="history-tools">
+            <label className="search gel">
+              <Icon name="search" size={18} />
+              <input type="search" aria-label="Search" placeholder="Search" value={search} onChange={(event) => (setSearch(event.target.value), setSelected(none))} />
+            </label>
+            <button ref={select} type="button" className="btn plain" aria-pressed={selecting} aria-disabled={!jobs.length || undefined} onClick={() => (selecting ? leave() : jobs.length && (setLeft(undefined), setSelecting(true)))}>
+              Select
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       {!history && (
         <Skeleton>
           <div className="history" data-picked={picked ? true : undefined}>
@@ -310,7 +316,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
               </Rows>
             </div>
           )}
-          {shown && <Picked key={shown} id={shown} />}
+          {shown && <Picked key={shown} id={shown} alone={alone} />}
           {asking && <ForgetDialog jobs={asking} onClose={() => setAsking(undefined)} onDone={(still) => forgotten(asking, still)} />}
           {making && <MakeRecipes jobs={making} onClose={() => setMaking(undefined)} onDone={() => (setMaking(undefined), leave())} />}
         </div>

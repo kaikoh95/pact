@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.27
+
+- On a phone, a job you open in History has a page of its own, with its name at the top and All history to go back. Before, it still showed the tabs for History, Recipes and Learnings. A recipe you open does the same.
+
 ## 0.1.26
 
 - On your own phone or browser nothing on your Mac's screen is covered any more while you watch alone. Your AI and people you let in still see passwords, cards and codes covered, and a window Pact couldn't check is black for them.

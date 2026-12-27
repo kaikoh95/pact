@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react"
 import type { Recipe } from "../../../engine/src/types.ts"
 import type { RecipeLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { useNarrow } from "../look/narrow.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
@@ -267,10 +268,12 @@ function One({ id }: { id: string }) {
 export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: ReactNode }) {
   const recipes = useView("recipes")
   const shown = picked ?? recipes?.[0]?.id
+  // Without the list beside it, one recipe is a page of its own.
+  const alone = useNarrow() && !!picked
   const [many, more] = useShown()
   return (
-    <Page title="Records" back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
-      {tabs}
+    <Page title={alone ? recipes?.find((one) => one.id === picked)?.name ?? "Recipe" : "Records"} back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
+      {!alone && tabs}
       {!recipes && (
         <Skeleton>
           <div className="recipes" data-picked={picked ? true : undefined}>
