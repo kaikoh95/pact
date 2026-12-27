@@ -40,7 +40,7 @@ function FriendLines({ list }: { list: Friend[] }) {
             <input type="checkbox" checked={one.whole} onChange={(event) => void send("showScreen", { job: one.job, to: one.id, on: event.target.checked }).catch(() => {})} /> Show them my whole screen
             <span className="note"> for this visit</span>
           </label>
-          {one.whole && <p role="status">{one.name} sees your whole screen now, not only this window. They can’t use it.</p>}
+          {one.whole && <p role="status">{one.name} sees your whole screen now, not only this window. They can’t use it.{!one.keep && " While you are in control, they see nothing."}</p>}
         </Card>
       ))}
     </>

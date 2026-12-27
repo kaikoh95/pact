@@ -50,9 +50,10 @@ actor Live {
   }
 
   static let places: Places = { seen, hidden, off, mine in
+    if mine { return [] } // it is their own Mac: nothing is kept from them
     if seen.id == Lock.window {
       if Lock.locked { return [] } // the locked screen shows dots by itself
-      return await Shade.read(on: seen.frame, black: [], off: off, hidden: hidden, within: .milliseconds(150), mine: mine).black.map {
+      return await Shade.read(on: seen.frame, black: [], off: off, hidden: hidden, within: .milliseconds(150)).black.map {
         Frame(x: $0.minX - seen.frame.minX, y: $0.minY - seen.frame.minY, w: $0.width, h: $0.height)
       }
     }
@@ -215,7 +216,7 @@ actor Live {
         fresh = false
         let ms = Self.since1970(one.at)
         if !watched.screen || watched.whole { shown = shown.suffix(Self.kept - 1) + [(ms, Look(one.buffer), aimed.size)] }
-        await send(message(h264, window: watched.window, ms: ms))
+        await send(message(h264, bare: watched.over, window: watched.window, ms: ms))
       } catch is CancellationError {
         return
       } catch {
@@ -267,9 +268,9 @@ actor Live {
     return then.look.same(as: Look(now.buffer), around: at, in: aimed.size, but: read)
   }
 
-  /// u8 flags (1: can be shown by itself), u8 0, u32 window, f64 ms since 1970, then the H.264.
-  private func message(_ h264: (data: Data, fresh: Bool), window: Int, ms: Double) -> Data {
-    var out = Data([h264.fresh ? 1 : 0, 0])
+  /// u8 flags (1: can be shown by itself), u8 1 when nothing is covered in it, so only the person may have it, u32 window, f64 ms since 1970, then the H.264.
+  private func message(_ h264: (data: Data, fresh: Bool), bare: Bool, window: Int, ms: Double) -> Data {
+    var out = Data([h264.fresh ? 1 : 0, bare ? 1 : 0])
     withUnsafeBytes(of: UInt32(window).bigEndian) { out.append(contentsOf: $0) }
     withUnsafeBytes(of: ms.bitPattern.bigEndian) { out.append(contentsOf: $0) }
     out.append(h264.data)

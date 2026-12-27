@@ -58,7 +58,6 @@ function Controls({ job }: { job: Job }) {
   if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} /></div>
   return (
     <div className="buttons">
-      {job.control !== "you" && !pictured(job) && <TakeOver job={job} />}
       {job.carry && (
         <Act look="go" icon="play" onPress={() => send("carryOn", { job: job.id })}>
           Carry on
@@ -361,7 +360,7 @@ function Body({ job }: { job: Job }) {
             </div>
           )}
           {over && (
-            <section aria-labelledby="why">
+            <section className="card why-card" aria-labelledby="why">
               <h2 id="why">Why?</h2>
               <WhyList job={job} />
             </section>
@@ -398,7 +397,7 @@ function Body({ job }: { job: Job }) {
             </Link>
           )}
           {!over && job.why.length > 0 && (
-            <section aria-labelledby="why">
+            <section className="card why-card" aria-labelledby="why">
               <h2 id="why">Why?</h2>
               <WhyList job={job} />
             </section>

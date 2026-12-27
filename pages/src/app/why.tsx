@@ -49,9 +49,9 @@ function Steps({ job }: { job: Job }) {
   return (
     <>
       {all.length > 1 && (
-        <button type="button" className="runs-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span>{open ? `All ${all.length}, newest first` : `Latest of ${all.length}`}</span>
-          <Icon name={open ? "chevron-down" : "chevron-right"} size={16} />
+          <Icon name="chevron-right" size={16} />
         </button>
       )}
       {open ? (

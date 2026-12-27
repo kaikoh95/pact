@@ -62,8 +62,6 @@ public enum Windows {
     return isAway(id) ? Screen.away(id) : nil
   }
 
-  static func isOnScreen(_ id: CGWindowID) -> Bool { entry(id) != nil }
-
   public static func describe(_ id: Int) throws -> Window {
     let seen = try find(id)
     guard let entry = entry(seen.id), let app = app(seen.pid) else { throw gone }
@@ -88,11 +86,26 @@ public enum Windows {
       return all.first { one in
         var id: CGWindowID = 0
         return getWindow(one.ref, &id) == .success && id == window.id
-      }?.ref
+      }?.ref ?? sheet(window.id, on: all)?.ref
     }
     let title = entry(window.id)?.title ?? ""
     let same = all.filter { $0.frame?.integral == window.frame.integral && (title.isEmpty || $0.get(kAXTitleAttribute) == title) }
     return same.count == 1 ? same[0].ref : nil
+  }
+
+  /// A sheet is a window of its own to the window server, but an app only names it inside the window it hangs on.
+  private static func sheet(_ id: CGWindowID, on windows: [Element]) -> Element? {
+    var held = windows
+    for _ in 0..<3 {
+      held = held.flatMap(\.children).filter { $0.role == kAXSheetRole }
+      if let found = held.first(where: { number(of: $0) == id }) { return found }
+    }
+    return nil
+  }
+
+  /// The Mac's own window for choosing a file or a folder. Another process draws it, slowly, and it asks for nothing private.
+  static func isFilePanel(_ element: Element) -> Bool {
+    ["open-panel", "save-panel"].contains(element.get(kAXIdentifierAttribute, as: String.self))
   }
 
   static func listed(_ entries: [Entry], apps: [pid_t: App], own: pid_t, bundle: String?) -> [Entry] {
@@ -181,12 +194,15 @@ public enum Windows {
     let entry = over.entry
     let name = app(entry.pid)?.name ?? entry.owner
     var words: [String] = [], title = entry.title
-    if !over.system {
+    // Its file names are no words of a prompt.
+    if !over.system, let panel = element(Seen(id: entry.id, pid: entry.pid, bundle: seen.bundle, frame: entry.frame)).map(Element.init), isFilePanel(panel) {
+      title = panel.get(kAXIdentifierAttribute) == "save-panel" ? "Save a file" : "Choose a file or a folder"
+    } else if !over.system {
       var hit: AXUIElement?
       AXUIElementCopyElementAtPosition(Element.app(entry.pid).ref, Float(entry.frame.midX), Float(entry.frame.midY), &hit)
       // Up to its window, which must be this one: the app answers with whatever it takes to be in front there.
       var top = hit.map(Element.init), depth = 0
-      while let parent = top?.element(kAXParentAttribute), top?.role != kAXWindowRole, depth < Tree.deepest { top = parent; depth += 1 }
+      while let parent = top?.element(kAXParentAttribute), top?.role != kAXWindowRole, top?.role != kAXSheetRole, depth < Tree.deepest { top = parent; depth += 1 }
       if let top, number(of: top) == entry.id {
         if title.isEmpty { title = top.get(kAXTitleAttribute) ?? "" }
         var queue = [top], next = 0

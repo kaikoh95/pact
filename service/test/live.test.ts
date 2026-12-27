@@ -20,18 +20,19 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
     now: () => now, every: (_: number, tick: () => void) => (ticks.add(tick), () => void ticks.delete(tick)),
     after: (ms: number, done: () => void) => { const one: [number, () => void] = [now + Math.ceil(ms), done]; later.push(one); return () => { const at = later.indexOf(one); if (at >= 0) later.splice(at, 1) } },
   }
-  function shoot(window = 7) {
+  function shoot(window = 7, bare = false) {
     if (!owed) return false
     owed--
     const picture = Buffer.alloc(14 + (o.size ?? 2000))
     picture[0] = fresh ? 1 : 0
+    picture[1] = bare ? 1 : 0
     picture.writeUInt32BE(window, 2)
     picture.writeDoubleBE(now, 6)
     fresh = false
     for (const listen of shots) listen(picture)
     return true
   }
-  function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number; spread?: (bits: number) => void; piece?: (length: number) => void } = {}) {
+  function viewer(options: { there?: number; may?: () => boolean; behind?: () => boolean; window?: number; own?: boolean; spread?: (bits: number) => void; piece?: (length: number) => void } = {}) {
     const got: { n: number; flags: number; bytes: number; at: number; over: string }[] = [], moved: string[] = []
     const state = { deaf: false, pieces: 0 }
     const take = (over: string) => (piece: Uint8Array) => {
@@ -43,7 +44,7 @@ function world(o: { size?: number; leaveOut?: (asked: number) => boolean } = {})
       got.at(-1)!.bytes += piece.length - HEAD
       if (flags & 2 && !state.deaf) later.push([now + (options.there ?? 40), () => live.arrived(n)])
     }
-    const live = openLive({ hands, window: options.window ?? 7, may: options.may ?? (() => true), meeting: take("meeting"), ...(options.behind && { behind: options.behind }), ...(options.spread && { spread: options.spread }), moved: (way) => moved.push(way), ...clock })
+    const live = openLive({ hands, window: options.window ?? 7, may: options.may ?? (() => true), ...(options.own && { own: true }), meeting: take("meeting"), ...(options.behind && { behind: options.behind }), ...(options.spread && { spread: options.spread }), moved: (way) => moved.push(way), ...clock })
     return { live, got, moved, state, direct: () => live.direct(take("direct")) }
   }
   function pass(ms: number, camera = true) {
@@ -183,4 +184,18 @@ test("while a call is on, pictures go in pieces of 4 KB, spread out at 60% of wh
     assert.ok(one.got.length > got + 10, `${one.got.length - got} pictures in 2 s after the call`)
     one.live.stop()
   }
+})
+
+test("a picture taken for the person alone, with nothing covered, never reaches somebody who came while it was on its way", () => {
+  const w = world(), mine = w.viewer({ own: true })
+  assert.equal(w.asked("live").at(-1)!.with.over, true, "alone, nothing is covered")
+  w.shoot(7, true)
+  assert.equal(mine.got.length, 1)
+  const guest = w.viewer()
+  assert.equal(w.asked("live").at(-1)!.with.over, undefined, "with somebody else there, it is")
+  w.shoot(7, true)
+  assert.deepEqual([mine.got.length, guest.got.length], [1, 0])
+  w.pass(1000)
+  assert.ok(mine.got.length > 5 && guest.got.length > 5, "and both go on with what is covered")
+  assert.equal(guest.got[0]!.flags & 1, 1)
 })

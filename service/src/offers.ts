@@ -62,8 +62,6 @@ type Place = { circle: Id } | { job: Id }
 type Open = Offer & { place: Place; promise?: PromiseParts }
 export type OwnLine = { id: Id; at: number; words: string; before: string[]; about: string }
 
-export type Offers = ReturnType<typeof openOffers>
-
 export function openOffers(o: {
   private: Private; views: Views
   now(): number

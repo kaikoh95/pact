@@ -57,6 +57,8 @@ export type RoomSaid = { is: "yes" | "no" | "late" | "back" | "cannot" | "done" 
 type Asleep = Omit<NonNullable<JobKept["promise"]>, "what" | "asleep">
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
 
+const COVERING = "Putting privacy covers up"
+
 export type Going = {
   id: Id
   grant: Id
@@ -72,6 +74,8 @@ export type Going = {
   taken: { n: number; why: "taken" | "paused" }
   /** They only used the Mac, and never said they take over: Pact carries on by itself once they are quiet. */
   touched?: true
+  /** They handed back, and Pact has not looked since. */
+  covering?: true
   joined: number
   seenTaken: number
   said: string[]
@@ -603,15 +607,31 @@ function openFloor(o: Deps) {
     }
     job.taken = { n: job.taken.n + 1, why: "taken" }
     delete job.spot
+    delete job.covering
     try {
       record.write(job.id, "person", { kind: "control.taken", why: job.unlock === "theirs" ? "private" : why })
     } catch (error) {
       throw new Sorry(`${has(job)}. Pact couldn't write it down, because ${because(error)}.`)
     } finally {
       questions.withdraw(job.id, "taken", question => !stays(job, question))
+      if (why === "chose" && !job.handing && !world.locked) tellStep(job, "you", "You took over. Pact stopped seeing your screen")
       save(job)
       if (job.unlock === "theirs") tellUnlocking(job)
     }
+  }
+
+  function tellStep(job: Going, who: "you" | "pact", words: string, covers?: true) {
+    const step = newId()
+    store.anyway("step", step, { id: step, words, who, at: now(), state: "done", ...(covers && { covers }) }, job.id)
+  }
+
+  /** Written only once a look with everything private covered has been taken. */
+  function covered(job: Going) {
+    if (!job.covering) return
+    delete job.covering
+    if (job.say === COVERING) job.say = "Having a look"
+    tellStep(job, "pact", "Privacy covers went up. Pact can see your screen again", true)
+    save(job)
   }
 
   function handBack(job: Going) {
@@ -623,10 +643,11 @@ function openFloor(o: Deps) {
     const was = unlocking(job)
     if (job.unlock === "theirs") job.unlock = "asked"
     delete job.kept.theirs
+    if (!job.touched) job.covering = true
     delete job.touched
     delete job.noted
     job.you = false
-    job.say = "Having a look"
+    job.say = job.covering ? COVERING : "Having a look"
     delete job.because
     save(job)
     if (was) tellUnlocking(job)
@@ -1407,7 +1428,7 @@ function openFloor(o: Deps) {
       if (!o.group) throw new Sorry("That shared job is over.")
       return o.group(room)
     },
-    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, end, gone,
+    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, covered, end, gone,
     holds, at, theirs, moveTo, secure: setSecure,
     /** Why they can't take this job over now. */
     busy: (job: Going): string | undefined => elsewhere(job) ? IN_USE : undefined,

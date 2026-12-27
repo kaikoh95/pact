@@ -98,7 +98,9 @@ type Reading = {
   asks?: Money
   priced?: boolean
   plain?: boolean
-  /** An unsure press on a page that asks for no money, which they may allow for the rest of the job. */
+  /** An unsure press or key: its question always has the tick for the rest of the job. */
+  pressing?: boolean
+  /** One that tick covers. What isn't easy is asked about all the same, ticked or not. */
   easy?: boolean
   /** The AI that saw the page calls it ordinary, and Pact could look at what is pressed. */
   vouched?: boolean
@@ -212,6 +214,9 @@ const MOST_FILLED = 120
 const weighty = new Set<Meaning>(["pay", "book", "send", "delete", "share", "sign_in"])
 /** Whether the page asks for no money, by the engine's own rule: Space with nothing under it is ordinary exactly then. */
 const noMoney = (page: string[]) => ordinary({ act: "keys", app: "", page, keys: "space" })
+/** Return in a field can press a button nobody named, so a window with one that matters keeps its own yes each time. */
+const mayCommit = ({ controls }: Sight, { app, page }: Thing) => controls.some(({ role, name, off }) => role === "button" && !off &&
+  (!name.trim() || weighty.has(meaningOf({ act: "press", app, page, control: { role, name } }).meaning) || confirms({ name })))
 const TO = new Set(["to", "para", "à", "an", "a", "aan", "kepada", "untuk", "收件人", "收件者", "宛先", "받는 사람", "받는사람"])
 const OTHERS = /^(cc|bcc|cco|cci|kopie|blindkopie|copie|copia|cópia|抄送|密送|副本|密件副本|참조|숨은 ?참조)\b|^(抄送|密送|副本|密件副本|참조|숨은 ?참조)/iu
 
@@ -392,7 +397,10 @@ export function openAct(floor: Floor) {
           const whole = await wholePicture(job, window, signal)
           if (whole) sight = { ...sight, ...whole }
         }
-        if (job.taken.n === taken && !theirs(job)) return shut(clean(sight))
+        if (job.taken.n === taken && !theirs(job)) {
+          floor.covered(job)
+          return shut(clean(sight))
+        }
       } catch (error) {
         if (signal.aborted) return
         if (!floor.hands.here || (error as Error).name === "Away") continue
@@ -565,6 +573,8 @@ export function openAct(floor: Floor) {
     const act = oneAct(wanted, control)
     // Return on a button presses it, so it is looked at as a press is
     const onButton = /^\s*(return|enter)\s*$/i.test(key ?? "") && !!control && PRESSED.has(control.role)
+    const enters = wanted.act === "keys" && !onButton && /^\s*(return|enter)\s*$/i.test(key ?? "")
+    const escapes = wanted.act === "keys" && /^\s*(esc|escape)\s*$/i.test(key ?? "")
     const presses = act === "press" || wanted.act === "choose" || wanted.act === "point" || /^\s*space\s*$|^ $/i.test(key ?? "") || onButton
     let frame = control?.at
     const spot = wanted.act === "point" ? spotIn(job, wanted.at, sight) : undefined
@@ -633,7 +643,7 @@ export function openAct(floor: Floor) {
     const sure = weighty.has(meaning) || meaning === "unsure"
     const plain = meaning === "unsure" && !asks && !(presses && wanted.ordinary === false) && (wanted.act === "hold" ? wide(job) && (calm ? noMoney(thing.page) : ordinary(thing))
       : (presses && control ? read : wanted.act === "keys") && ordinary(thing))
-    const easy = meaning === "unsure" && presses && !plain && !asks && (!hidden || unseen) && noMoney(thing.page) && !confirms({ name: control?.name ?? "", shows: drawn })
+    const easy = meaning === "unsure" && (presses || escapes || enters && !named?.secret && !mayCommit(sight, thing)) && !plain && !asks && (!hidden || unseen) && noMoney(thing.page) && !confirms({ name: control?.name ?? "", shows: drawn })
     const more = whole ? [...whole].length - [...text!].length : 0
     const filled = sure ? filledIn(sight, setHere.get(job), rest) : undefined
     const alike = control ? matching(sight.controls, { role: control.role, name: control.name, ...(control.near !== undefined && { near: control.near }), nth: 0 }) : []
@@ -645,7 +655,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(chat && { chat }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(chat && { chat }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(meaning === "unsure" && (presses || wanted.act === "keys") && { pressing: true }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** window: the one a point reached into, or a member's finger is in. Otherwise the job's own. */
@@ -751,7 +761,7 @@ export function openAct(floor: Floor) {
     const eased = reading.easy && (reading.vouched || job.eased?.has(siteOf(reading)) || (floor.store.get("known", yesId(reading))?.times ?? 0) >= ENOUGH)
     let { outcome, reason, also } = told(reading.plain || eased)
     // asked of the gate itself, so that it is never offered where the gate would ask all the same
-    const may = reading.easy && !eased && outcome === "ask" && !floor.firstRun(job) && told(true).outcome === "allow" ? true as const : undefined
+    const may = reading.pressing && !job.eased?.has(siteOf(reading)) && outcome === "ask" && !floor.firstRun(job) && told(true).outcome === "allow" ? true as const : undefined
     if (outcome === "allow" && reason === "allowed_ahead" && (reading.priced || reading.meaning !== "unsure" && job.did.get(print(reading.same, ""))?.result === "unknown" || paidBefore(job, reading) !== undefined || floor.firstRun(job))) {
       outcome = "ask"
       reason = reading.meaning === "unsure" ? "unsure" : "needs_yes"
@@ -832,9 +842,9 @@ export function openAct(floor: Floor) {
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const whom = inPromise(job, reading)
-    const ahead = whom ? `Always allow messages ${whom.chat ? "in this chat" : `to ${whom.name}`} for this promise` : money || meaning === "pay" || reading.priced ? undefined
+    const ahead = whom ? `Always allow messages ${whom.chat ? "in this chat" : `to ${whom.name}`} for this promise` : meaning !== "unsure" && money || meaning === "pay" || reading.priced ? undefined
       : weighty.has(meaning) ? reading.hidden ? undefined : `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
-        : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job`
+        : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job. Pact still asks before anything sensitive, like paying, sending, deleting or signing in.`
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
   }
 
@@ -860,7 +870,7 @@ export function openAct(floor: Floor) {
           floor.record.write(job.id, "gate", { kind: "action.decided", action: deed.id, outcome: "ask", reason: "needs_press" })
           throw new Sorry("Please press it instead.")
         }
-        if (deed.may) floor.store.put("known", yesId(deed.reading), { name: "", times: yes ? (floor.store.get("known", yesId(deed.reading))?.times ?? 0) + 1 : 0 })
+        if (deed.may && deed.reading.easy) floor.store.put("known", yesId(deed.reading), { name: "", times: yes ? (floor.store.get("known", yesId(deed.reading))?.times ?? 0) + 1 : 0 })
         const whom = inPromise(job, deed.reading)
         if (yes && ahead && deed.may) (job.eased ??= new Set()).add(siteOf(deed.reading))
         else if (yes && ahead && !whom) allowAhead(deed.reading)

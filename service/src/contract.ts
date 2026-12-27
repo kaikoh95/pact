@@ -58,6 +58,8 @@ export type Step = {
   site?: string
   spot?: Box
   second?: number
+  /** After they handed back: everything private was covered, and then Pact looked. */
+  covers?: true
 }
 
 export type Message = {

@@ -38,6 +38,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
       { kind: "action.answered", action: about.action, yes, ...(yes && about.over && { over: true }) })
     return send("answer", { question: question.id, yes, ...more, ...(signed && { signed }) })
   }
+  const [allows, stillAsks] = question.ahead?.split(/\. (.*)/s) ?? []
   const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
   // A yes or no that is signed belongs to the device it is pressed on, so it is pressed on the Mac that holds the job.
   const there = question.on && (question.kind === "yes" || question.kind === "yours" || !!question.private) ? question.on.name : undefined
@@ -129,7 +130,10 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
           {question.ahead && (
             <label className="tick">
               <input type="checkbox" checked={ahead} onChange={(event) => setAhead(event.target.checked)} />
-              <span>{question.ahead}</span>
+              <span>
+                {allows}
+                {stillAsks && <span className="note">{stillAsks}</span>}
+              </span>
             </label>
           )}
           <div className="ask-buttons">

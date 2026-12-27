@@ -29,14 +29,9 @@ struct ShadeTests {
     #expect(kind(entry(2, 7, layer: 20), .init(bundle: "com.apple.dock", name: "Dock", regular: false)) == .shown)
   }
 
-  @Test func theMacsOwnPromptsAndPactsWindowAreShownOnlyToThePersonThemselves() {
-    let alert = Windows.App(bundle: "com.apple.UserNotificationCenter", name: "", regular: false)
-    for mine in [true, false] {
-      #expect(Shade.kind(entry(2, 6), app: alert, listed: false, own: 1, layers: [], black: [], on: screen, mine: mine) == (mine ? .shown : .black))
-      #expect(Shade.kind(entry(2, 6), app: safari, listed: true, own: 1, layers: [], black: [], on: screen, mine: mine) == .read)
-      #expect(Shade.kind(entry(2, 1), app: nil, listed: true, own: 1, layers: [], black: [], on: screen, mine: mine) == (mine ? .shown : .black))
-      #expect(Shade.kind(entry(9, 1), app: nil, listed: true, own: 1, layers: [9], black: [], on: screen, mine: mine) == .skip)
-    }
+  @Test func nothingIsKeptFromThePersonThemselves() async throws {
+    let seen = Seen(id: CGWindowID(Lock.window), pid: 0, bundle: "", frame: CGDisplayBounds(CGMainDisplayID()))
+    #expect(try await Live.places(seen, Private(["password"]), Off(["example.com"]), true).isEmpty)
   }
 
   @Test func aWindowThatCouldNotBeReadIsBlackAndSoAreItsAppsMenus() {

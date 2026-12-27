@@ -79,23 +79,11 @@ function Picked({ id }: { id: string }) {
   )
 }
 
-function MacLines() {
-  const update = useView("update")
-  if (!update?.lines.length) return null
-  return (
-    <section className="mac-lines" aria-labelledby="this-mac">
-      <h2 id="this-mac">This Mac</h2>
-      <ul>
-        {update.lines.map((line) => (
-          <li key={line.at + line.words}>
-            <span>{line.words}</span>
-            <span className="note small">{day(line.at)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
+const Away = ({ macs }: { macs: string[] }) => (
+  <p className="note" role="status">
+    Pact can’t reach {macs.join(" or ")} right now, so {macs.length > 1 ? "their" : "its"} finished jobs are missing or old.
+  </p>
+)
 
 const HISTORY = "/records/history"
 const KINDS = [
@@ -256,7 +244,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
       {history?.total === 0 && !wanted && (
         <div className="empty">
           <Icon name="list" size={32} />
-          <p>Nothing has finished yet. What Pact does for you shows up here, with who did what.</p>
+          {history.away ? <Away macs={history.away} /> : <p>Nothing has finished yet. What Pact does for you shows up here, with who did what.</p>}
         </div>
       )}
       {history && (history.total > 0 || wanted) && (
@@ -265,11 +253,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
             <p className="empty">Nothing with that name.</p>
           ) : (
             <div className="history-list">
-              {history.away && (
-                <p className="note" role="status">
-                  Pact can’t reach {history.away.join(" or ")} right now, so {history.away.length > 1 ? "their" : "its"} finished jobs are missing or old.
-                </p>
-              )}
+              {history.away && <Away macs={history.away} />}
               {left && (
                 <p className="problem" role="status">
                   <Icon name="triangle-alert" size={18} />
@@ -331,7 +315,6 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
           {making && <MakeRecipes jobs={making} onClose={() => setMaking(undefined)} onDone={() => (setMaking(undefined), leave())} />}
         </div>
       )}
-      <MacLines />
     </Page>
   )
 }

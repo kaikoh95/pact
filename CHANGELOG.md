@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.26
+
+- On your own phone or browser nothing on your Mac's screen is covered any more while you watch alone. Your AI and people you let in still see passwords, cards and codes covered, and a window Pact couldn't check is black for them.
+- Pact can see the Mac's own window for choosing a file or a folder, so it can choose one itself. Before, that window was black and Pact asked you to take over.
+- While you are in control, someone you show your whole screen sees nothing, unless you tick Keep showing. Before, they went on watching.
+- Why? and Replay say when you took over and Pact stopped seeing your screen, and when the privacy covers went up after you handed back.
+- Every question about a press or a key Pact is unsure of has the tick for ordinary presses. It says what Pact still asks about, such as paying, sending, deleting or signing in.
+- On a phone the menu is a sidebar, the same as on a computer, behind a button at the top. It took the place of the bar at the bottom.
+- Take over is under the picture only, also when a job has just started.
+- The slider in Replay stays under your finger and says the time. Move your finger further away from the line for finer steps, or use -5 and +5. Before, it jumped back while you moved it.
+- Why? is in a card of its own on a job's page.
+- History says when it can't reach one of your Macs, also when nothing else is there to show. What was updated on your Mac is under Past updates in Settings.
+
 ## 0.1.25
 
 - A call starts at once on the page you are on. Its card shows what is said and the job it works on, with Mute, a red Hang up and a box to type instead, and it goes on when you open another page. Before, it opened a page of its own where you had to press Go on here.

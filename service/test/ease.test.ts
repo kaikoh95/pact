@@ -13,9 +13,10 @@ import { openJobs, type Floor } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
-import { openViews } from "../src/views.ts"
+import { openViews, storeViews } from "../src/views.ts"
 
 const T = new Date(2026, 11, 1, 9, 0).getTime(), DAY = 24 * 3600_000
+const TICK = "Allow ordinary presses on this site for this job. Pact still asks before anything sensitive, like paying, sending, deleting or signing in."
 const GEAR = "¤" // what is read off a picture of a gear
 
 function world(t: TestContext) {
@@ -37,7 +38,7 @@ function world(t: TestContext) {
   const hands: Hands = {
     here: true, mac: undefined, onTold: () => () => {}, onHere: () => () => {}, onPicture: () => () => {}, close() {},
     ask: async (what: string) => {
-      if (what === "press" || what === "point") pressed.push(page.name)
+      if (what === "press" || what === "point" || what === "keys") pressed.push(page.name)
       return (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : what === "see" ? sight() : what === "glance" ? { words: page.drawn }
         : what === "windows" ? { windows: [sight().window] } : what === "press" ? page.did : {}) as never
     },
@@ -55,6 +56,7 @@ function world(t: TestContext) {
   const asked = () => store.list("question").find(one => one.kind === "yes" && !done.has(one.id))
   jobs.promises({ brief: () => undefined, tool: async () => ({ words: "", ended: true }) })
   return {
+    why: (job: string) => storeViews(openViews(), { record, private: store, files: { address: (file: string) => file } as never }).job(job)!.why.map(line => line.words),
     page, pressed, fields, jobs, floor, store, quiet, asked, uses, at: (then: number) => { now = then },
     async promise() {
       const id = jobs.startPromise({ words: "Message Sam Lee" }, { what: "Message Sam Lee", until: NO_END, asleep: "Waiting" })
@@ -76,10 +78,10 @@ function world(t: TestContext) {
       return { use: uses.at(-1)!, end: () => jobs.handlers.stop({ job }) }
     },
     /** One press. The tick it was asked with, or undefined where it went without a question. */
-    async press(use: Use, tick = false, ordinary?: boolean): Promise<{ ahead: string | undefined } | undefined> {
+    async press(use: Use, tick = false, ordinary?: boolean, keys?: string): Promise<{ ahead: string | undefined } | undefined> {
       const signal = new AbortController().signal, before = pressed.length
       let over = false
-      const going = use("look", {}, signal).then(() => use("press", { number: 1, say: "Opening it", ...(ordinary !== undefined && { ordinary }) }, signal)).finally(() => { over = true })
+      const going = use("look", {}, signal).then(() => use(keys ? "keys" : "press", { ...(keys ? { keys } : { number: 1 }), say: "Opening it", ...(ordinary !== undefined && { ordinary }) }, signal)).finally(() => { over = true })
       await quiet(() => over || !!asked())
       const question = asked()
       if (question) done.add(question.id)
@@ -93,7 +95,7 @@ function world(t: TestContext) {
 
 test("a press Pact is unsure of can be allowed for the rest of the job, on that site, and never where money or a confirmation is", async t => {
   const w = world(t), first = await w.job()
-  assert.deepEqual(await w.press(first.use), { ahead: "Allow ordinary presses on this site for this job" })
+  assert.deepEqual(await w.press(first.use), { ahead: TICK })
   assert.ok(await w.press(first.use, true), "a yes without the tick allows nothing more")
   assert.equal(await w.press(first.use), undefined, "then it isn't asked")
   Object.assign(w.page, { name: "Map" })
@@ -124,6 +126,32 @@ test("the AI that sees the page says whether a press is ordinary, and never wher
   }
   Object.assign(w.page, { name: "Map", drawn: "", words: ["Level 1-1"], at: [10, 900, 40, 20] })
   assert.ok((await w.press(use, false, true))?.ahead, "nor does its word count for what Pact can't look at, though theirs does")
+})
+
+test("Return in a field can be allowed like a press, by them or by the AI, and never where it could send, sign in, confirm or pay", async t => {
+  const w = world(t), first = await w.job()
+  const into = (name: string, button = "Settings", words = ["Level 1-1"]) => {
+    w.fields.splice(0, w.fields.length, { ...field("2", name, "chrome://extensions"), focused: true })
+    Object.assign(w.page, { name: button, words })
+  }
+  const enter = (use: Use, tick = false, ordinary?: boolean) => w.press(use, tick, ordinary, "Return")
+  into("Address")
+  assert.deepEqual(await enter(first.use, true), { ahead: TICK })
+  assert.equal(await enter(first.use), undefined, "then it isn't asked")
+  const ways: Parameters<typeof into>[] = [["To", "Send"], ["Message", ""], ["Email", "Sign in"], ["Name of the project", "Delete project"], ["Name", "Confirm"], ["Name", "Map", ["Card number", "Total $12.00"]]]
+  for (const [name, button, words] of ways) {
+    into(name, button, words)
+    assert.deepEqual(await enter(first.use, false, true), { ahead: undefined }, `${button || "a button with no name"}: whatever was allowed or the AI says`)
+  }
+  await first.end()
+  const { use } = await w.job()
+  into("Street")
+  assert.ok(await enter(use, false, false), "what the AI doesn't call ordinary is asked about")
+  into("Town")
+  assert.equal(await enter(use, false, true), undefined, "what it does isn't")
+  into("To", "Send")
+  assert.deepEqual(await enter(use, true, true), { ahead: TICK }, "the tick is on every question about a press")
+  assert.ok(await enter(use, false, true), "and what is sensitive is asked about even so")
 })
 
 test("after two yeses the same press isn't asked again, in another job too, also when Pact couldn't tell what it did", async t => {
@@ -251,4 +279,22 @@ test("a chat has no field that says whom it is to, so its own address tells it, 
   assert.ok((await w.press(use))?.ahead !== allowed, "two boxes with words in them may be two chats")
   w.fields[1]!.value = ""
   assert.ok((await w.press(use))?.ahead !== allowed, "and so may an empty one beside it")
+})
+
+test("taking over and handing back are told as steps, and the covers only once a covered look was taken", async t => {
+  const w = world(t), { use } = await w.job(), job = w.store.list("job")[0]!.id
+  const signal = new AbortController().signal
+  await use("look", {}, signal)
+  const told = () => w.store.list("step", job).filter(step => /^(You took over|Privacy covers)/.test(step.words)).map(step => `${step.who}: ${step.words}`)
+  await w.jobs.handlers.take({ job })
+  const first = "you: You took over. Pact stopped seeing your screen", then = "pact: Privacy covers went up. Pact can see your screen again"
+  assert.deepEqual(told(), [first])
+  await w.jobs.handlers.back({ job })
+  assert.deepEqual(told(), [first], "not before Pact has looked")
+  await use("look", {}, signal)
+  await use("look", {}, signal)
+  assert.deepEqual(told(), [first, then])
+  const shown = w.why(job)
+  assert.deepEqual(shown.slice(shown.indexOf("You took over")), ["You took over", "You handed back", "Privacy covers went up. Pact can see your screen again"])
+  await w.jobs.handlers.stop({ job })
 })

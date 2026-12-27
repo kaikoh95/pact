@@ -1,5 +1,5 @@
-// What is painted black in a picture of the whole screen. A window is shown only when Pact could read where its
-// private fields are; whatever it could not read in time is black.
+// What is painted black in a picture of the whole screen for the AI, or for somebody the person shows it to. A window is
+// shown only when Pact could read where its private fields are; whatever it could not read in time is black.
 import CoreGraphics
 import Foundation
 
@@ -18,13 +18,13 @@ enum Shade {
   /// How far a window in front is trusted to hide what is behind it: its corners are round.
   static let corner = 12.0
 
-  static func kind(_ entry: Windows.Entry, app: Windows.App?, listed: Bool, own: pid_t, layers: Set<CGWindowID>, black: Set<CGWindowID>, on screen: CGRect, mine: Bool = false) -> Kind {
+  static func kind(_ entry: Windows.Entry, app: Windows.App?, listed: Bool, own: pid_t, layers: Set<CGWindowID>, black: Set<CGWindowID>, on screen: CGRect) -> Kind {
     if entry.alpha <= 0 || !entry.frame.intersects(screen) || layers.contains(entry.id) { return .skip }
     if black.contains(entry.id) { return .black }
-    if entry.pid == own || app?.bundle == Windows.pact { return mine ? .shown : .black }
-    // The Mac's own: its Dock and menu bar are shown, its prompts only to the person themselves, who may have to answer one from afar.
+    if entry.pid == own || app?.bundle == Windows.pact { return .black }
+    // The Mac's own: its Dock and menu bar are shown, its prompts never.
     guard let app, app.regular else {
-      return !mine && (Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner)) ? .black : .shown
+      return Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner) ? .black : .shown
     }
     return listed ? .read : .part
   }
@@ -73,11 +73,11 @@ enum Shade {
   }
 
   /// Every ordinary window on the screen is read at once, each within `limit`.
-  static func read(on screen: CGRect, black: Set<CGWindowID>, off: Off = Off([]), hidden: Private, within limit: Duration, mine: Bool = false) async -> Read {
+  static func read(on screen: CGRect, black: Set<CGWindowID>, off: Off = Off([]), hidden: Private, within limit: Duration) async -> Read {
     let entries = Windows.everything(), apps = Windows.apps(of: entries), own = getpid()
     let listed = Set(Windows.listed(entries, apps: apps, own: own, bundle: nil).map(\.id)), layers = Windows.layer()
     let black = black.union(entries.filter { off.has(app: apps[$0.pid]?.bundle ?? "", site: nil) }.map(\.id))
-    let planned = entries.map { ($0, kind($0, app: apps[$0.pid], listed: listed.contains($0.id), own: own, layers: layers, black: black, on: screen, mine: mine)) }
+    let planned = entries.map { ($0, kind($0, app: apps[$0.pid], listed: listed.contains($0.id), own: own, layers: layers, black: black, on: screen)) }
     typealias Got = (seen: Seen, nodes: [Node], controls: [Named])
     var windows: [CGWindowID: Got] = [:]
     await withTaskGroup(of: (CGWindowID, Got?).self) { group in
@@ -88,7 +88,9 @@ enum Shade {
             guard !off.shows(seen), let nodes = try? await Tree.read(seen, all: false) else { return nil }
             return (seen, nodes, Naming.controls(nodes, in: seen.frame, all: false))
           }
-          return (seen.id, got ?? nil)
+          if let got = got ?? nil { return (seen.id, got) }
+          let panel = await within(limit) { !off.shows(seen) && Windows.element(seen).map(Element.init).map(Windows.isFilePanel) == true }
+          return (seen.id, panel == true ? (seen, [], []) : nil)
         }
       }
       for await (id, got) in group { windows[id] = got }

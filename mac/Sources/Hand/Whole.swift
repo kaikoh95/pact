@@ -70,9 +70,16 @@ enum Whole {
     guard CGPreflightScreenCaptureAccess() else { throw Sorry("Pact may not see the screen yet.") }
     let hidden = try Private(ask.blank)
     let screen = CGDisplayBounds(CGMainDisplayID()), black = Set(ask.black.compactMap(CGWindowID.init(exactly:)))
-    let before = await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin)
-    let (image, scale) = try await WindowStream.picture(longest: ask.longest)
-    let after = await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin)
+    func taken() async throws -> (before: Shade.Read, picture: (CGImage, scale: Double), after: Shade.Read) {
+      let before = await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin)
+      let picture = try await WindowStream.picture(longest: ask.longest)
+      return (before, picture, await Shade.read(on: screen, black: black, hidden: hidden, within: readWithin))
+    }
+    var (before, (image, scale), after) = try await taken()
+    // A page that was slow to be read is black in that picture, and the AI can do nothing with that.
+    if let front = ask.tags.flatMap(CGWindowID.init(exactly:)), !black.contains(front), before.windows[front] == nil || after.windows[front] == nil {
+      (before, (image, scale), after) = try await taken()
+    }
     func place(_ rect: CGRect) -> Frame { Frame(x: rect.minX - screen.minX, y: rect.minY - screen.minY, w: rect.width, h: rect.height) }
     var tags: [(number: String, at: Frame)] = []
     if let window = ask.tags, let id = CGWindowID(exactly: window), let got = after.windows[id], !black.contains(id) {

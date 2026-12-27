@@ -1,9 +1,10 @@
 // A Mac from before it could update itself doesn't say `updates` in the view "me", which is how the page tells.
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { older, versionNews } from "../../../service/src/newer.ts"
 import { away, direct } from "../wire.ts"
 import { send, useView } from "../line.ts"
 import { Act, Button } from "../look/button.tsx"
+import { Icon } from "../look/icon.tsx"
 import { otherMacs, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
 import { cut, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
@@ -169,5 +170,29 @@ export function Versions({ open = false }: { open?: boolean }) {
         here
       )}
     </p>
+  )
+}
+
+export function PastUpdates() {
+  const lines = useView("update")?.lines ?? []
+  const [open, setOpen] = useState(false)
+  if (!lines.length) return null
+  return (
+    <section className="past-updates">
+      <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>Past updates</span>
+        <Icon name="chevron-right" size={16} />
+      </button>
+      {open && (
+        <ul>
+          {lines.map((line) => (
+            <li key={line.at + line.words}>
+              <span>{line.words}</span>
+              <span className="note small">{day(line.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

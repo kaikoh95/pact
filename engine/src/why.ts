@@ -159,7 +159,7 @@ export function why(entries: Entry[], words: Words): Why[] {
       }
       case "control.taken":
         if (by.as === "guest") line("other", `${name(by.id)} took control`)
-        else line("you", body.why === "touched" ? "You touched the window, so Pact stopped" : body.why === "private" ? "You took over to type something private" : "You took over")
+        else line("you", body.why === "touched" ? "You touched the window, so Pact stopped" : body.why === "private" ? "You took over to type something private" : "You took over", body.why === "chose" ? "Pact stopped seeing your screen" : undefined)
         break
       case "control.returned":
         if (by.as === "guest") line("other", `${name(by.id)} gave control back`)

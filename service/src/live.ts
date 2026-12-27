@@ -130,6 +130,11 @@ function openCamera(hands: Hands, o: Watch): Camera {
     const fresh = (data[0]! & 1) === 1, ms = data.readDoubleBE(6), h264 = data.subarray(14)
     asked = Math.max(0, asked - 1)
     got = now()
+    // Taken for the person alone, and still on its way when somebody else came to watch.
+    if (data[1] === 1 && !allOwn()) {
+      tellHands("liveChange", { fresh: true }) // it may have been the whole picture they wait for
+      return ask()
+    }
     for (const v of watching()) {
       if (v.left) continue
       // One that still has pieces waiting misses this one, and so needs a whole picture next.

@@ -31,10 +31,10 @@ private final class Camera: Sendable {
 }
 
 struct LiveTests {
-  private func live(_ camera: Camera) -> (Live, AsyncStream<Data>) {
+  private func live(_ camera: Camera, places: @escaping Live.Places = { _, _, _, _ in [] }) -> (Live, AsyncStream<Data>) {
     let (pictures, sent) = AsyncStream<Data>.makeStream()
     let live = Live(make: camera.make, find: { _ in Seen(id: 7, pid: 0, bundle: "", frame: CGRect(x: 0, y: 0, width: 320, height: 200)) },
-                    places: { _, _, _, _ in [] }, over: { _ in [] }, send: { sent.yield($0) })
+                    places: places, over: { _ in [] }, send: { sent.yield($0) })
     return (live, pictures)
   }
 
@@ -56,5 +56,34 @@ struct LiveTests {
     #expect(await pictures.first { _ in true } != nil)
     #expect(camera.ends.withLock { $0.count } == 2)
     await live.end()
+  }
+
+  @Test(.timeLimit(.minutes(1))) func noPictureLeavesBeforeItsPrivateFieldsAreKnown() async throws {
+    let known = OSAllocatedUnfairLock(initialState: false), first = OSAllocatedUnfairLock(initialState: true)
+    let sent = OSAllocatedUnfairLock(initialState: 0)
+    let (live, pictures) = live(Camera(fails: 0)) { _, _, _, _ in
+      if first.withLock({ was in defer { was = false }; return was }) || known.withLock({ $0 }) { return [] }
+      throw Sorry("The page could not be read.")
+    }
+    let heard = Task { for await _ in pictures { sent.withLock { $0 += 1 } } }
+    try await live.start(window: 7, longest: 320, rate: 500_000, blank: [])
+    await live.next()
+    try await Task.sleep(for: .milliseconds(400))
+    #expect(sent.withLock { $0 } == 0)
+    known.withLock { $0 = true }
+    for _ in 0..<100 where sent.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sent.withLock { $0 } == 1)
+    heard.cancel()
+    await live.end()
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aPictureSaysWhetherItIsForThePersonAlone() async throws {
+    for bare in [true, false] {
+      let (live, pictures) = live(Camera(fails: 0))
+      try await live.start(window: 7, longest: 320, rate: 500_000, blank: [], over: bare)
+      await live.next()
+      #expect(await pictures.first { _ in true }?[1] == (bare ? 1 : 0))
+      await live.end()
+    }
   }
 }

@@ -116,6 +116,8 @@ textarea.field { resize: vertical }
 .ask-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
 .ask-say { display: flex; gap: 8px; margin-top: 10px }
 .ask .tick { margin-top: 8px }
+.ask .tick .note { display: block }
+.ask .tick:has(.note) { align-items: flex-start }
 .ask-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 14px }
 .ask-buttons .btn { flex: 1 1 7.5rem; min-width: 0 }
 .ask .problem { margin-top: 10px }

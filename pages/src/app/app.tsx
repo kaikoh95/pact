@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
 import { send, useLine, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
+import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
 import { CallKeeper } from "./call.tsx"
@@ -54,25 +55,51 @@ function Under({ path }: { path: string }) {
   )
 }
 
+function Drawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const drawer = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    drawer.current!.showModal()
+    drawer.current!.focus({ preventScroll: true })
+    return () => opener?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <dialog
+      ref={drawer}
+      id="menu"
+      className="drawer"
+      aria-label="Menu"
+      tabIndex={-1}
+      onClose={onClose}
+      onClick={(event) => (event.target === event.currentTarget || (event.target as Element).closest("a")) && onClose()}
+    >
+      {children}
+    </dialog>
+  )
+}
+
 function Rail({ path }: { path: string }) {
   const now = useView("allNow")
   const unseen = unseenIn(useView("circles")).lines
   const news = useView("promises")?.news ?? 0
   const [passport, setPassport] = useState(false)
+  const [openAt, setOpenAt] = useState<string>()
   const away = useScrolledDown()
+  const narrow = useNarrow()
   const [, first, id] = path.split("/")
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
   const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" ? "/circles" : `/${first}`
-  return (
-    <header className="rail" data-away={away || undefined}>
+  const open = openAt === path
+  const close = () => setOpenAt(undefined)
+  const rail = (
+    <div className="rail">
       <div className="rail-top">
         <Link to="/" className="brand">
           <Logo />
         </Link>
-        <button type="button" className="menu-button passport-door" aria-label="Passport" title="Passport" aria-haspopup="dialog" data-here={path === PASSPORT || undefined} onClick={() => setPassport(true)}>
+        <button type="button" className="menu-button passport-door" aria-label="Passport" title="Passport" aria-haspopup="dialog" data-here={path === PASSPORT || undefined} onClick={() => (close(), setPassport(true))}>
           <Icon name="id-card" size={19} />
         </button>
-        {passport && <PassportDialog onClose={() => setPassport(false)} />}
       </div>
       <nav aria-label="Pages">
         <ul>
@@ -93,7 +120,23 @@ function Rail({ path }: { path: string }) {
         <ThemeButton />
         <RailVersion />
       </div>
-    </header>
+    </div>
+  )
+  return (
+    <>
+      <header className={narrow ? "top-bar" : undefined} data-away={away || undefined}>
+        {narrow ? (
+          <button type="button" className="menu-button" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded={open} aria-controls="menu" onClick={() => setOpenAt(path)}>
+            <Icon name="menu" size={20} />
+            <Unseen count={unseen + news} label="new" />
+          </button>
+        ) : (
+          rail
+        )}
+      </header>
+      {narrow && open && <Drawer onClose={close}>{rail}</Drawer>}
+      {passport && <PassportDialog onClose={() => setPassport(false)} />}
+    </>
   )
 }
 

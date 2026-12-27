@@ -1,5 +1,5 @@
 import { CallSound } from "./call.tsx"
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type VideoHTMLAttributes } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type VideoHTMLAttributes } from "react"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { begun, plays, through, unkeep, useFile, wholeFile, type NoFilm } from "../wire.ts"
@@ -8,12 +8,16 @@ import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Block, Line, Round } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
+import { stamp } from "../look/scrub.ts"
+import { Scrubber } from "../look/scrubber.tsx"
 import { day, filmName, length, size } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 
 type Timed = Step & { second: number }
+const FOLLOWS = 150 // ms
+const SKIP = 5 // seconds
 const UNPLAYED = {
   gone: "The recording isn’t on your Mac any more. It may have been moved or deleted.",
   changed: "The recording changed on your Mac. Open this page again to play it.",
@@ -26,6 +30,7 @@ function useFilms(films: Recording[]) {
   const [film, setFilm] = useState(0)
   const current = useRef(0)
   const pending = useRef<{ second: number; play: boolean }>(null)
+  const held = useRef<{ playing: boolean; to: number; sought: number; wait?: ReturnType<typeof setTimeout> | undefined }>(null)
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [broken, setBroken] = useState<Record<string, NoFilm["why"]>>({})
@@ -42,6 +47,7 @@ function useFilms(films: Recording[]) {
     const next = Math.max(0, films.findLastIndex((film) => film.from <= to))
     setAt(to)
     if (next === current.current) {
+      if (pending.current) return void (pending.current = { second: to - films[next]!.from, play: start })
       if (player()) player()!.currentTime = to - films[next]!.from
       if (start) play()
       return
@@ -63,8 +69,33 @@ function useFilms(films: Recording[]) {
   }
   useLayoutEffect(begin, [film])
 
+  function hold() {
+    held.current = { playing: playing || pending.current?.play === true, to: at, sought: 0 }
+    player()?.pause()
+  }
+  /** The handle keeps to the finger at once. The picture follows a few times a second, since a phone fetches it from the Mac each time. */
+  function slide(second: number) {
+    const now = held.current
+    if (!now) return
+    now.to = second
+    setAt(second)
+    const seek = () => {
+      now.wait = undefined
+      now.sought = performance.now()
+      goTo(now.to, false)
+    }
+    if (now.wait === undefined) now.wait = setTimeout(seek, Math.max(0, now.sought + FOLLOWS - performance.now()))
+  }
+  function letGo(second: number) {
+    const was = held.current
+    clearTimeout(was?.wait)
+    held.current = null
+    goTo(second, was?.playing ?? false)
+  }
+  useEffect(() => () => clearTimeout(held.current?.wait), [])
+
   const mine = (run: () => void) => (event: { currentTarget: HTMLVideoElement }) => void (event.currentTarget === player() && !pending.current && run())
-  const passed = () => setAt(now())
+  const passed = () => void (held.current || setAt(now()))
   const videoFor = (index: number) => ({
     ref: (video: HTMLVideoElement | null) => void (video ? videos.current.set(index, video) : videos.current.delete(index)),
     onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) => void (event.currentTarget === player() && begin()),
@@ -76,7 +107,7 @@ function useFilms(films: Recording[]) {
     onError: () => failed(films[index]!.url),
   })
 
-  return { film, at, playing, total, shape, broken: broken[films[film]?.url ?? ""], failed, now, goTo, play, player, videoFor }
+  return { film, at, playing, total, shape, broken: broken[films[film]?.url ?? ""], failed, now, goTo, hold, slide, letGo, play, player, videoFor }
 }
 
 type Filmed = { url: string; still?: string | undefined; steps: number[]; failed(why: NoFilm["why"]): void }
@@ -171,7 +202,7 @@ function Player({ job }: { job: Job }) {
   const last = films.at(-1)
   const smallBytes = films.every((film) => film.small) ? films.reduce((sum, film) => sum + film.small!, 0) : 0
   const steps = job.steps.filter((step): step is Timed => step.second !== undefined).sort((a, b) => a.second - b.second)
-  const { film, at, playing, total, shape, broken, failed, now, goTo, play, player, videoFor } = useFilms(films)
+  const { film, at, playing, total, shape, broken, failed, now, goTo, hold, slide, letGo, play, player, videoFor } = useFilms(films)
 
   const shown = recorded ? steps : job.steps.map((step, i): Timed => ({ ...step, second: i }))
   // A film lands a hair before the second it was sent to.
@@ -201,7 +232,7 @@ function Player({ job }: { job: Job }) {
       if (event.key === " " && !target.closest("button, a, input")) {
         event.preventDefault()
         toggle()
-      } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !target.closest("input")) {
+      } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !target.closest('input, [role="slider"]')) {
         event.preventDefault()
         choose(reached + (event.key === "ArrowRight" ? 1 : -1))
       }
@@ -263,10 +294,20 @@ function Player({ job }: { job: Job }) {
       <div className="transport panel gel">
         {recorded && (
           <div className="transport-top">
-            <button type="button" className="btn go round big" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
-              <Icon name={playing ? "pause" : "play"} />
-            </button>
-            <input type="range" aria-label="Position" aria-valuetext={`${Math.round(at)} of ${Math.round(total)} seconds`} min={0} max={total} step={1} value={at} style={{ "--played": `${(at / total) * 100}%` } as CSSProperties} onChange={(event) => goTo(Number(event.target.value))} />
+            <Scrubber at={at} total={total} onHold={hold} onSlide={slide} onLetGo={letGo} onGo={goTo} />
+            <span className="transport-time">{stamp(at, total)}</span>
+            <div className="transport-buttons">
+              <button type="button" className="btn plain round" aria-label={`Back ${SKIP} seconds`} onClick={() => goTo(at - SKIP)}>
+                −{SKIP}
+              </button>
+              <button type="button" className="btn go round big" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+                <Icon name={playing ? "pause" : "play"} />
+              </button>
+              <button type="button" className="btn plain round" aria-label={`Forward ${SKIP} seconds`} onClick={() => goTo(at + SKIP)}>
+                +{SKIP}
+              </button>
+            </div>
+            <span className="transport-time">{stamp(total)}</span>
           </div>
         )}
         {shown.length === 0 && <p className="note">Nothing was done on the screen in this job.</p>}
@@ -364,8 +405,11 @@ export function Replay({ id }: { id: string }) {
           <Block />
           <div className="transport panel gel">
             <div className="transport-top">
+              <div className="scrubber">
+                <Block tall={6} w="100%" round={3} />
+              </div>
+              <span />
               <Round size={52} />
-              <Block tall={6} w="100%" round={3} />
             </div>
             <ol className="track">
               {[0, 1, 2, 3].map((i) => (

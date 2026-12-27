@@ -73,7 +73,7 @@ start() {
 }
 well() {
   local pid="" address=""
-  read -r pid address < "$home/running" 2>/dev/null || return 1
+  read -r pid address 2>/dev/null < "$home/running" || return 1
   [[ "$pid" =~ ^[0-9]+$ && "$address" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || return 1
   { /usr/sbin/lsof -w -a -p "$pid" -d txt -Fn 2>/dev/null || true; } | /usr/bin/grep -F "n$installed/" >/dev/null || return 1
   /usr/bin/curl -fsS -o /dev/null --max-time 5 "$address/" 2>/dev/null

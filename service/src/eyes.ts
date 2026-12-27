@@ -24,8 +24,6 @@ export type Watching = { id: Id; title: string; what: string }
 const AHEAD = 5 * 60_000
 const NOTED = "Noted. Go on with your job."
 
-export type Eyes = ReturnType<typeof openEyes>
-
 export function openEyes(o: {
   circles: { list(): { id: Id }[]; of(circle: Id): Circle; gone(circle: Id): boolean; onChange(listen: (circle: Id) => void): () => void }
   promises: { watching(): Watching[]; sooner(promise: Id, why: string): void }

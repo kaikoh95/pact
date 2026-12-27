@@ -70,7 +70,7 @@ export function openFriends(o: {
     const going = floor.job(guest.job)
     if (!going || seen(guest).picture === "nothing") return "nothing"
     if (jobs.typing(guest.job)) return "private"
-    return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep || guest.whole === true })
+    return whatShows({ owner: going.you && !held.has(guest.job), keep: guest.keep })
   }
 
   const seen = (guest: Guest): Seen => seenBy(jobs, guest.whole ? "shown" : "guest", guest.job)

@@ -1,7 +1,8 @@
 import { randomInt } from "node:crypto"
 import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
-import type { Job, JobLine, Patch, RecipeLine, Tell, Views as Views_ } from "./contract.ts"
+import type { Why } from "../../engine/src/types.ts"
+import type { Job, JobLine, Patch, RecipeLine, Step, Tell, Views as Views_ } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { titleOf } from "./likes.ts"
 import { asRead, smaller } from "./recordings.ts"
@@ -180,6 +181,15 @@ const usingOf = (store: Private, job: JobKept): NonNullable<Job["using"]> => [
 const over = (job: JobKept) => job.state === "done" || job.state === "stopped" || job.state === "failed"
 const newest = (a: JobKept, b: JobKept) => b.started - a.started
 
+/** The record signs what people and the gate decide. That the covers went up is Pact's own step, put in where it happened. */
+function withCovers(lines: Why[], steps: Step[]): Why[] {
+  for (const { words, at } of steps.filter(step => step.covers)) {
+    const after = lines.findLastIndex(line => line.at <= at)
+    lines.splice(after + 1, 0, { words, who: "pact", at })
+  }
+  return lines
+}
+
 export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined
@@ -211,13 +221,13 @@ export function storeViews(views: Views, o: {
       ...line(job),
       wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
       result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
-      why: why(entries, {
+      why: withCovers(why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
         said: print => store.get("print", print)?.text,
         ...(o.device && { device: o.device }),
         ...(o.guest && { guest: o.guest }),
-      }),
+      }), steps),
       labels: job.labels ?? { allowed: "enforced", happened: "claimed" },
       proof: record.checked(id),
     }

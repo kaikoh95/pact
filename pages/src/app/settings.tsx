@@ -18,7 +18,7 @@ import { NoticesSetting, useNotices } from "./notices.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { go, Link } from "./router.tsx"
-import { MacUpdate, Versions } from "./version.tsx"
+import { MacUpdate, PastUpdates, Versions } from "./version.tsx"
 
 export const AVATARS: [Kind, string][] = [
   ["water", "Dew"],
@@ -313,7 +313,6 @@ type CardLine = { to: string; icon: IconName; name: string; about: string }
 
 /** update: the update question is open, for this Mac or for the Mac of theirs with that id. */
 export function Settings({ section, update }: { section?: Section | undefined; update?: true | string }) {
-  const me = useView("me")
   const notices = useNotices()
   const voices = useView("voices")
   const account = useView("account")
@@ -352,6 +351,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
         )}
       </ul>
       <Versions open={update === true} />
+      <PastUpdates />
       {typeof update === "string" && <MacUpdate id={update} onClose={() => go("/settings", true)} />}
     </Page>
   )
